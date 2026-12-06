@@ -1,0 +1,110 @@
+from weave_composable_api import Command, CommandBus, EventBus, Handles
+from universe.selector import Selector
+from weave_composable_api.dispatch.registry import Registry
+from weave_composable_api.support.lru import Lru
+from weave_composable_api.mirror.method_index import MethodIndex
+from universe.reflect.type_descriptor import TypeDescriptor
+
+data Lookup(id: Int)
+impl Command for Lookup { type Result = String }
+data Count(id: Int)
+impl Command for Count { type Result = Int }
+
+class Handler {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+
+  @Handles
+  lookup(_ query: Lookup) -> String {
+    _calls = _calls + 1
+    "item \(query.id)"
+  }
+
+  @Handles
+  count(_ query: Count) -> Int {
+    _calls = _calls + 1
+    query.id
+  }
+}
+
+class Wrong {
+  @Handles
+  lookup(_ query: Lookup) -> Int { query.id }
+}
+
+base class Event {}
+class Derived is Event {}
+
+class Subscribers {
+  mut _sequence: String
+  init Self() { _sequence = "" }
+  sequence -> String { _sequence }
+  @Handles
+  broad(_ event: Event) -> Unit { _sequence = _sequence + "b" }
+  @Handles
+  narrow(_ event: Derived) -> Unit { _sequence = _sequence + "n" }
+}
+
+class Invalid {
+  @Handles
+  broad(_ event: Event) -> Unit { () }
+  @Handles
+  narrow(_ event: Derived) -> Int { 1 }
+}
+
+let handler = Handler()
+let bus = CommandBus()
+bus.discover<Lookup>(handler)
+bus.discover<Lookup>(handler)
+bus.bind<Count>(handler, Selector.parse("count(_)").unwrap)
+let duplicate = (|| { bus.discover<Lookup>(Handler()) }).attempt().isErr
+let wrong = (|| { CommandBus().discover<Lookup>(Wrong()) }).attempt().isErr
+let found: String = bus.dispatch(Lookup(id: 4))
+let count: Int = bus.dispatch(Count(id: 7))
+let ok = found == "item 4" and count == 7 and bus.size == 2 and handler.calls == 2 and duplicate and wrong
+System.print("##probe command-bus \(if ok { "pass" } else { "FAIL" })")
+
+let events = EventBus()
+let subscribers = Subscribers()
+events.discover(subscribers)
+events.discover(subscribers)
+let invalid = (|| { events.discover(Invalid()) }).attempt().isErr
+let eventOk = invalid and events.size == 2 and events.publish(Derived()) == 2 and subscribers.sequence == "nb"
+System.print("##probe event-bus \(if eventOk { "pass" } else { "FAIL" })")
+
+
+let oldBindings = bus.bindings
+let removed = bus.unregister(handler) == 2
+let absent = (|| { bus.dispatch(Lookup(id: 2)) }).attempt().isErr
+bus.discover<Lookup>(handler)
+let rebound = bus.dispatch(Lookup(id: 2)) == "item 2"
+bus.clear
+let eventRemoved = events.unregister(subscribers) == 2 and events.publish(Derived()) == 0
+System.print("##probe bus-lifecycle \(if removed and absent and rebound and oldBindings.size == 2 and bus.size == 0 and eventRemoved { "pass" } else { "FAIL" })")
+
+let registry = Registry.standard.discover(handler)
+let first: String = registry.dispatch<Lookup, String>(Lookup(id: 8))
+let second = registry.tryDispatch<Lookup, String>(Lookup(id: 9)).unwrap
+let cacheOk = registry.stats.cachedChoices == 1 and registry.stats.choiceHits == 1 and registry.stats.choiceMisses == 1
+let removedLegacy = registry.unregister(handler) == 2 and registry.stats.cachedChoices == 0
+let noBinding = registry.tryDispatch<Lookup, String>(Lookup(id: 8)).isNone
+System.print("##probe registry-legacy \(if first == "item 8" and second == "item 9" and cacheOk and removedLegacy and noBinding { "pass" } else { "FAIL" })")
+
+let lru = Lru<Int, String>(2)
+lru.put(1, "one")
+lru.put(2, "two")
+let one = lru.get(1).unwrap
+lru.put(3, "three")
+let evicted = lru.peek(2).isNone and lru.evictions == 1
+let dropped = lru.removeAll(where: |key| { key > 1 })
+let lruOk = one == "one" and evicted and dropped == 1 and lru.size == 1 and lru.peek(1).isSome
+System.print("##probe lru-regression \(if lruOk { "pass" } else { "FAIL" })")
+
+let methods = MethodIndex.of(handler.class)
+let attributed = methods.attributed<Handles>()
+let exactCount = methods.withArity(1).size
+let detached = methods.all
+detached.clear
+let indexed = attributed.size == 2 and methods.named(Symbol("lookup")).size == 1 and exactCount >= 2 and methods.count > 0
+System.print("##probe method-index \(if indexed { "pass" } else { "FAIL" })")

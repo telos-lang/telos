@@ -3,11 +3,15 @@
 expose .doubles
 expose .tape
 expose .expect
+expose .checked
 
-from .doubles import Observed, CallLog, Spy, Stubs, Stubbing
+from .doubles import Observed, CallLog, SpyInterceptor, Stubs, Stubbing
 from .tape import Take, Tape, Recording, Divergence, Replay
 from .expect import Expect
+from .checked import Stub, StubRule, Mock, ExpectedCall, ExpectationReport
 
-export Observed, CallLog, Spy, Stubs, Stubbing
+export Observed, CallLog, SpyInterceptor, Stubs, Stubbing
 export Take, Tape, Recording, Divergence, Replay
 export Expect
+
+export Stub, StubRule, Mock, ExpectedCall, ExpectationReport

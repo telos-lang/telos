@@ -64,9 +64,14 @@ class Tracer {
   /// Storage is already sequence-indexed, so reading records is linear and
   /// performs no sorting.
   records -> List<CallRecord> {
-    _records.iter
-      .filterMap<CallRecord>(|entry| { entry })
-      .toList
+    let result = List<CallRecord>()
+    let mut index = 0
+    while index < _records.size {
+      let entry = _records.at(index)
+      if entry.isSome { result.append(entry.unwrap) }
+      index = index + 1
+    }
+    result
   }
 
   /// Number of completed records.
@@ -77,13 +82,17 @@ class Tracer {
   /// Greatest depth reached, counting the outermost call as depth one.
   maxDepth -> Int {
     let mut deepest = 0
-    for entry in _records {
+    let traversal1 = _records
+    let mut cursor1 = 0
+    while cursor1 < traversal1.size {
+      let entry = traversal1.at(cursor1)
       if entry.isSome {
         let record = entry.unwrap
         if record.depth + 1 > deepest {
           deepest = record.depth + 1
         }
       }
+      cursor1 = cursor1 + 1
     }
     deepest
   }
@@ -91,7 +100,10 @@ class Tracer {
   /// An indented, human-readable tree.
   render -> String {
     let lines = List<String>()
-    for record in self.records {
+    let traversal2 = self.records
+    let mut cursor2 = 0
+    while cursor2 < traversal2.size {
+      let record = traversal2.at(cursor2)
       let mut indent = ""
       let mut level = 0
       while level < record.depth {
@@ -103,6 +115,7 @@ class Tracer {
         Outcome::Raised(message) => " raised: \(message)"
       }
       lines.append("\(indent)\(record.selector) -> \(record.actual)\(suffix)")
+      cursor2 = cursor2 + 1
     }
     lines.join("\n")
   }

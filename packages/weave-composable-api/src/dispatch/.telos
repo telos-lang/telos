@@ -2,11 +2,13 @@
 
 expose .multimethod
 expose .registry
+expose .buses
 expose .delegation
 expose .reflective
 
 from .multimethod import MultimethodCase, MultimethodStats, ArmNode, Multimethod
 from .registry import Handles, Binding, RegistryStats, Registry
+from .buses import Command, CommandBus, EventBus
 from .delegation import Composite, Broadcast, Failover
 from .reflective import Send
 
@@ -14,3 +16,5 @@ export MultimethodCase, MultimethodStats, ArmNode, Multimethod
 export Handles, Binding, RegistryStats, Registry
 export Composite, Broadcast, Failover
 export Send
+
+export Command, CommandBus, EventBus

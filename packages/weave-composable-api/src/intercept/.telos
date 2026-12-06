@@ -16,7 +16,7 @@ expose .gate
 expose .weaver
 
 from .selection import CallSelection
-from .record import Outcome, CallRecord, CallSink, Recorder
+from .record import Outcome, CallRecord, CallSink, CallRecorder
 from .timing import TimingRecord, TimingSink, Timing, LeanTiming
 from .histogram import LatencySnapshot, LatencyStats, Histogram
 from .tracing import Tracer, Tracing
@@ -24,14 +24,14 @@ from .memoize import MemoRule, MemoKey, MemoEntry, MemoStats, MemoPolicy, Memoiz
 from .retry import Backoff, Sleeper, NoSleeper, SystemSleeper, RecordingSleeper, RetryPolicy, Retry
 from .breaker import BreakerState, CircuitSnapshot, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
 from .limiter import TokenBucket, RateLimitPolicy, RateLimiterStats, RateLimiter, QuotaPolicy, QuotaStats, Budget, Metered
-from .contracts import Phase, Clause, ContractPolicy, Contracts
+from .contracts import Phase, Clause, ContractPolicy, Contracts, ContractSet, ContractRule, ContractStats, ClauseOutcome
 from .rewrite import Rewrite, Substitute
 from .transform import Same, MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting
 from .gate import Revoker, Gate, RevocableGrant, Grant
 from .weaver import Weaver, Weave
 
 export CallSelection
-export Outcome, CallRecord, CallSink, Recorder
+export Outcome, CallRecord, CallSink, CallRecorder
 export TimingRecord, TimingSink, Timing, LeanTiming
 export LatencySnapshot, LatencyStats, Histogram
 export Tracer, Tracing
@@ -39,7 +39,7 @@ export MemoRule, MemoKey, MemoEntry, MemoStats, MemoPolicy, Memoize
 export Backoff, Sleeper, NoSleeper, SystemSleeper, RecordingSleeper, RetryPolicy, Retry
 export BreakerState, CircuitSnapshot, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
 export TokenBucket, RateLimitPolicy, RateLimiterStats, RateLimiter, QuotaPolicy, QuotaStats, Budget, Metered
-export Phase, Clause, ContractPolicy, Contracts
+export Phase, Clause, ContractPolicy, Contracts, ContractSet, ContractRule, ContractStats, ClauseOutcome
 export Rewrite, Substitute
 export Same, MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting
 export Revoker, Gate, RevocableGrant, Grant

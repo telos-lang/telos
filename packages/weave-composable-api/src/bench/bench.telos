@@ -90,12 +90,16 @@ class Bench {
   /// Folds per-round samples into a result.
   Self.summarize(_ name: String, _ iterations: Int, _ samples: List<Int>) -> BenchResult {
     let sorted = List<Int>()
-    for sample in samples {
+    let traversal1 = samples
+    let mut cursor1 = 0
+    while cursor1 < traversal1.size {
+      let sample = traversal1.at(cursor1)
       let mut index = sorted.size
       while index > 0 and sorted.at(index - 1) > sample {
         index = index - 1
       }
       sorted.insert(sample, at: index)
+      cursor1 = cursor1 + 1
     }
     let first = samples.at(0)
     let last = samples.at(samples.size - 1)

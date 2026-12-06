@@ -14,6 +14,10 @@ import weave_composable_api_tests.laws_test as LawsTest
 import weave_composable_api_tests.stress_test as StressTest
 import weave_composable_api_tests.cache_attributes_test as CacheAttributesTest
 
+import weave_composable_api_tests.composition_test as CompositionTest
+
+import weave_composable_api_tests.public_instruments_test as PublicInstrumentsTest
+
 let harness = Harness()
 harness.register(InterceptionTest.suite)
 harness.register(AspectsTest.suite)
@@ -29,4 +33,6 @@ harness.register(ExpectTest.suite)
 harness.register(LawsTest.suite)
 harness.register(StressTest.suite)
 harness.register(CacheAttributesTest.suite)
+harness.register(CompositionTest.suite)
+harness.register(PublicInstrumentsTest.suite)
 harness.run

@@ -1,26 +1,21 @@
-//! Targetless semantic layer constructors.
-//!
-//! These functions construct behavior-preserving interceptors without applying
-//! them to a target. They are usable today with the compatibility
-//! `Weave.of(...).with(...)` path and are intentionally shaped to become the
-//! arguments of direct `weave(target, ...)` composition. Ordinary `Proxy`
-//! now has a source implementation for caller-selected explicit source
-//! surfaces; layered overloads remain gated on focused verification of that
-//! compiler/runtime capability.
+//! Reusable behavioral configurations and direct explicit-source operations.
+//! A policy attaches fresh private state each time it is applied.
 
+from universe.proxy import Proxy
+from universe.callable.dispatch import Protocol
 from universe.selector import SelectorPattern
 from universe.time.clock import Clock, SystemClock
 from universe.time.duration import Duration
 from .intercept.breaker import CircuitBreaker, CircuitPolicy
 from .intercept.contracts import ContractPolicy, Contracts
-from .intercept.gate import Gate, Revoker
-from .intercept.limiter import Metered, QuotaPolicy, RateLimitPolicy, RateLimiter
+from .intercept.gate import Gate, Revoker, RevocableGrant
+from .intercept.limiter import Budget, Metered, QuotaPolicy, RateLimitPolicy, RateLimiter
 from .intercept.memoize import MemoPolicy, Memoize
 from .intercept.retry import Retry, RetryPolicy
 from .intercept.rewrite import Rewrite, Substitute
 from .intercept.timing import Timing, TimingSink
 from .intercept.tracing import Tracer, Tracing
-from .testing.doubles import CallLog, Spy, Stubs, Stubbing
+from .testing.doubles import CallLog, SpyInterceptor, Stubs, Stubbing
 from .testing.tape import Recording, Tape
 
 /// Records call trees into `tracer`.
@@ -43,28 +38,28 @@ export fn timing<Sink>(into sink: Sink, clock: Clock) -> Timing<Sink>
 }
 
 /// Immediate retry with `attempts` total deliveries.
-export fn retrying(attempts: Int) -> Retry {
-  RetryPolicy.attempts(attempts).attach
+export fn retrying(attempts: Int) -> RetryPolicy {
+  RetryPolicy.attempts(attempts)
 }
 
 /// Immediate retry restricted to selectors matching `pattern`.
-export fn retrying(attempts: Int, matching pattern: SelectorPattern) -> Retry {
-  RetryPolicy.attempts(attempts, matching: pattern).attach
+export fn retrying(attempts: Int, matching pattern: SelectorPattern) -> RetryPolicy {
+  RetryPolicy.attempts(attempts, matching: pattern)
 }
 
-/// Attaches an already-configured retry policy.
-export fn retrying(_ policy: RetryPolicy) -> Retry {
-  policy.attach
+/// Reuses an already-configured retry policy.
+export fn retrying(_ policy: RetryPolicy) -> RetryPolicy {
+  policy
 }
 
-/// Memoizes every cacheable selector with a fresh bounded cache.
-export fn memoizing(capacity: Int) -> Memoize {
-  MemoPolicy.everything(capacity: capacity).attach
+/// Memoizes every cacheable selector with a bounded cache configuration.
+export fn memoizing(capacity: Int) -> MemoPolicy {
+  MemoPolicy.everything(capacity: capacity)
 }
 
 /// Memoizes selectors matching `pattern`.
-export fn memoizing(capacity: Int, matching pattern: SelectorPattern) -> Memoize {
-  MemoPolicy.matching(pattern, capacity: capacity).attach
+export fn memoizing(capacity: Int, matching pattern: SelectorPattern) -> MemoPolicy {
+  MemoPolicy.matching(pattern, capacity: capacity)
 }
 
 /// Memoizes selectors matching `pattern` with entry expiry.
@@ -72,24 +67,24 @@ export fn memoizing(
   capacity: Int,
   matching pattern: SelectorPattern,
   ttl: Duration,
-) -> Memoize {
-  MemoPolicy.matching(pattern, ttl: ttl, capacity: capacity).attach
+) -> MemoPolicy {
+  MemoPolicy.matching(pattern, ttl: ttl, capacity: capacity)
 }
 
-/// Attaches an already-configured memoization policy.
-export fn memoizing(_ policy: MemoPolicy) -> Memoize {
-  policy.attach
+/// Reuses an already-configured memoization policy.
+export fn memoizing(_ policy: MemoPolicy) -> MemoPolicy {
+  policy
 }
 
-/// Per-selector circuit breaking with fresh state and the system clock.
+/// Per-selector circuit breaking with attachment-local state and the system clock.
 export fn circuitBreaking(
   threshold: Int,
   cooldown: Duration,
-) -> CircuitBreaker {
+) -> CircuitPolicy {
   CircuitPolicy.perSelector(
     threshold: threshold,
     cooldown: cooldown,
-  ).attach
+  )
 }
 
 /// Per-selector circuit breaking with a caller-supplied clock.
@@ -97,27 +92,27 @@ export fn circuitBreaking(
   threshold: Int,
   cooldown: Duration,
   clock: Clock,
-) -> CircuitBreaker {
-  CircuitPolicy.perSelector(
-    threshold: threshold,
-    cooldown: cooldown,
-  ).attach(clock: clock)
+) -> ClockedCircuitPolicy {
+  ClockedCircuitPolicy(
+    policy: CircuitPolicy.perSelector(threshold: threshold, cooldown: cooldown),
+    clock: clock,
+  )
 }
 
-/// Attaches an already-configured circuit policy.
-export fn circuitBreaking(_ policy: CircuitPolicy) -> CircuitBreaker {
-  policy.attach
+/// Reuses an already-configured circuit policy.
+export fn circuitBreaking(_ policy: CircuitPolicy) -> CircuitPolicy {
+  policy
 }
 
-/// Per-selector rate limiting with fresh buckets and the system clock.
+/// Per-selector rate limiting with attachment-local buckets and the system clock.
 export fn rateLimiting(
   capacity: Int,
   perSecond: Int,
-) -> RateLimiter {
+) -> RateLimitPolicy {
   RateLimitPolicy(
     capacity: capacity,
     perSecond: perSecond,
-  ).attach
+  )
 }
 
 /// Per-selector rate limiting with a caller-supplied clock.
@@ -125,31 +120,31 @@ export fn rateLimiting(
   capacity: Int,
   perSecond: Int,
   clock: Clock,
-) -> RateLimiter {
-  RateLimitPolicy(
-    capacity: capacity,
-    perSecond: perSecond,
-  ).attach(clock: clock)
+) -> ClockedRateLimitPolicy {
+  ClockedRateLimitPolicy(
+    policy: RateLimitPolicy(capacity: capacity, perSecond: perSecond),
+    clock: clock,
+  )
 }
 
-/// Attaches an already-configured rate-limit policy.
-export fn rateLimiting(_ policy: RateLimitPolicy) -> RateLimiter {
-  policy.attach
+/// Reuses an already-configured rate-limit policy.
+export fn rateLimiting(_ policy: RateLimitPolicy) -> RateLimitPolicy {
+  policy
 }
 
-/// Attaches reusable contract clauses with fresh counters.
-export fn contracting(_ policy: ContractPolicy) -> Contracts {
-  policy.attach
+/// Reuses contract clauses; attachment snapshots them with fresh counters.
+export fn contracting(_ policy: ContractPolicy) -> ContractPolicy {
+  policy
 }
 
 /// Finite call quota with fresh attachment-local budget state.
-export fn quotaLimiting(calls: Int) -> Metered {
-  QuotaPolicy.calls(calls).attach
+export fn quotaLimiting(calls: Int) -> QuotaPolicy {
+  QuotaPolicy.calls(calls)
 }
 
-/// Attaches an already-configured quota policy.
-export fn quotaLimiting(_ policy: QuotaPolicy) -> Metered {
-  policy.attach
+/// Reuses an already-configured quota policy.
+export fn quotaLimiting(_ policy: QuotaPolicy) -> QuotaPolicy {
+  policy
 }
 
 /// Revocation gate backed by the explicit shared `revoker` resource.
@@ -158,8 +153,8 @@ export fn gating(with revoker: Revoker) -> Gate {
 }
 
 /// Records calls into the explicit shared call log.
-export fn spying(into log: CallLog) -> Spy {
-  Spy(log)
+export fn spying(into log: CallLog) -> SpyInterceptor {
+  SpyInterceptor(log)
 }
 
 /// Applies the caller-configured stub set.
@@ -194,12 +189,221 @@ export fn substituting<A>(
   )
 }
 
-/// Identity composition: applying no behavioral layers returns `target`
-/// unchanged, with its exact nominal type and object identity.
-///
-/// Layered overloads remain intentionally absent until the new ordinary
-/// `Proxy<S, T, I>` source-surface path passes its focused compile/runtime
-/// gates. Do not replace this identity law with a proxy operation.
-export fn weave<T>(_ target: T) -> T {
-  target
+
+
+/// Explicit-clock configuration; clock sharing is intentional, circuit state is not.
+export data ClockedCircuitPolicy(policy: CircuitPolicy, clock: Clock)
+
+impl ClockedCircuitPolicy {
+  attach -> CircuitBreaker {
+    self.policy.attach(clock: self.clock)
+  }
+}
+
+/// Explicit-clock configuration; buckets are private to each attachment.
+export data ClockedRateLimitPolicy(policy: RateLimitPolicy, clock: Clock)
+
+impl ClockedRateLimitPolicy {
+  attach -> RateLimiter {
+    self.policy.attach(clock: self.clock)
+  }
+}
+
+/// Intentionally share a budget among otherwise independent attachments.
+export fn quotaLimiting(using budget: Budget) -> Metered {
+  Metered(budget)
+}
+
+/// Acquire a gate and its separately distributable revocation authority.
+export fn revocable<S, T>(_ target: T) -> RevocableGrant<S>
+  where S |= Protocol, T <: S
+{
+  let revoker = Revoker()
+  RevocableGrant<S>(proxy: Proxy<S, T, Gate>(of: target, via: Gate(revoker)), revoker: revoker)
+}
+
+// Direct operations select an explicit source S, never the lexical target surface.
+
+export fn tracing<S, T>(_ target: T, into tracer: Tracer) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, Tracing>(of: target, via: tracing(into: tracer))
+}
+
+export fn timing<S, T, Sink>(_ target: T, into sink: Sink) -> S
+  where S |= Protocol,
+        T <: S,
+        Sink |= TimingSink
+{
+  Proxy<S, T, Timing<Sink>>(of: target, via: Timing<Sink>(sink, clock: SystemClock.instance))
+}
+
+export fn timing<S, T, Sink>(_ target: T, into sink: Sink, clock: Clock) -> S
+  where S |= Protocol,
+        T <: S,
+        Sink |= TimingSink
+{
+  Proxy<S, T, Timing<Sink>>(of: target, via: Timing<Sink>(sink, clock: clock))
+}
+
+export fn retrying<S, T>(_ target: T, attempts: Int) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, Retry>(of: target, via: retrying(attempts: attempts).attach)
+}
+
+export fn retrying<S, T>(_ target: T, attempts: Int, matching pattern: SelectorPattern) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, Retry>(of: target, via: retrying(attempts: attempts, matching: pattern).attach)
+}
+
+export fn retrying<S, T>(_ target: T, _ policy: RetryPolicy) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, Retry>(of: target, via: retrying(policy).attach)
+}
+
+export fn memoizing<S, T>(_ target: T, capacity: Int) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, Memoize>(of: target, via: memoizing(capacity: capacity).attach)
+}
+
+export fn memoizing<S, T>(_ target: T, capacity: Int, matching pattern: SelectorPattern) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, Memoize>(of: target, via: memoizing(capacity: capacity, matching: pattern).attach)
+}
+
+export fn memoizing<S, T>(_ target: T, capacity: Int, matching pattern: SelectorPattern, ttl: Duration) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, Memoize>(of: target, via: memoizing(capacity: capacity, matching: pattern, ttl: ttl).attach)
+}
+
+export fn memoizing<S, T>(_ target: T, _ policy: MemoPolicy) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, Memoize>(of: target, via: memoizing(policy).attach)
+}
+
+export fn circuitBreaking<S, T>(_ target: T, threshold: Int, cooldown: Duration) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, CircuitBreaker>(of: target, via: circuitBreaking(threshold: threshold, cooldown: cooldown).attach)
+}
+
+export fn circuitBreaking<S, T>(_ target: T, threshold: Int, cooldown: Duration, clock: Clock) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, CircuitBreaker>(of: target, via: circuitBreaking(threshold: threshold, cooldown: cooldown, clock: clock).attach)
+}
+
+export fn circuitBreaking<S, T>(_ target: T, _ policy: CircuitPolicy) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, CircuitBreaker>(of: target, via: circuitBreaking(policy).attach)
+}
+
+export fn rateLimiting<S, T>(_ target: T, capacity: Int, perSecond: Int) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, RateLimiter>(of: target, via: rateLimiting(capacity: capacity, perSecond: perSecond).attach)
+}
+
+export fn rateLimiting<S, T>(_ target: T, capacity: Int, perSecond: Int, clock: Clock) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, RateLimiter>(of: target, via: rateLimiting(capacity: capacity, perSecond: perSecond, clock: clock).attach)
+}
+
+export fn rateLimiting<S, T>(_ target: T, _ policy: RateLimitPolicy) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, RateLimiter>(of: target, via: rateLimiting(policy).attach)
+}
+
+export fn contracting<S, T>(_ target: T, _ policy: ContractPolicy) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, Contracts>(of: target, via: contracting(policy).attach)
+}
+
+export fn quotaLimiting<S, T>(_ target: T, calls: Int) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, Metered>(of: target, via: quotaLimiting(calls: calls).attach)
+}
+
+export fn quotaLimiting<S, T>(_ target: T, _ policy: QuotaPolicy) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, Metered>(of: target, via: quotaLimiting(policy).attach)
+}
+
+export fn gating<S, T>(_ target: T, with revoker: Revoker) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, Gate>(of: target, via: gating(with: revoker))
+}
+
+export fn spying<S, T>(_ target: T, into log: CallLog) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, SpyInterceptor>(of: target, via: spying(into: log))
+}
+
+export fn stubbing<S, T>(_ target: T, with stubs: Stubs) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, Stubbing>(of: target, via: stubbing(with: stubs))
+}
+
+export fn recording<S, T>(_ target: T, into tape: Tape) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, Recording>(of: target, via: recording(into: tape))
+}
+
+export fn rewriting<S, T, B>(_ target: T, matching pattern: SelectorPattern, using edit: (B) -> B) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, Rewrite<B>>(of: target, via: Rewrite<B>(pattern: pattern, edit: edit))
+}
+
+export fn substituting<S, T, A>(_ target: T, matching pattern: SelectorPattern, with replacement: A) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, Substitute<A>>(of: target, via: Substitute<A>(pattern: pattern, replacement: replacement))
+}
+
+export fn quotaLimiting<S, T>(_ target: T, using budget: Budget) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, Metered>(of: target, via: quotaLimiting(using: budget))
 }

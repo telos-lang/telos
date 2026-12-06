@@ -1,10 +1,11 @@
 // service_stack.telos: one service, five cross-cutting concerns, none of them in the service.
 //
 // Run: archon run --example service_stack
+import weave_composable_api as W
 from universe.time.clock import SystemClock
 from universe.time.duration import Duration
 from weave_composable_api import (
-  Handles, Histogram, Inspector, Mirror, Registry, SurfaceCompat, Tracer, Viewer, Weave,
+  Handles, Histogram, Inspector, Mirror, Registry, SurfaceCompat, Tracer, Viewer, compose(_, _), weave(_, _),
   catching(_), circuitBreaking(threshold: _, cooldown: _), memoizing(capacity: _, matching: _),
   retrying(attempts: _), timing(into: _, clock: _), tracing(into: _),
 )
@@ -47,14 +48,18 @@ let clock = SystemClock.instance
 let tracer = Tracer(clock)
 let histogram = Histogram()
 
-// Targetless layer factories describe behavior; compatibility `.with` applies them inside-out.
-let service = Weave.of(Accounts())
-  .with(timing(into: histogram, clock: clock))
-  .with(retrying(attempts: 3))
-  .with(circuitBreaking(threshold: 3, cooldown: Duration.seconds(1)))
-  .with(memoizing(capacity: 64, matching: SelectorPattern.from(#describe(_))))
-  .with(tracing(into: tracer))
-  .build
+// Configurations compose outermost-first. Each application attaches fresh state.
+let policy = compose(
+  tracing(into: tracer),
+  compose(
+    memoizing(capacity: 64, matching: SelectorPattern.from(#describe(_))),
+    compose(
+      circuitBreaking(threshold: 3, cooldown: Duration.seconds(1)),
+      compose(retrying(attempts: 3), timing(into: histogram, clock: clock)),
+    ),
+  ),
+)
+let service = W.weave<Accounts::Surface>(Accounts(), policy)
 
 service.open("alice", balance: 100)
 service.deposit("alice", amount: 25)
@@ -71,7 +76,7 @@ for selector in histogram.selectors {
 }
 
 // The same target through a transformer: errors become data on a new surface.
-let safe = catching<Accounts::Surface>(Accounts())
+let safe = W.catching<Accounts::Surface>(Accounts())
 match safe.withdraw("nobody", amount: 5) {
   Result::Ok(balance) => System.print("withdrew, balance \(balance)")
   Result::Error(error) => System.print("withdraw failed: \(error.message)")

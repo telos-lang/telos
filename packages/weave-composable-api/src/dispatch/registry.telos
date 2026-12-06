@@ -93,7 +93,52 @@ class Registry {
 
   /// Every binding, in registration order, as a detached snapshot.
   bindings -> List<Binding> {
-    _bindings.iter.toList
+    let copy = List<Binding>()
+    let mut index = 0
+    while index < _bindings.size {
+      copy.append(_bindings.at(index))
+      index = index + 1
+    }
+    copy
+  }
+
+  /// Exact declared command lookup, without snapshot allocation or subtype search.
+  /// Multiple exact bindings are ambiguous, just as in dynamic selection.
+  findExact(_ descriptor: TypeDescriptor) -> Option<Binding> {
+    let mut result: Option<Binding> = Option<Binding>::None
+    let mut index = 0
+    while index < _bindings.size {
+      let binding = _bindings.at(index)
+      if binding.command == descriptor {
+        if result.isSome {
+          throw AmbiguousDispatchError("multiple exact bindings for \(descriptor)")
+        }
+        result = Option<Binding>::Some(binding)
+      }
+      index = index + 1
+    }
+    result
+  }
+
+  /// Remove all bindings for this receiver identity. Existing delivery
+  /// snapshots remain intact; subsequent resolution observes the change.
+  unregister(_ target: Any) -> Int {
+    let mut removed = 0
+    let mut index = _bindings.size
+    while index > 0 {
+      index = index - 1
+      if _bindings.at(index).target === target {
+        _bindings.remove(at: index)
+        removed = removed + 1
+      }
+    }
+    if removed > 0 { _choices.clear }
+    removed
+  }
+
+  clear -> Unit {
+    _bindings.clear
+    _choices.clear
   }
 
   /// Immutable registry/cache statistics.
@@ -117,26 +162,31 @@ class Registry {
     if found.size == 0 {
       throw NoHandlerError("\(TypeText.render(TypeDescriptor(of: target))) has no exact method \(selector)")
     }
-    for method in found {
-      self.register(target, selector, target.class.acquire(method, for: selector).unwrap)
+    let mut index = 0
+    while index < found.size {
+      self.register(target, selector, target.class.acquire(found.at(index), for: selector).unwrap)
+      index = index + 1
     }
     self
   }
 
   /// Registers every method of `target` that carries a `Handles` attribute.
   discover(_ target: Any) -> Registry {
-    let index = MethodIndex.of(target.class)
-    for method in index.attributed<Handles>() {
+    let methods = MethodIndex.of(target.class).attributed<Handles>()
+    let mut index = 0
+    while index < methods.size {
+      let method = methods.at(index)
       match method.selector {
         Option::Some(selector) => self.register(target, selector, target.class.acquire(method, for: selector).unwrap)
         Option::None => {}
       }
+      index = index + 1
     }
     self
   }
 
   register(_ target: Any, _ selector: Selector, _ method: DynamicMethod) -> Unit {
-    let parameters = Packs.values(method.signature.parameters)
+    let parameters = Packs.typed<ParameterDescriptor>(method.signature.parameters)
     if parameters.size != 1 {
       throw NoHandlerError("\(selector): a handler takes exactly one positional parameter")
     }
@@ -168,20 +218,22 @@ class Registry {
           return Option<Binding>::None
         }
         let best = List<Int>()
-        for candidate in applicable {
+        let mut candidateIndex = 0
+        while candidateIndex < applicable.size {
+          let candidate = applicable.at(candidateIndex)
           let mut beatsAll = true
-          for rival in applicable {
+          let mut rivalIndex = 0
+          while rivalIndex < applicable.size and beatsAll {
+            let rival = applicable.at(rivalIndex)
             if candidate != rival {
               let a = _bindings.at(candidate).command
               let b = _bindings.at(rival).command
-              if not a.isSubtype(of: b, viewedFrom: _viewer) {
-                beatsAll = false
-              }
+              if not a.isSubtype(of: b, viewedFrom: _viewer) { beatsAll = false }
             }
+            rivalIndex = rivalIndex + 1
           }
-          if beatsAll {
-            best.append(candidate)
-          }
+          if beatsAll { best.append(candidate) }
+          candidateIndex = candidateIndex + 1
         }
         if best.size != 1 {
           throw AmbiguousDispatchError("\(TypeText.render(descriptor)): \(applicable.size) handlers are equally specific")
@@ -195,57 +247,63 @@ class Registry {
   /// Runs the most specific handler of `command` and returns its result as `R`.
   /// Raises `NoHandlerError` when none admits the command's exact type.
   dispatch<C, R>(_ command: C) -> R {
-    match self.find(TypeDescriptor(of: command)) {
-      Option::None => {
-        throw NoHandlerError("no handler for \(TypeText.render(TypeDescriptor(of: command)))")
-      }
-      Option::Some(binding) => {
-        match Message<Selector, Pack<C>, R>(for: binding.selector, with: Pack(command)) {
-          Result::Ok(message) => binding.method.invoke(message, on: binding.target)
-          Result::Error(error) => throw error
-        }
-      }
+    let found = self.find(TypeDescriptor(of: command))
+    if found.isNone {
+      throw NoHandlerError("no handler for \(TypeText.render(TypeDescriptor(of: command)))")
+    }
+    self.deliver<C, R>(found.unwrap, command)
+  }
+
+  private deliver<C, R>(_ binding: Binding, _ command: C) -> R {
+    match Message<Selector, Pack<C>, R>(for: binding.selector, with: Pack(command)) {
+      Result::Ok(message) => binding.method.invoke(message, on: binding.target)
+      Result::Error(error) => throw error
     }
   }
 
-  /// Like `dispatch`, but reports a missing handler as `None` instead of raising.
+  /// Reports only absence as None; ambiguous routes and body errors propagate.
   tryDispatch<C, R>(_ command: C) -> Option<R> {
-    match self.find(TypeDescriptor(of: command)) {
-      Option::None => Option<R>::None
-      Option::Some(_) => Option<R>::Some(self.dispatch<C, R>(command))
-    }
+    let found = self.find(TypeDescriptor(of: command))
+    if found.isNone { return Option<R>::None }
+    Option<R>::Some(self.deliver<C, R>(found.unwrap, command))
   }
 
   /// Runs every handler that admits `event`, most specific first, and returns how many ran.
   publish<E>(_ event: E) -> Int {
     let descriptor = TypeDescriptor(of: event)
     let matched = List<Binding>()
-    for binding in _bindings {
-      if descriptor.isSubtype(of: binding.command, viewedFrom: _viewer) {
-        matched.append(binding)
-      }
+    let mut index = 0
+    while index < _bindings.size {
+      let binding = _bindings.at(index)
+      if descriptor.isSubtype(of: binding.command, viewedFrom: _viewer) { matched.append(binding) }
+      index = index + 1
     }
     let ordered = self.mostSpecificFirst(matched)
-    for binding in ordered {
+    index = 0
+    while index < ordered.size {
+      let binding = ordered.at(index)
       match Message<Selector, Pack<E>, Any>(for: binding.selector, with: Pack(event)) {
         Result::Ok(message) => {
           binding.method.invoke(message, on: binding.target)
         }
         Result::Error(error) => throw error
       }
+      index = index + 1
     }
     ordered.size
   }
 
   /// `bindings` in a stable topological order: each binding precedes every
   /// binding whose command type is a strict supertype of its own. Unrelated
-  /// bindings keep registration order. A plain insertion sort is not enough
+  /// bindings use registration order among currently eligible minima. A plain insertion sort is not enough
   /// here, because subtyping is a partial order: an unrelated binding would
   /// stop the scan and leave a subtype behind its supertype.
   mostSpecificFirst(_ bindings: List<Binding>) -> List<Binding> {
     let remaining = List<Binding>()
-    for binding in bindings {
-      remaining.append(binding)
+    let mut copyIndex = 0
+    while copyIndex < bindings.size {
+      remaining.append(bindings.at(copyIndex))
+      copyIndex = copyIndex + 1
     }
     let ordered = List<Binding>()
     while remaining.size > 0 {
@@ -255,10 +313,13 @@ class Registry {
       while index < remaining.size and not found {
         let candidate = remaining.at(index).command
         let mut minimal = true
-        for other in remaining {
-          if other.command != candidate and other.command.isSubtype(of: candidate, viewedFrom: _viewer) {
+        let mut otherIndex = 0
+        while otherIndex < remaining.size and minimal {
+          let other = remaining.at(otherIndex).command
+          if other.isSubtype(of: candidate, viewedFrom: _viewer) and not candidate.isSubtype(of: other, viewedFrom: _viewer) {
             minimal = false
           }
+          otherIndex = otherIndex + 1
         }
         if minimal {
           pick = index

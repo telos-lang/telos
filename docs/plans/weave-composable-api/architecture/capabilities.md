@@ -7,13 +7,13 @@ All code examples are target sketches, not executable certification.
 Construct meaningful stateful objects directly: Spy(target) / Spy(on: target), Stub(on: target), Mock(on: target), Recorder(on: target). Keep their instrumented surface accessible as target (document that this is not the raw object). Generic S is caller-authorized; preserve surface identity/evidence without returning the raw target. Underlying Spy/Stubbing/Recording adapters remain composable with direct tracing/recording functions; no mandatory Weave builder.
 
 ```telos
-let spy = Spy(on: Catalog())
+let spy = Spy(Catalog())
 spy.target.find(id)
 expectEqual(spy.count(#find(_)), 1)
-let stub = Stub(on: Catalog())
+let stub = Stub(Catalog())
 stub.when(#find(_)).returns(product)
-let recording = Recorder(on: catalog)
-let report = recording.tape.replay(on: candidate)
+let recording = Recorder(catalog)
+let report = recording.tape.replay(candidate)
 ```
 
 Spy exposes immutable calls snapshot, count(selector), called(selector), calls(of: selector), lastCall, clear(). Assertions separate from observation (testkit adapter). Stub supports returns/answers/raises, partial forwarding vs strict unexpected-call rejection; strict target-free mocks are gated on admissible proxy construction. Mock verifies expectations separately from canned responses. Never fabricate a target with untyped or invalid surface. Recorder owns tape, reports structured divergence, comparison policies and errors; verify receiver/argument semantics, generic arguments and recorded error equivalence, immutable snapshots vs mutable identity, replay side effects, redaction and bounded capture.

@@ -1,0 +1,62 @@
+from weave_composable_api import Stub, Mock
+from universe.selector import Selector
+from universe.pack import Pack, PositionalPackView
+
+protocol Surface {
+  square(_ n: Int) -> Int
+  concat(_ a: String, _ b: String) -> String
+  ...
+}
+
+class Pure {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  square(_ n: Int) -> Int {
+    _calls = _calls + 1
+    n * n
+  }
+  concat(_ a: String, _ b: String) -> String {
+    _calls = _calls + 1
+    a + b
+  }
+}
+
+let source = Pure()
+let selector = Selector.parse("square(_)").unwrap
+let stub = Stub<Surface>(on: source)
+let rule = stub.when(selector: selector)
+rule.returns(42)
+let wrong = (|| { rule.returns("wrong") }).attempt().isErr
+let first = stub.target.square(3) == 42 and source.calls == 0
+let forwarded = stub.target.concat("a", "b") == "ab" and source.calls == 1
+rule.answers<Pack<Int>, Int>(|args| {
+  let view: PositionalPackView<Dynamic> = args.positionalView
+  match view {
+    PositionalPackView::Entry(value, _) => { if value is Int { value + 1 } else { 0 } }
+    PositionalPackView::Empty => 0
+  }
+})
+let computed = stub.target.square(5) == 6
+rule.raises(Error("canned"))
+let raised = (|| { stub.target.square(2) }).attempt().isErr
+System.print("##probe checked-stub \(if wrong and first and forwarded and computed and raised { "pass" } else { "FAIL" })")
+
+let family = Stub<Surface>(on: source)
+family.when(&source.square(_)).returns(55)
+System.print("##probe family-stub \(if family.target.square(2) == 55 and source.calls == 1 { "pass" } else { "FAIL" })")
+
+let mock = Mock<Surface>(on: source)
+mock.expect(selector, times: 1)
+let missing = not mock.verify.agrees
+mock.when(selector: selector).returns(7)
+let expected = mock.target.square(2) == 7 and mock.verify.agrees
+let extra = (|| { mock.target.square(2) }).attempt().isErr
+let unknown = (|| { mock.target.concat("a", "b") }).attempt().isErr
+let ok = missing and expected and extra and unknown and mock.verify.rejected == 2 and not mock.verify.agrees and source.calls == 1
+System.print("##probe strict-mock \(if ok { "pass" } else { "FAIL" })")
+
+let strict = Stub<Surface>(on: source, strict: true)
+let strictMiss = (|| { strict.target.square(2) }).attempt().isErr
+let invalidSelector = (|| { strict.when(selector: Selector.parse("calls").unwrap) }).attempt().isErr
+System.print("##probe strict-stub \(if strictMiss and invalidSelector and source.calls == 1 { "pass" } else { "FAIL" })")

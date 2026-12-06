@@ -20,10 +20,10 @@ uniformly.
 
 | Function | Result mapping | Delivery |
 |---|---|---|
-| `catching<S>(target)` | `R` → `Result<R, Error>` | Immediate. Success becomes `Result::Ok`; raised errors become `Result::Error`. |
-| `quieting<S>(target)` | `R` → `Option<R>` | Immediate. Success becomes `Some`; raised errors become `None`. |
-| `measuring<S>(target)` / `measuring<S>(target, clock:)` | `R` → `(value: R, elapsed: Duration)` | Immediate. Defaults to `SystemClock.instance`; explicit clock supports deterministic measurement. Errors still propagate. |
-| `deferring<S>(target)` | `R` → `() -> R` | Deferred. Arguments are captured; each thunk invocation starts a fresh target delivery. |
+| `W.catching<S>(target)` | `R` → `Result<R, Error>` | Immediate. Success becomes `Result::Ok`; raised errors become `Result::Error`. |
+| `W.quieting<S>(target)` | `R` → `Option<R>` | Immediate. Success becomes `Some`; raised errors become `None`. |
+| `W.measuring<S>(target)` / `W.measuring<S>(target, clock:)` | `R` → `(value: R, elapsed: Duration)` | Immediate. Defaults to `SystemClock.instance`; explicit clock supports deterministic measurement. Errors still propagate. |
+| `W.deferring<S>(target)` | `R` → `() -> R` | Deferred. Arguments are captured; each thunk invocation starts a fresh target delivery. |
 
 ```telos
 from universe.time.clock import SystemClock
@@ -32,15 +32,15 @@ from weave_composable_api.fixtures import Accounts, Counter
 
 let accounts = Accounts()
 
-let safe = catching<Accounts::Surface>(accounts)
-let optional = quieting<Accounts::Surface>(accounts)
+let safe = W.catching<Accounts::Surface>(accounts)
+let optional = W.quieting<Accounts::Surface>(accounts)
 
-let measured = measuring<Accounts::Surface>(
+let measured = W.measuring<Accounts::Surface>(
   accounts,
   clock: SystemClock.instance,
 )
 
-let deferred = deferring<Accounts::Surface>(accounts)
+let deferred = W.deferring<Accounts::Surface>(accounts)
 let balanceLater = deferred.balance("alice")
 let balance = balanceLater.call()
 ```
@@ -51,12 +51,12 @@ implementation centralizes the `S`, `T <: S`, `TransformSend`, and
 `TransformedSurface` constraints.
 
 The façade is intentionally zero-overhead at the proxy-structure level:
-`catching<S>(target)` produces the same generated proxy type as the low-level
+`W.catching<S>(target)` produces the same generated proxy type as the low-level
 `Weave.of(target).transforming<Attempted>(Catching()).build` path; it does not
 wrap that proxy in an additional façade object.
 
 They are ordinary composable operations. Nesting is outside-in. For example,
-`measuring<S>` followed by `catching<ResultSurface<S, Measured>>` produces
+`W.measuring<S>` followed by `W.catching<ResultSurface<S, Measured>>` produces
 `Result<(value: R, elapsed: Duration), Error>`. `ResultSurface` hides the
 identity argument-map plumbing while keeping the outer operation's source
 surface explicit; the concrete proxy target type is still inferred.
@@ -66,87 +66,133 @@ from the target argument and then checked against `T <: S`. The implementation
 still names both type parameters internally because `Proxy.transforming`
 requires both pieces of evidence.
 
-## Behavior-preserving layers
+## Behavior-preserving operations and reusable composition
 
-Behavior-preserving operations are now **targetless semantic layer factories**:
+Explicit generic free-function calls use a module alias on this toolchain:
 
-| Function | Fresh behavior |
+```telos
+import weave_composable_api as W
+```
+
+Direct functions take a target and an explicitly selected source protocol. Targetless
+forms retain reusable configuration, not an already-attached private cache, bucket,
+circuit or budget.
+
+```telos
+let policy = memoizing(capacity: 64, matching: SelectorPattern.from(#describe(_)))
+let first = W.memoizing<Accounts::Surface>(Accounts(), policy)
+let second = W.memoizing<Accounts::Surface>(Accounts(), policy)
+```
+
+The two applications have independent memoization state. Explicitly supplied
+resources such as a tracer, clock, tape, call log or shared `Budget` retain their
+identity.
+
+| Operation | Targetless behavior |
 |---|---|
-| `tracing(into: tracer)` | call-tree observation into an explicit shared tracer |
-| `timing(into: sink)` | latency observation using the system clock |
-| `retrying(attempts:)` | fresh retry counters and production sleeping |
-| `memoizing(capacity:, matching:)` | fresh bounded cache |
-| `circuitBreaking(threshold:, cooldown:)` | fresh per-selector circuits |
-| `rateLimiting(capacity:, perSecond:)` | fresh per-selector token buckets |
-| `quotaLimiting(calls:)` | fresh finite call budget |
-| `contracting(policy)` | fresh contract counters over reusable clauses |
-| `gating(with: revoker)` | revocation through an explicit shared control resource |
-| `spying(into: log)` | call observation into an explicit shared log |
-| `stubbing(with: stubs)` | configured test answers without target delivery |
-| `recording(into: tape)` | replayable history into an explicit shared tape |
-| `rewriting(matching:, using:)` | typed argument-pack rewrite for matching selectors |
-| `substituting(matching:, with:)` | typed argument-pack replacement for matching selectors |
+| `retrying(attempts:, matching:)` | retry configuration |
+| `memoizing(capacity:, matching:)` | bounded cache configuration |
+| `circuitBreaking(threshold:, cooldown:)` | circuit configuration |
+| `rateLimiting(capacity:, perSecond:)` | token bucket configuration |
+| `quotaLimiting(calls:)` | private budget configuration |
+| `quotaLimiting(using:)` | intentionally shared budget |
+| `contracting(policy)` | reusable contract clauses, snapshotted on attachment |
+| `tracing(into:)`, `timing(into:)` | observation into supplied sink |
+| `gating(with:)`, `spying(into:)`, `recording(into:)` | supplied resource |
+| `stubbing(with:)`, `rewriting(matching:, using:)`, `substituting(matching:, with:)` | configured behavior |
+| `catching()`, `quieting()`, `deferring()`, `measuring()` | result-map configuration |
 
-These functions do **not** create a proxy and therefore do not depend on the
-ordinary-Proxy explicit-`S` blocker. Today they can be applied through the
-compatibility path:
+Use `compose(outer, inner)` and `W.weave<S>(target, decorator)` to combine
+configurations. The inner layer attaches first and the outer layer receives the
+call first. Binary composition is the supported design; arbitrary heterogeneous
+variadic composition is not supplied.
+
+```telos
+let policy = compose(
+  memoizing(capacity: 64, matching: SelectorPattern.from(#describe(_))),
+  quotaLimiting(calls: 10),
+)
+let service = W.weave<Accounts::Surface>(Accounts(), policy)
+```
+
+`Decorator<S>` has an associated `Output`; compositions propagate the inner
+output as the outer input, rather than erasing it. For example,
+`compose(catching(), measuring(clock: clock))` maps each result to
+`Result<(value: R, elapsed: Duration), Error>`.
+
+`weave(target)` is exact identity: no proxy is allocated.
+The low-level compatibility builder remains available for existing tests and
+custom interceptors. It accepts attached interceptors, so policy factories now
+need explicit `.attach` when used with it:
 
 ```telos
 let service = Weave.of(target)
-  .with(retrying(attempts: 3))
-  .with(circuitBreaking(threshold: 5, cooldown: Duration.seconds(10)))
+  .with(retrying(attempts: 3).attach)
+  .with(circuitBreaking(threshold: 5, cooldown: Duration.seconds(10)).attach)
   .build
 ```
 
-The canonical application name is already reserved for the only universally
-safe base case:
+Both forms use the same interception engines. The legacy builder's last
+`.with` is outermost. In the functional form `compose(outer, inner)` lists
+the outer layer first.
+
+### Management and testing instruments
 
 ```telos
-let unchanged = weave(target)
+let cache = Memoization<Accounts::Surface>(on: Accounts(), policy: memoizing(capacity: 64))
+let spy = Spy<Accounts::Surface>(on: Accounts())
+let recorder = Recorder<Accounts::Surface>(on: Accounts())
+let grant = W.revocable<Accounts::Surface>(Accounts())
 ```
 
-`weave(target)` is exact identity: it creates no proxy and preserves the
-target's nominal type and object identity.
+For the cache constructor, use a `MemoPolicy` (not a composition of policies).
+The instruments expose `target` for distribution and separate observation or
+control operations: cache statistics and invalidation, spy calls and clearing,
+recording and replay, and revocation. `CallRecorder` is the metadata-only
+observation sink; `Recorder<S>` is the replay instrument. The low-level spy
+interceptor is named `SpyInterceptor`. Replay uses the existing tape semantics
+and can repeat side effects; it is not a new typed replay engine.
 
-The remaining blocker is every **layered** overload—eventually
-`weave(target, retrying(...), circuitBreaking(...))`—because ordinary
-behavior-preserving proxy creation must first honor caller-selected source
-surface `S`. No `T::Surface` workaround is used here.
+The verification suite and the `composition` probe are the acceptance gates for
+the new generic conformance and cross-artifact composition path. Run the independent
+`python3 packages/weave-composable-api/scripts/check/composition_core.py` gate
+from the repository root to certify the minimal algebra. See
+[the implementation checkpoint](docs/COMPOSABLE-API-IMPLEMENTATION.md) for
+verified results, the remaining full-package artifact blocker and deferred work.
 
-### Layer order
+### Typed command and event buses; checked test doubles
 
-The compatibility builder applies layers **inside-out**:
+The second implementation tranche adds `Command`, `CommandBus`, `EventBus`,
+`Stub<S>` and `Mock<S>`. Typed command discovery requires explicit command
+evidence; events publish to Unit-returning subscribers. Stub registration
+accepts a unique monomorphic exact source route, checks typed responses
+before attachment use, and rejects unsupported route shapes rather than
+guessing. Strict mocks reject excess and unexpected calls before delivery.
 
-```telos
-Weave.of(target)
-  .with(inner)
-  .with(outer)
-  .build
-```
+See [public instruments implementation](docs/PUBLIC-INSTRUMENTS-IMPLEMENTATION.md)
+for full usage, registration contracts, isolated runtime results and the
+remaining bus publication blocker.
 
-is behaviorally `outer(inner(target))`; the last `.with` runs first on
-entry. The future direct form intentionally uses the inverse listing
-convention:
+### Checked contracts, bounded inspection and Pack dispatch
 
-```telos
-weave(target, outer, inner)
-```
+`ContractSet<S>` registers checked exact-route predicates with `forRoute`.
+`Inspector.metadata(value)` is passive; `Inspector.activeGetters(depth:, nodes:)`
+uses an explicit getter allowlist, redaction and a hard node budget.
+`Multimethod<R>.onPack<Pack<...>>` supports arbitrary closed positional
+arity through a checked Pack body and a variadic `call` entry point.
 
-also means `outer(inner(target))`. Layer factories themselves are
-order-neutral values; only application determines nesting. The law suite uses
-memoization and quota to prove this distinction, because an outer cache can
-skip an inner quota on hits while an outer quota charges every caller entry.
+See [third-tranche implementation checkpoint](docs/CONTRACTS-INSPECTION-DISPATCH-IMPLEMENTATION.md)
+for usage, isolated runtime results and the remaining compiler gates.
 
-Stateful policy values remain reusable independently of the ordinary-Proxy blocker:
-`CircuitPolicy.attach`, `RateLimitPolicy.attach`, `RetryPolicy.attach`,
-`MemoPolicy.attach`, `QuotaPolicy.attach`, and `ContractPolicy.attach` create fresh runtime state. Configuration factories keep
-intent visible: `CircuitPolicy.whole` / `perSelector`,
-`RetryPolicy.attempts(..., matching:)`, `MemoPolicy.matching`, and `QuotaPolicy.calls`. Internally these policies share `CallSelection` for the same all-vs-pattern scope semantics. Memo policies copy and
-validate their rule configuration before attachment.
-Time-based policy `attach` getters use `SystemClock.instance`; deterministic code can call `attach(clock:)`. The zero-argument retry
-attachment uses `SystemSleeper`; tests can inject `RecordingSleeper` or
-`NoSleeper` explicitly. Retry delay schedules use the standard
-`universe.concurrency.Backoff` rather than a package-local duplicate.
+### Registry lifecycle and runtime-certified instruments
+
+`CommandBus`, `EventBus` and `Registry` support receiver-identity
+`unregister(target)` and `clear`. Independent artifact probes certify
+the typed buses, legacy registry, LRU and method index, plus
+`Memoization<S>`, `Spy<S>` and `Recorder<S>`.
+
+See [registry and instrument verification](docs/REGISTRY-INSTRUMENTS-VERIFICATION.md)
+for the current publication and runtime gates.
 
 ## Root API boundary
 
@@ -159,7 +205,7 @@ package root.
 Stateful interceptor engines follow the same rule. The root exports
 `MemoPolicy`, `RetryPolicy`, `CircuitPolicy`, `RateLimitPolicy`,
 `QuotaPolicy`, `ContractPolicy`, and their observation types; concrete
-runtime engines/resources live under `weave_composable_api.intercept`.
+runtime engines live under `weave_composable_api.intercept`.
 
 Mutable cache internals are not part of the observation API: use
 `Memoize.stats` and `Registry.stats`; their backing caches are private.
@@ -167,7 +213,7 @@ Mutable cache internals are not part of the observation API: use
 The same rule applies to execution mechanics: sleeper implementations,
 low-level transform handlers/identity maps, and the benchmark harness live in
 `weave_composable_api.intercept` or `weave_composable_api.bench` rather than
-the root namespace. Concrete behavior interceptors such as `Timing`, `Tracing`, `Rewrite`, `Gate`, `Spy`, `Stubbing`, and `Recording` are likewise advanced-submodule types; root callers use their semantic factories. The root keeps the semantic result maps
+the root namespace. Concrete behavior interceptors such as `Timing`, `Tracing`, `Rewrite`, `Gate`, `SpyInterceptor`, `Stubbing`, and `Recording` are likewise advanced-submodule types; root callers use their semantic factories. The root keeps the semantic result maps
 (`Attempted`, `Measured`, `Deferred`, `Maybe`) because callers use them
 with `ResultSurface`.
 

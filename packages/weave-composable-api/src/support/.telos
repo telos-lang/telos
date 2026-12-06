@@ -4,6 +4,8 @@ expose .attempt
 expose .packs
 expose .viewer
 expose .lru
+expose .exact_route
+expose .lists
 
 from .attempt import Attempt
 from .packs import Packs

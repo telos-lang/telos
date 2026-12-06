@@ -1,5 +1,6 @@
 //! Test doubles: spies and stubs written as typed interceptors.
 
+from weave_composable_api.support.lists import Lists
 from universe.collection import MutMap
 from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
@@ -8,7 +9,7 @@ from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocat
 from weave_composable_api.errors import StubMissError
 from weave_composable_api.support import Attempt
 
-/// One call a `Spy` observed.
+/// One call a `SpyInterceptor` observed.
 data Observed(
   /// Exact caller selector.
   selector: Selector,
@@ -42,7 +43,7 @@ class CallLog {
 
   /// Every observation, oldest first, as a detached snapshot.
   calls -> List<Observed> {
-    _calls.iter.toList
+    Lists.copy<Observed>(_calls)
   }
 
   /// Number of observations.
@@ -52,9 +53,14 @@ class CallLog {
 
   /// Observations of `selector`, returned as a detached snapshot.
   of(_ selector: Selector) -> List<Observed> {
-    _calls.iter
-      .filter(|call| { call.selector == selector })
-      .toList
+    let result = List<Observed>()
+    let mut index = 0
+    while index < _calls.size {
+      let call = _calls.at(index)
+      if call.selector == selector { result.append(call) }
+      index = index + 1
+    }
+    result
   }
 
   /// Number of times `selector` was called.
@@ -76,9 +82,9 @@ class CallLog {
 }
 
 /// Delivers every call and records it, including its result or failure.
-data Spy(_ log: CallLog)
+data SpyInterceptor(_ log: CallLog)
 
-impl<S> Intercept<S> for Spy {
+impl<S> Intercept<S> for SpyInterceptor {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
@@ -195,4 +201,4 @@ impl<S> Intercept<S> for Stubbing {
   }
 }
 
-export Observed, CallLog, Spy, Stubs, Stubbing
+export Observed, CallLog, SpyInterceptor, Stubs, Stubbing

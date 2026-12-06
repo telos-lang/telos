@@ -112,7 +112,7 @@ suite.case("multimethod registration snapshots its parameter contract") || {
   parameters.clear
 
   Test.expectEqual(dispatch.call1(Circle(radius: 1)), "shape", "caller mutation cannot rewrite the registered case")
-  Test.expectRaises("cache capacity must be positive", || {
+  let _ = Test.expectRaises("cache capacity must be positive", || {
     Multimethod<Int>("invalid", capacity: 0, viewer: Viewer.library)
   })
 }
@@ -145,7 +145,7 @@ suite.case("a registry dispatches by the exact type of the command") || {
 
 suite.case("a registry reports missing and ambiguous handlers") || {
   let registry = Registry.standard
-  Test.expectRaises("nothing registered", || { registry.dispatch<Deposit, Int>(Deposit()) })
+  let _ = Test.expectRaises("nothing registered", || { registry.dispatch<Deposit, Int>(Deposit()) })
   Test.expectEqual(registry.tryDispatch<Deposit, Int>(Deposit()), Option<Int>::None, "tryDispatch reports None")
   registry.bind(Handlers(), Selector.parse("onDeposit(_)").unwrap)
   Test.expectEqual(registry.dispatch<Deposit, Int>(Deposit()), 1, "after bind")

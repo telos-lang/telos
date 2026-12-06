@@ -1,0 +1,52 @@
+from universe.callable.dispatch import Protocol, Intercept, Invocation, CallSite, Intercepted, TransformSend, Transformation, TransformedSurface, MappedArmOf
+from universe.proxy import Proxy
+
+data Pass()
+
+impl<S> Intercept<S> for Pass {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    inv.proceed()
+  }
+}
+
+export data PassPolicy()
+
+impl<S> Decorator<S> for PassPolicy
+  where S |= Protocol
+{
+  type Output = S
+
+  apply(_ target: S) -> S {
+    Proxy<S, S, Pass>(of: target, via: Pass())
+  }
+}
+
+type Same<T> = T
+type Marked<T> = (value: T, marker: Int)
+type Nested<S> = TransformedSurface<S, Same, Marked>
+export data Mark()
+
+impl<S> TransformSend<S, Same, Marked> for Mark {
+  transformSend<Site, ExposedArm>(
+    around t: Transformation<S, Same, Marked, Site, ExposedArm>,
+  ) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Marked>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Marked>>,
+          ExposedArm |= MappedArmOf<S, Same, Marked>
+  {
+    (value: t.proceed(with: t.arguments), marker: 7)
+  }
+}
+
+impl<S> Decorator<S> for Mark
+  where S |= Protocol,
+        Nested<S> |= Protocol
+{
+  type Output = Nested<S>
+
+  apply(_ target: S) -> Nested<S> {
+    Proxy.transforming<S, S, Same, Marked, Mark>(of: target, via: self)
+  }
+}

@@ -18,13 +18,18 @@ class MethodIndex {
   _table: MethodTable
   _methods: List<MethodDescriptor>
   _byBase: MutMap<Symbol, List<MethodDescriptor>>
+  _baseNames: List<Symbol>
 
   /// Indexes every entry of `table`.
   init Self(_ table: MethodTable) {
     _table = table
     _methods = List<MethodDescriptor>()
     _byBase = MutMap<Symbol, List<MethodDescriptor>>()
-    for method in Packs.typed<MethodDescriptor>(table.entries) {
+    _baseNames = List<Symbol>()
+    let methods = Packs.typed<MethodDescriptor>(table.entries)
+    let mut index = 0
+    while index < methods.size {
+      let method = methods.at(index)
       _methods.append(method)
       let base = MethodIndex.baseOf(method)
       match _byBase.get(base) {
@@ -35,8 +40,10 @@ class MethodIndex {
           let created = List<MethodDescriptor>()
           created.append(method)
           _byBase.insert(created, for: base)
+          _baseNames.append(base)
         }
       }
+      index = index + 1
     }
   }
 
@@ -78,7 +85,7 @@ class MethodIndex {
 
   /// Every method, in table order, as a detached snapshot.
   all -> List<MethodDescriptor> {
-    _methods.iter.toList
+    Self.copy(_methods)
   }
 
   /// Number of methods.
@@ -88,115 +95,130 @@ class MethodIndex {
 
   /// Every base symbol, in first-seen order.
   baseNames -> List<Symbol> {
-    _byBase.keys.toList
+    let result = List<Symbol>()
+    let mut index = 0
+    while index < _baseNames.size {
+      result.append(_baseNames.at(index))
+      index = index + 1
+    }
+    result
   }
 
   /// Methods that serve `base`, as a detached snapshot.
   named(_ base: Symbol) -> List<MethodDescriptor> {
     match _byBase.get(base) {
-      Option::Some(methods) => methods.iter.toList
+      Option::Some(methods) => Self.copy(methods)
       Option::None => List<MethodDescriptor>()
     }
   }
 
-  /// Methods declared for one exact selector.
+  Self.copy(_ methods: List<MethodDescriptor>) -> List<MethodDescriptor> {
+    let result = List<MethodDescriptor>()
+    let mut index = 0
+    while index < methods.size {
+      result.append(methods.at(index))
+      index = index + 1
+    }
+    result
+  }
+
+  private selecting(_ predicate: (MethodDescriptor) -> Bool) -> List<MethodDescriptor> {
+    let result = List<MethodDescriptor>()
+    let mut index = 0
+    while index < _methods.size {
+      let method = _methods.at(index)
+      if predicate.call(method) { result.append(method) }
+      index = index + 1
+    }
+    result
+  }
+
   exact -> List<MethodDescriptor> {
-    _methods.iter
-      .filter(|method| { MethodIndex.isExactRoute(method.route) })
-      .toList
+    self.selecting(|method| { Self.isExactRoute(method.route) })
   }
 
-  /// Rest declarations, each once.
   rest -> List<MethodDescriptor> {
-    _methods.iter
-      .filter(|method| { not MethodIndex.isExactRoute(method.route) })
-      .toList
+    self.selecting(|method| { not Self.isExactRoute(method.route) })
   }
 
-  /// Arms guarded per receiver type.
   conditional -> List<MethodDescriptor> {
-    _methods.iter
-      .filter(|method| { method.isConditional })
-      .toList
+    self.selecting(|method| { method.isConditional })
   }
 
-  /// Methods written in Telos source.
   fromSource -> List<MethodDescriptor> {
-    _methods.iter
-      .filter(|method| {
-        match method.kind {
-          ImplementationKind::Source => true
-          _ => false
-        }
-      })
-      .toList
+    self.selecting(|method| {
+      match method.kind {
+        ImplementationKind::Source => true
+        _ => false
+      }
+    })
   }
 
-  /// Methods that are generated proxy stubs.
   proxyStubs -> List<MethodDescriptor> {
-    _methods.iter
-      .filter(|method| {
-        match method.kind {
-          ImplementationKind::ProxyStub => true
-          _ => false
-        }
-      })
-      .toList
+    self.selecting(|method| {
+      match method.kind {
+        ImplementationKind::ProxyStub => true
+        _ => false
+      }
+    })
   }
 
-  /// Methods provided by a trait.
   traitProvided -> List<MethodDescriptor> {
-    _methods.iter
-      .filter(|method| {
-        match method.kind {
-          ImplementationKind::TraitProvided(_) => true
-          _ => false
-        }
-      })
-      .toList
+    self.selecting(|method| {
+      match method.kind {
+        ImplementationKind::TraitProvided(_) => true
+        _ => false
+      }
+    })
   }
 
-  /// Methods whose declaring behavior is `holder`.
   declaredBy(_ holder: TypeDescriptor) -> List<MethodDescriptor> {
-    _methods.iter
-      .filter(|method| { method.holder == holder })
-      .toList
+    self.selecting(|method| { method.holder == holder })
   }
 
-  /// Exact methods with `arity` structural slots.
   withArity(_ arity: Int) -> List<MethodDescriptor> {
-    self.exact.iter
-      .filter(|method| {
-        match method.selector {
-          Option::Some(selector) => selector.arity == arity
-          Option::None => false
-        }
-      })
-      .toList
+    self.selecting(|method| {
+      match method.selector {
+        Option::Some(selector) => selector.arity == arity
+        Option::None => false
+      }
+    })
   }
 
-  /// Exact methods that take a labeled argument named `label`.
+  Self.hasLabel(_ method: MethodDescriptor, _ label: Symbol) -> Bool {
+    let found = method.selector
+    if found.isNone { return false }
+    let labels = Packs.typed<Symbol>(found.unwrap.labels)
+    let mut index = 0
+    while index < labels.size {
+      if labels.at(index) == label { return true }
+      index = index + 1
+    }
+    false
+  }
+
   withLabel(_ label: Symbol) -> List<MethodDescriptor> {
-    self.exact.iter
-      .filter(|method| {
-        match method.selector {
-          Option::Some(selector) => Packs.typed<Symbol>(selector.labels)
-            .any(where: |candidate| { candidate == label })
-          Option::None => false
-        }
-      })
-      .toList
+    self.selecting(|method| { Self.hasLabel(method, label) })
   }
 
-  /// Methods carrying at least one attribute of type `A` (MTH-TYPED-ATTRIBUTES).
-  /// Attributes are how a library discovers members: patterns cannot select by name prefix.
+  /// Direct traversal retains the method's reified generic A rather than
+  /// capturing it in an iterator callback.
   attributed<A>() -> List<MethodDescriptor> {
-    _methods.iter
-      .filter(|method| {
-        Packs.typed<Any>(method.attributes)
-          .any(where: |attribute| { attribute is A })
-      })
-      .toList
+    let result = List<MethodDescriptor>()
+    let mut index = 0
+    while index < _methods.size {
+      let method = _methods.at(index)
+      let attributes = Packs.typed<Any>(method.attributes)
+      let mut attributeIndex = 0
+      let mut found = false
+      while attributeIndex < attributes.size and not found {
+        found = attributes.at(attributeIndex) is A
+        attributeIndex = attributeIndex + 1
+      }
+      if found { result.append(method) }
+      index = index + 1
+    }
+    result
   }
 
   /// Resolves `selector` for runtime argument types exactly as a Dynamic send

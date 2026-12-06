@@ -1,3 +1,4 @@
+import weave_composable_api as W
 from testkit import Suite
 from universe.concurrency import Backoff
 from universe.pack import Pack
@@ -9,6 +10,7 @@ from weave_composable_api import (
   BreakerScope,
   BreakerState,
   CircuitPolicy,
+  CircuitOpenError,
   ContractPolicy,
   Histogram,
   MemoPolicy,
@@ -56,12 +58,12 @@ suite.case("semantic layer factories construct fresh behavior-preserving interce
   Test.expectEqual(histogram.count, 1, "timing layer records one call")
 
   let flaky = Flaky(failures: 1)
-  let retried = Weave.of(flaky).with(retrying(attempts: 2)).build
+  let retried = Weave.of(flaky).with(retrying(attempts: 2).attach).build
   Test.expectEqual(retried.fetch(5), 7, "retrying layer recovers with fresh retry state")
 
   let pure = Pure()
   let memoized = Weave.of(pure)
-    .with(memoizing(capacity: 4, matching: SelectorPattern.from(#square(_))))
+    .with(memoizing(capacity: 4, matching: SelectorPattern.from(#square(_))).attach)
     .build
   Test.expectEqual(memoized.square(5), 25, "memoizing first delivery")
   Test.expectEqual(memoized.square(5), 25, "memoizing cached delivery")
@@ -69,30 +71,30 @@ suite.case("semantic layer factories construct fresh behavior-preserving interce
 
   let limitedTarget = Counter(clock: clock, cost: Duration.milliseconds(1))
   let limited = Weave.of(limitedTarget)
-    .with(rateLimiting(capacity: 1, perSecond: 1, clock: clock))
+    .with(rateLimiting(capacity: 1, perSecond: 1, clock: clock).attach)
     .build
   Test.expectEqual(limited.double(1), 2, "rate limiting admits initial token")
-  Test.expectRaises("rate limiting rejects after burst", || { limited.double(1) })
+  let _ = Test.expectRaises("rate limiting rejects after burst", || { limited.double(1) })
 
   let quotaTarget = Counter(clock: clock, cost: Duration.milliseconds(1))
-  let quotaLimited = Weave.of(quotaTarget).with(quotaLimiting(calls: 1)).build
+  let quotaLimited = Weave.of(quotaTarget).with(quotaLimiting(calls: 1).attach).build
   Test.expectEqual(quotaLimited.double(2), 4, "quota layer admits configured call")
-  Test.expectRaises("quota layer exhausts independently", || { quotaLimited.double(2) })
+  let _ = Test.expectRaises("quota layer exhausts independently", || { quotaLimited.double(2) })
 
   let circuitTarget = Flaky(failures: 100)
   let broken = Weave.of(circuitTarget)
-    .with(circuitBreaking(threshold: 1, cooldown: Duration.seconds(10), clock: clock))
+    .with(circuitBreaking(threshold: 1, cooldown: Duration.seconds(10), clock: clock).attach)
     .build
-  Test.expectRaises("first downstream failure trips circuit", || { broken.fetch(1) })
-  Test.expectRaises("open circuit rejects second delivery", || { broken.fetch(1) })
+  let _ = Test.expectRaises("first downstream failure trips circuit", || { broken.fetch(1) })
+  let _ = Test.expectRaises("open circuit rejects second delivery", || { broken.fetch(1) })
   Test.expectEqual(circuitTarget.calls, 1, "circuit layer blocks second target delivery")
 
   let contractPolicy = ContractPolicy()
     .requires<Pack<Int>>(SelectorPattern.from(#double(_)), "positive", |arguments| { Args.first(arguments) > 0 })
   let contractedTarget = Counter(clock: clock, cost: Duration.milliseconds(1))
-  let contracted = Weave.of(contractedTarget).with(contracting(contractPolicy)).build
+  let contracted = Weave.of(contractedTarget).with(contracting(contractPolicy).attach).build
   Test.expectEqual(contracted.double(2), 4, "contracting layer admits valid call")
-  Test.expectRaises("contracting layer rejects invalid call", || { contracted.double(-1) })
+  let _ = Test.expectRaises("contracting layer rejects invalid call", || { contracted.double(-1) })
 }
 
 suite.case("timing feeds per-selector latency statistics") || {
@@ -189,7 +191,7 @@ suite.case("memoization never caches errors or crosses type arguments") || {
   let clock = ManualClock(0)
   let flaky = Flaky(failures: 1)
   let svc = Weave.of(flaky).with(Memoize.everything(capacity: 4, clock: clock)).build
-  Test.expectRaises("first call raises", || { svc.fetch(1) })
+  let _ = Test.expectRaises("first call raises", || { svc.fetch(1) })
   Test.expectEqual(svc.fetch(1), 3, "second call reaches the target: the error was not cached")
   let accounts = Weave.of(Accounts()).with(Memoize.everything(capacity: 4, clock: clock)).build
   Test.expectEqual(accounts.echo<Int>(1), 1, "Int")
@@ -241,44 +243,44 @@ suite.case("retry exhaustion preserves its final downstream cause") || {
   )
   let single = Flaky(failures: 5)
   let once = Weave.of(single).with(Retry(stubborn, sleeper: sleeper)).build
-  Test.expectRaises("not retried", || { once.fetch(1) })
+  let _ = Test.expectRaises("not retried", || { once.fetch(1) })
   Test.expectEqual(single.calls, 1, "a non-retryable error stops after one delivery")
 }
 
 suite.case("policy state constructors reject invalid domains eagerly") || {
   let clock = ManualClock(0)
 
-  Test.expectRaises("circuit rejects zero threshold", || {
+  let _ = Test.expectRaises("circuit rejects zero threshold", || {
     Circuit.of(threshold: 0, cooldown: Duration.seconds(1), clock: clock)
   })
-  Test.expectRaises("circuit rejects negative cooldown", || {
+  let _ = Test.expectRaises("circuit rejects negative cooldown", || {
     Circuit.of(threshold: 1, cooldown: Duration.seconds(-1), clock: clock)
   })
 
-  Test.expectRaises("token bucket rejects zero capacity", || {
+  let _ = Test.expectRaises("token bucket rejects zero capacity", || {
     TokenBucket.of(capacity: 0, perSecond: 1, now: clock.now)
   })
-  Test.expectRaises("token bucket rejects zero refill rate", || {
+  let _ = Test.expectRaises("token bucket rejects zero refill rate", || {
     TokenBucket.of(capacity: 1, perSecond: 0, now: clock.now)
   })
 
-  Test.expectRaises("rate limiter rejects zero capacity", || {
+  let _ = Test.expectRaises("rate limiter rejects zero capacity", || {
     RateLimiter(capacity: 0, perSecond: 1, clock: clock)
   })
-  Test.expectRaises("rate limiter rejects zero refill rate", || {
+  let _ = Test.expectRaises("rate limiter rejects zero refill rate", || {
     RateLimiter(capacity: 1, perSecond: 0, clock: clock)
   })
-  Test.expectRaises("circuit policy rejects zero threshold", || {
+  let _ = Test.expectRaises("circuit policy rejects zero threshold", || {
     CircuitPolicy(
       scope: BreakerScope::Whole,
       threshold: 0,
       cooldown: Duration.seconds(1),
     )
   })
-  Test.expectRaises("rate-limit policy rejects zero capacity", || {
+  let _ = Test.expectRaises("rate-limit policy rejects zero capacity", || {
     RateLimitPolicy(capacity: 0, perSecond: 1)
   })
-  Test.expectRaises("retry policy rejects zero attempts", || {
+  let _ = Test.expectRaises("retry policy rejects zero attempts", || {
     RetryPolicy(
       maxAttempts: 0,
       backoff: Backoff.none,
@@ -287,32 +289,32 @@ suite.case("policy state constructors reject invalid domains eagerly") || {
     )
   })
 
-  Test.expectRaises("standard Backoff rejects negative fixed delay", || {
+  let _ = Test.expectRaises("standard Backoff rejects negative fixed delay", || {
     Backoff.fixed(Duration.milliseconds(-1))
   })
-  Test.expectRaises("standard Backoff rejects maximum below initial", || {
+  let _ = Test.expectRaises("standard Backoff rejects maximum below initial", || {
     Backoff.exponential(Duration.milliseconds(10), Duration.milliseconds(1))
   })
-  Test.expectRaises("memo policy rejects negative ttl", || {
+  let _ = Test.expectRaises("memo policy rejects negative ttl", || {
     MemoPolicy.matching(
       SelectorPattern.from(#square(_)),
       ttl: Duration.milliseconds(-1),
       capacity: 4,
     )
   })
-  Test.expectRaises("memo policy rejects zero capacity", || {
+  let _ = Test.expectRaises("memo policy rejects zero capacity", || {
     MemoPolicy.everything(capacity: 0)
   })
 
-  Test.expectRaises("quota policy rejects negative limit", || {
+  let _ = Test.expectRaises("quota policy rejects negative limit", || {
     QuotaPolicy.calls(-1)
   })
-  Test.expectRaises("budget rejects negative capacity", || {
+  let _ = Test.expectRaises("budget rejects negative capacity", || {
     Budget(-1)
   })
   let budget = Budget(0)
   Test.expect(not budget.take, "zero budget is an explicit deny-all state")
-  Test.expectRaises("budget refill rejects negative calls", || {
+  let _ = Test.expectRaises("budget refill rejects negative calls", || {
     budget.refill(-1)
   })
 }
@@ -376,7 +378,7 @@ suite.case("reusable policies create fresh runtime attachment state") || {
   let firstQuotaSvc = Weave.of(quotaTarget).with(firstQuota).build
   let secondQuotaSvc = Weave.of(quotaTarget).with(secondQuota).build
   Test.expectEqual(firstQuotaSvc.double(2), 4, "first quota attachment spends its call")
-  Test.expectRaises("first quota attachment is exhausted", || { firstQuotaSvc.double(2) })
+  let _ = Test.expectRaises("first quota attachment is exhausted", || { firstQuotaSvc.double(2) })
   Test.expectEqual(firstQuota.stats.spent, 1, "first quota reports one spent call")
   Test.expectEqual(secondQuota.stats.spent, 0, "second quota starts fresh")
   Test.expectEqual(secondQuotaSvc.double(3), 6, "second quota attachment admits independently")
@@ -447,14 +449,14 @@ suite.case("a circuit opens, rejects without delivering, and probes after cooldo
     clock: clock
   )
   let svc = Weave.of(flaky).with(breaker).build
-  Test.expectRaises("first failure", || { svc.fetch(1) })
-  Test.expectRaises("second failure trips", || { svc.fetch(1) })
+  let _ = Test.expectRaises("first failure", || { svc.fetch(1) })
+  let _ = Test.expectRaises("second failure trips", || { svc.fetch(1) })
   Test.expectEqual(flaky.calls, 2, "two deliveries")
   let message = Test.expectRaises("open circuit rejects", || { svc.fetch(1) })
   Test.expectContains(message, "circuit open", "rejection message")
   Test.expectEqual(flaky.calls, 2, "rejection did not reach the target")
   clock.advance(Duration.seconds(2))
-  Test.expectRaises("half-open probe fails", || { svc.fetch(1) })
+  let _ = Test.expectRaises("half-open probe fails", || { svc.fetch(1) })
   Test.expectEqual(flaky.calls, 3, "the probe was delivered")
   let stats = breaker.stats(for: Selector.parse("fetch(_)").unwrap).unwrap
   Test.expectEqual(stats.trips, 2, "the failed probe reopened the circuit")
@@ -527,8 +529,8 @@ suite.case("a successful probe closes the circuit") || {
     clock: clock
   )
   let svc = Weave.of(flaky).with(breaker).build
-  Test.expectRaises("one", || { svc.fetch(1) })
-  Test.expectRaises("two", || { svc.fetch(1) })
+  let _ = Test.expectRaises("one", || { svc.fetch(1) })
+  let _ = Test.expectRaises("two", || { svc.fetch(1) })
   clock.advance(Duration.seconds(2))
   Test.expectEqual(svc.fetch(1), 4, "probe succeeds")
   Test.expectEqual(breaker.stats(for: Selector.parse("fetch(_)").unwrap).unwrap.state, BreakerState::Closed, "closed again")
@@ -541,7 +543,7 @@ suite.case("token buckets and budgets reject without delivering") || {
   let svc = Weave.of(counter).with(limiter).build
   svc.double(1)
   svc.double(1)
-  Test.expectRaises("bucket empty", || { svc.double(1) })
+  let _ = Test.expectRaises("bucket empty", || { svc.double(1) })
   Test.expectEqual(counter.runs, 2, "rejected call did not run")
   clock.advance(Duration.seconds(1))
   svc.double(1)
@@ -549,7 +551,7 @@ suite.case("token buckets and budgets reject without delivering") || {
   let budget = Budget(1)
   let metered = Weave.of(counter).with(Metered(budget)).build
   metered.double(1)
-  Test.expectRaises("budget spent", || { metered.double(1) })
+  let _ = Test.expectRaises("budget spent", || { metered.double(1) })
   Test.expectEqual(budget.spent, 1, "one call spent")
 }
 
@@ -580,7 +582,7 @@ suite.case("contract policies attach fresh counters and preserve applicability")
 
 suite.case("rewrite edits only packs of the registered type") || {
   let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
-  let bump = rewriting<Pack<Int>>(
+  let bump = W.rewriting<Pack<Int>>(
     matching: SelectorPattern.from(#double(_)),
     using: |arguments| { Args.incremented(arguments) }
   )
@@ -591,7 +593,7 @@ suite.case("rewrite edits only packs of the registered type") || {
 
 suite.case("substitute replaces only the matching typed argument pack") || {
   let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
-  let force = substituting<Pack<Int>>(
+  let force = W.substituting<Pack<Int>>(
     matching: SelectorPattern.from(#double(_)),
     with: Pack(7)
   )

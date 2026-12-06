@@ -1,0 +1,219 @@
+//! Separate typed command and event publication contracts.
+from universe.message import Message
+from universe.module import Module
+from universe.pack import Pack
+from universe.reflect.routes import MethodDescriptor
+from universe.reflect.type_descriptor import ParameterDescriptor, TypeDescriptor
+from universe.selector import Selector
+from weave_composable_api.errors import NoHandlerError, HandlerContractError, DuplicateHandlerError
+from weave_composable_api.mirror.method_index import MethodIndex
+from weave_composable_api.support import Packs, Viewer
+from .registry import Binding, Handles, Registry, RegistryStats
+
+/// A command's result is selected by its static conformance, not by a caller cast.
+export trait Command {
+  type Result
+}
+
+/// Shared acquisition and validation for the two strict buses.
+/// Only exact, monomorphic unary methods are accepted. Discovery does not
+/// invoke handlers and does not publish partial registration.
+class HandlerDiscovery {
+  Self.binding(_ target: Any, _ method: MethodDescriptor) -> Binding {
+    let selector = match method.selector {
+      Option::Some(value) => value
+      Option::None => { throw HandlerContractError("rest handlers are not supported") }
+    }
+    if Packs.count(method.signature.generics) != 0 or method.signature.isConst {
+      throw HandlerContractError("\(selector): handler must be monomorphic and executable")
+    }
+    let parameters = Packs.typed<ParameterDescriptor>(method.signature.parameters)
+    if parameters.size != 1 {
+      throw HandlerContractError("\(selector): handler must take one positional parameter")
+    }
+    match parameters.at(0) {
+      ParameterDescriptor::Positional(command) => {
+        let executable = target.class.acquire(method, for: selector).unwrap
+        Binding(command: command, selector: selector, target: target, method: executable)
+      }
+      _ => { throw HandlerContractError("\(selector): handler parameter must be positional") }
+    }
+  }
+
+  Self.discover(_ target: Any) -> List<Binding> {
+    let bindings = List<Binding>()
+    let methods = MethodIndex.of(target.class).attributed<Handles>()
+    let mut index = 0
+    while index < methods.size {
+      bindings.append(Self.binding(target, methods.at(index)))
+      index = index + 1
+    }
+    bindings
+  }
+
+  Self.bind(_ target: Any, _ selector: Selector) -> List<Binding> {
+    let bindings = List<Binding>()
+    let methods = Packs.typed<MethodDescriptor>(target.class.effectiveMethods.lookup(selector))
+    let mut index = 0
+    while index < methods.size {
+      bindings.append(Self.binding(target, methods.at(index)))
+      index = index + 1
+    }
+    if bindings.size == 0 {
+      throw NoHandlerError("no exact handler for \(selector)")
+    }
+    bindings
+  }
+
+  Self.same(_ a: Binding, _ b: Binding) -> Bool {
+    a.target === b.target and a.method.descriptor == b.method.descriptor
+  }
+}
+
+/// Dispatches a command according to its exact static command contract.
+/// Registration requires explicit C evidence, including for reflection-based
+/// discovery; an erased descriptor cannot prove Command::Result.
+export class CommandBus {
+  _registry: Registry
+
+  init Self() {
+    _registry = Registry.standard
+  }
+
+  init Self(viewer: Module) {
+    _registry = Registry(viewer: viewer)
+  }
+
+  size -> Int { _registry.size }
+  bindings -> List<Binding> { _registry.bindings }
+  stats -> RegistryStats { _registry.stats }
+  unregister(_ target: Any) -> Int { _registry.unregister(target) }
+  clear -> Unit { _registry.clear }
+
+  /// Selects exactly one attributed handler whose parameter is C.
+  /// Other command types must be registered through their own evidence.
+  discover<C>(_ target: Any) -> CommandBus
+    where C |= Command
+  {
+    self.install<C>(HandlerDiscovery.discover(target))
+  }
+
+  /// Selects exactly one exact method of the selector whose parameter is C.
+  bind<C>(_ target: Any, _ selector: Selector) -> CommandBus
+    where C |= Command
+  {
+    self.install<C>(HandlerDiscovery.bind(target, selector))
+  }
+
+  private install<C>(_ candidates: List<Binding>) -> CommandBus
+    where C |= Command
+  {
+    let descriptor = TypeDescriptor.reflect<C>()
+    let result = TypeDescriptor.reflect<C::Result>()
+    let matches = List<Binding>()
+    let mut index = 0
+    while index < candidates.size {
+      let binding = candidates.at(index)
+      if binding.command == descriptor { matches.append(binding) }
+      index = index + 1
+    }
+    if matches.size == 0 {
+      throw NoHandlerError("no handler for command \(descriptor)")
+    }
+    if matches.size != 1 {
+      throw DuplicateHandlerError("multiple handlers for command \(descriptor)")
+    }
+    let candidate = matches.at(0)
+    if candidate.method.signature.result != result {
+      throw HandlerContractError("\(candidate.selector): result \(candidate.method.signature.result) must equal \(result)")
+    }
+    let existing = _registry.findExact(descriptor)
+    if existing.isSome {
+      if HandlerDiscovery.same(existing.unwrap, candidate) { return self }
+      throw DuplicateHandlerError("a handler for command \(descriptor) is already registered")
+    }
+    _registry.register(candidate.target, candidate.selector, candidate.method)
+    self
+  }
+
+  /// The exact static C chooses the binding; a runtime subtype cannot
+  /// substitute a handler with a different associated result contract.
+  dispatch<C>(_ command: C) -> C::Result
+    where C |= Command
+  {
+    let descriptor = TypeDescriptor.reflect<C>()
+    let result = TypeDescriptor.reflect<C::Result>()
+    let found = _registry.findExact(descriptor)
+    if found.isNone { throw NoHandlerError("no handler for command \(descriptor)") }
+    let binding = found.unwrap
+    if binding.method.signature.result != result {
+      throw HandlerContractError("incompatible result for command \(descriptor)")
+    }
+    match Message<Selector, Pack<C>, C::Result>(for: binding.selector, with: Pack(command)) {
+      Result::Ok(message) => binding.method.invoke(message, on: binding.target)
+      Result::Error(error) => throw error
+    }
+  }
+}
+
+/// Publishes to every applicable Unit-returning handler, most specific first.
+/// Registration is atomic; repeat registration of the same method/receiver
+/// is idempotent. Delivery is synchronous and fail-fast.
+export class EventBus {
+  _registry: Registry
+
+  init Self() {
+    _registry = Registry.standard
+  }
+
+  init Self(viewer: Module) {
+    _registry = Registry(viewer: viewer)
+  }
+
+  size -> Int { _registry.size }
+  bindings -> List<Binding> { _registry.bindings }
+  stats -> RegistryStats { _registry.stats }
+  unregister(_ target: Any) -> Int { _registry.unregister(target) }
+  clear -> Unit { _registry.clear }
+
+  discover(_ target: Any) -> EventBus {
+    self.install(HandlerDiscovery.discover(target))
+  }
+
+  bind(_ target: Any, _ selector: Selector) -> EventBus {
+    self.install(HandlerDiscovery.bind(target, selector))
+  }
+
+  private install(_ candidates: List<Binding>) -> EventBus {
+    let unit = TypeDescriptor.reflect<Unit>()
+    let mut index = 0
+    while index < candidates.size {
+      let candidate = candidates.at(index)
+      if candidate.method.signature.result != unit {
+        throw HandlerContractError("\(candidate.selector): event handler must return Unit")
+      }
+      index = index + 1
+    }
+    let staged = _registry.bindings
+    index = 0
+    while index < candidates.size {
+      let candidate = candidates.at(index)
+      let mut registered = false
+      let mut existing = 0
+      while existing < staged.size and not registered {
+        registered = HandlerDiscovery.same(staged.at(existing), candidate)
+        existing = existing + 1
+      }
+      if not registered {
+        staged.append(candidate)
+        _registry.register(candidate.target, candidate.selector, candidate.method)
+      }
+      index = index + 1
+    }
+    self
+  }
+
+  publish<E>(_ event: E) -> Int {
+    _registry.publish(event)
+  }
+}

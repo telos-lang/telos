@@ -1,0 +1,341 @@
+//! Checked monomorphic exact-route stubs and strict interaction expectations.
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation, Protocol, Understands
+from universe.callable.family import Family
+from universe.callable.method import Method
+from universe.collection import MutMap
+from universe.pack import Pack
+from universe.proxy import Proxy
+from universe.reflect.routes import DispatchRoute, RouteDescriptor, SurfaceEntry
+from universe.reflect.type_descriptor import CallableSignature, PackElementDescriptor, PackShapeDescriptor, PackTailDescriptor, ParameterDescriptor, TypeDescriptor
+from universe.selector import Selector
+from weave_composable_api.errors import StubMissError, StubContractError, UnexpectedCallError
+from weave_composable_api.support import Packs, Viewer
+from weave_composable_api.support.exact_route import ExactRoute
+
+/// Preserve stub-specific registration diagnostics over shared route validation.
+class StubRoute {
+  Self.signature<S>(_ selector: Selector) -> CallableSignature
+    where S |= Protocol
+  {
+    try {
+      return ExactRoute.signature<S>(selector)
+    } catch error {
+      throw StubContractError(error.message)
+    }
+  }
+
+  Self.selected<P>() -> Selector
+    where P |= Protocol
+  {
+    try {
+      return ExactRoute.selected<P>()
+    } catch error {
+      throw StubContractError(error.message)
+    }
+  }
+}
+
+/// Reified answer objects keep their type parameters on the receiver rather
+/// than in an escaped generic registration frame.
+abstract base class AnswerBody {
+  invoke(_ arguments: Any) -> Any { throw StubMissError("abstract answer") }
+}
+
+class ConstantAnswer is AnswerBody {
+  _value: Any
+
+  init Self(_ value: Any) {
+    super()
+    _value = value
+  }
+
+  invoke(_ arguments: Any) -> Any { _value }
+}
+
+class RaisingAnswer is AnswerBody {
+  _error: Error
+
+  init Self(_ error: Error) {
+    super()
+    _error = error
+  }
+
+  invoke(_ arguments: Any) -> Any { throw _error }
+}
+
+class TypedAnswer<B, R> is AnswerBody {
+  _body: (B) -> R
+
+  init Self(_ body: (B) -> R) {
+    super()
+    _body = body
+  }
+
+  invoke(_ arguments: Any) -> Any {
+    if arguments is B {
+      return _body.call(arguments)
+    }
+    throw StubMissError("stub arguments do not satisfy registered pack")
+  }
+}
+
+/// The only erased storage boundary. The declared source contract is retained
+/// and checked again against selected-arm evidence before executing the answer.
+data CheckedAnswer(signature: CallableSignature, body: AnswerBody)
+
+class CheckedRules {
+  _answers: MutMap<Selector, CheckedAnswer>
+
+  init Self() {
+    _answers = MutMap<Selector, CheckedAnswer>()
+  }
+
+  put(_ selector: Selector, _ answer: CheckedAnswer) -> Unit {
+    _answers.insert(answer, for: selector)
+    ()
+  }
+
+  find(_ selector: Selector) -> Option<CheckedAnswer> {
+    _answers.get(selector)
+  }
+}
+
+/// A validated source route, ready for typed response registration.
+export class StubRule {
+  _selector: Selector
+  _signature: CallableSignature
+  _rules: CheckedRules
+
+  internal init Self(_ selector: Selector, _ signature: CallableSignature, _ rules: CheckedRules) {
+    _selector = selector
+    _signature = signature
+    _rules = rules
+  }
+
+  selector -> Selector { _selector }
+
+  /// Check the statically supplied return type before modifying the rule set.
+  returns<R>(_ value: R) -> Unit {
+    if not TypeDescriptor.reflect<R>().isSubtype(of: _signature.result, viewedFrom: Viewer.library) {
+      throw StubContractError("\(_selector): incompatible stub return type")
+    }
+    _rules.put(_selector, CheckedAnswer(signature: _signature, body: ConstantAnswer(value)))
+  }
+
+  /// Answer receives the complete typed argument pack, never a dynamic list.
+  answers<B, R>(_ body: (B) -> R) -> Unit
+    where B <: Pack<***: Any>
+  {
+    if not ExactRoute.acceptsPack(_signature, TypeDescriptor.reflect<B>()) {
+      throw StubContractError("\(_selector): incompatible answer argument pack")
+    }
+    if not TypeDescriptor.reflect<R>().isSubtype(of: _signature.result, viewedFrom: Viewer.library) {
+      throw StubContractError("\(_selector): incompatible answer return type")
+    }
+    _rules.put(_selector, CheckedAnswer(signature: _signature, body: TypedAnswer<B, R>(body)))
+  }
+
+  raises(_ error: Error) -> Unit {
+    _rules.put(_selector, CheckedAnswer(signature: _signature, body: RaisingAnswer(error)))
+  }
+}
+
+/// Immutable interaction expectation observation.
+export data ExpectedCall(selector: Selector, expected: Int, actual: Int)
+
+/// Structured verification; rejected calls are counted even if callers catch them.
+export data ExpectationReport(expectations: List<ExpectedCall>, rejected: Int)
+
+impl ExpectationReport {
+  agrees -> Bool {
+    if self.rejected != 0 { return false }
+    let entries = self.expectations
+    let mut index = 0
+    while index < entries.size {
+      let entry = entries.at(index)
+      if entry.expected != entry.actual { return false }
+      index = index + 1
+    }
+    true
+  }
+}
+
+class Expectations {
+  _counts: MutMap<Selector, Int>
+  _actual: MutMap<Selector, Int>
+  _order: List<Selector>
+  mut _rejected: Int
+
+  init Self() {
+    _counts = MutMap<Selector, Int>()
+    _actual = MutMap<Selector, Int>()
+    _order = List<Selector>()
+    _rejected = 0
+  }
+
+  expect(_ selector: Selector, times: Int) -> Unit {
+    if times < 0 {
+      throw StubContractError("expectation count must not be negative")
+    }
+    if _counts.get(selector).isSome {
+      throw StubContractError("\(selector): expectation already registered")
+    }
+    _order.append(selector)
+    _counts.insert(times, for: selector)
+    _actual.insert(0, for: selector)
+    ()
+  }
+
+  admit(_ selector: Selector) -> Unit {
+    match _counts.get(selector) {
+      Option::None => {
+        _rejected = _rejected + 1
+        throw UnexpectedCallError("\(selector): unexpected call")
+      }
+      Option::Some(expected) => {
+        let actual = _actual.get(selector).unwrap
+        if actual >= expected {
+          _rejected = _rejected + 1
+          throw UnexpectedCallError("\(selector): expectation exhausted")
+        }
+        _actual.insert(actual + 1, for: selector)
+        ()
+      }
+    }
+  }
+
+  verify -> ExpectationReport {
+    let entries = List<ExpectedCall>()
+    let mut index = 0
+    while index < _order.size {
+      let selector = _order.at(index)
+      entries.append(ExpectedCall(selector: selector, expected: _counts.get(selector).unwrap, actual: _actual.get(selector).unwrap))
+      index = index + 1
+    }
+    ExpectationReport(expectations: entries, rejected: _rejected)
+  }
+}
+
+data CheckedStubbing(rules: CheckedRules, strict: Bool, expectations: Option<Expectations>)
+
+impl<S> Intercept<S> for CheckedStubbing {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    match self.expectations {
+      Option::Some(expectations) => expectations.admit(inv.selector)
+      Option::None => {}
+    }
+    match self.rules.find(inv.selector) {
+      Option::None => {
+        if self.strict {
+          throw StubMissError("\(inv.selector): no stub response registered")
+        }
+        inv.proceed()
+      }
+      Option::Some(answer) => {
+        if Packs.count(inv.typeArguments) != 0 or
+          answer.signature.result != TypeDescriptor.reflect<Arm::Result>() or
+          not ExactRoute.acceptsPack(answer.signature, TypeDescriptor.reflect<Arm::Arguments>()) {
+          throw StubMissError("\(inv.selector): selected arm differs from registered source route")
+        }
+        let value = answer.body.invoke(inv.arguments)
+        if value is Arm::Result {
+          return value
+        }
+        throw StubMissError("\(inv.selector): answer does not satisfy selected result")
+      }
+    }
+  }
+}
+
+/// Configures responses on a real selected surface. Unregistered calls
+/// forward in partial mode, or are rejected in strict mode.
+export class Stub<S |= Protocol> {
+  _target: S
+  _rules: CheckedRules
+
+  init Self<T>(on target: T)
+    where T <: S
+  {
+    let rules = CheckedRules()
+    _rules = rules
+    _target = Proxy<S, T, CheckedStubbing>(of: target, via: CheckedStubbing(rules: rules, strict: false, expectations: Option<Expectations>::None))
+  }
+
+  init Self<T>(on target: T, strict: Bool)
+    where T <: S
+  {
+    let rules = CheckedRules()
+    _rules = rules
+    _target = Proxy<S, T, CheckedStubbing>(of: target, via: CheckedStubbing(rules: rules, strict: strict, expectations: Option<Expectations>::None))
+  }
+
+  target -> S { _target }
+
+  when(selector: Selector) -> StubRule {
+    StubRule(selector, StubRoute.signature<S>(selector), _rules)
+  }
+
+  /// An acquired exact Method must agree with the selected source arm.
+  when<H, Sel: Selector, F>(method: Method<H, Sel, F>) -> StubRule
+    where H |= Understands<Sel>
+  {
+    let signature = StubRoute.signature<S>(method.selector)
+    if signature != method.signature {
+      throw StubContractError("method does not describe the selected source arm")
+    }
+    match method.declarationRoute {
+      DispatchRoute::Exact(_) => StubRule(method.selector, signature, _rules)
+      _ => { throw StubContractError("rest method registration is unsupported") }
+    }
+  }
+
+  /// A bound family is evidence only; it is never executed during registration.
+  when<P>(_ reference: Family<P>) -> StubRule
+    where P |= Protocol
+  {
+    // The retained family protocol is the proof. SelectorPattern acquisition
+    // may not expose a single native selector even when P has one exact arm.
+    let selector = StubRoute.selected<P>()
+    let signature = StubRoute.signature<S>(selector)
+    if signature != StubRoute.signature<P>(selector) {
+      throw StubContractError("family does not describe the selected source arm")
+    }
+    StubRule(selector, signature, _rules)
+  }
+}
+
+/// Strict interaction verification with a real target. Expected calls can
+/// forward unless an answer is registered; unexpected or excess calls never
+/// reach the target. Verification is separate from delivery.
+export class Mock<S |= Protocol> {
+  _target: S
+  _rules: CheckedRules
+  _expectations: Expectations
+
+  init Self<T>(on target: T)
+    where T <: S
+  {
+    let rules = CheckedRules()
+    let expectations = Expectations()
+    _rules = rules
+    _expectations = expectations
+    _target = Proxy<S, T, CheckedStubbing>(of: target, via: CheckedStubbing(rules: rules, strict: false, expectations: Option<Expectations>::Some(expectations)))
+  }
+
+  target -> S { _target }
+
+  expect(_ selector: Selector, times: Int) -> Unit {
+    let _ = StubRoute.signature<S>(selector)
+    _expectations.expect(selector, times: times)
+  }
+
+  when(selector: Selector) -> StubRule {
+    StubRule(selector, StubRoute.signature<S>(selector), _rules)
+  }
+
+  verify -> ExpectationReport {
+    _expectations.verify
+  }
+}

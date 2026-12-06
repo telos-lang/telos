@@ -1,0 +1,44 @@
+from weave_composable_api import Inspector, Snapshot, SnapshotDiff
+from universe.selector import Selector
+from universe.reflect.type_descriptor import TypeDescriptor
+
+class Sample {
+  mut _reads: Int
+  init Self() { _reads = 0 }
+  reads -> Int { _reads }
+  publicValue -> Int {
+    _reads = _reads + 1
+    7
+  }
+  secret -> String {
+    _reads = _reads + 100
+    "sensitive"
+  }
+  next -> Sample { self }
+  boom -> Int { throw Error("exploded") }
+  clear -> Unit { _reads = 999 }
+}
+
+let value = Sample()
+let metadata = Inspector.metadata(value)
+let passive = value.reads == 0 and metadata.descriptor == TypeDescriptor(of: value)
+let empty = Inspector.activeGetters(depth: 4, nodes: 20).snapshot(value)
+let deniedByDefault = value.reads == 0
+let inspector = Inspector.activeGetters(depth: 4, nodes: 20)
+  .allowing(Selector.parse("publicValue").unwrap)
+  .allowing(Selector.parse("next").unwrap)
+  .allowing(Selector.parse("boom").unwrap)
+  .allowing(Selector.parse("secret").unwrap)
+  .allowing(Selector.parse("clear").unwrap)
+  .redacting(Selector.parse("secret").unwrap)
+let snapshot = inspector.snapshot(value)
+let rendered = Inspector.render(snapshot)
+let allowed = value.reads == 1 and rendered.contains("7 : Int") and rendered.contains("<cycle") and rendered.contains("<redacted>") and rendered.contains("exploded") and not rendered.contains("sensitive") and not rendered.contains(".clear")
+System.print("##probe inspector-active \(if passive and deniedByDefault and allowed { "pass" } else { "FAIL" })")
+
+let limited = Inspector.activeGetters(depth: 4, nodes: 1)
+  .allowing(Selector.parse("publicValue").unwrap)
+  .allowing(Selector.parse("secret").unwrap)
+let bounded = limited.snapshot(value)
+let text = Inspector.render(bounded)
+System.print("##probe inspector-budget \(if value.reads == 1 and text.contains("node budget exhausted") { "pass" } else { "FAIL" })")

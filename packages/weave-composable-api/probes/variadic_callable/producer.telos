@@ -1,0 +1,30 @@
+from universe.pack import Pack
+from universe.reflect.type_descriptor import TypeDescriptor
+
+abstract base class Body<R> {
+  invoke(_ value: Any) -> R { throw Error("abstract body") }
+}
+
+class TypedBody<R, *Ps> is Body<R> {
+  _body: (*Ps,) -> R
+  init Self(_ body: (*Ps,) -> R) {
+    super()
+    _body = body
+  }
+  invoke(_ value: Any) -> R {
+    if value is Pack<*Ps> {
+      return _body.call(*value)
+    }
+    throw Error("pack mismatch")
+  }
+}
+
+export class Probe<R> {
+  _body: Body<R>
+  init Self<*Ps>(_ body: (*Ps,) -> R) {
+    _body = TypedBody<R, *Ps>(body)
+  }
+  call(*args: Any) -> R {
+    _body.invoke(args)
+  }
+}

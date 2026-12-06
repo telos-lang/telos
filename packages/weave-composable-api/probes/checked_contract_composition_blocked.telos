@@ -1,0 +1,19 @@
+// Expected capability gate: currently fails with type.generic.constraint_unsatisfied
+// in the isolated producer containing actual composition + ContractSet conformance.
+import weave_composable_api as W
+from weave_composable_api import ContractSet, compose(_, _)
+
+protocol Surface {
+  square(_ n: Int) -> Int
+  ...
+}
+class Target {
+  square(_ n: Int) -> Int { n * n }
+}
+let target = Target()
+let inner = ContractSet<Surface>()
+let outer = ContractSet<Surface>()
+// Direct W.weave<Surface>(target, inner) is certified; the combined derived
+// conformance is not. Do not widen source authority to bypass this failure.
+let composed = W.weave<Surface>(target, compose(outer, inner))
+System.print("##probe checked-contract-compose \(if composed.square(3) == 9 { "pass" } else { "FAIL" })")

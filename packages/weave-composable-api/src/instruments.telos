@@ -1,0 +1,115 @@
+//! Stateful instruments retain management authority separately from the target.
+from universe.callable.dispatch import Protocol
+from universe.proxy import Proxy
+from universe.selector import Selector, SelectorPattern
+from universe.time.clock import Clock, SystemClock
+from .intercept.memoize import MemoPolicy, Memoize, MemoStats
+from .testing.doubles import CallLog, Observed, SpyInterceptor
+from .testing.tape import Tape, Recording, Replay, Divergence
+
+/// A memoized target and the cache-management capability for its attachment.
+export class Memoization<S |= Protocol> {
+  _target: S
+  _cache: Memoize
+
+  init Self<T>(on target: T, policy: MemoPolicy, clock: Clock)
+    where T <: S
+  {
+    let cache = policy.attach(clock: clock)
+    _cache = cache
+    _target = Proxy<S, T, Memoize>(of: target, via: cache)
+  }
+
+  init Self<T>(on target: T, policy: MemoPolicy)
+    where T <: S
+  {
+    let cache = policy.attach
+    _cache = cache
+    _target = Proxy<S, T, Memoize>(of: target, via: cache)
+  }
+
+  target -> S { _target }
+  statistics -> MemoStats { _cache.stats }
+
+  invalidate(_ selector: Selector) -> Unit {
+    _cache.invalidate(selector)
+  }
+
+  clear -> Unit {
+    _cache.clear
+  }
+}
+
+/// Observe calls without granting callers access to the observation log.
+export class Spy<S |= Protocol> {
+  _target: S
+  _log: CallLog
+
+  init Self<T>(on target: T)
+    where T <: S
+  {
+    let log = CallLog()
+    _log = log
+    _target = Proxy<S, T, SpyInterceptor>(of: target, via: SpyInterceptor(log))
+  }
+
+  target -> S { _target }
+  calls -> List<Observed> { _log.calls }
+  count -> Int { _log.count }
+
+  calls(of pattern: SelectorPattern) -> List<Observed> {
+    let result = List<Observed>()
+    let calls = _log.calls
+    let mut index = 0
+    while index < calls.size {
+      let call = calls.at(index)
+      if pattern.matches(call.selector) { result.append(call) }
+      index = index + 1
+    }
+    result
+  }
+
+  count(_ pattern: SelectorPattern) -> Int {
+    self.calls(of: pattern).size
+  }
+
+  called(_ pattern: SelectorPattern) -> Bool {
+    self.count(pattern) > 0
+  }
+
+  clear -> Unit {
+    _log.clear
+  }
+}
+
+/// Report the divergences produced by a complete replay.
+export data ReplayReport(total: Int, divergences: List<Divergence>)
+
+impl ReplayReport {
+  agrees -> Bool { self.divergences.size == 0 }
+}
+
+/// Capture replayable deliveries through a selected source surface.
+export class Recorder<S |= Protocol> {
+  _target: S
+  _tape: Tape
+
+  init Self<T>(on target: T)
+    where T <: S
+  {
+    let tape = Tape()
+    _tape = tape
+    _target = Proxy<S, T, Recording>(of: target, via: Recording(tape))
+  }
+
+  target -> S { _target }
+  tape -> Tape { _tape }
+
+  /// Replay executes the recorded messages; side effects can repeat.
+  replay<T>(on candidate: T) -> ReplayReport
+    where T <: S
+  {
+    let total = _tape.size
+    ReplayReport(total: total, divergences: Replay.against(_tape, candidate))
+  }
+}

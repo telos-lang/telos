@@ -1,0 +1,107 @@
+//! Shared exact monomorphic source-route evidence and pack validation.
+from universe.callable.dispatch import Protocol
+from universe.reflect.routes import RouteDescriptor, SurfaceEntry
+from universe.reflect.type_descriptor import CallableSignature, PackElementDescriptor, PackShapeDescriptor, PackTailDescriptor, ParameterDescriptor, TypeDescriptor
+from universe.selector import Selector
+from weave_composable_api.errors import RouteContractError
+from .packs import Packs
+from .viewer import Viewer
+
+/// A source-route contract is selected without executing any user callable.
+/// Selector-only registration is deliberately limited to exact, unique,
+/// monomorphic, routable, non-rest source routes.
+export class ExactRoute {
+  Self.signature<S>(_ selector: Selector) -> CallableSignature
+    where S |= Protocol
+  {
+    let surface = TypeDescriptor.reflect<S>().surface(viewedFrom: Viewer.library)
+    let found = surface.lookup(selector)
+    if found.isNone {
+      throw RouteContractError("\(selector): no exact source route")
+    }
+    let entry = found.unwrap
+    if not entry.routable or Packs.count(entry.routes) != 1 {
+      throw RouteContractError("\(selector): requires one routable source arm")
+    }
+    let signature = Packs.typed<RouteDescriptor>(entry.routes).at(0).signature
+    if Packs.count(signature.generics) != 0 {
+      throw RouteContractError("\(selector): generic arms require specialized evidence")
+    }
+    let parameters = Packs.typed<ParameterDescriptor>(signature.parameters)
+    let mut index = 0
+    while index < parameters.size {
+      if not Self.fixed(parameters.at(index)) {
+        throw RouteContractError("\(selector): rest or assigned parameters are unsupported")
+      }
+      index = index + 1
+    }
+    signature
+  }
+
+  Self.fixed(_ parameter: ParameterDescriptor) -> Bool {
+    match parameter {
+      ParameterDescriptor::Positional(_) => true
+      ParameterDescriptor::Labeled(_, _) => true
+      _ => false
+    }
+  }
+
+  /// Check the exact closed argument pack, including labels, before registering
+  /// or executing a user-provided answer closure.
+  Self.acceptsPack(_ signature: CallableSignature, _ descriptor: TypeDescriptor) -> Bool {
+    match descriptor {
+      TypeDescriptor::Pack(shape) => Self.acceptsShape(signature, shape)
+      _ => false
+    }
+  }
+
+  Self.acceptsShape(_ signature: CallableSignature, _ shape: PackShapeDescriptor) -> Bool {
+    if shape.positionalTail != PackTailDescriptor::Closed or shape.labeledTail != PackTailDescriptor::Closed {
+      return false
+    }
+    let parameters = Packs.typed<ParameterDescriptor>(signature.parameters)
+    let elements = Packs.typed<PackElementDescriptor>(shape.elements)
+    if parameters.size != elements.size {
+      return false
+    }
+    let mut index = 0
+    while index < parameters.size {
+      if not Self.matches(parameters.at(index), elements.at(index)) {
+        return false
+      }
+      index = index + 1
+    }
+    true
+  }
+
+  Self.matches(_ parameter: ParameterDescriptor, _ element: PackElementDescriptor) -> Bool {
+    match parameter {
+      ParameterDescriptor::Positional(declared) => {
+        match element {
+          PackElementDescriptor::Positional(value) => value == declared
+          _ => false
+        }
+      }
+      ParameterDescriptor::Labeled(label, declared) => {
+        match element {
+          PackElementDescriptor::Labeled(key, value) => key == label and value == declared
+          _ => false
+        }
+      }
+      _ => false
+    }
+  }
+
+  /// A family protocol must name exactly one exact route, without a rest tail.
+  Self.selected<P>() -> Selector
+    where P |= Protocol
+  {
+    let surface = TypeDescriptor.reflect<P>().surface(viewedFrom: Viewer.library)
+    let entries = Packs.typed<SurfaceEntry>(surface.entries)
+    if entries.size != 1 or Packs.count(surface.restEntries) != 0 {
+      throw RouteContractError("reference must select one exact route")
+    }
+    entries.at(0).selector
+  }
+
+}

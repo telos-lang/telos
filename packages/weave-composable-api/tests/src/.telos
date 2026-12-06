@@ -15,3 +15,5 @@ expose .expect_test
 expose .laws_test
 expose .stress_test
 expose .cache_attributes_test
+expose .composition_test
+expose .public_instruments_test

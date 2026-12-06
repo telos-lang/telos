@@ -26,6 +26,13 @@ run_probe_expect() {
   done
 }
 
+ARCHON_BIN="$ARCHON_BIN" python3 "$PACKAGE/scripts/check/composition_core.py"
+ARCHON_BIN="$ARCHON_BIN" python3 "$PACKAGE/scripts/check/public_instruments.py" testing
+ARCHON_BIN="$ARCHON_BIN" python3 "$PACKAGE/scripts/check/public_instruments.py" contracts
+ARCHON_BIN="$ARCHON_BIN" python3 "$PACKAGE/scripts/check/public_instruments.py" inspector
+ARCHON_BIN="$ARCHON_BIN" python3 "$PACKAGE/scripts/check/public_instruments.py" multimethod
+ARCHON_BIN="$ARCHON_BIN" python3 "$PACKAGE/scripts/check/public_instruments.py" instruments
+ARCHON_BIN="$ARCHON_BIN" python3 "$PACKAGE/scripts/check/public_instruments.py" buses
 "$ARCHON_BIN" check --toolchain "$REPO" --manifest-path "$MANIFEST"
 "$ARCHON_BIN" test --toolchain "$REPO" --manifest-path "$MANIFEST" --test runtime
 "$ARCHON_BIN" test --toolchain "$REPO" --manifest-path "$MANIFEST" --test transformations
@@ -41,6 +48,9 @@ run_probe_expect direct_transforms \
   "##probe direct-measuring pass" \
   "##probe direct-deferring pass" \
   "##probe direct-compose pass"
+
+run_probe_expect composition \
+  "##probe composition pass"
 
 "$ARCHON_BIN" run --toolchain "$REPO" --manifest-path "$MANIFEST" --example cache_attributes
 "$ARCHON_BIN" check --toolchain "$REPO" --manifest-path "$MANIFEST" --example service_stack

@@ -38,6 +38,14 @@ path. The legacy `Proxy.of(...)` shadow rewrite is retained only for historical 
 `--legacy-proxy-shadow`; it must not be used for current health claims. `--keep-proxy` remains a
 compatibility no-op for older invocations.
 
+## Independent composition gate (2026-12-06)
+
+Run `python3 packages/weave-composable-api/scripts/check/composition_core.py`
+from the repository root. Both ordinary explicit-source composition and nested
+mapped output composition passed after artifact publication. The full-package
+`composition` probe still depends on the canonical publication repair documented
+in [the implementation checkpoint](../docs/COMPOSABLE-API-IMPLEMENTATION.md).
+
 ## Results
 
 | Probe | Observed | Verdict | Owner |
@@ -250,3 +258,11 @@ prints the comparison result for `TypeDescriptor.reflect<Accounts>()`; it also p
   (`TypeDescriptor.of`, `Map.insert`) were present. A clean check is not a working library; keep
   `runtime_smoke --run` in the loop.
 
+
+## Third-tranche independent gates
+
+Run `scripts/check/public_instruments.py` via Python with domain `contracts`, `inspector` or `multimethod`. The gates publish actual package sources in a minimal artifact world and verify output markers. The negative `checked_contract_composition_blocked.telos` and `variadic_callable/` fixtures record separate compiler capability blockers; they are not positive runtime targets. See [implementation checkpoint](../docs/CONTRACTS-INSPECTION-DISPATCH-IMPLEMENTATION.md).
+
+## Fourth-tranche gates
+
+The `buses` gate now verifies the actual registry, method-index and LRU dependencies, including typed command/event delivery, lifecycle, legacy cache selection, LRU eviction/removal and detached method-index queries. The `instruments` gate verifies actual memoization, spy and recorder sources (invalidation, failures, replay). Both gates are included in `scripts/verify.sh`.

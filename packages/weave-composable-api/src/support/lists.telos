@@ -1,0 +1,12 @@
+//! Detached copies of mutable list observations.
+export class Lists {
+  Self.copy<T>(_ values: List<T>) -> List<T> {
+    let out = List<T>()
+    let mut index = 0
+    while index < values.size {
+      out.append(values.at(index))
+      index = index + 1
+    }
+    out
+  }
+}

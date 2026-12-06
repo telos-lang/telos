@@ -133,7 +133,7 @@ class LruFixture {
   }
 
   @lru(4)
-  restCount(*values: PositionalPack<Dynamic>) -> Int {
+  restCount(*values: Any) -> Int {
     _restRuns = _restRuns + 1
     values.size
   }

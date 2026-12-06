@@ -43,7 +43,10 @@ impl CompatReport {
   /// One line per issue.
   render -> String {
     let lines = List<String>()
-    for issue in issues {
+    let traversal1 = issues
+    let mut cursor1 = 0
+    while cursor1 < traversal1.size {
+      let issue = traversal1.at(cursor1)
       lines.append(
         match issue {
           CompatIssue::Missing(selector) => "missing \(selector)"
@@ -53,6 +56,7 @@ impl CompatReport {
           CompatIssue::MissingRest(description) => "missing rest declaration \(description)"
         }
       )
+      cursor1 = cursor1 + 1
     }
     lines.join("\n")
   }
@@ -138,7 +142,10 @@ class SurfaceCompat {
     if Packs.count(signature.generics) > 0 {
       return false
     }
-    for parameter in Packs.typed<ParameterDescriptor>(signature.parameters) {
+    let traversal2 = Packs.typed<ParameterDescriptor>(signature.parameters)
+    let mut cursor2 = 0
+    while cursor2 < traversal2.size {
+      let parameter = traversal2.at(cursor2)
       match parameter {
         ParameterDescriptor::Positional(_) => {}
         ParameterDescriptor::Labeled(_, _) => {}
@@ -146,6 +153,7 @@ class SurfaceCompat {
           return false
         }
       }
+      cursor2 = cursor2 + 1
     }
     true
   }
@@ -181,12 +189,19 @@ class SurfaceCompat {
     _ useOracle: Bool,
   ) -> CompatReport {
     let candidates = MutMap<Selector, SurfaceEntry>()
-    for entry in Packs.typed<SurfaceEntry>(candidate.entries) {
+    let traversal3 = Packs.typed<SurfaceEntry>(candidate.entries)
+    let mut cursor3 = 0
+    while cursor3 < traversal3.size {
+      let entry = traversal3.at(cursor3)
       candidates.insert(entry, for: entry.selector)
+      cursor3 = cursor3 + 1
     }
     let issues = List<CompatIssue>()
     let wanted = MutMap<Selector, Bool>()
-    for entry in Packs.typed<SurfaceEntry>(required.entries) {
+    let traversal4 = Packs.typed<SurfaceEntry>(required.entries)
+    let mut cursor4 = 0
+    while cursor4 < traversal4.size {
+      let entry = traversal4.at(cursor4)
       wanted.insert(true, for: entry.selector)
       match candidates.get(entry.selector) {
         Option::None => {
@@ -195,24 +210,37 @@ class SurfaceCompat {
           }
         }
         Option::Some(offered) => {
-          for route in Packs.typed<RouteDescriptor>(entry.routes) {
+          let traversal5 = Packs.typed<RouteDescriptor>(entry.routes)
+          let mut cursor5 = 0
+          while cursor5 < traversal5.size {
+            let route = traversal5.at(cursor5)
             if not SurfaceCompat.covered(route.signature, offered, viewer, useOracle) {
               issues.append(CompatIssue::Uncovered(entry.selector, route.signature))
             }
+            cursor5 = cursor5 + 1
           }
         }
       }
+      cursor4 = cursor4 + 1
     }
-    for rest in Packs.typed<RestSurfaceEntry>(required.restEntries) {
+    let traversal6 = Packs.typed<RestSurfaceEntry>(required.restEntries)
+    let mut cursor6 = 0
+    while cursor6 < traversal6.size {
+      let rest = traversal6.at(cursor6)
       if not SurfaceCompat.restCovered(rest, candidate, viewer, useOracle) {
         issues.append(CompatIssue::MissingRest("\(rest.route)"))
       }
+      cursor6 = cursor6 + 1
     }
     let added = List<Selector>()
-    for entry in Packs.typed<SurfaceEntry>(candidate.entries) {
+    let traversal7 = Packs.typed<SurfaceEntry>(candidate.entries)
+    let mut cursor7 = 0
+    while cursor7 < traversal7.size {
+      let entry = traversal7.at(cursor7)
       if not wanted.containsKey(entry.selector) {
         added.append(entry.selector)
       }
+      cursor7 = cursor7 + 1
     }
     CompatReport(issues: issues, added: added)
   }
@@ -224,7 +252,10 @@ class SurfaceCompat {
     _ viewer: Module,
     _ useOracle: Bool,
   ) -> Bool {
-    for arm in Packs.typed<RouteDescriptor>(offered.routes) {
+    let traversal8 = Packs.typed<RouteDescriptor>(offered.routes)
+    let mut cursor8 = 0
+    while cursor8 < traversal8.size {
+      let arm = traversal8.at(cursor8)
       let ok = if useOracle {
         SurfaceCompat.admitsByParts(arm.signature, required, viewer: viewer)
       } else {
@@ -233,6 +264,7 @@ class SurfaceCompat {
       if ok {
         return true
       }
+      cursor8 = cursor8 + 1
     }
     false
   }
@@ -244,12 +276,16 @@ class SurfaceCompat {
     _ viewer: Module,
     _ useOracle: Bool,
   ) -> Bool {
-    for offered in Packs.typed<RestSurfaceEntry>(candidate.restEntries) {
+    let traversal9 = Packs.typed<RestSurfaceEntry>(candidate.restEntries)
+    let mut cursor9 = 0
+    while cursor9 < traversal9.size {
+      let offered = traversal9.at(cursor9)
       if offered.route == required.route {
         if SurfaceCompat.admits(offered.declaration.signature, required.declaration.signature, viewer: viewer) {
           return true
         }
       }
+      cursor9 = cursor9 + 1
     }
     false
   }

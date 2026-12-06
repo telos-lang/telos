@@ -86,3 +86,18 @@ class ReplayMismatchError is WeaveError {}
 export WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
 export QuotaExceededError, DownstreamFailureError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
 export AmbiguousDispatchError, ReplayMismatchError
+
+/// A handler is incompatible with the strict bus contract.
+export class HandlerContractError is WeaveError {}
+
+/// More than one distinct handler claims one typed command contract.
+export class DuplicateHandlerError is WeaveError {}
+
+/// A test-double registration violates the selected source contract.
+export class StubContractError is WeaveError {}
+
+/// A strict mock rejected an unexpected or excess call.
+export class UnexpectedCallError is WeaveError {}
+
+/// A unique exact source-route or pack contract could not be established.
+export class RouteContractError is WeaveError {}

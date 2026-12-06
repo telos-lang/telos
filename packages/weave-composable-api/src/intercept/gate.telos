@@ -61,6 +61,11 @@ impl<S> Intercept<S> for Gate {
 /// A revocable proxy and the right to revoke it.
 data RevocableGrant<P>(proxy: P, revoker: Revoker)
 
+impl<P> RevocableGrant<P> {
+  /// The gated target; proxy is retained as a compatibility spelling.
+  target -> P { self.proxy }
+}
+
 /// Capability construction helpers.
 class Grant {
   /// A proxy of `target` that stops working when the returned revoker fires.

@@ -5,21 +5,43 @@ from universe.message import Message
 from universe.module import Module
 from universe.pack import Pack
 from universe.selector import Selector
-from universe.reflect.type_descriptor import TypeDescriptor
-from weave_composable_api.errors import AmbiguousDispatchError, NoHandlerError
+from universe.reflect.type_descriptor import TypeDescriptor, PackShapeDescriptor, PackElementDescriptor, PackTailDescriptor
+from weave_composable_api.errors import AmbiguousDispatchError, NoHandlerError, RouteContractError
 from weave_composable_api.mirror.type_text import TypeText
 from weave_composable_api.support import Packs, Viewer
 
-/// One registered case: parameter types and an erased body.
-data MultimethodCase<R>(
-  /// Declared parameter types, in argument order.
-  parameters: List<TypeDescriptor>,
+/// Receiver-owned answer adapters avoid escaped method-generic frames.
+abstract base class MultimethodBody {
+  invoke(_ arguments: Pack<*: Any>) -> Any { throw NoHandlerError("abstract multimethod body") }
+}
 
-  /// The body. It receives checked arguments as `Dynamic`; the typed
-  /// registration helpers (`on1`, `on2`, `on3`) re-establish each parameter's
-  /// static type at the closure boundary.
-  body: (List<Dynamic>) -> R,
-)
+class LegacyBody<R> is MultimethodBody {
+  _body: (List<Dynamic>) -> R
+  init Self(_ body: (List<Dynamic>) -> R) {
+    super()
+    _body = body
+  }
+  invoke(_ arguments: Pack<*: Any>) -> Any {
+    _body.call(Packs.values(arguments))
+  }
+}
+
+class PackBody<R, B> is MultimethodBody {
+  _body: (B) -> R
+  init Self(_ body: (B) -> R) {
+    super()
+    _body = body
+  }
+  invoke(_ arguments: Pack<*: Any>) -> Any {
+    if arguments is B {
+      return _body.call(arguments)
+    }
+    throw RouteContractError("selected case argument pack does not satisfy the registered type")
+  }
+}
+
+/// One registered case; its immutable contract is stored separately from its body.
+data MultimethodCase<R>(parameters: List<TypeDescriptor>, body: MultimethodBody)
 
 /// Immutable point-in-time observation of multimethod/cache state.
 data MultimethodStats(
@@ -52,6 +74,11 @@ class ArmNode {
         node
       }
     }
+  }
+
+  /// Read-only lookup. A failed selection must never create trie nodes.
+  find(_ descriptor: TypeDescriptor) -> Option<ArmNode> {
+    _next.get(descriptor)
   }
 
   /// The chosen case index, or -1.
@@ -101,6 +128,19 @@ class Multimethod<R> {
     _misses = 0
   }
 
+  /// Default capacity and least-authority viewer.
+  init Self(_ name: String) {
+    _name = name
+    _cases = List<MultimethodCase<R>>()
+    _root = ArmNode()
+    _capacity = 1024
+    _viewer = Viewer.library
+    _entries = 0
+    _flushes = 0
+    _hits = 0
+    _misses = 0
+  }
+
   /// A multimethod with a 1024-entry cache that views types from the library module.
   Self.named(_ name: String) -> Multimethod<R> {
     Multimethod<R>(name, capacity: 1024, viewer: Viewer.library)
@@ -143,12 +183,58 @@ class Multimethod<R> {
   /// Registration owns a detached copy of `parameters`; later mutation of
   /// the caller's list cannot rewrite dispatch semantics.
   add(_ parameters: List<TypeDescriptor>, _ body: (List<Dynamic>) -> R) -> Multimethod<R> {
-    _cases.append(
-      MultimethodCase<R>(
-        parameters: parameters.iter.toList,
-        body: body,
-      )
-    )
+    self.install(parameters, LegacyBody<R>(body))
+  }
+
+  /// Arbitrary-arity typed registration over an exact closed positional Pack.
+  /// Labels and open tails are rejected, not flattened into positional slots.
+  onPack<B>(_ body: (B) -> R) -> Multimethod<R>
+    where B <: Pack<*: Any>
+  {
+    let parameters = Self.packParameters(TypeDescriptor.reflect<B>())
+    self.install(parameters, PackBody<R, B>(body))
+  }
+
+  Self.packParameters(_ descriptor: TypeDescriptor) -> List<TypeDescriptor> {
+    match descriptor {
+      TypeDescriptor::Pack(shape) => Self.closedParameters(shape)
+      _ => { throw RouteContractError("multimethod requires a reified Pack") }
+    }
+  }
+
+  Self.closedParameters(_ shape: PackShapeDescriptor) -> List<TypeDescriptor> {
+    if shape.positionalTail != PackTailDescriptor::Closed or shape.labeledTail != PackTailDescriptor::Closed {
+      throw RouteContractError("multimethod registration requires a fixed closed positional Pack")
+    }
+    let elements = Packs.typed<PackElementDescriptor>(shape.elements)
+    let parameters = List<TypeDescriptor>()
+    let mut index = 0
+    while index < elements.size {
+      match elements.at(index) {
+        PackElementDescriptor::Positional(descriptor) => parameters.append(descriptor)
+        _ => { throw RouteContractError("labeled multimethod registration is unsupported") }
+      }
+      index = index + 1
+    }
+    parameters
+  }
+
+  private install(_ parameters: List<TypeDescriptor>, _ body: MultimethodBody) -> Multimethod<R> {
+    let copy = List<TypeDescriptor>()
+    let mut index = 0
+    while index < parameters.size {
+      copy.append(parameters.at(index))
+      index = index + 1
+    }
+    index = 0
+    while index < _cases.size {
+      let existing = _cases.at(index).parameters
+      if self.applies(existing, copy) and self.applies(copy, existing) {
+        throw AmbiguousDispatchError("\(_name): duplicate equivalent case (\(Self.describe(copy)))")
+      }
+      index = index + 1
+    }
+    _cases.append(MultimethodCase<R>(parameters: copy, body: body))
     self.flush
     self
   }
@@ -182,77 +268,76 @@ class Multimethod<R> {
     self.add(parameters, |arguments| { body.call(arguments.at(0), arguments.at(1), arguments.at(2)) })
   }
 
-  /// Calls with no arguments.
-  call0 -> R {
-    self.run(List<TypeDescriptor>(), List<Dynamic>())
+  /// Compatibility adapters share the same selection and invocation path.
+  call0 -> R { self.callPack(Pack()) }
+  call1<A>(_ a: A) -> R { self.callPack(Pack(a)) }
+  call2<A, B>(_ a: A, _ b: B) -> R { self.callPack(Pack(a, b)) }
+  call3<A, B, C>(_ a: A, _ b: B, _ c: C) -> R { self.callPack(Pack(a, b, c)) }
+
+  /// Positional variadic entry point; use callMessage for an exact message.
+  call(*arguments: Any) -> R {
+    self.callPack(arguments)
   }
 
-  /// Calls with one argument.
-  call1<A>(_ a: A) -> R {
-    let types = List<TypeDescriptor>()
-    types.append(TypeDescriptor(of: a))
-    let values = List<Dynamic>()
-    values.append(a)
-    self.run(types, values)
+  /// Calls with the positional arguments of an exact message.
+  callMessage<TSel, A>(_ message: Message<TSel, A, R>) -> R where TSel <: Selector, A <: Pack<***: Any> {
+    self.callPack(message.arguments)
   }
 
-  /// Calls with two arguments.
-  call2<A, B>(_ a: A, _ b: B) -> R {
-    let types = List<TypeDescriptor>()
-    types.append(TypeDescriptor(of: a))
-    types.append(TypeDescriptor(of: b))
-    let values = List<Dynamic>()
-    values.append(a)
-    values.append(b)
-    self.run(types, values)
-  }
-
-  /// Calls with three arguments.
-  call3<A, B, C>(_ a: A, _ b: B, _ c: C) -> R {
-    let types = List<TypeDescriptor>()
-    types.append(TypeDescriptor(of: a))
-    types.append(TypeDescriptor(of: b))
-    types.append(TypeDescriptor(of: c))
-    let values = List<Dynamic>()
-    values.append(a)
-    values.append(b)
-    values.append(c)
-    self.run(types, values)
-  }
-
-  /// Calls with the positional arguments of a message.
-  ///
-  /// Both selection and the cache key use each value's exact runtime type.
-  call<TSel, A>(_ message: Message<TSel, A, R>) -> R where TSel <: Selector, A <: Pack<***: Any> {
-    let values = Packs.values(message.arguments)
-    let types = values.iter
-      .map<TypeDescriptor>(|value| { TypeDescriptor(of: value) })
-      .toList
-    self.run(types, values)
-  }
-
-  /// The index of the case that would run for `types`, or an error.
-  choose(_ types: List<TypeDescriptor>) -> Int {
-    let mut node = _root
-    for descriptor in types {
-      node = node.child(descriptor)
+  /// The original immutable Pack is retained until the selected typed body
+  /// authenticates it, rather than flattening and reconstructing arguments.
+  callPack(_ arguments: Pack<***: Any>) -> R {
+    if arguments.labeledSize != 0 {
+      throw RouteContractError("labeled multimethod calls are unsupported")
     }
-    if node.chosen >= 0 {
+    if arguments is Pack<*: Any> {
+      let types = List<TypeDescriptor>()
+      let values = Packs.values(arguments)
+      let mut index = 0
+      while index < values.size {
+        types.append(TypeDescriptor(of: values.at(index)))
+        index = index + 1
+      }
+      let selected = self.choose(types)
+      let answer = _cases.at(selected).body.invoke(arguments)
+      if answer is R { return answer }
+      throw RouteContractError("multimethod result does not satisfy its registered result type")
+    }
+    throw RouteContractError("multimethod call requires positional arguments")
+  }
+
+  private cached(_ types: List<TypeDescriptor>) -> Int {
+    let mut node = _root
+    let mut index = 0
+    while index < types.size {
+      let next = node.find(types.at(index))
+      if next.isNone { return -1 }
+      node = next.unwrap
+      index = index + 1
+    }
+    node.chosen
+  }
+
+  /// Lookup is read-only until successful selection, so misses do not grow
+  /// the trie. Capacity counts successful retained choices.
+  choose(_ types: List<TypeDescriptor>) -> Int {
+    let cached = self.cached(types)
+    if cached >= 0 {
       _hits = _hits + 1
-      return node.chosen
+      return cached
     }
     _misses = _misses + 1
-    let index = self.select(types)
-    if _entries >= _capacity {
-      self.flush
-      node = _root
-      for descriptor in types {
-        node = node.child(descriptor)
-      }
+    let selected = self.select(types)
+    if _entries >= _capacity { self.flush }
+    let mut node = _root
+    let mut index = 0
+    while index < types.size {
+      node = node.child(types.at(index))
+      index = index + 1
     }
-    node.choose(index)
+    node.choose(selected)
     _entries = _entries + 1
-    index
+    selected
   }
 
   /// Drops every cached choice.
@@ -262,11 +347,6 @@ class Multimethod<R> {
     }
     _root.clearAll
     _entries = 0
-  }
-
-  run(_ types: List<TypeDescriptor>, _ values: List<Dynamic>) -> R {
-    let index = self.choose(types)
-    _cases.at(index).body.call(values)
   }
 
   /// Full most-specific selection, without the cache.
@@ -283,16 +363,20 @@ class Multimethod<R> {
       throw NoHandlerError("\(_name): no case admits (\(Multimethod.describe(types)))")
     }
     let best = List<Int>()
-    for candidate in applicable {
+    let mut candidateIndex = 0
+    while candidateIndex < applicable.size {
+      let candidate = applicable.at(candidateIndex)
       let mut beatsAll = true
-      for rival in applicable {
+      let mut rivalIndex = 0
+      while rivalIndex < applicable.size and beatsAll {
+        let rival = applicable.at(rivalIndex)
         if candidate != rival and not self.atLeastAsSpecific(candidate, rival) {
           beatsAll = false
         }
+        rivalIndex = rivalIndex + 1
       }
-      if beatsAll {
-        best.append(candidate)
-      }
+      if beatsAll { best.append(candidate) }
+      candidateIndex = candidateIndex + 1
     }
     if best.size == 1 {
       return best.at(0)
@@ -332,8 +416,10 @@ class Multimethod<R> {
   /// Comma-separated type names.
   Self.describe(_ types: List<TypeDescriptor>) -> String {
     let parts = List<String>()
-    for descriptor in types {
-      parts.append(TypeText.render(descriptor))
+    let mut index = 0
+    while index < types.size {
+      parts.append(TypeText.render(types.at(index)))
+      index = index + 1
     }
     parts.join(", ")
   }

@@ -31,8 +31,12 @@ class Expect {
   Self.noDivergence(_ divergences: List<Divergence>) -> Unit {
     if divergences.size > 0 {
       let mut text = "replay diverged in \(divergences.size) call(s):"
-      for divergence in divergences {
+      let traversal1 = divergences
+      let mut cursor1 = 0
+      while cursor1 < traversal1.size {
+        let divergence = traversal1.at(cursor1)
         text = text + " [" + divergence.toString + "]"
+        cursor1 = cursor1 + 1
       }
       fail(text)
     }

@@ -126,8 +126,11 @@ base class Accounts {
   /// Sum of every balance.
   total -> Int {
     let mut sum = 0
-    for balance in _balances.values {
-      sum = sum + balance
+    let cursor = _balances.entries
+    let mut next = cursor.next
+    while next.isSome {
+      sum = sum + next.unwrap.value
+      next = cursor.next
     }
     sum
   }

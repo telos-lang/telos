@@ -44,7 +44,10 @@ class Composite {
 
   doesNotUnderstand<TSel, A, R>(_ message: Message<TSel, A, R>) -> R
     where TSel <: Selector, A <: Pack<***: Any> {
-    for delegate in _delegates {
+    let traversal1 = _delegates
+    let mut cursor1 = 0
+    while cursor1 < traversal1.size {
+      let delegate = traversal1.at(cursor1)
       let resolution = delegate.class.effectiveMethods.resolveDynamic(
         message.selector,
         for: message.argumentTypes
@@ -53,6 +56,7 @@ class Composite {
         _forwarded = _forwarded + 1
         return message.send(to: delegate)
       }
+      cursor1 = cursor1 + 1
     }
     _missed = _missed + 1
     super.doesNotUnderstand(message)
@@ -81,7 +85,10 @@ class Broadcast {
     where TSel <: Selector, A <: Pack<***: Any> {
     let mut answer: Option<R> = Option<R>::None
     let mut failure: Option<Error> = Option<Error>::None
-    for delegate in _delegates {
+    let traversal2 = _delegates
+    let mut cursor2 = 0
+    while cursor2 < traversal2.size {
+      let delegate = traversal2.at(cursor2)
       let understood = delegate.class.effectiveMethods.resolveDynamic(
         message.selector,
         for: message.argumentTypes
@@ -102,6 +109,7 @@ class Broadcast {
         }
         Option::None => {}
       }
+      cursor2 = cursor2 + 1
     }
     if failure.isSome {
       throw failure.unwrap
@@ -132,7 +140,10 @@ class Failover {
   doesNotUnderstand<TSel, A, R>(_ message: Message<TSel, A, R>) -> R
     where TSel <: Selector, A <: Pack<***: Any> {
     let mut last: Option<Error> = Option<Error>::None
-    for delegate in _delegates {
+    let traversal3 = _delegates
+    let mut cursor3 = 0
+    while cursor3 < traversal3.size {
+      let delegate = traversal3.at(cursor3)
       let understood = delegate.class.effectiveMethods.resolveDynamic(
         message.selector,
         for: message.argumentTypes
@@ -148,6 +159,7 @@ class Failover {
           }
         }
       }
+      cursor3 = cursor3 + 1
     }
     if last.isSome {
       throw last.unwrap

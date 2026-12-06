@@ -4,7 +4,7 @@
 //! selected protocol. The proxy keeps the source route shape and maps each
 //! result through the operation's result type constructor.
 
-from universe.callable.dispatch import Protocol, TransformedSurface, TransformSend
+from universe.callable.dispatch import Protocol, TransformedSurface
 from universe.proxy import Proxy
 from universe.time.clock import Clock, SystemClock
 from universe.type.type import Type
@@ -29,26 +29,6 @@ from .intercept.transform import (
 type ResultSurface<S, F: Type -> Type> = TransformedSurface<S, Same, F>
 
 
-/// Shared construction kernel for direct result-transform operations.
-///
-/// Public operations select a result map and transformer, while this helper
-/// owns the invariant that the target satisfies the caller-approved source
-/// protocol and the exposed surface remains a valid protocol.
-fn transformResults<S, T, F: Type -> Type, X>(
-  _ target: T,
-  via transformer: X,
-) -> ResultSurface<S, F>
-  where S |= Protocol,
-        T <: S,
-        X |= TransformSend<S, Same, F>,
-        ResultSurface<S, F> |= Protocol
-{
-  Proxy.transforming<S, T, Same, F, X>(
-    of: target,
-    via: transformer,
-  )
-}
-
 /// Wraps a target in a result-mapping proxy derived from source protocol `S`.
 ///
 /// Each routable call runs immediately. A successful result becomes
@@ -65,8 +45,8 @@ export fn catching<S, T>(_ target: T) -> ResultSurface<S, Attempted>
         T <: S,
         ResultSurface<S, Attempted> |= Protocol
 {
-  transformResults<S, T, Attempted, Catching>(
-    target,
+  Proxy.transforming<S, T, Same, Attempted, Catching>(
+    of: target,
     via: Catching(),
   )
 }
@@ -86,8 +66,8 @@ export fn quieting<S, T>(_ target: T) -> ResultSurface<S, Maybe>
         T <: S,
         ResultSurface<S, Maybe> |= Protocol
 {
-  transformResults<S, T, Maybe, Quieting>(
-    target,
+  Proxy.transforming<S, T, Same, Maybe, Quieting>(
+    of: target,
     via: Quieting(),
   )
 }
@@ -101,8 +81,8 @@ export fn measuring<S, T>(
         T <: S,
         ResultSurface<S, Measured> |= Protocol
 {
-  transformResults<S, T, Measured, Timed>(
-    target,
+  Proxy.transforming<S, T, Same, Measured, Timed>(
+    of: target,
     via: Timed(clock: SystemClock.instance),
   )
 }
@@ -126,8 +106,8 @@ export fn measuring<S, T>(
         T <: S,
         ResultSurface<S, Measured> |= Protocol
 {
-  transformResults<S, T, Measured, Timed>(
-    target,
+  Proxy.transforming<S, T, Same, Measured, Timed>(
+    of: target,
     via: Timed(clock: clock),
   )
 }
@@ -150,10 +130,31 @@ export fn deferring<S, T>(_ target: T) -> ResultSurface<S, Deferred>
         T <: S,
         ResultSurface<S, Deferred> |= Protocol
 {
-  transformResults<S, T, Deferred, Postponing>(
-    target,
+  Proxy.transforming<S, T, Same, Deferred, Postponing>(
+    of: target,
     via: Postponing(),
   )
 }
 
 export ResultSurface
+
+// Targetless result-map configurations.
+export fn catching() -> Catching {
+  Catching()
+}
+
+export fn quieting() -> Quieting {
+  Quieting()
+}
+
+export fn deferring() -> Postponing {
+  Postponing()
+}
+
+export fn measuring() -> Timed {
+  Timed(clock: SystemClock.instance)
+}
+
+export fn measuring(clock: Clock) -> Timed {
+  Timed(clock: clock)
+}

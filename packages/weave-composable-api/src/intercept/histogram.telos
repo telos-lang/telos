@@ -1,5 +1,6 @@
 //! Latency statistics per selector.
 
+from weave_composable_api.support.lists import Lists
 from universe.collection import MutMap
 from universe.selector import Selector
 from weave_composable_api.intercept.timing import TimingRecord, TimingSink
@@ -26,7 +27,7 @@ class LatencySnapshot {
     _total = totalNanoseconds
     _min = minNanoseconds
     _max = maxNanoseconds
-    _buckets = buckets.iter.toList
+    _buckets = Lists.copy<Int>(buckets)
   }
 
   count -> Int { _count }
@@ -228,8 +229,11 @@ class Histogram {
   /// Every observed selector, in first-seen order.
   selectors -> List<Selector> {
     let out = List<Selector>()
-    for key in _by.keys {
-      out.append(key)
+    let cursor = _by.entries
+    let mut next = cursor.next
+    while next.isSome {
+      out.append(next.unwrap.key)
+      next = cursor.next
     }
     out
   }
@@ -237,8 +241,11 @@ class Histogram {
   /// Total observations across all selectors.
   count -> Int {
     let mut total = 0
-    for stats in _by.values {
-      total = total + stats.count
+    let cursor = _by.entries
+    let mut next = cursor.next
+    while next.isSome {
+      total = total + next.unwrap.value.count
+      next = cursor.next
     }
     total
   }

@@ -1,3 +1,4 @@
+import weave_composable_api as W
 from testkit import Suite
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
@@ -22,8 +23,8 @@ let suite = Suite("weave-transformers")
 
 suite.case("direct transform calls infer target type from the value argument") || {
   let accounts = Accounts()
-  let safe = catching<Accounts::Surface>(accounts)
-  let optional = quieting<Accounts::Surface>(accounts)
+  let safe = W.catching<Accounts::Surface>(accounts)
+  let optional = W.quieting<Accounts::Surface>(accounts)
   match safe.deposit("inferred", amount: 2) {
     Result::Ok(value) => Test.expectEqual(value, 2, "catching inferred T = Accounts")
     Result::Error(_) => Test.expect(false, "deposit should succeed")
@@ -34,7 +35,7 @@ suite.case("direct transform calls infer target type from the value argument") |
 suite.case("direct catching maps errors and preserves every route kind") || {
   let accounts = Accounts()
   accounts.open("a", balance: 5)
-  let safe = catching<Accounts::Surface>(accounts)
+  let safe = W.catching<Accounts::Surface>(accounts)
 
   match safe.deposit("a", amount: 3) {
     Result::Ok(balance) => Test.expectEqual(balance, 8, "success is Ok")
@@ -60,10 +61,9 @@ suite.case("direct catching maps errors and preserves every route kind") || {
     Result::Ok(count) => Test.expectEqual(count, 1, "property getter is wrapped")
     Result::Error(_) => Test.expect(false, "size never fails")
   }
-  match safe.echo<Int>(7) {
-    Result::Ok(value) => Test.expectEqual(value, 7, "generic route is wrapped")
-    Result::Error(_) => Test.expect(false, "echo never fails")
-  }
+  let echoed: Result<Int, Error> = safe.echo<Int>(7)
+  Test.expect(echoed.isOk, "echo never fails")
+  Test.expectEqual(echoed.unwrap, 7, "generic route is wrapped")
   match safe.sum(1, 2, 3) {
     Result::Ok(total) => Test.expectEqual(total, 6, "rest route is wrapped")
     Result::Error(_) => Test.expect(false, "sum never fails")
@@ -76,7 +76,7 @@ suite.case("direct catching maps errors and preserves every route kind") || {
 
 suite.case("direct deferring delays delivery and reuses captured arguments") || {
   let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
-  let later = deferring<Counter::Surface>(counter)
+  let later = W.deferring<Counter::Surface>(counter)
   let thunk = later.add(2, 3)
 
   Test.expectEqual(counter.runs, 0, "constructing the thunk does not deliver")
@@ -86,7 +86,7 @@ suite.case("direct deferring delays delivery and reuses captured arguments") || 
 }
 
 suite.case("direct result transform facade adds no extra proxy surface") || {
-  let direct = catching<Accounts::Surface>(Accounts())
+  let direct = W.catching<Accounts::Surface>(Accounts())
   let compatibility = Weave.of(Accounts()).transforming<Attempted>(Catching()).build
 
   Test.expect(Mirror.of(direct).isGenerated, "direct facade returns a generated proxy surface")
@@ -131,7 +131,7 @@ suite.case("the transformed surface keeps every selector of the source") || {
 
 suite.case("direct measuring defaults to the production clock") || {
   let accounts = Accounts()
-  let measured = measuring<Accounts::Surface>(accounts)
+  let measured = W.measuring<Accounts::Surface>(accounts)
   let result = measured.deposit("a", amount: 3)
   Test.expectEqual(result.value, 3, "default-clock measuring preserves result")
   Test.expect(result.elapsed.nanoseconds >= 0, "default-clock measuring returns a non-negative duration")
@@ -140,7 +140,7 @@ suite.case("direct measuring defaults to the production clock") || {
 suite.case("direct measuring pairs each result with its elapsed time") || {
   let clock = ManualClock(0)
   let counter = Counter(clock: clock, cost: Duration.milliseconds(3))
-  let svc = measuring<Counter::Surface>(counter, clock: clock)
+  let svc = W.measuring<Counter::Surface>(counter, clock: clock)
   let measured = svc.double(21)
   Test.expectEqual(measured.value, 42, "value")
   Test.expectEqual(measured.elapsed, Duration.milliseconds(3), "elapsed")
@@ -158,7 +158,7 @@ suite.case("postponing returns thunks that deliver on every call") || {
 
 suite.case("direct quieting maps failures to None") || {
   let accounts = Accounts()
-  let svc = quieting<Accounts::Surface>(accounts)
+  let svc = W.quieting<Accounts::Surface>(accounts)
   Test.expectEqual(svc.deposit("a", amount: 1), Option::Some(1), "success")
   Test.expectEqual(svc.withdraw("a", amount: 9), Option<Int>::None, "failure")
 }
@@ -166,8 +166,8 @@ suite.case("direct quieting maps failures to None") || {
 suite.case("direct result transforms compose outside-in") || {
   let clock = ManualClock(0)
   let counter = Counter(clock: clock, cost: Duration.milliseconds(2))
-  let measured = measuring<Counter::Surface>(counter, clock: clock)
-  let safe = catching<ResultSurface<Counter::Surface, Measured>>(measured)
+  let measured = W.measuring<Counter::Surface>(counter, clock: clock)
+  let safe = W.catching<ResultSurface<Counter::Surface, Measured>>(measured)
 
   match safe.double(4) {
     Result::Ok(value) => {

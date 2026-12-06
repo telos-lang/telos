@@ -92,7 +92,7 @@ class Lru<K |= Hash, V> {
     _entries.insert(value, for: key)
     while _entries.size > _capacity {
       // The first entry in encounter order is the least recently used.
-      let first = _entries.iter.next
+      let first = _entries.entries.next
       if first.isNone {
         return ()
       }
@@ -112,17 +112,18 @@ class Lru<K |= Hash, V> {
   /// Matching keys are collected before mutation, so traversal never observes
   /// a map being structurally changed beneath its cursor.
   removeAll(where predicate: (K) -> Bool) -> Int {
-    let keys = _entries.iter
-      .filterMap<K>(|entry| {
-        if predicate.call(entry.key) {
-          Option<K>::Some(entry.key)
-        } else {
-          Option<K>::None
-        }
-      })
-      .toList
-    for key in keys {
-      _entries.remove(key)
+    let keys = List<K>()
+    let cursor = _entries.entries
+    let mut next = cursor.next
+    while next.isSome {
+      let entry = next.unwrap
+      if predicate.call(entry.key) { keys.append(entry.key) }
+      next = cursor.next
+    }
+    let mut index = 0
+    while index < keys.size {
+      _entries.remove(keys.at(index))
+      index = index + 1
     }
     keys.size
   }

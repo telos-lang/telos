@@ -26,32 +26,38 @@ expose .fixtures
 expose .bench
 expose .transform
 expose .layers
+expose .composition
+expose .instruments
 
 from .errors import WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
 from .errors import QuotaExceededError, DownstreamFailureError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
-from .errors import AmbiguousDispatchError, ReplayMismatchError
+from .errors import AmbiguousDispatchError, ReplayMismatchError, HandlerContractError, DuplicateHandlerError, StubContractError, UnexpectedCallError, RouteContractError
 from .support import Viewer
 from .attributes import lru, cached, retry, metered, quota, circuitBreaker, rateLimit
-from .intercept import CallSelection, Outcome, CallRecord, CallSink, Recorder
+from .intercept import CallSelection, Outcome, CallRecord, CallSink, CallRecorder
 from .intercept import TimingRecord, TimingSink, LatencySnapshot, Histogram
 from .intercept import Tracer
 from .intercept import MemoRule, MemoStats, MemoPolicy
 from .intercept import RetryPolicy
 from .intercept import BreakerState, CircuitSnapshot, BreakerScope, CircuitPolicy
-from .intercept import RateLimitPolicy, RateLimiterStats, QuotaPolicy, QuotaStats
-from .intercept import ContractPolicy
+from .intercept import RateLimitPolicy, RateLimiterStats, QuotaPolicy, QuotaStats, Budget
+from .intercept import ContractPolicy, ContractSet, ContractRule, ContractStats, ClauseOutcome
 from .intercept import Attempted, Measured, Deferred, Maybe
 from .intercept import Revoker, RevocableGrant, Grant
 from .intercept import Weave
 from .mirror import TypeText, Mirror, MethodIndex
 from .mirror import CompatIssue, CompatReport, SurfaceCompat, Conformance
-from .mirror import Snapshot, SnapshotField, Inspector, FieldDelta, SnapshotDiff
+from .mirror import Snapshot, SnapshotField, Inspector, InspectionMetadata, FieldDelta, SnapshotDiff
 from .dispatch import MultimethodStats, Multimethod
-from .dispatch import Handles, Binding, RegistryStats, Registry
+from .dispatch import Handles, Binding, RegistryStats, Registry, Command, CommandBus, EventBus
 from .dispatch import Composite, Broadcast, Failover, Send
-from .testing import Observed, CallLog, Stubs
+from .testing import Observed, CallLog, Stubs, Stub, StubRule, Mock, ExpectedCall, ExpectationReport
 from .testing import Take, Tape, Divergence, Replay, Expect
-from .transform import ResultSurface, catching(_), deferring(_), measuring(_), measuring(_, clock: _), quieting(_)
+from .transform import ResultSurface, catching(_), deferring(_), measuring(_), measuring(_, clock: _), quieting(_), catching(), quieting(), deferring(), measuring(), measuring(clock: _)
+
+
+from .instruments import Memoization, Spy, Recorder, ReplayReport
+
 from .layers import (
   tracing(into: _),
   timing(into: _), timing(into: _, clock: _),
@@ -61,32 +67,62 @@ from .layers import (
   rateLimiting(capacity: _, perSecond: _), rateLimiting(capacity: _, perSecond: _, clock: _), rateLimiting(_),
   contracting(_), quotaLimiting(calls: _), quotaLimiting(_),
   gating(with: _), spying(into: _), stubbing(with: _), recording(into: _),
-  rewriting(matching: _, using: _), substituting(matching: _, with: _), weave(_),
+  rewriting(matching: _, using: _), substituting(matching: _, with: _),
+  ClockedCircuitPolicy, ClockedRateLimitPolicy,
+  tracing(_, into: _),
+  timing(_, into: _),
+  timing(_, into: _, clock: _),
+  retrying(_, attempts: _),
+  retrying(_, attempts: _, matching: _),
+  retrying(_, _),
+  memoizing(_, capacity: _),
+  memoizing(_, capacity: _, matching: _),
+  memoizing(_, capacity: _, matching: _, ttl: _),
+  memoizing(_, _),
+  circuitBreaking(_, threshold: _, cooldown: _),
+  circuitBreaking(_, threshold: _, cooldown: _, clock: _),
+  circuitBreaking(_, _),
+  rateLimiting(_, capacity: _, perSecond: _),
+  rateLimiting(_, capacity: _, perSecond: _, clock: _),
+  rateLimiting(_, _),
+  contracting(_, _),
+  quotaLimiting(_, calls: _),
+  quotaLimiting(_, _),
+  gating(_, with: _),
+  spying(_, into: _),
+  stubbing(_, with: _),
+  recording(_, into: _),
+  rewriting(_, matching: _, using: _),
+  substituting(_, matching: _, with: _),
+  quotaLimiting(_, using: _),
+  quotaLimiting(using: _),
+  revocable(_),
 )
+from .composition import Decorator, Composition, compose(_, _), weave(_), weave(_, _)
 
 export WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
 export QuotaExceededError, DownstreamFailureError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
-export AmbiguousDispatchError, ReplayMismatchError
+export AmbiguousDispatchError, ReplayMismatchError, HandlerContractError, DuplicateHandlerError, StubContractError, UnexpectedCallError, RouteContractError
 export Viewer
 export lru, cached, retry, metered, quota, circuitBreaker, rateLimit
-export CallSelection, Outcome, CallRecord, CallSink, Recorder
+export CallSelection, Outcome, CallRecord, CallSink, CallRecorder
 export TimingRecord, TimingSink, LatencySnapshot, Histogram
 export Tracer
 export MemoRule, MemoStats, MemoPolicy
 export RetryPolicy
 export BreakerState, CircuitSnapshot, BreakerScope, CircuitPolicy
-export RateLimitPolicy, RateLimiterStats, QuotaPolicy, QuotaStats
-export ContractPolicy
+export RateLimitPolicy, RateLimiterStats, QuotaPolicy, QuotaStats, Budget
+export ContractPolicy, ContractSet, ContractRule, ContractStats, ClauseOutcome
 export Attempted, Measured, Deferred, Maybe
 export Revoker, RevocableGrant, Grant
 export Weave
 export TypeText, Mirror, MethodIndex
 export CompatIssue, CompatReport, SurfaceCompat, Conformance
-export Snapshot, SnapshotField, Inspector, FieldDelta, SnapshotDiff
+export Snapshot, SnapshotField, Inspector, InspectionMetadata, FieldDelta, SnapshotDiff
 export MultimethodStats, Multimethod
-export Handles, Binding, RegistryStats, Registry
+export Handles, Binding, RegistryStats, Registry, Command, CommandBus, EventBus
 export Composite, Broadcast, Failover, Send
-export Observed, CallLog, Stubs
+export Observed, CallLog, Stubs, Stub, StubRule, Mock, ExpectedCall, ExpectationReport
 export Take, Tape, Divergence, Replay, Expect
 export ResultSurface, catching(_), deferring(_), measuring(_), measuring(_, clock: _), quieting(_)
 export tracing(into: _), timing(into: _), timing(into: _, clock: _)
@@ -97,3 +133,36 @@ export rateLimiting(capacity: _, perSecond: _), rateLimiting(capacity: _, perSec
 export contracting(_), quotaLimiting(calls: _), quotaLimiting(_)
 export gating(with: _), spying(into: _), stubbing(with: _), recording(into: _)
 export rewriting(matching: _, using: _), substituting(matching: _, with: _), weave(_)
+export Decorator, Composition, ClockedCircuitPolicy, ClockedRateLimitPolicy
+export tracing(_, into: _)
+export timing(_, into: _)
+export timing(_, into: _, clock: _)
+export retrying(_, attempts: _)
+export retrying(_, attempts: _, matching: _)
+export retrying(_, _)
+export memoizing(_, capacity: _)
+export memoizing(_, capacity: _, matching: _)
+export memoizing(_, capacity: _, matching: _, ttl: _)
+export memoizing(_, _)
+export circuitBreaking(_, threshold: _, cooldown: _)
+export circuitBreaking(_, threshold: _, cooldown: _, clock: _)
+export circuitBreaking(_, _)
+export rateLimiting(_, capacity: _, perSecond: _)
+export rateLimiting(_, capacity: _, perSecond: _, clock: _)
+export rateLimiting(_, _)
+export contracting(_, _)
+export quotaLimiting(_, calls: _)
+export quotaLimiting(_, _)
+export gating(_, with: _)
+export spying(_, into: _)
+export stubbing(_, with: _)
+export recording(_, into: _)
+export rewriting(_, matching: _, using: _)
+export substituting(_, matching: _, with: _)
+export quotaLimiting(_, using: _)
+export quotaLimiting(using: _)
+export revocable(_)
+export compose(_, _)
+export weave(_, _)
+export catching(), quieting(), deferring(), measuring(), measuring(clock: _)
+export Memoization, Spy, Recorder, ReplayReport

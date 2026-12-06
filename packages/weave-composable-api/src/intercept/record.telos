@@ -1,5 +1,6 @@
 //! Call observations shared by timing, tracing, and testing interceptors.
 
+from weave_composable_api.support.lists import Lists
 from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
@@ -67,7 +68,7 @@ trait CallSink {
 }
 
 /// A `CallSink` that keeps every record in arrival order.
-class Recorder {
+class CallRecorder {
   _records: List<CallRecord>
 
   /// Creates an empty recorder.
@@ -82,7 +83,7 @@ class Recorder {
 
   /// Every record in arrival order, as a detached snapshot.
   records -> List<CallRecord> {
-    _records.iter.toList
+    Lists.copy<CallRecord>(_records)
   }
 
   /// Number of records.
@@ -106,6 +107,6 @@ class Recorder {
   }
 }
 
-impl CallSink for Recorder {}
+impl CallSink for CallRecorder {}
 
-export Outcome, CallRecord, CallSink, Recorder
+export Outcome, CallRecord, CallSink, CallRecorder

@@ -1,0 +1,79 @@
+import weave_composable_api as W
+from weave_composable_api import ContractSet, ContractPolicy, Contracts, compose(_, _)
+from universe.proxy import Proxy
+from universe.selector import Selector, SelectorPattern
+from universe.pack import Pack, PositionalPackView
+
+protocol Surface {
+  square(_ n: Int) -> Int
+  fail(_ n: Int) -> Int
+  ...
+}
+
+class Target {
+  mut _runs: Int
+  init Self() { _runs = 0 }
+  runs -> Int { _runs }
+
+  square(_ n: Int) -> Int {
+    _runs = _runs + 1
+    n * n
+  }
+
+  fail(_ n: Int) -> Int {
+    _runs = _runs + 1
+    throw Error("downstream")
+  }
+}
+
+class Args {
+  Self.first(_ args: Pack<Int>) -> Int {
+    let view: PositionalPackView<Dynamic> = args.positionalView
+    match view {
+      PositionalPackView::Entry(value, _) => { if value is Int { value } else { 0 } }
+      PositionalPackView::Empty => 0
+    }
+  }
+}
+
+let target = Target()
+let policy = ContractSet<Surface>()
+let rule = policy.forRoute(&target.square(_))
+rule.requires<Pack<Int>>("positive", |args| { Args.first(args) >= 0 })
+rule.ensuresWith<Pack<Int>, Int>("square", |args, result| { result == Args.first(args) * Args.first(args) })
+let badPack = (|| { rule.requires<Pack<String>>("wrong", |args| { true }) }).attempt().isErr
+let badResult = (|| { rule.ensures<String>("wrong", |result| { true }) }).attempt().isErr
+let attached = policy.attach
+let fresh = policy.attach
+let wrapped = Proxy<Surface, Target, Contracts>(of: target, via: attached)
+let ok = wrapped.square(3) == 9 and attached.stats.checked == 2
+let denied = (|| { wrapped.square(-1) }).attempt().isErr
+let before = target.runs == 1 and attached.stats.violations == 1 and fresh.stats.checked == 0
+rule.ensures<Int>("late", |result| { false })
+let snapshot = wrapped.square(2) == 4 and attached.size == 2 and policy.size == 3
+let next = policy.guard(target)
+let post = (|| { next.square(2) }).attempt().isErr
+System.print("##probe checked-contracts \(if badPack and badResult and ok and denied and before and snapshot and post and target.runs == 3 { "pass" } else { "FAIL" })")
+
+let legacy = ContractPolicy()
+  .requires<Pack<Int>>(SelectorPattern.from(#square(_)), "positive", |args| { Args.first(args) >= 0 })
+  .requires<Pack<String>>(SelectorPattern.from(#square(_)), "not applicable", |args| { false })
+  .ensures<Int>(SelectorPattern.from(#square(_)), "nonnegative", |result| { result >= 0 })
+  .ensures<Int>(SelectorPattern.from(#fail(_)), "not on error", |result| { false })
+let permissive = legacy.attach
+let other = Proxy<Surface, Target, Contracts>(of: target, via: permissive)
+let good = other.square(4) == 16 and permissive.stats.checked == 2 and permissive.stats.notApplicable == 1 and permissive.stats.unmatched == 1
+let failure = (|| { other.fail(1) }).attempt().isErr
+System.print("##probe permissive-contracts \(if good and failure and permissive.stats.checked == 2 and permissive.stats.unmatched == 3 { "pass" } else { "FAIL" })")
+
+
+let inner = ContractSet<Surface>()
+inner.forRoute(&target.square(_)).requires<Pack<Int>>("inner", |args| { Args.first(args) >= 0 })
+let outer = ContractSet<Surface>()
+outer.forRoute(&target.square(_)).ensures<Int>("outer", |result| { result < 10 })
+let direct: Surface = W.weave<Surface>(target, inner)
+let composed = W.weave<Surface>(direct, outer)
+let accepted = composed.square(3) == 9
+let pre = (|| { composed.square(-1) }).attempt().isErr
+let postRejected = (|| { composed.square(4) }).attempt().isErr
+System.print("##probe nested-contracts \(if accepted and pre and postRejected { "pass" } else { "FAIL" })")

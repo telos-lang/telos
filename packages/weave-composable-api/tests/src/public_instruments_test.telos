@@ -1,0 +1,166 @@
+from testkit import Suite
+from universe.pack import Pack
+from universe.selector import Selector, SelectorPattern
+from weave_composable_api import Command, CommandBus, EventBus, Handles, Stub, Mock, HandlerContractError, StubContractError
+from weave_composable_api.fixtures import Pure
+from .support import Test, Args
+
+let suite = Suite("weave-public-instruments")
+
+data Lookup(id: Int)
+impl Command for Lookup { type Result = String }
+data Count(id: Int)
+impl Command for Count { type Result = Int }
+
+class Handlers {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+
+  @Handles
+  lookup(_ query: Lookup) -> String {
+    _calls = _calls + 1
+    "item \(query.id)"
+  }
+
+  @Handles
+  count(_ query: Count) -> Int {
+    _calls = _calls + 1
+    query.id
+  }
+}
+
+class WrongHandler {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+
+  @Handles
+  lookup(_ query: Lookup) -> Int {
+    _calls = _calls + 1
+    query.id
+  }
+}
+
+base class Event {}
+class DerivedEvent is Event {}
+
+class Subscribers {
+  _log: List<String>
+  init Self() { _log = List<String>() }
+  log -> List<String> { _log.iter.toList }
+
+  @Handles
+  baseEvent(_ event: Event) -> Unit {
+    _log.append("base")
+  }
+
+  @Handles
+  derivedEvent(_ event: DerivedEvent) -> Unit {
+    _log.append("derived")
+  }
+}
+
+class InvalidSubscribers {
+  @Handles
+  valid(_ event: Event) -> Unit { () }
+
+  @Handles
+  invalid(_ event: DerivedEvent) -> Int { 1 }
+}
+
+protocol Squares {
+  square(_ n: Int) -> Int
+  concat(_ a: String, _ b: String) -> String
+  ...
+}
+
+suite.case("command bus returns its associated result and registration is idempotent") || {
+  let handlers = Handlers()
+  let bus = CommandBus()
+  bus.discover<Lookup>(handlers)
+  bus.discover<Lookup>(handlers)
+  bus.bind<Count>(handlers, Selector.parse("count(_)").unwrap)
+  let found: String = bus.dispatch(Lookup(id: 4))
+  let count: Int = bus.dispatch(Count(id: 7))
+  Test.expectEqual(found, "item 4", "associated String")
+  Test.expectEqual(count, 7, "associated Int")
+  Test.expectEqual(bus.size, 2, "one registration per command")
+  Test.expectEqual(handlers.calls, 2, "exactly two deliveries")
+  let _ = Test.expectRaises("duplicate distinct handler", || { bus.discover<Lookup>(Handlers()) })
+  Test.expectEqual(bus.size, 2, "duplicate does not mutate")
+}
+
+suite.case("command result mismatch is rejected before any side effects") || {
+  let invalid = WrongHandler()
+  let bus = CommandBus()
+  let _ = Test.expectRaises("wrong declared result", || { bus.discover<Lookup>(invalid) })
+  Test.expectEqual(bus.size, 0, "no partial binding")
+  Test.expectEqual(invalid.calls, 0, "handler never executed")
+  let _ = Test.expectRaises("missing command", || { bus.dispatch(Lookup(id: 1)) })
+}
+
+suite.case("event discovery is atomic, idempotent and most specific first") || {
+  let bus = EventBus()
+  let subscribers = Subscribers()
+  bus.discover(subscribers)
+  bus.discover(subscribers)
+  let _ = Test.expectRaises("non-Unit event handler rejects entire discovery", || { bus.discover(InvalidSubscribers()) })
+  Test.expectEqual(bus.size, 2, "invalid discovery did not publish valid prefix")
+  Test.expectEqual(bus.publish(DerivedEvent()), 2, "both subscribers")
+  Test.expectEqual(subscribers.log.join(","), "derived,base", "specific first")
+}
+
+suite.case("stub validates return and pack before registration") || {
+  let source = Pure()
+  let stub = Stub<Squares>(on: source)
+  let selector = Selector.parse("square(_)").unwrap
+  let rule = stub.when(selector: selector)
+  rule.returns(41)
+  let _ = Test.expectRaises("bad return", || { rule.returns("wrong") })
+  let _ = Test.expectRaises("bad argument pack", || { rule.answers<Pack<String>, Int>(|args| { 2 }) })
+  Test.expectEqual(stub.target.square(3), 41, "invalid registration retained valid response")
+  Test.expectEqual(source.evaluations, 0, "stub did not deliver")
+  Test.expectEqual(stub.target.concat("a", "b"), "ab", "partial stub forwards")
+  rule.answers<Pack<Int>, Int>(|args| { Args.first(args) + 1 })
+  Test.expectEqual(stub.target.square(3), 4, "typed answer")
+  rule.raises(Error("canned"))
+  let _ = Test.expectRaises("configured error", || { stub.target.square(3) })
+  Test.expectEqual(source.evaluations, 1, "only partial call delivered")
+}
+
+suite.case("family registration checks exact source contract without calling it") || {
+  let source = Pure()
+  let stub = Stub<Squares>(on: source)
+  stub.when(&source.square(_)).returns(33)
+  Test.expectEqual(source.evaluations, 0, "reference was not invoked")
+  Test.expectEqual(stub.target.square(2), 33, "exact family response")
+}
+
+suite.case("strict stub rejects misses and unknown source routes") || {
+  let source = Pure()
+  let stub = Stub<Squares>(on: source, strict: true)
+  let _ = Test.expectRaises("unknown route", || { stub.when(selector: Selector.parse("evaluations").unwrap) })
+  let _ = Test.expectRaises("strict miss", || { stub.target.square(3) })
+  Test.expectEqual(source.evaluations, 0, "no strict-miss delivery")
+}
+
+suite.case("mock verifies missing calls and records rejected calls even if caught") || {
+  let source = Pure()
+  let mock = Mock<Squares>(on: source)
+  let selector = Selector.parse("square(_)").unwrap
+  mock.expect(selector, times: 1)
+  Test.expectEqual(mock.verify.agrees, false, "missing expectation")
+  mock.when(selector: selector).returns(20)
+  Test.expectEqual(mock.target.square(2), 20, "configured answer")
+  let snapshot = mock.verify
+  Test.expectEqual(snapshot.agrees, true, "one expected call")
+  let _ = Test.expectRaises("excess call", || { mock.target.square(2) })
+  let _ = Test.expectRaises("unexpected call", || { mock.target.concat("a", "b") })
+  Test.expectEqual(mock.verify.rejected, 2, "both rejections counted")
+  Test.expectEqual(mock.verify.agrees, false, "rejections fail verification")
+  Test.expectEqual(snapshot.agrees, true, "snapshot detached")
+  Test.expectEqual(source.evaluations, 0, "no rejected call delivered")
+}
+
+export suite

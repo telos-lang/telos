@@ -1,5 +1,6 @@
 //! Repeated delivery of one intercepted call.
 
+from weave_composable_api.support.lists import Lists
 from universe.concurrency import Backoff
 from universe.selector import Selector, SelectorPattern
 from universe.time.duration import Duration
@@ -67,14 +68,18 @@ class RecordingSleeper is Sleeper {
 
   /// Every requested pause, in order, as a detached snapshot.
   pauses -> List<Duration> {
-    _pauses.iter.toList
+    Lists.copy<Duration>(_pauses)
   }
 
   /// Sum of requested pauses.
   total -> Duration {
     let mut nanoseconds = 0
-    for pause in _pauses {
+    let traversal1 = _pauses
+    let mut cursor1 = 0
+    while cursor1 < traversal1.size {
+      let pause = traversal1.at(cursor1)
       nanoseconds = nanoseconds + pause.nanoseconds
+      cursor1 = cursor1 + 1
     }
     Duration.nanoseconds(nanoseconds)
   }

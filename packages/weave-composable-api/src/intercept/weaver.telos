@@ -85,8 +85,12 @@ class Weave {
     where I |= Intercept<T::Surface>
   {
     let mut weaver = Weave.of(target)
-    for interceptor in interceptors {
+    let traversal1 = interceptors
+    let mut cursor1 = 0
+    while cursor1 < traversal1.size {
+      let interceptor = traversal1.at(cursor1)
       weaver = weaver.with(interceptor)
+      cursor1 = cursor1 + 1
     }
     weaver.build
   }

@@ -50,13 +50,7 @@ class TypeText {
       TypeDescriptor::Callable(signature) => {
         TypeText.signature(signature)
       }
-      TypeDescriptor::Routes(arms) => {
-        let parts = List<String>()
-        for arm in Packs.typed<CallableSignature>(arms) {
-          parts.append(TypeText.signature(arm))
-        }
-        "routes { \(parts.join(" ; ")) }"
-      }
+      TypeDescriptor::Routes(arms) => Self.routes(arms)
       TypeDescriptor::Intersection(members) => {
         TypeText.list(members, " & ")
       }
@@ -83,6 +77,17 @@ class TypeText {
     }
   }
 
+  Self.routes(_ arms: Pack<*: CallableSignature>) -> String {
+    let parts = List<String>()
+    let values = Packs.typed<CallableSignature>(arms)
+    let mut index = 0
+    while index < values.size {
+      parts.append(Self.signature(values.at(index)))
+      index = index + 1
+    }
+    "routes { \(parts.join(" ; ")) }"
+  }
+
   /// A declaration name without the `#` sigil that `Symbol.toString` adds.
   Self.name(_ symbol: Symbol) -> String {
     let text = symbol.toString
@@ -97,8 +102,12 @@ class TypeText {
   /// Types joined with `separator`.
   Self.list(_ types: Pack<*: TypeDescriptor>, _ separator: String) -> String {
     let parts = List<String>()
-    for item in Packs.types(types) {
+    let items1 = Packs.types(types)
+    let mut index1 = 0
+    while index1 < items1.size {
+      let item = items1.at(index1)
       parts.append(TypeText.render(item))
+      index1 = index1 + 1
     }
     parts.join(separator)
   }
@@ -115,11 +124,15 @@ class TypeText {
   /// Text of a Pack, retaining each lane and its independent remainder.
   Self.packShape(_ shape: PackShapeDescriptor) -> String {
     let parts = List<String>()
-    for element in Packs.typed<PackElementDescriptor>(shape.elements) {
+    let items2 = Packs.typed<PackElementDescriptor>(shape.elements)
+    let mut index2 = 0
+    while index2 < items2.size {
+      let element = items2.at(index2)
       match element {
         PackElementDescriptor::Positional(descriptor) => parts.append(TypeText.render(descriptor))
         PackElementDescriptor::Labeled(label, descriptor) => parts.append("\(TypeText.name(label)): \(TypeText.render(descriptor))")
       }
+      index2 = index2 + 1
     }
     match shape.positionalTail {
       PackTailDescriptor::Closed => {}
@@ -137,8 +150,12 @@ class TypeText {
   /// Text for a record row.
   Self.row(_ row: RecordRowDescriptor) -> String {
     let parts = List<String>()
-    for field in Packs.typed<RecordFieldDescriptor>(row.fields) {
+    let items3 = Packs.typed<RecordFieldDescriptor>(row.fields)
+    let mut index3 = 0
+    while index3 < items3.size {
+      let field = items3.at(index3)
       parts.append(TypeText.field(field))
+      index3 = index3 + 1
     }
     match row.tail {
       RowTail::Open => parts.append("..")
@@ -159,8 +176,12 @@ class TypeText {
   /// Text for a callable signature, generics first.
   Self.signature(_ signature: CallableSignature) -> String {
     let params = List<String>()
-    for parameter in Packs.typed<ParameterDescriptor>(signature.parameters) {
+    let items4 = Packs.typed<ParameterDescriptor>(signature.parameters)
+    let mut index4 = 0
+    while index4 < items4.size {
+      let parameter = items4.at(index4)
       params.append(TypeText.parameterText(parameter))
+      index4 = index4 + 1
     }
     let head = TypeText.generics(signature.generics)
     let keyword = if signature.isConst { "const " } else { "" }
@@ -174,17 +195,25 @@ class TypeText {
       return ""
     }
     let parts = List<String>()
-    for binder in binders {
+    let items5 = binders
+    let mut index5 = 0
+    while index5 < items5.size {
+      let binder = items5.at(index5)
       let name = "T\(binder.index)"
       let bounds = List<String>()
-      for bound in Packs.typed<BoundDescriptor>(binder.bounds) {
+      let items6 = Packs.typed<BoundDescriptor>(binder.bounds)
+      let mut index6 = 0
+      while index6 < items6.size {
+        let bound = items6.at(index6)
         bounds.append(TypeText.bound(bound))
+        index6 = index6 + 1
       }
       if bounds.size == 0 {
         parts.append(name)
       } else {
         parts.append("\(name) \(bounds.join(" + "))")
       }
+      index5 = index5 + 1
     }
     "<\(parts.join(", "))>"
   }
@@ -224,11 +253,19 @@ class TypeText {
   /// Text for a surface: one line per entry inside `protocol { ... }`.
   Self.surface(_ surface: SurfaceDescriptor) -> String {
     let lines = List<String>()
-    for entry in Packs.typed<SurfaceEntry>(surface.entries) {
+    let items7 = Packs.typed<SurfaceEntry>(surface.entries)
+    let mut index7 = 0
+    while index7 < items7.size {
+      let entry = items7.at(index7)
       lines.append(TypeText.entry(entry))
+      index7 = index7 + 1
     }
-    for rest in Packs.typed<RestSurfaceEntry>(surface.restEntries) {
+    let items8 = Packs.typed<RestSurfaceEntry>(surface.restEntries)
+    let mut index8 = 0
+    while index8 < items8.size {
+      let rest = items8.at(index8)
       lines.append(TypeText.restEntry(rest))
+      index8 = index8 + 1
     }
     match surface.tail {
       RowTail::Open => lines.append("..")
@@ -240,8 +277,12 @@ class TypeText {
   /// Text for one exact entry, one `selector: signature` per route.
   Self.entry(_ entry: SurfaceEntry) -> String {
     let routes = List<String>()
-    for route in Packs.typed<RouteDescriptor>(entry.routes) {
+    let items9 = Packs.typed<RouteDescriptor>(entry.routes)
+    let mut index9 = 0
+    while index9 < items9.size {
+      let route = items9.at(index9)
       routes.append(TypeText.signature(route.signature))
+      index9 = index9 + 1
     }
     let mark = match entry.presence {
       Presence::Required => ""

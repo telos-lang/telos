@@ -1,189 +1,339 @@
-//! Design by contract over any surface, written against caller types.
+//! Reusable permissive and checked contracts over selected call arms.
 
 from universe.pack import Pack
+from universe.proxy import Proxy
 from universe.selector import Selector, SelectorPattern
-from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
-from weave_composable_api.errors import ContractViolation
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation, Protocol, Understands
+from universe.callable.family import Family
+from universe.callable.method import Method
+from universe.reflect.routes import DispatchRoute
+from universe.reflect.type_descriptor import CallableSignature, TypeDescriptor
+from weave_composable_api.errors import ContractViolation, RouteContractError
+from weave_composable_api.support import Packs, Viewer
+from weave_composable_api.support.exact_route import ExactRoute
 from .selection import CallSelection
 
-/// When a clause is checked.
-data Phase {
-  /// Before delivery, against the selected arm's arguments.
-  Pre
+data Phase { Pre Post }
 
-  /// After a normal return, against the result.
-  Post
+/// Predicate applicability is not equivalent to success.
+export data ClauseOutcome { Passed Failed NotApplicable }
+
+/// Receiver-owned generic evidence survives registration frame destruction.
+abstract base class PredicateBody {
+  check(_ arguments: Any, _ result: Any) -> ClauseOutcome {
+    ClauseOutcome::NotApplicable
+  }
 }
 
-/// One erased check. `test` receives the arguments (for `Pre`) or the result
-/// (for `Post`) as `Any`.
-///
-/// `None` means the clause's reified subject type does not apply. `Some(true)`
-/// means it applied and passed; `Some(false)` means it applied and failed.
-/// Non-applicability is therefore distinct from a successful check.
+class PrePredicate<B> is PredicateBody {
+  _predicate: (B) -> Bool
+  init Self(_ predicate: (B) -> Bool) { super()
+    _predicate = predicate }
+
+  check(_ arguments: Any, _ result: Any) -> ClauseOutcome {
+    if arguments is B {
+      if _predicate.call(arguments) { return ClauseOutcome::Passed }
+      return ClauseOutcome::Failed
+    }
+    ClauseOutcome::NotApplicable
+  }
+}
+
+class PostPredicate<R> is PredicateBody {
+  _predicate: (R) -> Bool
+  init Self(_ predicate: (R) -> Bool) { super()
+    _predicate = predicate }
+
+  check(_ arguments: Any, _ result: Any) -> ClauseOutcome {
+    if result is R {
+      if _predicate.call(result) { return ClauseOutcome::Passed }
+      return ClauseOutcome::Failed
+    }
+    ClauseOutcome::NotApplicable
+  }
+}
+
+class RelationPredicate<B, R> is PredicateBody {
+  _predicate: (B, R) -> Bool
+  init Self(_ predicate: (B, R) -> Bool) { super()
+    _predicate = predicate }
+
+  check(_ arguments: Any, _ result: Any) -> ClauseOutcome {
+    if arguments is B {
+      if result is R {
+        if _predicate.call(arguments, result) { return ClauseOutcome::Passed }
+        return ClauseOutcome::Failed
+      }
+    }
+    ClauseOutcome::NotApplicable
+  }
+}
+
+data StrictRoute(selector: Selector, signature: CallableSignature)
+
+/// One checked or permissive predicate and its matching scope.
 data Clause(
   selection: CallSelection,
+  exact: Option<StrictRoute>,
   phase: Phase,
   label: String,
-  test: (Any) -> Option<Bool>,
+  body: PredicateBody,
 )
 
 impl Clause {
-  /// Creates one typed precondition erased behind an applicability test.
-  Self.pre<B>(
-    _ pattern: SelectorPattern,
-    _ label: String,
-    _ predicate: (B) -> Bool,
-  ) -> Clause
+  Self.pre<B>(_ pattern: SelectorPattern, _ label: String, _ predicate: (B) -> Bool) -> Clause
     where B <: Pack<***: Any>
   {
-    Clause(
-      selection: CallSelection.matching(pattern),
-      phase: Phase::Pre,
-      label: label,
-      test: |arguments| {
-        if arguments is B {
-          Option<Bool>::Some(predicate.call(arguments))
-        } else {
-          Option<Bool>::None
-        }
-      }
-    )
+    Clause(selection: CallSelection.matching(pattern), exact: Option<StrictRoute>::None,
+      phase: Phase::Pre, label: label, body: PrePredicate<B>(predicate))
   }
 
-  /// Creates one typed postcondition erased behind an applicability test.
-  Self.post<R>(
-    _ pattern: SelectorPattern,
-    _ label: String,
-    _ predicate: (R) -> Bool,
-  ) -> Clause {
-    Clause(
-      selection: CallSelection.matching(pattern),
-      phase: Phase::Post,
-      label: label,
-      test: |result| {
-        if result is R {
-          Option<Bool>::Some(predicate.call(result))
-        } else {
-          Option<Bool>::None
-        }
-      }
-    )
+  Self.post<R>(_ pattern: SelectorPattern, _ label: String, _ predicate: (R) -> Bool) -> Clause {
+    Clause(selection: CallSelection.matching(pattern), exact: Option<StrictRoute>::None,
+      phase: Phase::Post, label: label, body: PostPredicate<R>(predicate))
+  }
+
+  covers(_ selector: Selector) -> Bool {
+    match self.exact {
+      Option::Some(route) => route.selector == selector
+      Option::None => self.selection.covers(selector)
+    }
   }
 }
 
-/// Reusable contract configuration with no runtime counters.
-///
-/// The policy may be built fluently and attached more than once. Each
-/// attachment snapshots the clauses and receives independent checked/violation
-/// counters.
+/// Permissive pattern matching remains available. Non-applicable predicates
+/// are skipped and recorded; strict exact-route registration is ContractSet.
 class ContractPolicy {
   _clauses: List<Clause>
+  init Self() { _clauses = List<Clause>() }
 
-  init Self() {
-    _clauses = List<Clause>()
-  }
-
-  /// Adds a precondition over the selected arm's argument pack `B`.
-  requires<B>(
-    _ pattern: SelectorPattern,
-    _ label: String,
-    _ predicate: (B) -> Bool,
-  ) -> ContractPolicy
+  requires<B>(_ pattern: SelectorPattern, _ label: String, _ predicate: (B) -> Bool) -> ContractPolicy
     where B <: Pack<***: Any>
   {
     _clauses.append(Clause.pre<B>(pattern, label, predicate))
     self
   }
 
-  /// Adds a postcondition over a result of type `R`.
-  ensures<R>(
-    _ pattern: SelectorPattern,
-    _ label: String,
-    _ predicate: (R) -> Bool,
-  ) -> ContractPolicy {
+  ensures<R>(_ pattern: SelectorPattern, _ label: String, _ predicate: (R) -> Bool) -> ContractPolicy {
     _clauses.append(Clause.post<R>(pattern, label, predicate))
     self
   }
 
-  /// Number of configured clauses.
-  size -> Int {
-    _clauses.size
+  size -> Int { _clauses.size }
+  attach -> Contracts { Contracts.from(_clauses) }
+}
+
+/// Registration authority for one exact source route.
+export class ContractRule {
+  _route: StrictRoute
+  _clauses: List<Clause>
+
+  internal init Self(_ route: StrictRoute, _ clauses: List<Clause>) {
+    _route = route
+    _clauses = clauses
   }
 
-  /// Creates fresh runtime contract counters over a detached clause snapshot.
-  attach -> Contracts {
-    Contracts.from(_clauses)
+  selector -> Selector { _route.selector }
+
+  requires<B>(_ label: String, _ predicate: (B) -> Bool) -> ContractRule
+    where B <: Pack<***: Any>
+  {
+    self.validatePack(TypeDescriptor.reflect<B>())
+    self.add(Phase::Pre, label, PrePredicate<B>(predicate))
+  }
+
+  ensures<R>(_ label: String, _ predicate: (R) -> Bool) -> ContractRule {
+    self.validateResult(TypeDescriptor.reflect<R>())
+    self.add(Phase::Post, label, PostPredicate<R>(predicate))
+  }
+
+  /// Relates the selected argument pack to the normal return value.
+  ensuresWith<B, R>(_ label: String, _ predicate: (B, R) -> Bool) -> ContractRule
+    where B <: Pack<***: Any>
+  {
+    self.validatePack(TypeDescriptor.reflect<B>())
+    self.validateResult(TypeDescriptor.reflect<R>())
+    self.add(Phase::Post, label, RelationPredicate<B, R>(predicate))
+  }
+
+  private validatePack(_ descriptor: TypeDescriptor) -> Unit {
+    if not ExactRoute.acceptsPack(_route.signature, descriptor) {
+      throw RouteContractError("\(_route.selector): incompatible contract argument pack")
+    }
+  }
+
+  private validateResult(_ descriptor: TypeDescriptor) -> Unit {
+    if not _route.signature.result.isSubtype(of: descriptor, viewedFrom: Viewer.library) {
+      throw RouteContractError("\(_route.selector): incompatible contract result predicate")
+    }
+  }
+
+  private add(_ phase: Phase, _ label: String, _ predicate: PredicateBody) -> ContractRule {
+    _clauses.append(Clause(selection: CallSelection.all, exact: Option<StrictRoute>::Some(_route),
+      phase: phase, label: label, body: predicate))
+    self
   }
 }
 
-/// Runtime contract interceptor for one attachment.
+/// Reusable strict contracts bound to a caller-approved source surface.
+/// Every application snapshots clauses and owns fresh observation counters.
+export class ContractSet<S |= Protocol> {
+  _clauses: List<Clause>
+  init Self() { _clauses = List<Clause>() }
+
+  forRoute(selector: Selector) -> ContractRule {
+    ContractRule(StrictRoute(selector: selector, signature: ExactRoute.signature<S>(selector)), _clauses)
+  }
+
+  forRoute<P>(_ reference: Family<P>) -> ContractRule
+    where P |= Protocol
+  {
+    let selector = ExactRoute.selected<P>()
+    let signature = ExactRoute.signature<S>(selector)
+    if signature != ExactRoute.signature<P>(selector) {
+      throw RouteContractError("family does not describe the selected contract arm")
+    }
+    ContractRule(StrictRoute(selector: selector, signature: signature), _clauses)
+  }
+
+  forRoute<H, Sel: Selector, F>(method: Method<H, Sel, F>) -> ContractRule
+    where H |= Understands<Sel>
+  {
+    let signature = ExactRoute.signature<S>(method.selector)
+    if signature != method.signature {
+      throw RouteContractError("method does not describe the selected contract arm")
+    }
+    match method.declarationRoute {
+      DispatchRoute::Exact(_) => ContractRule(StrictRoute(selector: method.selector, signature: signature), _clauses)
+      _ => { throw RouteContractError("rest method contract registration is unsupported") }
+    }
+  }
+
+  size -> Int { _clauses.size }
+  attach -> Contracts { Contracts.from(_clauses) }
+
+  guard<T>(_ target: T) -> S where T <: S {
+    Proxy<S, T, Contracts>(of: target, via: self.attach)
+  }
+}
+
+/// Detached observation of one attachment's predicate checks.
+export data ContractStats(checked: Int, violations: Int, notApplicable: Int, unmatched: Int, routeMismatches: Int)
+
 class Contracts {
   _clauses: List<Clause>
   mut _checked: Int
   mut _violations: Int
+  mut _notApplicable: Int
+  mut _unmatched: Int
+  mut _routeMismatches: Int
 
   private init Self.create(_ clauses: List<Clause>) {
     _clauses = clauses
     _checked = 0
     _violations = 0
+    _notApplicable = 0
+    _unmatched = 0
+    _routeMismatches = 0
   }
 
   internal Self.from(_ clauses: List<Clause>) -> Contracts {
-    Contracts.create(clauses.iter.toList)
+    let copy = List<Clause>()
+    let mut index = 0
+    while index < clauses.size {
+      copy.append(clauses.at(index))
+      index = index + 1
+    }
+    Contracts.create(copy)
   }
 
-  /// Number of clauses.
-  size -> Int {
-    _clauses.size
+  size -> Int { _clauses.size }
+  checked -> Int { _checked }
+  violations -> Int { _violations }
+  stats -> ContractStats {
+    ContractStats(checked: _checked, violations: _violations, notApplicable: _notApplicable,
+      unmatched: _unmatched, routeMismatches: _routeMismatches)
   }
 
-  /// Clause tests executed so far.
-  checked -> Int {
-    _checked
+  internal needsValidation(_ selector: Selector) -> Bool {
+    let mut index = 0
+    while index < _clauses.size {
+      let exact = _clauses.at(index).exact
+      if exact.isSome and exact.unwrap.selector == selector { return true }
+      index = index + 1
+    }
+    false
   }
 
-  /// Violations raised so far.
-  violations -> Int {
-    _violations
-  }
-
-  /// Runs every applicable clause of `phase` against `subject`.
-  ///
-  /// Selector matches whose erased subject type does not match are skipped and
-  /// do not increment `checked`.
-  internal verify(_ phase: Phase, _ selector: Selector, _ subject: Any) -> Unit {
-    for clause in _clauses {
-      if clause.phase == phase and clause.selection.covers(selector) {
-        match clause.test.call(subject) {
-          Option::None => {}
-          Option::Some(passed) => {
-            _checked = _checked + 1
-            if not passed {
-              _violations = _violations + 1
-              let kind = match phase {
-                Phase::Pre => "precondition"
-                Phase::Post => "postcondition"
-              }
-              throw ContractViolation("\(selector): \(kind) failed: \(clause.label)")
+  /// Authenticate strict pre AND post routes before any downstream effect.
+  internal validate(_ selector: Selector, _ arguments: TypeDescriptor, _ result: TypeDescriptor, generics: Int) -> Unit {
+    let mut index = 0
+    while index < _clauses.size {
+      let clause = _clauses.at(index)
+      match clause.exact {
+        Option::Some(route) => {
+          if route.selector == selector {
+            if generics != 0 or route.signature.result != result or not ExactRoute.acceptsPack(route.signature, arguments) {
+              _routeMismatches = _routeMismatches + 1
+              throw ContractViolation("\(selector): selected arm differs from registered contract route")
             }
           }
         }
+        Option::None => {}
+      }
+      index = index + 1
+    }
+  }
+
+  internal verify(_ phase: Phase, _ selector: Selector, _ arguments: Any, _ result: Any) -> Unit {
+    let mut index = 0
+    while index < _clauses.size {
+      let clause = _clauses.at(index)
+      if clause.phase == phase {
+        if clause.covers(selector) {
+          self.check(clause, selector, arguments, result)
+        } else {
+          _unmatched = _unmatched + 1
+        }
+      }
+      index = index + 1
+    }
+  }
+
+  private check(_ clause: Clause, _ selector: Selector, _ arguments: Any, _ result: Any) -> Unit {
+    match clause.body.check(arguments, result) {
+      ClauseOutcome::NotApplicable => {
+        _notApplicable = _notApplicable + 1
+        if clause.exact.isSome {
+          _routeMismatches = _routeMismatches + 1
+          throw ContractViolation("\(selector): strict contract predicate is not applicable: \(clause.label)")
+        }
+      }
+      ClauseOutcome::Passed => { _checked = _checked + 1 }
+      ClauseOutcome::Failed => {
+        _checked = _checked + 1
+        _violations = _violations + 1
+        let kind = match clause.phase {
+          Phase::Pre => "precondition"
+          Phase::Post => "postcondition"
+        }
+        throw ContractViolation("\(selector): \(kind) failed: \(clause.label)")
       }
     }
   }
 }
 
 impl<S> Intercept<S> for Contracts {
-  intercept<Site, Arm>(
-    around inv: Invocation<S, Site, Arm>,
-  ) -> Arm::Result
-    where Site |= CallSite<S>,
-          Arm |= Intercepted<S>
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
-    self.verify(Phase::Pre, inv.selector, inv.arguments)
+    let arguments = inv.arguments
+    if self.needsValidation(inv.selector) {
+      self.validate(inv.selector, TypeDescriptor.reflect<Arm::Arguments>(), TypeDescriptor.reflect<Arm::Result>(), generics: Packs.count(inv.typeArguments))
+    }
+    self.verify(Phase::Pre, inv.selector, arguments, ())
     let result = inv.proceed()
-    self.verify(Phase::Post, inv.selector, result)
+    self.verify(Phase::Post, inv.selector, arguments, result)
     result
   }
 }

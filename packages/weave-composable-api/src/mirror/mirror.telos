@@ -23,6 +23,20 @@ class Mirror {
     _viewer = viewer
   }
 
+  init Self(_ value: Any) {
+    _descriptor = TypeDescriptor(of: value)
+    _viewer = Viewer.library
+  }
+
+  /// Preserve the descriptor while selecting a different viewer.
+  viewedFrom(_ viewer: Module) -> Mirror {
+    Mirror(_descriptor, viewer: viewer)
+  }
+
+  Self.reflect<T>(viewer: Module) -> Mirror {
+    Mirror(TypeDescriptor.reflect<T>(), viewer: viewer)
+  }
+
   /// Mirrors the exact reified type of `value` from the library viewer.
   Self.of(_ value: Any) -> Mirror {
     Mirror(TypeDescriptor(of: value), viewer: Viewer.library)
@@ -74,16 +88,27 @@ class Mirror {
 
   /// Every exact selector, in canonical order.
   selectors -> List<Selector> {
-    self.entries.iter
-      .map<Selector>(|entry| { entry.selector })
-      .toList
+    let result = List<Selector>()
+    let entries = self.entries
+    let mut index = 0
+    while index < entries.size {
+      result.append(entries.at(index).selector)
+      index = index + 1
+    }
+    result
   }
 
   /// Exact entries whose selector has `kind`.
   entries(ofKind kind: SelectorKind) -> List<SurfaceEntry> {
-    self.entries.iter
-      .filter(|entry| { entry.selector.kind == kind })
-      .toList
+    let result = List<SurfaceEntry>()
+    let entries = self.entries
+    let mut index = 0
+    while index < entries.size {
+      let entry = entries.at(index)
+      if entry.selector.kind == kind { result.append(entry) }
+      index = index + 1
+    }
+    result
   }
 
   /// Getter entries.
@@ -113,11 +138,20 @@ class Mirror {
   /// One signature text per route of `selector`; empty when the selector is not exact.
   routeTexts(_ selector: Selector) -> List<String> {
     match self.entry(selector) {
-      Option::Some(entry) => Packs.typed<RouteDescriptor>(entry.routes).iter
-        .map<String>(|route| { TypeText.signature(route.signature) })
-        .toList
+      Option::Some(entry) => Self.renderRoutes(entry)
       Option::None => List<String>()
     }
+  }
+
+  Self.renderRoutes(_ entry: SurfaceEntry) -> List<String> {
+    let result = List<String>()
+    let routes = Packs.typed<RouteDescriptor>(entry.routes)
+    let mut index = 0
+    while index < routes.size {
+      result.append(TypeText.signature(routes.at(index).signature))
+      index = index + 1
+    }
+    result
   }
 
   /// True when this type is a subtype of `other`, seen from this mirror's viewer.
@@ -132,9 +166,19 @@ class Mirror {
   render -> String {
     let lines = List<String>()
 
-    for entry in self.entries { lines.append(TypeText.entry(entry)) }
+    let entries = self.entries
+    let mut index = 0
+    while index < entries.size {
+      lines.append(TypeText.entry(entries.at(index)))
+      index = index + 1
+    }
 
-    for rest in Packs.typed<RestSurfaceEntry>(self.surface.restEntries) { lines.append(TypeText.restEntry(rest)) }
+    let rest = Packs.typed<RestSurfaceEntry>(self.surface.restEntries)
+    index = 0
+    while index < rest.size {
+      lines.append(TypeText.restEntry(rest.at(index)))
+      index = index + 1
+    }
 
     lines.join("\n")
   }

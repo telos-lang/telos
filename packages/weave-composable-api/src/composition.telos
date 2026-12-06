@@ -1,0 +1,296 @@
+//! Typed composition. Inner applies first; intermediate output types are never erased.
+
+from universe.proxy import Proxy
+from universe.callable.dispatch import Protocol
+from universe.selector import SelectorPattern
+from universe.time.clock import Clock, SystemClock
+from universe.time.duration import Duration
+from .intercept.breaker import CircuitBreaker, CircuitPolicy
+from .intercept.contracts import ContractPolicy, Contracts, ContractSet
+from .intercept.gate import Gate, Revoker, RevocableGrant
+from .intercept.limiter import Budget, Metered, QuotaPolicy, RateLimitPolicy, RateLimiter
+from .intercept.memoize import MemoPolicy, Memoize
+from .intercept.retry import Retry, RetryPolicy
+from .intercept.rewrite import Rewrite, Substitute
+from .intercept.timing import Timing, TimingSink
+from .intercept.tracing import Tracer, Tracing
+from .testing.doubles import CallLog, SpyInterceptor, Stubs, Stubbing
+from .testing.tape import Recording, Tape
+
+from .layers import ClockedCircuitPolicy, ClockedRateLimitPolicy
+from .transform import ResultSurface
+from .intercept.transform import Same, Attempted, Maybe, Deferred, Measured, Catching, Quieting, Postponing, Timed
+
+// A typed reusable behavior, possibly changing its input surface.
+export trait Decorator<S> {
+  type Output
+
+  apply(_ target: S) -> Self::Output
+}
+
+/// Stores configurations, not attached proxy instances. Inner applies first.
+export data Composition<Outer, Inner>(outer: Outer, inner: Inner)
+
+impl<S, Outer, Inner> Decorator<S> for Composition<Outer, Inner>
+  where Inner |= Decorator<S>,
+        Outer |= Decorator<Inner::Output>
+{
+  type Output = Outer::Output
+
+  apply(_ target: S) -> Self::Output {
+    self.outer.apply(self.inner.apply(target))
+  }
+}
+
+/// Compose outer after inner, without applying either to a target.
+export fn compose<Outer, Inner>(_ outer: Outer, _ inner: Inner) -> Composition<Outer, Inner> {
+  Composition<Outer, Inner>(outer: outer, inner: inner)
+}
+
+/// Identity composition: applying no behavioral layers returns `target`
+/// unchanged, with its exact nominal type and object identity.
+///
+/// This identity operation never allocates a proxy.
+export fn weave<T>(_ target: T) -> T {
+  target
+}
+
+/// Apply a reusable decorator over a caller-selected source.
+export fn weave<S, T, D>(_ target: T, _ decorator: D) -> D::Output
+  where S |= Protocol,
+        T <: S,
+        D |= Decorator<S>
+{
+  let source: S = target
+  decorator.apply(source)
+}
+
+impl<S> Decorator<S> for RetryPolicy
+  where S |= Protocol
+{
+  type Output = S
+
+  apply(_ target: S) -> S {
+    Proxy<S, S, Retry>(of: target, via: self.attach)
+  }
+}
+
+impl<S> Decorator<S> for MemoPolicy
+  where S |= Protocol
+{
+  type Output = S
+
+  apply(_ target: S) -> S {
+    Proxy<S, S, Memoize>(of: target, via: self.attach)
+  }
+}
+
+impl<S> Decorator<S> for CircuitPolicy
+  where S |= Protocol
+{
+  type Output = S
+
+  apply(_ target: S) -> S {
+    Proxy<S, S, CircuitBreaker>(of: target, via: self.attach)
+  }
+}
+
+impl<S> Decorator<S> for ClockedCircuitPolicy
+  where S |= Protocol
+{
+  type Output = S
+
+  apply(_ target: S) -> S {
+    Proxy<S, S, CircuitBreaker>(of: target, via: self.attach)
+  }
+}
+
+impl<S> Decorator<S> for RateLimitPolicy
+  where S |= Protocol
+{
+  type Output = S
+
+  apply(_ target: S) -> S {
+    Proxy<S, S, RateLimiter>(of: target, via: self.attach)
+  }
+}
+
+impl<S> Decorator<S> for ClockedRateLimitPolicy
+  where S |= Protocol
+{
+  type Output = S
+
+  apply(_ target: S) -> S {
+    Proxy<S, S, RateLimiter>(of: target, via: self.attach)
+  }
+}
+
+impl<S> Decorator<S> for ContractPolicy
+  where S |= Protocol
+{
+  type Output = S
+
+  apply(_ target: S) -> S {
+    Proxy<S, S, Contracts>(of: target, via: self.attach)
+  }
+}
+
+impl<S> Decorator<S> for ContractSet<S>
+  where S |= Protocol
+{
+  type Output = S
+
+  apply(_ target: S) -> S {
+    Proxy<S, S, Contracts>(of: target, via: self.attach)
+  }
+}
+
+impl<S> Decorator<S> for QuotaPolicy
+  where S |= Protocol
+{
+  type Output = S
+
+  apply(_ target: S) -> S {
+    Proxy<S, S, Metered>(of: target, via: self.attach)
+  }
+}
+
+impl<S> Decorator<S> for Metered
+  where S |= Protocol
+{
+  type Output = S
+
+  apply(_ target: S) -> S {
+    Proxy<S, S, Metered>(of: target, via: self)
+  }
+}
+
+impl<S> Decorator<S> for Tracing
+  where S |= Protocol
+{
+  type Output = S
+
+  apply(_ target: S) -> S {
+    Proxy<S, S, Tracing>(of: target, via: self)
+  }
+}
+
+impl<S, Sink> Decorator<S> for Timing<Sink>
+  where S |= Protocol, Sink |= TimingSink
+{
+  type Output = S
+
+  apply(_ target: S) -> S {
+    Proxy<S, S, Timing<Sink>>(of: target, via: self)
+  }
+}
+
+impl<S> Decorator<S> for Gate
+  where S |= Protocol
+{
+  type Output = S
+
+  apply(_ target: S) -> S {
+    Proxy<S, S, Gate>(of: target, via: self)
+  }
+}
+
+impl<S> Decorator<S> for SpyInterceptor
+  where S |= Protocol
+{
+  type Output = S
+
+  apply(_ target: S) -> S {
+    Proxy<S, S, SpyInterceptor>(of: target, via: self)
+  }
+}
+
+impl<S> Decorator<S> for Stubbing
+  where S |= Protocol
+{
+  type Output = S
+
+  apply(_ target: S) -> S {
+    Proxy<S, S, Stubbing>(of: target, via: self)
+  }
+}
+
+impl<S> Decorator<S> for Recording
+  where S |= Protocol
+{
+  type Output = S
+
+  apply(_ target: S) -> S {
+    Proxy<S, S, Recording>(of: target, via: self)
+  }
+}
+
+impl<S, B> Decorator<S> for Rewrite<B>
+  where S |= Protocol
+{
+  type Output = S
+
+  apply(_ target: S) -> S {
+    Proxy<S, S, Rewrite<B>>(of: target, via: self)
+  }
+}
+
+impl<S, A> Decorator<S> for Substitute<A>
+  where S |= Protocol
+{
+  type Output = S
+
+  apply(_ target: S) -> S {
+    Proxy<S, S, Substitute<A>>(of: target, via: self)
+  }
+}
+
+// Targetless result maps are reusable values; no proxy is created until application.
+
+
+impl<S> Decorator<S> for Catching
+  where S |= Protocol,
+        ResultSurface<S, Attempted> |= Protocol
+{
+  type Output = ResultSurface<S, Attempted>
+
+  apply(_ target: S) -> ResultSurface<S, Attempted> {
+    Proxy.transforming<S, S, Same, Attempted, Catching>(of: target, via: self)
+  }
+}
+
+
+impl<S> Decorator<S> for Quieting
+  where S |= Protocol,
+        ResultSurface<S, Maybe> |= Protocol
+{
+  type Output = ResultSurface<S, Maybe>
+
+  apply(_ target: S) -> ResultSurface<S, Maybe> {
+    Proxy.transforming<S, S, Same, Maybe, Quieting>(of: target, via: self)
+  }
+}
+
+
+impl<S> Decorator<S> for Postponing
+  where S |= Protocol,
+        ResultSurface<S, Deferred> |= Protocol
+{
+  type Output = ResultSurface<S, Deferred>
+
+  apply(_ target: S) -> ResultSurface<S, Deferred> {
+    Proxy.transforming<S, S, Same, Deferred, Postponing>(of: target, via: self)
+  }
+}
+
+
+impl<S> Decorator<S> for Timed
+  where S |= Protocol,
+        ResultSurface<S, Measured> |= Protocol
+{
+  type Output = ResultSurface<S, Measured>
+
+  apply(_ target: S) -> ResultSurface<S, Measured> {
+    Proxy.transforming<S, S, Same, Measured, Timed>(of: target, via: self)
+  }
+}

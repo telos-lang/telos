@@ -1,5 +1,6 @@
 // Question: do direct result transforms infer T from the target while preserving typed route semantics?
 // Healthy: every `##probe direct-* pass` line is printed.
+import weave_composable_api as W
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
 from weave_composable_api import Measured, ResultSurface, catching(_), deferring(_), measuring(_), measuring(_, clock: _), quieting(_)
@@ -8,25 +9,25 @@ from weave_composable_api.fixtures import Accounts, Counter
 let accounts = Accounts()
 accounts.open("a", balance: 5)
 
-let safe = catching<Accounts::Surface>(accounts)
+let safe = W.catching<Accounts::Surface>(accounts)
 let caught = match safe.withdraw("a", amount: 50) {
   Result::Ok(_) => false
   Result::Error(_) => true
 }
 System.print("##probe direct-catching \(if caught { "pass" } else { "FAIL" })")
 
-let optional = quieting<Accounts::Surface>(accounts)
+let optional = W.quieting<Accounts::Surface>(accounts)
 let quiet = optional.withdraw("a", amount: 50) == Option<Int>::None
 System.print("##probe direct-quieting \(if quiet { "pass" } else { "FAIL" })")
 
 let clock = ManualClock(0)
 let counter = Counter(clock: clock, cost: Duration.milliseconds(3))
-let measured = measuring<Counter::Surface>(counter, clock: clock).double(7)
+let measured = W.measuring<Counter::Surface>(counter, clock: clock).double(7)
 let measuredOk = measured.value == 14 and measured.elapsed == Duration.milliseconds(3)
 System.print("##probe direct-measuring \(if measuredOk { "pass" } else { "FAIL" })")
 
 let deferredCounter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
-let thunk = deferring<Counter::Surface>(deferredCounter).add(2, 3)
+let thunk = W.deferring<Counter::Surface>(deferredCounter).add(2, 3)
 let before = deferredCounter.runs == 0
 let first = thunk.call() == 5
 let second = thunk.call() == 5
@@ -35,8 +36,8 @@ System.print("##probe direct-deferring \(if deferredOk { "pass" } else { "FAIL" 
 
 let composedClock = ManualClock(0)
 let composedCounter = Counter(clock: composedClock, cost: Duration.milliseconds(2))
-let measuredSurface = measuring<Counter::Surface>(composedCounter, clock: composedClock)
-let safeMeasured = catching<ResultSurface<Counter::Surface, Measured>>(measuredSurface)
+let measuredSurface = W.measuring<Counter::Surface>(composedCounter, clock: composedClock)
+let safeMeasured = W.catching<ResultSurface<Counter::Surface, Measured>>(measuredSurface)
 let composed = match safeMeasured.double(6) {
   Result::Ok(value) => value.value == 12 and value.elapsed == Duration.milliseconds(2)
   Result::Error(_) => false

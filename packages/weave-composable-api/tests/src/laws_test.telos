@@ -106,8 +106,8 @@ suite.case("law: compatibility with applies layers inside-out") || {
   // returns before the inner quota sees the second call.
   let cacheOuterTarget = Pure()
   let cacheOuter = Weave.of(cacheOuterTarget)
-    .with(quotaLimiting(calls: 1))
-    .with(memoizing(capacity: 4, matching: pattern))
+    .with(quotaLimiting(calls: 1).attach)
+    .with(memoizing(capacity: 4, matching: pattern).attach)
     .build
   Test.expectEqual(cacheOuter.square(3), 9, "cache-outer first call")
   Test.expectEqual(cacheOuter.square(3), 9, "cache hit skips inner quota")
@@ -117,8 +117,8 @@ suite.case("law: compatibility with applies layers inside-out") || {
   // the inner cache can answer.
   let quotaOuterTarget = Pure()
   let quotaOuter = Weave.of(quotaOuterTarget)
-    .with(memoizing(capacity: 4, matching: pattern))
-    .with(quotaLimiting(calls: 1))
+    .with(memoizing(capacity: 4, matching: pattern).attach)
+    .with(quotaLimiting(calls: 1).attach)
     .build
   Test.expectEqual(quotaOuter.square(3), 9, "quota-outer first call")
   Test.expectRaises("outer quota charges cache hits", || { quotaOuter.square(3) })

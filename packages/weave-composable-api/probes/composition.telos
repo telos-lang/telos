@@ -1,0 +1,33 @@
+// Question: can artifact-loaded generic decorators retain both input evidence and associated output?
+// Healthy: prints ##probe composition pass, including state isolation and heterogeneous mapping.
+import weave_composable_api as W
+from universe.selector import SelectorPattern
+from universe.time.testing import ManualClock
+from universe.time.duration import Duration
+from weave_composable_api import catching(), compose(_, _), measuring(clock: _), memoizing(capacity: _, matching: _), quotaLimiting(calls: _), weave(_, _)
+from weave_composable_api.fixtures import Counter, Pure
+
+protocol Squares {
+  square(_ n: Int) -> Int
+  ...
+}
+
+let policy = compose(
+  memoizing(capacity: 4, matching: SelectorPattern.from(#square(_))),
+  quotaLimiting(calls: 1),
+)
+let first = Pure()
+let second = Pure()
+let a = W.weave<Squares>(first, policy)
+let b = W.weave<Squares>(second, policy)
+let independent = a.square(3) == 9 and a.square(3) == 9 and b.square(3) == 9 and first.evaluations == 1 and second.evaluations == 1
+let erased: Dynamic = a
+let narrowed = (|| { erased.evaluations }).attempt().isErr
+let clock = ManualClock(0)
+let target = Counter(clock: clock, cost: Duration.milliseconds(2))
+let safe = W.weave<Counter::Surface>(target, compose(catching(), measuring(clock: clock)))
+let mapped = match safe.double(5) {
+  Result::Ok(value) => value.value == 10 and value.elapsed == Duration.milliseconds(2)
+  Result::Error(_) => false
+}
+System.print("##probe composition \(if independent and narrowed and mapped and target.runs == 1 { "pass" } else { "FAIL" })")

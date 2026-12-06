@@ -1,0 +1,45 @@
+from weave_composable_api import Multimethod
+from universe.pack import Pack
+from universe.selector import Selector
+from universe.message import Message
+
+base class Shape {}
+class Circle is Shape {}
+class Square is Shape {}
+
+let method = Multimethod<String>("collide")
+method.onPack<Pack<Shape, Shape>>(|args| { "base" })
+method.onPack<Pack<Circle, Shape>>(|args| { "left" })
+method.onPack<Pack<Shape, Circle>>(|args| { "right" })
+let ambiguous = (|| { method.call(Circle(), Circle()) }).attempt().isErr
+method.onPack<Pack<Circle, Circle>>(|args| { "both" })
+let ok = method.call(Circle(), Circle()) == "both" and method.call(Square(), Circle()) == "right"
+let packed = method.callPack(Pack(Circle(), Square())) == "left"
+let duplicate = (|| { method.onPack<Pack<Circle, Circle>>(|args| { "duplicate" }) }).attempt().isErr
+method.onPack<Pack<Int, Int, Int, Int>>(|args| { "four" })
+let four = method.call(1, 2, 3, 4) == "four"
+let labels = (|| { method.callPack(Pack(1, name: 2)) }).attempt().isErr
+System.print("##probe pack-multimethod \(if ambiguous and ok and packed and duplicate and four and labels { "pass" } else { "FAIL" })")
+
+let cache = Multimethod<Int>("cache", capacity: 2, viewer: __module__)
+cache.on1<Int>(|n| { n + 1 })
+cache.onPack<Pack<String>>(|args| { 0 })
+cache.onPack<Pack<Float>>(|args| { 1 })
+let first = cache.call(1) == 2 and cache.call1(2) == 3 and cache.stats.hits == 1
+let missed = (|| { cache.call(true, false) }).attempt().isErr
+let afterMiss = cache.stats.cachedChoices == 1 and cache.stats.flushes == 0
+cache.call("x")
+cache.call(1.5)
+let bounded = cache.stats.cachedChoices == 1 and cache.stats.flushes == 1
+System.print("##probe multimethod-cache \(if first and missed and afterMiss and bounded { "pass" } else { "FAIL" })")
+
+let compatibility = Multimethod<Int>("compatibility")
+compatibility.on0(|| { 0 })
+compatibility.on2<Int, Int>(|a, b| { a + b })
+compatibility.on3<Int, Int, Int>(|a, b, c| { a + b + c })
+let old = compatibility.call0 == 0 and compatibility.call2(2, 3) == 5 and compatibility.call3(2, 3, 4) == 9
+let empty = compatibility.call() == 0
+let message = Message<Selector, Pack<Int>, Int>(for: Selector.parse("call(_)").unwrap, with: Pack(9)).unwrap
+let exact = cache.callMessage(message) == 10
+let open = (|| { compatibility.onPack<Pack<*: Int>>(|args| { 0 }) }).attempt().isErr
+System.print("##probe multimethod-compatibility \(if old and empty and exact and open { "pass" } else { "FAIL" })")

@@ -1,5 +1,6 @@
 //! Record and replay for differential testing.
 
+from weave_composable_api.support.lists import Lists
 from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
@@ -43,7 +44,7 @@ class Tape {
 
   /// Every take, oldest first, as a detached snapshot.
   takes -> List<Take> {
-    _takes.iter.toList
+    Lists.copy<Take>(_takes)
   }
 
   /// Number of takes.
@@ -129,9 +130,15 @@ class Replay {
   /// Use it to compare a rewrite with the implementation it replaces: record
   /// the old one behind `Recording`, then replay the tape on the new one.
   Self.against(_ tape: Tape, _ candidate: Any) -> List<Divergence> {
-    tape.takes.iter
-      .filterMap<Divergence>(|take| { Self.compare(take, candidate) })
-      .toList
+    let result = List<Divergence>()
+    let takes = tape.takes
+    let mut index = 0
+    while index < takes.size {
+      let divergence = Self.compare(takes.at(index), candidate)
+      if divergence.isSome { result.append(divergence.unwrap) }
+      index = index + 1
+    }
+    result
   }
 
   /// Replays one take; `None` when the candidate agrees with the recording.

@@ -1,5 +1,6 @@
 //! Result caching keyed by selector, generic arguments, and the selected arm's arguments.
 
+from weave_composable_api.support.lists import Lists
 from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector, SelectorKind, SelectorPattern
@@ -83,8 +84,12 @@ impl MemoKey {
   hash -> Int {
     let modulus = 2147483647
     let mut h = selector.hash % modulus
-    for t in Packs.types(typeArguments) {
+    let traversal1 = Packs.types(typeArguments)
+    let mut cursor1 = 0
+    while cursor1 < traversal1.size {
+      let t = traversal1.at(cursor1)
       h = (h % modulus) * 31 + t.hash % modulus
+      cursor1 = cursor1 + 1
     }
     h % modulus
   }
@@ -146,9 +151,13 @@ class Memoize {
 
   /// Creates a cache with a detached, validated snapshot of `rules`, at most `capacity` entries, expiring by `clock`.
   init Self(rules: List<MemoRule>, capacity: Int, clock: Clock) {
-    let snapshot = rules.iter.toList
-    for rule in snapshot {
+    let snapshot = Lists.copy<MemoRule>(rules)
+    let traversal2 = snapshot
+    let mut cursor2 = 0
+    while cursor2 < traversal2.size {
+      let rule = traversal2.at(cursor2)
       rule.validate
+      cursor2 = cursor2 + 1
     }
     _rules = snapshot
     _store = Lru<MemoKey, MemoEntry>(capacity)
@@ -216,10 +225,14 @@ class Memoize {
     if not cacheable {
       return Option<MemoRule>::None
     }
-    for rule in _rules {
+    let traversal3 = _rules
+    let mut cursor3 = 0
+    while cursor3 < traversal3.size {
+      let rule = traversal3.at(cursor3)
       if rule.selection.covers(selector) {
         return Option<MemoRule>::Some(rule)
       }
+      cursor3 = cursor3 + 1
     }
     Option<MemoRule>::None
   }
@@ -245,6 +258,11 @@ class Memoize {
     }
   }
 
+  internal discard(_ key: MemoKey) -> Unit {
+    _store.remove(key)
+    ()
+  }
+
   /// Stores `value` under `key` according to `rule`.
   keep(_ key: MemoKey, _ value: Any, _ rule: MemoRule) -> Unit {
     let deadline = match rule.ttl {
@@ -267,9 +285,13 @@ class MemoPolicy {
     if capacity < 1 {
       throw Error("MemoPolicy: capacity must be positive, got \(capacity)")
     }
-    let snapshot = rules.iter.toList
-    for rule in snapshot {
+    let snapshot = Lists.copy<MemoRule>(rules)
+    let traversal4 = snapshot
+    let mut cursor4 = 0
+    while cursor4 < traversal4.size {
+      let rule = traversal4.at(cursor4)
       rule.validate
+      cursor4 = cursor4 + 1
     }
     _rules = snapshot
     _capacity = capacity
@@ -332,7 +354,7 @@ impl<S> Intercept<S> for Memoize {
             if cached is Arm::Result {
               return cached
             }
-            _store.remove(key)
+            self.discard(key)
           }
           Option::None => {}
         }

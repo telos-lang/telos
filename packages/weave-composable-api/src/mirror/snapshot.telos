@@ -6,8 +6,9 @@ from universe.pack import Pack
 from universe.message import Message
 from universe.reflect.routes import RouteDescriptor, SurfaceEntry
 from universe.reflect.type_descriptor import TypeDescriptor
-from universe.selector import Selector
-from weave_composable_api.mirror.mirror import Mirror
+from universe.reflect.structural import StructuralObservation
+from universe.reflect.routes import SurfaceDescriptor
+from universe.selector import Selector, SelectorKind
 from weave_composable_api.mirror.type_text import TypeText
 from weave_composable_api.support import Attempt, Packs, Viewer
 
@@ -18,6 +19,12 @@ data Snapshot {
 
   /// An object with the getters that were read.
   Node(_ shape: TypeDescriptor, _ fields: List<SnapshotField>)
+
+  /// A node whose remaining getters were omitted when the node budget ran out.
+  PartialNode(_ shape: TypeDescriptor, _ fields: List<SnapshotField>)
+
+  /// A field whose getter was deliberately not executed.
+  Redacted
 
   /// An object already being visited higher in the same path.
   Cycle(_ shape: TypeDescriptor)
@@ -32,32 +39,86 @@ data Snapshot {
 /// One getter of a `Snapshot.Node`.
 data SnapshotField(name: String, value: Snapshot)
 
-/// Reads values reflectively. It needs no cooperation from the inspected
-/// class: it asks the value's own reified surface which getters exist, builds
-/// each message with `Message(for:with:)`, and sends it with `Message#send(to:)`.
-/// Getters whose every route returns `Unit` are commands and are never read.
-/// Any other getter with side effects still runs; skip it with `skipping`.
+/// Passive type metadata; collecting it does not invoke inspected getters.
+export data InspectionMetadata(
+  descriptor: TypeDescriptor,
+  surface: SurfaceDescriptor,
+  structure: StructuralObservation,
+)
+
+/// Per-snapshot budget; every emitted snapshot node consumes one slot.
+class InspectionBudget {
+  mut _remaining: Int
+  init Self(_ limit: Int) { _remaining = limit }
+  available -> Bool { _remaining > 0 }
+  consume -> Unit { _remaining = _remaining - 1 }
+}
+
+/// Explicit active getter inspection. Standard is the legacy broad-reading
+/// mode; activeGetters defaults to an empty allowlist. Neither reads storage
+/// directly, and non-Unit getters can have effects.
 class Inspector {
   _depth: Int
+  _nodes: Int
   _viewer: Module
+  _allowAll: Bool
   _skipped: MutMap<Symbol, Bool>
+  _allowed: MutMap<Selector, Bool>
+  _redacted: MutMap<Selector, Bool>
 
-  /// Creates an inspector that stops at `depth` levels and sees `viewer`'s surface.
   init Self(depth: Int, viewer: Module) {
+    if depth < 0 { throw Error("inspection depth must be nonnegative") }
     _depth = depth
+    _nodes = 256
     _viewer = viewer
+    _allowAll = true
     _skipped = MutMap<Symbol, Bool>()
-    for name in Inspector.universalGetters {
-      _skipped.insert(true, for: name)
-    }
+    _allowed = MutMap<Selector, Bool>()
+    _redacted = MutMap<Selector, Bool>()
+    _skipped.insert(true, for: Symbol("class"))
+    _skipped.insert(true, for: Symbol("hash"))
+    _skipped.insert(true, for: Symbol("toString"))
   }
 
-  /// A library-viewer inspector of the given depth.
+  private init Self.active(depth: Int, nodes: Int, viewer: Module) {
+    if depth < 0 or nodes < 1 { throw Error("inspection requires nonnegative depth and positive node budget") }
+    _depth = depth
+    _nodes = nodes
+    _viewer = viewer
+    _allowAll = false
+    _skipped = MutMap<Symbol, Bool>()
+    _allowed = MutMap<Selector, Bool>()
+    _redacted = MutMap<Selector, Bool>()
+    _skipped.insert(true, for: Symbol("class"))
+    _skipped.insert(true, for: Symbol("hash"))
+    _skipped.insert(true, for: Symbol("toString"))
+  }
+
+  /// Legacy broad active inspection, with a 256-node cap.
   Self.standard(depth: Int) -> Inspector {
     Inspector(depth: depth, viewer: Viewer.library)
   }
 
-  /// Getters every object has and that carry no state.
+  /// Explicit active inspection: no getter runs until allowed.
+  Self.activeGetters(depth: Int, nodes: Int) -> Inspector {
+    Inspector.active(depth: depth, nodes: nodes, viewer: Viewer.library)
+  }
+
+  Self.activeGetters(depth: Int, nodes: Int, viewer: Module) -> Inspector {
+    Inspector.active(depth: depth, nodes: nodes, viewer: viewer)
+  }
+
+  /// Passive metadata from the least-authority library viewer.
+  Self.metadata(_ value: Any) -> InspectionMetadata {
+    Self.metadata(value, viewer: Viewer.library)
+  }
+
+  Self.metadata(_ value: Any, viewer: Module) -> InspectionMetadata {
+    let descriptor = TypeDescriptor(of: value)
+    InspectionMetadata(descriptor: descriptor, surface: descriptor.surface(viewedFrom: viewer),
+      structure: descriptor.structural(viewedFrom: viewer))
+  }
+
   Self.universalGetters -> List<Symbol> {
     let names = List<Symbol>()
     names.append(Symbol("class"))
@@ -66,18 +127,27 @@ class Inspector {
     names
   }
 
-  /// Also ignores getters named `name`.
+  /// The selector allowlist applies at every depth.
+  allowing(_ selector: Selector) -> Inspector {
+    _allowed.insert(true, for: selector)
+    self
+  }
+
   skipping(_ name: Symbol) -> Inspector {
     _skipped.insert(true, for: name)
     self
   }
 
-  /// Takes a snapshot of `value`.
-  snapshot(_ value: Any) -> Snapshot {
-    self.walk(value, 0, List<Any>())
+  /// Redaction precedes getter execution, even when the getter is allowed.
+  redacting(_ selector: Selector) -> Inspector {
+    _redacted.insert(true, for: selector)
+    self
   }
 
-  /// Sends the zero-argument getter `selector` to `receiver` through the Dynamic boundary.
+  snapshot(_ value: Any) -> Snapshot {
+    self.walk(value, 0, List<Any>(), InspectionBudget(_nodes))
+  }
+
   Self.read(_ receiver: Any, _ selector: Selector) -> Result<Any, Error> {
     match Message<Selector, Pack<>, Any>(for: selector, with: Pack()) {
       Result::Ok(message) => Attempt.run<Any>(|| { message.send(to: receiver) })
@@ -85,60 +155,80 @@ class Inspector {
     }
   }
 
-  /// True for values rendered as text rather than inspected further.
-  /// True when every route of `entry` returns `Unit`. Telos spells commands
-  /// such as `clear`, `revoke` and `flush` as getters, so a getter that
-  /// returns `Unit` is an action, not a field, and reading it would mutate the
-  /// value being inspected.
+  /// Reject empty, generic, or potentially Unit-returning routes. Mixed
+  /// route families are conservatively skipped rather than executing a command.
   Self.isCommand(_ entry: SurfaceEntry) -> Bool {
     let unit = TypeDescriptor.reflect<Unit>()
     let routes = Packs.typed<RouteDescriptor>(entry.routes)
-    if routes.size == 0 {
-      return false
+    if routes.size == 0 { return true }
+    let mut index = 0
+    while index < routes.size {
+      let signature = routes.at(index).signature
+      if signature.result == unit or Packs.count(signature.generics) != 0 { return true }
+      index = index + 1
     }
-    for route in routes {
-      if route.signature.result != unit {
-        return false
-      }
-    }
-    true
+    false
   }
 
   Self.isScalar(_ value: Any) -> Bool {
-    value is Int or value is Float or value is String or value is Bool or value is Symbol or value == ()
+    value is Int or value is Float or value is String or value is Bool or value is Symbol or value is Unit
   }
 
-  walk(_ value: Any, _ depth: Int, _ path: List<Any>) -> Snapshot {
-    let shape = TypeDescriptor(of: value)
-    if Inspector.isScalar(value) {
-      return Snapshot::Leaf(shape, "\(value)")
+  private eligible(_ entry: SurfaceEntry) -> Bool {
+    let selector = entry.selector
+    if selector.arity != 0 or not entry.routable { return false }
+    let base = selector.baseName
+    if base.isNone { return false }
+    if _skipped.containsKey(base.unwrap) or Inspector.isCommand(entry) { return false }
+    _redacted.containsKey(selector) or _allowAll or _allowed.containsKey(selector)
+  }
+
+  private readField(_ value: Any, _ entry: SurfaceEntry, _ depth: Int, _ path: List<Any>, _ budget: InspectionBudget) -> Snapshot {
+    if _redacted.containsKey(entry.selector) {
+      budget.consume
+      return Snapshot::Redacted
     }
-    for seen in path {
-      if seen === value {
-        return Snapshot::Cycle(shape)
+    match Inspector.read(value, entry.selector) {
+      Result::Ok(found) => self.walk(found, depth + 1, path, budget)
+      Result::Error(error) => {
+        budget.consume
+        // Failure shape is the declared result for unique routes, not the
+        // inspected receiver's type. A multi-arm failure has no known result.
+        let routes = Packs.typed<RouteDescriptor>(entry.routes)
+        let shape = if routes.size == 1 { routes.at(0).signature.result } else { TypeDescriptor.reflect<Any>() }
+        Snapshot::Failed(shape, error.message)
       }
     }
-    if depth >= _depth {
-      return Snapshot::Truncated(shape)
+  }
+
+  private walk(_ value: Any, _ depth: Int, _ path: List<Any>, _ budget: InspectionBudget) -> Snapshot {
+    budget.consume
+    let shape = TypeDescriptor(of: value)
+    if Inspector.isScalar(value) { return Snapshot::Leaf(shape, "\(value)") }
+    let mut index = 0
+    while index < path.size {
+      if path.at(index) === value { return Snapshot::Cycle(shape) }
+      index = index + 1
     }
+    if depth >= _depth { return Snapshot::Truncated(shape) }
     path.append(value)
     let fields = List<SnapshotField>()
-    for entry in Mirror(shape, viewer: _viewer).getters {
-      let selector = entry.selector
-      match selector.baseName {
-        Option::None => {}
-        Option::Some(name) => {
-          if selector.arity == 0 and entry.routable and not _skipped.containsKey(name) and not Inspector.isCommand(entry) {
-            let child = match Inspector.read(value, selector) {
-              Result::Ok(found) => self.walk(found, depth + 1, path)
-              Result::Error(error) => Snapshot::Failed(shape, error.message)
-            }
-            fields.append(SnapshotField(name: selector.toString, value: child))
-          }
+    let entries = Packs.typed<SurfaceEntry>(shape.surface(viewedFrom: _viewer).entries)
+    let mut partial = false
+    index = 0
+    while index < entries.size and not partial {
+      let entry = entries.at(index)
+      if entry.selector.kind == SelectorKind::Getter and self.eligible(entry) {
+        if not budget.available {
+          partial = true
+        } else {
+          fields.append(SnapshotField(name: entry.selector.toString, value: self.readField(value, entry, depth, path, budget)))
         }
       }
+      index = index + 1
     }
     path.popLast
+    if partial { return Snapshot::PartialNode(shape, fields) }
     Snapshot::Node(shape, fields)
   }
 
@@ -156,11 +246,26 @@ class Inspector {
       }
       Snapshot::Node(shape, fields) => {
         lines.append("\(indent)\(TypeText.render(shape))")
-        for field in fields {
+        let mut index = 0
+        while index < fields.size {
+          let field = fields.at(index)
           lines.append("\(indent)  .\(field.name)")
           Inspector.renderInto(field.value, indent + "    ", lines)
+          index = index + 1
         }
       }
+      Snapshot::PartialNode(shape, fields) => {
+        lines.append("\(indent)\(TypeText.render(shape))")
+        let mut index = 0
+        while index < fields.size {
+          let field = fields.at(index)
+          lines.append("\(indent)  .\(field.name)")
+          Inspector.renderInto(field.value, indent + "    ", lines)
+          index = index + 1
+        }
+        lines.append("\(indent)  <node budget exhausted>")
+      }
+      Snapshot::Redacted => { lines.append("\(indent)<redacted>") }
       Snapshot::Cycle(shape) => {
         lines.append("\(indent)<cycle \(TypeText.render(shape))>")
       }
@@ -190,42 +295,53 @@ class SnapshotDiff {
     match before {
       Snapshot::Node(beforeType, beforeFields) => {
         match after {
-          Snapshot::Node(afterType, afterFields) => {
-            if beforeType != afterType {
-              out.append(FieldDelta(path: path, before: TypeText.render(beforeType), after: TypeText.render(afterType)))
-              return ()
-            }
-            let afterByName = MutMap<String, Snapshot>()
-            for field in afterFields {
-              afterByName.insert(field.value, for: field.name)
-            }
-            let beforeNames = MutMap<String, Bool>()
-            for field in beforeFields {
-              beforeNames.insert(true, for: field.name)
-              let here = "\(path).\(field.name)"
-              match afterByName.get(field.name) {
-                Option::Some(other) => SnapshotDiff.walk(here, field.value, other, out)
-                Option::None => out.append(FieldDelta(path: here, before: SnapshotDiff.summary(field.value), after: "<absent>"))
-              }
-            }
-            for field in afterFields {
-              if not beforeNames.containsKey(field.name) {
-                out.append(FieldDelta(path: "\(path).\(field.name)", before: "<absent>", after: SnapshotDiff.summary(field.value)))
-              }
-            }
-          }
-          _ => {
-            out.append(FieldDelta(path: path, before: SnapshotDiff.summary(before), after: SnapshotDiff.summary(after)))
-          }
+          Snapshot::Node(afterType, afterFields) => Self.compareNodes(path, beforeType, beforeFields, afterType, afterFields, out)
+          _ => Self.compareSummary(path, before, after, out)
         }
       }
-      _ => {
-        let left = SnapshotDiff.summary(before)
-        let right = SnapshotDiff.summary(after)
-        if left != right {
-          out.append(FieldDelta(path: path, before: left, after: right))
-        }
+      // A partial capture cannot prove absent fields. Compare the visible
+      // rendering, not a fabricated complete structural state.
+      _ => Self.compareSummary(path, before, after, out)
+    }
+  }
+
+  Self.compareSummary(_ path: String, _ before: Snapshot, _ after: Snapshot, _ out: List<FieldDelta>) -> Unit {
+    let left = Self.summary(before)
+    let right = Self.summary(after)
+    if left != right { out.append(FieldDelta(path: path, before: left, after: right)) }
+  }
+
+  Self.compareNodes(_ path: String, _ beforeType: TypeDescriptor, _ beforeFields: List<SnapshotField>, _ afterType: TypeDescriptor, _ afterFields: List<SnapshotField>, _ out: List<FieldDelta>) -> Unit {
+    if beforeType != afterType {
+      out.append(FieldDelta(path: path, before: TypeText.render(beforeType), after: TypeText.render(afterType)))
+      return ()
+    }
+    let afterByName = MutMap<String, Snapshot>()
+    let mut index = 0
+    while index < afterFields.size {
+      let field = afterFields.at(index)
+      afterByName.insert(field.value, for: field.name)
+      index = index + 1
+    }
+    let beforeNames = MutMap<String, Bool>()
+    index = 0
+    while index < beforeFields.size {
+      let field = beforeFields.at(index)
+      beforeNames.insert(true, for: field.name)
+      let here = "\(path).\(field.name)"
+      match afterByName.get(field.name) {
+        Option::Some(other) => Self.walk(here, field.value, other, out)
+        Option::None => out.append(FieldDelta(path: here, before: Self.summary(field.value), after: "<absent>"))
       }
+      index = index + 1
+    }
+    index = 0
+    while index < afterFields.size {
+      let field = afterFields.at(index)
+      if not beforeNames.containsKey(field.name) {
+        out.append(FieldDelta(path: "\(path).\(field.name)", before: "<absent>", after: Self.summary(field.value)))
+      }
+      index = index + 1
     }
   }
 
@@ -233,6 +349,8 @@ class SnapshotDiff {
     match snapshot {
       Snapshot::Leaf(shape, text) => "\(text) : \(TypeText.render(shape))"
       Snapshot::Node(shape, _) => TypeText.render(shape)
+      Snapshot::PartialNode(_, _) => Inspector.render(snapshot)
+      Snapshot::Redacted => "<redacted>"
       Snapshot::Cycle(shape) => "<cycle \(TypeText.render(shape))>"
       Snapshot::Truncated(shape) => "<... \(TypeText.render(shape))>"
       Snapshot::Failed(_, message) => "<failed: \(message)>"
