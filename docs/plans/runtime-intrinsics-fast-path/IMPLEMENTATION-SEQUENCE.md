@@ -37,11 +37,13 @@ RIF does not subsume RTO-004.
 
 May reduce interpreter overhead globally. RIF should be rebenchmarked after major dispatch-loop/frame changes.
 
-### RTO-008 — safepoint/reactor fast path
+### RTO-008 — safepoint/reactor fast path and batching legality
 
-Reduces per-dispatch common prefix cost. RIF does not create its own safepoint system.
+Reduces per-dispatch common prefix cost and owns the shared legality contract for executing multiple logical bytecodes between service points.
 
-RIF can land before RTO-008, but final performance claims must be rechecked once the shared prefix changes.
+Baseline RIF can land before RTO-008 because one intrinsic remains one ordinary dispatch-loop opcode.
+
+However, RIF-011 producer quickening, RIF-012 predicate/branch fusion, and RIF-014 micro-runs may physically remove dispatch-loop iterations only after they can consume RTO-008's service-cadence/batching contract.
 
 ---
 
@@ -290,65 +292,37 @@ Unit construction can materialize one proof site to the expected executor withou
 
 ---
 
-# Phase 6 — portable semantic schema
+# Phases 6–7 — atomic portable artifact + bytecode/VM executable surface
 
 ## Goal
 
-Persist authority before source-level emission depends on it.
+Land the exhaustive executable surface and its portable representation as one buildable unit.
+
+The live repository's artifact pipeline exhaustively matches both `Bytecode` and `ExecutableSemanticPool`. Therefore adding the RIF instructions/pool fields independently from artifact conversion is not a clean merge seam.
+
+Preparatory executor/kernel helpers from Phases 4–5 may land earlier. The following surfaces land atomically.
 
 ## Owners
 
 ```text
+telos-core/src/chunk.rs
+telos-core/src/bytecode.rs
+telos-core/src/vm/dispatch.rs
+new runtime-intrinsic VM helper module
+telos-core/src/disasm.rs
+
 telos-compiler-artifact/src/executable/semantic.rs
+telos-compiler-artifact/src/executable/instruction.rs
 telos-compiler-artifact/src/executable/mod.rs
+telos-compiler-artifact/src/executable/image.rs
+
 telos-core/src/artifact/semantic.rs
+telos-core/src/artifact/instruction.rs
 telos-core/src/artifact/validate.rs
 telos-core/src/artifact/semantic_materialize.rs
 ```
 
-## Implement
-
-If branch baseline remains V36:
-
-```text
-EXECUTABLE_SCHEMA_V37
-```
-
-Add explicit portable tagged forms for:
-
-- operation;
-- shape;
-- representation proof;
-- exact-callable authority;
-- coverage.
-
-Add `runtime_intrinsics` vector and pre-V37 compatibility conversion.
-
-Implement site admission and source-free materialization.
-
-## Exit gate
-
-A semantic-pool-only executable with an intrinsic row round-trips and formally admits.
-
-Forged callable/operation/anchor rows are rejected.
-
----
-
-# Phase 7 — bytecode and VM execution substrate
-
-## Owners
-
-```text
-telos-core/src/bytecode.rs
-telos-core/src/vm/dispatch.rs
-runtime-intrinsic VM helper module
-telos-core/src/disasm.rs
-telos-compiler-artifact/src/executable/instruction.rs
-telos-core/src/artifact/instruction.rs
-validator stack-transfer/control-flow owners
-```
-
-## Implement
+## Implement executable surface
 
 ```rust
 TryRuntimeIntrinsic {
@@ -363,18 +337,47 @@ RuntimeIntrinsic {
 }
 ```
 
-If branch baseline remains unchanged:
-
-```text
-portable tags 157 / 158
-portable ABI V19
-```
+Add the cold executable proof table and compact resolved runtime table.
 
 Preserve:
 
 ```text
 size_of::<Bytecode>() == 8
 ```
+
+## Implement portable surface
+
+At implementation-time HEAD, allocate:
+
+- next executable schema;
+- next portable bytecode ABI;
+- next free portable tags.
+
+If the audited V36/V18/tag-156 baseline is unchanged, these are V37/V19/tags 157–158.
+
+Add portable tagged forms for:
+
+- operation;
+- shape;
+- representation proof;
+- exact-callable authority;
+- coverage;
+- RIF semantic site.
+
+Add `PortableSemanticPoolV1.runtime_intrinsics`, the pre-next-schema conversion, instruction manifest entries, `RuntimeIntrinsicSite` operand domain, row accounting, and compatibility feature detection.
+
+## Formal admission/materialization
+
+Implement:
+
+- stable callable validation;
+- exact native anchor/`PrimitiveKey` validation;
+- operation/shape/proof/coverage validation;
+- asymmetric `TryRuntimeIntrinsic` stack transfer;
+- source-free materialization to cold proof + compact resolved site;
+- hostile row/instruction rejection.
+
+## VM integration
 
 Implement:
 
@@ -384,27 +387,26 @@ Implement:
 - hit/miss semantics;
 - canonical error propagation;
 - counters;
-- disassembly;
-- artifact conversion;
-- structural validation.
+- disassembly.
 
 ## Exit gate
 
-Hand-constructed bytecode tests verify:
-
-### hit
+A source-captured or hand-built first numeric site can:
 
 ```text
-[..., lhs, rhs] -> [..., result]
+capture
+-> encode
+-> decode without source
+-> formally admit
+-> materialize IntMulI64
+-> execute hit/miss
 ```
 
-### miss
+and:
 
-```text
-[..., lhs, rhs] -> branch with [..., lhs, rhs]
-```
-
-and successful scalar hit performs no native activation or method lookup.
+- forged callable/operation/anchor rows are rejected before execution;
+- successful scalar hit performs no method/native activation;
+- the build contains no unsupported source-only RIF executable format.
 
 ---
 
@@ -420,13 +422,14 @@ Compiler function/chunk finalization and expression lowering.
 
 ## Implement
 
-- deferred cold-block record list per compiled function;
+- deferred cold-block record list on the per-function compiler state;
 - source-span preservation;
 - miss-offset patching;
 - backward rejoin jump;
-- captured active-local-depth support;
-- cold-only scratch slot accounting;
-- deterministic emission after normal terminal path.
+- capture `FunctionState.num_locals` as historical active local depth;
+- dedicated low-level deferred scratch emitter that updates `max_slots` but does **not** mutate lexical `locals`, `num_locals`, or `local_names`;
+- deterministic emission after the normal terminal `Return` but before `max_slots` is frozen, `FunctionState` is popped, or `Chunk::fuse_superinstructions()` runs;
+- one flush path used by every callable-finalization form.
 
 ## Exit gate
 
@@ -636,7 +639,7 @@ isNaN
 isInfinite
 ```
 
-Guaranteed Float lanes may eliminate representation guards where proof permits.
+Float lanes remain guarded by default. RIF-016 may later eliminate representation guards only where a durable physical-representation proof permits.
 
 ## Verification matrix
 
@@ -651,31 +654,39 @@ Guaranteed Float lanes may eliminate representation guards where proof permits.
 
 ---
 
-# Phase 15 — predicate + branch fusion
+# Phase 15 — post-emission transform safety + execution-control prerequisite
 
-## Implement
+## RIF-015: complete CFG/branch inventory
 
-Materialization recognizes comparison/predicate followed by sole-consumer conditional branch.
+Before any RIF transform physically skips logical bytecodes:
 
-Resolved plan executes:
+- centralize every in-memory relative branch form;
+- include existing `TryInvokeExact`, `JumpIfUnsupported`, `ArmBilateralCandidate`, ordinary jumps/guards, and RIF's `TryRuntimeIntrinsic`;
+- migrate `Chunk::branch_targets()` / `fuse_superinstructions()` to the complete inventory;
+- expose a conservative independent-entry barrier;
+- preserve source/provenance/IP-indexed side-table invariants without relayout.
 
-```text
-guard
-compare/predicate
-branch
-```
+## RTO-008: service-cadence legality
 
-without materializing a Telos Bool.
+The live VM currently executes `check_execution_control()` and `service_gc_safepoint()` before every opcode.
 
-Portable bytecode remains unchanged.
+RTO-008 must define when multiple nonallocating/nonreentrant logical operations may physically execute between service points.
 
 ## Exit gate
 
-Instruction/stack counters prove transient Bool and extra branch-consumer work disappear with semantic parity.
+Post-emission optimizers can prove both:
+
+```text
+no independent CFG entry into skipped instructions
+AND
+physical dispatch elision is legal under shared execution-control policy
+```
 
 ---
 
 # Phase 16 — producer/input quickening
+
+Depends on: **RIF-015 + RTO-008**.
 
 ## Implement
 
@@ -690,27 +701,94 @@ BinaryConstLocal
 
 Pattern matching must respect:
 
-- branch targets;
-- source spans;
+- complete independent-entry inventory;
+- source spans/provenance;
 - stack transfer;
 - debugger/step mode;
+- execution-control service cadence;
 - side effects;
 - validator assumptions.
 
+A conditional quickened miss reconstructs the exact logical operand stack before branching to the canonical fallback.
+
 ## Exit gate
 
-Representative local-heavy arithmetic loop retires fewer interpreter instructions without portable ABI growth.
+Representative local-heavy arithmetic loops retire fewer physical interpreter instructions without portable ABI growth or service-cadence changes.
 
 ---
 
-# Phase 17 — read-only structural intrinsics
+# Phase 17 — predicate + branch fusion
+
+Depends on: **RIF-015 + RTO-008**.
+
+## Implement
+
+Materialization recognizes a trusted Boolean intrinsic followed by its sole-consumer conditional branch.
+
+Resolved plan executes:
+
+```text
+guard/representation lane
+compare or predicate
+branch
+```
+
+without Telos Bool materialization.
+
+The portable bytecode remains unchanged.
+
+The fusion is rejected whenever:
+
+- the branch/predicate interior has an independent CFG entry;
+- exact stepping requires both logical operations;
+- RTO-008 says an intervening service point is required.
+
+## Exit gate
+
+Instruction/stack counters prove transient Bool and branch-consumer dispatch disappear with semantic, CFG, and execution-control parity.
+
+---
+
+# Phase 18 — guaranteed representation proofs
+
+Ticket: **RIF-016**.
+
+## Goal
+
+Give `RuntimeRepresentationProof::Guaranteed` a sound compiler/semantic owner.
+
+## Implement
+
+Begin with conservative physical facts:
+
+- known immediate constants/producers;
+- safe immutable local propagation;
+- same-shape control-flow merges.
+
+Invalidate across:
+
+- LargeInt-capable arithmetic results;
+- opaque calls;
+- existential/Option wrapping;
+- unknown/mixed merges;
+- mutable captured state.
+
+Do not create a full SSA optimizer solely for RIF.
+
+## Exit gate
+
+At least one non-folded hot site lowers to `RuntimeIntrinsic` and executes with zero release-mode representation guard, with source-free proof/admission parity.
+
+---
+
+# Phase 19 — read-only structural intrinsics
 
 Implement in measured order:
 
 1. collection length;
 2. String byte count;
 3. indexed reads with inline Option wrapping;
-4. tuple/data projection;
+4. tuple/data projection where no stronger dedicated bytecode exists;
 5. String raw equality;
 6. String hash;
 7. Bytes reads.
@@ -723,19 +801,19 @@ Zero-allocation operations remain allocation-free and source/artifact results ma
 
 ---
 
-# Phase 18 — certified source wrappers
+# Phase 20 — certified source wrappers
 
-## Implement
+Implement:
 
 - wrapper certificate type;
 - stable body/semantic digest;
 - delegated callable/operation;
 - semantic/compiler normalization versions;
-- artifact schema extension if not already present;
+- artifact schema extension if required;
 - formal admission;
 - semantic publication.
 
-First targets are trivial canonical wrappers such as size/isSome/isNone-style APIs that add no behavior.
+First targets are measured one-to-one wrappers whose delegated structural intrinsic already exists.
 
 ## Exit gate
 
@@ -743,7 +821,7 @@ Body mutation invalidates the certificate and restores ordinary invocation.
 
 ---
 
-# Phase 19 — complete-domain integer lanes
+# Phase 21 — complete-domain integer lanes
 
 ## Goal
 
@@ -767,24 +845,25 @@ LargeInt numeric workloads show:
 
 - intrinsic slow-lane hits;
 - zero generic redispatch for covered canonical operations;
-- parity under integer resource limits.
+- parity under integer resource limits;
+- no material regression to the common immediate lane.
 
 ---
 
-# Phase 20 — equality/hash witnesses and iterators
+# Phase 22 — equality/hash witnesses and iterators
 
-Only after RTO-004/conformance-target architecture is stable, extend the substrate to:
+Only after RTO-004/conformance-target architecture is stable and post-scalar profiling justifies it, extend the substrate to:
 
-- canonical integer equality/hash witnesses;
+- canonical integer/String/etc. equality/hash witnesses;
 - Map/Set hot witnesses;
 - Range stepping;
 - canonical iterator advancement.
 
-These are protocol-kernel specializations, not the baseline scalar RIF.
+These are protocol-kernel specializations, not baseline scalar RIF.
 
 ---
 
-# Phase 21 — mutation intrinsics
+# Phase 23 — mutation intrinsics
 
 Blocked until exact mutation contracts are complete for:
 
@@ -798,18 +877,22 @@ Do not start earlier.
 
 ---
 
-# Phase 22 — intrinsic micro-runs
+# Phase 24 — intrinsic micro-runs
 
-Post-RTO-008 optimization.
+Ticket: **RIF-014**.
+
+This is an evidence-gated post-RIF-011/012, post-RTO-008 optimization.
+
+Proceed only if profiling still shows interpreter dispatch as a material cost.
 
 Execute short certified nonallocating/nonreentrant runs under one dispatch only when:
 
-- no GC service due;
-- no reactor service due;
+- no service point is due under the shared RTO-008 contract;
 - exact stepping does not require individual dispatch;
-- every operation is micro-run eligible.
+- every operation is micro-run eligible;
+- bailout/error state reconstruction is exact.
 
-This is interpreter quickening, not JIT.
+If the remaining dispatch cost is not material, leave RIF-014 unimplemented.
 
 ---
 
