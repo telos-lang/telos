@@ -58,7 +58,7 @@ The instruction does not encode:
 
 Those belong to the referenced intrinsic site and its materialized runtime projection.
 
-The explicit `operands` byte exists for structural stack validation without requiring semantic materialization. Admission must prove it equals the trusted operation contract.
+The explicit `operands` byte exists for structural stack validation without requiring semantic materialization. Admission must prove it equals the trusted operation structural descriptor.
 
 ---
 
