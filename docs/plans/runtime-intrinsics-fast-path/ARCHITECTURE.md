@@ -192,12 +192,12 @@ RuntimeIntrinsicOperation::NumberAdd
   + Guarded(ImmediateIntImmediateInt)
       -> IntAddI64
 
-RuntimeIntrinsicOperation::NumberAdd
+RuntimeIntrinsicOperation::FloatIsFinite
   + Guaranteed {
-        shape: FloatFloat,
+        shape: Float,
         basis: CanonicalDomain,
     }
-      -> FloatAddF64
+      -> FloatIsFinite
 ```
 
 ---
@@ -231,7 +231,9 @@ The semantic registry is keyed by exact callable identity, not selector:
 CallableId -> RuntimeIntrinsicBinding
 ```
 
-A binding describes the canonical operation and legal execution shapes. There must be no second handwritten selector table in the VM.
+A binding describes the canonical operation, legal execution shapes, and whether the **entire exact-callable semantic domain** has a canonical physical shape. There must be no second handwritten selector table in the VM.
+
+Typed native arms do not automatically imply a canonical receiver representation. For example, a `Number.*(_)` arm whose argument arm is `Float` is still owned by `Number`; unless the exact callable domain proves both operands have one physical shape, its binding remains representation-variable and the call site stays guarded.
 
 Native catalog fingerprinting must include the runtime-intrinsic mapping so a compiled executable cannot silently load against a runtime whose canonical mapping changed while signatures remained compatible.
 
@@ -1037,15 +1039,39 @@ Do not duplicate existential unboxing semantics independently inside intrinsic e
 
 ---
 
-## 33. Central execution contract
+## 33. Structural operation descriptor and execution-lane contract
 
-Every operation has a trusted runtime execution contract derived from canonical operation identity.
+Behavioral properties are not operation-wide.
 
-Conceptually:
+One operation may have multiple physical lanes with different runtime behavior. Canonical `NumberMul` is the forcing example:
+
+```text
+ImmediateIntImmediateInt
+    -> checked i64 multiply
+    -> may allocate only on overflow promotion
+
+FloatFloat
+    -> direct f64 multiply
+    -> does not allocate
+```
+
+The trusted metadata therefore has two levels.
+
+### Operation structural descriptor
 
 ```rust
-pub struct RuntimeIntrinsicExecutionContract {
+pub struct RuntimeIntrinsicOperationDescriptor {
     pub operands: u8,
+    pub result_count: u8,
+}
+```
+
+This owns representation-independent stack facts.
+
+### Exact execution-lane contract
+
+```rust
+pub struct RuntimeIntrinsicExecutionLaneContract {
     pub totality: IntrinsicTotality,
 
     pub may_allocate: bool,
@@ -1057,23 +1083,33 @@ pub struct RuntimeIntrinsicExecutionContract {
     pub requires_native_context: bool,
 
     pub may_reenter: bool,
+
+    pub supports_branch_fusion: bool,
+    pub supports_input_quickening: bool,
+    pub supports_micro_run: bool,
 }
+```
+
+The runtime/compiler derives the lane contract from the trusted exact binding plus:
+
+```text
+representation shape
+coverage
 ```
 
 Portable artifacts do not supply arbitrary behavioral flags.
 
-The runtime derives them from trusted descriptors.
+This exact-lane contract drives:
 
-The contract drives:
-
-- artifact validation;
-- stack validation;
+- totality/decline eligibility;
+- materialized runtime flags;
 - quickening eligibility;
 - branch-fusion eligibility;
 - micro-run eligibility;
-- safepoint handling;
-- allocation assertions;
+- safepoint/allocation expectations;
 - test generation.
+
+The operation structural descriptor alone drives operand/result-count validation.
 
 ---
 
