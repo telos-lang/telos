@@ -46,7 +46,8 @@ RuntimeIntrinsicOperation
 RuntimeIntrinsicFastShape
 RuntimeRepresentationProof
 RuntimeIntrinsicCoverage
-RuntimeIntrinsicExecutionContract
+RuntimeIntrinsicOperationDescriptor
+RuntimeIntrinsicExecutionLaneContract
 RuntimeIntrinsicTotality
 ```
 
