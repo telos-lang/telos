@@ -108,6 +108,34 @@ pub enum BilateralOrientation {
     Reflected,
 }
 
+/// Rich compiler-facing attachment key for a semantically proven
+/// runtime-intrinsic site.
+///
+/// Preserves full [`LoweringSite`] provenance plus optional bilateral
+/// orientation so distinct direct/reflected edges sharing one source range
+/// never collide.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct RuntimeIntrinsicSiteKey {
+    pub site: LoweringSite,
+    pub orientation: Option<BilateralOrientation>,
+}
+
+/// Compiler-facing semantic lowering specification for one runtime-intrinsic
+/// site (RIF-001).
+///
+/// The compiler consumes this fact verbatim; it never re-discovers intrinsic
+/// eligibility from selector spelling or runtime heuristics.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RuntimeIntrinsicLoweringSpec {
+    pub operation: telos_common::runtime_intrinsic::RuntimeIntrinsicOperation,
+    pub callable: CallableId,
+    pub representation: telos_common::runtime_intrinsic::RuntimeRepresentationProof,
+    pub authority: telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec,
+    pub coverage: telos_common::runtime_intrinsic::RuntimeIntrinsicCoverage,
+    pub native_key: Option<telos_native_meta::PrimitiveKey>,
+    pub orientation: Option<BilateralOrientation>,
+}
+
 impl CallEnvironmentSite {
     pub const fn source_range(range: SourceRange) -> Self {
         Self::SourceRange(range)
@@ -2070,6 +2098,9 @@ pub struct ModuleLoweringSemantics {
     /// site's source range. Lowering executes the plan; it does not rediscover
     /// candidate viability, preference, or result rules.
     pub bilateral_plans: BTreeMap<SourceRange, Arc<telos_semantic::bilateral::BilateralDispatchPlan>>,
+    /// Semantically proven runtime-intrinsic lowering specifications keyed by
+    /// rich lowering site and optional bilateral orientation (RIF-001).
+    pub runtime_intrinsics: BTreeMap<RuntimeIntrinsicSiteKey, RuntimeIntrinsicLoweringSpec>,
     /// Read safety classifications for binding reads published by static flow analysis.
     pub binding_read_safeties: BTreeMap<SourceRange, telos_semantic::checker::flow::BindingReadSafety>,
     pub type_form_values: BTreeMap<SourceRange, RuntimeTypeFormValueSpec>,
@@ -2807,6 +2838,7 @@ impl ModuleLoweringSemantics {
             bindings: BTreeMap::new(),
             bottom_intrinsics: BTreeMap::new(),
             bilateral_plans: BTreeMap::new(),
+            runtime_intrinsics: BTreeMap::new(),
             binding_read_safeties: BTreeMap::new(),
             type_form_values: BTreeMap::new(),
             class_side_type_form_calls: BTreeSet::new(),
@@ -4708,6 +4740,18 @@ pub(crate) fn project_module_lowering_with_source_and_analyses(
         }
     }
 
+    let runtime_intrinsics = project_bilateral_runtime_intrinsics(
+        &source_id,
+        module_analyses,
+        snapshot,
+        runtime_call_environment_recipes,
+        conditional_call_environment_recipes,
+        &attribute_chains,
+        &attribute_publication_chains,
+        &proxy_creation_sites,
+        &family_restriction_sites,
+    );
+
     let declaration_reflections = build_declaration_reflections(module, snapshot, runtime_data_type_roots);
 
     Ok(ModuleLoweringSemantics {
@@ -4728,6 +4772,7 @@ pub(crate) fn project_module_lowering_with_source_and_analyses(
         bindings,
         bottom_intrinsics,
         bilateral_plans,
+        runtime_intrinsics,
         binding_read_safeties,
         type_form_values,
         class_side_type_form_calls,
@@ -4933,6 +4978,201 @@ fn project_bilateral_send_sites(
         send_sites.insert((site, BilateralOrientation::Reflected), projected);
     }
     Ok(())
+}
+
+/// Returns whether `ty` is statically proven to inhabit the canonical `Int`
+/// semantic domain (excluding existential carriers, open numeric supertypes,
+/// unions, and unrelated types).
+fn is_canonical_int_operand_type(store: &TypeStore, ty: TypeId) -> bool {
+    let int_decl = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
+    match store.get(ty) {
+        TypeData::Nominal { declaration } => *declaration == int_decl,
+        TypeData::Exact(val_id) => {
+            let values = store.values();
+            values
+                .get(telos_semantic::static_value::StaticValueRef::new(values.id(), *val_id))
+                .is_ok_and(|data| matches!(data, telos_semantic::static_value::StaticValueData::Int(_)))
+        }
+        _ => false,
+    }
+}
+
+/// Returns whether bypassing callable activation for `callable` would skip any
+/// committed attribute mediation/interception chain.
+fn callable_has_attribute_interception(
+    callable: &CallableId,
+    snapshot: &SemanticSnapshot,
+    attribute_chains: &BTreeMap<CallableId, AttributeExecutableChainLoweringSpec>,
+    attribute_publication_chains: &BTreeMap<(DeclarationId, CallableId), AttributeExecutableChainLoweringSpec>,
+) -> bool {
+    if attribute_chains.contains_key(callable) || attribute_publication_chains.keys().any(|(_, target)| target == callable) {
+        return true;
+    }
+    callable.try_declaration_owner().is_some_and(|owner| {
+        snapshot.attribute_publications.get(owner).is_some_and(|publication| {
+            publication.class_wide_targets.iter().any(|target| target == callable) || !publication.applications.is_empty()
+        })
+    })
+}
+
+/// Projects first-wave bilateral runtime-intrinsic proofs from canonical
+/// `BilateralDispatchPlan` facts (RIF-001).
+///
+/// Authority flows exclusively through exact `CallableId` lookup in
+/// [`telos_semantic::RuntimeIntrinsicRegistry::canonical`]. Selector spelling
+/// never participates.
+#[allow(clippy::too_many_arguments)]
+fn project_bilateral_runtime_intrinsics(
+    source_id: &SourceId,
+    module_analyses: &[(&CallableId, &Arc<telos_semantic::checker::analysis::CallableAnalysis>)],
+    snapshot: &SemanticSnapshot,
+    runtime_call_environment_recipes: &BTreeMap<CallEnvironmentSite, Arc<RuntimeCallEnvironmentRecipe>>,
+    conditional_call_environment_recipes: &BTreeMap<(CallEnvironmentSite, CallableId), Arc<RuntimeCallEnvironmentRecipe>>,
+    attribute_chains: &BTreeMap<CallableId, AttributeExecutableChainLoweringSpec>,
+    attribute_publication_chains: &BTreeMap<(DeclarationId, CallableId), AttributeExecutableChainLoweringSpec>,
+    proxy_creation_sites: &BTreeMap<CallEnvironmentSite, Option<Arc<ProxyCreationSpec>>>,
+    family_restriction_sites: &BTreeMap<CallEnvironmentSite, Option<Arc<FamilyRestrictionSpec>>>,
+) -> BTreeMap<RuntimeIntrinsicSiteKey, RuntimeIntrinsicLoweringSpec> {
+    use telos_common::runtime_intrinsic::{
+        RuntimeIntrinsicAuthoritySpec, RuntimeIntrinsicCoverage, RuntimeIntrinsicFastShape, RuntimeIntrinsicTotality, RuntimeRepresentationProof,
+    };
+    use telos_semantic::bilateral::{CandidateBinding, CandidatePreference, DeclineEvidence, EntryEvidence, OrientationPlan, ResultEvidence};
+    use telos_semantic::caller_contract::CallBoundaryAnalysis;
+    use telos_semantic::checker::analysis::AnalysisStatus;
+
+    let registry = telos_semantic::RuntimeIntrinsicRegistry::canonical();
+    let mut runtime_intrinsics = BTreeMap::new();
+
+    for &(_, analysis) in module_analyses {
+        for expression in analysis.expressions.values() {
+            let Some(plan) = expression.bilateral_dispatch.as_deref() else {
+                continue;
+            };
+            if !matches!(expression.status, AnalysisStatus::Ready) {
+                continue;
+            }
+            if expression.trait_dispatch.is_some()
+                || expression.case_trait_dispatch.is_some()
+                || expression.conditional_dispatch.is_some()
+                || expression.alternate_conditional_capability.is_some()
+                || matches!(expression.call_boundary, Some(CallBoundaryAnalysis::Checked(_)))
+            {
+                continue;
+            }
+
+            // First-wave bilateral admission:
+            // - Single executable orientation (direct-only or reflected-only); OR
+            // - Both orientations admitted with `DirectFirst` when `direct` is an
+            //   exact, proven, non-declining fast-shape lane (e.g. `Int * Int`
+            //   where `Number` defines `*(from left: Int) = unsupported()`).
+            //   `Exact` proves `left` is closed (cannot be subclassed, so
+            //   runtime RHS-subtype preference cannot trigger); `DirectFirst`
+            //   proves direct runs first; `TotalOnFastShape && !may_decline`
+            //   proves reflected is unreachable on a fast-shape hit while shape
+            //   misses still enter the full generic bilateral fallback.
+            let (orientation, orientation_plan, boundary, requires_non_declining_direct_first) =
+                match (plan.direct.is_executable(), plan.reflected.is_executable()) {
+                    (true, false) => (BilateralOrientation::Direct, &plan.direct, plan.direct_boundary.as_ref(), false),
+                    (false, true) => (BilateralOrientation::Reflected, &plan.reflected, plan.reflected_boundary.as_ref(), false),
+                    (true, true)
+                        if plan.preference == CandidatePreference::DirectFirst
+                            && matches!(plan.reflected, OrientationPlan::Admitted { .. }) =>
+                    {
+                        (BilateralOrientation::Direct, &plan.direct, plan.direct_boundary.as_ref(), true)
+                    }
+                    _ => continue,
+                };
+
+            let OrientationPlan::Admitted {
+                binding: CandidateBinding::Exact(callable),
+                entry: EntryEvidence::Proven,
+                result: ResultEvidence::StaticallyProven(_),
+                decline,
+                ..
+            } = orientation_plan
+            else {
+                continue;
+            };
+
+            // Defense in depth: confirm the expression's exact selected
+            // callable agrees with the bilateral orientation binding (preserving
+            // exact typed-arm identity on multi-arm routes).
+            if expression.callable.as_ref() != Some(callable) {
+                continue;
+            }
+
+            // Reject checked/intercepted/attributed activation boundaries.
+            if matches!(boundary, Some(CallBoundaryAnalysis::Checked(_))) {
+                continue;
+            }
+            if callable_has_attribute_interception(callable, snapshot, attribute_chains, attribute_publication_chains) {
+                continue;
+            }
+
+            let call_site = CallEnvironmentSite::for_expression(expression);
+            if runtime_call_environment_recipes.contains_key(&call_site)
+                || conditional_call_environment_recipes.contains_key(&(call_site, callable.clone()))
+                || proxy_creation_sites.get(&call_site).is_some_and(Option::is_some)
+                || family_restriction_sites.get(&call_site).is_some_and(Option::is_some)
+            {
+                continue;
+            }
+
+            // Exact callable identity is the sole authority root.
+            let Some(binding) = registry.binding_for_callable(callable) else {
+                continue;
+            };
+
+            // First-wave fast shape: ImmediateIntImmediateInt under FastShapeOnly.
+            let shape = RuntimeIntrinsicFastShape::ImmediateIntImmediateInt;
+            let coverage = RuntimeIntrinsicCoverage::FastShapeOnly;
+            let Some(lane_contract) = registry.execution_lane_contract(binding, shape, coverage) else {
+                continue;
+            };
+
+            if lane_contract.requires_call_environment || lane_contract.requires_caller_authority || lane_contract.requires_native_context {
+                continue;
+            }
+
+            let non_declining_fast_shape =
+                lane_contract.totality == RuntimeIntrinsicTotality::TotalOnFastShape && !lane_contract.may_decline;
+            let decline_discharged = if requires_non_declining_direct_first {
+                non_declining_fast_shape
+            } else {
+                (*decline == DeclineEvidence::ProvenNever) || non_declining_fast_shape
+            };
+            if !decline_discharged {
+                continue;
+            }
+
+            // Both operands must be statically compatible with canonical Int
+            // (and never existential carriers).
+            let (Some(left_ty), Some(right_ty)) = (plan.left_type, plan.right_type) else {
+                continue;
+            };
+            if !is_canonical_int_operand_type(&snapshot.store, left_ty) || !is_canonical_int_operand_type(&snapshot.store, right_ty) {
+                continue;
+            }
+
+            let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ResolvedInvoke);
+            let key = RuntimeIntrinsicSiteKey {
+                site,
+                orientation: Some(orientation),
+            };
+            let spec = RuntimeIntrinsicLoweringSpec {
+                operation: binding.operation,
+                callable: callable.clone(),
+                representation: RuntimeRepresentationProof::Guarded(shape),
+                authority: RuntimeIntrinsicAuthoritySpec::ExactCallable,
+                coverage,
+                native_key: binding.native_key,
+                orientation: Some(orientation),
+            };
+            runtime_intrinsics.insert(key, spec);
+        }
+    }
+
+    runtime_intrinsics
 }
 
 /// Component count of `Message<TSel, A, R>`: selector, fixed G, arguments.
@@ -12208,6 +12448,560 @@ mod tests {
             matches!(err, super::ProjectionError::MissingDataMetadata(_)),
             "expected MissingDataMetadata failure, got {err:?}"
         );
+    }
+
+    fn lower_source_for_runtime_intrinsic_test(source: &str) -> super::ModuleLoweringSemantics {
+        use std::sync::Arc;
+        use telos_modules::{ModuleId, ProjectUniverse};
+
+        let module = ModuleId::resolved(
+            telos_modules::identity::ResolvedProjectId::from_raw(42),
+            telos_modules::identity::ModulePath::root(),
+        );
+        let parsed = telos_ast::parse(source, 0);
+        assert!(parsed.errors.is_empty(), "test source must parse cleanly: {:?}", parsed.errors);
+        let analysis =
+            telos_semantic::analyze_single_module(module.clone(), Arc::from(source), Arc::new(parsed.program)).expect("test source must analyze");
+        super::build_module_lowering_semantics(&module, &analysis.snapshot, &ProjectUniverse::new()).expect("lowering projection must succeed")
+    }
+
+    fn canonical_number_mul_int_callable() -> telos_semantic::identity::CallableId {
+        let key = telos_native_meta::PrimitiveKey {
+            owner: telos_native_meta::UniverseKey::Number,
+            side: telos_native_meta::NativeDispatch::Instance,
+            selector: "*(_)",
+            arm: "Int",
+        };
+        telos_semantic::RuntimeIntrinsicRegistry::canonical()
+            .iter_callables()
+            .find(|(_, binding)| binding.native_key == Some(key))
+            .map(|(callable, _)| callable.clone())
+            .expect("canonical Number::*(_) Int arm must exist in runtime intrinsic registry")
+    }
+
+    #[test]
+    fn runtime_intrinsics_source_positive_exact_number_mul_int_arm() {
+        use telos_common::runtime_intrinsic::{
+            RuntimeIntrinsicAuthoritySpec, RuntimeIntrinsicCoverage, RuntimeIntrinsicFastShape, RuntimeIntrinsicOperation, RuntimeRepresentationProof,
+        };
+        use telos_native_meta::{NativeDispatch, PrimitiveKey, UniverseKey};
+
+        let lowering = lower_source_for_runtime_intrinsic_test(
+            r#"
+fn mul_ints(_ a: Int, _ b: Int) -> Int {
+    a * b
+}
+"#,
+        );
+
+        assert_eq!(
+            lowering.runtime_intrinsics.len(),
+            1,
+            "Int * Int must publish exactly one runtime_intrinsic site, got: {:?}",
+            lowering.runtime_intrinsics
+        );
+        let (key, spec) = lowering.runtime_intrinsics.iter().next().expect("site present");
+        let expected_callable = canonical_number_mul_int_callable();
+        let expected_native_key = PrimitiveKey {
+            owner: UniverseKey::Number,
+            side: NativeDispatch::Instance,
+            selector: "*(_)",
+            arm: "Int",
+        };
+        assert_eq!(key.orientation, Some(super::BilateralOrientation::Direct));
+        assert_eq!(key.site.kind, super::LoweringSiteKind::ResolvedInvoke);
+        assert_eq!(spec.operation, RuntimeIntrinsicOperation::NumberMul);
+        assert_eq!(spec.callable, expected_callable);
+        assert_eq!(
+            spec.representation,
+            RuntimeRepresentationProof::Guarded(RuntimeIntrinsicFastShape::ImmediateIntImmediateInt)
+        );
+        assert_eq!(spec.authority, RuntimeIntrinsicAuthoritySpec::ExactCallable);
+        assert_eq!(spec.coverage, RuntimeIntrinsicCoverage::FastShapeOnly);
+        assert_eq!(spec.native_key, Some(expected_native_key));
+        assert_eq!(spec.orientation, Some(super::BilateralOrientation::Direct));
+    }
+
+    #[test]
+    fn runtime_intrinsics_source_negative_wrong_arm_unregistered_open_and_user_selector() {
+        // Float * Float uses the Float typed arm (not annotated in RIF-001).
+        let float_lowering = lower_source_for_runtime_intrinsic_test(
+            r#"
+fn mul_floats(_ a: Float, _ b: Float) -> Float {
+    a * b
+}
+"#,
+        );
+        assert!(
+            float_lowering.runtime_intrinsics.is_empty(),
+            "Float * Float must not publish runtime_intrinsic in RIF-001: {:?}",
+            float_lowering.runtime_intrinsics
+        );
+
+        // Int + Int uses Number::+(_) Int arm (not yet annotated in RIF-001).
+        let add_lowering = lower_source_for_runtime_intrinsic_test(
+            r#"
+fn add_ints(_ a: Int, _ b: Int) -> Int {
+    a + b
+}
+"#,
+        );
+        assert!(
+            add_lowering.runtime_intrinsics.is_empty(),
+            "unregistered Number::+(_) must not publish runtime_intrinsic: {:?}",
+            add_lowering.runtime_intrinsics
+        );
+
+        // Open Number receiver cannot prove exact callable or canonical Int operands.
+        let open_lowering = lower_source_for_runtime_intrinsic_test(
+            r#"
+fn mul_number(_ a: Number, _ b: Int) -> Number {
+    a * b
+}
+"#,
+        );
+        assert!(
+            open_lowering.runtime_intrinsics.is_empty(),
+            "open Number * Int must not publish runtime_intrinsic: {:?}",
+            open_lowering.runtime_intrinsics
+        );
+
+        // Open base class receiver stays virtual and must stay generic.
+        let virtual_user_lowering = lower_source_for_runtime_intrinsic_test(
+            r#"
+base class OpenBoxed {
+    *(_ other: OpenBoxed) -> OpenBoxed {
+        self
+    }
+    *(from left: OpenBoxed) -> OpenBoxed {
+        self
+    }
+}
+fn mul_open(_ a: OpenBoxed, _ b: OpenBoxed) -> OpenBoxed {
+    a * b
+}
+"#,
+        );
+        assert!(
+            virtual_user_lowering.runtime_intrinsics.is_empty(),
+            "open base class `*(_)` must not publish runtime_intrinsic: {:?}",
+            virtual_user_lowering.runtime_intrinsics
+        );
+
+        // Unrelated closed user `data` type defining exact `*(_)` must never match by selector spelling.
+        let user_lowering = lower_source_for_runtime_intrinsic_test(
+            r#"
+data Boxed(value: Int)
+impl Boxed {
+    *(_ other: Boxed) -> Boxed {
+        self
+    }
+}
+fn mul_boxed(_ a: Boxed, _ b: Boxed) -> Boxed {
+    a * b
+}
+"#,
+        );
+        assert!(
+            user_lowering.runtime_intrinsics.is_empty(),
+            "unrelated user `*(_)` must never publish runtime_intrinsic: {:?}",
+            user_lowering.runtime_intrinsics
+        );
+    }
+
+    #[test]
+    fn runtime_intrinsics_synthetic_bilateral_eligibility_matrix() {
+        use std::sync::Arc;
+        use telos_common::range::SourceRange;
+        use telos_common::runtime_intrinsic::{
+            RuntimeIntrinsicAuthoritySpec, RuntimeIntrinsicCoverage, RuntimeIntrinsicFastShape, RuntimeIntrinsicOperation, RuntimeRepresentationProof,
+        };
+        use telos_common::selector::{Selector, SelectorSlot};
+        use telos_modules::{ModuleId, ProjectUniverse};
+        use telos_semantic::bilateral::{
+            BilateralDispatchPlan, BilateralResultTransform, CandidateBinding, CandidatePreference, DeclineEvidence, EntryEvidence, OrientationPlan,
+            PlanValidity, RefutationEvidence, ResidualReason, ResultEvidence,
+        };
+        use telos_semantic::caller_contract::{CallBoundaryAnalysis, CallerSendContract, ProvenSendContract};
+        use telos_semantic::checker::analysis::{
+            BodyExitFacts, CallableAnalysis, CallableAnalysisStatus, CallableAnalysisTable, ExpressionAnalysis, ExpressionAnalysisIndex,
+        };
+        use telos_semantic::identity::{BodyId, CallableId, DispatchSide, ExpressionId, LocalExpressionId, module_behavior_declaration};
+        use telos_semantic::snapshot::SemanticSnapshot;
+        use telos_semantic::types::evidence::{EvidenceOrigin, TypeKnowledge};
+
+        let mut store = TypeStore::new();
+        let int_decl = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
+        let int_ty = store.nominal_type(int_decl.clone());
+        let any_ty = store.any();
+        let trait_decl = DeclarationId::new(ModuleId::universe_root(), "NumericTrait".into());
+        let existential_ty = store.existential(telos_semantic::traits::TraitRef::new(trait_decl, Vec::new()), Box::new([]));
+
+        let int_mul_callable = canonical_number_mul_int_callable();
+        let float_mul_callable = int_mul_callable.with_local(telos_semantic::identity::CallableLocalId(int_mul_callable.local.0 + 1));
+        let mul_selector = Selector::method("*", vec![SelectorSlot::Positional]).expect("valid selector");
+        let reflected_selector = Selector::method("*", vec![SelectorSlot::Label("from".into())]).expect("valid selector");
+
+        let module = ModuleId::universe_root();
+        let owner = module_behavior_declaration(module.clone());
+        let host_callable = CallableId::new(owner, Selector::method("run", vec![]).expect("selector"), DispatchSide::Instance);
+        let range = SourceRange { start: 10, end: 20 };
+
+        let make_valid_plan = || BilateralDispatchPlan {
+            operator: "*",
+            left_type: Some(int_ty),
+            right_type: Some(int_ty),
+            result_type: Some(int_ty),
+            direct: OrientationPlan::Admitted {
+                selector: mul_selector.clone(),
+                binding: CandidateBinding::Exact(int_mul_callable.clone()),
+                entry: EntryEvidence::Proven,
+                result: ResultEvidence::StaticallyProven(int_ty),
+                decline: DeclineEvidence::MayDecline,
+            },
+            reflected: OrientationPlan::Refuted {
+                proof: RefutationEvidence::ClosedReceiverMiss { receiver: int_decl.clone() },
+            },
+            preference: CandidatePreference::DirectFirst,
+            reflected_transform: BilateralResultTransform::Identity,
+            direct_boundary: Some(CallBoundaryAnalysis::Proven(ProvenSendContract {
+                arguments: Some(int_ty),
+                result: Some(int_ty),
+            })),
+            reflected_boundary: None,
+            validity: PlanValidity::default(),
+        };
+
+        let project_plan = |plan: BilateralDispatchPlan,
+                            recipes: BTreeMap<SourceRange, Arc<crate::typing::RuntimeCallEnvironmentRecipe>>,
+                            intercept_number: bool|
+         -> BTreeMap<super::RuntimeIntrinsicSiteKey, super::RuntimeIntrinsicLoweringSpec> {
+            let expr_id = ExpressionId::new(BodyId(0), LocalExpressionId(1));
+            let mut expr = ExpressionAnalysis::ready(expr_id, range, TypeKnowledge::established(int_ty, EvidenceOrigin::CallableSignature));
+            expr.callable = match (&plan.direct, &plan.reflected) {
+                (OrientationPlan::Admitted { binding, .. }, OrientationPlan::Refuted { .. }) => Some(binding.callable().clone()),
+                (OrientationPlan::Refuted { .. }, OrientationPlan::Admitted { binding, .. }) => Some(binding.callable().clone()),
+                (OrientationPlan::Admitted { binding, .. }, _) if plan.preference == CandidatePreference::DirectFirst => {
+                    Some(binding.callable().clone())
+                }
+                (_, OrientationPlan::Admitted { binding, .. }) => Some(binding.callable().clone()),
+                _ => None,
+            };
+            expr.bilateral_dispatch = Some(Box::new(plan));
+            let mut expressions = ExpressionAnalysisIndex::default();
+            expressions.insert_source(expr_id, expr).expect("insert expression");
+            let analysis = Arc::new(CallableAnalysis {
+                callable: host_callable.clone(),
+                body_range: range,
+                body_source_owner: None,
+                expressions,
+                bindings: Default::default(),
+                checked_case_result_bindings: Arc::new(Default::default()),
+                binding_origins: Default::default(),
+                for_iteration_lanes: Default::default(),
+                positional_expansions: Default::default(),
+                known_invalid_positional_expansions: Default::default(),
+                sequence_literals: Default::default(),
+                type_tests: Default::default(),
+                existential_coercions: Default::default(),
+                unreachable_statements: Default::default(),
+                proof_predicates: Default::default(),
+                associated_resolutions: Default::default(),
+                callable_reference_resolutions: Default::default(),
+                family_applications: Default::default(),
+                match_resolutions: Default::default(),
+                pattern_site_resolutions: Default::default(),
+                local_proof_graph: Default::default(),
+                flow_graph: Default::default(),
+                entry_flow: Default::default(),
+                exits: BodyExitFacts::default(),
+                return_validation: telos_semantic::signature::ReturnContractValidation::Unchecked,
+                diagnostics: Arc::new([]),
+                internal_incidents: Arc::new([]),
+                explanations: Default::default(),
+                return_explanation: None,
+                dependencies: Arc::new([]),
+                semantic_dependencies: Arc::new([]),
+                constructor_super_initializer: None,
+                dependency_fingerprint: telos_semantic::db::ProductFingerprint::new(0),
+                status: CallableAnalysisStatus::Complete,
+                observed_import_phases: Default::default(),
+            });
+            let mut callable_analyses = CallableAnalysisTable::default();
+            callable_analyses.insert_source(host_callable.clone(), analysis).expect("insert analysis");
+
+            let mut snapshot = SemanticSnapshot::new(
+                telos_semantic::identity::WorkspaceId(0),
+                Default::default(),
+                0,
+                Arc::new(store.clone()),
+                Arc::default(),
+                Arc::default(),
+                Arc::default(),
+                Arc::default(),
+                Arc::default(),
+                Arc::default(),
+                Arc::default(),
+                Arc::default(),
+            );
+            snapshot.callable_analyses = Arc::new(callable_analyses);
+            if intercept_number {
+                let number_decl = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Number);
+                let mut pub_prod = telos_semantic::attribute_publication::AttributePublicationProduct::empty(number_decl.clone());
+                pub_prod.class_wide_targets = Arc::from([int_mul_callable.clone()]);
+                snapshot.attribute_publications = Arc::new(BTreeMap::from([(number_decl, Arc::new(pub_prod))]));
+            }
+
+            let mut runtime_roots = BTreeMap::new();
+            runtime_roots.insert(
+                any_ty,
+                crate::typing::RuntimeTypeRef::Base {
+                    pool: crate::typing::MetadataPoolId(0),
+                    node: telos_type_meta::type_node::TypeNodeId(0),
+                },
+            );
+            runtime_roots.insert(
+                int_ty,
+                crate::typing::RuntimeTypeRef::Base {
+                    pool: crate::typing::MetadataPoolId(0),
+                    node: telos_type_meta::type_node::TypeNodeId(1),
+                },
+            );
+            let lowering = super::build_module_lowering_semantics_with_runtime_types_calls_and_conditional_calls(
+                &module,
+                &snapshot,
+                &ProjectUniverse::new(),
+                &BTreeMap::new(),
+                &runtime_roots,
+                &recipes,
+                &BTreeMap::new(),
+            )
+            .expect("projection succeeds");
+            lowering.runtime_intrinsics
+        };
+
+        // 1. Positive direct orientation
+        let direct_res = project_plan(make_valid_plan(), BTreeMap::new(), false);
+        assert_eq!(direct_res.len(), 1);
+        let (k, s) = direct_res.iter().next().unwrap();
+        assert_eq!(k.orientation, Some(super::BilateralOrientation::Direct));
+        assert_eq!(s.operation, RuntimeIntrinsicOperation::NumberMul);
+        assert_eq!(s.representation, RuntimeRepresentationProof::Guarded(RuntimeIntrinsicFastShape::ImmediateIntImmediateInt));
+        assert_eq!(s.authority, RuntimeIntrinsicAuthoritySpec::ExactCallable);
+        assert_eq!(s.coverage, RuntimeIntrinsicCoverage::FastShapeOnly);
+
+        // 2. Positive reflected-only orientation preserves Reflected in key and spec
+        let mut reflected_only = make_valid_plan();
+        reflected_only.direct = OrientationPlan::Refuted {
+            proof: RefutationEvidence::ClosedReceiverMiss { receiver: int_decl.clone() },
+        };
+        reflected_only.direct_boundary = None;
+        reflected_only.reflected = OrientationPlan::Admitted {
+            selector: reflected_selector.clone(),
+            binding: CandidateBinding::Exact(int_mul_callable.clone()),
+            entry: EntryEvidence::Proven,
+            result: ResultEvidence::StaticallyProven(int_ty),
+            decline: DeclineEvidence::ProvenNever,
+        };
+        let reflected_res = project_plan(reflected_only, BTreeMap::new(), false);
+        assert_eq!(reflected_res.len(), 1);
+        let (rk, rs) = reflected_res.iter().next().unwrap();
+        assert_eq!(rk.orientation, Some(super::BilateralOrientation::Reflected));
+        assert_eq!(rs.orientation, Some(super::BilateralOrientation::Reflected));
+
+        // 3. Negative: CandidateBinding::Virtual
+        let mut virtual_plan = make_valid_plan();
+        virtual_plan.direct = OrientationPlan::Admitted {
+            selector: mul_selector.clone(),
+            binding: CandidateBinding::Virtual {
+                declared: int_mul_callable.clone(),
+            },
+            entry: EntryEvidence::Proven,
+            result: ResultEvidence::StaticallyProven(int_ty),
+            decline: DeclineEvidence::ProvenNever,
+        };
+        assert!(project_plan(virtual_plan, BTreeMap::new(), false).is_empty());
+
+        // 4. Negative: OrientationPlan::Residual
+        let mut residual_plan = make_valid_plan();
+        residual_plan.direct = OrientationPlan::Residual {
+            selector: mul_selector.clone(),
+            reason: ResidualReason::DynamicReceiver,
+            result: ResultEvidence::StaticallyProven(int_ty),
+            decline: DeclineEvidence::MayDecline,
+        };
+        assert!(project_plan(residual_plan, BTreeMap::new(), false).is_empty());
+
+        // 5. Negative: both orientations executable with reflected Residual
+        let mut both_exec_residual = make_valid_plan();
+        both_exec_residual.reflected = OrientationPlan::Residual {
+            selector: reflected_selector.clone(),
+            reason: ResidualReason::NoStaticRoute,
+            result: ResultEvidence::RuntimeChecked { expected: Some(int_ty) },
+            decline: DeclineEvidence::MayDecline,
+        };
+        assert!(project_plan(both_exec_residual, BTreeMap::new(), false).is_empty());
+
+        // 5b. Negative: both orientations Admitted with ReflectedFirst preference
+        let mut both_exec_reflected_first = make_valid_plan();
+        both_exec_reflected_first.preference = CandidatePreference::ReflectedFirst;
+        both_exec_reflected_first.reflected = OrientationPlan::Admitted {
+            selector: reflected_selector.clone(),
+            binding: CandidateBinding::Exact(int_mul_callable.clone()),
+            entry: EntryEvidence::Proven,
+            result: ResultEvidence::StaticallyProven(int_ty),
+            decline: DeclineEvidence::MayDecline,
+        };
+        assert!(project_plan(both_exec_reflected_first, BTreeMap::new(), false).is_empty());
+
+        // 5c. Positive: DirectFirst with both orientations Admitted (exact closed direct
+        // + non-declining fast-shape lane, matching canonical `Int * Int` where
+        // `Number::*(from left: Int) = unsupported()` is also admitted)
+        let mut both_exec_direct_first = make_valid_plan();
+        both_exec_direct_first.preference = CandidatePreference::DirectFirst;
+        both_exec_direct_first.reflected = OrientationPlan::Admitted {
+            selector: reflected_selector,
+            binding: CandidateBinding::Exact(int_mul_callable.clone()),
+            entry: EntryEvidence::Proven,
+            result: ResultEvidence::RuntimeChecked { expected: Some(int_ty) },
+            decline: DeclineEvidence::MayDecline,
+        };
+        let both_direct_res = project_plan(both_exec_direct_first, BTreeMap::new(), false);
+        assert_eq!(both_direct_res.len(), 1);
+        assert_eq!(
+            both_direct_res.iter().next().unwrap().0.orientation,
+            Some(super::BilateralOrientation::Direct)
+        );
+
+        // 6. Negative: EntryEvidence::RuntimeGuard
+        let mut runtime_guard = make_valid_plan();
+        runtime_guard.direct = OrientationPlan::Admitted {
+            selector: mul_selector.clone(),
+            binding: CandidateBinding::Exact(int_mul_callable.clone()),
+            entry: EntryEvidence::RuntimeGuard,
+            result: ResultEvidence::StaticallyProven(int_ty),
+            decline: DeclineEvidence::ProvenNever,
+        };
+        assert!(project_plan(runtime_guard, BTreeMap::new(), false).is_empty());
+
+        // 7. Negative: ResultEvidence::RuntimeChecked
+        let mut checked_result = make_valid_plan();
+        checked_result.direct = OrientationPlan::Admitted {
+            selector: mul_selector.clone(),
+            binding: CandidateBinding::Exact(int_mul_callable.clone()),
+            entry: EntryEvidence::Proven,
+            result: ResultEvidence::RuntimeChecked { expected: Some(int_ty) },
+            decline: DeclineEvidence::ProvenNever,
+        };
+        assert!(project_plan(checked_result, BTreeMap::new(), false).is_empty());
+
+        // 8. Negative: CallBoundaryAnalysis::Checked
+        {
+            let mut checked_boundary = make_valid_plan();
+            checked_boundary.direct_boundary = Some(CallBoundaryAnalysis::Checked(CallerSendContract {
+                message_type: any_ty,
+                arguments: any_ty,
+                result: any_ty,
+            }));
+            let expr_id = ExpressionId::new(BodyId(0), LocalExpressionId(1));
+            let mut expr = ExpressionAnalysis::ready(expr_id, range, TypeKnowledge::established(int_ty, EvidenceOrigin::CallableSignature));
+            expr.callable = Some(int_mul_callable.clone());
+            expr.bilateral_dispatch = Some(Box::new(checked_boundary));
+            let mut expressions = ExpressionAnalysisIndex::default();
+            expressions.insert_source(expr_id, expr).expect("insert expression");
+            let analysis = Arc::new(CallableAnalysis {
+                callable: host_callable.clone(),
+                body_range: range,
+                body_source_owner: None,
+                expressions,
+                bindings: Default::default(),
+                checked_case_result_bindings: Arc::new(Default::default()),
+                binding_origins: Default::default(),
+                for_iteration_lanes: Default::default(),
+                positional_expansions: Default::default(),
+                known_invalid_positional_expansions: Default::default(),
+                sequence_literals: Default::default(),
+                type_tests: Default::default(),
+                existential_coercions: Default::default(),
+                unreachable_statements: Default::default(),
+                proof_predicates: Default::default(),
+                associated_resolutions: Default::default(),
+                callable_reference_resolutions: Default::default(),
+                family_applications: Default::default(),
+                match_resolutions: Default::default(),
+                pattern_site_resolutions: Default::default(),
+                local_proof_graph: Default::default(),
+                flow_graph: Default::default(),
+                entry_flow: Default::default(),
+                exits: BodyExitFacts::default(),
+                return_validation: telos_semantic::signature::ReturnContractValidation::Unchecked,
+                diagnostics: Arc::new([]),
+                internal_incidents: Arc::new([]),
+                explanations: Default::default(),
+                return_explanation: None,
+                dependencies: Arc::new([]),
+                semantic_dependencies: Arc::new([]),
+                constructor_super_initializer: None,
+                dependency_fingerprint: telos_semantic::db::ProductFingerprint::new(0),
+                status: CallableAnalysisStatus::Complete,
+                observed_import_phases: Default::default(),
+            });
+            let snapshot = SemanticSnapshot::new(
+                telos_semantic::identity::WorkspaceId(0),
+                Default::default(),
+                0,
+                Arc::new(store.clone()),
+                Arc::default(),
+                Arc::default(),
+                Arc::default(),
+                Arc::default(),
+                Arc::default(),
+                Arc::default(),
+                Arc::default(),
+                Arc::default(),
+            );
+            let source_id = telos_modules::SourceId(module.to_string().into_boxed_str());
+            let projected = super::project_bilateral_runtime_intrinsics(
+                &source_id,
+                &[(&host_callable, &analysis)],
+                &snapshot,
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+            );
+            assert!(projected.is_empty(), "Checked boundary must suppress runtime_intrinsic");
+        }
+
+        // 9. Negative: intercepted/attributed boundary
+        assert!(project_plan(make_valid_plan(), BTreeMap::new(), true).is_empty());
+
+        // 10. Negative: invocation-dependent RuntimeCallEnvironmentRecipe
+        let recipe = Arc::new(crate::typing::RuntimeCallEnvironmentRecipe {
+            callable: telos_semantic::metadata::stable_identity::to_stable_callable(&int_mul_callable),
+            bindings: Box::new([]),
+            conformance_slots: Box::new([]),
+        });
+        let recipes = BTreeMap::from([(range, recipe)]);
+        assert!(project_plan(make_valid_plan(), recipes, false).is_empty());
+
+        // 11. Negative: wrong typed arm (Float arm CallableId)
+        let mut wrong_arm = make_valid_plan();
+        wrong_arm.direct = OrientationPlan::Admitted {
+            selector: mul_selector.clone(),
+            binding: CandidateBinding::Exact(float_mul_callable),
+            entry: EntryEvidence::Proven,
+            result: ResultEvidence::StaticallyProven(int_ty),
+            decline: DeclineEvidence::ProvenNever,
+        };
+        assert!(project_plan(wrong_arm, BTreeMap::new(), false).is_empty());
+
+        // 12. Negative: existential carrier operand
+        let mut existential_plan = make_valid_plan();
+        existential_plan.left_type = Some(existential_ty);
+        assert!(project_plan(existential_plan, BTreeMap::new(), false).is_empty());
     }
 }
 

@@ -40,6 +40,7 @@ struct PrimitiveAttrArgs {
     flow: Option<String>,
 
     intrinsic: Option<String>,
+    runtime_intrinsic: Option<(String, Span)>,
     trust: Option<String>,
     conceptual: Option<String>,
 }
@@ -77,6 +78,7 @@ impl Parse for PrimitiveAttrArgs {
             abi: None,
             flow: None,
             intrinsic: None,
+            runtime_intrinsic: None,
             trust: None,
             conceptual: None,
         };
@@ -189,6 +191,10 @@ impl Parse for PrimitiveAttrArgs {
                 "intrinsic" => {
                     let id: Ident = input.parse()?;
                     args.intrinsic = Some(id.to_string());
+                }
+                "runtime_intrinsic" => {
+                    let id: Ident = input.parse()?;
+                    args.runtime_intrinsic = Some((id.to_string(), id.span()));
                 }
                 "trust" => {
                     let id: Ident = input.parse()?;
@@ -398,6 +404,17 @@ fn expand_primitive(args: PrimitiveAttrArgs, item_fn: &ItemFn) -> Result<TokenSt
         Some("BoolNot") => quote!(Some(::telos_native_meta::NativeIntrinsicId::BoolNot)),
         Some(other) => {
             return Err(Error::new(Span::call_site(), format!("unknown intrinsic ID '{other}'")));
+        }
+        None => quote!(None),
+    };
+
+    // 7b. Runtime intrinsic (separate from NativeIntrinsicId)
+    let runtime_intrinsic_tokens = match &args.runtime_intrinsic {
+        Some((name, span)) => {
+            let op = telos_common::runtime_intrinsic::RuntimeIntrinsicOperation::from_metadata_ident(name)
+                .ok_or_else(|| Error::new(*span, format!("unknown runtime_intrinsic operation '{name}'")))?;
+            let op_ident = format_ident!("{}", op.metadata_ident().expect("parsed metadata ident"));
+            quote!(Some(::telos_native_meta::RuntimeIntrinsicOperation::#op_ident))
         }
         None => quote!(None),
     };
@@ -719,6 +736,7 @@ fn expand_primitive(args: PrimitiveAttrArgs, item_fn: &ItemFn) -> Result<TokenSt
                 replacement: #replacement_tokens,
             },
             intrinsic: #intrinsic_tokens,
+            runtime_intrinsic: #runtime_intrinsic_tokens,
             trust: #trust_tokens,
             docs: #docs_tokens,
             conceptual: #conceptual_tokens,

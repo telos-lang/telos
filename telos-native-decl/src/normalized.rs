@@ -35,6 +35,7 @@ pub struct NormalizedPrimitiveDecl {
     pub abi: PrimitiveAbi,
     pub flow: Option<String>,
     pub intrinsic: Option<String>,
+    pub runtime_intrinsic: Option<String>,
     pub trust: NativeTrust,
     pub conceptual: Option<String>,
     pub docs: Vec<String>,

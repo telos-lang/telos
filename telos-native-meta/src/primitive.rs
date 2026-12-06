@@ -11,6 +11,10 @@ pub enum NativeDispatch {
 
 pub use telos_common::modifier::Visibility as NativeVisibility;
 pub use telos_common::modifier::Visibility;
+pub use telos_common::runtime_intrinsic::{
+    RuntimeIntrinsicCoverage, RuntimeIntrinsicDomainRepresentation, RuntimeIntrinsicExecutionLaneContract, RuntimeIntrinsicFastShape,
+    RuntimeIntrinsicOperation, RuntimeIntrinsicOperationDescriptor, RuntimeIntrinsicTotality,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
 pub enum NativeStability {
@@ -212,6 +216,7 @@ pub struct PrimitiveSurfaceSpec {
     pub lifecycle: NativeLifecycleSpec,
 
     pub intrinsic: Option<NativeIntrinsicId>,
+    pub runtime_intrinsic: Option<RuntimeIntrinsicOperation>,
     pub trust: NativeTrust,
     pub docs: Option<&'static str>,
     pub conceptual: Option<&'static str>,

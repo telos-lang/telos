@@ -91,6 +91,10 @@ impl NativeSurfaceRecord {
         self.surface.intrinsic
     }
 
+    pub const fn runtime_intrinsic(&self) -> Option<RuntimeIntrinsicOperation> {
+        self.surface.runtime_intrinsic
+    }
+
     pub const fn trust(&self) -> NativeTrust {
         self.surface.trust
     }
@@ -244,7 +248,7 @@ pub fn catalog_fingerprint_for(records: &[NativeSurfaceRecord]) -> NativeCatalog
         };
         std::write!(
             writer,
-            "{:?}|{:?}|{}{}{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
+            "{:?}|{:?}|{}{}{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
             record.surface.key.owner,
             record.surface.key.side,
             record.surface.key.selector,
@@ -264,6 +268,7 @@ pub fn catalog_fingerprint_for(records: &[NativeSurfaceRecord]) -> NativeCatalog
             record.surface.lifecycle,
             record.surface.signature_mode,
             record.surface.intrinsic,
+            record.surface.runtime_intrinsic,
             record.surface.trust,
             record.surface.docs,
             record.surface.conceptual,
@@ -319,6 +324,214 @@ pub fn validate_intrinsic_expectations(records: &[NativeSurfaceRecord]) -> Resul
             failures.push(format!("intrinsic {intrinsic:?} has arity {actual_arity}, expected {arity}"));
         }
     }
+    if failures.is_empty() { Ok(()) } else { Err(failures) }
+}
+
+/// Returns the supported fast representation shapes and exact-callable domain
+/// representation for a validated native runtime-intrinsic binding.
+///
+/// Keyed strictly by `(operation, owner, side, arm)` — never by selector
+/// spelling.
+pub const fn runtime_intrinsic_shape_spec(
+    operation: RuntimeIntrinsicOperation,
+    key: PrimitiveKey,
+) -> Option<(&'static [RuntimeIntrinsicFastShape], RuntimeIntrinsicDomainRepresentation)> {
+    use RuntimeIntrinsicDomainRepresentation as Dom;
+    use RuntimeIntrinsicFastShape as Shape;
+    use RuntimeIntrinsicOperation as Op;
+
+    const INT_INT: &[Shape] = &[Shape::ImmediateIntImmediateInt];
+    const FLOAT_FLOAT: &[Shape] = &[Shape::FloatFloat];
+    const NUMERIC_BOTH: &[Shape] = &[Shape::ImmediateIntImmediateInt, Shape::FloatFloat];
+
+    match (operation, key.owner, key.side) {
+        (Op::NumberAdd | Op::NumberSub | Op::NumberMul, UniverseKey::Number, NativeDispatch::Instance) => {
+            if str_eq(key.arm, "Int") {
+                Some((INT_INT, Dom::Variable))
+            } else if str_eq(key.arm, "Float") {
+                // `Number` receiver domain still admits Int/LargeInt/Float;
+                // parameter arm `"Float"` alone does not prove `Canonical(FloatFloat)`.
+                Some((FLOAT_FLOAT, Dom::Variable))
+            } else {
+                None
+            }
+        }
+        (
+            Op::NumberLess | Op::NumberLessEqual | Op::NumberGreater | Op::NumberGreaterEqual | Op::NumberCompare,
+            UniverseKey::Number,
+            NativeDispatch::Instance,
+        ) => {
+            if key.arm.is_empty() {
+                Some((NUMERIC_BOTH, Dom::Variable))
+            } else if str_eq(key.arm, "Int") {
+                Some((INT_INT, Dom::Variable))
+            } else if str_eq(key.arm, "Float") {
+                Some((FLOAT_FLOAT, Dom::Variable))
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+const fn str_eq(left: &str, right: &str) -> bool {
+    let left = left.as_bytes();
+    let right = right.as_bytes();
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut index = 0;
+    while index < left.len() {
+        if left[index] != right[index] {
+            return false;
+        }
+        index += 1;
+    }
+    true
+}
+
+/// Validates `runtime_intrinsic` declarations independently of
+/// [`validate_intrinsic_expectations`].
+pub fn validate_runtime_intrinsic_expectations(records: &[NativeSurfaceRecord]) -> Result<(), Vec<String>> {
+    use RuntimeIntrinsicDomainRepresentation as Dom;
+    use RuntimeIntrinsicOperation as Op;
+
+    let mut failures = Vec::new();
+    let mut seen_keys: BTreeMap<PrimitiveKey, RuntimeIntrinsicOperation> = BTreeMap::new();
+
+    for record in records {
+        let Some(operation) = record.runtime_intrinsic() else { continue };
+        let key = record.surface.key;
+
+        if let Some(previous) = seen_keys.insert(key, operation) {
+            failures.push(format!(
+                "duplicate runtime_intrinsic mapping on key {:?}: {:?} vs {:?}",
+                key, previous, operation
+            ));
+            continue;
+        }
+
+        if operation.metadata_ident().is_none() {
+            failures.push(format!(
+                "unsupported or transitional runtime_intrinsic {:?} on {:?}",
+                operation, key
+            ));
+            continue;
+        }
+
+        let descriptor = operation.descriptor();
+        if record.kind != NativeMemberKind::Method {
+            failures.push(format!(
+                "runtime_intrinsic {:?} on {:?} requires method kind, found {:?}",
+                operation, key, record.kind
+            ));
+        }
+
+        if record.params().rest.is_some() {
+            failures.push(format!(
+                "runtime_intrinsic {:?} on {:?} cannot accept rest parameters",
+                operation, key
+            ));
+        }
+
+        let param_count = record.params().positional.len() + record.params().labeled.len();
+        let total_operands = param_count + 1; // receiver + explicit parameters
+        if total_operands != descriptor.operands as usize {
+            failures.push(format!(
+                "runtime_intrinsic {:?} on {:?} has {} total operands, expected {}",
+                operation, key, total_operands, descriptor.operands
+            ));
+        }
+
+        let Some((supported_shapes, domain_representation)) = runtime_intrinsic_shape_spec(operation, key) else {
+            failures.push(format!(
+                "runtime_intrinsic {:?} has illegal owner/side/arm key {:?}",
+                operation, key
+            ));
+            continue;
+        };
+
+        if supported_shapes.is_empty() {
+            failures.push(format!(
+                "runtime_intrinsic {:?} on {:?} has no supported fast shapes",
+                operation, key
+            ));
+        }
+
+        if record.effects() != EffectSpec::Pure {
+            failures.push(format!(
+                "runtime_intrinsic {:?} on {:?} requires pure effect contract, found {:?}",
+                operation, key, record.effects()
+            ));
+        }
+
+        match operation {
+            Op::NumberLess | Op::NumberLessEqual | Op::NumberGreater | Op::NumberGreaterEqual => {
+                if !matches!(record.returns(), TypeExprSpec::Universe(UniverseKey::Bool)) {
+                    failures.push(format!(
+                        "runtime_intrinsic {:?} on {:?} requires Bool return type, found {:?}",
+                        operation, key, record.returns()
+                    ));
+                }
+            }
+            Op::NumberCompare => {
+                if !matches!(record.returns(), TypeExprSpec::Universe(UniverseKey::Ordering)) {
+                    failures.push(format!(
+                        "runtime_intrinsic {:?} on {:?} requires Ordering return type, found {:?}",
+                        operation, key, record.returns()
+                    ));
+                }
+            }
+            Op::NumberAdd | Op::NumberSub | Op::NumberMul => {
+                if key.arm == "Int" && !matches!(record.returns(), TypeExprSpec::SelfType | TypeExprSpec::Universe(UniverseKey::Int | UniverseKey::Number)) {
+                    failures.push(format!(
+                        "runtime_intrinsic {:?} Int arm on {:?} has incompatible return type {:?}",
+                        operation, key, record.returns()
+                    ));
+                }
+                if key.arm == "Float" && !matches!(record.returns(), TypeExprSpec::Universe(UniverseKey::Float)) {
+                    failures.push(format!(
+                        "runtime_intrinsic {:?} Float arm on {:?} has incompatible return type {:?}",
+                        operation, key, record.returns()
+                    ));
+                }
+            }
+            Op::NumberFloorDivide | Op::NumberRemainder => {}
+        }
+
+        for &shape in supported_shapes {
+            if shape.operand_count() != descriptor.operands {
+                failures.push(format!(
+                    "runtime_intrinsic {:?} on {:?} shape {:?} expects {} operands, descriptor expects {}",
+                    operation,
+                    key,
+                    shape,
+                    shape.operand_count(),
+                    descriptor.operands
+                ));
+            }
+            if operation
+                .lane_contract(shape, RuntimeIntrinsicCoverage::FastShapeOnly)
+                .is_none()
+            {
+                failures.push(format!(
+                    "runtime_intrinsic {:?} on {:?} shape {:?} has no trusted execution-lane contract",
+                    operation, key, shape
+                ));
+            }
+        }
+
+        if let Dom::Canonical(shape) = domain_representation {
+            if !supported_shapes.contains(&shape) || matches!(key.owner, UniverseKey::Number | UniverseKey::Int) {
+                failures.push(format!(
+                    "runtime_intrinsic {:?} on {:?} claims invalid Canonical({:?}) domain representation",
+                    operation, key, shape
+                ));
+            }
+        }
+    }
+
     if failures.is_empty() { Ok(()) } else { Err(failures) }
 }
 
@@ -379,6 +592,9 @@ pub fn validate_native_surface_catalog(records: &[NativeSurfaceRecord]) -> Resul
     if let Err(intrinsic_failures) = validate_intrinsic_expectations(records) {
         failures.extend(intrinsic_failures);
     }
+    if let Err(runtime_intrinsic_failures) = validate_runtime_intrinsic_expectations(records) {
+        failures.extend(runtime_intrinsic_failures);
+    }
     if failures.is_empty() { Ok(()) } else { Err(failures) }
 }
 
@@ -437,5 +653,80 @@ mod tests {
         };
 
         assert_ne!(catalog_fingerprint_for(&[baseline]), catalog_fingerprint_for(&[changed]));
+    }
+
+    #[test]
+    fn runtime_intrinsic_mapping_changes_catalog_fingerprint() {
+        let baseline = NATIVE_SURFACES[0];
+        let mut changed_surface = baseline.surface;
+        changed_surface.runtime_intrinsic = Some(RuntimeIntrinsicOperation::NumberMul);
+        let changed = NativeSurfaceRecord {
+            surface: changed_surface,
+            ..baseline
+        };
+
+        assert_ne!(
+            catalog_fingerprint_for(&[baseline]),
+            catalog_fingerprint_for(&[changed]),
+            "changing PrimitiveSurfaceSpec.runtime_intrinsic must change catalog fingerprint"
+        );
+    }
+
+    #[test]
+    fn canonical_number_mul_int_arm_publishes_runtime_intrinsic_without_affecting_float_arm_or_native_intrinsic() {
+        let int_arm = NATIVE_SURFACE_CATALOG
+            .find(PrimitiveKey {
+                owner: UniverseKey::Number,
+                side: NativeDispatch::Instance,
+                selector: "*(_)",
+                arm: "Int",
+            })
+            .expect("Number::*(_) Int arm must exist");
+        assert_eq!(int_arm.runtime_intrinsic(), Some(RuntimeIntrinsicOperation::NumberMul));
+        assert_eq!(int_arm.intrinsic(), None);
+
+        let float_arm = NATIVE_SURFACE_CATALOG
+            .find(PrimitiveKey {
+                owner: UniverseKey::Number,
+                side: NativeDispatch::Instance,
+                selector: "*(_)",
+                arm: "Float",
+            })
+            .expect("Number::*(_) Float arm must exist");
+        assert_eq!(float_arm.runtime_intrinsic(), None);
+        assert_eq!(float_arm.intrinsic(), None);
+    }
+
+    #[test]
+    fn runtime_intrinsic_validation_rejects_duplicates_bad_arms_and_bad_sides() {
+        let int_arm = *NATIVE_SURFACE_CATALOG
+            .find(PrimitiveKey {
+                owner: UniverseKey::Number,
+                side: NativeDispatch::Instance,
+                selector: "*(_)",
+                arm: "Int",
+            })
+            .expect("Number::*(_) Int arm must exist");
+
+        // Duplicate exact PrimitiveKey with conflicting runtime_intrinsic fails.
+        let mut conflicting = int_arm;
+        conflicting.surface.runtime_intrinsic = Some(RuntimeIntrinsicOperation::NumberAdd);
+        let err = validate_runtime_intrinsic_expectations(&[int_arm, conflicting]).expect_err("duplicate key must fail");
+        assert!(err.iter().any(|msg| msg.contains("duplicate runtime_intrinsic")));
+
+        // Wrong arm label fails.
+        let mut bad_arm = int_arm;
+        bad_arm.surface.key.arm = "String";
+        let err = validate_runtime_intrinsic_expectations(&[bad_arm]).expect_err("unknown arm must fail");
+        assert!(err.iter().any(|msg| msg.contains("illegal owner/side/arm")));
+
+        // Wrong dispatch side fails.
+        let mut bad_side = int_arm;
+        bad_side.surface.key.side = NativeDispatch::Class;
+        let err = validate_runtime_intrinsic_expectations(&[bad_side]).expect_err("class side must fail");
+        assert!(err.iter().any(|msg| msg.contains("illegal owner/side/arm")));
+
+        // Existing NativeIntrinsicId validation remains unaffected.
+        assert!(validate_intrinsic_expectations(&[int_arm]).is_ok());
     }
 }

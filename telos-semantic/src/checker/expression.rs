@@ -7364,17 +7364,32 @@ fn build_bilateral_plan(
             };
         };
         match found {
-            Ok(found) => OrientationPlan::Admitted {
-                selector,
-                binding: if found.exact {
-                    CandidateBinding::Exact(found.callable)
+            Ok(found) => {
+                // Multi-arm typed routes resolve the entry's primary callable
+                // before `apply_resolved_callable` selects the exact arm. When
+                // this orientation was chosen and arm selection resolved one
+                // source callable on the same entry, preserve that exact arm
+                // identity in the published bilateral plan.
+                let callable = if chosen
+                    && let Some(selected_arm) = result.callable.as_ref()
+                    && selected_arm.same_entry(&found.callable)
+                {
+                    selected_arm.clone()
                 } else {
-                    CandidateBinding::Virtual { declared: found.callable }
-                },
-                entry: found.entry,
-                result: result_evidence(chosen),
-                decline: DeclineEvidence::MayDecline,
-            },
+                    found.callable
+                };
+                OrientationPlan::Admitted {
+                    selector,
+                    binding: if found.exact {
+                        CandidateBinding::Exact(callable)
+                    } else {
+                        CandidateBinding::Virtual { declared: callable }
+                    },
+                    entry: found.entry,
+                    result: result_evidence(chosen),
+                    decline: DeclineEvidence::MayDecline,
+                }
+            }
             Err(OrientationMiss {
                 closed_receiver: Some(receiver),
                 ..

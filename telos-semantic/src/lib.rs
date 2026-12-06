@@ -72,6 +72,7 @@ pub mod request;
 pub mod resolver;
 pub mod route_kernel;
 pub mod routes;
+pub mod runtime_intrinsic;
 pub mod scalar;
 pub mod scope;
 pub mod semantic_shard;
@@ -184,6 +185,7 @@ pub use prover::{
     VerificationCondition, simplify_proof_term, solve_vc_deterministic,
 };
 pub use resolver::LinkedTypeResolver;
+pub use runtime_intrinsic::{RuntimeIntrinsicBinding, RuntimeIntrinsicRegistry, execution_lane_contract as runtime_intrinsic_execution_lane_contract};
 pub use scope::ScopeTable;
 pub use semantic_shard::ModuleSemanticStructureShard;
 pub use session::{

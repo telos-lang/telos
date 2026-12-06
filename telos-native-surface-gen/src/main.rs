@@ -243,6 +243,16 @@ fn emit_surface_record(decl: &NormalizedPrimitiveDecl) -> Result<TokenStream2, S
         None => quote!(None),
     };
 
+    let runtime_intrinsic_tokens = match decl.runtime_intrinsic.as_deref() {
+        Some(name) => {
+            let op = telos_common::runtime_intrinsic::RuntimeIntrinsicOperation::from_metadata_ident(name)
+                .ok_or_else(|| format!("unknown runtime_intrinsic `{name}` on {selector_str}"))?;
+            let op_ident = format_ident!("{}", op.metadata_ident().expect("parsed metadata ident"));
+            quote!(Some(::telos_native_meta::RuntimeIntrinsicOperation::#op_ident))
+        }
+        None => quote!(None),
+    };
+
     let flow_str = decl.flow.as_deref().unwrap_or("value");
     let flow_tokens = match flow_str {
         "value" => quote!(::telos_native_meta::ReturnFlowSpec::Value),
@@ -410,6 +420,7 @@ fn emit_surface_record(decl: &NormalizedPrimitiveDecl) -> Result<TokenStream2, S
                     replacement: #replacement_tokens,
                 },
                 intrinsic: #intrinsic_tokens,
+                runtime_intrinsic: #runtime_intrinsic_tokens,
                 trust: NativeTrust::#trust_ident,
                 docs: #docs_tokens,
                 conceptual: #conceptual_tokens,
@@ -646,5 +657,43 @@ mod tests {
         let tokens = emit_callable_spec(&callable).expect("generic callable metadata").to_string();
         assert!(tokens.contains("GenericConstraintSpec :: Subtype"), "constraint metadata missing: {tokens}");
         assert!(tokens.contains("TypeExprSpec :: Parameter"), "generic parameter metadata missing: {tokens}");
+    }
+
+    #[test]
+    fn runtime_intrinsic_emits_separately_and_rejects_unknown_operation() {
+        let valid_attr: syn::Attribute = syn::parse_quote!(
+            #[primitive(
+                Number,
+                "*(_)",
+                arm = "Int",
+                params = [Int],
+                returns = Self,
+                types = "(Int) -> Self",
+                flow = receiver,
+                effects = pure,
+                runtime_intrinsic = NumberMul
+            )]
+        );
+        let decl = parse_primitive_attribute(&valid_attr).expect("valid runtime_intrinsic decl");
+        let emitted = emit_surface_record(&decl).expect("must emit surface record").to_string();
+        assert!(emitted.contains("runtime_intrinsic : Some (:: telos_native_meta :: RuntimeIntrinsicOperation :: NumberMul)"), "emitted: {emitted}");
+        assert!(emitted.contains("intrinsic : None"), "must not populate NativeIntrinsicId: {emitted}");
+
+        let invalid_attr: syn::Attribute = syn::parse_quote!(
+            #[primitive(
+                Number,
+                "*(_)",
+                arm = "Int",
+                params = [Int],
+                returns = Self,
+                types = "(Int) -> Self",
+                flow = receiver,
+                effects = pure,
+                runtime_intrinsic = UnknownOperation
+            )]
+        );
+        let invalid_decl = parse_primitive_attribute(&invalid_attr).expect("parser captures ident");
+        let err = emit_surface_record(&invalid_decl).expect_err("unknown runtime_intrinsic must be rejected");
+        assert!(err.contains("unknown runtime_intrinsic"), "unexpected error: {err}");
     }
 }

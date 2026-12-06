@@ -92,6 +92,7 @@ pub fn parse_primitive_attribute(attribute: &Attribute) -> Result<NormalizedPrim
         abi: PrimitiveAbi::Value,
         flow: None,
         intrinsic: None,
+        runtime_intrinsic: None,
         trust: NativeTrust::Ordinary,
         conceptual: None,
         docs: Vec::new(),
@@ -131,6 +132,7 @@ pub fn parse_primitive_attribute(attribute: &Attribute) -> Result<NormalizedPrim
             "abi" => normalized.abi = parse_abi(&tokens)?,
             "flow" => normalized.flow = Some(value),
             "intrinsic" => normalized.intrinsic = Some(parse_ident_string(&tokens)?),
+            "runtime_intrinsic" => normalized.runtime_intrinsic = Some(parse_ident_string(&tokens)?),
             "trust" => normalized.trust = parse_trust(&tokens)?,
             "conceptual" => normalized.conceptual = Some(parse_string_literal(&tokens).unwrap_or(value)),
             other => return Err(DeclError::UnknownField(other.to_string())),
@@ -302,5 +304,25 @@ mod tests {
             )]
         );
         assert!(parse_primitive_attribute(&invalid).is_err());
+    }
+
+    #[test]
+    fn runtime_intrinsic_parses_independently_of_intrinsic() {
+        let attribute: syn::Attribute = syn::parse_quote!(
+            #[primitive(
+                Number,
+                "*(_)",
+                arm = "Int",
+                params = [Int],
+                returns = Self,
+                types = "(Int) -> Self",
+                flow = receiver,
+                effects = pure,
+                runtime_intrinsic = NumberMul
+            )]
+        );
+        let parsed = parse_primitive_attribute(&attribute).expect("runtime_intrinsic field must parse");
+        assert_eq!(parsed.runtime_intrinsic.as_deref(), Some("NumberMul"));
+        assert_eq!(parsed.intrinsic, None);
     }
 }

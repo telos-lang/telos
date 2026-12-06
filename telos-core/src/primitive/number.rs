@@ -346,16 +346,32 @@ pub fn number_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
     Ok(vm.alloc_string_value(text))
 }
 
+/// Out-of-line cold promotion for exact `i128` integer results that overflow
+/// immediate `i64`. Enforces `integer_bit_limit(vm)` before allocating and
+/// normalizes through `normalize_bigint` without constructing temporary operand
+/// `BigInt`s.
+#[cold]
+#[inline(never)]
+fn promote_i128_integer_result(vm: &mut VM, exact: i128) -> PhResult<Value> {
+    let limit = integer_bit_limit(vm);
+    let bits = (128 - exact.unsigned_abs().leading_zeros()) as usize;
+    if bits > limit {
+        return Err(raise_int_kernel_error(telos_type_meta::int_kernel::IntKernelError::BitLimit, vm));
+    }
+    if let Ok(small) = i64::try_from(exact) {
+        return Ok(Value::int(small));
+    }
+    let big = BigInt::from(exact);
+    Ok(normalize_bigint(big, &mut vm.heap))
+}
+
 /// Shared immediate-`Int` addition kernel used by both `number_add` and RIF `IntAddI64`.
 #[inline]
 pub(crate) fn int_add_i64_kernel(vm: &mut VM, a: i64, b: i64) -> PhResult<Value> {
     if let Some(res) = a.checked_add(b) {
         Ok(Value::int(res))
     } else {
-        let sum = i128::from(a) + i128::from(b);
-        let big = BigInt::from(sum);
-        check_limit_bigint(&big, vm)?;
-        Ok(normalize_bigint(big, &mut vm.heap))
+        promote_i128_integer_result(vm, i128::from(a) + i128::from(b))
     }
 }
 
@@ -365,10 +381,7 @@ pub(crate) fn int_sub_i64_kernel(vm: &mut VM, a: i64, b: i64) -> PhResult<Value>
     if let Some(res) = a.checked_sub(b) {
         Ok(Value::int(res))
     } else {
-        let diff = i128::from(a) - i128::from(b);
-        let big = BigInt::from(diff);
-        check_limit_bigint(&big, vm)?;
-        Ok(normalize_bigint(big, &mut vm.heap))
+        promote_i128_integer_result(vm, i128::from(a) - i128::from(b))
     }
 }
 
@@ -378,10 +391,7 @@ pub(crate) fn int_mul_i64_kernel(vm: &mut VM, a: i64, b: i64) -> PhResult<Value>
     if let Some(res) = a.checked_mul(b) {
         Ok(Value::int(res))
     } else {
-        let prod = i128::from(a) * i128::from(b);
-        let big = BigInt::from(prod);
-        check_limit_bigint(&big, vm)?;
-        Ok(normalize_bigint(big, &mut vm.heap))
+        promote_i128_integer_result(vm, i128::from(a) * i128::from(b))
     }
 }
 
@@ -456,7 +466,8 @@ pub fn number_sub(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
     returns = Self,
     types = "(Int) -> Self",
     flow = receiver,
-    effects = pure
+    effects = pure,
+    runtime_intrinsic = NumberMul
 )]
 #[telos_native_macros::primitive(
     Number,
@@ -797,8 +808,29 @@ pub fn number_ge(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Valu
 
 #[cfg(test)]
 mod tests {
-    use super::{compare_integer_to_float, dyadic_to_float};
+    use super::{
+        apply_int_kernel, compare_integer_to_float, dyadic_to_float, extract_int, int_add_i64_kernel, int_mul_i64_kernel, int_sub_i64_kernel,
+        promote_i128_integer_result,
+    };
+    use crate::error::{PhError, RuntimeError};
+    use crate::value::Value;
+    use crate::vm::VM;
     use num_bigint::BigInt;
+
+    fn assert_value_parity(vm: &VM, actual: Value, expected: Value, context: &str) {
+        assert_eq!(actual.as_int(), expected.as_int(), "immediate Int representation mismatch for {context}");
+        assert_eq!(actual.is_obj(), expected.is_obj(), "heap LargeInt representation mismatch for {context}");
+        assert_eq!(extract_int(&actual, vm), extract_int(&expected, vm), "integer value mismatch for {context}");
+    }
+
+    fn assert_error_parity(vm: &VM, actual: &PhError, expected: &PhError, context: &str) {
+        let classify = |err: &PhError| match err {
+            PhError::Runtime(RuntimeError::NumericLimit(msg)) => format!("NumericLimit({msg})"),
+            PhError::Runtime(RuntimeError::Raise { error, .. }) => format!("Raise({})", vm.heap.class(error.class(vm)).name),
+            other => format!("{other:?}"),
+        };
+        assert_eq!(classify(actual), classify(expected), "error category mismatch for {context}");
+    }
 
     #[test]
     fn dyadic_rounding_handles_ties_and_subnormal_boundary() {
@@ -825,6 +857,96 @@ mod tests {
         );
         assert_eq!(compare_integer_to_float(&integer, f64::INFINITY), Some(std::cmp::Ordering::Less));
         assert_eq!(compare_integer_to_float(&integer, f64::NAN), None);
+    }
+
+    #[test]
+    fn immediate_int_kernels_match_canonical_bigint_kernel_across_edges_and_limits() {
+        let edge_values: &[i64] = &[
+            i64::MIN,
+            i64::MIN + 1,
+            -(1i64 << 62),
+            -(1i64 << 32),
+            -(1i64 << 31),
+            -3_037_000_500, // just above sqrt(i64::MAX)
+            -3_037_000_499, // floor(sqrt(i64::MAX))
+            -2,
+            -1,
+            0,
+            1,
+            2,
+            3_037_000_499,
+            3_037_000_500,
+            1i64 << 31,
+            1i64 << 32,
+            1i64 << 62,
+            i64::MAX - 1,
+            i64::MAX,
+        ];
+
+        // Limits >= 64 exercise both acceptance and rejection of i64-overflowing
+        // i128 results (64..=127 bits) while preserving immediate i64 parity.
+        let limits: &[Option<usize>] = &[None, Some(64), Some(65), Some(96), Some(125), Some(126), Some(127), Some(128)];
+
+        let mut vm = VM::new();
+        for &limit in limits {
+            vm.numeric_policy.max_integer_bits = limit;
+            for &a in edge_values {
+                for &b in edge_values {
+                    let big_a = BigInt::from(a);
+                    let big_b = BigInt::from(b);
+
+                    let cases: [(&str, fn(&mut VM, i64, i64) -> crate::error::PhResult<Value>, fn(&BigInt, &BigInt, usize) -> Result<BigInt, telos_type_meta::int_kernel::IntKernelError>); 3] = [
+                        ("mul", int_mul_i64_kernel, telos_type_meta::int_kernel::multiply),
+                        ("add", int_add_i64_kernel, telos_type_meta::int_kernel::add),
+                        ("sub", int_sub_i64_kernel, telos_type_meta::int_kernel::subtract),
+                    ];
+                    for (name, fast_kernel, canonical_kernel) in cases {
+                        let ctx = format!("{name}({a}, {b}) limit={limit:?}");
+                        let actual = fast_kernel(&mut vm, a, b);
+                        let expected = apply_int_kernel(&big_a, &big_b, canonical_kernel, &mut vm);
+                        match (actual, expected) {
+                            (Ok(act), Ok(exp)) => assert_value_parity(&vm, act, exp, &ctx),
+                            (Err(act), Err(exp)) => assert_error_parity(&vm, &act, &exp, &ctx),
+                            (act, exp) => panic!("outcome mismatch for {ctx}: fast={act:?}, canonical={exp:?}"),
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn promote_i128_integer_result_matches_bit_limit_and_normalization_directly() {
+        let mut vm = VM::new();
+        let samples: &[i128] = &[
+            i128::MIN,
+            i128::from(i64::MIN) * i128::from(i64::MIN), // 2^126 (127 bits)
+            i128::from(i64::MAX) * i128::from(i64::MAX), // 126 bits
+            i128::from(i64::MIN) * -1,                   // 2^63 (64 bits, overflows i64)
+            i128::from(i64::MIN) - 1,                    // -(2^63 + 1) (64 bits)
+            i128::from(i64::MIN),                        // -2^63 (64 bits, fits i64)
+            i128::from(i64::MAX),                        // 2^63 - 1 (63 bits, fits i64)
+            -1,
+            0,
+            1,
+            i128::MAX,
+        ];
+        for limit in [0usize, 1, 32, 63, 64, 126, 127, 128] {
+            vm.numeric_policy.max_integer_bits = Some(limit);
+            for &exact in samples {
+                let actual = promote_i128_integer_result(&mut vm, exact);
+                let big = BigInt::from(exact);
+                let expected = telos_type_meta::int_kernel::check_bit_limit(&big, limit)
+                    .map_err(|err| super::raise_int_kernel_error(err, &mut vm))
+                    .map(|()| crate::value::normalize_bigint(big, &mut vm.heap));
+                let ctx = format!("promote_i128({exact}) limit={limit}");
+                match (actual, expected) {
+                    (Ok(act), Ok(exp)) => assert_value_parity(&vm, act, exp, &ctx),
+                    (Err(act), Err(exp)) => assert_error_parity(&vm, &act, &exp, &ctx),
+                    (act, exp) => panic!("outcome mismatch for {ctx}: fast={act:?}, canonical={exp:?}"),
+                }
+            }
+        }
     }
 }
 

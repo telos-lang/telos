@@ -299,6 +299,7 @@ mod tests {
         replacement: None,
         lifecycle: NativeLifecycleSpec::UNKNOWN,
         intrinsic: None,
+        runtime_intrinsic: None,
         trust: NativeTrust::Ordinary,
         docs: None,
         conceptual: None,

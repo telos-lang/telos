@@ -5227,13 +5227,21 @@ impl<'a> CheckingContext<'a> {
         (value, captured)
     }
 
-    /// Returns the declaration of `ty` when it is a closed nominal: a `data` or
-    /// `enum` declaration, which cannot be subclassed, so a failed route lookup
-    /// on it is final. Open classes, unions, type parameters and `Dynamic`
-    /// return `None`. The consulted declaration dependency is recorded.
+    /// Returns the declaration of `ty` when it is a closed nominal: a `data`,
+    /// `enum`, or canonical primitive final Universe scalar (`Int`, `Float`,
+    /// `Bool`, `Char`, `String`) whose inheritance policy forbids subclassing.
+    /// Ordinary user classes, open `base` classes, unions, type parameters and
+    /// `Dynamic` return `None`. The consulted declaration and hierarchy
+    /// dependencies are recorded.
     pub(crate) fn closed_nominal_declaration(&self, ty: TypeId) -> Option<DeclarationId> {
         let declaration = self.store.nominal_origin_declaration(ty)?.clone();
-        (self.data_info(&declaration).is_some() || self.enum_info(&declaration).is_some()).then_some(declaration)
+        let is_canonical_closed_scalar = (declaration == self.core_ids.int
+            || declaration == self.core_ids.float
+            || declaration == self.core_ids.bool_
+            || declaration == self.core_ids.char_
+            || declaration == self.core_ids.string)
+            && self.hierarchy.inheritance_policy(&declaration).is_some_and(|policy| !policy.is_base);
+        (self.data_info(&declaration).is_some() || self.enum_info(&declaration).is_some() || is_canonical_closed_scalar).then_some(declaration)
     }
 
     fn observe_surface_reads(&self) {
