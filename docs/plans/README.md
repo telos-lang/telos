@@ -63,3 +63,8 @@ Active performance workspaces include [`optimization/`](optimization/README.md) 
 ## Current compiler performance execution program (2026-12-05)
 
 [Semantic compilation next wave](semantic-compilation-next-wave/README.md) coordinates the residual semantic and compilation implementation slices across OPT, SCO, SBUD and ARTF003; it does not supersede canonical implementation lifecycle records.
+
+
+## Data optimization evaluation workspace (2026-12-06)
+
+[Evaluate Data optimization](evaluate-data-opt/README.md) decomposes the next transparent-product optimization wave into namespaced planned tickets under `docs/workflow/tasks/planned/evaluate-data-opt/`. It treats existing LANG005 scalar replacement as the substrate, prioritizes call-boundary/materialization evidence, and requires a re-profile after the first compiler wave before residual representation work is authorized.
