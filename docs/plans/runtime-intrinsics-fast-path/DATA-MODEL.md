@@ -298,7 +298,9 @@ Rules:
 - typed native arms preserve their full `PrimitiveKey`, including arm identity;
 - the binding describes legal shapes, not a particular call-site representation proof;
 - `domain_representation` is exact-callable metadata used to validate the `CanonicalDomain` guarantee basis;
-- canonical Int arithmetic bindings report `Variable`, while exact domains such as validated Float/Bool/Char callables may report `Canonical(shape)` only when the runtime ABI makes that statement universally true.
+- canonical Int arithmetic bindings report `Variable`;
+- exact Float/Bool/Char-owned callables may report `Canonical(shape)` only when the **complete exact callable domain** has that representation under the runtime ABI;
+- a `Number.*(_)` typed Float argument arm does not by itself make the receiver domain Float and therefore does not automatically qualify as `Canonical(FloatFloat)`.
 
 ---
 
