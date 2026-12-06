@@ -328,11 +328,15 @@ An immediate-i64 executor therefore requires a representation test.
 
 ### Guaranteed
 
-Lowering or a later representation pass proves the exact physical form needed by the executor.
+A dedicated physical-representation proof owner (RIF-016, or an explicitly equivalent durable compiler/semantic proof) proves the exact physical form needed by the executor.
+
+Semantic type spelling alone is never the guarantee. In particular, static `Int` does not imply immediate i64.
+
+The proof must survive lowering, artifact capture/admission, and executable materialization.
 
 The release-mode intrinsic performs no representation eligibility test.
 
-This distinction is mandatory in the first data model even if most first-wave sites are guarded.
+This distinction is mandatory in the first data model even though first-wave sites remain guarded until a durable representation proof exists.
 
 ---
 
@@ -932,13 +936,21 @@ TryRuntimeIntrinsic #12
 
 may be quickened to a resolved input plan that reads locals directly and skips redundant producer work.
 
-This must preserve:
+Physical dispatch elision is subject to **two additional correctness prerequisites**:
 
-- branch-target legality;
+1. a complete in-memory independent-entry/branch-target inventory (RIF-015), because the pre-RIF `Chunk::branch_targets()` does not enumerate every live conditional branch form;
+2. the shared execution-control batching contract from RTO-008, because the current VM services execution control and GC/reactor safepoints before every opcode.
+
+Without those prerequisites the runtime may discover/record a candidate plan, but it must not physically skip logical producer dispatches in the default execution mode.
+
+Once enabled, quickening must preserve:
+
+- complete branch-target legality;
 - source spans;
 - stack transfer;
 - validator invariants;
 - cache indexing;
+- execution-control/safepoint legality;
 - exact step/debug semantics where enabled.
 
 Do not create portable opcode families such as `IntAddLocalLocal`, `IntAddLocalConst`, etc.
@@ -963,12 +975,15 @@ RIF does not define a private safepoint system.
 
 It uses the VM's normal safepoint and execution-control legality rules.
 
-RTO-008 owns reduction of common reactor/safepoint polling overhead.
+RTO-008 owns reduction of common reactor/safepoint polling overhead **and the shared legality contract for batching multiple logical bytecodes between service points**.
 
-The two plans are complementary:
+Baseline RIF opcodes can land before RTO-008 because one intrinsic remains one ordinary dispatch-loop instruction.
 
-- RIF reduces the number of VM operations required per source operation;
-- RTO-008 reduces the common prefix cost of the VM operations that remain.
+The plans are complementary:
+
+- baseline RIF reduces generic dispatch/activation inside one VM instruction;
+- RTO-008 reduces the common prefix cost of remaining VM operations;
+- RIF-011/RIF-012/RIF-014 may physically remove additional dispatch-loop iterations only under RTO-008's batching/service-cadence contract.
 
 Intrinsic kernels that allocate must leave live operands rooted until allocation is safe and must publish the result before the next safepoint boundary that can observe it.
 
