@@ -381,3 +381,27 @@ Finalization-time cold emission must update peak `max_slots` but must not mutate
 Because live artifact conversion exhaustively matches `Bytecode` and `ExecutableSemanticPool`, new RIF bytecode/pool variants must land with corresponding RIF-008 portable capture/admission/materialization support, or with an explicit fail-closed conversion in the same buildable change.
 
 A long-lived source-only executable format is not permitted.
+
+## RIF-D063 — Behavioral execution contracts are lane-specific
+
+`RuntimeIntrinsicOperation` owns semantic identity, not one universal allocation/reentrancy/fusion profile.
+
+Structural operand/result counts come from an operation descriptor. Behavioral flags come from the trusted exact execution-lane contract selected by:
+
+```text
+exact callable binding
++ representation shape
++ coverage
+```
+
+This is required because lanes of the same operation can differ materially. For example, immediate Int multiplication may allocate on overflow while Float multiplication is nonallocating.
+
+Artifact rows never author these flags.
+
+## RIF-D064 — Canonical-domain guarantees describe the complete exact callable domain
+
+A typed native arm constraining an argument does not by itself prove the receiver representation.
+
+For example, the `Number.*(_)` `arm = "Float"` callable remains owned by `Number`; its exact-callable domain must be treated as representation-variable unless the complete callable domain proves otherwise.
+
+RIF-016 therefore prefers exact callables such as `Float.isFinite`, `Bool.not`, or `Char.codePoint` whose whole semantic domain can be proven canonical.
