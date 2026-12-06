@@ -7493,10 +7493,11 @@ fn validate_package_runtime_intrinsics(
                         ));
                     }
                     let expected_binding_key = crate::native::primitive_binding_key(expected_key);
-                    let prefix_anchor = prefixes
-                        .iter()
-                        .flat_map(|prefix| prefix.native_anchors.iter())
-                        .find(|anchor| anchor.binding_key == expected_binding_key);
+                    // The first executable prefix is the authenticated Universe.
+                    // Dependency/sibling package images cannot supply native authority.
+                    let prefix_anchor = prefixes.first().and_then(|universe| {
+                        universe.native_anchors.iter().find(|anchor| anchor.binding_key == expected_binding_key)
+                    });
                     if let Some(anchor) = prefix_anchor {
                         let callable_matches_anchor = matches!(
                             &site.callable.owner,
@@ -7514,7 +7515,7 @@ fn validate_package_runtime_intrinsics(
                                 ),
                             ));
                         }
-                    } else if prefixes.iter().any(|prefix| !prefix.native_anchors.is_empty()) {
+                    } else {
                         return Err(fail(
                             row,
                             format!("Universe prefix is missing native anchor '{}'", expected_binding_key),
@@ -12321,7 +12322,7 @@ class Compare {
     #[test]
     fn package_runtime_intrinsic_formal_admission_rejects_hostile_mutations() {
         use telos_common::runtime_intrinsic::RuntimeIntrinsicOperation;
-        use telos_compiler_artifact::executable::constant::NativeAnchorId;
+        use telos_compiler_artifact::executable::constant::{MethodSignatureKindV1, NativeAnchorId};
         use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
         use telos_compiler_artifact::executable::semantic::{
             PortableRuntimeIntrinsicAuthorityV1, PortableRuntimeIntrinsicCoverageV1, PortableRuntimeIntrinsicFastShapeV1,
@@ -12331,11 +12332,27 @@ class Compare {
         use telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry;
 
         let registry = RuntimeIntrinsicRegistry::canonical();
-        let (callable, _) = registry
+        let (callable, binding) = registry
             .iter_callables()
             .find(|(_, binding)| binding.operation == RuntimeIntrinsicOperation::NumberMul)
             .expect("canonical NumberMul binding");
         let stable_callable = to_stable_callable(callable);
+        let StableCallableOwnerRef::Declaration(owner) = &stable_callable.owner else {
+            panic!("expected canonical Number owner");
+        };
+        let mut universe_prefix = empty_image();
+        universe_prefix.native_anchors.push(PortableNativeAnchorV1 {
+            binding_key: crate::native::primitive_binding_key(binding.native_key.expect("canonical native key")),
+            owner: StableClassRefV1 { declaration: owner.clone(), side: stable_callable.side },
+            signature: MethodSignatureV1 {
+                selector: callable.selector.encode(),
+                kind: MethodSignatureKindV1::Method { slots: 1 },
+                positional_arity: 1,
+                rest: None,
+            },
+            contract_identity: None,
+        });
+        let prefixes = [&universe_prefix];
         let source: Arc<str> = Arc::from("class Probe { check() -> Bool { true } }");
         let parsed = telos_ast::parse_source(&source, 0).unwrap();
         let semantic_module = telos_modules::identity::ModuleId::universe(telos_modules::identity::ModulePath::from_components(vec![
@@ -12374,15 +12391,24 @@ class Compare {
         pkg_image.prototypes.push(proto);
 
         assert!(
-            validate_package_runtime_intrinsics(&pkg_image, &[], &snapshot).is_ok(),
+            validate_package_runtime_intrinsics(&pkg_image, &prefixes, &snapshot).is_ok(),
             "baseline valid package site must admit cleanly"
         );
+
+        // The Universe anchor must be present; a package prefix cannot replace it.
+        assert!(validate_package_runtime_intrinsics(&pkg_image, &[], &snapshot).is_err());
+        let empty_universe = empty_image();
+        assert!(validate_package_runtime_intrinsics(&pkg_image, &[&empty_universe], &snapshot).is_err());
+        assert!(validate_package_runtime_intrinsics(&pkg_image, &[&empty_universe, &universe_prefix], &snapshot).is_err());
+        let mut wrong_anchor = universe_prefix.clone();
+        wrong_anchor.native_anchors[0].signature.selector = "+(_)".into();
+        assert!(validate_package_runtime_intrinsics(&pkg_image, &[&wrong_anchor], &snapshot).is_err());
 
         // 1. Package site must not carry an image-local native_anchor.
         let mut bad_anchor = pkg_image.clone();
         bad_anchor.semantic_pools[0].runtime_intrinsics[0].native_anchor = Some(NativeAnchorId(0));
         assert!(
-            validate_package_runtime_intrinsics(&bad_anchor, &[], &snapshot).is_err(),
+            validate_package_runtime_intrinsics(&bad_anchor, &prefixes, &snapshot).is_err(),
             "package site with non-None native_anchor must be rejected"
         );
 
@@ -12390,7 +12416,7 @@ class Compare {
         let mut bad_callable = pkg_image.clone();
         bad_callable.semantic_pools[0].runtime_intrinsics[0].callable.selector = "notCanonical(_)".into();
         assert!(
-            validate_package_runtime_intrinsics(&bad_callable, &[], &snapshot).is_err(),
+            validate_package_runtime_intrinsics(&bad_callable, &prefixes, &snapshot).is_err(),
             "package site with non-canonical callable must be rejected"
         );
 
@@ -12402,7 +12428,7 @@ class Compare {
             miss_offset: 1,
         };
         assert!(
-            validate_package_runtime_intrinsics(&bad_operands, &[], &snapshot).is_err(),
+            validate_package_runtime_intrinsics(&bad_operands, &prefixes, &snapshot).is_err(),
             "package prototype with wrong operand count must be rejected"
         );
     }
