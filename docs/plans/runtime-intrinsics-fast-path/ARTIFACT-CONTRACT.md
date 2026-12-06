@@ -110,13 +110,26 @@ Representation proof is separately tagged:
 ```rust
 enum PortableRuntimeRepresentationProofV1 {
     Guarded(PortableRuntimeIntrinsicFastShapeV1),
-    Guaranteed(PortableRuntimeIntrinsicFastShapeV1),
+    Guaranteed {
+        shape: PortableRuntimeIntrinsicFastShapeV1,
+        basis: PortableRuntimeRepresentationGuaranteeBasisV1,
+    },
 }
+
+tagged!(PortableRuntimeRepresentationGuaranteeBasisV1 {
+    0 => CanonicalDomain,
+});
 ```
 
 The codec must use explicit wire tags for the outer enum.
 
-A decoded `Guaranteed` value is not trusted until admission proves that the site's semantic/materialization contract permits unconditional execution.
+A decoded `Guaranteed` value is not trusted until admission proves both the shape and the guarantee basis.
+
+For the first implementation, `CanonicalDomain` is the only guarantee basis: the trusted operation descriptor plus exact callable semantic domain must prove that every legal operand value has that physical shape under the runtime representation ABI.
+
+Therefore a hostile artifact that changes `Guarded(ImmediateIntImmediateInt)` into `Guaranteed { ..., CanonicalDomain }` for canonical Int arithmetic is rejected: Int admits LargeInt.
+
+Future producer/range/dataflow guarantees require a new stable evidence form and admission rule; compiler-only belief is insufficient.
 
 ---
 
@@ -359,20 +372,21 @@ For every portable intrinsic site, admission proves all applicable conditions:
 1. operation tag is known;
 2. representation shape is legal for the operation;
 3. `Guarded`/`Guaranteed` proof mode is legal for the site category;
-4. coverage is legal for the operation/shape;
-5. stable callable exists;
-6. callable is the canonical callable permitted by the runtime-intrinsic registry;
-7. authority category is supported;
-8. `ExactCallable` authority is valid for that callable;
-9. native site has a native anchor;
-10. native anchor resolves;
-11. anchor resolves to the exact typed `PrimitiveKey`;
-12. anchor's operation mapping agrees with the site operation;
-13. callable and anchor agree on declaration/owner/side/selector/typed arm according to existing stable identity rules;
-14. native catalog compatibility/fingerprint is current;
-15. bilateral orientation is present only where semantically meaningful;
-16. operation execution contract is available;
-17. no persisted field asks the runtime to trust behavior not derivable from the canonical descriptor.
+4. every `Guaranteed` site carries a known guarantee basis and the trusted operation/callable descriptor independently validates that basis;
+5. coverage is legal for the operation/shape;
+6. stable callable exists;
+7. callable is the canonical callable permitted by the runtime-intrinsic registry;
+8. authority category is supported;
+9. `ExactCallable` authority is valid for that callable;
+10. native site has a native anchor;
+11. native anchor resolves;
+12. anchor resolves to the exact typed `PrimitiveKey`;
+13. anchor's operation mapping agrees with the site operation;
+14. callable and anchor agree on declaration/owner/side/selector/typed arm according to existing stable identity rules;
+15. native catalog compatibility/fingerprint is current;
+16. bilateral orientation is present only where semantically meaningful;
+17. operation execution contract is available;
+18. no persisted field asks the runtime to trust behavior not derivable from the canonical descriptor.
 
 A failure rejects the executable before execution.
 
