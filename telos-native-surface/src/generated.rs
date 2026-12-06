@@ -2490,7 +2490,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
                 replacement: None,
             },
             intrinsic: None,
-            runtime_intrinsic: None,
+            runtime_intrinsic: Some(::telos_native_meta::RuntimeIntrinsicOperation::NumberCompare),
             trust: NativeTrust::Ordinary,
             docs: Some(" Signature: `Number::<=>(_)` — returns the canonical Ordering singleton."),
             conceptual: None,

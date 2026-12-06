@@ -956,6 +956,13 @@ mod tests {
     }
 }
 
+/// Shared canonical result publication, independent of selector lookup.
+#[inline]
+pub(crate) fn ordering_result(vm: &VM, order: Option<std::cmp::Ordering>) -> PhResult<Value> {
+    vm.adt_registry.canonical_ordering_value(order)
+        .ok_or_else(|| RuntimeError::Internal("canonical Ordering singletons unavailable".into()).into())
+}
+
 pub(crate) fn ordering_value(vm: &mut VM, selector: &str) -> PhResult<Value> {
     let variant_name = match selector {
         "less" => "Less",
@@ -985,23 +992,15 @@ pub(crate) fn ordering_value(vm: &mut VM, selector: &str) -> PhResult<Value> {
     params = [Number],
     returns = Ordering,
     types = "(Number) -> Ordering",
-    effects = pure
+    effects = pure,
+    runtime_intrinsic = NumberCompare
 )]
 pub fn number_compare(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     if !is_number(receiver, vm) || !is_number(&args[0], vm) {
         return Err(crate::error::PhError::NativeDecline);
     }
-    let Some(selector) = exact_compare(receiver, &args[0], vm)? else {
-        return ordering_value(vm, "unordered");
-    };
-    ordering_value(
-        vm,
-        match selector {
-            std::cmp::Ordering::Less => "less",
-            std::cmp::Ordering::Equal => "equal",
-            std::cmp::Ordering::Greater => "greater",
-        },
-    )
+    let order = exact_compare(receiver, &args[0], vm)?;
+    ordering_result(vm, order)
 }
 
 /// Signature: `Number::-` — arithmetic negation (unary `-x`).

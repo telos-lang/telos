@@ -156,6 +156,8 @@ pub struct RuntimeAdtRegistry {
     enum_by_root_class: HashMap<ClassId, RuntimeEnumId>,
     native_option: Option<NativeOptionVariantIds>,
     native_bool: Option<NativeBoolVariantIds>,
+    // VM-local, immediate canonical Ordering values; no guest allocation or GC roots.
+    canonical_ordering: Option<[Value; 4]>,
     specializations: Vec<RuntimeSumSpecialization>,
     specialization_by_key: HashMap<(RuntimeEnumId, crate::typing::handle::RuntimeTypeRef), RuntimeSumSpecializationId>,
 }
@@ -321,6 +323,38 @@ impl RuntimeAdtRegistry {
     #[inline]
     pub fn enum_by_declaration(&self, decl: &DeclarationId) -> Option<RuntimeEnumId> {
         self.enum_by_declaration.get(decl).copied()
+    }
+
+    /// Publish the canonical singleton identities after their enum is registered.
+    /// No ordinal assumptions: resolve each variant by its semantic identity.
+    pub(crate) fn bind_canonical_ordering(&mut self) -> Result<(), crate::error::RuntimeError> {
+        use crate::error::RuntimeError;
+        let owner = telos_semantic::core_surface::CoreDeclarationIds::default().ordering;
+        let mut values = [Value::nil(); 4];
+        for (slot, name) in values.iter_mut().zip(["Less", "Equal", "Greater", "Unordered"]) {
+            let identity = VariantId::new(owner.clone(), telos_common::selector::Selector::getter(name).expect("canonical selector"));
+            let id = self.variant_by_semantic(&identity).ok_or_else(|| RuntimeError::Internal(format!("missing canonical Ordering::{name}")))?;
+            let value = self.variant_descriptor(id).and_then(|d| d.singleton)
+                .filter(|v| v.as_adt_singleton() == Some(id))
+                .ok_or_else(|| RuntimeError::Internal(format!("Ordering::{name} is not an immediate singleton")))?;
+            *slot = value;
+        }
+        if self.canonical_ordering.is_some_and(|previous| previous != values) {
+            return Err(RuntimeError::Internal("canonical Ordering identity changed".into()));
+        }
+        self.canonical_ordering = Some(values);
+        Ok(())
+    }
+
+    #[inline]
+    pub(crate) fn canonical_ordering_value(&self, order: Option<std::cmp::Ordering>) -> Option<Value> {
+        let index = match order {
+            Some(std::cmp::Ordering::Less) => 0,
+            Some(std::cmp::Ordering::Equal) => 1,
+            Some(std::cmp::Ordering::Greater) => 2,
+            None => 3,
+        };
+        self.canonical_ordering.map(|values| values[index])
     }
 
     #[inline]

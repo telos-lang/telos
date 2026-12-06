@@ -790,6 +790,85 @@ System.print(subtract(3, 100000000000000000000))
     }
 }
 
+/// RIF-008: selected predicates and Ordering singleton results survive source-free admission.
+#[test]
+fn m7_predicates_and_ordering_survive_source_free_package_loading() {
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    use telos_compiler_artifact::executable::semantic::PortableRuntimeIntrinsicOperationV1;
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_type_meta::allocation::AllocationBudget;
+
+    let source = r#"
+fn less(_ a: Int, _ b: Int) -> Bool { a < b }
+fn lessEqual(_ a: Int, _ b: Int) -> Bool { a <= b }
+fn greater(_ a: Int, _ b: Int) -> Bool { a > b }
+fn greaterEqual(_ a: Int, _ b: Int) -> Bool { a >= b }
+fn compareInts(_ a: Int, _ b: Int) -> Ordering { a <=> b }
+System.print(less(-2, 7))
+System.print(less(100000000000000000000, 7))
+System.print(lessEqual(2, 2))
+System.print(lessEqual(100000000000000000000, 7))
+System.print(greater(7, -2))
+System.print(greater(7, 100000000000000000000))
+System.print(greaterEqual(2, 2))
+System.print(greaterEqual(7, 100000000000000000000))
+System.print(compareInts(-2, 7))
+System.print(compareInts(7, 7))
+System.print(compareInts(7, -2))
+System.print(compareInts(100000000000000000000, 7))
+System.print(compareInts(7, 100000000000000000000))
+"#;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(&scratch.path().join("packages"), "rifordering", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into())).expect("compile source");
+    let mut source_vm = universe.new_vm().expect("source VM");
+    let output = BufferedOutput::new();
+    let source_captured = output.handle();
+    source_vm.set_output(Box::new(output));
+    #[cfg(feature = "runtime-counters")]
+    source_vm.runtime_counters.reset();
+    source_vm.run_compiled(&program).expect("run source");
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build RIF package");
+    let container = TeloscContainerView::parse(&artifact.bytes, &limits).expect("parse artifact");
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).expect("executable"),
+        &limits, &ExecutableImageLimitsV1::default(), &mut AllocationBudget::new(128 * 1024 * 1024),
+    ).expect("decode executable");
+    let sites = image.semantic_pools.iter().flat_map(|pool| &pool.runtime_intrinsics).collect::<Vec<_>>();
+    assert_eq!(sites.len(), 5, "one proof per operation");
+    for operation in [PortableRuntimeIntrinsicOperationV1::NumberLess, PortableRuntimeIntrinsicOperationV1::NumberLessEqual, PortableRuntimeIntrinsicOperationV1::NumberGreater, PortableRuntimeIntrinsicOperationV1::NumberGreaterEqual, PortableRuntimeIntrinsicOperationV1::NumberCompare] {
+        let site = sites.iter().find(|site| site.operation == operation).expect("one proof per operation");
+        assert!(site.native_anchor.is_none(), "package must resolve Universe anchor, not own a native anchor");
+    }
+    assert_eq!(image.prototypes.iter().flat_map(|proto| &proto.code).filter(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 2, .. })).count(), 5);
+    std::fs::remove_dir_all(project.join("src")).expect("remove source before admission");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load admitted package");
+    let mut vm = universe.new_vm().expect("artifact VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    #[cfg(feature = "runtime-counters")]
+    vm.runtime_counters.reset();
+    loaded.install_into(&mut vm).expect("execute without source");
+    assert_eq!(captured.bytes(), source_captured.bytes());
+    #[cfg(feature = "runtime-counters")]
+    for counters in [&source_vm.runtime_counters.runtime_intrinsic, &vm.runtime_counters.runtime_intrinsic] {
+        for operation in ["NumberLess", "NumberLessEqual", "NumberGreater", "NumberGreaterEqual", "NumberCompare"] {
+            let counts = counters.operation(operation).expect("observed operation");
+            let compare = operation == "NumberCompare";
+            assert_eq!(counts.attempts, if compare { 5 } else { 2 });
+            assert_eq!(counts.fast_hits, if compare { 3 } else { 1 });
+            assert_eq!(counts.representation_misses, if compare { 2 } else { 1 });
+            assert_eq!(counts.generic_fallbacks, if compare { 2 } else { 1 });
+            assert_eq!(counts.allocations, 0);
+        }
+    }
+}
+
 /// C9 / schema 10: a package compiled to `.telosc` persists both proven and
 /// checked send-site rows, and a source-free load still enforces the checked
 /// caller contract of a `Dynamic` send at its result boundary.

@@ -713,6 +713,9 @@ impl VM {
             }
         }
 
+        if CoreDeclarationIds::default().is_ordering(&spec.owner) {
+            self.adt_registry.bind_canonical_ordering()?;
+        }
         Ok(root_class_id)
     }
 

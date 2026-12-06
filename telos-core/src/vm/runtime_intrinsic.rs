@@ -33,6 +33,7 @@ pub enum RuntimeIntrinsicExecutor {
     IntLessEqualI64,
     IntGreaterI64,
     IntGreaterEqualI64,
+    IntCompareI64,
 }
 
 impl RuntimeIntrinsicExecutor {
@@ -46,13 +47,14 @@ impl RuntimeIntrinsicExecutor {
             Self::IntLessEqualI64 => RuntimeIntrinsicOperation::NumberLessEqual,
             Self::IntGreaterI64 => RuntimeIntrinsicOperation::NumberGreater,
             Self::IntGreaterEqualI64 => RuntimeIntrinsicOperation::NumberGreaterEqual,
+            Self::IntCompareI64 => RuntimeIntrinsicOperation::NumberCompare,
         }
     }
 
     #[inline]
     pub const fn fast_shape(self) -> RuntimeIntrinsicFastShape {
         match self {
-            Self::IntMulI64 | Self::IntAddI64 | Self::IntSubI64 | Self::IntLessI64 | Self::IntLessEqualI64 | Self::IntGreaterI64 | Self::IntGreaterEqualI64 => RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
+            Self::IntMulI64 | Self::IntAddI64 | Self::IntSubI64 | Self::IntLessI64 | Self::IntLessEqualI64 | Self::IntGreaterI64 | Self::IntGreaterEqualI64 | Self::IntCompareI64 => RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
         }
     }
 
@@ -232,6 +234,7 @@ pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof)
         (RuntimeIntrinsicOperation::NumberLessEqual, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntLessEqualI64,
         (RuntimeIntrinsicOperation::NumberGreater, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntGreaterI64,
         (RuntimeIntrinsicOperation::NumberGreaterEqual, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntGreaterEqualI64,
+        (RuntimeIntrinsicOperation::NumberCompare, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntCompareI64,
         _ => {
             return Err(RuntimeError::Internal(format!(
                 "no runtime intrinsic executor implemented for ({:?}, {:?}, {:?})",
@@ -387,6 +390,7 @@ impl VM {
                     RuntimeIntrinsicExecutor::IntLessEqualI64 => Value::bool(a <= b),
                     RuntimeIntrinsicExecutor::IntGreaterI64 => Value::bool(a > b),
                     RuntimeIntrinsicExecutor::IntGreaterEqualI64 => Value::bool(a >= b),
+                    RuntimeIntrinsicExecutor::IntCompareI64 => crate::primitive::number::ordering_result(self, Some(a.cmp(&b)))?,
                 };
                 Ok(RuntimeIntrinsicOutcome::Hit(result))
             }
@@ -531,6 +535,37 @@ mod tests {
         );
         assert_eq!(vm.stack.len(), 1);
         assert_eq!(vm.stack[0].as_int(), Some(-12345 * 6789));
+    }
+
+    #[test]
+    fn int_compare_publishes_exact_immediate_singletons_without_allocation() {
+        let mut vm = VM::new();
+        let (callable, binding) = RuntimeIntrinsicRegistry::canonical().iter_callables()
+            .find(|(_, entry)| entry.operation == RuntimeIntrinsicOperation::NumberCompare)
+            .expect("canonical NumberCompare binding");
+        let mut proof = number_mul_proof();
+        proof.operation = binding.operation;
+        proof.callable = callable.clone();
+        proof.native_key = binding.native_key;
+        let mut chunk = Chunk::new();
+        chunk.executable_semantics.add_runtime_intrinsic_proof(proof, SourceRange::default()).unwrap();
+        chunk.materialize_runtime_intrinsics().unwrap();
+        for (a,b,selector) in [(i64::MIN,i64::MAX,"less"),(-1,-1,"equal"),(i64::MAX,i64::MIN,"greater")] {
+            let expected = crate::primitive::number::ordering_value(&mut vm, selector).unwrap();
+            assert!(expected.is_adt_singleton());
+            vm.stack.clear();
+            vm.stack.extend([Value::int(a),Value::int(b)]);
+            let live = vm.heap.live_count();
+            #[cfg(feature = "runtime-counters")]
+            let allocs = vm.heap.counters.total_allocations;
+            crate::vm::intrinsic_test_probe::take();
+            vm.execute_try_runtime_intrinsic(&chunk,0,2,1).unwrap();
+            assert_eq!(crate::vm::intrinsic_test_probe::take(),Default::default());
+            assert_eq!(vm.stack.as_slice(), &[expected]);
+            assert_eq!(vm.heap.live_count(),live);
+            #[cfg(feature = "runtime-counters")]
+            assert_eq!(vm.heap.counters.total_allocations,allocs);
+        }
     }
 
     #[test]

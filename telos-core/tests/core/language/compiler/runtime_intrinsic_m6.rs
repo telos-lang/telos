@@ -415,3 +415,41 @@ let large: Int = 100000000000000000000
     assert_eq!(vm.invoke_callable(&mixed,None,&[Value::int(3),Value::float(3.5)]).unwrap().as_bool(),Some(true));
     assert_eq!(vm.invoke_callable(&mixed,None,&[Value::int(3),Value::float(f64::NAN)]).unwrap().as_bool(),Some(false));
 }
+
+#[test]
+fn m7_ordering_singleton_differential() {
+    use telos_common::runtime_intrinsic::RuntimeIntrinsicOperation as Op;
+    use telos_core::vm::BufferedOutput;
+    let source = r#"
+fn compareInts(_ a: Int, _ b: Int) -> Ordering { a <=> b }
+System.print(compareInts(2, 3))
+System.print(compareInts(-7, -7))
+System.print(compareInts(3, 2))
+System.print(compareInts(100000000000000000000, 3))
+System.print(compareInts(3, 100000000000000000000))
+"#;
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile Ordering fixture");
+    let sites = &program.modules[&program.entry].lowering.runtime_intrinsics;
+    assert_eq!(sites.values().filter(|s| s.operation == Op::NumberCompare).count(), 1, "comparison projection: {sites:?}");
+    let mut generic = program.clone();
+    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering).runtime_intrinsics.clear();
+    let execute = |program: &CompiledProgram, optimized: bool| {
+        let mut vm = VM::new();
+        let output = BufferedOutput::new();
+        let handle = output.handle();
+        vm.set_output(Box::new(output));
+        vm.run_compiled(program).expect("compare");
+        #[cfg(feature = "runtime-counters")]
+        if optimized {
+            let counts = vm.runtime_counters.runtime_intrinsic.operation("NumberCompare").expect("comparison attribution");
+            assert_eq!(counts.attempts, 5);
+            assert_eq!(counts.fast_hits, 3);
+            assert_eq!(counts.representation_misses, 2);
+            assert_eq!(counts.generic_fallbacks, 2);
+            assert_eq!(counts.allocations, 0);
+        }
+        let _ = optimized;
+        handle.bytes()
+    };
+    assert_eq!(execute(&program, true), execute(&generic, false));
+}
