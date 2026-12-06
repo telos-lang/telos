@@ -1,0 +1,14 @@
+c934dd3a5e8125a8a704912125b127fd443c1577
+?? benchmarks/vm/rif-layout-control/
+rustc 1.99.0-nightly (af3d95584 2026-07-09)
+binary: rustc
+commit-hash: af3d95584dbddcae597890340995509a7fb47a50
+commit-date: 2026-07-09
+host: aarch64-apple-darwin
+release: 1.99.0-nightly
+LLVM version: 22.1.8
+cargo 1.99.0-nightly (59800466c 2026-07-07)
+RUSTFLAGS=
+CARGO_TARGET_DIR=/Users/altunhasanli/telos-lang/.worktrees/rif-m6-previous/target
+9fb147281da63773b5deafba0ccd705d2a990b7cf4a4305ffc45b03181191a96  target/release/archon
+73ea49cefe8b6333524c4d8eb63039a6ed3c0b5487a6bf9dd31287a2e8cdbebe  .telos/rif-m6-toolchain/artifacts/universe-0.1.0.telosc

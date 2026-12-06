@@ -244,3 +244,7 @@ python3.12 benchmarks/vm/rif-m6-layout.py \
 ```
 
 The fourth build and low-load window remain blockers. No changes to the ratified M6 gate, no new performance acceptance numbers, and no runtime implementation changes in this checkpoint.
+
+### Fourth arm available
+
+The reconstructed prior optimized revision `c934dd3a5` completed its release build in 18m 39s. [Build provenance](evidence/m6-previous-build-provenance.txt) records the exact revision, flags, compiler and executable/Universe fingerprints; [parity certificate](evidence/m6-previous-parity.json) records 84/84 Ecom tests and the generic control. All four live arm fingerprints and disjoint certificates were revalidated together by the runner. The four builds and functional parity are now complete; only quiet timing and interpretation remain. Host contention still prevents timing. The implementation branch has since advanced through guarded Int/Float comparisons and Float arithmetic, but the pinned forcing-slice artifacts remain untouched. Use the committed previous parity certificate as the third `--parity-evidence` input instead of the temporary path.

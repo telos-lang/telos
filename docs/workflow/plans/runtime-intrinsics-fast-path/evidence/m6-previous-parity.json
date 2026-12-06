@@ -1,0 +1,36 @@
+{
+  "mode": "parity_only",
+  "arms": {
+    "previous": {
+      "root": "/Users/altunhasanli/telos-lang/.worktrees/rif-m6-previous",
+      "workload_root": "/Users/altunhasanli/telos-lang/.worktrees/rif-m6-previous",
+      "revision": "c934dd3a5e8125a8a704912125b127fd443c1577",
+      "status": "?? benchmarks/vm/rif-layout-control/\n",
+      "source_tree": "100644 blob bc2afac51f46863be43668843722cc383b830916\tCargo.lock\n100644 blob ba0b66a3b9b55a4ce8821004c0235009e707acee\tCargo.toml\n040000 tree ba621739baf62c7164f7f6f09f3c1ee254aa9c91\texamples/ecom\n040000 tree c42134a23e7bebe23a2feb4e0b8c144924d26b07\tpackages\n",
+      "archon_sha256": "9fb147281da63773b5deafba0ccd705d2a990b7cf4a4305ffc45b03181191a96",
+      "universe_sha256": "73ea49cefe8b6333524c4d8eb63039a6ed3c0b5487a6bf9dd31287a2e8cdbebe",
+      "toolchain_sha256": "a686bc5d36d99d6338dcd7ae43fc85e47f0667f9a79426097c8f99334d7a63e1",
+      "control_sha256": {
+        "Archon.toml": "2c70f77d95df9051b8ea771200a83b0b9abf44243d8d711978d1c8edc252cd73",
+        "src/.telos": "66aa77791c67bf10210e8e9e73a7e913ae86272525923323b2be0e4562a4c6b7",
+        "src/control.telos": "532eb2ec6c7485c92b53921011bae2e44935e986959a714c3c3ca5c75a4263ee"
+      }
+    }
+  },
+  "parity": {
+    "previous": [
+      {
+        "manifest": "benchmarks/vm/rif-layout-control/Archon.toml",
+        "filter": "genericDispatchControlParity",
+        "stdout": "running test target `lib`\n  plan: 1 of 2 catalog entries selected\n  lib: 1 passed, 0 failed, 0 skipped, 1 filtered out\ntest result: ok. 1 passed\n",
+        "stderr": ""
+      },
+      {
+        "manifest": "examples/ecom/Archon.toml",
+        "filter": null,
+        "stdout": "running test target `lib`\n  plan: 84 of 87 catalog entries selected\n  lib: 84 passed, 0 failed, 0 skipped, 3 filtered out\ntest result: ok. 84 passed\n",
+        "stderr": ""
+      }
+    ]
+  }
+}
