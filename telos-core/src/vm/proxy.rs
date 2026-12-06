@@ -569,7 +569,9 @@ impl VM {
 
         let mut shared: Option<(RestMode, Vec<String>)> = None;
         for arm in entry.arms.iter() {
-            if arm.effective_domain != *domain {
+            if (arm.effective_domain.positional_rest() && !domain.positional_rest())
+                || (arm.effective_domain.labeled_rest() && !domain.labeled_rest())
+            {
                 return Err(unsupported().into());
             }
             let (parameters, _) = crate::typing::environment::runtime_surface_callable_parts(
@@ -606,7 +608,7 @@ impl VM {
                     Some(M::Positional) => {
                         if !param.rest
                             || param.label.is_some()
-                            || !matches!(param.rest_value, Some(R::Element | R::Unconstrained))
+                            || !matches!(param.rest_value, Some(R::Element | R::Lane | R::Unconstrained))
                             || pos_idx.is_some()
                             || complete_idx.is_some()
                             || !arm_labels.is_empty()
@@ -619,7 +621,7 @@ impl VM {
                     Some(M::Labeled) => {
                         if !param.rest
                             || param.label.is_some()
-                            || !matches!(param.rest_value, Some(R::Element | R::Unconstrained))
+                            || !matches!(param.rest_value, Some(R::Element | R::Lane | R::Unconstrained))
                             || lab_idx.is_some()
                             || complete_idx.is_some()
                             || idx + 1 != parameters.len()
@@ -632,7 +634,7 @@ impl VM {
                     Some(M::Complete) => {
                         if !param.rest
                             || param.label.is_some()
-                            || !matches!(param.rest_value, Some(R::Element | R::Unconstrained))
+                            || !matches!(param.rest_value, Some(R::Element | R::Lane | R::Unconstrained))
                             || pos_idx.is_some()
                             || lab_idx.is_some()
                             || complete_idx.is_some()
@@ -1935,17 +1937,21 @@ let labeledOnly = LabeledOnly()
             arms: Box::new([CertifiedProxyRestArm { arm: pos_arm, effective_domain: pos_domain }]),
         };
 
-        let mut confined = entry.clone();
-        confined.arms[0].effective_domain = SelectorDomain::with_rest(Selector::try_decode_exact("collect(_,mode)").unwrap(), false, false);
-        assert!(vm.structural_proxy_rest_signature(&confined).is_err(), "restricted effective shapes remain gated");
-
+        let confined_domain = SelectorDomain::with_rest(Selector::try_decode_exact("collect(_,mode)").unwrap(), false, false);
         let lane_signature = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
             parameters: Box::new([fixed(None), capture(M::Positional, R::Lane), fixed(Some("mode"))]),
             return_type: ty,
         });
         let mut lane = entry.clone();
         lane.arms[0].arm.signature = lane_signature;
-        assert!(vm.structural_proxy_rest_signature(&lane).is_err(), "whole-Pack lanes remain gated");
+        lane.arms[0].effective_domain = confined_domain.clone();
+        let lane_sig = vm.structural_proxy_rest_signature(&lane).expect("whole-Pack lane publication");
+        assert_eq!(vm.resolve_symbol(lane_sig.selector), "collect(_,*,mode)");
+
+        // An effective domain may never open a rest lane absent from the declaration envelope.
+        let mut widened = entry;
+        widened.arms[0].effective_domain = SelectorDomain::with_rest(Selector::try_decode_exact("collect(_,mode)").unwrap(), true, true);
+        assert!(vm.structural_proxy_rest_signature(&widened).is_err());
     }
 
     #[test]

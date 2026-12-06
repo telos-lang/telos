@@ -1600,7 +1600,9 @@ let mixedDirect: Pair<Int | String> = mixed.collect(1)
 fn symbolic_labeled_proxy_preserves_source_and_raw_arguments() {
     let source = r#"
 from universe.proxy import Proxy
+from universe.selector import Selector
 from universe.pack import PositionalPackView, LabeledPackView
+from universe.reflect.type_descriptor import TypeDescriptor
 from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 protocol LabeledCollector {
@@ -1753,7 +1755,9 @@ let postRecovery = proxy.collect(7, mode: false, tail: 3)
 fn symbolic_split_and_complete_proxy_cross_layout_execution() {
     let source = r#"
 from universe.proxy import Proxy
+from universe.selector import Selector
 from universe.pack import PositionalPackView, LabeledPackView
+from universe.reflect.type_descriptor import TypeDescriptor
 from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 protocol LabeledOnlySource {
@@ -2016,6 +2020,319 @@ let scTargetCalls = completeForSplit.calls
             Some(4),
             Some(7),
             Some(5),
+        ],
+    );
+}
+
+/// G.4: Whole-Pack lane contracts (`R::Lane`) publish their declaration
+/// envelope while confining calls, Dynamic dispatch, `methodFor`, and
+/// `surface.resolve` to each arm's effective domain across all 7 categories
+/// (empty, finite positional, finite labeled, open positional, open labeled,
+/// complete, and Element-vs-Lane contrast).
+#[test]
+fn symbolic_whole_pack_proxy_enforces_effective_domains_and_lane_roles() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.selector import Selector
+from universe.pack import PositionalPackView, LabeledPackView
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+protocol EmptyPackSource {
+  empty(*items: *Pack<>) -> Int
+  ...
+}
+protocol FinitePosSource {
+  pair(*items: *Pack<Int, String>) -> Int
+  ...
+}
+protocol FiniteLabSource {
+  named(**items: **Pack<a: Int, b: String>) -> Int
+  ...
+}
+protocol OpenPosSource {
+  openPos(_ head: Int, *items: *Pack<*: String>) -> Int
+  ...
+}
+protocol OpenLabSource {
+  openLab(head: Int, **items: **Pack<**: String>) -> Int
+  ...
+}
+protocol CompletePackSource {
+  full(_ head: Int, mode flag: Bool, ***items: ***Pack<***: Int>) -> Int
+  ...
+}
+protocol ElementVsLaneSource {
+  asElement(*items: Pack<Int, String>) -> Int
+  asLane(*items: *Pack<Int, String>) -> Int
+  ...
+}
+
+class PackEval {
+  Self.scorePos(_ view: PositionalPackView<Dynamic>) -> Int {
+    match view {
+      PositionalPackView::Empty => 0
+      PositionalPackView::Entry(v, rest) => {
+        let term = if v is Int {
+          v
+        } else if v is String {
+          v.size * 10
+        } else if v is Pack<Int, String> {
+          let p: Pack<Int, String> = v
+          1000
+        } else {
+          99999
+        }
+        100 + term + PackEval.scorePos(rest.positionalView)
+      }
+    }
+  }
+  Self.scoreLab(_ view: LabeledPackView<Dynamic>) -> Int {
+    match view {
+      LabeledPackView::Empty => 0
+      LabeledPackView::Entry(label, v, rest) => {
+        let term = if label == #mode and v is Bool {
+          if v { 500 } else { 0 }
+        } else if v is Int {
+          v
+        } else if v is String {
+          v.size * 10
+        } else {
+          99999
+        }
+        100 + term + PackEval.scoreLab(rest.labeledView)
+      }
+    }
+  }
+}
+
+class WideTarget {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  empty(*items: Any) -> Int {
+    _calls = _calls + 1
+    7 + PackEval.scorePos(items.positionalView)
+  }
+  pair(*items: Any) -> Int {
+    _calls = _calls + 1
+    PackEval.scorePos(items.positionalView)
+  }
+  named(**items: Any) -> Int {
+    _calls = _calls + 1
+    PackEval.scoreLab(items.labeledView)
+  }
+  openPos(*items: Any) -> Int {
+    _calls = _calls + 1
+    PackEval.scorePos(items.positionalView)
+  }
+  openLab(**items: Any) -> Int {
+    _calls = _calls + 1
+    PackEval.scoreLab(items.labeledView)
+  }
+  full(***items: Any) -> Int {
+    _calls = _calls + 1
+    PackEval.scorePos(items.positionalView) * 1000 + PackEval.scoreLab(items.labeledView)
+  }
+  asElement(*items: Any) -> Int {
+    _calls = _calls + 1
+    PackEval.scorePos(items.positionalView)
+  }
+  asLane(*items: Any) -> Int {
+    _calls = _calls + 1
+    PackEval.scorePos(items.positionalView)
+  }
+}
+
+class CounterGate {
+  mut _hits: Int
+  init Self() { _hits = 0 }
+  hits -> Int { _hits }
+  recordHit() -> Unit { _hits = _hits + 1 }
+}
+impl<S> Intercept<S> for CounterGate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.recordHit()
+    inv.proceed()
+  }
+}
+
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+
+let target = WideTarget()
+let gate = CounterGate()
+
+let pEmpty: EmptyPackSource = Proxy<EmptyPackSource>(of: target, via: gate)
+let pPos: FinitePosSource = Proxy<FinitePosSource>(of: target, via: gate)
+let pLab: FiniteLabSource = Proxy<FiniteLabSource>(of: target, via: gate)
+let pOpenPos: OpenPosSource = Proxy<OpenPosSource>(of: target, via: gate)
+let pOpenLab: OpenLabSource = Proxy<OpenLabSource>(of: target, via: gate)
+let pComplete: CompletePackSource = Proxy<CompletePackSource>(of: target, via: gate)
+let pContrast: ElementVsLaneSource = Proxy<ElementVsLaneSource>(of: target, via: gate)
+
+// Positive calls across all 7 whole-Pack categories
+let okEmpty = pEmpty.empty()
+let okPos = pPos.pair(4, "abc")
+let okLab = pLab.named(a: 5, b: "hi")
+let okOpenPos0 = pOpenPos.openPos(3)
+let okOpenPos2 = pOpenPos.openPos(3, "a", "bc")
+let okOpenLab0 = pOpenLab.openLab(head: 8)
+let okOpenLab2 = pOpenLab.openLab(head: 8, x: "z", y: "yy")
+let okFull0 = pComplete.full(2, mode: true)
+let okFull2 = pComplete.full(2, 11, mode: false, extra: 7)
+let okElem0 = pContrast.asElement()
+let okElem2 = pContrast.asElement(Pack(1, "x"), Pack(2, "yy"))
+let okLane = pContrast.asLane(6, "abcd")
+
+let hitsAfterPositives = gate.hits
+let callsAfterPositives = target.calls
+
+// Reflective & methodFor confinement to effective domains
+let mfEmptyOk = if pEmpty.methodFor(Selector.parse("empty()").unwrap).isSome { 1 } else { 0 }
+let mfEmptyBad = if pEmpty.methodFor(Selector.parse("empty(_)").unwrap).isSome { 1 } else { 0 }
+let mfPosOk = if pPos.methodFor(Selector.parse("pair(_,_)").unwrap).isSome { 1 } else { 0 }
+let mfPosBad = if pPos.methodFor(Selector.parse("pair(_)").unwrap).isSome { 1 } else { 0 }
+let mfLabOk = if pLab.methodFor(Selector.parse("named(a,b)").unwrap).isSome { 1 } else { 0 }
+let mfLabBad = if pLab.methodFor(Selector.parse("named(b,a)").unwrap).isSome { 1 } else { 0 }
+let srPosOk = if TypeDescriptor.reflect<FinitePosSource>().surface(viewedFrom: __module__).resolve(Selector.parse("pair(_,_)").unwrap).isSome { 1 } else { 0 }
+let srPosBad = if TypeDescriptor.reflect<FinitePosSource>().surface(viewedFrom: __module__).resolve(Selector.parse("pair(_,_,_)").unwrap).isSome { 1 } else { 0 }
+let srFullBad = if TypeDescriptor.reflect<CompletePackSource>().surface(viewedFrom: __module__).resolve(Selector.parse("full(_)").unwrap).isSome { 1 } else { 0 }
+
+let dEmpty = Opaque.pass(pEmpty)
+let dPos = Opaque.pass(pPos)
+let dLab = Opaque.pass(pLab)
+let dOpenPos = Opaque.pass(pOpenPos)
+let dOpenLab = Opaque.pass(pOpenLab)
+let dFull = Opaque.pass(pComplete)
+let dContrast = Opaque.pass(pContrast)
+
+// Dynamic positive calls
+let dynPos: Int = dPos.pair(4, "abc")
+let dynFull: Int = dFull.full(2, mode: true)
+let hitsAfterDyn = gate.hits - hitsAfterPositives
+let callsAfterDyn = target.calls - callsAfterPositives
+
+// Negative rejections before handler/target entry
+let rejEmpty1 = if (|| { dEmpty.empty(1) }).attempt().isErr { 1 } else { 0 }
+let rejPos0 = if (|| { dPos.pair() }).attempt().isErr { 1 } else { 0 }
+let rejPos1 = if (|| { dPos.pair(1) }).attempt().isErr { 1 } else { 0 }
+let rejPos3 = if (|| { dPos.pair(1, "a", 2) }).attempt().isErr { 1 } else { 0 }
+let rejPosBadTy = if (|| { dPos.pair(1, 2) }).attempt().isErr { 1 } else { 0 }
+let rejLabOrder = if (|| { dLab.named(b: "hi", a: 5) }).attempt().isErr { 1 } else { 0 }
+let rejLabExtra = if (|| { dLab.named(a: 5, b: "hi", c: 1) }).attempt().isErr { 1 } else { 0 }
+let rejOpenPos0 = if (|| { dOpenPos.openPos() }).attempt().isErr { 1 } else { 0 }
+let rejOpenPosTail = if (|| { dOpenPos.openPos(3, 9) }).attempt().isErr { 1 } else { 0 }
+let rejOpenLabHead = if (|| { dOpenLab.openLab(head: "bad") }).attempt().isErr { 1 } else { 0 }
+let rejOpenLabTail = if (|| { dOpenLab.openLab(head: 8, k: 9) }).attempt().isErr { 1 } else { 0 }
+let rejFullNoMode = if (|| { dFull.full(2) }).attempt().isErr { 1 } else { 0 }
+let rejFullPosTail = if (|| { dFull.full(2, "bad", mode: true) }).attempt().isErr { 1 } else { 0 }
+let rejFullLabTail = if (|| { dFull.full(2, mode: true, k: "bad") }).attempt().isErr { 1 } else { 0 }
+let rejElemFlat = if (|| { dContrast.asElement(1, "x") }).attempt().isErr { 1 } else { 0 }
+let rejLaneNested = if (|| { dContrast.asLane(Pack(1, "x")) }).attempt().isErr { 1 } else { 0 }
+
+let hitsAfterNegatives = gate.hits - hitsAfterPositives - hitsAfterDyn
+let callsAfterNegatives = target.calls - callsAfterPositives - callsAfterDyn
+"#;
+    assert_eq!(
+        run_project_ints(
+            "symbolicwholepack",
+            source,
+            &[
+                "okEmpty",
+                "okPos",
+                "okLab",
+                "okOpenPos0",
+                "okOpenPos2",
+                "okOpenLab0",
+                "okOpenLab2",
+                "okFull0",
+                "okFull2",
+                "okElem0",
+                "okElem2",
+                "okLane",
+                "hitsAfterPositives",
+                "callsAfterPositives",
+                "mfEmptyOk",
+                "mfEmptyBad",
+                "mfPosOk",
+                "mfPosBad",
+                "mfLabOk",
+                "mfLabBad",
+                "srPosOk",
+                "srPosBad",
+                "srFullBad",
+                "dynPos",
+                "dynFull",
+                "hitsAfterDyn",
+                "callsAfterDyn",
+                "rejEmpty1",
+                "rejPos0",
+                "rejPos1",
+                "rejPos3",
+                "rejPosBadTy",
+                "rejLabOrder",
+                "rejLabExtra",
+                "rejOpenPos0",
+                "rejOpenPosTail",
+                "rejOpenLabHead",
+                "rejOpenLabTail",
+                "rejFullNoMode",
+                "rejFullPosTail",
+                "rejFullLabTail",
+                "rejElemFlat",
+                "rejLaneNested",
+                "hitsAfterNegatives",
+                "callsAfterNegatives",
+            ],
+        ),
+        vec![
+            Some(7),       // okEmpty
+            Some(234),     // okPos: (100+4) + (100+30)
+            Some(225),     // okLab: (100+5) + (100+20)
+            Some(103),     // okOpenPos0: (100+3)
+            Some(333),     // okOpenPos2: (100+3) + (100+10) + (100+20)
+            Some(108),     // okOpenLab0: (100+8)
+            Some(338),     // okOpenLab2: (100+8) + (100+10) + (100+20)
+            Some(102600),  // okFull0: (100+2)*1000 + (100+500)
+            Some(213207),  // okFull2: ((100+2)+(100+11))*1000 + (100+0)+(100+7) = 213000 + 207
+            Some(0),       // okElem0
+            Some(2200),    // okElem2: 2 * (100 + 1000)
+            Some(246),     // okLane: (100+6) + (100+40)
+            Some(12),      // hitsAfterPositives
+            Some(12),      // callsAfterPositives
+            Some(1),       // mfEmptyOk
+            Some(0),       // mfEmptyBad
+            Some(1),       // mfPosOk
+            Some(0),       // mfPosBad
+            Some(1),       // mfLabOk
+            Some(0),       // mfLabBad
+            Some(1),       // srPosOk
+            Some(0),       // srPosBad
+            Some(0),       // srFullBad
+            Some(234),     // dynPos
+            Some(102600),  // dynFull
+            Some(2),       // hitsAfterDyn
+            Some(2),       // callsAfterDyn
+            Some(1),       // rejEmpty1
+            Some(1),       // rejPos0
+            Some(1),       // rejPos1
+            Some(1),       // rejPos3
+            Some(1),       // rejPosBadTy
+            Some(1),       // rejLabOrder
+            Some(1),       // rejLabExtra
+            Some(1),       // rejOpenPos0
+            Some(1),       // rejOpenPosTail
+            Some(1),       // rejOpenLabHead
+            Some(1),       // rejOpenLabTail
+            Some(1),       // rejFullNoMode
+            Some(1),       // rejFullPosTail
+            Some(1),       // rejFullLabTail
+            Some(1),       // rejElemFlat
+            Some(1),       // rejLaneNested
+            Some(0),       // hitsAfterNegatives
+            Some(0),       // callsAfterNegatives
         ],
     );
 }

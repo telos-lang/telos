@@ -1508,3 +1508,13 @@ Added boxed rest-only stub metadata (`ProxyRestStubSpec`) and generalized symbol
 - `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --test core language::typed_interception::symbolic_ -- --nocapture --test-threads=1`: 8 passed, 0 failed (including `symbolic_labeled_proxy_preserves_source_and_raw_arguments` and `symbolic_split_and_complete_proxy_cross_layout_execution`).
 
 *(Note: in `symbolic_split_and_complete_proxy_cross_layout_execution`, `LabeledTarget::collect` uses `PackHelper.sumLabScored(items.labeledView)` rather than `items.labeledSize` due to the pre-existing `Pack` size typing defect tracked separately under Section 11.4 / Phase 4.)*
+
+---
+
+## REP-07.6-G.4: Whole-Pack contracts (`R::Lane`) and effective-domain confinement
+
+Lifted the `arm.effective_domain != *domain` and `RestValueKindRef::Lane` gates in `telos-core/src/vm/proxy.rs::structural_proxy_rest_signature` while enforcing that an arm's effective domain never opens a rest lane absent from its declaration envelope. Enforced `ProxyRestStubSpec::effective_domains` on `Method` / `Family` rest lookup (`telos-core/src/vm/send.rs`: `method_rest_admits_selector` across `lookup_exact_family_binding`, `activate_bound_method_family`, and `lookup_conditional_family_override`).
+
+### Focused verification (`REP-07.6-G.4`)
+- `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --lib symbolic_proxy -- --nocapture --test-threads=1`: 2 passed, 0 failed (updated `symbolic_proxy_publication_layout_is_derived_from_source` to verify `R::Lane` publication and reject widened effective lanes).
+- `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --test core language::typed_interception::symbolic_ -- --nocapture --test-threads=1`: 9 passed, 0 failed (added `symbolic_whole_pack_proxy_enforces_effective_domains_and_lane_roles` covering empty, finite positional, finite labeled, open positional, open labeled, complete whole-Pack, and `R::Element` vs `R::Lane` contrast plus `methodFor`, `surface.resolve`, and dynamic send negative checks).

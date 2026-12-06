@@ -2528,6 +2528,7 @@ impl VM {
                             layout.has_setter_value(),
                         )
                         .is_ok()
+                            && self.method_rest_admits_selector(binding.head(), selector)
                     })
                     .cloned()
             });
@@ -2549,6 +2550,22 @@ impl VM {
             return self.activate_captured_method_as(bound.receiver, method, shaped, source_range);
         }
         Err(RuntimeError::Message("captured MethodFamily has no method for this call shape".into()).into())
+    }
+
+    fn method_rest_admits_selector(&self, method: ObjRef, selector: Symbol) -> bool {
+        let Some(effective) = self
+            .heap
+            .method(method)
+            .proxy_stub
+            .as_ref()
+            .and_then(|spec| spec.effective_domains())
+        else {
+            return true;
+        };
+        let Ok(exact) = telos_common::selector::Selector::try_decode_exact(self.resolve_symbol(selector)) else {
+            return false;
+        };
+        effective.iter().any(|domain| domain.contains(&exact))
     }
 
     /// Resolve exactly one live selector (including compatible method rest).
@@ -2577,7 +2594,10 @@ impl VM {
         capture
             .world()
             .lookup_rest_method(&self.heap, receiver_class, base)
-            .filter(|binding| InvocationLayout::validate_signature_shape(&self.heap.method(binding.head()).signature, positionals, &labels, false).is_ok())
+            .filter(|binding| {
+                InvocationLayout::validate_signature_shape(&self.heap.method(binding.head()).signature, positionals, &labels, false).is_ok()
+                    && self.method_rest_admits_selector(binding.head(), selector)
+            })
     }
 
     /// Finds an ordinary subclass override of a semantically selected
@@ -2617,6 +2637,7 @@ impl VM {
             .filter(|(binding, defining)| {
                 is_strict_subclass(&self.heap, *defining, entry.declaring_class)
                     && InvocationLayout::validate_signature_shape(&self.heap.method(binding.head()).signature, positionals, &labels, false).is_ok()
+                    && self.method_rest_admits_selector(binding.head(), selector)
             })
             .map(|(binding, _)| binding)
     }
