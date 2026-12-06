@@ -691,6 +691,98 @@ mod tests {
         assert!(vm.bilateral_dispatch_world.is_none());
     }
 
+    /// Execute the actual miss/spill/reload bytecode on non-admitted synthetic
+    /// operands. Exhaustion must clear the lease before producing its error;
+    /// an ordinary candidate error must propagate (not decline) and unwind
+    /// the relocated capture. The enclosing frame survives both transfers.
+    #[test]
+    fn deferred_miss_exhaustion_and_error_unwind_release_world() {
+        use crate::heap::{ClassObject, InstanceObject, Upvalue};
+        use crate::method::{MethodKind, MethodObject, PrimitiveFn, Signature, SignatureKind};
+
+        let mut vm = VM::new();
+        let module = vm.create_module("rif_cold_error", "rif_cold_error");
+        let parent = vm.compile_closure(module, "42\n").expect("parent closure");
+        let parent = vm.new_call_frame(parent, CallContext::Module { module }, 0, 0, None);
+        vm.frames.push(parent);
+        vm.stack.push(Value::int(777));
+        let parent_cell = vm.heap.alloc(Object::Upvalue(Upvalue::Open { fiber: vm.current, slot: 0 }));
+        vm.open_upvalues.insert(0, parent_cell);
+        let class = vm.heap.alloc_class(ClassObject::bare("RifColdError"));
+        let raising_selector = vm.get_or_intern("rifRaise(_)");
+        let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
+            Signature::new(raising_selector, SignatureKind::Method(1), 1),
+            MethodKind::Primitive(PrimitiveFn::Legacy(|vm, _, _| {
+                assert!(vm.bilateral_dispatch_world.is_some());
+                let cell = *vm.open_upvalues.get(&4).expect("relocated child capture");
+                assert!(matches!(vm.heap.upvalue(cell), Upvalue::Open { slot: 4, .. }));
+                vm.stack[4] = Value::int(321);
+                Err(RuntimeError::Message("RIF ordinary candidate error".into()).into())
+            })),
+        ))));
+        vm.heap.class_mut(class).add_method(raising_selector, method);
+        vm.publish_dispatch_class(class);
+        let raising_receiver = Value::obj(vm.heap.alloc(Object::Instance(InstanceObject::new(class, 0))));
+        let string_receiver = vm.alloc_string_value("cold miss".into());
+        let missing = vm.get_or_intern("rifMissing(_)");
+        let multiply = vm.get_or_intern("*(_)");
+        for (raises, receiver, candidate) in [(false, string_receiver, missing), (true, raising_receiver, raising_selector)] {
+            let mut chunk = Chunk::new();
+            let span = SourceRange::default();
+            let site = chunk.executable_semantics.add_runtime_intrinsic_proof(number_mul_proof(), span).unwrap();
+            let candidate = chunk.add_constant(Value::symbol(candidate), span).unwrap();
+            let direct = chunk.add_constant(Value::symbol(multiply), span).unwrap();
+            // Frame offset 1; slot 1 is inserted below an existing capture.
+            // Reserve/spill/reload exactly like compiler cold lowering.
+            for op in [
+                Bytecode::TryRuntimeIntrinsic { site, operands: 2, miss_offset: 1 }, // 0
+                Bytecode::Return, // 1
+                Bytecode::ReserveScratchLocal(1), // 2
+                Bytecode::ReserveScratchLocal(2),
+                Bytecode::SetLocal(2), Bytecode::Pop,
+                Bytecode::SetLocal(1), Bytecode::Pop,
+                Bytecode::GetLocal(1), Bytecode::GetLocal(2),
+                Bytecode::TryInvokeExact { arity: 1, selector: candidate, missing_offset: 3 }, // 10 -> 14
+                Bytecode::ReleaseScratchLocal(2), Bytecode::ReleaseScratchLocal(1),
+                Bytecode::Jump(-13), // 13 -> 1
+                Bytecode::GetLocal(1), Bytecode::GetLocal(2),
+                Bytecode::RaiseUnsupported { operator: direct, direct, reflected: direct }, // 16
+            ] { chunk.add_instruction(op, span); }
+            chunk.materialize_runtime_intrinsics().unwrap();
+            let closure = vm.heap.alloc(Object::Closure(Box::new(ClosureObject {
+                callable: Rc::new(Callable {
+                    chunk, max_slots: 8, num_upvalues: 0, upvalues: Vec::new(), arity: 0,
+                    parameter_shape: ParameterShape::closure(0, false),
+                    name_sym: vm.interner.intern("rif_cold_error"), local_names: Vec::new(),
+                }),
+                module, upvalues: Vec::new(), lexical_class: None, super_anchor: None,
+                foreign_receiver_guard: None, needs_intrinsic_context: false, intrinsic_context: None,
+            })));
+            vm.stack.extend([Value::int(99), Value::int(123), receiver, Value::int(3)]);
+            let captured = vm.heap.alloc(Object::Upvalue(Upvalue::Open { fiber: vm.current, slot: 2 }));
+            vm.open_upvalues.insert(2, captured);
+            let frame = vm.new_call_frame(closure, CallContext::Module { module }, 0, 1, None);
+            vm.frames.push(frame);
+            let error = vm.run_until(1).expect_err("cold path must propagate an error");
+            if raises {
+                assert!(error.to_string().contains("RIF ordinary candidate error"), "{error:?}");
+                assert!(vm.bilateral_dispatch_world.is_some(), "owner remains live until unwound");
+            } else {
+                assert!(error.to_string().contains("unsupported operands"), "{error:?}");
+                assert!(vm.bilateral_dispatch_world.is_none(), "exhaustion ends the operation before raising");
+            }
+            assert!(vm.native_candidate_boundary.is_none());
+            assert!(vm.pending_candidate_probe.is_none());
+            vm.unwind_to(1, 1);
+            assert!(vm.bilateral_dispatch_world.is_none());
+            assert_eq!(vm.stack, vec![Value::int(777)]);
+            assert_eq!(vm.frames.len(), 1);
+            assert_eq!(vm.open_upvalues.len(), 1);
+            assert_eq!(vm.open_upvalues.get(&0), Some(&parent_cell));
+            assert!(matches!(vm.heap.upvalue(captured), Upvalue::Closed(value) if value.as_int() == Some(if raises {321} else {123})));
+        }
+    }
+
     #[test]
     fn runtime_intrinsic_rejects_malformed_site_operand_mismatch_and_guarded_unconditional() {
         let mut vm = VM::new();
