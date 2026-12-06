@@ -38,7 +38,7 @@ If a ticket conflicts with a ratified parent specification, the parent specifica
 | [RIF-013](RIF-013-complete-domain-largeint-lanes.md) | complete-domain Int/LargeInt semantic slow lanes | P1–P2 | covered LargeInt/mixed Int operations stay inside intrinsic authority |
 | [RIF-014](RIF-014-intrinsic-micro-runs.md) | short runtime-only intrinsic micro-runs | P2–P3 deferred | multiple validated nonallocating operations amortize one dispatch when justified |
 | [RIF-015](RIF-015-cfg-transform-safety.md) | complete branch inventory and post-emission transform safety | P1 correctness prerequisite | no transform can skip an independently reachable instruction |
-| [RIF-016](RIF-016-guaranteed-representation-proofs.md) | durable physical representation facts and unconditional intrinsics | P1–P2 | at least one site uses `RuntimeIntrinsic` with zero representation guard |
+| [RIF-016](RIF-016-guaranteed-representation-proofs.md) | formally admissible canonical-domain representation guarantees | P1–P2 | one canonical domain uses `RuntimeIntrinsic` with zero representation guard |
 
 ---
 
@@ -284,8 +284,10 @@ Every ticket that adds an operation/executor inherits:
 ### Representation
 
 - semantic type is not physical representation;
-- `Guaranteed` only through RIF-016 or another explicitly equivalent durable proof;
-- ambiguous/wrapped/merged representations remain guarded.
+- `Guaranteed` only through RIF-016's formally admissible `CanonicalDomain` basis (or a later separately ratified evidence basis);
+- Int remains guarded under `CanonicalDomain` because LargeInt is legal;
+- compiler-local range/dataflow certainty is not enough for a hostile-artifact boundary;
+- ambiguous/wrapped/multi-representation domains remain guarded.
 
 ### Artifact
 
