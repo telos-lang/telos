@@ -58,7 +58,7 @@ Seven metadata-load/test/branch instructions and six payload-load/multiply/check
 ## Open M6 gates
 
 1. Run counter-free current Archon Ecom pricing/fiscal controls, compare with a provenance-known baseline; isolate cross-binary interpreter layout using no-op/control workloads. Keep benchmark profiles consistent. The existing old Archon binary was preserved locally but has unverified source provenance.
-2. Only after gates are satisfied advance to M7; no catalog expansion before then.
+2. M7 work has proceeded by explicit user direction while M6 remains open; no M6 acceptance claim is made until the outstanding performance gates pass.
 
 ### Layout-control baseline provenance
 
@@ -112,3 +112,32 @@ python3.12 benchmarks/vm/rif-m6-layout.py --smoke \
 ```
 
 M7 arithmetic slice `f4c9f4562` enables guarded exact Int add/subtract arms through shared scalar kernels. The M6 regression set passed 7/7 after expansion; M7 same-binary add/subtract differential passed with exact result/overflow/fallback attribution. The source-free package regression `2ecaa70ce` passed with both portable operation proofs and unchanged outputs after source deletion. The native catalog and tracked Universe were refreshed for the new arms. The multiplication-only M6 example explicitly filters projections to NumberMul so its experimental meaning remains unchanged. Remaining M7 work: relational predicate lanes (retain existing Number signatures, require proven Int operands and explicitly constrain admitted shapes), ordering singleton result proof, and common selected-call projection/emission.
+
+### Paired smoke audit and acceptance disposition
+
+Raw data: [m6-paired-smoke.json](evidence/m6-paired-smoke.json). Both pinned release binary hashes were rechecked. Both use identical Ecom and package source tree identities and the same isolated Universe content hash; benchmark registration IDs, warmups (3), and measured iteration counts (5) agree. Each cell below is **one window**, not a median distribution. The host load ranged from 6.40 to 7.92, so these are diagnostic only.
+
+| Workload | Legacy baseline (ms/iter) | M6 RIF (ms/iter) | M6 elapsed delta |
+|---|---:|---:|---:|
+| pricingEnterpriseBatch | 184.149 | 200.946 | +9.12% |
+| signedFiscalRoundingBatch | 90.529 | 110.915 | +22.52% |
+| genericDispatchControl | 22.785 | 22.982 | +0.86% |
+
+The much larger numeric-workload changes are consistent with removal of the broader legacy intrinsic catalog in the NumberMul forcing slice, but the smoke run does not prove attribution. Do not dismiss the regressions as layout noise or use the neutral generic control as proof of no whole-program regression. The final comparison requires the inert alignment arm, the reconstructed prior optimized revision, repeated low-contention samples, and attribution of any remaining material regression.
+
+Two detached worktrees are prepared: `../rif-m6-layout` at `e07bb775350311ef362ab4354edbb1d011ca56aa` (historical `-C llvm-args=-align-all-functions=5` perturbation) and `../rif-m6-previous` at `c934dd3a5e8125a8a704912125b127fd443c1577` (source revision containing Rank 19 evidence and optimizations). The latter is a reconstructed prior optimized build, not a claim to have recovered the exact historical measured executable (`d925e0c99+` was the original evidence's imprecise label). Source-tree parity checked. Separate release builds and matching Universe generation were initiated sequentially, logs `/tmp/telos-rif-{layout,previous}-{build,universe,provenance}.log`. Neither new binary was available at this checkpoint. Verify actual layout displacement and normalized interpreter disassembly before accepting alignment as inert.
+
+The acceptance runner now also requires the base/layout revision match and checks all 84 Ecom library tests on every arm before timing, as the timed workloads do not assert their numeric results. It stores parity output with raw timing windows. Do not relax the quiet gate just to obtain results.
+
+Final command (from the active `const-data` checkout, after all builds, parity, layout disassembly validation, and quiescence):
+
+```sh
+python3.12 benchmarks/vm/rif-m6-layout.py \
+  --arm base="$PWD/../rif-m6-baseline" \
+  --arm layout="$PWD/../rif-m6-layout" \
+  --arm rif="$PWD/../rif-m6-current" --workload-root rif="$PWD" \
+  --arm previous="$PWD/../rif-m6-previous" \
+  --reps 8 --output /tmp/rif-m6-results.json
+```
+
+M6 disposition: **OPEN — correctness/structural gates passed; performance gate not certified.** The four-arm comparison is not yet available.

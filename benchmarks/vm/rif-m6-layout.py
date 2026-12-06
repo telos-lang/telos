@@ -134,17 +134,31 @@ def main():
         raise RuntimeError("control source differs across arms")
     if any(p["source_tree"] != next(iter(before.values()))["source_tree"] for p in before.values()):
         raise RuntimeError("Ecom/dependency source trees differ across arms")
+    if not args.smoke and before["base"]["revision"] != before["layout"]["revision"]:
+        raise RuntimeError("layout control must use exactly the baseline source revision")
     if not args.smoke and len({p["archon_sha256"] for p in before.values()}) != len(arms):
         raise RuntimeError("acceptance requires distinct binaries")
-    if args.smoke:
-        for label, root in arms.items():
-            workload = workloads[label]
-            stdout, stderr = run(workload, [str(root / "target/release/archon"), "test", "--toolchain", str(toolchain_root(root)),
-                             "--manifest-path", str(workload / ROWS["genericDispatchControl"]), "--lib", "--offline",
-                             "--filter", "genericDispatchControlParity"])
-            if not re.search(r"\b1 passed, 0 failed, 0 skipped,", stdout):
-                raise RuntimeError(f"{root}: parity test not executed successfully\n{stdout}\n{stderr}")
-            print(stdout)
+    parity = {}
+    for label, root in arms.items():
+        workload = workloads[label]
+        cases = [(ROWS["genericDispatchControl"], "genericDispatchControlParity", 1)]
+        if not args.smoke:
+            # The timed Ecom entries discard their results. Independently verify
+            # all registered Ecom library tests, including fiscal/pricing parity.
+            cases.append((ROWS["pricingEnterpriseBatch"], None, 84))
+        parity[label] = []
+        for manifest, case, expected_passed in cases:
+            cmd = [str(root / "target/release/archon"), "test", "--toolchain", str(toolchain_root(root)),
+                   "--manifest-path", str(workload / manifest), "--lib", "--offline"]
+            if case:
+                cmd.extend(["--filter", case])
+            stdout, stderr = run(workload, cmd)
+            if not re.search(rf"\b{expected_passed} passed, 0 failed, 0 skipped,", stdout):
+                raise RuntimeError(f"{root}: parity suite not executed successfully\n{stdout}\n{stderr}")
+            parity[label].append({"manifest": manifest, "filter": case, "stdout": stdout, "stderr": stderr})
+            print(f"{label}: {manifest}: {expected_passed} tests passed", flush=True)
+    if not args.smoke:
+        quiet_check("after-parity")
     records = []
     expected = {}
     labels = list(arms)
@@ -179,7 +193,7 @@ def main():
             samples = [r["ns_per_iter"] for r in records if r["row"] == row and r["arm"] == label]
             summary[row][label] = {"median": statistics.median(samples), "min": min(samples), "max": max(samples)}
     args.output.write_text(json.dumps({"mode": "smoke_not_timing_evidence" if args.smoke else "quiet_comparison",
-                                      "arms": before, "samples": records, "summary": summary}, indent=2) + "\n")
+                                      "arms": before, "parity": parity, "samples": records, "summary": summary}, indent=2) + "\n")
     print(f"{'SMOKE ONLY' if args.smoke else 'Quiet comparison'}: {args.output}")
 
 
