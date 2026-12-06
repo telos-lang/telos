@@ -265,18 +265,13 @@ FloatGreaterEqualF64
 
 For baseline sites, validate the raw Float tag through `Guarded(FloatFloat)`.
 
-Only **RIF-016** may upgrade a site to:
+Baseline Number-owned Float arithmetic remains guarded.
 
-```text
-Guaranteed {
-  shape: FloatFloat,
-  basis: CanonicalDomain
-}
-```
+The current `Number.*(_)` typed Float arm constrains the argument but is still owned by `Number`; that exact callable domain is not automatically canonical `FloatFloat`. RIF-016 may emit a guaranteed binary Float lane only if a future exact callable/domain proof independently establishes both operand representations.
 
-after formal domain/admission validation. Do not infer unconditional Float execution ad hoc inside this numeric ticket merely from semantic type spelling.
+The first expected `CanonicalDomain` Float sites are Float-owned unary predicates such as `Float::isFinite`, not Number arithmetic.
 
-For such a genuinely guaranteed site, perform no release-mode representation eligibility check.
+For any genuinely guaranteed site admitted by RIF-016, perform no release-mode representation eligibility check.
 
 ---
 
