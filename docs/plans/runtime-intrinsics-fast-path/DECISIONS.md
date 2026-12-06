@@ -344,3 +344,35 @@ In those cases use exact selected invocation or the generic path.
 The subsystem follows one rule:
 
 > Prove semantics once. Validate artifacts once. Guard only physical representation when necessary. Execute directly on VM values. Stay inside intrinsic authority across semantic slow lanes. Allocate only when the semantic result requires it. Re-enter generic dispatch only when the intrinsic genuinely does not cover the operation.
+
+## RIF-D058 — Post-emission transforms require a complete independent-entry inventory
+
+No quickener/fuser may physically skip an instruction based on the pre-RIF partial branch-target helper.
+
+RIF-015 establishes one complete in-memory relative-branch/independent-entry barrier and migrates existing fusion to it. RIF-011/RIF-012 consume that barrier.
+
+## RIF-D059 — Dispatch-eliding quickening consumes the shared execution-control batching contract
+
+The current VM services execution control and the GC/reactor safepoint before every opcode.
+
+Baseline RIF remains one opcode and can land independently.
+
+Any optimization that physically skips producer/consumer opcode dispatches — including RIF-011, RIF-012 and RIF-014 — may do so only when RTO-008 says the logical operations may legally execute between service points. RIF does not define a private exception.
+
+## RIF-D060 — Guaranteed representation has a dedicated proof owner
+
+Operation-specific tickets do not infer `Guaranteed(shape)` from semantic type.
+
+RIF-016 (or an explicitly equivalent durable physical-representation analysis) owns proof production, conservative merge/invalidation, and source-free preservation. Otherwise emit `Guarded`.
+
+## RIF-D061 — Deferred cold scratch is not a lexical compiler local
+
+RIF-009 cold blocks emit runtime scratch slots using the historical `FunctionState.num_locals` depth captured at the source site.
+
+Finalization-time cold emission must update peak `max_slots` but must not mutate current lexical `locals`, `num_locals`, or ordinary local-name bookkeeping via `reserve_pack_scratch`.
+
+## RIF-D062 — Exhaustive executable surfaces land atomically with artifact support
+
+Because live artifact conversion exhaustively matches `Bytecode` and `ExecutableSemanticPool`, new RIF bytecode/pool variants must land with corresponding RIF-008 portable capture/admission/materialization support, or with an explicit fail-closed conversion in the same buildable change.
+
+A long-lived source-only executable format is not permitted.
