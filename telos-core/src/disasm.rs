@@ -120,6 +120,15 @@ fn disassemble_chunk(vm: &mut VM, chunk: &Chunk, indent: usize, visited: &mut Ha
         }
     }
 
+    let candidates = chunk.intrinsic_transform_candidates();
+    if !candidates.is_empty() {
+        let _ = writeln!(out, "\n{}runtime intrinsic candidates (batching enabled: {}):",
+            indent_str, crate::vm::runtime_intrinsic::intrinsic_batching_allowed());
+        for candidate in candidates {
+            let _ = writeln!(out, "{}  {:?}", indent_str, candidate);
+        }
+    }
+
     let _ = writeln!(out, "\n{}bytecode:", indent_str);
     let mut ip = 0;
     while ip < chunk.code.len() {

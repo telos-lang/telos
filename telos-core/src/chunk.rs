@@ -1495,6 +1495,25 @@ impl Chunk {
         }
     }
 
+    /// Conservative barrier for a RIF candidate. A candidate cannot migrate
+    /// semantic/provenance rows; keep the logical instructions intact instead.
+    /// Source spans are retained, and actual stepping/safepoint legality is a
+    /// separate runtime policy (RTO-008).
+    pub(crate) fn has_intrinsic_transform_metadata(&self, ip: usize) -> bool {
+        self.cache_site_for_ip.get(ip).is_some_and(|&site| site != NO_CACHE_SITE)
+            || self.variant_constructions.contains_key(&ip)
+            || self.variant_construction_caches.contains_key(&ip)
+            || self.resolved_call_environments.contains_key(&ip)
+            || self.send_sites.contains_key(&ip)
+            || self.case_trait_sites.contains_key(&ip)
+            || self.case_provenance_anchors.contains_key(&ip)
+            || self.case_checked_call_contexts.contains_key(&ip)
+            || self.proxy_creation_sites.contains_key(&ip)
+            || self.family_restriction_sites.contains_key(&ip)
+            || self.portable_case_trait_sites.iter().any(|row| row.instruction as usize == ip)
+            || self.portable_case_provenance_anchors.iter().any(|row| row.instruction as usize == ip)
+    }
+
     /// Every in-bounds instruction index some relative branch in this chunk can
     /// jump to.
     ///

@@ -131,6 +131,123 @@ pub enum RuntimeIntrinsicInputPlan {
     Stack,
 }
 
+/// Cold, per-instruction operand plan. Kept separate from the resolved proof
+/// table: identical proofs are interned and can occur at unrelated IPs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum IntrinsicProducerPlan {
+    UnaryLocal(u16),
+    BinaryLocalLocal(u16, u16),
+    BinaryLocalConst(u16, u16),
+    BinaryConstLocal(u16, u16),
+}
+
+impl IntrinsicProducerPlan {
+    /// Replay the logical producer window on a miss. Local reads use the
+    /// same frame-relative indexing and ordered stack semantics as GetLocal.
+    /// This helper is also the reference implementation for future direct
+    /// acquisition; it deliberately does not skip live execution boundaries.
+    #[allow(dead_code)] // exercised by reference tests until RTO-008 authorizes execution
+    pub(crate) fn reconstruct(self, stack: &mut Vec<Value>, stack_offset: usize, constants: &[Value]) -> Result<(), RuntimeError> {
+        fn local(stack: &[Value], offset: usize, slot: u16) -> Result<Value, RuntimeError> {
+            offset.checked_add(usize::from(slot)).and_then(|index| stack.get(index)).copied()
+                .ok_or_else(|| RuntimeError::Internal(format!("Local variable slot {slot} out of bounds")))
+        }
+        fn constant(constants: &[Value], slot: u16) -> Result<Value, RuntimeError> {
+            constants.get(usize::from(slot)).copied().ok_or_else(|| RuntimeError::Internal("intrinsic constant out of bounds".into()))
+        }
+        let first = match self {
+            Self::UnaryLocal(a) | Self::BinaryLocalLocal(a, _) | Self::BinaryLocalConst(a, _) => local(stack, stack_offset, a)?,
+            Self::BinaryConstLocal(a, _) => constant(constants, a)?,
+        };
+        stack.push(first);
+        let second = match self {
+            Self::UnaryLocal(_) => return Ok(()),
+            Self::BinaryLocalLocal(_, b) | Self::BinaryConstLocal(_, b) => local(stack, stack_offset, b)?,
+            Self::BinaryLocalConst(_, b) => constant(constants, b)?,
+        };
+        stack.push(second);
+        Ok(())
+    }
+}
+
+/// A discovered plan, not an execution authorization. The branch consumer
+/// is currently only JumpIfFalse (the live bytecode has no JumpIfTrue).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct IntrinsicTransformCandidate {
+    pub head_ip: usize,
+    pub intrinsic_ip: usize,
+    pub site: u16,
+    pub input: Option<IntrinsicProducerPlan>,
+    pub miss_ip: Option<usize>,
+    pub false_branch_ip: Option<usize>,
+}
+
+/// Shared default-deny policy for physical dispatch elision. RTO-008 must
+/// establish execution-control, reactor/GC and debugger legality before
+/// enabling this hook. Candidate discovery alone cannot grant permission.
+pub(crate) const fn intrinsic_batching_allowed() -> bool {
+    false
+}
+
+impl Chunk {
+    /// Runtime-local candidate discovery on an already-materialized chunk.
+    /// No code mutation, no portable changes, no per-instruction VM overhead.
+    pub(crate) fn intrinsic_transform_candidates(&self) -> Vec<IntrinsicTransformCandidate> {
+        use crate::bytecode::Bytecode;
+        if self.resolved_runtime_intrinsics.is_empty() { return Vec::new(); }
+        let cfg = self.control_flow_index();
+        let barrier = |ip: usize| cfg.is_independent_entry(ip) || self.has_intrinsic_transform_metadata(ip);
+        let target = |ip: usize, offset: i32| -> Option<usize> {
+            let ip = i64::try_from(ip).ok()?.checked_add(1)?.checked_add(i64::from(offset))?;
+            usize::try_from(ip).ok().filter(|&ip| ip < self.code.len())
+        };
+        let mut result = Vec::new();
+        for (ip, instruction) in self.code.iter().copied().enumerate() {
+            let (site, operands, miss_ip) = match instruction {
+                Bytecode::TryRuntimeIntrinsic { site, operands, miss_offset } => {
+                    let Some(miss) = target(ip, miss_offset) else { continue; };
+                    (site, operands, Some(miss))
+                }
+                Bytecode::RuntimeIntrinsic { site, operands } => (site, operands, None),
+                _ => continue,
+            };
+            let Some(resolved) = self.resolved_runtime_intrinsic(site) else { continue; };
+            if operands != resolved.executor.expected_operands() || self.has_intrinsic_transform_metadata(ip) {
+                continue;
+            }
+            let input = if resolved.flags.contains(RuntimeIntrinsicExecutionFlags::INPUT_QUICKENABLE) && !barrier(ip) {
+                match operands {
+                    1 if ip >= 1 && !self.has_intrinsic_transform_metadata(ip - 1) => match self.code[ip-1] {
+                        Bytecode::GetLocal(a) => Some(IntrinsicProducerPlan::UnaryLocal(a)),
+                        _ => None,
+                    },
+                    2 if ip >= 2 && !barrier(ip - 1) && !self.has_intrinsic_transform_metadata(ip - 2) => match (self.code[ip-2], self.code[ip-1]) {
+                        (Bytecode::GetLocal(a), Bytecode::GetLocal(b)) => Some(IntrinsicProducerPlan::BinaryLocalLocal(a,b)),
+                        (Bytecode::GetLocal(a), Bytecode::Constant(b)) if usize::from(b) < self.constants.len() => Some(IntrinsicProducerPlan::BinaryLocalConst(a,b)),
+                        (Bytecode::Constant(a), Bytecode::GetLocal(b)) if usize::from(a) < self.constants.len() => Some(IntrinsicProducerPlan::BinaryConstLocal(a,b)),
+                        _ => None,
+                    },
+                    _ => None,
+                }
+            } else { None };
+            let false_branch_ip = if resolved.flags.contains(RuntimeIntrinsicExecutionFlags::BRANCH_FUSIBLE)
+                && !barrier(ip + 1) {
+                match self.code.get(ip + 1) {
+                    Some(Bytecode::JumpIfFalse(offset)) => target(ip + 1, *offset),
+                    _ => None,
+                }
+            } else { None };
+            if input.is_some() || false_branch_ip.is_some() {
+                result.push(IntrinsicTransformCandidate {
+                    head_ip: if input.is_some() { ip - usize::from(operands) } else { ip },
+                    intrinsic_ip: ip, site, input, miss_ip, false_branch_ip,
+                });
+            }
+        }
+        result
+    }
+}
+
 /// Compact derived behavioral flags (`RIF-D035`, `RIF-D063`).
 ///
 /// Always derived from the trusted exact execution-lane contract and validated
@@ -546,6 +663,63 @@ mod tests {
     };
     use telos_ast::ast::SourceRange;
     use telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry;
+
+    #[test]
+    fn intrinsic_candidates_preserve_cfg_provenance_and_miss_order() {
+        let mut chunk = Chunk::new();
+        let (callable, binding) = RuntimeIntrinsicRegistry::canonical().iter_callables()
+            .find(|(_, binding)| binding.operation == RuntimeIntrinsicOperation::NumberLess).unwrap();
+        let mut proof = number_mul_proof();
+        proof.operation = binding.operation;
+        proof.callable = callable.clone();
+        proof.native_key = binding.native_key;
+        chunk.executable_semantics.add_runtime_intrinsic_proof(proof, SourceRange::default()).unwrap();
+        for instruction in [
+            Bytecode::GetLocal(0),
+            Bytecode::GetLocal(1),
+            Bytecode::TryRuntimeIntrinsic { site: 0, operands: 2, miss_offset: 2 },
+            Bytecode::JumpIfFalse(2),
+            Bytecode::Return,
+            Bytecode::Return,
+            Bytecode::Return,
+        ] {
+            chunk.add_instruction(instruction,SourceRange::default());
+        }
+        chunk.materialize_runtime_intrinsics().unwrap();
+        let original = chunk.code.clone();
+        let candidates = chunk.intrinsic_transform_candidates();
+        assert_eq!(candidates, vec![IntrinsicTransformCandidate {
+            head_ip: 0, intrinsic_ip: 2, site: 0,
+            input: Some(IntrinsicProducerPlan::BinaryLocalLocal(0,1)),
+            miss_ip: Some(5), false_branch_ip: Some(6),
+        }]);
+        assert_eq!(chunk.code, original);
+        assert!(!intrinsic_batching_allowed());
+        let mut stack = vec![Value::int(99),Value::float(2.5),Value::int(3)];
+        candidates[0].input.unwrap().reconstruct(&mut stack,1,&[]).unwrap();
+        assert_eq!(stack, vec![Value::int(99),Value::float(2.5),Value::int(3),Value::float(2.5),Value::int(3)]);
+        for (plan, expected) in [
+            (IntrinsicProducerPlan::UnaryLocal(0), vec![Value::int(11)]),
+            (IntrinsicProducerPlan::BinaryLocalConst(0,0),vec![Value::int(11),Value::int(42)]),
+            (IntrinsicProducerPlan::BinaryConstLocal(0,0),vec![Value::int(42),Value::int(11)]),
+        ] {
+            let mut stack = vec![Value::int(11)];
+            plan.reconstruct(&mut stack,0,&[Value::int(42)]).unwrap();
+            assert_eq!(&stack[1..],expected.as_slice());
+        }
+        // Every relative target into an interior defeats that transform.
+        let mut targeted = chunk.clone();
+        targeted.code[4] = Bytecode::Jump(-4); // target second producer at 1
+        assert_eq!(targeted.intrinsic_transform_candidates()[0].input,None);
+        targeted.code[4] = Bytecode::Jump(-2); // target consumer at 3
+        assert_eq!(targeted.intrinsic_transform_candidates()[0].false_branch_ip,None);
+        targeted.code[4] = Bytecode::Return;
+        targeted.resolved_call_environments.insert(2,0);
+        assert!(targeted.intrinsic_transform_candidates().is_empty());
+        targeted.resolved_call_environments.clear();
+        targeted.portable_case_trait_sites.push(telos_compiler_artifact::executable::prototype::PortableCaseTraitSiteV1 { instruction:1, operation:0 });
+        assert_eq!(targeted.intrinsic_transform_candidates()[0].input,None);
+    }
 
     fn number_mul_proof() -> ExecutableRuntimeIntrinsicProof {
         let registry = RuntimeIntrinsicRegistry::canonical();
