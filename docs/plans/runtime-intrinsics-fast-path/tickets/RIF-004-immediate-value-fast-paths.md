@@ -71,7 +71,16 @@ Representation:
 Guarded(Bool)
 ```
 
-or `Guaranteed(Bool)` only where RIF-016's durable physical-representation analysis proves it.
+or:
+
+```text
+Guaranteed {
+  shape: Bool,
+  basis: CanonicalDomain
+}
+```
+
+only where RIF-016's trusted-domain analysis and artifact admission prove it.
 
 Kernel:
 
