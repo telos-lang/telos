@@ -363,8 +363,9 @@ For every row prove:
 12. anchor maps to same operation in current native catalog;
 13. callable and anchor identity agree;
 14. orientation is valid;
-15. trusted execution contract exists;
-16. no artifact-supplied field widens runtime behavior.
+15. operation structural descriptor exists;
+16. exact callable binding + shape + coverage resolves to a trusted execution-lane contract;
+17. no artifact-supplied field widens runtime behavior.
 
 Any failure rejects before execution.
 
@@ -376,7 +377,7 @@ For every intrinsic instruction:
 
 - site index is in range;
 - referenced site is admitted;
-- `operands` equals trusted descriptor operand count;
+- `operands` equals the trusted operation structural descriptor operand count;
 - branch target is valid for `TryRuntimeIntrinsic`;
 - incoming stack is sufficient;
 - edge-specific stack transfer is valid.
@@ -434,10 +435,10 @@ with:
 ```text
 executor
 Stack input plan
-derived flags
+flags derived from the exact execution-lane contract
 ```
 
-Operation + representation shape resolve once.
+Operation + exact callable binding + representation shape + coverage resolve once to both the executor and its trusted execution-lane contract.
 
 Do not leave the VM to reconstruct executor selection per hit.
 
