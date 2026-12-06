@@ -707,6 +707,7 @@ pub(crate) fn validate_package_executable_image_with_proof_snapshot(
     validate_package_trait_invocations(&image)?;
     validate_proxy_handler_coordinates(&image, proof_snapshot)?;
     validate_case_trait_sites(&image, snapshot)?;
+    validate_package_runtime_intrinsics(&image, prefixes, proof_snapshot)?;
     if image.requires_executable_schema_v16() || image.requires_executable_schema_v18() || image.requires_executable_schema_v33() {
         let mut context = ExecutableValidationContext {
             snapshot: Some(snapshot),
@@ -7329,6 +7330,257 @@ fn validate_runtime_intrinsic_sites(
                         ),
                     ));
                 }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Validates runtime-intrinsic semantic pool rows and instruction operands on a
+/// package executable image (`RIF-008`). Package executables do not own Universe
+/// `native_anchors`; instead, every `ExactCallable` site must leave
+/// `native_anchor` absent and agree with P7 callable authority in
+/// `proof_snapshot`, `RuntimeIntrinsicRegistry::canonical()`,
+/// `NATIVE_SURFACE_CATALOG`, and the Universe prefix `native_anchors`.
+fn validate_package_runtime_intrinsics(
+    image: &ExecutableImageV1,
+    prefixes: &[&ExecutableImageV1],
+    proof_snapshot: &telos_semantic::SemanticSnapshot,
+) -> Result<(), ExecutableValidationError> {
+    use super::semantic_materialize::{
+        materialize_runtime_intrinsic_callable, runtime_intrinsic_authority, runtime_intrinsic_coverage, runtime_intrinsic_operation,
+        runtime_representation_proof,
+    };
+    use telos_common::runtime_intrinsic::{
+        RuntimeIntrinsicAuthoritySpec, RuntimeIntrinsicOperation, RuntimeRepresentationGuaranteeBasis, RuntimeRepresentationProof,
+    };
+    use telos_type_meta::identity::StableCallableOwnerRef;
+
+    let has_any_sites = image.semantic_pools.iter().any(|pool| !pool.runtime_intrinsics.is_empty());
+    let has_any_instrs = image.prototypes.iter().any(|prototype| {
+        prototype.code.iter().any(|instruction| {
+            matches!(
+                instruction,
+                PortableInstructionV1::TryRuntimeIntrinsic { .. } | PortableInstructionV1::RuntimeIntrinsic { .. }
+            )
+        })
+    });
+    if !has_any_sites && !has_any_instrs {
+        return Ok(());
+    }
+
+    let registry = telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry::canonical();
+    for (pool_index, pool) in image.semantic_pools.iter().enumerate() {
+        let fail = |row: usize, detail: String| ExecutableValidationError::InvalidSemanticProduct {
+            pool: pool_index,
+            family: "runtime intrinsic site",
+            row,
+            detail,
+        };
+        for (row, site) in pool.runtime_intrinsics.iter().enumerate() {
+            let operation = runtime_intrinsic_operation(&site.operation);
+            let representation = runtime_representation_proof(&site.representation);
+            let authority = runtime_intrinsic_authority(&site.authority);
+            let coverage = runtime_intrinsic_coverage(&site.coverage);
+
+            let callable = materialize_runtime_intrinsic_callable(&site.callable).map_err(|detail| fail(row, detail))?;
+            let in_p7_authority =
+                proof_snapshot.callable_signatures.get(&callable).is_some() || registry.binding_for_callable(&callable).is_some();
+            if !in_p7_authority {
+                return Err(ExecutableValidationError::UnknownSemanticIdentity {
+                    pool: pool_index,
+                    family: "runtime intrinsic callable",
+                    row,
+                });
+            }
+            let Some(binding) = registry.binding_for_callable(&callable) else {
+                return Err(fail(
+                    row,
+                    format!("callable {:?} is not registered in the canonical runtime-intrinsic registry", callable),
+                ));
+            };
+            if binding.operation != operation {
+                return Err(fail(
+                    row,
+                    format!(
+                        "site operation {:?} disagrees with canonical binding operation {:?}",
+                        operation, binding.operation
+                    ),
+                ));
+            }
+            let shape = representation.shape();
+            if !binding.supports_shape(shape) {
+                return Err(fail(
+                    row,
+                    format!("shape {:?} is not supported by canonical binding for {:?}", shape, operation),
+                ));
+            }
+            if let RuntimeRepresentationProof::Guaranteed { shape: guaranteed_shape, basis } = representation {
+                match basis {
+                    RuntimeRepresentationGuaranteeBasis::CanonicalDomain => {
+                        if !binding.proves_canonical_domain(guaranteed_shape) {
+                            return Err(fail(
+                                row,
+                                format!(
+                                    "CanonicalDomain guarantee for {:?} rejected: canonical binding domain is {:?}",
+                                    guaranteed_shape, binding.domain_representation
+                                ),
+                            ));
+                        }
+                    }
+                }
+            }
+            if registry.execution_lane_contract(binding, shape, coverage).is_none() {
+                return Err(fail(
+                    row,
+                    format!(
+                        "no trusted execution-lane contract exists for ({:?}, {:?}, {:?})",
+                        operation, shape, coverage
+                    ),
+                ));
+            }
+            if site.orientation.is_some() {
+                let bilateral_op = matches!(
+                    operation,
+                    RuntimeIntrinsicOperation::NumberAdd
+                        | RuntimeIntrinsicOperation::NumberSub
+                        | RuntimeIntrinsicOperation::NumberMul
+                        | RuntimeIntrinsicOperation::NumberLess
+                        | RuntimeIntrinsicOperation::NumberLessEqual
+                        | RuntimeIntrinsicOperation::NumberGreater
+                        | RuntimeIntrinsicOperation::NumberGreaterEqual
+                        | RuntimeIntrinsicOperation::NumberCompare
+                );
+                if !bilateral_op {
+                    return Err(fail(
+                        row,
+                        format!("bilateral orientation is not semantically meaningful for {:?}", operation),
+                    ));
+                }
+            }
+            match authority {
+                RuntimeIntrinsicAuthoritySpec::ExactCallable => {
+                    if site.native_anchor.is_some() {
+                        return Err(fail(
+                            row,
+                            "package runtime-intrinsic site must not carry an image-local native_anchor".to_owned(),
+                        ));
+                    }
+                    let Some(expected_key) = binding.native_key else {
+                        return Err(fail(
+                            row,
+                            format!("canonical binding for {:?} has no native PrimitiveKey", operation),
+                        ));
+                    };
+                    let Some(catalog_record) = telos_native_surface::NATIVE_SURFACE_CATALOG
+                        .iter()
+                        .find(|record| record.surface.key == expected_key)
+                    else {
+                        return Err(fail(
+                            row,
+                            format!("canonical native key {:?} is absent from NATIVE_SURFACE_CATALOG", expected_key),
+                        ));
+                    };
+                    if catalog_record.runtime_intrinsic() != Some(operation) {
+                        return Err(fail(
+                            row,
+                            format!(
+                                "native catalog record {:?} maps to {:?}, disagreeing with {:?}",
+                                expected_key,
+                                catalog_record.runtime_intrinsic(),
+                                operation
+                            ),
+                        ));
+                    }
+                    let expected_binding_key = crate::native::primitive_binding_key(expected_key);
+                    let prefix_anchor = prefixes
+                        .iter()
+                        .flat_map(|prefix| prefix.native_anchors.iter())
+                        .find(|anchor| anchor.binding_key == expected_binding_key);
+                    if let Some(anchor) = prefix_anchor {
+                        let callable_matches_anchor = matches!(
+                            &site.callable.owner,
+                            StableCallableOwnerRef::Declaration(decl)
+                                if decl == &anchor.owner.declaration
+                                    && site.callable.side == anchor.owner.side
+                                    && callable.selector.encode() == anchor.signature.selector
+                        );
+                        if !callable_matches_anchor {
+                            return Err(fail(
+                                row,
+                                format!(
+                                    "stable callable {:?} disagrees with Universe native anchor owner {:?} / selector '{}'",
+                                    site.callable, anchor.owner, anchor.signature.selector
+                                ),
+                            ));
+                        }
+                    } else if prefixes.iter().any(|prefix| !prefix.native_anchors.is_empty()) {
+                        return Err(fail(
+                            row,
+                            format!("Universe prefix is missing native anchor '{}'", expected_binding_key),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    // Validate instruction-level RuntimeIntrinsicSite references on every package prototype.
+    for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
+        let pool = image.semantic_pools.get(prototype.semantics.0 as usize).ok_or_else(|| {
+            ExecutableValidationError::InvalidExecutableReference {
+                table: "prototype semantic pools",
+                index: prototype_index,
+                detail: format!("semantic pool {} is absent", prototype.semantics.0),
+            }
+        })?;
+        for (instruction_index, instruction) in prototype.code.iter().enumerate() {
+            let invalid = |detail: String| ExecutableValidationError::InvalidInstruction {
+                prototype: prototype_index,
+                instruction: instruction_index,
+                operand: "runtime intrinsic site",
+                detail,
+            };
+            match *instruction {
+                PortableInstructionV1::TryRuntimeIntrinsic { site, operands, .. } => {
+                    let Some(row) = pool.runtime_intrinsics.get(usize::from(site)) else {
+                        return Err(invalid(format!("runtime intrinsic site {site} is out of bounds")));
+                    };
+                    let operation = runtime_intrinsic_operation(&row.operation);
+                    let representation = runtime_representation_proof(&row.representation);
+                    let expected_operands = operation.descriptor().operands;
+                    if operands != expected_operands {
+                        return Err(invalid(format!(
+                            "TryRuntimeIntrinsic operand count {operands} mismatches {:?} descriptor (expected {expected_operands})",
+                            operation
+                        )));
+                    }
+                    if representation.is_guaranteed() {
+                        return Err(invalid(
+                            "TryRuntimeIntrinsic cannot reference a Guaranteed runtime-intrinsic site".to_owned(),
+                        ));
+                    }
+                }
+                PortableInstructionV1::RuntimeIntrinsic { site, operands } => {
+                    let Some(row) = pool.runtime_intrinsics.get(usize::from(site)) else {
+                        return Err(invalid(format!("runtime intrinsic site {site} is out of bounds")));
+                    };
+                    let operation = runtime_intrinsic_operation(&row.operation);
+                    let representation = runtime_representation_proof(&row.representation);
+                    let expected_operands = operation.descriptor().operands;
+                    if operands != expected_operands {
+                        return Err(invalid(format!(
+                            "RuntimeIntrinsic operand count {operands} mismatches {:?} descriptor (expected {expected_operands})",
+                            operation
+                        )));
+                    }
+                    if representation.is_guarded() {
+                        return Err(invalid(
+                            "unconditional RuntimeIntrinsic cannot reference a Guarded runtime-intrinsic site".to_owned(),
+                        ));
+                    }
+                }
+                _ => {}
             }
         }
     }

@@ -3205,6 +3205,111 @@ impl<'vm> Compiler<'vm> {
         Ok(())
     }
 
+    /// Looks up a canonically projected runtime-intrinsic lowering spec for the
+    /// bilateral binary operator site at `range` (`RIF-009`).
+    fn runtime_intrinsic_for_bilateral(
+        &self,
+        range: SourceRange,
+    ) -> Option<crate::modules::semantic_lowering::RuntimeIntrinsicLoweringSpec> {
+        let (_, spec) = self.lowering()?.runtime_intrinsics.iter().find(|(key, _)| {
+            key.site.range == range
+                && key.site.interpolation_site.is_none()
+                && key.site.kind == crate::modules::semantic_lowering::LoweringSiteKind::ResolvedInvoke
+                && key.orientation == Some(crate::modules::semantic_lowering::BilateralOrientation::Direct)
+        })?;
+        let spec = spec.clone();
+        let proof = crate::chunk::ExecutableRuntimeIntrinsicProof {
+            operation: spec.operation,
+            callable: spec.callable.clone(),
+            representation: spec.representation,
+            authority: spec.authority,
+            coverage: spec.coverage,
+            native_key: spec.native_key,
+            orientation: spec.orientation,
+        };
+        crate::vm::runtime_intrinsic::resolve_runtime_intrinsic(&proof).ok()?;
+        Some(spec)
+    }
+
+    /// Emits a deferred cold-block `ReserveScratchLocal(slot)` updating peak
+    /// `max_slots` WITHOUT mutating lexical `locals`, `num_locals`, or
+    /// `local_names` (`RIF-D061`).
+    pub(super) fn emit_deferred_scratch_reserve(&mut self, slot: u16, range: SourceRange) {
+        self.emit(Bytecode::ReserveScratchLocal(slot), range);
+        let func = self.functions.last_mut().expect("active compiler function");
+        let needed = usize::from(slot) + 1;
+        if needed > func.max_slots {
+            func.max_slots = needed;
+        }
+    }
+
+    /// Emits deferred cold-block `ReleaseScratchLocal` opcodes top-down WITHOUT
+    /// mutating lexical `locals`, `num_locals`, or `local_names` (`RIF-D061`).
+    pub(super) fn emit_deferred_scratch_release(&mut self, first_slot: u16, count: usize, range: SourceRange) {
+        for slot in (usize::from(first_slot)..usize::from(first_slot) + count).rev() {
+            self.emit(Bytecode::ReleaseScratchLocal(slot as u16), range);
+        }
+    }
+
+    /// Flushes all deferred cold runtime-intrinsic fallback stubs after the
+    /// function's terminal `Return` and before `max_slots` capture /
+    /// superinstruction fusion / runtime-intrinsic materialization (`RIF-009`).
+    pub(super) fn flush_deferred_runtime_intrinsic_fallbacks(&mut self) -> Result<(), CompilerError> {
+        let fallbacks = std::mem::take(
+            &mut self
+                .functions
+                .last_mut()
+                .expect("active compiler function")
+                .deferred_runtime_intrinsic_fallbacks,
+        );
+        for fallback in fallbacks {
+            let cold_start = self.chunk_len();
+            self.patch_forward_jump_to(fallback.try_ip, cold_start);
+            match fallback.kind {
+                super::state::DeferredRuntimeIntrinsicFallbackKind::Bilateral {
+                    direct,
+                    reflected,
+                    operator_idx,
+                    direct_executable,
+                    reflected_executable,
+                    compare,
+                } => {
+                    let left_slot = fallback.active_local_depth;
+                    let right_slot = left_slot.checked_add(1).ok_or_else(|| {
+                        CompilerError::Message("deferred runtime-intrinsic bilateral scratch slot overflow".into())
+                    })?;
+                    // On miss, operands remain on the stack in `[..., lhs, rhs]` order.
+                    // Insert scratch slots at historical `active_local_depth` (which shifts
+                    // `[lhs, rhs]` and any open upvalues above `active_local_depth` safely),
+                    // then spill `rhs` and `lhs` into `right_slot` and `left_slot`.
+                    self.emit_deferred_scratch_reserve(left_slot, fallback.source_range);
+                    self.emit_deferred_scratch_reserve(right_slot, fallback.source_range);
+                    self.emit(Bytecode::SetLocal(right_slot), fallback.source_range);
+                    self.emit(Bytecode::Pop, fallback.source_range);
+                    self.emit(Bytecode::SetLocal(left_slot), fallback.source_range);
+                    self.emit(Bytecode::Pop, fallback.source_range);
+
+                    self.emit_bilateral_dispatch_body(
+                        left_slot,
+                        right_slot,
+                        direct,
+                        reflected,
+                        operator_idx,
+                        direct_executable,
+                        reflected_executable,
+                        compare,
+                        fallback.source_range,
+                    )?;
+                    self.emit_deferred_scratch_release(left_slot, 2, fallback.source_range);
+                    let jump_ip = self.chunk_len();
+                    let offset = fallback.continuation_ip as i32 - (jump_ip as i32 + 1);
+                    self.emit(Bytecode::Jump(offset), fallback.source_range);
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn compile_bilateral_binary(&mut self, left: Expr, right: Expr, op: &BinaryOp, range: SourceRange) -> Result<(), CompilerError> {
         // The semantic operator registry is the only authority for selector
         // names, labels, and reflected-result rules.
@@ -3214,6 +3319,87 @@ impl<'vm> Compiler<'vm> {
             .ok_or_else(|| CompilerError::Message(format!("operator `{}` has no reflected orientation", spec.name)))?;
         let (operator, direct_name, reflected_name) = (spec.name, spec.name, reflected_spec.name);
         let compare = matches!(op, BinaryOp::Compare);
+
+        // The published plan decides which orientations exist. A refuted
+        // orientation is never lowered; a site without a plan keeps both.
+        let (direct_executable, reflected_executable) = self
+            .lowering()
+            .and_then(|lowering| lowering.bilateral_plans.get(&range))
+            .map_or((true, true), |plan| (plan.direct.is_executable(), plan.reflected.is_executable()));
+
+        // RIF-009: When semantic lowering certifies a runtime intrinsic for this
+        // bilateral site, evaluate `left` and `right` stack-resident with ZERO
+        // scratch local reservations on the hot path, emit `TryRuntimeIntrinsic`
+        // (or unconditional `RuntimeIntrinsic` if `Guaranteed`), and defer the
+        // generic bilateral fallback to a cold stub after `Return`.
+        if let Some(rif_spec) = self.runtime_intrinsic_for_bilateral(range) {
+            self.compile_expr(left)?;
+            self.compile_expr(right)?;
+            let active_local_depth = u16::try_from(self.functions.last().expect("active compiler function").num_locals)
+                .map_err(|_| CompilerError::Message("active local depth exceeds u16 for runtime intrinsic".into()))?;
+            let proof = crate::chunk::ExecutableRuntimeIntrinsicProof {
+                operation: rif_spec.operation,
+                callable: rif_spec.callable,
+                representation: rif_spec.representation,
+                authority: rif_spec.authority,
+                coverage: rif_spec.coverage,
+                native_key: rif_spec.native_key,
+                orientation: rif_spec.orientation,
+            };
+            let operands = rif_spec.operation.descriptor().operands;
+            let site = self
+                .functions
+                .last_mut()
+                .expect("active compiler function")
+                .chunk
+                .executable_semantics
+                .add_runtime_intrinsic_proof(proof, range)?;
+            if rif_spec.representation.is_guaranteed() {
+                self.emit(Bytecode::RuntimeIntrinsic { site, operands }, range);
+                return Ok(());
+            }
+
+            let direct_selector = encode_selector(direct_name, &[None], SignatureKind::Method(1));
+            let direct_symbol = self.vm.interner.intern(&direct_selector);
+            let direct = self.add_constant(Value::symbol(direct_symbol), range)?;
+            let reflected_label = spec.reflected_argument_label().map(str::to_owned);
+            let reflected_selector = encode_selector(reflected_name, &[reflected_label], SignatureKind::Method(1));
+            let reflected_symbol = self.vm.interner.intern(&reflected_selector);
+            let reflected = self.add_constant(Value::symbol(reflected_symbol), range)?;
+            let operator_symbol = self.vm.interner.intern(operator);
+            let operator_idx = self.add_constant(Value::symbol(operator_symbol), range)?;
+
+            let try_ip = self.chunk_len();
+            self.emit(
+                Bytecode::TryRuntimeIntrinsic {
+                    site,
+                    operands,
+                    miss_offset: 0,
+                },
+                range,
+            );
+            let continuation_ip = self.chunk_len();
+            self.functions
+                .last_mut()
+                .expect("active compiler function")
+                .deferred_runtime_intrinsic_fallbacks
+                .push(super::state::DeferredRuntimeIntrinsicFallback {
+                    try_ip,
+                    continuation_ip,
+                    source_range: range,
+                    active_local_depth,
+                    kind: super::state::DeferredRuntimeIntrinsicFallbackKind::Bilateral {
+                        direct,
+                        reflected,
+                        operator_idx,
+                        direct_executable,
+                        reflected_executable,
+                        compare,
+                    },
+                });
+            return Ok(());
+        }
+
         let left_slot = self.reserve_pack_scratch("$bilateral_left", range)?;
         self.compile_expr(left)?;
         self.emit(Bytecode::SetLocal(left_slot), range);
@@ -3233,12 +3419,34 @@ impl<'vm> Compiler<'vm> {
         let operator_symbol = self.vm.interner.intern(operator);
         let operator_idx = self.add_constant(Value::symbol(operator_symbol), range)?;
 
-        // The published plan decides which orientations exist. A refuted
-        // orientation is never lowered; a site without a plan keeps both.
-        let (direct_executable, reflected_executable) = self
-            .lowering()
-            .and_then(|lowering| lowering.bilateral_plans.get(&range))
-            .map_or((true, true), |plan| (plan.direct.is_executable(), plan.reflected.is_executable()));
+        self.emit_bilateral_dispatch_body(
+            left_slot,
+            right_slot,
+            direct,
+            reflected,
+            operator_idx,
+            direct_executable,
+            reflected_executable,
+            compare,
+            range,
+        )?;
+        self.release_pack_scratch_from(left_slot, 2, range);
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn emit_bilateral_dispatch_body(
+        &mut self,
+        left_slot: u16,
+        right_slot: u16,
+        direct: u16,
+        reflected: u16,
+        operator_idx: u16,
+        direct_executable: bool,
+        reflected_executable: bool,
+        compare: bool,
+        range: SourceRange,
+    ) -> Result<(), CompilerError> {
         if !(direct_executable && reflected_executable) {
             let attempt = match (direct_executable, reflected_executable) {
                 (true, false) => Some((left_slot, right_slot, direct, crate::modules::semantic_lowering::BilateralOrientation::Direct)),
@@ -3279,7 +3487,6 @@ impl<'vm> Compiler<'vm> {
             if let Some(success) = success {
                 self.patch_forward_jump_to(success, cleanup);
             }
-            self.release_pack_scratch_from(left_slot, 2, range);
             return Ok(());
         }
 
@@ -3353,7 +3560,6 @@ impl<'vm> Compiler<'vm> {
         for jump in success_jumps {
             self.patch_forward_jump_to(jump, cleanup);
         }
-        self.release_pack_scratch_from(left_slot, 2, range);
         Ok(())
     }
 

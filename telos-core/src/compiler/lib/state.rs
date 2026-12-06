@@ -88,6 +88,32 @@ pub(crate) struct FunctionState {
     /// Scrutinee locals and semantic owner of materialized match arms in this activation.
     pub(super) case_witness_scopes: Vec<CaseWitnessScope>,
     pub(super) product_plan: super::product_opt::ProductFunctionPlan,
+    /// Deferred cold fallback stubs for guarded `TryRuntimeIntrinsic` sites,
+    /// flushed after the terminal `Return` before callable finalization (`RIF-009`).
+    pub(super) deferred_runtime_intrinsic_fallbacks: Vec<DeferredRuntimeIntrinsicFallback>,
+}
+
+/// Deferred cold fallback emitted after a callable's terminal `Return` when a
+/// guarded [`crate::bytecode::Bytecode::TryRuntimeIntrinsic`] misses at runtime
+/// (`RIF-009`, `RIF-010`).
+pub(super) struct DeferredRuntimeIntrinsicFallback {
+    pub(super) try_ip: usize,
+    pub(super) continuation_ip: usize,
+    pub(super) source_range: SourceRange,
+    pub(super) active_local_depth: u16,
+    pub(super) kind: DeferredRuntimeIntrinsicFallbackKind,
+}
+
+/// Kind of generic fallback emitted inside a deferred cold block.
+pub(super) enum DeferredRuntimeIntrinsicFallbackKind {
+    Bilateral {
+        direct: u16,
+        reflected: u16,
+        operator_idx: u16,
+        direct_executable: bool,
+        reflected_executable: bool,
+        compare: bool,
+    },
 }
 
 /// Exact active match arm whose opened case local may authorize checked
@@ -163,6 +189,7 @@ impl FunctionState {
             active_virtual_products: std::collections::BTreeMap::new(),
             case_witness_scopes: Vec::new(),
             product_plan: super::product_opt::ProductFunctionPlan::default(),
+            deferred_runtime_intrinsic_fallbacks: Vec::new(),
         }
     }
 }

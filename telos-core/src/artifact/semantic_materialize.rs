@@ -324,13 +324,13 @@ impl<'a> SemanticPoolRelocator<'a> {
         }
         for row in &self.source.runtime_intrinsics {
             let callable = materialize_runtime_intrinsic_callable(&row.callable).map_err(internal)?;
-            let native_key = row
-                .native_anchor
-                .map(|anchor_id| {
+            let authority = runtime_intrinsic_authority(&row.authority);
+            let native_key = match row.native_anchor {
+                Some(anchor_id) => {
                     let anchor = self.native_anchors.get(anchor_id.0 as usize).ok_or_else(|| {
                         internal(format!("runtime intrinsic native anchor {} is out of bounds", anchor_id.0))
                     })?;
-                    telos_native_surface::NATIVE_SURFACE_CATALOG
+                    let key = telos_native_surface::NATIVE_SURFACE_CATALOG
                         .iter()
                         .map(|record| record.surface.key)
                         .find(|key| crate::native::primitive_binding_key(*key) == anchor.binding_key)
@@ -339,14 +339,33 @@ impl<'a> SemanticPoolRelocator<'a> {
                                 "runtime intrinsic native anchor '{}' does not match any canonical primitive key",
                                 anchor.binding_key
                             ))
-                        })
-                })
-                .transpose()?;
+                        })?;
+                    Some(key)
+                }
+                None => match authority {
+                    telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec::ExactCallable => {
+                        if !self.native_anchors.is_empty() {
+                            return Err(internal(
+                                "Universe runtime intrinsic site with ExactCallable authority is missing native_anchor",
+                            ));
+                        }
+                        let binding = telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry::canonical()
+                            .binding_for_callable(&callable)
+                            .ok_or_else(|| {
+                                internal(format!(
+                                    "package runtime intrinsic callable {:?} is not in canonical registry",
+                                    callable
+                                ))
+                            })?;
+                        binding.native_key
+                    }
+                },
+            };
             output.runtime_intrinsic_proofs.push(crate::chunk::ExecutableRuntimeIntrinsicProof {
                 operation: runtime_intrinsic_operation(&row.operation),
                 callable,
                 representation: runtime_representation_proof(&row.representation),
-                authority: runtime_intrinsic_authority(&row.authority),
+                authority,
                 coverage: runtime_intrinsic_coverage(&row.coverage),
                 native_key,
                 orientation: row.orientation.as_ref().map(runtime_bilateral_orientation),

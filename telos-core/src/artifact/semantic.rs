@@ -353,13 +353,21 @@ pub(crate) fn project_semantic_pool(
                         format!("exact-callable runtime intrinsic site {index} is missing its native PrimitiveKey"),
                     );
                 };
-                let Some(&anchor_id) = native_anchor_by_key.get(&key) else {
-                    return fail(
-                        "runtime_intrinsics",
-                        format!("runtime intrinsic site {index} native key {key:?} has no captured NativeAnchorId"),
-                    );
-                };
-                Some(anchor_id)
+                if native_anchor_by_key.is_empty() {
+                    // Package executable images do not carry a local `native_anchors` table
+                    // (Universe owns all native anchors). Admission verifies the exact
+                    // `callable` against P7 authority, `RuntimeIntrinsicRegistry`,
+                    // `NATIVE_SURFACE_CATALOG`, and the Universe prefix anchors.
+                    None
+                } else {
+                    let Some(&anchor_id) = native_anchor_by_key.get(&key) else {
+                        return fail(
+                            "runtime_intrinsics",
+                            format!("runtime intrinsic site {index} native key {key:?} has no captured NativeAnchorId"),
+                        );
+                    };
+                    Some(anchor_id)
+                }
             }
         };
         project.output.runtime_intrinsics.push(PortableRuntimeIntrinsicSiteV1 {

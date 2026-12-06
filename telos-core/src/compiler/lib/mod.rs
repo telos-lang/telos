@@ -661,7 +661,6 @@ impl<'vm> Compiler<'vm> {
             }
         }
 
-        let max_slots = self.functions.last().unwrap().max_slots;
         self.end_scope(EmptySourceRange);
 
         if !last_is_return {
@@ -672,8 +671,10 @@ impl<'vm> Compiler<'vm> {
             }
             self.emit(Bytecode::Return, EmptySourceRange);
         }
+        self.flush_deferred_runtime_intrinsic_fallbacks()?;
 
         let mut func = self.functions.pop().unwrap();
+        let max_slots = func.max_slots;
         func.chunk.fuse_superinstructions()?;
         func.chunk.prepare_invoke_sites(&mut self.vm.interner).map_err(|e| CompilerError::Message(e.to_string()))?;
         func.chunk.materialize_runtime_intrinsics().map_err(|e| CompilerError::Message(e.to_string()))?;
@@ -728,11 +729,12 @@ impl<'vm> Compiler<'vm> {
             self.emit(Bytecode::GetField(slot), range);
         }
 
-        let max_slots = self.functions.last().unwrap().max_slots;
         self.end_scope(EmptySourceRange);
         self.emit(Bytecode::Return, EmptySourceRange);
+        self.flush_deferred_runtime_intrinsic_fallbacks()?;
 
         let mut func = self.functions.pop().unwrap();
+        let max_slots = func.max_slots;
         func.chunk.fuse_superinstructions()?;
         func.chunk.prepare_invoke_sites(&mut self.vm.interner).map_err(|e| CompilerError::Message(e.to_string()))?;
         func.chunk.materialize_runtime_intrinsics().map_err(|e| CompilerError::Message(e.to_string()))?;
@@ -805,6 +807,7 @@ impl<'vm> Compiler<'vm> {
             }
             self.emit(Bytecode::Return, EmptySourceRange);
         }
+        self.flush_deferred_runtime_intrinsic_fallbacks()?;
 
         let name_sym = self.vm.heap.module(self.module).name_sym;
         let mut func = self.functions.pop().unwrap();
