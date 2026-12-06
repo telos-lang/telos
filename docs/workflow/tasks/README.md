@@ -10,6 +10,7 @@ The structured ticket system in `docs/tasks/` remains separate and retains its o
 
 | Plan | Open | Closed | Planned | Existing ticket register |
 |---|---:|---:|---:|---|
+| `evaluate-data-opt` | — | — | [17](planned/evaluate-data-opt/) | [register](../../plans/evaluate-data-opt/tickets/README.md) |
 | `optimization` | [25](open/optimization/) | [8](closed/optimization/) | — | [register](../../plans/optimization/tickets/README.md) |
 | `runtime-intrinsics-fast-path` | [15](open/runtime-intrinsics-fast-path/) | — | [1](planned/runtime-intrinsics-fast-path/) | [register](../../plans/runtime-intrinsics-fast-path/tickets/README.md) |
 | `runtime-opt` | [10](open/runtime-opt/) | [1](closed/runtime-opt/) | [1](planned/runtime-opt/) | [register](../../plans/runtime-opt/tickets/README.md) |
@@ -17,4 +18,4 @@ The structured ticket system in `docs/tasks/` remains separate and retains its o
 | `semantic-compilation-next-wave` | [17](open/semantic-compilation-next-wave/) | [9](closed/semantic-compilation-next-wave/) | — | [register](../../plans/semantic-compilation-next-wave/tickets/README.md) |
 | `semantic-compilation-optimization` | [6](open/semantic-compilation-optimization/) | [12](closed/semantic-compilation-optimization/) | — | [register](../../plans/semantic-compilation-optimization/tickets/README.md) |
 
-Total: **117 plan tickets**.
+Total: **134 plan tickets**.
