@@ -2,39 +2,161 @@
 
 Priority: **P0**  
 State: **OPEN**  
-Depends on: RTO-001 attribution for final first-operation choice.
+Depends on: implementation-time baseline audit; RTO-001 attribution informs measurement but no longer decides the forcing operation.  
+Blocks: RIF-002, RIF-003, RIF-008, RIF-009, RIF-010.
 
-## Objective
+## 1. Objective
 
-Create the VM-free vocabulary and semantic proof that authorizes a call/operator site to bypass callable activation.
+Establish the complete VM-independent identity and semantic authority chain that permits an exact Telos call edge to bypass callable activation.
 
-## Deliverable A — common vocabulary
+This ticket owns **proof publication only**. It does not add intrinsic bytecodes or execute kernels.
 
-Create:
+The forcing operation is ratified as:
+
+```text
+RuntimeIntrinsicOperation::NumberMul
+semantic domain: Int × Int
+first representation lane: Guarded(ImmediateIntImmediateInt)
+first coverage: FastShapeOnly
+authority: ExactCallable
+```
+
+RTO-001 remains useful for performance attribution, but the implementation no longer waits on it to choose between add/sub/mul.
+
+---
+
+## 2. Normative references
+
+This ticket must conform to:
+
+- [../ARCHITECTURE.md](../ARCHITECTURE.md)
+- [../DATA-MODEL.md](../DATA-MODEL.md)
+- [../SEMANTIC-AUTHORITY.md](../SEMANTIC-AUTHORITY.md)
+- [../DECISIONS.md](../DECISIONS.md)
+- [../INTRINSIC-CATALOG.md](../INTRINSIC-CATALOG.md)
+
+If an older comment or plan fragment conflicts with those documents, those documents win.
+
+---
+
+## 3. Deliverable A — common operation vocabulary
+
+Create the common runtime-intrinsic module, conceptually:
 
 ```text
 telos-common/src/runtime_intrinsic.rs
 ```
 
-with:
+Add only the operations/shapes needed by the forcing and immediate next-wave work.
 
-- `RuntimeIntrinsicOperation`;
-- `RuntimeIntrinsicFastShape`.
+Required first set:
 
-Initially include only operations needed for first numeric and immediate next-wave work.
+```rust
+pub enum RuntimeIntrinsicOperation {
+    NumberMul,
 
-Do not encode `IntInt` into operation names.
+    // Add in the same vocabulary when subsequent tickets land:
+    NumberAdd,
+    NumberSub,
+    NumberLess,
+    NumberLessEqual,
+    NumberGreater,
+    NumberGreaterEqual,
+    NumberCompare,
+}
+```
 
-## Deliverable B — native metadata
+Required representation vocabulary includes at least:
 
-Modify:
+```rust
+pub enum RuntimeIntrinsicFastShape {
+    ImmediateInt,
+    ImmediateIntImmediateInt,
+    Float,
+    FloatFloat,
+}
 
-- `telos-native-meta/src/primitive.rs`;
-- `telos-native-macros/src/lib.rs`;
-- `telos-native-surface-gen/src/main.rs`;
-- `telos-native-surface/src/lib.rs`.
+pub enum RuntimeRepresentationProof {
+    Guarded(RuntimeIntrinsicFastShape),
+    Guaranteed(RuntimeIntrinsicFastShape),
+}
 
-Add:
+pub enum RuntimeIntrinsicCoverage {
+    FastShapeOnly,
+    CompleteSemanticDomain,
+}
+```
+
+Exact enum placement may follow crate ownership conventions, but the common layer must remain independent of VM heap objects, `ObjRef`, world generations, and runtime cache state.
+
+### Acceptance
+
+- no selector strings in `RuntimeIntrinsicOperation`;
+- no operation variants named `NumberMulIntInt`, etc.;
+- representation proof is explicit from the first landing;
+- `RuntimeIntrinsicCoverage` is explicit from the first landing.
+
+---
+
+## 4. Deliverable B — trusted execution-contract descriptor
+
+Introduce a trusted operation descriptor API.
+
+Conceptually:
+
+```rust
+pub struct RuntimeIntrinsicExecutionContract {
+    pub operands: u8,
+    pub result_count: u8,
+    pub totality: RuntimeIntrinsicTotality,
+
+    pub may_allocate: bool,
+    pub may_raise: bool,
+    pub may_decline: bool,
+
+    pub requires_call_environment: bool,
+    pub requires_caller_authority: bool,
+    pub requires_native_context: bool,
+
+    pub may_reenter: bool,
+
+    pub supports_branch_fusion: bool,
+    pub supports_input_quickening: bool,
+    pub supports_micro_run: bool,
+}
+```
+
+The operation descriptor is trusted runtime/compiler code.
+
+Portable artifacts must never be able to supply or override these flags.
+
+For `NumberMul` immediate Int lane, the descriptor must reflect:
+
+- binary operands;
+- one result;
+- total on the immediate-Int fast shape except real runtime errors such as numeric resource limits;
+- may allocate on overflow promotion;
+- may raise;
+- no native context requirement;
+- no invocation-dependent call environment;
+- non-reentrant kernel.
+
+---
+
+## 5. Deliverable C — native metadata
+
+Modify the canonical native metadata pipeline.
+
+Expected owners include:
+
+```text
+telos-native-meta/src/primitive.rs
+telos-native-macros/src/lib.rs
+telos-native-surface-gen/src/main.rs
+telos-native-surface/src/lib.rs
+```
+
+Add a separate field:
 
 ```rust
 PrimitiveSurfaceSpec {
@@ -45,110 +167,294 @@ PrimitiveSurfaceSpec {
 }
 ```
 
-Update catalog fingerprint to include `runtime_intrinsic`.
+Add corresponding generated surface accessors.
 
-Add runtime mapping validation independent from `validate_intrinsic_expectations`.
+Do **not** overload `NativeIntrinsicId`.
 
-## Deliverable C — annotate one native typed arm
+---
 
-After RTO-001 selects the first operation, annotate its exact Number arm(s).
+## 6. Deliverable D — native catalog fingerprint
 
-Example if multiplication wins:
+Include `runtime_intrinsic` in the deterministic native-surface catalog fingerprint.
+
+Changing:
+
+```text
+PrimitiveKey -> runtime intrinsic mapping
+```
+
+must change compatibility identity even if selector/signature remain the same.
+
+Add a focused fingerprint test proving this.
+
+---
+
+## 7. Deliverable E — annotate exact Number multiplication arm
+
+Annotate the exact canonical typed native arm for the forcing slice.
+
+Conceptually:
 
 ```rust
-#[telos_native_macros::primitive(
+#[primitive(
     Number,
     "*(_)",
     arm = "Int",
-    ...
+    ...,
     runtime_intrinsic = NumberMul
 )]
 ```
 
-Do not annotate all Number operations in this ticket.
+Use the actual live primitive macro syntax.
 
-## Deliverable D — semantic registry
+The mapping is attached to the exact `PrimitiveKey`, including typed arm.
 
-Create:
+Do not annotate a selector-level wildcard.
+
+Do not expand the entire Number catalog in this ticket.
+
+---
+
+## 8. Deliverable F — canonical semantic registry
+
+Create a semantic-owned runtime-intrinsic registry, conceptually:
 
 ```text
 telos-semantic/src/runtime_intrinsic.rs
 ```
 
-with a canonical registry built from native surface metadata.
-
-Recommended API:
+The registry is keyed by exact callable identity:
 
 ```rust
 pub fn binding_for_callable(
     callable: &CallableId,
-) -> Option<RuntimeIntrinsicBinding>;
+) -> Option<&RuntimeIntrinsicBinding>;
 ```
 
-Binding contains:
+A binding carries at least:
 
-- exact operation;
-- exact native PrimitiveKey when native;
-- supported fast shapes;
-- totality-on-fast-shape if needed.
+```rust
+pub struct RuntimeIntrinsicBinding {
+    pub operation: RuntimeIntrinsicOperation,
+    pub native_key: Option<PrimitiveKey>,
+    pub supported_shapes: &'static [RuntimeIntrinsicFastShape],
+    pub contract: RuntimeIntrinsicContractId,
+}
+```
 
-## Deliverable E — eligibility projection
+The registry is derived from canonical native surface metadata.
 
-Consume `BilateralDispatchPlan`.
+No second handwritten selector table in `telos-core`.
 
-First-slice positive rule:
+---
+
+## 9. Deliverable G — canonical registry validation
+
+At native/Universe validation time, reject:
+
+- unknown operation;
+- duplicate conflicting mapping for one exact `PrimitiveKey`;
+- callable arity incompatible with operation descriptor;
+- callable side/kind incompatible with descriptor;
+- typed arm not accepted by operation descriptor;
+- result/effect contract incompatible with descriptor;
+- missing canonical kernel registration where required;
+- supported shape list inconsistent with operation.
+
+This validation must be independent from existing `NativeIntrinsicId` expectation validation.
+
+---
+
+## 10. Deliverable H — rich lowering-site identity
+
+Do not use a naked `SourceRange` as the final runtime-intrinsic key.
+
+Introduce:
+
+```rust
+pub struct RuntimeIntrinsicSiteKey {
+    pub site: LoweringSite,
+    pub orientation: Option<BilateralOrientation>,
+}
+```
+
+Reuse the existing `LoweringSite` source/range/kind/interpolation identity.
+
+The key must support later publication for:
+
+- bilateral operators;
+- ordinary operators;
+- unary selected calls;
+- normal exact selected calls;
+- certified wrappers.
+
+---
+
+## 11. Deliverable I — lowering DTO
+
+Add:
+
+```rust
+pub struct RuntimeIntrinsicLoweringSpec {
+    pub operation: RuntimeIntrinsicOperation,
+    pub callable: CallableId,
+
+    pub representation: RuntimeRepresentationProof,
+    pub authority: RuntimeIntrinsicAuthoritySpec,
+    pub coverage: RuntimeIntrinsicCoverage,
+
+    pub native_key: Option<PrimitiveKey>,
+    pub orientation: Option<BilateralOrientation>,
+}
+```
+
+and:
+
+```rust
+ModuleLoweringSemantics {
+    ...
+    runtime_intrinsics:
+        BTreeMap<RuntimeIntrinsicSiteKey, RuntimeIntrinsicLoweringSpec>,
+}
+```
+
+The compiler later consumes this fact verbatim.
+
+---
+
+## 12. Deliverable J — first bilateral eligibility projection
+
+Consume the existing `BilateralDispatchPlan`.
+
+The first positive rule is:
 
 ```text
-one orientation executable
+exactly one orientation executable
 AND OrientationPlan::Admitted
 AND CandidateBinding::Exact(callable)
 AND EntryEvidence::Proven
-AND runtime intrinsic registry has callable
-AND supported fast shape can be selected
-AND no required runtime boundary/interception
+AND canonical runtime-intrinsic registry has callable
+AND ImmediateIntImmediateInt is a supported lane
+AND no checked/intercepted activation boundary
+AND no caller-authority obligation left for activation
 AND no invocation-dependent call environment
-AND decline is ProvenNever OR explicit TotalOnFastShape
+AND decline is ProvenNever
+    OR trusted operation descriptor is TotalOnFastShape
 ```
 
-Everything else produces no intrinsic fact.
+Then publish:
 
-## Deliverable F — lowering DTO
-
-Add `RuntimeIntrinsicLoweringSpec` and:
-
-```rust
-ModuleLoweringSemantics::runtime_intrinsics
+```text
+operation      = NumberMul
+representation = Guarded(ImmediateIntImmediateInt)
+authority      = ExactCallable
+coverage       = FastShapeOnly
+orientation    = selected direct/reflected orientation
 ```
 
-Projection is keyed by the bilateral source range initially.
+Everything else publishes no runtime-intrinsic fact.
 
-## Tests
+---
 
-Positive:
+## 13. Explicit exclusions
 
-- exact canonical Number arm;
-- one orientation refuted;
-- immediate-Int fast shape selected.
-
-Negative:
+This ticket must not authorize:
 
 - `CandidateBinding::Virtual`;
-- two executable orientations;
+- `OrientationPlan::Residual`;
+- arbitrary two-live-orientation sites;
+- checked/intercepted calls;
+- invocation-dependent call environments;
+- wrappers without certificates;
+- current-world caches;
+- existential unboxing;
+- mutation kernels;
+- selector-based recognition.
+
+---
+
+## 14. Tests — positive
+
+Add focused semantic tests proving:
+
+1. exact canonical `Number.*` Int arm maps to `NumberMul`;
+2. one bilateral orientation is refuted;
+3. entry evidence is proven;
+4. published representation is `Guarded(ImmediateIntImmediateInt)`;
+5. coverage is `FastShapeOnly`;
+6. exact `PrimitiveKey` is preserved;
+7. orientation is preserved in the site key/spec.
+
+---
+
+## 15. Tests — negative
+
+Prove no intrinsic row for:
+
+- virtual binding;
 - residual orientation;
+- both orientations executable;
 - runtime entry guard;
-- user-defined same selector;
-- wrong typed arm;
 - checked boundary;
-- call environment;
-- unregistered native callable.
+- intercepted boundary;
+- call environment recipe;
+- caller authority required at activation;
+- user-defined same selector;
+- unrelated nominal type with same selector;
+- wrong typed arm;
+- unregistered native callable;
+- unsupported representation shape;
+- existential-only carrier proof.
 
-Metadata tests:
+---
 
-- macro field emitted;
-- generator field emitted;
-- catalog fingerprint changes when runtime mapping changes;
-- existing NativeIntrinsicId behavior unaffected.
+## 16. Metadata tests
 
-## Exit criteria
+Test:
 
-A compiler-independent test can inspect `ModuleLoweringSemantics.runtime_intrinsics` and see one exact operation proof without any selector inference in `telos-core`.
+- macro parses `runtime_intrinsic`;
+- generator emits it;
+- canonical surface accessor returns it;
+- catalog fingerprint changes when it changes;
+- existing `NativeIntrinsicId` behavior is unchanged;
+- duplicate conflicting mapping fails validation.
+
+---
+
+## 17. Structural non-goals
+
+RIF-001 does not:
+
+- add `TryRuntimeIntrinsic`;
+- add `RuntimeIntrinsic`;
+- modify `compile_bilateral_binary`;
+- factor Number kernels;
+- change executable schema;
+- change portable bytecode ABI;
+- add VM counters.
+
+Those are later tickets.
+
+---
+
+## 18. Exit criteria
+
+RIF-001 is complete when a compiler-independent semantic test can inspect:
+
+```text
+ModuleLoweringSemantics.runtime_intrinsics
+```
+
+and observe a fully typed, exact-callable `NumberMul` proof containing:
+
+```text
+operation
+exact callable
+exact native typed arm
+Guarded(ImmediateIntImmediateInt)
+ExactCallable authority
+FastShapeOnly coverage
+exact bilateral orientation
+```
+
+with zero selector inference in compiler/VM code.
