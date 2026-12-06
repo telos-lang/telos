@@ -637,7 +637,31 @@ Verify:
 
 ---
 
-## 32. Runtime counters
+## 32. Execution-lane contract tests
+
+For every operation that has more than one representation lane, verify trusted behavioral flags are lane-specific.
+
+Required forcing examples:
+
+```text
+NumberMul + ImmediateIntImmediateInt
+    may_allocate = true
+    because overflow can promote
+
+NumberMul + FloatFloat
+    may_allocate = false
+```
+
+Also verify:
+
+- operation structural descriptor reports the same operand/result count for both lanes;
+- artifact cannot forge `may_allocate`, `may_reenter`, fusion or micro-run eligibility;
+- materialized `ResolvedRuntimeIntrinsic.flags` match the exact operation/shape/coverage lane contract;
+- micro-run/fusion selection consumes resolved lane flags, not operation-wide defaults.
+
+---
+
+## 33. Runtime counters
 
 Development/performance builds expose at least:
 
@@ -658,7 +682,7 @@ Counters are diagnostic only and must not participate in authority.
 
 ---
 
-## 32. Counter build versus timing build
+## 34. Counter build versus timing build
 
 Do not report counter-instrumented timings as performance results.
 
@@ -676,7 +700,7 @@ Both builds must use equivalent source/artifacts/toolchain configuration apart f
 
 ---
 
-## 33. Performance benchmark protocol
+## 35. Performance benchmark protocol
 
 For every major phase:
 
@@ -692,7 +716,7 @@ Do not infer whole-program benefit from a single tight loop.
 
 ---
 
-## 34. Interpreter-layout control
+## 36. Interpreter-layout control
 
 Telos has historical evidence that source/code layout changes in the interpreter can move benchmark results materially even when a new opcode is never executed.
 
@@ -709,7 +733,7 @@ Do not attribute a ±few-percent movement exclusively to RIF semantic work remov
 
 ---
 
-## 35. Minimum first-slice benchmark set
+## 37. Minimum first-slice benchmark set
 
 1. isolated forcing Int operation loop;
 2. mixed arithmetic loop;
@@ -724,7 +748,7 @@ This separates best-case fast path from miss-heavy behavior.
 
 ---
 
-## 36. Guard hit-rate acceptance
+## 38. Guard hit-rate acceptance
 
 A guarded site should have a high expected hit rate.
 
@@ -740,7 +764,7 @@ If a hot site repeatedly alternates immediate/LargeInt and generic fallback domi
 
 ---
 
-## 37. Regression stop conditions
+## 39. Regression stop conditions
 
 Stop expansion if:
 
@@ -759,7 +783,7 @@ Fix before adding another family.
 
 ---
 
-## 38. Acceptance definition
+## 40. Acceptance definition
 
 An intrinsic family is accepted only when:
 
