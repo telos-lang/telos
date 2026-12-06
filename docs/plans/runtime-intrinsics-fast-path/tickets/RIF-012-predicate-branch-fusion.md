@@ -2,9 +2,11 @@
 
 Priority: **P1**  
 State: **OPEN**  
-Depends on: RIF-002, RIF-003 comparison kernels, RIF-010 selected-call lowering.  
+Depends on: RIF-002, RIF-003 comparison kernels, RIF-010 selected-call lowering, **RIF-015 complete CFG/branch-transform safety**, and the **RTO-008 execution-control batching contract**.  
 May compose with: RIF-011 input quickening.  
 Should begin only after unfused comparison intrinsics are accepted.
+
+The current VM services execution control and the GC/reactor safepoint before every opcode, so physically collapsing predicate + branch is not enabled merely because the pair is semantically pure.
 
 ## 1. Objective
 
@@ -298,17 +300,21 @@ Do not rewrite portable source maps.
 
 Baseline fusion must not silently remove a required execution-control service point.
 
-At implementation time, inspect current VM semantics for per-bytecode:
+The live VM currently executes `check_execution_control()` and `service_gc_safepoint()` before each opcode. Physically collapsing predicate + branch therefore changes the number of service boundaries.
+
+RIF-012 must consume the shared RTO-008 batching/service-cadence contract. It may fuse physically only when that contract says the logical pair can execute without an intervening service point.
+
+At minimum the policy must preserve:
 
 - cancellation;
-- deadline;
+- deadline/time-slice semantics;
 - reactor service;
-- GC safepoint;
-- stepping/profiling.
+- GC safepoint legality;
+- stepping/profiling modes.
 
-If collapsing two bytecodes into one physical plan would violate exact required polling semantics, gate fusion on a mode/state where batching is already legal or coordinate with RTO-008.
+Before RTO-008 is available, RIF-012 may identify fusion candidates for diagnostics but must leave normal physical dispatch in place.
 
-Do not invent an RIF-specific exception.
+Do not invent an RIF-specific polling exception.
 
 ---
 
@@ -343,7 +349,7 @@ Do not add a four-operation portable superinstruction.
 
 ## 16. Materialization strategy
 
-Prefer extending the repository's existing superinstruction/materialization pass.
+Prefer extending the repository's existing superinstruction/materialization pass **after RIF-015 has replaced the incomplete branch-target inventory with the complete control-flow barrier**.
 
 The pass should:
 
@@ -361,6 +367,7 @@ Follow existing in-place fusion invariants.
 
 Reject fusion if:
 
+- RIF-015 reports any independent branch/control-flow entry into the predicate/consumer interior;
 - branch target points at the predicate/consumer interior unexpectedly;
 - another predecessor targets the branch instruction requiring independent condition stack state;
 - exception/provenance flow would differ;
@@ -493,4 +500,4 @@ RIF-012 does not:
 
 ## 26. Exit criteria
 
-RIF-012 is complete when canonical intrinsic predicates immediately consumed by conditional branches can execute compare/predicate + branch without Telos Bool materialization or an extra branch-opcode dispatch, while preserving miss, NaN, source/debug, CFG, and execution-control semantics.
+RIF-012 is complete when canonical intrinsic predicates immediately consumed by conditional branches can execute compare/predicate + branch without Telos Bool materialization or an extra branch-opcode dispatch, while preserving miss, NaN, source/debug, RIF-015 CFG/independent-entry safety, and the shared RTO-008 execution-control service contract.
