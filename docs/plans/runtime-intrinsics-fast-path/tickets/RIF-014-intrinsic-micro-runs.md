@@ -62,9 +62,11 @@ RTO-008 must also settle the common execution-control/safepoint service policy, 
 
 ## 4. Eligibility boundary
 
-A micro-run may contain only operations whose trusted execution contracts permit batching.
+A micro-run may contain only **resolved execution lanes** whose trusted lane contracts permit batching.
 
-Baseline required flags:
+Do not consult operation identity alone. A semantic operation may have both allocating and nonallocating lanes.
+
+Baseline required **resolved-lane** flags:
 
 ```text
 may_allocate = false
