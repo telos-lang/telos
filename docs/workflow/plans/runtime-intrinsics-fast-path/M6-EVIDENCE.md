@@ -157,3 +157,23 @@ python3.12 benchmarks/vm/rif-m6-layout.py "${arms[@]}" \
 The array syntax above is Bash. The final acceptance review remains manual; the existence of a JSON file does not prove the performance gate passed.
 
 M6 disposition: **OPEN — correctness/structural gates passed; performance gate not certified.** The four-arm comparison is not yet available.
+
+### Stripped-interpreter layout audit checkpoint
+
+The two-arm independent parity certificate completed, and the live provenance check passed: [m6-two-arm-parity.json](evidence/m6-two-arm-parity.json). Both arms passed the 84 Ecom library tests plus the generic dispatch control. This is not the four-arm certificate.
+
+The actual stripped baseline Archon (SHA-256 `b30913b2b9b2b7125fecb684e7e8c9aa0e152b6ad62e54c0c445c91244eaae86`) has a strongly identified interpreter function region `0x1005e9784..0x100609428` from Mach-O function boundaries, with 32,553 instruction words and entry alignment 4 mod 64. Identification uses the bytecode fetch (`add x9, x9, x2, lsl #3`; byte/halfword/word loads), IP increment, and indexed 16-bit dispatch table at offset `0x510` in this region. The table contains 157 entries (matching `Bytecode::VARIANTS` at the pinned revision), 148 unique destinations, all inside the region. No source symbol table survives stripping; attribution is by code structure, not symbol name.
+
+The new diagnostic comparison utility parses Mach-O function boundaries and segment mappings, finds a unique matching prologue in the layout image, compares instruction words while preserving local branches/registers/immediates, records ADRP and external direct branch relocation targets, checks external branch mapping consistency, and verifies every relative dispatch-table destination. A baseline self-comparison passed (zero normalized differences, identical dispatch tables). This is a positive tool check, not actual layout equivalence. Relocated data/callee references must still be reviewed; a normalized body match alone is not semantic equivalence. Any unrecognized instruction difference requires review, not broadening the normalization indiscriminately.
+
+Run on the real layout build when available:
+
+```sh
+python3.12 benchmarks/vm/rif-m6-disassembly.py \
+  --base ../rif-m6-baseline/target/release/archon \
+  --layout ../rif-m6-layout/target/release/archon \
+  --base-start 0x1005e9784 --dispatch-offset 0x510 --opcode-count 157 \
+  --output /tmp/rif-m6-layout-disassembly.json
+```
+
+The layout build is still active, and no final M6 acceptance decision has been made.
