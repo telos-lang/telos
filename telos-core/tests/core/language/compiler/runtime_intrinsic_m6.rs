@@ -165,6 +165,11 @@ let largeOperand = 100000000000000000000
     assert_eq!(rif.scratch_reserve_ops, 0);
     assert_eq!(rif.scratch_release_ops, 0);
     assert_eq!(rif.allocations, 0);
+    assert_eq!(counters.bilateral.prefer_reflected, 0);
+    assert_eq!(counters.bilateral.disarm_candidate, 0);
+    assert_eq!(counters.bilateral.jump_if_unsupported, 0);
+    assert_eq!(counters.bilateral.raise_unsupported, 0);
+    assert_eq!(counters.bilateral.validate_ordering, 0);
     assert_eq!(counters.bilateral.arm_candidate, 0);
     assert_eq!(counters.bilateral.try_invoke_exact, 0);
     assert_eq!(counters.frame.native_activations, 0);
