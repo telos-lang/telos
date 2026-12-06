@@ -265,9 +265,18 @@ FloatGreaterEqualF64
 
 For baseline sites, validate the raw Float tag through `Guarded(FloatFloat)`.
 
-Only **RIF-016** (or an explicitly equivalent durable physical-representation proof) may upgrade a site to `Guaranteed(FloatFloat)`. Do not infer unconditional Float execution ad hoc inside this numeric ticket merely from semantic type spelling.
+Only **RIF-016** may upgrade a site to:
 
-For a genuinely `Guaranteed(FloatFloat)` site, perform no release-mode representation eligibility check.
+```text
+Guaranteed {
+  shape: FloatFloat,
+  basis: CanonicalDomain
+}
+```
+
+after formal domain/admission validation. Do not infer unconditional Float execution ad hoc inside this numeric ticket merely from semantic type spelling.
+
+For such a genuinely guaranteed site, perform no release-mode representation eligibility check.
 
 ---
 
