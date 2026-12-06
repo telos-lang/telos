@@ -454,6 +454,8 @@ impl VM {
     /// [`RuntimeError::DepthExceeded`] when the frame stack is already at
     /// [`MAX_CALL_DEPTH`](crate::vm::MAX_CALL_DEPTH).
     pub(crate) fn push_frame(&mut self, frame: crate::frame::CallFrame) -> PhResult<()> {
+        #[cfg(test)]
+        crate::vm::intrinsic_test_probe::record(|counts| counts.frame_push += 1);
         if self.frames.len() >= crate::vm::MAX_CALL_DEPTH {
             return Err(RuntimeError::DepthExceeded {
                 what: "call depth",

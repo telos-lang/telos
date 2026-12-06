@@ -481,6 +481,8 @@ impl VM {
                 let access_owner = method_obj.access_owner.or(method_obj.holder);
                 let origin = method_obj.origin;
                 let activation_id = self.next_native_context_id();
+                #[cfg(test)]
+                crate::vm::intrinsic_test_probe::record(|counts| counts.native_context += 1);
                 let native_context = crate::vm::NativeMethodContext {
                     method,
                     access_owner,
@@ -505,6 +507,8 @@ impl VM {
                     args[..arity].copy_from_slice(&self.stack[receiver_idx + 1..]);
                     native_fn(self, &receiver, &args[..arity])
                 } else {
+                    #[cfg(test)]
+                    crate::vm::intrinsic_test_probe::record(|counts| counts.argument_vec += 1);
                     let args: Vec<Value> = self.stack[receiver_idx + 1..].to_vec();
                     native_fn(self, &receiver, &args)
                 };
@@ -1548,6 +1552,8 @@ impl VM {
                 let access_owner = method_obj.access_owner.or(method_obj.holder);
                 let origin = method_obj.origin;
                 let activation_id = self.next_native_context_id();
+                #[cfg(test)]
+                crate::vm::intrinsic_test_probe::record(|counts| counts.native_context += 1);
                 let native_context = crate::vm::NativeMethodContext {
                     method,
                     access_owner,
@@ -3873,6 +3879,8 @@ impl VM {
                 capture.generation()
             );
         }
+        #[cfg(test)]
+        crate::vm::intrinsic_test_probe::record(|counts| counts.argument_vec += 1);
         let args: Vec<Value> = self.stack[receiver_idx + 1..].to_vec();
         if !self.message_declaration_registered() {
             self.stack.truncate(receiver_idx + 1);

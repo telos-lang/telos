@@ -128,6 +128,8 @@ impl DispatchWorld {
     /// Looks up a selector through the fixed superclass graph while consulting
     /// only immutable world rows for local behavior.
     pub(crate) fn lookup_method(&self, heap: &Heap, mut class: ClassId, selector: Symbol) -> Option<WorldMethodBinding> {
+        #[cfg(test)]
+        crate::vm::intrinsic_test_probe::record(|counts| counts.world_method_lookup += 1);
         loop {
             if let Some(binding) = self.local_method(class, selector) {
                 return Some(binding);
@@ -141,6 +143,8 @@ impl DispatchWorld {
     /// The superclass graph is fixed in the current behavior-world theorem scope,
     /// so only the method rows need to come from the captured world.
     pub(crate) fn lookup_method_with_definer(&self, heap: &Heap, mut class: ClassId, selector: Symbol) -> Option<(WorldMethodBinding, ClassId)> {
+        #[cfg(test)]
+        crate::vm::intrinsic_test_probe::record(|counts| counts.world_method_lookup += 1);
         loop {
             if let Some(binding) = self.local_method(class, selector) {
                 return Some((binding, class));

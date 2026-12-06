@@ -29,6 +29,8 @@ pub mod proxy;
 #[cfg(feature = "runtime-counters")]
 pub mod runtime_counters;
 pub(crate) mod runtime_intrinsic;
+#[cfg(test)]
+pub(crate) mod intrinsic_test_probe;
 pub(crate) mod selector;
 pub(crate) mod send;
 mod storage_cell;

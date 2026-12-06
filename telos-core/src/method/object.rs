@@ -43,6 +43,8 @@ pub struct InvocationLayout {
 impl InvocationLayout {
     /// Creates an ordinary method/getter/subscript-get layout.
     pub(crate) fn ordinary(structural_positionals: usize, labels: Box<[Symbol]>) -> Self {
+        #[cfg(test)]
+        crate::vm::intrinsic_test_probe::record(|counts| counts.layout += 1);
         Self {
             structural_positionals,
             labels,
@@ -52,6 +54,8 @@ impl InvocationLayout {
 
     /// Creates a setter layout with a distinguished trailing value lane.
     pub(crate) fn setter(structural_positionals: usize, labels: Box<[Symbol]>) -> Self {
+        #[cfg(test)]
+        crate::vm::intrinsic_test_probe::record(|counts| counts.layout += 1);
         Self {
             structural_positionals,
             labels,
@@ -298,6 +302,8 @@ impl ArgumentView {
 
     /// Builds a view from an explicit invocation layout.
     pub(crate) fn from_layout(receiver_index: usize, layout: InvocationLayout, caller_access: Option<ClassId>, caller_origin: RuntimeAccessOrigin) -> Self {
+        #[cfg(test)]
+        crate::vm::intrinsic_test_probe::record(|counts| counts.argument_view += 1);
         Self {
             receiver_index,
             layout,

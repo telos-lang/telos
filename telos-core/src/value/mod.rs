@@ -95,6 +95,8 @@ impl Value {
     /// closure handle (closures are never surface values).
     #[inline]
     pub fn class(&self, vm: &VM) -> ClassId {
+        #[cfg(test)]
+        crate::vm::intrinsic_test_probe::record(|counts| counts.class += 1);
         if self.is_existential() {
             return vm.unwrap_existential(*self).class(vm);
         }

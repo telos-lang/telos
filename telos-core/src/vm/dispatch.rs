@@ -2855,6 +2855,8 @@ impl VM {
         // current. Route heads are different: their heap arm table is mutable,
         // so a cached head must be re-associated with the captured world's
         // frozen arm array before selection.
+        #[cfg(test)]
+        crate::vm::intrinsic_test_probe::record(|counts| counts.cache_probe += 1);
         let cached = site
             .cache
             .get()
@@ -4994,6 +4996,7 @@ impl VM {
                     )?;
                 }
                 Bytecode::BilateralPreferReflected(selector_idx) => {
+                    crate::vm_counter!(self, bilateral.prefer_reflected);
                     let rhs = *self.stack.last().ok_or(RuntimeError::Internal("missing bilateral rhs".into()))?;
                     let lhs = *self
                         .stack
@@ -5136,6 +5139,7 @@ impl VM {
                     self.execute_runtime_intrinsic(&callable.chunk, site, operands)?;
                 }
                 Bytecode::ValidateOrdering { reverse } => {
+                    crate::vm_counter!(self, bilateral.validate_ordering);
                     let value = self.pop()?;
                     let class = value.class(self);
                     let ordering = self.require_semantic_roots()?.ordering_class;
@@ -5171,6 +5175,7 @@ impl VM {
                     direct,
                     reflected: _,
                 } => {
+                    crate::vm_counter!(self, bilateral.raise_unsupported);
                     self.finish_bilateral_dispatch_world(callable.chunk.span_at(ip));
                     // Bilateral exhaustion: the error carries the original
                     // operands in source order and the direct operator selector.
@@ -5197,6 +5202,7 @@ impl VM {
                     });
                 }
                 Bytecode::DisarmBilateralCandidate => {
+                    crate::vm_counter!(self, bilateral.disarm_candidate);
                     self.pending_candidate_probe = None;
                 }
                 Bytecode::BottomIntrinsic(kind) => {
@@ -6119,7 +6125,9 @@ impl VM {
                 // candidate invocation sites consume them directly. The opcode
                 // remains decodable for existing artifacts until the V4 ABI
                 // removes it; it never branches.
-                Bytecode::JumpIfUnsupported(_) => {}
+                Bytecode::JumpIfUnsupported(_) => {
+                    crate::vm_counter!(self, bilateral.jump_if_unsupported);
+                }
                 Bytecode::Loop(offset) => self.apply_jump_offset(offset),
                 Bytecode::GuardBool(offset) => {
                     let top = *self.stack.last().ok_or(RuntimeError::Internal("Stack underflow for GuardBool".to_string()))?;

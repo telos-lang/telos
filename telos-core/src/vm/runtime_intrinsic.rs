@@ -498,7 +498,9 @@ mod tests {
         vm.stack.clear();
         vm.stack.push(Value::int(-12345));
         vm.stack.push(Value::int(6789));
+        crate::vm::intrinsic_test_probe::take();
         vm.execute_try_runtime_intrinsic(&chunk2, 0, 2, 1).expect("direct hit");
+        assert_eq!(crate::vm::intrinsic_test_probe::take(), Default::default(), "immediate hit cannot perform any generic structural work");
         assert_eq!(vm.heap.live_count(), before_op, "small Int multiplication must not allocate");
         #[cfg(feature = "runtime-counters")]
         assert_eq!(
@@ -536,7 +538,13 @@ mod tests {
         let float_val = Value::float(2.5);
         let str_val = Value::obj(vm.heap.alloc_string("not-an-int".into()));
 
+        let carrier = Value::existential(vm.heap.alloc(Object::Existential(Box::new(crate::heap::ExistentialCarrierObject {
+            underlying: Value::int(5),
+            evidence: crate::typing::conformance_environment::RuntimeExistentialEvidenceId::EMPTY,
+        }))));
         let cases = [
+            ("Existential lhs", carrier, Value::int(3)),
+            ("Existential rhs", Value::int(3), carrier),
             ("LargeInt lhs", large_int, Value::int(3)),
             ("LargeInt rhs", Value::int(3), large_int),
             ("Some(Int) lhs", some_int, Value::int(3)),
@@ -584,8 +592,10 @@ mod tests {
             vm.stack.push(lhs);
             vm.stack.push(rhs);
 
+            crate::vm::intrinsic_test_probe::take();
             vm.execute_try_runtime_intrinsic(&chunk, site, 2, 11)
                 .expect("miss must succeed and branch");
+            assert_eq!(crate::vm::intrinsic_test_probe::take(), Default::default(), "{label}: guard must not consult generic dispatch/class");
             assert_eq!(vm.frames.last().unwrap().ip, 14, "{label}: ip must advance by miss_offset");
             assert_eq!(
                 vm.stack,
@@ -671,7 +681,10 @@ mod tests {
         vm.publish_dispatch_class(class);
         assert!(!vm.dispatch_world_capture_is_current(&lease));
         assert_eq!(vm.capture_dispatch_world_for_send_site(span).generation(), lease.generation());
+        crate::vm::intrinsic_test_probe::take();
         let result = vm.run_until(0).expect("cold miss must invoke current world");
+        let work = crate::vm::intrinsic_test_probe::take();
+        assert!(work.class > 0 && work.world_method_lookup > 0 && work.method_object > 0 && work.layout > 0 && work.native_context > 0, "positive cold structural control: {work:?}");
         assert_eq!(result.as_int(), Some(42));
         assert!(matches!(vm.heap.upvalue(captured), Upvalue::Closed(value) if value.as_int() == Some(321)));
         assert!(vm.open_upvalues.is_empty());

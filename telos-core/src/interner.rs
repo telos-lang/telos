@@ -65,6 +65,8 @@ impl Interner {
 
     /// Intern a given string.
     pub fn intern(&mut self, name: &str) -> Symbol {
+        #[cfg(test)]
+        crate::vm::intrinsic_test_probe::record(|counts| counts.selector_intern += 1);
         if let Some(&id) = self.map.get(name) {
             return Symbol(id);
         }

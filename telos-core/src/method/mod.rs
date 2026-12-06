@@ -234,6 +234,8 @@ pub fn decode_label_component(component: &str) -> String {
 /// subscripts).
 ///
 pub fn decode_selector(selector: &str) -> (String, Vec<Option<String>>, SignatureKind) {
+        #[cfg(test)]
+        crate::vm::intrinsic_test_probe::record(|counts| counts.selector_decode += 1);
     let decoded = common_selector::Selector::decode(selector);
     let name = match &decoded.base {
         common_selector::SelectorBase::Named(name) => name.clone(),

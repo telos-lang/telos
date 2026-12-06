@@ -132,6 +132,8 @@ impl Heap {
     ///
     /// Panics if `id` is stale or does not refer to an [`Object::Method`].
     pub fn method(&self, id: ObjRef) -> &MethodObject {
+        #[cfg(test)]
+        crate::vm::intrinsic_test_probe::record(|counts| counts.method_object += 1);
         match self.get(id) {
             Object::Method(method) => method,
             _ => panic!("ObjRef {id:?} is not a MethodObject"),
