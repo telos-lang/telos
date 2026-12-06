@@ -6,6 +6,8 @@ Depends on: RIF-001.
 Blocks: RIF-003, RIF-009, RIF-011, RIF-012, RIF-013.  
 Artifact completion: RIF-008.
 
+**Landing/buildability constraint:** the live artifact pipeline exhaustively matches both `Bytecode` and `ExecutableSemanticPool`. The RIF bytecode/pool-surface portion of this ticket must therefore land atomically with the corresponding RIF-008 conversion/admission updates, unless the same commit adds an explicit fail-closed temporary artifact conversion. Pre-bytecode executor/kernel helpers may land earlier.
+
 ## 1. Objective
 
 Create the executable/runtime substrate that turns one admitted runtime-intrinsic proof into one compact VM execution event.
@@ -185,6 +187,22 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 If the direct field layout violates the 8-byte budget, compact the encoding; do not enlarge `Bytecode`.
 
 Portable tags/ABI are completed in RIF-008.
+
+### Buildability seam
+
+Adding either new `Bytecode` variants or new exhaustive `ExecutableSemanticPool` fields immediately makes current artifact conversion/destructuring incomplete. Do not merge a source-only intermediate that leaves executable capture unable to represent/reject the new forms correctly.
+
+Recommended landing:
+
+```text
+preparatory executor/kernel helpers
+    -> independently buildable
+
+Bytecode + executable proof/pool surface
++ portable instruction/semantic rows
++ capture/admission/materialization
+    -> one atomic buildable change spanning RIF-002 + RIF-008
+```
 
 ---
 
@@ -515,7 +533,8 @@ RIF-002 does not:
 - add predicate/branch fusion;
 - add LargeInt complete-domain lanes;
 - add source wrapper certificates;
-- add portable schema rows/opcode tags beyond local structures required for compilation.
+- independently land unsupported executable bytecode/pool surfaces ahead of RIF-008;
+- add portable schema policy beyond the atomic RIF-008 integration required for those surfaces.
 
 Those are separate tickets.
 
