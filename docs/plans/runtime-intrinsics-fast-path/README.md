@@ -289,7 +289,30 @@ RTO-004 remains distinct: it skips target discovery but retains callable activat
 | [RISKS.md](RISKS.md) | failure modes and stop conditions |
 | [SOURCE-MAP.md](SOURCE-MAP.md) | concrete source ownership map; must be refreshed during implementation |
 | [MILESTONES.md](MILESTONES.md) | program milestone gates |
-| [tickets/](tickets/README.md) | granular tasks; to be reconciled against the ratified specs before coding each ticket |
+| [tickets/](tickets/README.md) | ratified implementation tickets and dependency spine |
+
+---
+
+## Implementation ticket register
+
+| ID | Scope | Priority |
+|---|---|---:|
+| [RIF-001](tickets/RIF-001-runtime-intrinsic-identity-and-proof.md) | operation identity, native metadata, semantic authority | P0 |
+| [RIF-002](tickets/RIF-002-bytecode-and-vm-execution.md) | executable proof, compact executor, VM bytecodes | P0 |
+| [RIF-003](tickets/RIF-003-numeric-int-float-fast-paths.md) | NumberMul forcing kernel, Int/Float numeric rollout | P0 |
+| [RIF-004](tickets/RIF-004-immediate-value-fast-paths.md) | Bool/Char/Option immediate operations | P1 |
+| [RIF-005](tickets/RIF-005-structural-stdlib-fast-paths.md) | read-only String/collection kernels | P1 |
+| [RIF-006](tickets/RIF-006-source-wrapper-intrinsics.md) | certified source wrappers | P1–P2 |
+| [RIF-007](tickets/RIF-007-protocol-kernel-specialization.md) | iterator/hash/equality witness kernels | P2 |
+| [RIF-008](tickets/RIF-008-artifact-validation-and-parity.md) | artifact persistence/formal admission/source-free parity | P0 cross-cutting |
+| [RIF-009](tickets/RIF-009-scratch-free-hot-lowering.md) | deferred cold fallback; zero scratch on bilateral hit | P0 |
+| [RIF-010](tickets/RIF-010-selected-call-intrinsic-lowering.md) | generic selected-call RIF lowering | P1 |
+| [RIF-011](tickets/RIF-011-runtime-input-quickening.md) | local/constant runtime input quickening | P1 |
+| [RIF-012](tickets/RIF-012-predicate-branch-fusion.md) | predicate + branch runtime fusion | P1 |
+| [RIF-013](tickets/RIF-013-complete-domain-largeint-lanes.md) | complete-domain Int/LargeInt slow lanes | P1–P2 |
+| [RIF-014](tickets/RIF-014-intrinsic-micro-runs.md) | short runtime-only intrinsic micro-runs | P2–P3 deferred |
+
+The dependency graph and recommended PR grouping are maintained in [tickets/README.md](tickets/README.md).
 
 ---
 
