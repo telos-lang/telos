@@ -311,8 +311,10 @@ RTO-004 remains distinct: it skips target discovery but retains callable activat
 | [RIF-012](tickets/RIF-012-predicate-branch-fusion.md) | predicate + branch runtime fusion | P1 |
 | [RIF-013](tickets/RIF-013-complete-domain-largeint-lanes.md) | complete-domain Int/LargeInt slow lanes | P1–P2 |
 | [RIF-014](tickets/RIF-014-intrinsic-micro-runs.md) | short runtime-only intrinsic micro-runs | P2–P3 deferred |
+| [RIF-015](tickets/RIF-015-cfg-transform-safety.md) | complete branch inventory and post-emission transform safety | P1 correctness prerequisite |
+| [RIF-016](tickets/RIF-016-guaranteed-representation-proofs.md) | durable physical representation proofs / unconditional intrinsics | P1–P2 |
 
-The dependency graph and recommended PR grouping are maintained in [tickets/README.md](tickets/README.md).
+The dependency graph, atomic RIF-002/RIF-008 landing seam, and recommended PR grouping are maintained in [tickets/README.md](tickets/README.md).
 
 ---
 
@@ -353,8 +355,9 @@ Phase 1–3
 
 Phase 4–7
   canonical NumberMul kernel
-  executable proof + compact executor
-  next-schema portable proof
+  compact executor helpers
+  atomically land executable bytecode/pool surface with next-schema
+  portable proof/admission/materialization
   TryRuntimeIntrinsic / RuntimeIntrinsic VM execution
 
 Phase 8–9
@@ -370,8 +373,12 @@ Phase 11–13
   generic selected-call intrinsic hook
 
 Phase 14+
-  Float, fusion, quickening, structural reads, wrappers,
-  complete-domain LargeInt and later protocol kernels
+  guarded Float / immediate / structural expansion
+  RIF-015 complete CFG transform safety
+  RTO-008 execution-control batching contract
+  only then producer quickening / predicate-branch fusion
+  RIF-016 guaranteed representation proofs
+  wrappers, complete-domain LargeInt, and later protocol kernels
 ```
 
 Do not expand the catalog before the forcing slice proves both semantic safety and real structural work removal.
