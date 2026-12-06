@@ -12197,10 +12197,24 @@ class Compare {
         };
         assert!(validate_semantic_pools(&bad, &context).is_err(), "3: forged CanonicalDomain on Int");
 
-        // 4. Invalid coverage (CompleteSemanticDomain when only FastShapeOnly lane exists).
+        // 4. Complete integer coverage is now supported, but a Float arm
+        // cannot acquire that coverage. Establish a valid Float row first.
+        let mut complete_int = base_image.clone();
+        complete_int.semantic_pools[0].runtime_intrinsics[0].coverage = PortableRuntimeIntrinsicCoverageV1::CompleteSemanticDomain;
+        assert!(validate_semantic_pools(&complete_int, &context).is_ok(), "complete Int coverage");
+        let (float_callable_id, _) = registry.iter_callables()
+            .find(|(_, entry)| entry.native_key == Some(other_arm_key)).expect("other typed arm");
+        let float_callable = to_stable_callable(float_callable_id);
+        context.callables.insert(float_callable.clone());
         let mut bad = base_image.clone();
+        let float_site = &mut bad.semantic_pools[0].runtime_intrinsics[0];
+        float_site.callable = float_callable.clone();
+        float_site.native_anchor = Some(other_arm_anchor_id);
+        float_site.representation = PortableRuntimeRepresentationProofV1::Guarded { shape: PortableRuntimeIntrinsicFastShapeV1::FloatFloat };
+        assert!(validate_semantic_pools(&bad, &context).is_ok(), "valid Float coverage");
         bad.semantic_pools[0].runtime_intrinsics[0].coverage = PortableRuntimeIntrinsicCoverageV1::CompleteSemanticDomain;
-        assert!(validate_semantic_pools(&bad, &context).is_err(), "4: unsupported CompleteSemanticDomain");
+        assert!(validate_semantic_pools(&bad, &context).is_err(), "4: unsupported Float CompleteSemanticDomain");
+        context.callables.remove(&float_callable);
 
         // 5. Nonexistent stable callable (absent from P7 authority).
         let mut bad = base_image.clone();

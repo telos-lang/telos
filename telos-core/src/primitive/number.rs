@@ -63,6 +63,63 @@ pub(crate) fn borrowed_int_compare(vm: &VM, a: Value, b: Value) -> Option<std::c
     Some(BorrowedInt::from_value(vm,a)?.compare(BorrowedInt::from_value(vm,b)?))
 }
 
+/// Shared arbitrary-precision arithmetic operation. Both normal native
+/// activation and the intrinsic semantic slow lane use this entry point.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum IntBinaryOp {
+    Add,
+    Sub,
+    Mul,
+}
+
+impl IntBinaryOp {
+    fn immediate(self, vm: &mut VM, a: i64, b: i64) -> PhResult<Value> {
+        match self {
+            Self::Add => int_add_i64_kernel(vm,a,b),
+            Self::Sub => int_sub_i64_kernel(vm,a,b),
+            Self::Mul => int_mul_i64_kernel(vm,a,b),
+        }
+    }
+}
+
+/// None means outside the exact integer domain; an admitted arithmetic error
+/// is Some(Err), never a generic dispatch miss. Heap operand borrows end before
+/// policy error construction or normalization can mutate the VM heap.
+#[cold]
+#[inline(never)]
+pub(crate) fn borrowed_int_arithmetic(vm: &mut VM, lhs: Value, rhs: Value, op: IntBinaryOp) -> Option<PhResult<Value>> {
+    use BorrowedInt::{Large, Small};
+    use IntBinaryOp::{Add, Sub, Mul};
+    let limit = integer_bit_limit(vm);
+    let exact = {
+        let a = BorrowedInt::from_value(vm,lhs)?;
+        let b = BorrowedInt::from_value(vm,rhs)?;
+        match (op,a,b) {
+            (_,Small(a),Small(b)) => return Some(op.immediate(vm,a,b)),
+            (Add,Large(a),Large(b)) => telos_type_meta::int_kernel::add(a,b,limit),
+            (Sub,Large(a),Large(b)) => telos_type_meta::int_kernel::subtract(a,b,limit),
+            (Mul,Large(a),Large(b)) => telos_type_meta::int_kernel::multiply(a,b,limit),
+            // Scalar operators create the result buffer directly. num-bigint
+            // may copy a borrowed magnitude into that buffer, but does not
+            // need an owned BigInt merely to represent the immediate operand.
+            (op,a,b) => {
+                let result = match (op,a,b) {
+                    (Add,Large(a),Small(b)) => a + b,
+                    (Add,Small(a),Large(b)) => a + b,
+                    (Sub,Large(a),Small(b)) => a - b,
+                    (Sub,Small(a),Large(b)) => a - b,
+                    (Mul,Large(a),Small(b)) => a * b,
+                    (Mul,Small(a),Large(b)) => a * b,
+                    _ => unreachable!("large/mixed Int arithmetic"),
+                };
+                telos_type_meta::int_kernel::check_bit_limit(&result,limit).map(|()| result)
+            }
+        }
+    };
+    Some(exact.map_err(|error| raise_int_kernel_error(error,vm))
+        .map(|result| normalize_bigint(result,&mut vm.heap)))
+}
+
 fn extract_int(val: &Value, vm: &VM) -> Option<BigInt> {
     if let Some(n) = val.as_int() {
         Some(BigInt::from(n))
@@ -462,6 +519,12 @@ pub(crate) fn int_mul_i64_kernel(vm: &mut VM, a: i64, b: i64) -> PhResult<Value>
     runtime_intrinsic = NumberAdd
 )]
 pub fn number_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    if let Some((a,b)) = Value::as_raw_int_pair(*receiver,args[0]) {
+        return int_add_i64_kernel(vm,a,b);
+    }
+    if let Some(result) = borrowed_int_arithmetic(vm,*receiver,args[0],IntBinaryOp::Add) {
+        return result;
+    }
     let Some(pair) = cooperative_pair(receiver, &args[0], vm)? else {
         return Err(crate::error::PhError::NativeDecline);
     };
@@ -495,6 +558,12 @@ pub fn number_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
     runtime_intrinsic = NumberSub
 )]
 pub fn number_sub(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    if let Some((a,b)) = Value::as_raw_int_pair(*receiver,args[0]) {
+        return int_sub_i64_kernel(vm,a,b);
+    }
+    if let Some(result) = borrowed_int_arithmetic(vm,*receiver,args[0],IntBinaryOp::Sub) {
+        return result;
+    }
     let Some(pair) = cooperative_pair(receiver, &args[0], vm)? else {
         return Err(crate::error::PhError::NativeDecline);
     };
@@ -528,6 +597,12 @@ pub fn number_sub(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
     runtime_intrinsic = NumberMul
 )]
 pub fn number_mul(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    if let Some((a,b)) = Value::as_raw_int_pair(*receiver,args[0]) {
+        return int_mul_i64_kernel(vm,a,b);
+    }
+    if let Some(result) = borrowed_int_arithmetic(vm,*receiver,args[0],IntBinaryOp::Mul) {
+        return result;
+    }
     let Some(pair) = cooperative_pair(receiver, &args[0], vm)? else {
         return Err(crate::error::PhError::NativeDecline);
     };

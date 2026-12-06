@@ -695,6 +695,7 @@ System.print(multiply(3, 100000000000000000000))
     let sites = image.semantic_pools.iter().flat_map(|pool| &pool.runtime_intrinsics).collect::<Vec<_>>();
     assert_eq!(sites.len(), 1, "one semantic intrinsic proof");
     assert_eq!(sites[0].operation, PortableRuntimeIntrinsicOperationV1::NumberMul);
+    assert_eq!(sites[0].coverage,telos_compiler_artifact::executable::semantic::PortableRuntimeIntrinsicCoverageV1::CompleteSemanticDomain);
     assert!(sites[0].native_anchor.is_none(), "package must resolve Universe anchor, not own a native anchor");
     assert_eq!(image.prototypes.iter().flat_map(|proto| &proto.code).filter(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 2, .. })).count(), 1);
     std::fs::remove_dir_all(project.join("src")).expect("remove source before admission");
@@ -713,8 +714,10 @@ System.print(multiply(3, 100000000000000000000))
         let mul = counters.operation("NumberMul").expect("observed NumberMul");
         assert_eq!(mul.attempts, 4);
         assert_eq!(mul.fast_hits, 2);
-        assert_eq!(mul.representation_misses, 2);
-        assert_eq!(mul.generic_fallbacks, 2);
+        assert_eq!(mul.slow_lane_hits, 2);
+        assert_eq!(mul.representation_misses, 0);
+        assert_eq!(mul.generic_fallbacks, 0);
+        assert_eq!(mul.allocations, 3);
         assert_eq!(mul.overflow_promotions, 1);
     }
 }
@@ -764,6 +767,7 @@ System.print(subtract(3, 100000000000000000000))
     for operation in [PortableRuntimeIntrinsicOperationV1::NumberAdd, PortableRuntimeIntrinsicOperationV1::NumberSub] {
         let site = sites.iter().find(|site| site.operation == operation).expect("one proof per operation");
         assert!(site.native_anchor.is_none(), "package must resolve Universe anchor, not own a native anchor");
+        assert_eq!(site.coverage,telos_compiler_artifact::executable::semantic::PortableRuntimeIntrinsicCoverageV1::CompleteSemanticDomain);
     }
     assert_eq!(image.prototypes.iter().flat_map(|proto| &proto.code).filter(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 2, .. })).count(), 2);
     std::fs::remove_dir_all(project.join("src")).expect("remove source before admission");
@@ -783,8 +787,10 @@ System.print(subtract(3, 100000000000000000000))
             let counts = counters.operation(operation).expect("observed operation");
             assert_eq!(counts.attempts, 4);
             assert_eq!(counts.fast_hits, 2);
-            assert_eq!(counts.representation_misses, 2);
-            assert_eq!(counts.generic_fallbacks, 2);
+            assert_eq!(counts.slow_lane_hits, 2);
+            assert_eq!(counts.representation_misses, 0);
+            assert_eq!(counts.generic_fallbacks, 0);
+            assert_eq!(counts.allocations, 3);
             assert_eq!(counts.overflow_promotions, 1);
         }
     }

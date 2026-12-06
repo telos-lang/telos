@@ -20,6 +20,24 @@ fn run_inline(source: &str) -> (VM, CompiledProgram) {
     (vm, program)
 }
 
+fn pin_m6_mul_coverage(program: &mut CompiledProgram) {
+    use telos_common::runtime_intrinsic::{RuntimeIntrinsicOperation,RuntimeIntrinsicCoverage};
+    let lowering = Arc::make_mut(&mut program.modules.get_mut(&program.entry).unwrap().lowering);
+    for spec in lowering.runtime_intrinsics.values_mut() {
+        if spec.operation == RuntimeIntrinsicOperation::NumberMul {
+            spec.coverage = RuntimeIntrinsicCoverage::FastShapeOnly;
+        }
+    }
+}
+
+fn run_inline_m6_control(source: &str) -> (VM, CompiledProgram) {
+    let mut program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile M6 control");
+    pin_m6_mul_coverage(&mut program);
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("execute M6 control");
+    (vm,program)
+}
+
 fn read_global(vm: &VM, program: &CompiledProgram, name: &str) -> Value {
     let mod_obj = vm.module_registry.get(&program.entry).expect("entry module info").object;
     let sym = vm.interner.find(name).unwrap_or_else(|| panic!("missing global symbol `{name}`"));
@@ -52,7 +70,7 @@ let largeCount = counter.count
 let dynRes = 2.5 * 4
 let customRes = 3 * CustomNum(5)
 "#;
-    let (mut vm, program) = run_inline(source);
+    let (mut vm, program) = run_inline_m6_control(source);
     assert_eq!(read_global(&vm, &program, "hit").as_int(), Some(42));
     assert_eq!(read_global(&vm, &program, "hitCount").as_int(), Some(2));
     let overflow = read_global(&vm, &program, "overflow");
@@ -82,7 +100,7 @@ fn compute(_ x: Int, _ y: Int) -> Int {
 let hitResult = compute(6, 7)
 let missResult = compute(100000000000000000000, 2)
 "#;
-    let (mut vm, program) = run_inline(source);
+    let (mut vm, program) = run_inline_m6_control(source);
     assert_eq!(read_global(&vm, &program, "hitResult").as_int(), Some(42));
     let miss = read_global(&vm, &program, "missResult");
     assert_eq!(miss.to_display_string(&mut vm).expect("render result"), "200000000000000000000");
@@ -103,7 +121,7 @@ fn mixedLoop(_ n: Int) -> Int {
 }
 let total = mixedLoop(10)
 "#;
-    let (mut vm, program) = run_inline(source);
+    let (mut vm, program) = run_inline_m6_control(source);
     let total = read_global(&vm, &program, "total");
     assert_eq!(total.to_display_string(&mut vm).expect("render result"), "2500000000000000000060");
 
@@ -139,7 +157,7 @@ fn hotMul(_ a: Int, _ b: Int) -> Int { a * b }
 let warmup = hotMul(1, 3)
 let largeOperand = 100000000000000000000
 "#;
-    let (mut vm, program) = run_inline(source);
+    let (mut vm, program) = run_inline_m6_control(source);
     let callable = program.modules[&program.entry]
         .lowering
         .detached_methods
@@ -228,7 +246,8 @@ System.print(multiply(4611686018427387904, 4))
 System.print(multiply(100000000000000000000, 3))
 System.print(multiply(3, 100000000000000000000))
 "#;
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile differential");
+    let mut program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile differential");
+    pin_m6_mul_coverage(&mut program);
     assert!(!program.modules[&program.entry].lowering.runtime_intrinsics.is_empty());
     let mut generic = program.clone();
     Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).expect("entry").lowering)
@@ -332,9 +351,10 @@ System.print(subtract(3, 100000000000000000000))
                 assert_eq!(counts.attempts, 4);
                 assert_eq!(counts.fast_hits, 2);
                 assert_eq!(counts.overflow_promotions, 1);
-                assert_eq!(counts.allocations, 1);
-                assert_eq!(counts.representation_misses, 2);
-                assert_eq!(counts.generic_fallbacks, 2);
+                assert_eq!(counts.allocations, 3);
+                assert_eq!(counts.slow_lane_hits, 2);
+                assert_eq!(counts.representation_misses, 0);
+                assert_eq!(counts.generic_fallbacks, 0);
             } else {
                 assert!(counts.is_none());
             }

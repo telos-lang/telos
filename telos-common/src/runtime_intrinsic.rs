@@ -334,6 +334,12 @@ impl RuntimeIntrinsicOperation {
         use RuntimeIntrinsicTotality as Totality;
 
         match (self, shape, coverage) {
+            (Op::NumberAdd | Op::NumberSub | Op::NumberMul, Shape::ImmediateIntImmediateInt, Cov::CompleteSemanticDomain) => Some(RuntimeIntrinsicExecutionLaneContract {
+                totality: Totality::TotalOnSemanticDomain,
+                may_allocate: true, may_raise: true, may_decline: false,
+                requires_call_environment: false, requires_caller_authority: false, requires_native_context: false, may_reenter: false,
+                supports_branch_fusion: false, supports_input_quickening: true, supports_micro_run: false,
+            }),
             // Complete coverage of the guarded Int x Int domain, not the
             // wider Number callable surface. Other carriers still miss.
             (Op::NumberLess | Op::NumberLessEqual | Op::NumberGreater | Op::NumberGreaterEqual | Op::NumberCompare,
@@ -503,13 +509,14 @@ mod tests {
         assert!(!float_lane.may_reenter);
         assert!(float_lane.supports_micro_run);
 
-        assert_eq!(
-            RuntimeIntrinsicOperation::NumberMul.lane_contract(
-                RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
-                RuntimeIntrinsicCoverage::CompleteSemanticDomain,
-            ),
-            None
-        );
+        let complete = RuntimeIntrinsicOperation::NumberMul.lane_contract(
+            RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::CompleteSemanticDomain,
+        ).expect("complete guarded integer domain");
+        assert_eq!(complete.totality,RuntimeIntrinsicTotality::TotalOnSemanticDomain);
+        assert!(complete.may_allocate && complete.may_raise && !complete.may_decline);
+        assert_eq!(RuntimeIntrinsicOperation::NumberMul.lane_contract(
+            RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::CompleteSemanticDomain,
+        ), None);
         assert_eq!(
             RuntimeIntrinsicOperation::NumberMul.lane_contract(
                 RuntimeIntrinsicFastShape::ImmediateInt,

@@ -438,10 +438,10 @@ pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof)
         (
             RuntimeIntrinsicOperation::NumberMul,
             RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
-            RuntimeIntrinsicCoverage::FastShapeOnly,
+            RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain,
         ) => RuntimeIntrinsicExecutor::IntMulI64,
-        (RuntimeIntrinsicOperation::NumberAdd, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntAddI64,
-        (RuntimeIntrinsicOperation::NumberSub, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntSubI64,
+        (RuntimeIntrinsicOperation::NumberAdd, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain) => RuntimeIntrinsicExecutor::IntAddI64,
+        (RuntimeIntrinsicOperation::NumberSub, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain) => RuntimeIntrinsicExecutor::IntSubI64,
         (RuntimeIntrinsicOperation::NumberLess, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain) => RuntimeIntrinsicExecutor::IntLessI64,
         (RuntimeIntrinsicOperation::NumberLessEqual, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain) => RuntimeIntrinsicExecutor::IntLessEqualI64,
         (RuntimeIntrinsicOperation::NumberGreater, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain) => RuntimeIntrinsicExecutor::IntGreaterI64,
@@ -549,7 +549,9 @@ impl VM {
                         self.runtime_counters.runtime_intrinsic.record_fast_hit(op_name);
                     }
                     if resolved.flags.may_allocate() && result.is_obj() {
-                        self.runtime_counters.runtime_intrinsic.record_overflow_promotion(op_name);
+                        if matches!(outcome, RuntimeIntrinsicOutcome::Hit(_)) {
+                            self.runtime_counters.runtime_intrinsic.record_overflow_promotion(op_name);
+                        }
                         self.runtime_counters.runtime_intrinsic.record_allocation(op_name);
                     }
                 }
@@ -688,7 +690,7 @@ impl VM {
                 }
                 let Some((a, b)) = Value::as_raw_int_pair(lhs, rhs) else {
                     return if resolved.flags.is_complete_domain() {
-                        self.execute_complete_int_compare(resolved.executor,lhs,rhs)
+                        self.execute_complete_int_lane(resolved.executor,lhs,rhs)
                     } else { Ok(RuntimeIntrinsicOutcome::Miss) };
                 };
                 // Both operands remain rooted throughout allocating overflow promotion.
@@ -710,11 +712,25 @@ impl VM {
         }
     }
 
-    /// Cold borrowed comparison lane. The original operands stay rooted
-    /// on the VM stack; neither BigInt is cloned or converted to float.
+    /// Cold borrowed semantic lane. The original operands stay rooted
+    /// on the VM stack. Comparison never allocates, arithmetic publishes only
+    /// a canonical normalized result after all operand borrows have ended.
     #[cold]
     #[inline(never)]
-    fn execute_complete_int_compare(&mut self, executor: RuntimeIntrinsicExecutor, lhs: Value, rhs: Value) -> PhResult<RuntimeIntrinsicOutcome> {
+    fn execute_complete_int_lane(&mut self, executor: RuntimeIntrinsicExecutor, lhs: Value, rhs: Value) -> PhResult<RuntimeIntrinsicOutcome> {
+        use crate::primitive::number::{borrowed_int_arithmetic, IntBinaryOp};
+        let arithmetic = match executor {
+            RuntimeIntrinsicExecutor::IntAddI64 => Some(IntBinaryOp::Add),
+            RuntimeIntrinsicExecutor::IntSubI64 => Some(IntBinaryOp::Sub),
+            RuntimeIntrinsicExecutor::IntMulI64 => Some(IntBinaryOp::Mul),
+            _ => None,
+        };
+        if let Some(operation) = arithmetic {
+            return match borrowed_int_arithmetic(self,lhs,rhs,operation) {
+                Some(result) => result.map(RuntimeIntrinsicOutcome::SlowHit),
+                None => Ok(RuntimeIntrinsicOutcome::Miss),
+            };
+        }
         let Some(order) = crate::primitive::number::borrowed_int_compare(self,lhs,rhs) else {
             return Ok(RuntimeIntrinsicOutcome::Miss);
         };
@@ -1009,6 +1025,89 @@ mod tests {
         );
         assert_eq!(vm.stack.len(), 1);
         assert_eq!(vm.stack[0].as_int(), Some(-12345 * 6789));
+    }
+
+    #[test]
+    fn complete_int_arithmetic_matches_canonical_kernel_and_normalizes_result() {
+        use RuntimeIntrinsicOperation as Op;
+        use telos_type_meta::int_kernel;
+        let mut vm = VM::new();
+        let numbers = [
+            BigInt::from(i64::MIN), BigInt::from(-1), BigInt::from(0),
+            BigInt::from(3), BigInt::from(i64::MAX),
+            BigInt::from(i64::MAX) + 1u32, BigInt::from(i64::MIN) - 1u32,
+            BigInt::from(1u32) << 256usize, -(BigInt::from(1u32) << 256usize),
+        ];
+        let values: Vec<_> = numbers.iter().map(|n| crate::value::normalize_bigint(n.clone(),&mut vm.heap)).collect();
+        type Kernel = fn(&BigInt,&BigInt,usize) -> Result<BigInt,int_kernel::IntKernelError>;
+        for (operation,kernel) in [(Op::NumberAdd,int_kernel::add as Kernel),(Op::NumberSub,int_kernel::subtract as Kernel),(Op::NumberMul,int_kernel::multiply as Kernel)] {
+            let (callable,binding) = RuntimeIntrinsicRegistry::canonical().iter_callables()
+                .find(|(_, b)| b.operation == operation && b.native_key.is_some_and(|key| key.arm == "Int")).unwrap();
+            let mut proof = number_mul_proof();
+            proof.operation = operation;
+            proof.callable = callable.clone();
+            proof.native_key = binding.native_key;
+            proof.coverage = RuntimeIntrinsicCoverage::CompleteSemanticDomain;
+            let mut chunk = Chunk::new();
+            chunk.executable_semantics.add_runtime_intrinsic_proof(proof,SourceRange::default()).unwrap();
+            chunk.materialize_runtime_intrinsics().unwrap();
+            for limit in [64,128,1024] {
+                vm.numeric_policy.max_integer_bits = Some(limit);
+                for (i,&a) in values.iter().enumerate() {
+                    for (j,&b) in values.iter().enumerate() {
+                        vm.stack.clear();
+                        vm.stack.extend([Value::int(777),a,b]);
+                        let expected = kernel(&numbers[i],&numbers[j],limit);
+                        #[cfg(feature = "runtime-counters")]
+                        vm.runtime_counters.reset();
+                        #[cfg(feature = "runtime-counters")]
+                        let allocs = vm.heap.counters.total_allocations;
+                        let actual = vm.execute_try_runtime_intrinsic(&chunk,0,2,1);
+                        match expected {
+                            Ok(expected) => {
+                                actual.unwrap();
+                                assert_eq!(vm.stack.len(),2);
+                                assert_eq!(vm.stack[0],Value::int(777));
+                                let result = vm.stack[1];
+                                let is_small = num_traits::ToPrimitive::to_i64(&expected);
+                                if let Some(small) = is_small {
+                                    assert_eq!(result,Value::int(small));
+                                } else {
+                                    assert_eq!(vm.heap.as_large_int(result.as_obj().unwrap()),Some(&expected));
+                                }
+                                #[cfg(feature = "runtime-counters")]
+                                {
+                                    let c = vm.runtime_counters.runtime_intrinsic.operation(operation.name()).unwrap();
+                                    let immediate = a.as_int().is_some() && b.as_int().is_some();
+                                    assert_eq!(c.fast_hits,u64::from(immediate));
+                                    assert_eq!(c.slow_lane_hits,u64::from(!immediate));
+                                    assert_eq!(c.generic_fallbacks,0);
+                                    assert_eq!(c.allocations,u64::from(is_small.is_none()));
+                                    assert_eq!(c.overflow_promotions,u64::from(immediate && is_small.is_none()));
+                                    assert_eq!(vm.heap.counters.total_allocations - allocs,u64::from(is_small.is_none()));
+                                }
+                            }
+                            Err(int_kernel::IntKernelError::BitLimit) => {
+                                let err = actual.expect_err("semantic lane bit-limit failure must not miss");
+                                assert!(format!("{err:?}").contains("limit") || format!("{err:?}").contains("bit"),"{err:?}");
+                                #[cfg(feature = "runtime-counters")]
+                                {
+                                    let c = vm.runtime_counters.runtime_intrinsic.operation(operation.name()).unwrap();
+                                    assert_eq!((c.fast_hits,c.slow_lane_hits,c.generic_fallbacks),(0,0,0));
+                                }
+                            }
+                            Err(other) => panic!("unexpected oracle failure {other:?}"),
+                        }
+                        // Both heap operand magnitudes must remain unchanged.
+                        for (value,original) in [(a,&numbers[i]),(b,&numbers[j])] {
+                            if let Some(id) = value.as_obj() {
+                                assert_eq!(vm.heap.as_large_int(id),Some(original));
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]
