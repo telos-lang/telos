@@ -328,21 +328,23 @@ The VM may test only the physical representation needed by the executor.
 Emit:
 
 ```rust
-RuntimeRepresentationProof::Guaranteed(shape)
+RuntimeRepresentationProof::Guaranteed {
+    shape,
+    basis: RuntimeRepresentationGuaranteeBasis::CanonicalDomain,
+}
 ```
 
-only when compiler-owned representation facts prove the runtime values satisfy `shape`.
+only when the trusted exact callable/operation semantic domain itself guarantees that every legal runtime value has `shape`.
 
-This is stronger than ordinary semantic type proof.
+This is stronger than ordinary semantic type proof and must be independently re-checkable by artifact admission.
 
-Examples may eventually include:
+The first admitted basis is `CanonicalDomain`. It is suitable only for domains whose representation is unique under the runtime ABI, such as an explicitly validated Float/Bool/Char domain.
 
-- compiler-known immediate constants;
-- representation-specialized locals;
-- induction variables proven within immediate range;
-- Float values whose representation is uniquely immediate.
+It is **not** suitable for `Int -> ImmediateInt`, because LargeInt is also Int.
 
-A guaranteed proof authorizes `RuntimeIntrinsic` with no normal representation-miss path.
+Compiler-local constant/range/dataflow facts do not become `Guaranteed` under this basis. They remain guarded until a future stable evidence/certificate format is ratified and formally admissible.
+
+A valid guaranteed proof authorizes `RuntimeIntrinsic` with no normal representation-miss path.
 
 ---
 
@@ -350,11 +352,13 @@ A guaranteed proof authorizes `RuntimeIntrinsic` with no normal representation-m
 
 A `Guaranteed` fact must survive all transformations between proof publication and execution.
 
-If later lowering, boxing, existential wrapping, capture, or materialization can change the representation, the proof is not guaranteed.
+For `CanonicalDomain`, durability comes from the runtime ABI + trusted operation/callable semantic domain, not from a compiler-local flow fact.
 
-The owner of the representation analysis must define the invariant precisely before emitting this variant.
+If later lowering can introduce a wrapper carrier, existential form, or another legal representation, `CanonicalDomain` is not valid for that site.
 
-When in doubt, emit `Guarded`.
+Formal artifact admission rechecks the guarantee basis. When in doubt, emit `Guarded`.
+
+Any future dataflow/range guarantee needs a separately specified stable certificate/evidence form; it may not reuse `CanonicalDomain` as a label for compiler-local certainty.
 
 ---
 
