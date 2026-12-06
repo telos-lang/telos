@@ -127,13 +127,15 @@ if the pair can already resolve to one executor identity.
 
 ## 6. Deliverable D — derived execution flags
 
-Derive runtime flags from:
+Derive runtime flags from the trusted **exact execution-lane contract** selected by:
 
 ```text
-trusted RuntimeIntrinsicExecutionContract
-+ validated representation proof
+exact RuntimeIntrinsicBinding
++ validated representation shape
 + validated coverage
 ```
+
+Operand/result counts come separately from the operation structural descriptor.
 
 Conceptual flags include:
 
@@ -148,6 +150,18 @@ Conceptual flags include:
 - micro-run eligible.
 
 Do not copy arbitrary flags from a portable artifact.
+
+A lane contract is required rather than an operation-wide contract. Example:
+
+```text
+NumberMul / ImmediateIntImmediateInt
+    may_allocate = true
+
+NumberMul / FloatFloat
+    may_allocate = false
+```
+
+The resolved flags must reflect the actual materialized lane.
 
 ---
 
