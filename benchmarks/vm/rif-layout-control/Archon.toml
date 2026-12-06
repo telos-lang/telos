@@ -1,0 +1,9 @@
+[package]
+name = "rif-layout-control"
+namespace = "rif_layout_control"
+version = "0.1.0"
+
+[lib]
+
+[dependencies]
+testkit = { path = "../../../packages/testkit" }

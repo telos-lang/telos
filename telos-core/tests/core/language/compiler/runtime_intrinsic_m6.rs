@@ -262,3 +262,29 @@ System.print(multiply(3, 100000000000000000000))
     assert_eq!(optimized, baseline);
     assert_eq!(optimized, b"63\n-63\n18446744073709551616\n300000000000000000000\n300000000000000000000\n");
 }
+
+/// The cross-binary layout control deliberately contains no eligible numeric
+/// operation. Exercise the same guest code without the package's testkit
+/// registration wrapper; this does not substitute for Archon bench admission.
+#[test]
+fn m6_generic_layout_control_has_no_intrinsic_projections() {
+    let fixture = include_str!("../../../../../benchmarks/vm/rif-layout-control/src/control.telos");
+    let (_, body) = fixture.split_once("class Toggle").expect("layout control declaration");
+    let (body, _) = body.split_once("@test").expect("layout control registration");
+    let source = format!("class Toggle{body}\nlet result = exercise()\n");
+    let (vm, program) = run_inline(&source);
+    assert!(program.modules[&program.entry].lowering.runtime_intrinsics.is_empty());
+    assert_eq!(read_global(&vm, &program, "result").as_bool(), Some(true));
+    #[cfg(feature = "runtime-counters")]
+    {
+        let mut vm = vm;
+        let callable = program.modules[&program.entry].lowering.detached_methods.values()
+            .find(|spec| spec.callable.selector.encode() == "exercise()")
+            .expect("layout control callable").callable.clone();
+        vm.runtime_counters.reset();
+        assert_eq!(vm.invoke_callable(&callable, None, &[]).expect("layout control").as_bool(), Some(true));
+        assert_eq!(vm.runtime_counters.runtime_intrinsic.attempts, 0);
+        assert!(vm.runtime_counters.send.invoke_total >= 16385, "control must execute the user sends");
+    }
+
+}
