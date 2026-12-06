@@ -324,10 +324,15 @@ Source-level implementation must be verified through release assembly/IR inspect
 For:
 
 ```text
-RuntimeRepresentationProof::Guaranteed(shape)
+RuntimeRepresentationProof::Guaranteed {
+    shape,
+    basis: RuntimeRepresentationGuaranteeBasis::CanonicalDomain,
+}
 ```
 
 `RuntimeIntrinsic` executes without a normal representation eligibility branch.
+
+The VM does not decide whether the guarantee is trustworthy; RIF-008 formal admission validates the guarantee basis before the site is materialized. The first accepted basis is `CanonicalDomain`.
 
 A direct hand-built mismatch in debug/test mode may assert/fail internally.
 
