@@ -658,7 +658,7 @@ TryRuntimeIntrinsic(
 RuntimeIntrinsic(
   site=7,
   op=FloatIsFinite,
-  representation=Guaranteed(Float),
+  representation=Guaranteed { shape=Float, basis=CanonicalDomain },
   operands=1
 )
 ```
