@@ -21,11 +21,18 @@ The immediate loop has 42.1% lower elapsed time; mixed is 10.7% lower. Generic a
 - `m6_number_mul_intrinsic_survives_source_free_package_loading`: pass, exactly one portable NumberMul proof and one guarded opcode; source removed, outputs and counters agree (4 attempts, 2 hits, 2 misses/fallbacks, 1 overflow promotion).
 - `deferred_miss_clears_stale_world_and_relocates_open_capture`: pass; synthetic VM bytecode verifies current-world lookup after stale lease and actual open capture relocation/write/release/close.
 - `vm::runtime_intrinsic` with `runtime-counters`: 6/6 at `ce04f6570`, includes zero actual heap allocations and test-only structural probes on direct hit and representation-miss guard. Positive cold dispatch activates probes. Probe counts are scoped to instrumented entry points; they are not global allocation or whole-program accounting.
-- Earlier arithmetic corpus run passed all preceding cases and failed the final relations fixture. Its syntax/API migration is being verified separately; do not mark the whole corpus passed until resolved.
+- Full `corpus::arithmetic` passed in 173.88 s, including all 33 active fixtures. The final relations fixture now uses a typed `Option<Int>::None`, explicitly imports `SelectorPattern`, constructs `Ellipsis()`, and checks equal/different String contents under the ratified `VALUE-EGAL` law (class-tower.md). The golden change is intentional: String is in the Value stratum, not the allocation-identity Object stratum.
+- Exact compiler hot-region assertion passed (`104987b30`): two distinct argument reads, one guarded intrinsic, terminal Return; no preservation stores, scratch reloads, candidate operations or validation. Cold scratch/spill/reload order and back-edge verified.
+- Expanded hot integration counter assertion passed (`317680370`): all seven bilateral opcode counters zero across 100 hits; cold positive control unchanged.
 
 ## Open M6 gates
 
-1. Confirm final arithmetic fixture output unchanged, rerun entire arithmetic corpus.
-2. Extend exact hot-region bytecode assertions to distinguish preservation/reload from normal operand acquisition; assert all relevant opcode counters on a hot workload. Audit remaining dispatch-world exhaustion and unwind checks.
-3. Run counter-free current Archon Ecom pricing/fiscal controls, compare with a provenance-known baseline; isolate cross-binary interpreter layout using no-op/control workloads and inspect release guard assembly. Keep benchmark profiles consistent. The existing old Archon binary was preserved locally but has unverified source provenance.
-4. Only after gates are satisfied advance to M7; no catalog expansion before then.
+1. Audit remaining dispatch-world exhaustion and unwind checks.
+2. Run counter-free current Archon Ecom pricing/fiscal controls, compare with a provenance-known baseline; isolate cross-binary interpreter layout using no-op/control workloads and inspect release guard assembly. Keep benchmark profiles consistent. The existing old Archon binary was preserved locally but has unverified source provenance.
+3. Only after gates are satisfied advance to M7; no catalog expansion before then.
+
+### Layout-control baseline provenance
+
+A clean detached worktree `../rif-m6-baseline` was created at `e07bb775350311ef362ab4354edbb1d011ca56aa`, immediately before PR C introduces executable opcodes. It shares the exact Ecom sources, packages, Cargo manifests and lockfile of the current revision (verified `git diff --exit-code`). This is the pre-opcode control, not a claim about the older Rank 19 binary. Its separate release target directory prevents accidental replacement of the current executable.
+
+Use identical default release builds and each checkout's own Universe/package artifacts. Preserve baseline and implementation binaries and record SHA-256 and git revision. For the inert layout arm, follow the historical alignment perturbation (`RUSTFLAGS='-C llvm-args=-align-all-functions=5'`) at the same baseline revision; verify equivalent observable results and normalize disassembly before treating it as a layout-only draw. Do not compare timing while either release build or the corpus is running. Measure repeated fiscal/pricing and generic-dispatch runs across all arms in a quiet window; record dispersion and raw output. The prior local Archon executable is retained for inspection but cannot count as a provenance-known previous-good arm without independent provenance.
