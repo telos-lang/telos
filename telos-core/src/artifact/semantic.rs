@@ -2627,6 +2627,10 @@ fn portable_runtime_intrinsic_operation(
         Op::NumberGreater => PortableRuntimeIntrinsicOperationV1::NumberGreater,
         Op::NumberGreaterEqual => PortableRuntimeIntrinsicOperationV1::NumberGreaterEqual,
         Op::NumberCompare => PortableRuntimeIntrinsicOperationV1::NumberCompare,
+        Op::FloatIsFinite => PortableRuntimeIntrinsicOperationV1::FloatIsFinite,
+        Op::FloatIsNaN => PortableRuntimeIntrinsicOperationV1::FloatIsNaN,
+        Op::FloatIsInfinite => PortableRuntimeIntrinsicOperationV1::FloatIsInfinite,
+        Op::FloatAbs => PortableRuntimeIntrinsicOperationV1::FloatAbs,
     }
 }
 

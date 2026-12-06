@@ -2177,6 +2177,10 @@ pub(super) fn runtime_intrinsic_operation(
         portable::PortableRuntimeIntrinsicOperationV1::NumberGreater => Op::NumberGreater,
         portable::PortableRuntimeIntrinsicOperationV1::NumberGreaterEqual => Op::NumberGreaterEqual,
         portable::PortableRuntimeIntrinsicOperationV1::NumberCompare => Op::NumberCompare,
+        portable::PortableRuntimeIntrinsicOperationV1::FloatIsFinite => Op::FloatIsFinite,
+        portable::PortableRuntimeIntrinsicOperationV1::FloatIsNaN => Op::FloatIsNaN,
+        portable::PortableRuntimeIntrinsicOperationV1::FloatIsInfinite => Op::FloatIsInfinite,
+        portable::PortableRuntimeIntrinsicOperationV1::FloatAbs => Op::FloatAbs,
     }
 }
 

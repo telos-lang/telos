@@ -174,11 +174,17 @@ fn expect_finite_float(val: &Value, vm: &mut VM) -> PhResult<f64> {
     }
 }
 
+/// Shared canonical abs result (Telos normalizes NaN for this operation).
+#[inline]
+pub(crate) fn float_abs_kernel(value: f64) -> Value {
+    Value::float(if value.is_nan() { f64::NAN } else { value.abs() })
+}
+
 /// Signature: `Float::abs()`
-#[telos_native_macros::primitive(Float, "abs")]
+#[telos_native_macros::primitive(Float, "abs", params = [], returns = Float, types = "() -> Float", effects = pure, runtime_intrinsic = FloatAbs)]
 pub fn float_abs(_vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     if let Some(f) = receiver.as_float() {
-        if f.is_nan() { Ok(Value::float(f64::NAN)) } else { Ok(Value::float(f.abs())) }
+        Ok(float_abs_kernel(f))
     } else {
         Err(RuntimeError::Type {
             expected: "Float",
@@ -310,7 +316,7 @@ pub fn float_is_integer(_vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRe
 }
 
 /// Signature: `Float::isNaN`
-#[telos_native_macros::primitive(Float, "isNaN")]
+#[telos_native_macros::primitive(Float, "isNaN", params = [], returns = Bool, types = "() -> Bool", effects = pure, runtime_intrinsic = FloatIsNaN)]
 pub fn float_is_nan(_vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     if let Some(f) = receiver.as_float() {
         Ok(Value::bool(f.is_nan()))
@@ -324,7 +330,7 @@ pub fn float_is_nan(_vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult
 }
 
 /// Signature: `Float::isFinite`
-#[telos_native_macros::primitive(Float, "isFinite")]
+#[telos_native_macros::primitive(Float, "isFinite", params = [], returns = Bool, types = "() -> Bool", effects = pure, runtime_intrinsic = FloatIsFinite)]
 pub fn float_is_finite(_vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     if let Some(f) = receiver.as_float() {
         Ok(Value::bool(f.is_finite()))
@@ -338,7 +344,7 @@ pub fn float_is_finite(_vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
 }
 
 /// Signature: `Float::isInfinite`
-#[telos_native_macros::primitive(Float, "isInfinite")]
+#[telos_native_macros::primitive(Float, "isInfinite", params = [], returns = Bool, types = "() -> Bool", effects = pure, runtime_intrinsic = FloatIsInfinite)]
 pub fn float_is_infinite(_vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     if let Some(f) = receiver.as_float() {
         Ok(Value::bool(f.is_infinite()))

@@ -5097,7 +5097,7 @@ fn project_runtime_intrinsics(
                 let shape = if is_canonical_int_operand_type(&snapshot.store, receiver) {
                     RuntimeIntrinsicFastShape::ImmediateIntImmediateInt
                 } else if is_canonical_float_operand_type(&snapshot.store, receiver) {
-                    RuntimeIntrinsicFastShape::FloatFloat
+                    if binding.operation.descriptor().operands == 1 { RuntimeIntrinsicFastShape::Float } else { RuntimeIntrinsicFastShape::FloatFloat }
                 } else { continue; };
                 let coverage = RuntimeIntrinsicCoverage::FastShapeOnly;
                 let Some(contract) = registry.execution_lane_contract(binding, shape, coverage) else { continue; };

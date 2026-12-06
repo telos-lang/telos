@@ -342,9 +342,11 @@ pub const fn runtime_intrinsic_shape_spec(
 
     const INT_INT: &[Shape] = &[Shape::ImmediateIntImmediateInt];
     const FLOAT_FLOAT: &[Shape] = &[Shape::FloatFloat];
+    const FLOAT: &[Shape] = &[Shape::Float];
     const NUMERIC_BOTH: &[Shape] = &[Shape::ImmediateIntImmediateInt, Shape::FloatFloat];
 
     match (operation, key.owner, key.side) {
+        (Op::FloatIsFinite | Op::FloatIsNaN | Op::FloatIsInfinite | Op::FloatAbs, UniverseKey::Float, NativeDispatch::Instance) if key.arm.is_empty() => Some((FLOAT, Dom::Canonical(Shape::Float))),
         (Op::NumberAdd | Op::NumberSub | Op::NumberMul, UniverseKey::Number, NativeDispatch::Instance) => {
             if str_eq(key.arm, "Int") {
                 Some((INT_INT, Dom::Variable))
@@ -422,9 +424,9 @@ pub fn validate_runtime_intrinsic_expectations(records: &[NativeSurfaceRecord]) 
         }
 
         let descriptor = operation.descriptor();
-        if record.kind != NativeMemberKind::Method {
+        if record.kind != NativeMemberKind::Method && !(descriptor.operands == 1 && record.kind == NativeMemberKind::Getter) {
             failures.push(format!(
-                "runtime_intrinsic {:?} on {:?} requires method kind, found {:?}",
+                "runtime_intrinsic {:?} on {:?} requires method or unary getter kind, found {:?}",
                 operation, key, record.kind
             ));
         }
@@ -468,12 +470,17 @@ pub fn validate_runtime_intrinsic_expectations(records: &[NativeSurfaceRecord]) 
         }
 
         match operation {
-            Op::NumberLess | Op::NumberLessEqual | Op::NumberGreater | Op::NumberGreaterEqual => {
+            Op::FloatIsFinite | Op::FloatIsNaN | Op::FloatIsInfinite | Op::NumberLess | Op::NumberLessEqual | Op::NumberGreater | Op::NumberGreaterEqual => {
                 if !matches!(record.returns(), TypeExprSpec::Universe(UniverseKey::Bool)) {
                     failures.push(format!(
                         "runtime_intrinsic {:?} on {:?} requires Bool return type, found {:?}",
                         operation, key, record.returns()
                     ));
+                }
+            }
+            Op::FloatAbs => {
+                if !matches!(record.returns(), TypeExprSpec::Universe(UniverseKey::Float)) {
+                    failures.push(format!("FloatAbs requires Float return type, found {:?}", record.returns()));
                 }
             }
             Op::NumberCompare => {

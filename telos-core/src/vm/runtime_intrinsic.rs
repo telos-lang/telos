@@ -42,6 +42,10 @@ pub enum RuntimeIntrinsicExecutor {
     FloatGreater,
     FloatGreaterEqual,
     FloatCompare,
+    FloatIsFinite,
+    FloatIsNaN,
+    FloatIsInfinite,
+    FloatAbs,
 }
 
 impl RuntimeIntrinsicExecutor {
@@ -64,6 +68,10 @@ impl RuntimeIntrinsicExecutor {
             Self::FloatGreater => RuntimeIntrinsicOperation::NumberGreater,
             Self::FloatGreaterEqual => RuntimeIntrinsicOperation::NumberGreaterEqual,
             Self::FloatCompare => RuntimeIntrinsicOperation::NumberCompare,
+            Self::FloatIsFinite => RuntimeIntrinsicOperation::FloatIsFinite,
+            Self::FloatIsNaN => RuntimeIntrinsicOperation::FloatIsNaN,
+            Self::FloatIsInfinite => RuntimeIntrinsicOperation::FloatIsInfinite,
+            Self::FloatAbs => RuntimeIntrinsicOperation::FloatAbs,
         }
     }
 
@@ -72,6 +80,7 @@ impl RuntimeIntrinsicExecutor {
         match self {
             Self::IntMulI64 | Self::IntAddI64 | Self::IntSubI64 | Self::IntLessI64 | Self::IntLessEqualI64 | Self::IntGreaterI64 | Self::IntGreaterEqualI64 | Self::IntCompareI64 => RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
             Self::FloatMul | Self::FloatAdd | Self::FloatSub | Self::FloatLess | Self::FloatLessEqual | Self::FloatGreater | Self::FloatGreaterEqual | Self::FloatCompare => RuntimeIntrinsicFastShape::FloatFloat,
+            Self::FloatIsFinite | Self::FloatIsNaN | Self::FloatIsInfinite | Self::FloatAbs => RuntimeIntrinsicFastShape::Float,
         }
     }
 
@@ -260,6 +269,10 @@ pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof)
         (RuntimeIntrinsicOperation::NumberGreater, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatGreater,
         (RuntimeIntrinsicOperation::NumberGreaterEqual, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatGreaterEqual,
         (RuntimeIntrinsicOperation::NumberCompare, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatCompare,
+        (RuntimeIntrinsicOperation::FloatIsFinite, RuntimeIntrinsicFastShape::Float, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatIsFinite,
+        (RuntimeIntrinsicOperation::FloatIsNaN, RuntimeIntrinsicFastShape::Float, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatIsNaN,
+        (RuntimeIntrinsicOperation::FloatIsInfinite, RuntimeIntrinsicFastShape::Float, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatIsInfinite,
+        (RuntimeIntrinsicOperation::FloatAbs, RuntimeIntrinsicFastShape::Float, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatAbs,
         _ => {
             return Err(RuntimeError::Internal(format!(
                 "no runtime intrinsic executor implemented for ({:?}, {:?}, {:?})",
@@ -401,6 +414,17 @@ impl VM {
         }
         match resolved.input_plan {
             RuntimeIntrinsicInputPlan::Stack => {
+                if resolved.executor.fast_shape() == RuntimeIntrinsicFastShape::Float {
+                    let Some(value) = self.stack[len - 1].as_raw_float() else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                    let result = match resolved.executor {
+                        RuntimeIntrinsicExecutor::FloatIsFinite => Value::bool(value.is_finite()),
+                        RuntimeIntrinsicExecutor::FloatIsNaN => Value::bool(value.is_nan()),
+                        RuntimeIntrinsicExecutor::FloatIsInfinite => Value::bool(value.is_infinite()),
+                        RuntimeIntrinsicExecutor::FloatAbs => crate::primitive::float::float_abs_kernel(value),
+                        _ => unreachable!("resolved unary Float lane must have unary executor"),
+                    };
+                    return Ok(RuntimeIntrinsicOutcome::Hit(result));
+                }
                 let lhs = self.stack[len - 2];
                 let rhs = self.stack[len - 1];
                 if resolved.executor.fast_shape() == RuntimeIntrinsicFastShape::FloatFloat {

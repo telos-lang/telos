@@ -21,6 +21,10 @@ pub enum RuntimeIntrinsicOperation {
     NumberGreater,
     NumberGreaterEqual,
     NumberCompare,
+    FloatIsFinite,
+    FloatIsNaN,
+    FloatIsInfinite,
+    FloatAbs,
 }
 
 /// Representation-independent stack contract of a runtime intrinsic operation.
@@ -170,6 +174,10 @@ impl RuntimeIntrinsicOperation {
             "NumberGreater" => Some(Self::NumberGreater),
             "NumberGreaterEqual" => Some(Self::NumberGreaterEqual),
             "NumberCompare" => Some(Self::NumberCompare),
+            "FloatIsFinite" => Some(Self::FloatIsFinite),
+            "FloatIsNaN" => Some(Self::FloatIsNaN),
+            "FloatIsInfinite" => Some(Self::FloatIsInfinite),
+            "FloatAbs" => Some(Self::FloatAbs),
             _ => None,
         }
     }
@@ -185,6 +193,10 @@ impl RuntimeIntrinsicOperation {
             Self::NumberGreater => "NumberGreater",
             Self::NumberGreaterEqual => "NumberGreaterEqual",
             Self::NumberCompare => "NumberCompare",
+            Self::FloatIsFinite => "FloatIsFinite",
+            Self::FloatIsNaN => "FloatIsNaN",
+            Self::FloatIsInfinite => "FloatIsInfinite",
+            Self::FloatAbs => "FloatAbs",
         }
     }
 
@@ -207,6 +219,7 @@ impl RuntimeIntrinsicOperation {
                 operands: 2,
                 result_count: 1,
             },
+            Self::FloatIsFinite | Self::FloatIsNaN | Self::FloatIsInfinite | Self::FloatAbs => RuntimeIntrinsicOperationDescriptor { operands: 1, result_count: 1 },
         }
     }
 
@@ -287,6 +300,12 @@ impl RuntimeIntrinsicOperation {
                     supports_micro_run: false,
                 })
             }
+            (Op::FloatIsFinite | Op::FloatIsNaN | Op::FloatIsInfinite | Op::FloatAbs, Shape::Float, Cov::FastShapeOnly) => Some(RuntimeIntrinsicExecutionLaneContract {
+                totality: Totality::TotalOnFastShape,
+                may_allocate: false, may_raise: false, may_decline: false,
+                requires_call_environment: false, requires_caller_authority: false, requires_native_context: false, may_reenter: false,
+                supports_branch_fusion: !matches!(self, Op::FloatAbs), supports_input_quickening: true, supports_micro_run: true,
+            }),
             _ => None,
         }
     }

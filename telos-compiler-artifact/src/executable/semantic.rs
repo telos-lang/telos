@@ -1024,6 +1024,10 @@ tagged!(PortableRuntimeIntrinsicOperationV1 {
     5 => NumberGreater,
     6 => NumberGreaterEqual,
     7 => NumberCompare,
+    8 => FloatIsFinite,
+    9 => FloatIsNaN,
+    10 => FloatIsInfinite,
+    11 => FloatAbs,
 });
 
 tagged!(PortableRuntimeIntrinsicFastShapeV1 {

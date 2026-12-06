@@ -519,3 +519,47 @@ fn mixedF(_ a: Float, _ b: Number) -> Bool { a < b }
     #[cfg(feature = "runtime-counters")]
     assert_eq!(vm.runtime_counters.runtime_intrinsic.representation_misses,1);
 }
+
+#[test]
+fn m8_float_unary_selected_getters_differential() {
+    use telos_common::runtime_intrinsic::{RuntimeIntrinsicFastShape, RuntimeRepresentationProof};
+    let source = r#"
+fn finiteF(_ a: Float) -> Bool { a.isFinite }
+fn nanF(_ a: Float) -> Bool { a.isNaN }
+fn infiniteF(_ a: Float) -> Bool { a.isInfinite }
+fn absF(_ a: Float) -> Float { a.abs }
+"#;
+    let (mut vm, program) = run_inline(source);
+    let lowering = &program.modules[&program.entry].lowering;
+    assert_eq!(lowering.runtime_intrinsics.len(), 4, "unary Float projections: {:?}",lowering.runtime_intrinsics);
+    assert!(lowering.runtime_intrinsics.values().all(|s| s.representation == RuntimeRepresentationProof::Guarded(RuntimeIntrinsicFastShape::Float)));
+    let mut generic = program.clone();
+    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering).runtime_intrinsics.clear();
+    let mut baseline = VM::new();
+    baseline.run_compiled(&generic).unwrap();
+    let inputs = [0.0, -0.0, -2.5, f64::MIN_POSITIVE, f64::from_bits(1), f64::MAX, f64::MIN, f64::INFINITY, f64::NEG_INFINITY, f64::NAN, f64::from_bits(0xfff8000000000001)];
+    for name in ["finiteF", "nanF", "infiniteF", "absF"] {
+        let callable = lowering.detached_methods.values().find(|s| s.callable.selector.encode() == format!("{name}(_)" )).expect(name).callable.clone();
+        #[cfg(feature = "runtime-counters")]
+        vm.runtime_counters.reset();
+        for a in inputs {
+            let args = [Value::float(a)];
+            let actual = vm.invoke_callable(&callable,None,&args).unwrap();
+            let expected = baseline.invoke_callable(&callable,None,&args).unwrap();
+            if let Some(f) = actual.as_float() {
+                assert_eq!(f.to_bits(),expected.as_float().unwrap().to_bits(),"Float.abs canonicalizes NaN and preserves expected bits");
+            } else {
+                assert_eq!(actual.as_bool(),expected.as_bool());
+            }
+        }
+        #[cfg(feature = "runtime-counters")]
+        {
+            let counters = &vm.runtime_counters.runtime_intrinsic;
+            assert_eq!(counters.attempts,inputs.len() as u64);
+            assert_eq!(counters.fast_hits,counters.attempts);
+            assert_eq!(counters.representation_misses,0);
+            assert_eq!(counters.allocations,0);
+            assert_eq!(counters.scratch_reserve_ops,0);
+        }
+    }
+}
