@@ -5268,9 +5268,18 @@ let result = forcingMul(6, 7)
         let cold = usize::try_from(ip as i64 + 1 + i64::from(miss_offset)).expect("positive cold target");
         let terminal = code.iter().position(|op| matches!(op, Bytecode::Return)).expect("hot return");
         assert!(ip < terminal && terminal < cold);
+        // This forcing function has two argument reads, one intrinsic, and
+        // one Return: no generic preservation, reload or candidate traffic.
+        assert_eq!(ip, 2, "only operand producers precede the intrinsic: {code:?}");
+        assert_eq!(terminal, ip + 1, "hit must fall directly into Return");
+        assert!(matches!(&code[..ip], [Bytecode::GetLocal(a), Bytecode::GetLocal(b)] if a != b));
         assert!(!code[..=terminal].iter().any(|op| matches!(
             op,
-            Bytecode::ReserveScratchLocal(_) | Bytecode::ReleaseScratchLocal(_) | Bytecode::TryInvokeExact { .. } | Bytecode::ArmBilateralCandidate { .. }
+            Bytecode::ReserveScratchLocal(_) | Bytecode::ReleaseScratchLocal(_) |
+            Bytecode::SetLocal(_) | Bytecode::Pop | Bytecode::BilateralPreferReflected(_) |
+            Bytecode::TryInvokeExact { .. } | Bytecode::ArmBilateralCandidate { .. } |
+            Bytecode::DisarmBilateralCandidate | Bytecode::RaiseUnsupported { .. } |
+            Bytecode::ValidateOrdering { .. }
         )));
         let Bytecode::ReserveScratchLocal(left) = code[cold] else {
             panic!("missing cold left scratch");
@@ -5279,6 +5288,9 @@ let result = forcingMul(6, 7)
             panic!("missing cold right scratch");
         };
         assert_eq!(right, left + 1);
+        assert!(matches!(&code[cold + 2..cold + 6], [Bytecode::SetLocal(r), Bytecode::Pop, Bytecode::SetLocal(l), Bytecode::Pop] if *r == right && *l == left), "cold preservation order: {code:?}");
+        assert!(matches!(&code[cold + 6..cold + 8], [Bytecode::GetLocal(l), Bytecode::GetLocal(r)] if *l == left && *r == right), "cold operand reload order: {code:?}");
+        assert!(!code[..=terminal].iter().any(|op| matches!(op, Bytecode::GetLocal(slot) if *slot == left || *slot == right)));
         assert!(callable.max_slots > usize::from(right));
         assert!(callable.local_names.iter().all(|name| !vm.resolve_symbol(*name).starts_with("$bilateral")));
         assert!(code[cold..].windows(3).enumerate().any(|(offset, ops)| matches!(ops, [Bytecode::ReleaseScratchLocal(r), Bytecode::ReleaseScratchLocal(l), Bytecode::Jump(delta)] if *r == right && *l == left && (cold + offset + 3) as i64 + i64::from(*delta) == (ip + 1) as i64)));
