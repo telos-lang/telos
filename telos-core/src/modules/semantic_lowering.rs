@@ -4741,6 +4741,7 @@ pub(crate) fn project_module_lowering_with_source_and_analyses(
     }
 
     let runtime_intrinsics = project_runtime_intrinsics(
+        module.project.is_universe(),
         &source_id,
         module_analyses,
         snapshot,
@@ -5039,6 +5040,25 @@ fn is_canonical_bool_operand_type(store: &TypeStore, ty: TypeId) -> bool {
     }
 }
 
+/// Closed canonical receiver domains for storage operations. A generic
+/// application is accepted only through its exact nominal origin.
+fn is_canonical_storage_receiver(store: &TypeStore, ty: TypeId, owner: telos_native_meta::UniverseKey) -> bool {
+    use telos_native_meta::UniverseKey;
+    let canonical = telos_semantic::core_surface::universe_declaration(owner);
+    match store.get(ty) {
+        TypeData::Nominal { declaration } => *declaration == canonical,
+        TypeData::Applied { origin, .. } => matches!(store.get(*origin),TypeData::Nominal { declaration } if *declaration == canonical),
+        TypeData::ExactCase { enum_type, .. } if owner == UniverseKey::Option => is_canonical_storage_receiver(store,*enum_type,owner),
+        TypeData::Tuple(_) | TypeData::Unit if owner == UniverseKey::Tuple => true,
+        TypeData::Exact(id) if owner == UniverseKey::String => {
+            let values = store.values();
+            values.get(telos_semantic::static_value::StaticValueRef::new(values.id(),*id))
+                .is_ok_and(|v| matches!(v,telos_semantic::static_value::StaticValueData::String(_)))
+        }
+        _ => false,
+    }
+}
+
 /// Returns whether bypassing callable activation for `callable` would skip any
 /// committed attribute mediation/interception chain.
 fn callable_has_attribute_interception(
@@ -5065,6 +5085,7 @@ fn callable_has_attribute_interception(
 /// never participates.
 #[allow(clippy::too_many_arguments)]
 fn project_runtime_intrinsics(
+    universe_authority: bool,
     source_id: &SourceId,
     module_analyses: &[(&CallableId, &Arc<telos_semantic::checker::analysis::CallableAnalysis>)],
     snapshot: &SemanticSnapshot,
@@ -5122,6 +5143,11 @@ fn project_runtime_intrinsics(
                     || family_restriction_sites.contains_key(&call_site)
                 { continue; }
                 let Some(binding) = registry.binding_for_callable(callable) else { continue; };
+                let Some(native_key) = binding.native_key else { continue; };
+                let Some(native) = telos_native_surface::NATIVE_SURFACE_CATALOG.find(native_key) else { continue; };
+                if native.visibility() != telos_native_meta::NativeVisibility::Public
+                    && !(universe_authority && native.visibility() == telos_native_meta::NativeVisibility::Internal) { continue; }
+
                 let shape = if is_canonical_int_operand_type(&snapshot.store, receiver) {
                     RuntimeIntrinsicFastShape::ImmediateIntImmediateInt
                 } else if is_canonical_float_operand_type(&snapshot.store, receiver) {
@@ -5130,6 +5156,8 @@ fn project_runtime_intrinsics(
                     RuntimeIntrinsicFastShape::Bool
                 } else if is_canonical_char_operand_type(&snapshot.store, receiver) {
                     RuntimeIntrinsicFastShape::Char
+                } else if is_canonical_storage_receiver(&snapshot.store,receiver,native_key.owner) && binding.supported_shapes.len() == 1 {
+                    binding.supported_shapes[0]
                 } else { continue; };
                 let coverage = RuntimeIntrinsicCoverage::FastShapeOnly;
                 let Some(contract) = registry.execution_lane_contract(binding, shape, coverage) else { continue; };
@@ -13037,6 +13065,7 @@ fn mul_boxed(_ a: Boxed, _ b: Boxed) -> Boxed {
             );
             let source_id = telos_modules::SourceId(module.to_string().into_boxed_str());
             let projected = super::project_runtime_intrinsics(
+                false,
                 &source_id,
                 &[(&host_callable, &analysis)],
                 &snapshot,

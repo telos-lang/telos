@@ -40,6 +40,19 @@ pub enum RuntimeIntrinsicOperation {
     CharHash,
     NumberFloorDiv,
     NumberMod,
+    OptionIsSome,
+    OptionIsNone,
+    StringByteCount,
+    StringHash,
+    StringByteAt,
+    StringIsCharBoundary,
+    StringRawEquals,
+    ListLength,
+    ArrayLength,
+    VectorLength,
+    SliceLength,
+    TupleSize,
+    BytesSize,
 }
 
 /// Representation-independent stack contract of a runtime intrinsic operation.
@@ -61,14 +74,24 @@ pub enum RuntimeIntrinsicFastShape {
     FloatFloat,
     Bool,
     Char,
+    OptionCarrier,
+    StringObject,
+    StringObjectImmediateInt,
+    StringObjectStringObject,
+    ListObject,
+    ArrayObject,
+    VectorObject,
+    SliceObject,
+    TupleValue,
+    BytesObject,
 }
 
 impl RuntimeIntrinsicFastShape {
     /// Number of runtime operand values consumed by this representation lane.
     pub const fn operand_count(self) -> u8 {
         match self {
-            Self::ImmediateInt | Self::Float | Self::Bool | Self::Char => 1,
-            Self::ImmediateIntImmediateInt | Self::FloatFloat => 2,
+            Self::ImmediateInt | Self::Float | Self::Bool | Self::Char | Self::OptionCarrier | Self::StringObject | Self::ListObject | Self::ArrayObject | Self::VectorObject | Self::SliceObject | Self::TupleValue | Self::BytesObject => 1,
+            Self::ImmediateIntImmediateInt | Self::FloatFloat | Self::StringObjectImmediateInt | Self::StringObjectStringObject => 2,
         }
     }
 }
@@ -210,6 +233,19 @@ impl RuntimeIntrinsicOperation {
             "CharHash" => Some(Self::CharHash),
             "NumberFloorDiv" => Some(Self::NumberFloorDiv),
             "NumberMod" => Some(Self::NumberMod),
+            "OptionIsSome" => Some(Self::OptionIsSome),
+            "OptionIsNone" => Some(Self::OptionIsNone),
+            "StringByteCount" => Some(Self::StringByteCount),
+            "StringHash" => Some(Self::StringHash),
+            "StringByteAt" => Some(Self::StringByteAt),
+            "StringIsCharBoundary" => Some(Self::StringIsCharBoundary),
+            "StringRawEquals" => Some(Self::StringRawEquals),
+            "ListLength" => Some(Self::ListLength),
+            "ArrayLength" => Some(Self::ArrayLength),
+            "VectorLength" => Some(Self::VectorLength),
+            "SliceLength" => Some(Self::SliceLength),
+            "TupleSize" => Some(Self::TupleSize),
+            "BytesSize" => Some(Self::BytesSize),
             _ => None,
         }
     }
@@ -244,6 +280,19 @@ impl RuntimeIntrinsicOperation {
             Self::CharHash => "CharHash",
             Self::NumberFloorDiv => "NumberFloorDiv",
             Self::NumberMod => "NumberMod",
+            Self::OptionIsSome => "OptionIsSome",
+            Self::OptionIsNone => "OptionIsNone",
+            Self::StringByteCount => "StringByteCount",
+            Self::StringHash => "StringHash",
+            Self::StringByteAt => "StringByteAt",
+            Self::StringIsCharBoundary => "StringIsCharBoundary",
+            Self::StringRawEquals => "StringRawEquals",
+            Self::ListLength => "ListLength",
+            Self::ArrayLength => "ArrayLength",
+            Self::VectorLength => "VectorLength",
+            Self::SliceLength => "SliceLength",
+            Self::TupleSize => "TupleSize",
+            Self::BytesSize => "BytesSize",
         }
     }
 
@@ -262,11 +311,11 @@ impl RuntimeIntrinsicOperation {
             | Self::NumberLessEqual
             | Self::NumberGreater
             | Self::NumberGreaterEqual
-            | Self::NumberCompare | Self::NumberFloorDiv | Self::NumberMod => RuntimeIntrinsicOperationDescriptor {
+            | Self::NumberCompare | Self::NumberFloorDiv | Self::NumberMod | Self::StringByteAt | Self::StringIsCharBoundary | Self::StringRawEquals => RuntimeIntrinsicOperationDescriptor {
                 operands: 2,
                 result_count: 1,
             },
-            Self::FloatIsFinite | Self::FloatIsNaN | Self::FloatIsInfinite | Self::FloatAbs | Self::BoolNot | Self::CharCodePoint | Self::CharUtf8Length | Self::CharIsAscii | Self::CharIsAsciiDigit | Self::CharIsAsciiAlphabetic | Self::CharIsAsciiLowercase | Self::CharIsAsciiUppercase | Self::CharIsAsciiAlphanumeric | Self::CharIsAsciiHexDigit | Self::CharIsWhitespace | Self::CharIsControl | Self::CharHash => RuntimeIntrinsicOperationDescriptor { operands: 1, result_count: 1 },
+            Self::FloatIsFinite | Self::FloatIsNaN | Self::FloatIsInfinite | Self::FloatAbs | Self::BoolNot | Self::CharCodePoint | Self::CharUtf8Length | Self::CharIsAscii | Self::CharIsAsciiDigit | Self::CharIsAsciiAlphabetic | Self::CharIsAsciiLowercase | Self::CharIsAsciiUppercase | Self::CharIsAsciiAlphanumeric | Self::CharIsAsciiHexDigit | Self::CharIsWhitespace | Self::CharIsControl | Self::CharHash | Self::OptionIsSome | Self::OptionIsNone | Self::StringByteCount | Self::StringHash | Self::ListLength | Self::ArrayLength | Self::VectorLength | Self::SliceLength | Self::TupleSize | Self::BytesSize => RuntimeIntrinsicOperationDescriptor { operands: 1, result_count: 1 },
         }
     }
 
@@ -360,6 +409,22 @@ impl RuntimeIntrinsicOperation {
                 requires_call_environment: false, requires_caller_authority: false, requires_native_context: false, may_reenter: false,
                 supports_branch_fusion: !matches!(self, Op::CharCodePoint | Op::CharUtf8Length | Op::CharHash),
                 supports_input_quickening: true, supports_micro_run: true,
+            }),
+            (Op::OptionIsSome | Op::OptionIsNone, Shape::OptionCarrier, Cov::FastShapeOnly) |
+            (Op::StringByteCount | Op::StringHash, Shape::StringObject, Cov::FastShapeOnly) |
+            (Op::StringByteAt | Op::StringIsCharBoundary, Shape::StringObjectImmediateInt, Cov::FastShapeOnly) |
+            (Op::StringRawEquals, Shape::StringObjectStringObject, Cov::FastShapeOnly) |
+            (Op::ListLength, Shape::ListObject, Cov::FastShapeOnly) |
+            (Op::ArrayLength, Shape::ArrayObject, Cov::FastShapeOnly) |
+            (Op::VectorLength, Shape::VectorObject, Cov::FastShapeOnly) |
+            (Op::SliceLength, Shape::SliceObject, Cov::FastShapeOnly) |
+            (Op::TupleSize, Shape::TupleValue, Cov::FastShapeOnly) |
+            (Op::BytesSize, Shape::BytesObject, Cov::FastShapeOnly) => Some(RuntimeIntrinsicExecutionLaneContract {
+                totality: Totality::TotalOnFastShape,
+                may_allocate: false, may_raise: false, may_decline: false,
+                requires_call_environment: false, requires_caller_authority: false, requires_native_context: false, may_reenter: false,
+                supports_branch_fusion: matches!(self, Op::OptionIsSome | Op::OptionIsNone | Op::StringIsCharBoundary | Op::StringRawEquals),
+                supports_input_quickening: true, supports_micro_run: false,
             }),
             _ => None,
         }

@@ -268,6 +268,8 @@ fn m6_generic_layout_control_has_no_intrinsic_projections() {
     let fixture = include_str!("../../../../../benchmarks/vm/rif-layout-control/src/control.telos");
     let (_, body) = fixture.split_once("class Toggle").expect("layout control declaration");
     let (body, _) = body.split_once("@test").expect("layout control registration");
+    // Preserve the pinned M6 benchmark; use control flow rather than the now-eligible BoolNot in this post-M8 control.
+    let body = body.replace("_state = not _state", "_state = if _state { false } else { true }");
     let source = format!("class Toggle{body}\nlet result = exercise()\n");
     let (vm, program) = run_inline(&source);
     assert!(program.modules[&program.entry].lowering.runtime_intrinsics.is_empty());
@@ -661,4 +663,58 @@ System.print(remainder(100000000000000000000, -3))
     };
     assert_eq!(execute(&program,true),execute(&generic,false));
     assert_eq!(execute(&program,true),b"-3\n-3\n2\n9223372036854775808\n-33333333333333333334\n2\n-2\n-1\n0\n-2\n");
+}
+
+#[test]
+fn m8_structural_string_option_source_differential() {
+    use telos_common::runtime_intrinsic::RuntimeIntrinsicOperation as Op;
+    let source = r#"
+fn length(_ s: String) -> Int { s.byteCount }
+fn sizeOf(_ s: String) -> Int { s.size }
+fn hashOf(_ s: String) -> Int { s.hash }
+fn byteOf(_ s: String, _ i: Int) -> Option<Int> { s.byte(at: i) }
+fn boundary(_ s: String, _ i: Int) -> Bool { s.isCharBoundary(i) }
+fn present(_ a: Option<Int>) -> Bool { a.isSome }
+fn absent(_ a: Option<Int>) -> Bool { a.isNone }
+"#;
+    let (mut vm, program) = run_inline(source);
+    let lowering = &program.modules[&program.entry].lowering;
+    for op in [Op::StringByteCount, Op::StringHash, Op::StringByteAt, Op::StringIsCharBoundary] {
+        assert!(lowering.runtime_intrinsics.values().any(|s| s.operation == op), "missing {op:?}: {:?}", lowering.runtime_intrinsics);
+    }
+    // Generic Option owner applications retain their environment until a
+    // specialized-call proof establishes that the environment may be elided.
+    assert!(!lowering.runtime_intrinsics.values().any(|s| matches!(s.operation,Op::OptionIsSome | Op::OptionIsNone)));
+    let mut generic = program.clone();
+    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering).runtime_intrinsics.clear();
+    let mut baseline = VM::new();
+    baseline.run_compiled(&generic).unwrap();
+    let text = "aé😀";
+    let s = Value::obj(vm.heap.alloc_string(text.into()));
+    let b = Value::obj(baseline.heap.alloc_string(text.into()));
+    for name in ["length", "sizeOf", "hashOf", "byteOf", "boundary", "present", "absent"] {
+        let selector = if matches!(name, "byteOf" | "boundary") { format!("{name}(_,_)") } else { format!("{name}(_)") };
+        let callable = lowering.detached_methods.values().find(|s| s.callable.selector.encode() == selector).expect(name).callable.clone();
+        let cases = match name {
+            "byteOf" | "boundary" => (-1..=8).map(|i| (vec![s,Value::int(i)],vec![b,Value::int(i)])).collect::<Vec<_>>(),
+            "present" | "absent" => [Value::none(), Value::int(7).wrap_some().unwrap()].into_iter().map(|v| (vec![v],vec![v])).collect(),
+            _ => vec![(vec![s],vec![b])],
+        };
+        #[cfg(feature = "runtime-counters")]
+        vm.runtime_counters.reset();
+        for (args, baseline_args) in &cases {
+            let actual = vm.invoke_callable(&callable,None,args).unwrap();
+            let expected = baseline.invoke_callable(&callable,None,baseline_args).unwrap();
+            assert_eq!(actual,expected,"{name} {args:?}");
+        }
+        #[cfg(feature = "runtime-counters")]
+        {
+            let counts = &vm.runtime_counters.runtime_intrinsic;
+            let expected_attempts = if matches!(name,"present" | "absent") { 0 } else { cases.len() as u64 };
+            assert_eq!(counts.attempts,expected_attempts,"{name}");
+            assert_eq!(counts.fast_hits,counts.attempts);
+            assert_eq!(counts.generic_fallbacks,0);
+            assert_eq!(counts.allocations,0);
+        }
+    }
 }

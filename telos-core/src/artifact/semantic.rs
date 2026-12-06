@@ -2646,6 +2646,19 @@ fn portable_runtime_intrinsic_operation(
         Op::CharHash => PortableRuntimeIntrinsicOperationV1::CharHash,
         Op::NumberFloorDiv => PortableRuntimeIntrinsicOperationV1::NumberFloorDiv,
         Op::NumberMod => PortableRuntimeIntrinsicOperationV1::NumberMod,
+        Op::OptionIsSome => PortableRuntimeIntrinsicOperationV1::OptionIsSome,
+        Op::OptionIsNone => PortableRuntimeIntrinsicOperationV1::OptionIsNone,
+        Op::StringByteCount => PortableRuntimeIntrinsicOperationV1::StringByteCount,
+        Op::StringHash => PortableRuntimeIntrinsicOperationV1::StringHash,
+        Op::StringByteAt => PortableRuntimeIntrinsicOperationV1::StringByteAt,
+        Op::StringIsCharBoundary => PortableRuntimeIntrinsicOperationV1::StringIsCharBoundary,
+        Op::StringRawEquals => PortableRuntimeIntrinsicOperationV1::StringRawEquals,
+        Op::ListLength => PortableRuntimeIntrinsicOperationV1::ListLength,
+        Op::ArrayLength => PortableRuntimeIntrinsicOperationV1::ArrayLength,
+        Op::VectorLength => PortableRuntimeIntrinsicOperationV1::VectorLength,
+        Op::SliceLength => PortableRuntimeIntrinsicOperationV1::SliceLength,
+        Op::TupleSize => PortableRuntimeIntrinsicOperationV1::TupleSize,
+        Op::BytesSize => PortableRuntimeIntrinsicOperationV1::BytesSize,
     }
 }
 
@@ -2660,6 +2673,16 @@ fn portable_runtime_intrinsic_fast_shape(
         Shape::FloatFloat => PortableRuntimeIntrinsicFastShapeV1::FloatFloat,
         Shape::Bool => PortableRuntimeIntrinsicFastShapeV1::Bool,
         Shape::Char => PortableRuntimeIntrinsicFastShapeV1::Char,
+        Shape::OptionCarrier => PortableRuntimeIntrinsicFastShapeV1::OptionCarrier,
+        Shape::StringObject => PortableRuntimeIntrinsicFastShapeV1::StringObject,
+        Shape::StringObjectImmediateInt => PortableRuntimeIntrinsicFastShapeV1::StringObjectImmediateInt,
+        Shape::StringObjectStringObject => PortableRuntimeIntrinsicFastShapeV1::StringObjectStringObject,
+        Shape::ListObject => PortableRuntimeIntrinsicFastShapeV1::ListObject,
+        Shape::ArrayObject => PortableRuntimeIntrinsicFastShapeV1::ArrayObject,
+        Shape::VectorObject => PortableRuntimeIntrinsicFastShapeV1::VectorObject,
+        Shape::SliceObject => PortableRuntimeIntrinsicFastShapeV1::SliceObject,
+        Shape::TupleValue => PortableRuntimeIntrinsicFastShapeV1::TupleValue,
+        Shape::BytesObject => PortableRuntimeIntrinsicFastShapeV1::BytesObject,
     }
 }
 

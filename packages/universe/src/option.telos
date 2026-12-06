@@ -160,22 +160,12 @@ impl<T> Option<T> {
   /// Tests whether this option contains a value.
   ///
   /// @returns `true` when this option is `Some`; otherwise `false`.
-  isSome -> Bool {
-    match self {
-      Option::Some(_) => true
-      Option::None => false
-    }
-  }
+  native isSome -> Bool
 
   /// Tests whether this option represents absence.
   ///
   /// @returns `true` when this option is `None`; otherwise `false`.
-  isNone -> Bool {
-    match self {
-      Option::Some(_) => false
-      Option::None => true
-    }
-  }
+  native isNone -> Bool
 
   /// Transforms the value contained by this option.
   ///

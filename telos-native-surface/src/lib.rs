@@ -345,9 +345,29 @@ pub const fn runtime_intrinsic_shape_spec(
     const FLOAT: &[Shape] = &[Shape::Float];
     const BOOL: &[Shape] = &[Shape::Bool];
     const CHAR: &[Shape] = &[Shape::Char];
+    const OPTIONCARRIER: &[Shape] = &[Shape::OptionCarrier];
+    const STRINGOBJECT: &[Shape] = &[Shape::StringObject];
+    const STRINGOBJECTIMMEDIATEINT: &[Shape] = &[Shape::StringObjectImmediateInt];
+    const STRINGOBJECTSTRINGOBJECT: &[Shape] = &[Shape::StringObjectStringObject];
+    const LISTOBJECT: &[Shape] = &[Shape::ListObject];
+    const ARRAYOBJECT: &[Shape] = &[Shape::ArrayObject];
+    const VECTOROBJECT: &[Shape] = &[Shape::VectorObject];
+    const SLICEOBJECT: &[Shape] = &[Shape::SliceObject];
+    const TUPLEVALUE: &[Shape] = &[Shape::TupleValue];
+    const BYTESOBJECT: &[Shape] = &[Shape::BytesObject];
     const NUMERIC_BOTH: &[Shape] = &[Shape::ImmediateIntImmediateInt, Shape::FloatFloat];
 
     match (operation, key.owner, key.side) {
+        (Op::OptionIsSome | Op::OptionIsNone, UniverseKey::Option, NativeDispatch::Instance) if key.arm.is_empty() => Some((OPTIONCARRIER, Dom::Variable)),
+        (Op::StringByteCount | Op::StringHash, UniverseKey::String, NativeDispatch::Instance) if key.arm.is_empty() => Some((STRINGOBJECT, Dom::Variable)),
+        (Op::StringByteAt | Op::StringIsCharBoundary, UniverseKey::String, NativeDispatch::Instance) if key.arm.is_empty() => Some((STRINGOBJECTIMMEDIATEINT, Dom::Variable)),
+        (Op::StringRawEquals, UniverseKey::String, NativeDispatch::Instance) if key.arm.is_empty() => Some((STRINGOBJECTSTRINGOBJECT, Dom::Variable)),
+        (Op::ListLength, UniverseKey::List, NativeDispatch::Instance) if key.arm.is_empty() => Some((LISTOBJECT, Dom::Variable)),
+        (Op::ArrayLength, UniverseKey::Array, NativeDispatch::Instance) if key.arm.is_empty() => Some((ARRAYOBJECT, Dom::Variable)),
+        (Op::VectorLength, UniverseKey::Vector, NativeDispatch::Instance) if key.arm.is_empty() => Some((VECTOROBJECT, Dom::Variable)),
+        (Op::SliceLength, UniverseKey::Slice, NativeDispatch::Instance) if key.arm.is_empty() => Some((SLICEOBJECT, Dom::Variable)),
+        (Op::TupleSize, UniverseKey::Tuple, NativeDispatch::Instance) if key.arm.is_empty() => Some((TUPLEVALUE, Dom::Variable)),
+        (Op::BytesSize, UniverseKey::Bytes, NativeDispatch::Instance) if key.arm.is_empty() => Some((BYTESOBJECT, Dom::Variable)),
         (Op::NumberFloorDiv | Op::NumberMod, UniverseKey::Number, NativeDispatch::Instance) if str_eq(key.arm, "Int") => Some((INT_INT, Dom::Variable)),
         (Op::BoolNot, UniverseKey::Bool, NativeDispatch::Instance) if key.arm.is_empty() => Some((BOOL, Dom::Canonical(Shape::Bool))),
         (Op::CharCodePoint | Op::CharUtf8Length | Op::CharIsAscii | Op::CharIsAsciiDigit | Op::CharIsAsciiAlphabetic | Op::CharIsAsciiLowercase | Op::CharIsAsciiUppercase | Op::CharIsAsciiAlphanumeric | Op::CharIsAsciiHexDigit | Op::CharIsWhitespace | Op::CharIsControl | Op::CharHash, UniverseKey::Char, NativeDispatch::Instance) if key.arm.is_empty() => Some((CHAR, Dom::Canonical(Shape::Char))),
@@ -475,7 +495,7 @@ pub fn validate_runtime_intrinsic_expectations(records: &[NativeSurfaceRecord]) 
         }
 
         match operation {
-            Op::BoolNot | Op::CharIsAscii | Op::CharIsAsciiDigit | Op::CharIsAsciiAlphabetic | Op::CharIsAsciiLowercase | Op::CharIsAsciiUppercase | Op::CharIsAsciiAlphanumeric | Op::CharIsAsciiHexDigit | Op::CharIsWhitespace | Op::CharIsControl | Op::FloatIsFinite | Op::FloatIsNaN | Op::FloatIsInfinite | Op::NumberLess | Op::NumberLessEqual | Op::NumberGreater | Op::NumberGreaterEqual => {
+            Op::OptionIsSome | Op::OptionIsNone | Op::StringIsCharBoundary | Op::StringRawEquals | Op::BoolNot | Op::CharIsAscii | Op::CharIsAsciiDigit | Op::CharIsAsciiAlphabetic | Op::CharIsAsciiLowercase | Op::CharIsAsciiUppercase | Op::CharIsAsciiAlphanumeric | Op::CharIsAsciiHexDigit | Op::CharIsWhitespace | Op::CharIsControl | Op::FloatIsFinite | Op::FloatIsNaN | Op::FloatIsInfinite | Op::NumberLess | Op::NumberLessEqual | Op::NumberGreater | Op::NumberGreaterEqual => {
                 if !matches!(record.returns(), TypeExprSpec::Universe(UniverseKey::Bool)) {
                     failures.push(format!(
                         "runtime_intrinsic {:?} on {:?} requires Bool return type, found {:?}",
@@ -483,9 +503,15 @@ pub fn validate_runtime_intrinsic_expectations(records: &[NativeSurfaceRecord]) 
                     ));
                 }
             }
-            Op::CharCodePoint | Op::CharUtf8Length | Op::CharHash => {
+            Op::StringByteCount | Op::StringHash | Op::ListLength | Op::ArrayLength | Op::VectorLength | Op::SliceLength | Op::TupleSize | Op::BytesSize | Op::CharCodePoint | Op::CharUtf8Length | Op::CharHash => {
                 if !matches!(record.returns(), TypeExprSpec::Universe(UniverseKey::Int)) {
                     failures.push(format!("runtime_intrinsic {:?} requires Int return type", operation));
+                }
+            }
+            Op::StringByteAt => {
+                // The rich callable contract is validated against Universe.
+                if !matches!(record.returns(), TypeExprSpec::Applied { origin, arguments } if **origin == TypeExprSpec::Universe(UniverseKey::Option) && *arguments == &[TypeExprSpec::Universe(UniverseKey::Int)]) {
+                    failures.push(format!("StringByteAt requires Option<Int> return type: {:?}", key));
                 }
             }
             Op::FloatAbs => {

@@ -6,6 +6,26 @@ use crate::value::Value;
 use crate::vm::VM;
 use num_traits::ToPrimitive;
 
+#[inline]
+pub(crate) fn string_byte_count_kernel(vm: &VM, receiver: Value) -> Option<Value> {
+    receiver.as_obj().and_then(|id| vm.heap.as_string(id)).map(|s| Value::int(s.as_str().len() as i64))
+}
+
+#[inline]
+pub(crate) fn string_hash_kernel(vm: &VM, receiver: Value) -> Option<Value> {
+    receiver.as_obj().and_then(|id| vm.heap.as_string(id)).map(|s| crate::primitive::hash_code(u64::from(s.hash())))
+}
+
+#[inline]
+pub(crate) fn string_byte_at_index(s: &str, index: Option<usize>) -> Value {
+    index.and_then(|idx| s.as_bytes().get(idx)).map_or_else(Value::none, |byte| Value::int(i64::from(*byte)).wrap_some().expect("octet can be wrapped"))
+}
+
+#[inline]
+pub(crate) fn string_is_char_boundary_index(s: &str, index: Option<usize>) -> Value {
+    Value::bool(index.is_some_and(|offset| s.is_char_boundary(offset)))
+}
+
 /// Signature: `String::hash` — the cached djb2 content hash.
 #[telos_native_macros::primitive(
     String,
@@ -13,28 +33,11 @@ use num_traits::ToPrimitive;
     params = [],
     returns = Int,
     types = "() -> Int",
-    effects = pure
+    effects = pure,
+    runtime_intrinsic = StringHash
 )]
 pub fn string_hash(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = if let Some(id) = receiver.as_obj() {
-        if vm.heap.as_string(id).is_some() {
-            id
-        } else {
-            return Err(RuntimeError::Type {
-                expected: "String",
-                found: receiver.type_name(),
-            }
-            .into());
-        }
-    } else {
-        return Err(RuntimeError::Type {
-            expected: "String",
-            found: receiver.type_name(),
-        }
-        .into());
-    };
-    let hash = u64::from(vm.heap.string(id).hash());
-    Ok(crate::primitive::hash_code(hash))
+    string_hash_kernel(vm,*receiver).ok_or_else(|| RuntimeError::Type { expected: "String", found: receiver.type_name() }.into())
 }
 
 /// Signature: `String::+(_)` — concatenates two strings.
@@ -91,37 +94,21 @@ pub fn string_class_new_default(vm: &mut VM, receiver: &Value, _args: &[Value]) 
     returns = Int,
     types = "() -> Int",
     effects = pure,
-    visibility = internal
+    visibility = internal,
+    runtime_intrinsic = StringByteCount
 )]
 pub fn string_raw_byte_count(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let s = if let Some(id) = receiver.as_obj() {
-        if vm.heap.as_string(id).is_some() {
-            vm.heap.string(id).as_str()
-        } else {
-            return Err(RuntimeError::Type {
-                expected: "String",
-                found: receiver.type_name(),
-            }
-            .into());
-        }
-    } else {
-        return Err(RuntimeError::Type {
-            expected: "String",
-            found: receiver.type_name(),
-        }
-        .into());
-    };
-    Ok(Value::int(s.len() as i64))
+    string_byte_count_kernel(vm,*receiver).ok_or_else(|| RuntimeError::Type { expected: "String", found: receiver.type_name() }.into())
 }
 
 /// Signature: `String::size` — the byte length of the UTF-8 encoding.
-#[telos_native_macros::primitive(String, "size", params = [], returns = Int, types = "() -> Int", effects = pure)]
+#[telos_native_macros::primitive(String, "size", params = [], returns = Int, types = "() -> Int", effects = pure, runtime_intrinsic = StringByteCount)]
 pub fn string_size(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     string_raw_byte_count(vm, receiver, args)
 }
 
 /// Signature: `String::byteCount` - the byte length of the UTF-8 encoding.
-#[telos_native_macros::primitive(String, "byteCount", params = [], returns = Int, types = "() -> Int", effects = pure)]
+#[telos_native_macros::primitive(String, "byteCount", params = [], returns = Int, types = "() -> Int", effects = pure, runtime_intrinsic = StringByteCount)]
 pub fn string_byte_count(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     string_raw_byte_count(vm, receiver, args)
 }
@@ -142,26 +129,19 @@ pub fn string_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
     returns = "Option<Int>",
     types = "(Int) -> Option<Int>",
     effects = pure,
-    visibility = internal
+    visibility = internal,
+    runtime_intrinsic = StringByteAt
 )]
 pub fn string_raw_byte_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let _ = crate::primitive::expect_str(&vm.heap, receiver)?;
     let int_val = expect_int_big(&args[0], vm)?;
     let s = crate::primitive::expect_str(&vm.heap, receiver)?;
     crate::vm_counter!(vm, string.borrowed_reads);
-    let Some(idx) = int_val.to_usize() else {
-        return Ok(Value::none());
-    };
-
-    if idx < s.len() {
-        Ok(Value::int(s.as_bytes()[idx] as i64).wrap_some().unwrap())
-    } else {
-        Ok(Value::none())
-    }
+    Ok(string_byte_at_index(s,int_val.to_usize()))
 }
 
 /// Signature: `String::byte(at:)` - read a single encoded UTF-8 byte.
-#[telos_native_macros::primitive(String, "byte(at)", params = [at: Int], returns = "Option<Int>", types = "(at: Int) -> Option<Int>", effects = pure)]
+#[telos_native_macros::primitive(String, "byte(at)", params = [at: Int], returns = "Option<Int>", types = "(at: Int) -> Option<Int>", effects = pure, runtime_intrinsic = StringByteAt)]
 pub fn string_byte_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     string_raw_byte_at(vm, receiver, args)
 }
@@ -242,20 +222,15 @@ pub fn string_byte_slice(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRes
     params = [Int],
     returns = Bool,
     types = "(Int) -> Bool",
-    effects = pure
+    effects = pure,
+    runtime_intrinsic = StringIsCharBoundary
 )]
 pub fn string_is_char_boundary(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let _ = crate::primitive::expect_str(&vm.heap, receiver)?;
     let int_val = expect_int_big(&args[0], vm)?;
     let s = crate::primitive::expect_str(&vm.heap, receiver)?;
     crate::vm_counter!(vm, string.borrowed_reads);
-    let Some(offset) = int_val.to_usize() else {
-        return Ok(Value::bool(false));
-    };
-    if offset > s.len() {
-        return Ok(Value::bool(false));
-    }
-    Ok(Value::bool(s.is_char_boundary(offset)))
+    Ok(string_is_char_boundary_index(s,int_val.to_usize()))
 }
 
 /// Signature: `String::decodeCharAt(_)` — decodes the Unicode scalar at byte offset `byteOffset`.
@@ -364,7 +339,8 @@ fn is_substring_instance(vm: &VM, value: Value) -> bool {
     returns = Bool,
     types = "(Any) -> Bool",
     effects = pure,
-    visibility = internal
+    visibility = internal,
+    runtime_intrinsic = StringRawEquals
 )]
 pub fn string_raw_equals(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     Ok(Value::bool(receiver.value_eq(&args[0], &vm.heap)))

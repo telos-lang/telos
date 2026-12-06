@@ -7496,6 +7496,9 @@ fn validate_package_runtime_intrinsics(
                             ),
                         ));
                     }
+                    if catalog_record.visibility() != telos_native_meta::NativeVisibility::Public {
+                        return Err(fail(row, format!("package runtime intrinsic cannot bypass non-public native access: {:?}", expected_key)));
+                    }
                     let expected_binding_key = crate::native::primitive_binding_key(expected_key);
                     // The first executable prefix is the authenticated Universe.
                     // Dependency/sibling package images cannot supply native authority.
@@ -12423,6 +12426,37 @@ class Compare {
             validate_package_runtime_intrinsics(&bad_callable, &prefixes, &snapshot).is_err(),
             "package site with non-canonical callable must be rejected"
         );
+
+        // A genuine Universe native anchor is not a grant of internal access.
+        let (internal_callable, internal_binding) = registry.iter_callables()
+            .find(|(_, binding)| binding.operation == RuntimeIntrinsicOperation::ListLength)
+            .expect("canonical internal ListLength binding");
+        let internal_stable = to_stable_callable(internal_callable);
+        let StableCallableOwnerRef::Declaration(internal_owner) = &internal_stable.owner else {
+            panic!("expected canonical List owner");
+        };
+        let mut internal_prefix = universe_prefix.clone();
+        internal_prefix.native_anchors.push(PortableNativeAnchorV1 {
+            binding_key: crate::native::primitive_binding_key(internal_binding.native_key.unwrap()),
+            owner: StableClassRefV1 { declaration: internal_owner.clone(), side: internal_stable.side },
+            signature: MethodSignatureV1 {
+                selector: internal_callable.selector.encode(),
+                kind: MethodSignatureKindV1::Getter,
+                positional_arity: 0,
+                rest: None,
+            },
+            contract_identity: None,
+        });
+        let mut internal_package = pkg_image.clone();
+        let site = &mut internal_package.semantic_pools[0].runtime_intrinsics[0];
+        site.callable = internal_stable;
+        site.operation = PortableRuntimeIntrinsicOperationV1::ListLength;
+        site.representation = PortableRuntimeRepresentationProofV1::Guarded {
+            shape: PortableRuntimeIntrinsicFastShapeV1::ListObject,
+        };
+        let err = validate_package_runtime_intrinsics(&internal_package, &[&internal_prefix], &snapshot)
+            .expect_err("a package cannot obtain internal authority from a canonical anchor");
+        assert!(format!("{err:?}").contains("non-public native access"), "{err:?}");
 
         // 3. Mismatched operand count on package prototype must be rejected.
         let mut bad_operands = pkg_image;

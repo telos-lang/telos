@@ -1043,6 +1043,19 @@ tagged!(PortableRuntimeIntrinsicOperationV1 {
     24 => CharHash,
     25 => NumberFloorDiv,
     26 => NumberMod,
+    27 => OptionIsSome,
+    28 => OptionIsNone,
+    29 => StringByteCount,
+    30 => StringHash,
+    31 => StringByteAt,
+    32 => StringIsCharBoundary,
+    33 => StringRawEquals,
+    34 => ListLength,
+    35 => ArrayLength,
+    36 => VectorLength,
+    37 => SliceLength,
+    38 => TupleSize,
+    39 => BytesSize,
 });
 
 tagged!(PortableRuntimeIntrinsicFastShapeV1 {
@@ -1052,6 +1065,16 @@ tagged!(PortableRuntimeIntrinsicFastShapeV1 {
     3 => FloatFloat,
     4 => Bool,
     5 => Char,
+    6 => OptionCarrier,
+    7 => StringObject,
+    8 => StringObjectImmediateInt,
+    9 => StringObjectStringObject,
+    10 => ListObject,
+    11 => ArrayObject,
+    12 => VectorObject,
+    13 => SliceObject,
+    14 => TupleValue,
+    15 => BytesObject,
 });
 
 tagged!(PortableRuntimeRepresentationGuaranteeBasisV1 {

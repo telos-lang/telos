@@ -137,10 +137,15 @@ fn list_capacity_request(vm: &VM, value: &Value) -> PhResult<(usize, String)> {
 /// # Errors
 ///
 /// Returns [`RuntimeError::Type`] if the receiver is not a `List`.
-#[telos_native_macros::primitive(List, "rawLength", visibility = internal)]
+#[inline]
+pub(crate) fn list_raw_length_kernel(vm: &VM, receiver: Value) -> Option<Value> {
+    receiver.as_obj().and_then(|id| vm.heap.as_list(id)).map(|v| v.len()).map(|len| Value::int(len as i64))
+}
+
+#[telos_native_macros::primitive(List, "rawLength", params = [], returns = Int, types = "() -> Int", visibility = internal, effects = pure, runtime_intrinsic = ListLength)]
 pub fn list_raw_length(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id: ObjRef = expect_list(vm, receiver)?;
-    Ok(Value::int(vm.heap.list(id).len() as i64))
+    list_raw_length_kernel(vm,*receiver).ok_or_else(|| RuntimeError::Type { expected: "List", found: receiver.type_name() }.into())
+
 }
 
 /// Signature: `List::at_(_)` — raw indexed read.

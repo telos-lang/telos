@@ -73,10 +73,15 @@ pub fn tuple_from_list_internal(vm: &mut VM, _receiver: &Value, args: &[Value]) 
 /// # Errors
 ///
 /// Returns [`RuntimeError::Type`] if the receiver is not a `Tuple`.
-#[telos_native_macros::primitive(Tuple, "rawSize", visibility = internal)]
+#[inline]
+pub(crate) fn tuple_raw_size_kernel(vm: &VM, receiver: Value) -> Option<Value> {
+    vm.tuple_view_value(receiver).map(|v| v.len()).map(|len| Value::int(len as i64))
+}
+
+#[telos_native_macros::primitive(Tuple, "rawSize", params = [], returns = Int, types = "() -> Int", visibility = internal, effects = pure, runtime_intrinsic = TupleSize)]
 pub fn tuple_raw_size(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let len = expect_tuple_view(vm, receiver)?.len();
-    Ok(Value::int(len as i64))
+    tuple_raw_size_kernel(vm,*receiver).ok_or_else(|| RuntimeError::Type { expected: "Tuple", found: receiver.type_name() }.into())
+
 }
 
 #[telos_native_macros::primitive(Tuple, "rawAt(_)", visibility = internal)]

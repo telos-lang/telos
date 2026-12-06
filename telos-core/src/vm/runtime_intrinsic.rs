@@ -61,6 +61,19 @@ pub enum RuntimeIntrinsicExecutor {
     CharHash,
     IntFloorDivI64,
     IntModI64,
+    OptionIsSome,
+    OptionIsNone,
+    StringByteCount,
+    StringHash,
+    StringByteAt,
+    StringIsCharBoundary,
+    StringRawEquals,
+    ListLength,
+    ArrayLength,
+    VectorLength,
+    SliceLength,
+    TupleSize,
+    BytesSize,
 }
 
 impl RuntimeIntrinsicExecutor {
@@ -102,6 +115,19 @@ impl RuntimeIntrinsicExecutor {
             Self::CharHash => RuntimeIntrinsicOperation::CharHash,
             Self::IntFloorDivI64 => RuntimeIntrinsicOperation::NumberFloorDiv,
             Self::IntModI64 => RuntimeIntrinsicOperation::NumberMod,
+            Self::OptionIsSome => RuntimeIntrinsicOperation::OptionIsSome,
+            Self::OptionIsNone => RuntimeIntrinsicOperation::OptionIsNone,
+            Self::StringByteCount => RuntimeIntrinsicOperation::StringByteCount,
+            Self::StringHash => RuntimeIntrinsicOperation::StringHash,
+            Self::StringByteAt => RuntimeIntrinsicOperation::StringByteAt,
+            Self::StringIsCharBoundary => RuntimeIntrinsicOperation::StringIsCharBoundary,
+            Self::StringRawEquals => RuntimeIntrinsicOperation::StringRawEquals,
+            Self::ListLength => RuntimeIntrinsicOperation::ListLength,
+            Self::ArrayLength => RuntimeIntrinsicOperation::ArrayLength,
+            Self::VectorLength => RuntimeIntrinsicOperation::VectorLength,
+            Self::SliceLength => RuntimeIntrinsicOperation::SliceLength,
+            Self::TupleSize => RuntimeIntrinsicOperation::TupleSize,
+            Self::BytesSize => RuntimeIntrinsicOperation::BytesSize,
         }
     }
 
@@ -113,6 +139,16 @@ impl RuntimeIntrinsicExecutor {
             Self::FloatIsFinite | Self::FloatIsNaN | Self::FloatIsInfinite | Self::FloatAbs => RuntimeIntrinsicFastShape::Float,
             Self::BoolNot => RuntimeIntrinsicFastShape::Bool,
             Self::CharCodePoint | Self::CharUtf8Length | Self::CharIsAscii | Self::CharIsAsciiDigit | Self::CharIsAsciiAlphabetic | Self::CharIsAsciiLowercase | Self::CharIsAsciiUppercase | Self::CharIsAsciiAlphanumeric | Self::CharIsAsciiHexDigit | Self::CharIsWhitespace | Self::CharIsControl | Self::CharHash => RuntimeIntrinsicFastShape::Char,
+            Self::OptionIsSome | Self::OptionIsNone => RuntimeIntrinsicFastShape::OptionCarrier,
+            Self::StringByteCount | Self::StringHash => RuntimeIntrinsicFastShape::StringObject,
+            Self::StringByteAt | Self::StringIsCharBoundary => RuntimeIntrinsicFastShape::StringObjectImmediateInt,
+            Self::StringRawEquals => RuntimeIntrinsicFastShape::StringObjectStringObject,
+            Self::ListLength => RuntimeIntrinsicFastShape::ListObject,
+            Self::ArrayLength => RuntimeIntrinsicFastShape::ArrayObject,
+            Self::VectorLength => RuntimeIntrinsicFastShape::VectorObject,
+            Self::SliceLength => RuntimeIntrinsicFastShape::SliceObject,
+            Self::TupleSize => RuntimeIntrinsicFastShape::TupleValue,
+            Self::BytesSize => RuntimeIntrinsicFastShape::BytesObject,
         }
     }
 
@@ -437,6 +473,19 @@ pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof)
         (RuntimeIntrinsicOperation::CharHash, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharHash,
         (RuntimeIntrinsicOperation::NumberFloorDiv, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntFloorDivI64,
         (RuntimeIntrinsicOperation::NumberMod, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntModI64,
+        (RuntimeIntrinsicOperation::OptionIsSome, RuntimeIntrinsicFastShape::OptionCarrier, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::OptionIsSome,
+        (RuntimeIntrinsicOperation::OptionIsNone, RuntimeIntrinsicFastShape::OptionCarrier, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::OptionIsNone,
+        (RuntimeIntrinsicOperation::StringByteCount, RuntimeIntrinsicFastShape::StringObject, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::StringByteCount,
+        (RuntimeIntrinsicOperation::StringHash, RuntimeIntrinsicFastShape::StringObject, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::StringHash,
+        (RuntimeIntrinsicOperation::StringByteAt, RuntimeIntrinsicFastShape::StringObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::StringByteAt,
+        (RuntimeIntrinsicOperation::StringIsCharBoundary, RuntimeIntrinsicFastShape::StringObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::StringIsCharBoundary,
+        (RuntimeIntrinsicOperation::StringRawEquals, RuntimeIntrinsicFastShape::StringObjectStringObject, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::StringRawEquals,
+        (RuntimeIntrinsicOperation::ListLength, RuntimeIntrinsicFastShape::ListObject, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::ListLength,
+        (RuntimeIntrinsicOperation::ArrayLength, RuntimeIntrinsicFastShape::ArrayObject, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::ArrayLength,
+        (RuntimeIntrinsicOperation::VectorLength, RuntimeIntrinsicFastShape::VectorObject, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::VectorLength,
+        (RuntimeIntrinsicOperation::SliceLength, RuntimeIntrinsicFastShape::SliceObject, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::SliceLength,
+        (RuntimeIntrinsicOperation::TupleSize, RuntimeIntrinsicFastShape::TupleValue, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::TupleSize,
+        (RuntimeIntrinsicOperation::BytesSize, RuntimeIntrinsicFastShape::BytesObject, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::BytesSize,
         _ => {
             return Err(RuntimeError::Internal(format!(
                 "no runtime intrinsic executor implemented for ({:?}, {:?}, {:?})",
@@ -612,6 +661,9 @@ impl VM {
                     };
                     return Ok(RuntimeIntrinsicOutcome::Hit(result));
                 }
+                if !matches!(resolved.executor.fast_shape(), RuntimeIntrinsicFastShape::ImmediateIntImmediateInt | RuntimeIntrinsicFastShape::FloatFloat) {
+                    return self.execute_structural_intrinsic(resolved.executor, arity);
+                }
                 let lhs = self.stack[len - 2];
                 let rhs = self.stack[len - 1];
                 if resolved.executor.fast_shape() == RuntimeIntrinsicFastShape::FloatFloat {
@@ -650,6 +702,47 @@ impl VM {
             }
         }
     }
+
+    #[inline(never)]
+    fn execute_structural_intrinsic(&mut self, executor: RuntimeIntrinsicExecutor, arity: usize) -> PhResult<RuntimeIntrinsicOutcome> {
+        let len = self.stack.len();
+        let receiver = self.stack[len - arity];
+        let structural = match executor {
+            RuntimeIntrinsicExecutor::OptionIsSome | RuntimeIntrinsicExecutor::OptionIsNone => {
+                crate::primitive::option::option_presence_kernel(self,receiver).map(|some| Value::bool(if executor == RuntimeIntrinsicExecutor::OptionIsSome { some } else { !some }))
+            },
+            RuntimeIntrinsicExecutor::StringByteCount => crate::primitive::string::string_byte_count_kernel(self,receiver),
+            RuntimeIntrinsicExecutor::StringHash => crate::primitive::string::string_hash_kernel(self,receiver),
+            RuntimeIntrinsicExecutor::ListLength => crate::primitive::list::list_raw_length_kernel(self,receiver),
+            RuntimeIntrinsicExecutor::ArrayLength => crate::primitive::array::array_raw_length_kernel(self,receiver),
+            RuntimeIntrinsicExecutor::VectorLength => crate::primitive::vector::vector_raw_length_kernel(self,receiver),
+            RuntimeIntrinsicExecutor::SliceLength => crate::primitive::slice::slice_raw_length_kernel(self,receiver),
+            RuntimeIntrinsicExecutor::TupleSize => crate::primitive::tuple::tuple_raw_size_kernel(self,receiver),
+            RuntimeIntrinsicExecutor::BytesSize => crate::primitive::bytes::bytes_raw_size_kernel(self,receiver),
+            RuntimeIntrinsicExecutor::StringByteAt | RuntimeIntrinsicExecutor::StringIsCharBoundary => {
+                let Some(index) = self.stack[len-1].as_int() else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                let Some(string) = receiver.as_obj().and_then(|id| self.heap.as_string(id)) else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                let result = if executor == RuntimeIntrinsicExecutor::StringByteAt {
+                    crate::primitive::string::string_byte_at_index(string.as_str(),usize::try_from(index).ok())
+                } else {
+                    crate::primitive::string::string_is_char_boundary_index(string.as_str(),usize::try_from(index).ok())
+                };
+                crate::vm_counter!(self, string.borrowed_reads);
+                Some(result)
+            },
+            RuntimeIntrinsicExecutor::StringRawEquals => {
+                let rhs = self.stack[len-1];
+                if receiver.as_obj().and_then(|id| self.heap.as_string(id)).is_none()
+                    || rhs.as_obj().and_then(|id| self.heap.as_string(id)).is_none() {
+                    return Ok(RuntimeIntrinsicOutcome::Miss);
+                }
+                Some(Value::bool(receiver.value_eq(&rhs,&self.heap)))
+            },
+            _ => return Err(RuntimeError::Internal("unknown structural intrinsic executor".into()).into()),
+        };
+        Ok(structural.map_or(RuntimeIntrinsicOutcome::Miss, RuntimeIntrinsicOutcome::Hit))
+    }
+
 }
 
 #[cfg(test)]
@@ -727,6 +820,50 @@ mod tests {
         targeted.resolved_call_environments.clear();
         targeted.portable_case_trait_sites.push(telos_compiler_artifact::executable::prototype::PortableCaseTraitSiteV1 { instruction:1, operation:0 });
         assert_eq!(targeted.intrinsic_transform_candidates()[0].input,None);
+    }
+
+    #[test]
+    fn structural_intrinsic_kernels_cover_storage_and_option_carriers() {
+        use RuntimeIntrinsicOperation as Op;
+        let mut vm = VM::new();
+        let list = vm.heap.alloc_list(vec![Value::int(1), Value::int(2)]);
+        let array = vm.heap.alloc_array(vec![Value::int(3), Value::int(4)]);
+        let vector = vm.heap.alloc_vector(vec![Value::int(5)]);
+        let slice = vm.heap.alloc_slice_from_range(array, 0, 1).unwrap();
+        let bytes = vm.heap.alloc_bytes(crate::heap::BytesObject::from_vec(vec![1,2,3]));
+        let text = vm.heap.alloc_string("aé😀".into());
+        let boxed = vm.heap.alloc_option_some(Value::none(), None);
+        let cases = [
+            (Op::ListLength, vec![Value::obj(list)], Value::int(2)),
+            (Op::ArrayLength, vec![Value::obj(array)], Value::int(2)),
+            (Op::VectorLength, vec![Value::obj(vector)], Value::int(1)),
+            (Op::SliceLength, vec![Value::obj(slice)], Value::int(1)),
+            (Op::BytesSize, vec![Value::obj(bytes)], Value::int(3)),
+            (Op::TupleSize, vec![Value::unit()], Value::int(0)),
+            (Op::StringByteCount, vec![Value::obj(text)], Value::int(7)),
+            (Op::StringRawEquals, vec![Value::obj(text),Value::obj(text)], Value::bool(true)),
+            (Op::StringByteAt, vec![Value::obj(text),Value::int(1)], Value::int(195).wrap_some().unwrap()),
+            (Op::StringIsCharBoundary, vec![Value::obj(text),Value::int(2)], Value::bool(false)),
+            (Op::OptionIsSome, vec![Value::obj(boxed)], Value::bool(true)),
+            (Op::OptionIsSome, vec![Value::none()], Value::bool(false)),
+            (Op::OptionIsNone, vec![Value::int(7).wrap_some().unwrap()], Value::bool(false)),
+        ];
+        for (operation, operands, expected) in cases {
+            let (callable,binding) = RuntimeIntrinsicRegistry::canonical().iter_callables()
+                .find(|(_, b)| b.operation == operation).expect("canonical structural binding");
+            let mut proof = number_mul_proof();
+            proof.operation = operation;
+            proof.callable = callable.clone();
+            proof.native_key = binding.native_key;
+            proof.representation = RuntimeRepresentationProof::Guarded(binding.supported_shapes[0]);
+            proof.orientation = None;
+            let resolved = resolve_runtime_intrinsic(&proof).unwrap();
+            vm.stack = operands.clone();
+            assert_eq!(vm.execute_resolved_stack_intrinsic(resolved, operands.len() as u8).unwrap(),RuntimeIntrinsicOutcome::Hit(expected),"{operation:?}");
+            assert_eq!(vm.stack,operands,"kernel must not alter the operand window");
+            vm.stack = vec![Value::int(123);operands.len()];
+            assert_eq!(vm.execute_resolved_stack_intrinsic(resolved,operands.len() as u8).unwrap(),RuntimeIntrinsicOutcome::Miss,"{operation:?}");
+        }
     }
 
     fn number_mul_proof() -> ExecutableRuntimeIntrinsicProof {
