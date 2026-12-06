@@ -35,7 +35,10 @@ Every intrinsic lowering site records one of:
 
 ```rust
 RuntimeRepresentationProof::Guarded(shape)
-RuntimeRepresentationProof::Guaranteed(shape)
+RuntimeRepresentationProof::Guaranteed {
+    shape,
+    basis: RuntimeRepresentationGuaranteeBasis::CanonicalDomain,
+}
 ```
 
 A guaranteed site performs no release-mode representation eligibility check.
@@ -361,9 +364,11 @@ Any optimization that physically skips producer/consumer opcode dispatches — i
 
 ## RIF-D060 — Guaranteed representation has a dedicated proof owner
 
-Operation-specific tickets do not infer `Guaranteed(shape)` from semantic type.
+Operation-specific tickets do not infer `Guaranteed` from semantic type.
 
-RIF-016 (or an explicitly equivalent durable physical-representation analysis) owns proof production, conservative merge/invalidation, and source-free preservation. Otherwise emit `Guarded`.
+RIF-016 owns the first admissible guarantee basis, `CanonicalDomain`, which the loader can independently revalidate from the trusted operation/callable semantic domain and runtime representation ABI. Static Int is not canonical-immediate because LargeInt is legal.
+
+Compiler-local range/dataflow guarantees remain guarded until a separately ratified stable evidence/certificate format exists.
 
 ## RIF-D061 — Deferred cold scratch is not a lexical compiler local
 
