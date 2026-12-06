@@ -247,7 +247,7 @@ pop operands
 push 1
 ```
 
-`operands` must equal the trusted operation contract.
+`operands` must equal the trusted operation structural descriptor.
 
 Malformed direct VM construction returns an internal/validation error rather than unchecked indexing.
 
