@@ -48,13 +48,8 @@ pub(crate) fn analyze_executable_region(
     range: SourceRange,
     expected: &ExpectedType,
 ) -> ExecutableRegionResult {
-    // Whole-region flow-probe reuse is intentionally disabled. The former
-    // cache key combined the flow fixpoint key with only the *counts* of
-    // rigids, constraints and scopes. Equal counts do not establish equal
-    // semantic environments, so a hit could replay a result checked under
-    // different generic evidence, local bindings, constraints or receiver
-    // authority. Reintroduce reuse only at an explicit transfer boundary with
-    // a key that owns the complete semantic inputs of that transfer.
+    // Whole-region flow-probe reuse is intentionally disabled. Exact helper
+    // reuse lives in `probe_helpers::ProbeHelperCaches` on `CheckerControl`.
     analyze_executable_region_with_prelude(ctx, statements, range, expected, |_| {})
 }
 

@@ -34,12 +34,11 @@ ARCHON_BIN="$ARCHON_BIN" python3 "$PACKAGE/scripts/check/public_instruments.py" 
 ARCHON_BIN="$ARCHON_BIN" python3 "$PACKAGE/scripts/check/public_instruments.py" instruments
 ARCHON_BIN="$ARCHON_BIN" python3 "$PACKAGE/scripts/check/public_instruments.py" buses
 "$ARCHON_BIN" check --toolchain "$REPO" --manifest-path "$MANIFEST"
-"$ARCHON_BIN" test --toolchain "$REPO" --manifest-path "$MANIFEST" --test runtime
-"$ARCHON_BIN" test --toolchain "$REPO" --manifest-path "$MANIFEST" --test transformations
+"$ARCHON_BIN" test --toolchain "$REPO" --manifest-path "$MANIFEST" --kind test --timeout 900
 
 # These probes exercise the two generic-surface paths that ordinary package
 # tests can otherwise miss: explicit-S Proxy creation through executable
-# lowering, and direct transforming-proxy composition with inferred target T.
+# lowering, and direct transforming-proxy composition after explicit source attenuation.
 run_probe_expect proxy_creation \
   "##probe proxy-creation pass"
 run_probe_expect direct_transforms \
@@ -52,10 +51,8 @@ run_probe_expect direct_transforms \
 run_probe_expect composition \
   "##probe composition pass"
 
-"$ARCHON_BIN" run --toolchain "$REPO" --manifest-path "$MANIFEST" --example cache_attributes
-"$ARCHON_BIN" check --toolchain "$REPO" --manifest-path "$MANIFEST" --example service_stack
-
-"$ARCHON_BIN" check --toolchain "$REPO" --manifest-path "$MANIFEST" --bench cache_attributes
+"$ARCHON_BIN" test --toolchain "$REPO" --manifest-path "$MANIFEST" --kind example --timeout 180
+"$ARCHON_BIN" bench --toolchain "$REPO" --manifest-path "$MANIFEST" --tests --timeout 900
 ARCHON="$ARCHON_BIN" ARCHON_TOOLCHAIN="$REPO" "$PACKAGE/scripts/probe.sh" attribute-negative
 
 echo "weave-composable-api focused verification complete"

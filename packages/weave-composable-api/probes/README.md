@@ -21,7 +21,7 @@ Run from anywhere in the repository. Cargo is limited to `-j 2`; never run `carg
 
 ```sh
 packages/weave-composable-api/scripts/probe.sh tools              # rebuild archon + telos, refresh the Universe artifact
-packages/weave-composable-api/scripts/probe.sh check              # package copy: lib, both tests, example, benches, tallied by cause
+packages/weave-composable-api/scripts/probe.sh check              # lib + inferred @test/@example/@bench targets, tallied by cause
 packages/weave-composable-api/scripts/probe.sh attribute-negative # assert all declaration-attribute rejection diagnostics
 packages/weave-composable-api/scripts/probe.sh list               # the probes
 packages/weave-composable-api/scripts/probe.sh probe selector_literal
@@ -30,8 +30,7 @@ packages/weave-composable-api/scripts/probe.sh probe runtime_smoke --run
 
 `probe.sh probe <name>` copies `weave-composable-api` to
 `$WEAVE_COMPOSABLE_API_PROBE_DIR` (default `$TMPDIR/weave-composable-api-probe`),
-installs `probes/<name>.telos` as that copy's `service_stack` example, and checks (or with `--run`,
-runs) it. The real package is never touched, and probes are not part of any Archon target.
+installs `probes/<name>.telos` into a transient scratch-only `probe` example target, and checks (or with `--run`, runs) it. The canonical package manifest remains attribute-driven; the real package is never touched, and probes are not permanent package targets.
 
 **Current mode (default).** Scratch probes preserve the real `Proxy(of: …, via: …)` construction
 path. The legacy `Proxy.of(...)` shadow rewrite is retained only for historical reproduction via
@@ -69,6 +68,8 @@ regression command; it has not yet been run against `weave-composable-api`. The
 individual probe files remain useful for reproducing one diagnostic in isolation.
 
 ## Benchmark run note — 2026-11-20
+
+This section records the **historical manifest-benchmark topology** that W30 has now removed. Current package benchmarks are static testkit `@bench` registrations selected through `archon bench --tests`.
 
 - Running `archon bench --bench intercept_overhead` in the package world emitted
   `dispatch_paths` rows first. The compiled artifact contained all four benchmark modules, and
@@ -237,7 +238,7 @@ prints the comparison result for `TypeDescriptor.reflect<Accounts>()`; it also p
 | `Map` is persistent; weave mutated it | `MutMap` (`from universe.collection import MutMap`) in 13 files |
 | `TypeDescriptor.of(x)`, `Proxy.of(...)` are not declared statics | constructor forms `TypeDescriptor(of: x)`, `Proxy(of: x, via: y)` |
 | `Test.expectRaises` closure type `() -> Unit` | `() -> Any`; new `Test.expectFails(...) -> Unit` for case endings |
-| `Pack(value)` could not infer; `positionalView` yields `Dynamic` | `Pack<Int>(value)`; narrow with `is Int` in `tests/src/support/args.telos` |
+| `Pack(value)` could not infer; `positionalView` yields `Dynamic` | `Pack<Int>(value)`; narrow with `is Int` in `tests/support/args.telos` |
 | `Accounts.sum(*values: Pack<*: Int>)` rejects `sum(1, 2, 3)` | per-element form `sum(*values: Int)` (`rest_call` probe) |
 | `MutMap.insert` returns `Option<V>` | bind with `let _ = …` where a `Unit` result is required |
 

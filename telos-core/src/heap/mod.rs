@@ -193,6 +193,8 @@ pub struct Heap {
     live_estimated_bytes: u64,
     /// Interned registry of physical product layouts.
     pub product_layouts: crate::product::ProductLayoutRegistry,
+    #[cfg(feature = "runtime-counters")]
+    pub(crate) counters: crate::vm::runtime_counters::HeapCounters,
 }
 
 fn estimated_object_bytes(object: &Object) -> u64 {
@@ -273,6 +275,8 @@ impl Heap {
             gc_stress_safepoints: 0,
             live_estimated_bytes: 0,
             product_layouts: crate::product::ProductLayoutRegistry::new(),
+            #[cfg(feature = "runtime-counters")]
+            counters: crate::vm::runtime_counters::HeapCounters::default(),
         }
     }
 
@@ -348,7 +352,23 @@ impl Heap {
     }
 
     fn insert(&mut self, object: Object) -> ObjRef {
-        self.live_estimated_bytes = self.live_estimated_bytes.saturating_add(estimated_object_bytes(&object));
+        let est = estimated_object_bytes(&object);
+        self.live_estimated_bytes = self.live_estimated_bytes.saturating_add(est);
+        #[cfg(feature = "runtime-counters")]
+        {
+            self.counters.total_allocations += 1;
+            self.counters.total_estimated_bytes = self.counters.total_estimated_bytes.saturating_add(est);
+            match &object {
+                Object::Data(d) => {
+                    self.counters.data_allocations += 1;
+                    *self.counters.data_descriptor_counts.entry(d.descriptor.0).or_insert(0) += 1;
+                }
+                Object::Str(_) => self.counters.string_allocations += 1,
+                Object::List(_) => self.counters.list_allocations += 1,
+                Object::Closure(_) => self.counters.closure_allocations += 1,
+                _ => self.counters.other_allocations += 1,
+            }
+        }
         let id = self.objects.insert(object);
         if self.objects.len() >= self.next_gc {
             self.gc_pending = true; // LATCH ONLY — never collect here (Invariant L)

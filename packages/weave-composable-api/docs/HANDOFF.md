@@ -2,28 +2,38 @@
 
 ## Copy status
 
-This package is a namespace-adjusted copy of `packages/weave`, created so the
-composable API can evolve without changing the original package. The existing
-material below is inherited context, not a current verification report for this
-copy.
+This package is the isolated replacement candidate for `packages/weave`; the
+original package remains untouched for comparison. The candidate now includes
+direct and reusable ordinary/result-mapped composition, managed instruments,
+checked contracts and test doubles, typed buses, bounded inspection, Pack-based
+multimethod registration, and the hardened declaration policies described below.
 
-The replacement candidate exposes `weave_composable_api.catching`,
-`weave_composable_api.quieting`, `weave_composable_api.measuring`, and
-`weave_composable_api.deferring` over explicit protocol surfaces. Their source
-and root exports are in place, but no verification has been run. Continue from
-[`docs/plans/weave-composable-api`](../../../docs/plans/weave-composable-api/README.md);
-focused verification of the direct transformations remains outstanding. The
-direct layer shares one typed construction kernel and has a `direct_transforms`
-runtime probe.
+Package-local closure on 2026-12-06 additionally established these invariants:
 
-Ordinary `Proxy` explicit-source support has now been implemented in source on
-this branch: `Proxy<S, T, I>(of:via:)` selects `S` before target/handler
-validation, lowering projects creation shape from `S`, and native synthesis
-reifies `S` in generic slot 0. This is **not execution-proven yet**. The
-focused verification script now runs both `proxy_creation --run` and
-`direct_transforms --run`. Do not add layered `weave(target, ...)` overloads
-until those gates are green and the canonical Universe artifact has been
-regenerated for the changed callable ABI.
+- root `retrying` and `memoizing` require either an explicit `matching:` scope
+  or `all: true`; broad compatibility helpers remain only in `.layers`;
+- memo invalidation/clear advance a bounded attachment generation so a miss
+  that was already executing cannot reinsert stale state;
+- canonical markers `@circuit_breaker`, `@rate_limit`, and `@handles` coexist
+  with legacy declarations while sharing the same runtime engines;
+- mutable capabilities use command spelling (`clear()`, `revoke()`, `take()`,
+  `flush()`);
+- `testkit` is a dev dependency; 152 ordinary cases are compiler-registered
+  with `@test`, canonical examples use `@example`, and benchmark operations use
+  `@bench`; the production package no longer exports the assertion-specific
+  `Expect` adapter or development fixtures/benchmark harness;
+- implementation representation types (`MemoKey`, `MemoEntry`, `LatencyStats`,
+  `Clause`, `MultimethodCase`, `ArmNode`) are package-internal;
+- `scripts/verify.sh` is executable and selects compiler-registered `@test`,
+  `@example`, and `@bench` entries through Archon's static catalog; tests use
+  conventional `tests/` discovery and no hand-maintained runtime harness.
+
+The focused package and isolated artifact probes are the executable authority.
+The W30 migration in this worktree is source-complete but has **not** been
+execution-certified after the topology change: prior green `runtime`,
+`transformations`, example, or manifest-benchmark results must not be reused as
+evidence for the new static catalog. Compiler/runtime prerequisites outside this
+package must be reported as blockers rather than worked around here.
 
 ## Status
 
@@ -55,18 +65,18 @@ evidence and rerun probes before assigning ownership.
 - `Registry.stats` is the public observation surface for handler/cache counts; the mutable choice cache is not exposed.
 - `CircuitBreaker.stats(for:)` and `RateLimiter.stats` are pure immutable observations; reading an unseen per-selector breaker never allocates circuit state.
 - `TokenBucket` stores whole tokens plus exact nanosecond fractional credit; refill is capacity-aware and avoids forming an unbounded elapsed×rate intermediate.
-- Direct result-transform calls expose only explicit source `S`; `T` is inferred from the target argument (`catching<S>(target)`, etc.).
+- Direct result-transform calls expose only explicit source `S`; the target is attenuated to `S` at the call boundary (`catching<S>(target)`, etc.), avoiding a redundant runtime-inferred target generic.
 - `measuring<S>(target)` defaults to `SystemClock.instance`; `measuring<S>(target, clock:)` remains the deterministic overload.
-- Direct result transforms compose outside-in without the builder; `ResultSurface<S, F>` is the public spelling for the inner transformed source, while the generated target type remains inferred.
+- Direct result transforms compose outside-in without the builder; `ResultSurface<S, F>` is the public spelling for the inner transformed source and preserves that source through stacked transformation.
 - Direct result-transform façades are law-tested against the low-level compatibility transform path: both expose the same generated proxy type, so the semantic façade adds no extra proxy layer.
 - `Histogram.stats(for:)` returns an immutable `LatencySnapshot`; the mutable `LatencyStats.record` accumulator is internal to the package.
 - `MethodIndex` collection queries return detached lists and use standard iterator/filter operations; pack traversal uses refutable `while let` rather than flag-driven loops.
 - Recorder mutation hooks (`Tracer.enter/leave/append`, `CallLog.append`, `Tape.append`) are internal; public APIs expose observation/control semantics rather than backing-state mutation.
-- The root namespace no longer promotes implementation-only cache/dispatch accumulator types; advanced submodules retain them for compatibility.
-- Sleeper implementations, low-level transform handlers/maps, and `Bench`/`BenchResult` are advanced-submodule APIs rather than root exports; semantic result maps remain root-visible.
+- Implementation-only cache/dispatch accumulator types are package-internal rather than exported through root or advanced submodules.
+- Sleeper implementations and low-level transform handlers/maps are advanced-submodule APIs rather than root exports. Package fixtures and benchmark scaffolding are development-only; Archon measures `@bench` registrations directly. Semantic result maps remain root-visible.
 - Generic support helpers (`Attempt`, `Packs`, `Lru`) are support-submodule APIs rather than root exports; `Viewer` remains root-visible as a semantic reflection choice.
 - Stateful runtime engines/resources (`Memoize`, `Retry`, `Circuit`/`CircuitBreaker`, `TokenBucket`/`RateLimiter`, `Budget`/`Metered`, `Contracts`) are `.intercept` APIs; root exposes reusable policies and immutable observations.
-- Root exposes targetless semantic layer factories (`tracing`, `timing`, `retrying`, `memoizing`, `circuitBreaking`, `rateLimiting`, `quotaLimiting`, `contracting`, `gating`, `spying`, `stubbing`, `recording`, `rewriting`, `substituting`). Concrete interceptor classes live in advanced submodules; applying heterogeneous layers directly to a target remains gated on verification of ordinary explicit-`S` Proxy.
+- Root exposes scoped/explicit semantic layer factories (`tracing`, `timing`, scoped or `all: true` `retrying`/`memoizing`, `circuitBreaking`, `rateLimiting`, `quotaLimiting`, `contracting`, `gating`, `spying`, `stubbing`, `recording`, `rewriting`, `substituting`). Concrete interceptor classes and legacy broad policy helpers live in advanced submodules.
 - `weave(target)` is implemented and law-tested as exact identity. No layered `weave` overload exists yet; add them only after the new ordinary `Proxy<S, T, I>` path is compile/runtime-proven.
 - Focused package tests consume semantic layer factories rather than demoted concrete layer classes; rewrite and substitute factories both have typed-pack regressions.
 - Composition order is law-tested with memoization/quota: `.with(inner).with(outer)` means `outer(inner(target))`; future `weave(target, outer, inner)` must preserve the same nesting while listing outer-first.
@@ -79,7 +89,7 @@ evidence and rerun probes before assigning ownership.
 - Time-based memo/circuit/rate-limit policies provide production `attach` getters backed by `SystemClock.instance`, plus explicit `attach(clock:)` overloads for deterministic execution.
 - Policy construction favors semantic factories (`CircuitPolicy.whole`/`perSelector`, `RetryPolicy.attempts(..., matching:)`, `MemoPolicy.matching`) over raw configuration boilerplate.
 - `CallSelection` is the shared all-vs-pattern selector scope for reusable retry/memo policies and contract clauses; policies no longer encode `Option<SelectorPattern>` independently.
-- Memo invalidation removes matching bounded-LRU entries immediately; there is no selector epoch map or stale-entry retention.
+- Memo invalidation removes matching bounded-LRU entries immediately and advances one bounded attachment generation; in-flight misses from an older generation cannot reinsert stale values. There is no unbounded selector epoch map.
 - `Tracer` reserves sequence slots at call entry, so `records` is already in pre-order and requires no sort; both `Tracer.records` and `Recorder.records` are detached snapshots.
 - `RetryExhaustedError` preserves `selector`, `attempts`, and the final downstream `cause`; its `message` remains a compatibility rendering.
 - Proxy `Retry` and declaration `@retry` construct the same structured exhaustion error; declaration mediation does not flatten the final cause.
@@ -209,7 +219,7 @@ not accepted as verification. Run the benchmark separately when performance numb
 than compile validity, are required:
 
 ```sh
-archon bench --manifest-path packages/weave-composable-api/Archon.toml --bench cache_attributes
+archon bench --manifest-path packages/weave-composable-api/Archon.toml --tests --filter bench_cache_attributes
 ```
 
 The negative gate now requires **both** a non-zero Archon exit and the expected
@@ -219,7 +229,7 @@ compile failure cannot satisfy it merely by being non-zero.
 
 ## Important runtime coverage
 
-`tests/src/cache_attributes_test.telos` currently covers:
+`tests/cache_attributes_test.telos` currently covers:
 
 - equivalent-call hits;
 - positional/labeled/rest and generic-rest argument identity;

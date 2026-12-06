@@ -4,7 +4,52 @@ import weave_composable_api as W
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
 from weave_composable_api import Measured, ResultSurface, catching(_), deferring(_), measuring(_), measuring(_, clock: _), quieting(_)
-from weave_composable_api.fixtures import Accounts, Counter
+
+class Accounts {
+  mut _balance: Int
+
+  init Self() {
+    _balance = 0
+  }
+
+  open(_ id: String, balance: Int) -> Unit {
+    _balance = balance
+  }
+
+  withdraw(_ id: String, amount: Int) -> Int {
+    if _balance < amount {
+      throw Error("insufficient funds")
+    }
+    _balance = _balance - amount
+    _balance
+  }
+}
+
+class Counter {
+  _clock: ManualClock
+  _cost: Duration
+  mut _runs: Int
+
+  init Self(clock: ManualClock, cost: Duration) {
+    _clock = clock
+    _cost = cost
+    _runs = 0
+  }
+
+  double(_ n: Int) -> Int {
+    _runs = _runs + 1
+    _clock.advance(_cost)
+    n * 2
+  }
+
+  add(_ a: Int, _ b: Int) -> Int {
+    _runs = _runs + 1
+    _clock.advance(_cost)
+    a + b
+  }
+
+  runs -> Int { _runs }
+}
 
 let accounts = Accounts()
 accounts.open("a", balance: 5)

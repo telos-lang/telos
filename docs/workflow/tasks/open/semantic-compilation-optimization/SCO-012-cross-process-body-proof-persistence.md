@@ -1,0 +1,122 @@
+# SCO-012 — Extend cross-process semantic persistence only with complete open-world authority
+
+Priority: **P1/P2**  
+State: **OPEN / design limit source-confirmed**  
+Parents: [OPT-005](../optimization/OPT-005-compiler-incremental-query-locality.md), [OPT-024](../../closed/optimization/OPT-024-package-owned-semantic-incremental-reconstruction.md)  
+Primary sources: `telos-semantic/src/canonical_image.rs`, `incremental/policy.rs`, persisted query graph/image code
+
+## Current source reconciliation — 2026-12-05
+
+Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. ARTF003 owns persistence. Evidence-only green without a usable checked value does not avoid a required provider. Certify bucket completeness and relocation before value reuse. Residual execution/qualification: [SCN-004](../semantic-compilation-next-wave/SCN-004-open-world-candidate-buckets.md), [SCN-005](../semantic-compilation-next-wave/SCN-005-callable-body-evidence.md), [SCN-006](../semantic-compilation-next-wave/SCN-006-body-value-reuse.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
+
+## Verified current policy
+
+`CanonicalQueryPersistence::OpenWorld` currently includes:
+
+- GenericConformance;
+- ConformanceDispatch;
+- EffectiveWitnessRoute;
+- TraitDispatchBucket;
+- CallableBody;
+- CheckedStaticBody.
+
+`incremental_query_persistence` maps OpenWorld and Unsupported families to `SessionOnly`.
+
+The policy comment explicitly says open-world bodies/proofs/dispatch stay session-only until sound evidence slices exist.
+
+This is a correctness boundary, not an accidental missing optimization.
+
+## Correct staging
+
+The first draft suggested callable body value persistence as an obvious first stage. Verification shows that assumption is too strong because a callable body may observe session-only/open-world proof/candidate facts.
+
+New sequence:
+
+### Stage A — dependency-authority audit
+For each target query kind, enumerate every observed dependency family and classify whether its evidence can survive process restart.
+
+A target cannot move to ValueAndEvidence if one semantically relevant dependency is unverifiable.
+
+### Stage B — persist missing world evidence
+Candidate examples:
+
+- candidate catalog fingerprint;
+- trait surface;
+- relevant hierarchy edge set/fingerprint;
+- imported/public name candidate set;
+- conformance head/admission set;
+- negative-proof world authority;
+- static evaluator/definition authority.
+
+The evidence primitive may persist without persisting its typed value.
+
+### Stage C — checked body value
+Promote CallableBody only when its full observed dependency closure is revalidatable.
+
+### Stage D — checked static body
+Add static evaluation authority/resource semantics.
+
+### Stage E — generic proof/dispatch
+Promote negative proofs and selection routes only when candidate-universe closure is explicit.
+
+## Value vs evidence distinction
+
+Use the existing policy:
+
+- `EvidenceOnly`: enough to validate dependents but recompute value;
+- `ValueAndEvidence`: typed value itself can be safely reused;
+- `SessionOnly`: cannot validate across restart.
+
+Some current Unsupported families may first become EvidenceOnly before any OpenWorld value moves.
+
+## Negative proof rule
+
+A cached “no conformance/candidate applies” result is valid only if the complete relevant candidate universe is unchanged.
+
+Recording only the winner/failed candidate list observed in the previous process is insufficient if a newly added candidate could now apply.
+
+## Type identity / relocation
+
+Persisted typed values may contain TypeIds and semantic IDs. Reuse requires:
+
+- validated frozen/canonical store lineage; or
+- explicit stable relocation into current canonical store.
+
+Never deserialize raw workspace-local IDs into a semantically unrelated store.
+
+## Failure mode
+
+Any mismatch or incomplete authority yields:
+
+- explicit reuse rejection reason;
+- safe recomputation/cold fallback;
+- no partial product publication.
+
+## Tests by promoted family
+
+- restart unchanged -> reuse;
+- unrelated edit -> reuse;
+- exact dependency edit -> invalidate;
+- new conformance candidate -> prior negative proof invalidates;
+- removed candidate -> selection invalidates;
+- hierarchy change;
+- producer/schema change;
+- source removal/retirement;
+- malformed/corrupt persisted data;
+- cold/resumed semantic diagnostics and behavior equal.
+
+## Metrics
+
+- persisted evidence/value entries by kind;
+- resume candidates;
+- validated reuse;
+- dependency mismatch;
+- missing evidence authority;
+- producer/schema rejection;
+- relocation/decode rejection;
+- fallback reason;
+- disk bytes.
+
+## Closure
+
+No query family changes persistence class without a written dependency-authority proof plus adversarial invalidation tests. Reuse rate is secondary to soundness.

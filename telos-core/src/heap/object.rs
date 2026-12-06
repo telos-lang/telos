@@ -464,6 +464,7 @@ impl BoundMethodObject {
             Some(arms) => crate::method::FrozenMethodBinding::Route {
                 head: self.method,
                 arms: std::sync::Arc::clone(arms),
+                plan: crate::method::RoutePlanState::Pending,
             },
             None => crate::method::FrozenMethodBinding::Direct(self.method),
         }

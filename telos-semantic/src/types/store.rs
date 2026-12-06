@@ -428,6 +428,7 @@ pub struct FrozenTypeStorePrefix {
     pub type_kinds: Box<[KindId]>,
     pub type_parameters: Box<[TypeParameterData]>,
     pub parameter_to_id: Box<[TypeParameterId]>,
+    pub parameter_history_to_id: Box<[TypeParameterId]>,
     pub parameter_variances: BudgetedSortedMap<(DeclarationId, u32), Variance>,
     pub lambda_arena: Arc<FrozenTypeLambdaPrefix>,
     pub row_arena: Box<[RecordRowData]>,
@@ -474,6 +475,17 @@ impl FrozenTypeStorePrefix {
             })
             .ok()?;
         Some(self.parameter_to_id[idx])
+    }
+
+    pub fn find_parameter_by_semantics(&self, candidate: &TypeParameterData) -> Option<TypeParameterId> {
+        let target = parameter_semantic_key_parts(candidate);
+        let idx = self
+            .parameter_history_to_id
+            .partition_point(|&id| parameter_semantic_key_parts(&self.type_parameters[id.index()]) < target);
+        self.parameter_history_to_id
+            .get(idx)
+            .copied()
+            .filter(|&id| parameter_semantic_key_parts(&self.type_parameters[id.index()]) == target)
     }
 
     pub fn find_row(&self, key: &RecordRowData) -> Option<RecordRowId> {
@@ -566,6 +578,91 @@ impl<'a> std::borrow::Borrow<dyn TypeInternLookup + 'a> for TypeInternKey {
     }
 }
 
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct TypeParameterSemanticKey {
+    owner: TypeParameterOwner,
+    index: u32,
+    name: Box<str>,
+    kind: KindId,
+    value_classifier: Option<TypeId>,
+    variance: crate::types::variance::Variance,
+    mode: crate::types::parameter::GenericParameterMode,
+}
+
+impl From<&TypeParameterData> for TypeParameterSemanticKey {
+    fn from(data: &TypeParameterData) -> Self {
+        Self {
+            owner: data.owner.clone(),
+            index: data.index,
+            name: data.name.clone(),
+            kind: data.kind,
+            value_classifier: data.value_classifier,
+            variance: data.variance,
+            mode: data.mode,
+        }
+    }
+}
+
+pub(crate) fn parameter_semantic_key_parts(
+    data: &TypeParameterData,
+) -> (&TypeParameterOwner, u32, &str, KindId, Option<TypeId>, Variance, crate::types::parameter::GenericParameterMode) {
+    (
+        &data.owner,
+        data.index,
+        data.name.as_ref(),
+        data.kind,
+        data.value_classifier,
+        data.variance,
+        data.mode,
+    )
+}
+
+trait TypeParameterSemanticLookup {
+    fn key_parts(&self) -> (&TypeParameterOwner, u32, &str, KindId, Option<TypeId>, Variance, crate::types::parameter::GenericParameterMode);
+}
+
+impl TypeParameterSemanticLookup for TypeParameterSemanticKey {
+    fn key_parts(&self) -> (&TypeParameterOwner, u32, &str, KindId, Option<TypeId>, Variance, crate::types::parameter::GenericParameterMode) {
+        (
+            &self.owner,
+            self.index,
+            self.name.as_ref(),
+            self.kind,
+            self.value_classifier,
+            self.variance,
+            self.mode,
+        )
+    }
+}
+
+struct TypeParameterSemanticKeyRef<'a>(&'a TypeParameterData);
+
+impl TypeParameterSemanticLookup for TypeParameterSemanticKeyRef<'_> {
+    fn key_parts(&self) -> (&TypeParameterOwner, u32, &str, KindId, Option<TypeId>, Variance, crate::types::parameter::GenericParameterMode) {
+        parameter_semantic_key_parts(self.0)
+    }
+}
+
+impl PartialEq for dyn TypeParameterSemanticLookup + '_ {
+    fn eq(&self, other: &Self) -> bool {
+        self.key_parts() == other.key_parts()
+    }
+}
+
+impl Eq for dyn TypeParameterSemanticLookup + '_ {}
+
+impl std::hash::Hash for dyn TypeParameterSemanticLookup + '_ {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.key_parts().hash(state);
+    }
+}
+
+impl<'a> std::borrow::Borrow<dyn TypeParameterSemanticLookup + 'a> for TypeParameterSemanticKey {
+    fn borrow(&self) -> &(dyn TypeParameterSemanticLookup + 'a) {
+        self
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct TypeStore {
     id: TypeStoreId,
@@ -577,6 +674,7 @@ pub struct TypeStore {
     type_kinds: Vector<KindId>,
     type_parameters: Vector<TypeParameterData>,
     parameter_to_id: PersistentHashMapOverlay<(TypeParameterOwner, u32), TypeParameterId>,
+    parameter_history_to_id: PersistentHashMapOverlay<TypeParameterSemanticKey, TypeParameterId>,
     parameter_variances: PersistentHashMapOverlay<(DeclarationId, u32), Variance>,
     lambda_arena: TypeLambdaArena,
     row_arena: Vector<RecordRowData>,
@@ -599,6 +697,8 @@ pub struct TypeStore {
     /// The paired static-value store (P2 AD-2, amended): value arguments and `exact(v)`
     /// refer to values interned here, so a type and the values it mentions share one owner.
     values: StaticValueStore,
+    /// Bumped whenever `set_parameter_variance` mutates parameter variances in place.
+    variance_epoch: u64,
     #[cfg(feature = "perf-observability")]
     forked_from_baseline: bool,
 }
@@ -762,6 +862,7 @@ impl TypeStore {
             type_kinds: Vector::new(),
             type_parameters: Vector::new(),
             parameter_to_id: PersistentHashMapOverlay::default(),
+            parameter_history_to_id: PersistentHashMapOverlay::default(),
             parameter_variances: PersistentHashMapOverlay::default(),
             lambda_arena: TypeLambdaArena::new(),
             row_arena: Vector::new(),
@@ -782,6 +883,7 @@ impl TypeStore {
             unit_id: TypeId::DUMMY,
             any_id: TypeId::DUMMY,
             values: StaticValueStore::new(),
+            variance_epoch: 0,
             #[cfg(feature = "perf-observability")]
             forked_from_baseline: false,
         };
@@ -843,6 +945,7 @@ impl TypeStore {
             type_kinds: Vector::new(),
             type_parameters: Vector::new(),
             parameter_to_id: PersistentHashMapOverlay::default(),
+            parameter_history_to_id: PersistentHashMapOverlay::default(),
             parameter_variances: PersistentHashMapOverlay::default(),
             lambda_arena: TypeLambdaArena::from_frozen(prefix.lambda_arena.clone()),
             row_arena: Vector::new(),
@@ -864,6 +967,7 @@ impl TypeStore {
             any_id: prefix.any_id,
             values: prefix.values.clone(),
             frozen: Some(prefix),
+            variance_epoch: 0,
             #[cfg(feature = "perf-observability")]
             forked_from_baseline: false,
         }
@@ -965,6 +1069,10 @@ impl TypeStore {
         self.id
     }
 
+    pub fn variance_epoch(&self) -> u64 {
+        self.variance_epoch
+    }
+
     pub fn type_count(&self) -> usize {
         let frozen_len = self.frozen.as_ref().map_or(0, |f| f.types.len());
         frozen_len + self.types.len()
@@ -1035,12 +1143,15 @@ impl TypeStore {
         }
 
         let current = self.find_type_parameter_id(&data.owner, data.index);
-        let selected = current.filter(|&id| same_parameter_semantics(self.type_parameter(id), &data)).or_else(|| {
-            (0..self.parameter_count() as u32).map(TypeParameterId).find(|&id| {
-                let existing = self.type_parameter(id);
-                existing.owner == data.owner && existing.index == data.index && same_parameter_semantics(existing, &data)
-            })
-        });
+        let selected = current
+            .filter(|&id| same_parameter_semantics(self.type_parameter(id), &data))
+            .or_else(|| self.frozen.as_ref().and_then(|f| f.find_parameter_by_semantics(&data)))
+            .or_else(|| {
+                let lookup = TypeParameterSemanticKeyRef(&data);
+                self.parameter_history_to_id
+                    .get_borrowed(&lookup as &dyn TypeParameterSemanticLookup)
+                    .copied()
+            });
         if let Some(id) = selected {
             let frozen_len = self.frozen.as_ref().map_or(0, |f| f.type_parameters.len());
             if id.index() >= frozen_len {
@@ -1056,14 +1167,19 @@ impl TypeStore {
 
         let frozen_len = self.frozen.as_ref().map_or(0, |f| f.type_parameters.len());
         let id = TypeParameterId((frozen_len + self.type_parameters.len()) as u32);
+        let history_key = TypeParameterSemanticKey::from(&data);
         self.type_parameters.push_back(data);
         self.parameter_to_id.insert(key, id);
+        if self.parameter_history_to_id.get(&history_key).is_none() {
+            self.parameter_history_to_id.insert(history_key, id);
+        }
         self.record_post_fork_mutation(TypeStoreMutationCategory::Parameter);
         id
     }
 
     pub fn set_parameter_variance(&mut self, decl: DeclarationId, index: u32, variance: Variance) {
         self.parameter_variances.insert((decl, index), variance);
+        self.variance_epoch = self.variance_epoch.wrapping_add(1);
         self.record_post_fork_mutation(TypeStoreMutationCategory::Parameter);
     }
 
@@ -4017,11 +4133,9 @@ pub enum ExactCaseTypeError {
 /// Whether two binders for the same `(owner, index)` slot mean the same thing.
 /// Provenance (`source`) is deliberately excluded.
 fn same_parameter_semantics(existing: &TypeParameterData, candidate: &TypeParameterData) -> bool {
-    existing.name == candidate.name
-        && existing.kind == candidate.kind
-        && existing.value_classifier == candidate.value_classifier
-        && existing.variance == candidate.variance
-        && existing.mode == candidate.mode
+    let (_, _, en, ek, ec, ev, em) = parameter_semantic_key_parts(existing);
+    let (_, _, cn, ck, cc, cv, cm) = parameter_semantic_key_parts(candidate);
+    en == cn && ek == ck && ec == cc && ev == cv && em == cm
 }
 
 #[cfg(test)]

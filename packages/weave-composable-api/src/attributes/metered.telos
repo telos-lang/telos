@@ -81,7 +81,7 @@ impl<R> DeclarationIntercept<R> for meteredIntercept<R> {
       },
     )
 
-    if not budget.take {
+    if not budget.take() {
       throw QuotaExceededError(
         "\(invocation.selector) exceeds its call budget of \(self.limit)"
       )

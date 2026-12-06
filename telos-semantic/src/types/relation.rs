@@ -468,6 +468,99 @@ impl RelationMemo {
     }
 }
 
+/// Exact semantic authority key for a query-scoped definitive relation cache (`SCN-009`).
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct RelationAuthorityKey {
+    pub store_id: crate::types::id::TypeStoreId,
+    pub variance_epoch: u64,
+    pub hierarchy_token: u64,
+    pub assumptions_hash: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct DefinitiveRelationKey {
+    pub authority: RelationAuthorityKey,
+    pub sub: TypeId,
+    pub sup: TypeId,
+}
+
+#[derive(Clone, Debug)]
+pub enum DefinitiveRelationValue {
+    Proven { evidence: crate::types::outcome::RelationEvidence },
+    Refuted(RelationFailure),
+}
+
+#[derive(Clone, Debug)]
+pub struct DefinitiveRelationEntry<D = ()> {
+    pub value: DefinitiveRelationValue,
+    pub max_depth_used: u16,
+    pub extra: D,
+}
+
+/// Bounded per-callable definitive subtype cache (`SCN-009`).
+///
+/// Stores only cycle-free `Proven` and `is_definitive_mismatch` `Refuted` outcomes
+/// under exact [`RelationAuthorityKey`]s. Never process-global.
+#[derive(Clone, Debug)]
+pub struct ScopedRelationCache<D = ()> {
+    entries: HashMap<DefinitiveRelationKey, DefinitiveRelationEntry<D>>,
+    order: std::collections::VecDeque<DefinitiveRelationKey>,
+    max_entries: usize,
+    pub lookups: u64,
+    pub hits: u64,
+    pub misses: u64,
+}
+
+impl<D> Default for ScopedRelationCache<D> {
+    fn default() -> Self {
+        Self::with_capacity(4096)
+    }
+}
+
+impl<D> ScopedRelationCache<D> {
+    pub fn with_capacity(max_entries: usize) -> Self {
+        Self {
+            entries: HashMap::new(),
+            order: std::collections::VecDeque::new(),
+            max_entries: max_entries.max(1),
+            lookups: 0,
+            hits: 0,
+            misses: 0,
+        }
+    }
+
+    pub fn get(&mut self, key: &DefinitiveRelationKey) -> Option<&DefinitiveRelationEntry<D>> {
+        self.lookups += 1;
+        if self.entries.contains_key(key) {
+            self.hits += 1;
+            self.entries.get(key)
+        } else {
+            self.misses += 1;
+            None
+        }
+    }
+
+    pub fn insert(&mut self, key: DefinitiveRelationKey, entry: DefinitiveRelationEntry<D>) {
+        if self.entries.contains_key(&key) {
+            self.entries.insert(key, entry);
+            return;
+        }
+        while self.entries.len() >= self.max_entries {
+            if let Some(evicted) = self.order.pop_front() {
+                self.entries.remove(&evicted);
+            } else {
+                break;
+            }
+        }
+        self.order.push_back(key);
+        self.entries.insert(key, entry);
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+}
+
 pub fn check_subtype_bounded(
     store: &mut TypeStore,
     hierarchy: &dyn TypeHierarchy,
@@ -481,6 +574,71 @@ pub fn check_subtype_bounded(
     let mut visited = RelationMemo::new();
     budget.begin_relation_query();
     check_subtype_impl(store, hierarchy, sub, sup, budget, cancellation, &mut visited, 0)
+}
+
+/// Checks `sub <: sup` using a query-scoped definitive relation cache (`SCN-009`).
+///
+/// Preserves cancellation, lookup budget charging, and `max_type_depth` policy on hits.
+/// Only admits cycle-free `Proven` or definitive `Refuted` outcomes.
+pub fn check_subtype_bounded_with_cache<D: Clone>(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    sub: TypeId,
+    sup: TypeId,
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+    cache: &mut ScopedRelationCache<D>,
+    authority: RelationAuthorityKey,
+    capture_extra: impl FnOnce() -> D,
+    replay_extra: impl FnOnce(&D),
+) -> RelationOutcome {
+    #[cfg(feature = "perf-observability")]
+    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeRelationSubtypeChecks, 1);
+    if cancellation.is_cancelled() {
+        return RelationOutcome::Cancelled;
+    }
+    let key = DefinitiveRelationKey { authority, sub, sup };
+    if let Some(entry) = cache.get(&key).cloned()
+        && entry.max_depth_used <= budget.max_type_depth
+    {
+        if let Err(report) = budget.charge_step() {
+            return RelationOutcome::BudgetExceeded(report);
+        }
+        #[cfg(feature = "perf-observability")]
+        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::RelationScopedCacheHits, 1);
+        replay_extra(&entry.extra);
+        return match entry.value {
+            DefinitiveRelationValue::Proven { evidence } => RelationOutcome::Proven { value: (), evidence },
+            DefinitiveRelationValue::Refuted(failure) => RelationOutcome::Refuted(failure),
+        };
+    }
+
+    #[cfg(feature = "perf-observability")]
+    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::RelationScopedCacheMisses, 1);
+
+    let mut visited = RelationMemo::new();
+    budget.begin_relation_query();
+    let outcome = check_subtype_impl(store, hierarchy, sub, sup, budget, cancellation, &mut visited, 0);
+    let max_depth_used = (visited.entries.len().min(u16::MAX as usize)) as u16;
+    let definitive = match &outcome {
+        RelationOutcome::Proven { evidence, .. } => Some(DefinitiveRelationValue::Proven {
+            evidence: evidence.clone(),
+        }),
+        RelationOutcome::Refuted(failure) if is_definitive_mismatch(failure) => Some(DefinitiveRelationValue::Refuted(failure.clone())),
+        _ => None,
+    };
+    if let Some(value) = definitive {
+        let extra = capture_extra();
+        cache.insert(
+            key,
+            DefinitiveRelationEntry {
+                value,
+                max_depth_used,
+                extra,
+            },
+        );
+    }
+    outcome
 }
 
 /// Logical quantifier combining the branch relations of one compound judgment.

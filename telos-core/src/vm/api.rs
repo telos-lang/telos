@@ -601,15 +601,18 @@ impl VM {
 
     #[inline]
     pub(crate) fn check_execution_control(&mut self) -> VmDriveResult<()> {
+        crate::vm_counter!(self, safepoint.check_execution_control_entries);
         let Some(ref mut control) = self.execution_control else {
             return Ok(());
         };
+        crate::vm_counter!(self, safepoint.active_execution_control_entries);
         control.charge_step()?;
         let limit = control.allocation_limit();
         let baseline = control.allocation_baseline();
         let steps = control.steps();
         if let Some(limit) = limit {
             let live = if steps % 256 == 0 {
+                crate::vm_counter!(self, safepoint.refresh_live_estimated_bytes);
                 self.heap.refresh_live_estimated_bytes()
             } else {
                 self.heap.live_estimated_bytes()

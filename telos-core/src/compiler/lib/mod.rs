@@ -675,6 +675,7 @@ impl<'vm> Compiler<'vm> {
 
         let mut func = self.functions.pop().unwrap();
         func.chunk.fuse_superinstructions()?;
+        func.chunk.prepare_invoke_sites(&mut self.vm.interner).map_err(|e| CompilerError::Message(e.to_string()))?;
         func.chunk.source_id = self.source_id;
         let callable = Rc::new(Callable {
             chunk: func.chunk,
@@ -732,6 +733,7 @@ impl<'vm> Compiler<'vm> {
 
         let mut func = self.functions.pop().unwrap();
         func.chunk.fuse_superinstructions()?;
+        func.chunk.prepare_invoke_sites(&mut self.vm.interner).map_err(|e| CompilerError::Message(e.to_string()))?;
         func.chunk.source_id = self.source_id;
         let callable = Rc::new(Callable {
             chunk: func.chunk,
@@ -805,6 +807,7 @@ impl<'vm> Compiler<'vm> {
         let name_sym = self.vm.heap.module(self.module).name_sym;
         let mut func = self.functions.pop().unwrap();
         func.chunk.fuse_superinstructions()?;
+        func.chunk.prepare_invoke_sites(&mut self.vm.interner).map_err(|e| CompilerError::Message(e.to_string()))?;
         func.chunk.source_id = self.source_id;
         let callable = Rc::new(Callable {
             chunk: func.chunk,
@@ -1100,8 +1103,10 @@ impl<'vm> Compiler<'vm> {
                             .and_then(|f| f.product_plan.binding_decisions_by_range.get(&binding.range).cloned())
                             .and_then(|(binding_id, decision)| {
                                 if let product_opt::ProductOptimizationDecision::Virtualize(shape) = decision {
+                                    crate::perf_counter!(telos_observability::PerfCounter::CompilerProductVirtualized, 1);
                                     Some((binding_id, name.clone(), shape))
                                 } else {
+                                    crate::perf_counter!(telos_observability::PerfCounter::CompilerProductMaterialized, 1);
                                     None
                                 }
                             })

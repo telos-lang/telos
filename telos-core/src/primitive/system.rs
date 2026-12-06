@@ -104,8 +104,11 @@ pub fn system_sleep(vm: &mut VM, _receiver: &Value, args: &[Value]) -> crate::er
     side = class
 )]
 pub fn system_host_variable(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let name = crate::primitive::expect_string(vm, &args[0])?;
-    match vm.host_variables.get(&name).cloned() {
+    let found = {
+        let name = crate::primitive::expect_str(&vm.heap, &args[0])?;
+        vm.host_variables.get(name).cloned()
+    };
+    match found {
         Some(value) => {
             let text = vm.alloc_string_value(value);
             Ok(wrap_some(vm, text)?)
@@ -126,11 +129,11 @@ pub fn system_host_variable(vm: &mut VM, _receiver: &Value, args: &[Value]) -> P
     side = class
 )]
 pub fn system_host_emit(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let channel = crate::primitive::expect_string(vm, &args[0])?;
-    let payload = crate::primitive::expect_string(vm, &args[1])?;
+    let channel = crate::primitive::expect_str(&vm.heap, &args[0])?;
+    let payload = crate::primitive::expect_str(&vm.heap, &args[1])?;
     match vm.host_event_sink.as_mut() {
         Some(sink) => {
-            sink.emit(&channel, &payload);
+            sink.emit(channel, payload);
             Ok(Value::bool(true))
         }
         None => Ok(Value::bool(false)),

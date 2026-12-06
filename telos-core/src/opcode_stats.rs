@@ -104,6 +104,17 @@ pub fn record(opcode: &Bytecode, closure: ObjRef, ip: usize) {
     PREV.with(|p| p.set(Some((closure, ip, cur))));
 }
 
+/// Resets all thread-local opcode and static-pair counters (for post-warmup measurement).
+pub fn reset() {
+    COUNTS.with(|c| c.borrow_mut().fill(0));
+    PAIRS.with(|p| {
+        for row in p.borrow_mut().iter_mut() {
+            row.fill(0);
+        }
+    });
+    PREV.with(|p| p.set(None));
+}
+
 /// Returns the current counts, indexed by [`Bytecode::index`].
 pub fn snapshot() -> [u64; Bytecode::VARIANTS] {
     COUNTS.with(|c| *c.borrow())

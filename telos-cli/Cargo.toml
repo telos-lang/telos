@@ -19,6 +19,8 @@ default = []
 # features for what each one costs.
 vm-trace = ["telos-core/vm-trace"]
 opcode-histogram = ["telos-core/opcode-histogram"]
+runtime-counters = ["telos-core/runtime-counters"]
+perf-observability = ["telos-core/perf-observability"]
 
 [dependencies]
 anyhow = "1.0.98"

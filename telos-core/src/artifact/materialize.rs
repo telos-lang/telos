@@ -946,6 +946,7 @@ impl<'a> ExecutableMaterializer<'a> {
             self.vm.heap.module_mut(module).push_source(Arc::new(String::new()));
         }
         chunk.source_id = 0;
+        chunk.prepare_invoke_sites(&mut self.vm.interner)?;
         let callable = Rc::new(Callable {
             chunk,
             max_slots: row.max_slots as usize,

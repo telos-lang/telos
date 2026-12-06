@@ -11,7 +11,7 @@ from .lru import lru
 from .cached import cached
 from .retry import retry
 from .metered import metered, quota
-from .circuit_breaker import circuitBreaker
-from .rate_limit import rateLimit
+from .circuit_breaker import circuitBreaker, circuit_breaker
+from .rate_limit import rateLimit, rate_limit
 
-export lru, cached, retry, metered, quota, circuitBreaker, rateLimit
+export lru, cached, retry, metered, quota, circuitBreaker, circuit_breaker, rateLimit, rate_limit

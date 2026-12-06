@@ -70,11 +70,11 @@ That guarantee ends when code calls a convenience API that creates its own `Quer
 
 Nested loops therefore amplify semantic work. The exact scanner multiplier is not yet measured; SBUD-003 owns that evidence.
 
-### 4. The existing CFG is topology, not yet an executable transfer graph
+### 4. CFG transfer execution remains incomplete
 
 `checker/flow/graph.rs::FlowGraph` already records `LoopHeader`, `BackEdge`, `Break`, `Continue`, branch and join topology. It also has a graph worklist for reachability.
 
-However, a `FlowNode` stores node kind, source range and edge IDs; it does not own a reusable semantic transfer payload or a stable source-AST attachment sufficient to execute checker transfer by `FlowNodeId`. SBUD-004 therefore extends this existing graph rather than pretending it already is the dataflow solver.
+Rank 13 added executable transfer attachments keyed by `FlowNodeId` and dirty-worklist machinery. The production loop path still runs the source-level probe callback, so the graph is not yet the authoritative loop transfer engine. SBUD-004 continues this existing graph rather than adding a parallel CFG.
 
 ### 5. Flow join has both unmetered structural work and detached relation work
 
@@ -134,20 +134,20 @@ The shared `StaticResidualStore` also supports `QueryBudget` through the `Residu
 
 | ID | Issue | Priority | Primary ownership |
 |---|---|---:|---|
-| [SBUD-001](tickets/SBUD-001-preserve-resource-outcomes-and-budget-provenance.md) | Preserve resource terminals and exact provenance end-to-end | P0 | SBUD |
-| [SBUD-002](tickets/SBUD-002-budget-ownership-scopes-and-fresh-budget-escapes.md) | Define hard authority/query scope and close fresh-budget escapes | P0 | SBUD |
-| [SBUD-003](tickets/SBUD-003-semantic-work-attribution-and-budget-diagnostics.md) | Attribute charged work and produce actionable exhaustion reports | P0 | SBUD + SCO-014/OPT-010 |
-| [SBUD-004](tickets/SBUD-004-cfg-worklist-loop-fixed-point-analysis.md) | Replace whole-loop semantic replay with dirty CFG transfer | P0–P1 | SBUD flow architecture |
-| [SBUD-005](tickets/SBUD-005-probe-local-semantic-reuse.md) | Reuse invariant semantic subwork across loop probes | P1 | SBUD integration; reuse SCO caches |
-| [SBUD-006](tickets/SBUD-006-inference-relation-projection-proof-work.md) | Resource-contract requirements for solver/proof optimizations | P1 | SCO-001/003/004/007/017 implementation |
-| [SBUD-007](tickets/SBUD-007-coverage-gadt-row-budget-scaling.md) | Coverage/GADT budget scaling; row resource gates | P1 | SBUD; row algorithms SCO-005/006/018 |
-| [SBUD-008](tickets/SBUD-008-flow-state-work-and-memory-accounting.md) | Bound flow-state structural work and detached reconciliation | P0–P1 | SBUD |
-| [SBUD-009](tickets/SBUD-009-finite-grants-and-static-budget-boundary.md) | Make finite grants idempotent and preserve StaticEvalBudget ownership | P0 | SBUD + SEMA010 boundary |
-| [SBUD-010](tickets/SBUD-010-scaling-regression-and-qualification.md) | Large-function/scaling/cold-warm qualification | P0 | SBUD + OPT-010 |
-| [SBUD-011](tickets/SBUD-011-bounded-authoritative-relation-calls.md) | Remove boolean/unbounded relation wrappers from authoritative paths | P0 correctness | SBUD |
-| [SBUD-012](tickets/SBUD-012-budget-dimension-ownership-and-enforcement.md) | Give every budget dimension an owner, scope and enforcement path | P0–P1 policy | SBUD |
+| [SBUD-001](../../workflow/tasks/closed/semantic-analysis-budget-optimization/SBUD-001-preserve-resource-outcomes-and-budget-provenance.md) | Preserve resource terminals and exact provenance end-to-end | P0 | SBUD |
+| [SBUD-002](../../workflow/tasks/closed/semantic-analysis-budget-optimization/SBUD-002-budget-ownership-scopes-and-fresh-budget-escapes.md) | Define hard authority/query scope and close fresh-budget escapes | P0 | SBUD |
+| [SBUD-003](../../workflow/tasks/closed/semantic-analysis-budget-optimization/SBUD-003-semantic-work-attribution-and-budget-diagnostics.md) | Attribute charged work and produce actionable exhaustion reports | P0 | SBUD + SCO-014/OPT-010 |
+| [SBUD-004](../../workflow/tasks/open/semantic-analysis-budget-optimization/SBUD-004-cfg-worklist-loop-fixed-point-analysis.md) | Replace whole-loop semantic replay with dirty CFG transfer | P0–P1 | SBUD flow architecture |
+| [SBUD-005](../../workflow/tasks/open/semantic-analysis-budget-optimization/SBUD-005-probe-local-semantic-reuse.md) | Reuse invariant semantic subwork across loop probes | P1 | SBUD integration; reuse SCO caches |
+| [SBUD-006](../../workflow/tasks/open/semantic-analysis-budget-optimization/SBUD-006-inference-relation-projection-proof-work.md) | Resource-contract requirements for solver/proof optimizations | P1 | SCO-001/003/004/007/017 implementation |
+| [SBUD-007](../../workflow/tasks/open/semantic-analysis-budget-optimization/SBUD-007-coverage-gadt-row-budget-scaling.md) | Coverage/GADT budget scaling; row resource gates | P1 | SBUD; row algorithms SCO-005/006/018 |
+| [SBUD-008](../../workflow/tasks/closed/semantic-analysis-budget-optimization/SBUD-008-flow-state-work-and-memory-accounting.md) | Bound flow-state structural work and detached reconciliation | P0–P1 | SBUD |
+| [SBUD-009](../../workflow/tasks/open/semantic-analysis-budget-optimization/SBUD-009-finite-grants-and-static-budget-boundary.md) | Make finite grants idempotent and preserve StaticEvalBudget ownership | P0 | SBUD + SEMA010 boundary |
+| [SBUD-010](../../workflow/tasks/open/semantic-analysis-budget-optimization/SBUD-010-scaling-regression-and-qualification.md) | Large-function/scaling/cold-warm qualification | P0 | SBUD + OPT-010 |
+| [SBUD-011](../../workflow/tasks/closed/semantic-analysis-budget-optimization/SBUD-011-bounded-authoritative-relation-calls.md) | Remove boolean/unbounded relation wrappers from authoritative paths | P0 correctness | SBUD |
+| [SBUD-012](../../workflow/tasks/open/semantic-analysis-budget-optimization/SBUD-012-budget-dimension-ownership-and-enforcement.md) | Give every budget dimension an owner, scope and enforcement path | P0–P1 policy | SBUD |
 
-## Implementation order
+## Original implementation order
 
 **First correction batch:** SBUD-001, SBUD-002, SBUD-011, SBUD-009. These are correctness/resource-authority defects and should not wait for performance tuning.
 
@@ -169,6 +169,6 @@ The shared `StaticResidualStore` also supports `QueryBudget` through the `Residu
 - Treating budget exhaustion, cancellation, blocked proof, or internal failure as semantic refutation.
 - Making `docs/plans/` a competing implementation lifecycle authority. Accepted execution work should be promoted/linked into `docs/implementation/`.
 
-## 2026-12-05 — next-wave reconciliation (supersedes historical planning-state descriptions)
+## 2026-12-06 — next-wave reconciliation (supersedes historical planning-state descriptions)
 
-The [semantic compilation next-wave program](../semantic-compilation-next-wave/README.md) records the residual tasks at audit baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. SBUD-004 is PARTIAL: transfer attachments exist but source callback replay remains. SBUD-005 is REOPENED: under-keyed region cache disabled. SBUD-009 keyed finite grant exists, certification remains; SBUD-006/007/012 resource integration and final scaling gates remain open. Historical findings and evidence below/above retain their original date and scope; neither historical OPEN nor CLOSED labels alone establish current acceptance. See the next-wave status and verification matrix for exact ownership and gates. No fresh release benchmark or production implementation is claimed by this documentation update.
+The [semantic compilation next-wave program](../semantic-compilation-next-wave/README.md) records current focused slices. SBUD-004 and SBUD-005 remain partial: Rank 13 supplies worklist machinery, and Ranks 12/14 supply exact relation and helper reuse, while their broader transfer, publication, changing-input, and scanner criteria remain open. SBUD-009 remains partial after the Rank 1 atomic-grant fix; SBUD-006/007/010/012 remain open. Historical findings retain their original scope. See the ticket register and next-wave verification matrix for current ownership. No release benchmark is claimed here.

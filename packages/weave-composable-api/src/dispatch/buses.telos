@@ -8,7 +8,7 @@ from universe.selector import Selector
 from weave_composable_api.errors import NoHandlerError, HandlerContractError, DuplicateHandlerError
 from weave_composable_api.mirror.method_index import MethodIndex
 from weave_composable_api.support import Packs, Viewer
-from .registry import Binding, Handles, Registry, RegistryStats
+from .registry import Binding, Handles, handles, Registry, RegistryStats
 
 /// A command's result is selected by its static conformance, not by a caller cast.
 export trait Command {
@@ -42,8 +42,28 @@ class HandlerDiscovery {
 
   Self.discover(_ target: Any) -> List<Binding> {
     let bindings = List<Binding>()
-    let methods = MethodIndex.of(target.class).attributed<Handles>()
+    let methodIndex = MethodIndex.of(target.class)
+    let methods = List<MethodDescriptor>()
+    let legacy = methodIndex.attributed<Handles>()
+    let canonical = methodIndex.attributed<handles>()
     let mut index = 0
+    while index < legacy.size {
+      methods.append(legacy.at(index))
+      index = index + 1
+    }
+    index = 0
+    while index < canonical.size {
+      let candidate = canonical.at(index)
+      let mut duplicate = false
+      let mut existing = 0
+      while existing < methods.size and not duplicate {
+        duplicate = methods.at(existing) == candidate
+        existing = existing + 1
+      }
+      if not duplicate { methods.append(candidate) }
+      index = index + 1
+    }
+    index = 0
     while index < methods.size {
       bindings.append(Self.binding(target, methods.at(index)))
       index = index + 1
@@ -88,7 +108,7 @@ export class CommandBus {
   bindings -> List<Binding> { _registry.bindings }
   stats -> RegistryStats { _registry.stats }
   unregister(_ target: Any) -> Int { _registry.unregister(target) }
-  clear -> Unit { _registry.clear }
+  clear() -> Unit { _registry.clear() }
 
   /// Selects exactly one attributed handler whose parameter is C.
   /// Other command types must be registered through their own evidence.
@@ -174,7 +194,7 @@ export class EventBus {
   bindings -> List<Binding> { _registry.bindings }
   stats -> RegistryStats { _registry.stats }
   unregister(_ target: Any) -> Int { _registry.unregister(target) }
-  clear -> Unit { _registry.clear }
+  clear() -> Unit { _registry.clear() }
 
   discover(_ target: Any) -> EventBus {
     self.install(HandlerDiscovery.discover(target))

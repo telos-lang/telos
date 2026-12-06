@@ -27,11 +27,11 @@ The target is not a weaker type system. The target is to keep the existing expre
 
 The optimization umbrella already owns broad architecture:
 
-- [OPT-005 — compiler incremental query locality](../optimization/tickets/OPT-005-compiler-incremental-query-locality.md)
-- [OPT-006 — compiler inference and proof work](../optimization/tickets/OPT-006-compiler-inference-and-proof-work.md)
-- [OPT-010 — observability and performance qualification](../optimization/tickets/OPT-010-observability-and-performance-qualification.md)
-- [OPT-016 — package build scheduling and incrementality](../optimization/tickets/OPT-016-package-build-scheduling-and-incrementality.md)
-- [OPT-024 — package-owned semantic incremental reconstruction](../optimization/tickets/OPT-024-package-owned-semantic-incremental-reconstruction.md)
+- [OPT-005 — compiler incremental query locality](../../workflow/tasks/open/optimization/OPT-005-compiler-incremental-query-locality.md)
+- [OPT-006 — compiler inference and proof work](../../workflow/tasks/open/optimization/OPT-006-compiler-inference-and-proof-work.md)
+- [OPT-010 — observability and performance qualification](../../workflow/tasks/open/optimization/OPT-010-observability-and-performance-qualification.md)
+- [OPT-016 — package build scheduling and incrementality](../../workflow/tasks/open/optimization/OPT-016-package-build-scheduling-and-incrementality.md)
+- [OPT-024 — package-owned semantic incremental reconstruction](../../workflow/tasks/closed/optimization/OPT-024-package-owned-semantic-incremental-reconstruction.md)
 
 The new semantic-budget workspace owns a different axis:
 
@@ -67,13 +67,15 @@ The optimization program therefore works **inside and after** this architecture.
 
 ## Confirmed optimization fronts
 
+The symptoms below come from the initial source audit. Completed tickets may have removed them; use [STATUS](STATUS.md) and ticket state for current implementation.
+
 | Front | Source-confirmed symptom | Tickets |
 |---|---|---|
 | Inference | full rounds, cloned collections, sparse dense-ID state, global provenance rekey | SCO-001, SCO-002, SCO-017 |
 | Relations | recursion-only visited set, TypeData clones, lane/obligation vectors | SCO-003, SCO-004 |
 | Rows | whole solver clone, normalization/lacks scans, shape temporary vectors | SCO-005, SCO-006, SCO-018 |
 | Rewriting/interner | clone-before-dispatch, eager rebuilds, clone-before-interner lookup | SCO-007, SCO-008 |
-| Binder history | historical parameter full scan | SCO-009 |
+| Binder history | historical parameter full scan (resolved by Rank 2; SCO-009 focused-tested) | SCO-009 |
 | Semantic DB | rich QueryKey graph; scheduler/dirty snapshots per transaction | SCO-013, SCO-016 |
 | Snapshot | hard-coded whole-map materialization estimate | SCO-010 |
 | Lowering | repeated executable-analysis scans and all-runtime-module projection | SCO-011 |
@@ -81,7 +83,7 @@ The optimization program therefore works **inside and after** this architecture.
 | Measurement | missing structural/allocation counters for these changes | SCO-014 |
 | Parallelism | deterministic serial semantic scheduler | SCO-015 |
 
-## Correct implementation order
+## Original implementation order
 
 | Phase | Tickets | Purpose |
 |---|---|---|
@@ -140,6 +142,6 @@ source edit
 
 The program closes when inference/relation/row/type-store/update/lowering work is demonstrably proportional to the affected semantic slice, memory/allocation is bounded and measured, cold/incremental results agree, and resource/cancellation semantics defined by the budget plan remain exact.
 
-## 2026-12-05 — next-wave reconciliation (supersedes historical planning-state descriptions)
+## 2026-12-06 — next-wave reconciliation (supersedes historical planning-state descriptions)
 
-The [semantic compilation next-wave program](../semantic-compilation-next-wave/README.md) records the residual tasks at audit baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. SCO-017 provenance-local merge is present in VarSlot; SCO-016 is partial (scheduler clone remains); SCO-012 requires candidate authority and checked-value availability. Remaining relation scope, binder history, row allocation and deferred tasks map to SCN. Historical findings and evidence below/above retain their original date and scope; neither historical OPEN nor CLOSED labels alone establish current acceptance. See the next-wave status and verification matrix for exact ownership and gates. No fresh release benchmark or production implementation is claimed by this documentation update.
+The [semantic compilation next-wave program](../semantic-compilation-next-wave/README.md) records current residual slices. SCO-009's historical binder scan is resolved and focused-tested in Rank 2. SCO-016 remains partial because the scheduler clone remains; SCO-017 needs focused evidence; SCO-012 still requires candidate authority and checked-value availability. SCO-018 row allocation remains open, while SCN-009/010 relation and helper reuse have focused-tested implementations. Other deferred work remains listed in [STATUS](STATUS.md) and the next-wave verification matrix. No release benchmark is claimed here.

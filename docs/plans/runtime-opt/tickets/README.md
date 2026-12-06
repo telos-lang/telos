@@ -32,18 +32,18 @@ RTO-002 + RTO-003 + RTO-004 + RTO-005 + stable product semantics
 
 | ID | Recommended solution | Priority | State | Main discriminator |
 |---|---|---:|---|---|
-| [RTO-001](RTO-001-ecom-runtime-attribution.md) | Zero-cost-off VM/Heap counters; reuse opcode histogram; time only default builds | P0 | Open | all |
-| [RTO-002](RTO-002-predecoded-call-sites.md) | Sparse `invoke_sites` pool; prepared shape + IC; remove dense per-opcode IC array | P0–P1 | Open | ordinary-call micro + Ecom |
-| [RTO-003](RTO-003-numeric-operator-specialization.md) | One exact single-candidate numeric operation through RIF `TryRuntimeIntrinsic`; first shape is immediate Int × immediate Int | P0–P1 | Open | fiscal |
-| [RTO-004](RTO-004-statically-selected-direct-invoke.md) | Reuse one stable executable-callable target pool; start with trait-selected Callable | P1 | Open | selected-call micro |
-| [RTO-005](RTO-005-bound-exact-call-fast-path.md) | If Ecom uses exact live Family: prepared shape + world-generation monomorphic target cache | P1 | Open / trace-gated | pricing |
-| [RTO-006](RTO-006-component-field-access-specialization.md) | First eliminate duplicate Data descriptor/layout work; prepared exact accessor only if still hot | P1 | Open | pricing/fiscal |
-| [RTO-007](RTO-007-interpreter-frame-registerization.md) | Remove full `CallFrame` source copy first; local IP only after assembly/profile proof | P1 | Measurement-gated | tight loop/fiscal |
-| [RTO-008](RTO-008-safepoint-polling-fast-path.md) | Event-signal worker ingress + bounded poll cadence; keep GC/control semantics explicit | P1 | Open | compute + latency |
-| [RTO-009](RTO-009-compact-immutable-data-values.md) | Attribute existing LANG005 materialization; if still dominant, payload-pack descriptor + i32 in a dedicated Data tag | P1 attr / P2 repr | Evidence-gated | pricing |
-| [RTO-010](RTO-010-dispatch-key-inline-cache-guard.md) | Reconcile live SPEC field; use bits 40–63 as unwrapped DispatchKey / wrapped Some specialization union | P1–P2 | Open / PERF004 correction required | send-heavy |
-| [RTO-011](RTO-011-ecom-allocation-gc-pressure.md) | Guest/host allocation attribution; remove small-arity Data Vec temporaries before collector changes | P1–P2 | Open | pricing stress |
-| [RTO-012](RTO-012-tiering-and-jit-readiness.md) | Stabilize Tier 1; only then run a small baseline Cranelift spike | P2 | Deferred | future |
+| [RTO-001](../../../workflow/tasks/open/runtime-opt/RTO-001-ecom-runtime-attribution.md) | Zero-cost-off VM/Heap counters; reuse opcode histogram; time only default builds | P0 | OPEN / PARTIAL — callable representation counts remain zero | all |
+| [RTO-002](../../../workflow/tasks/closed/runtime-opt/RTO-002-predecoded-call-sites.md) | Sparse `invoke_sites` pool; prepared shape + IC; remove dense per-opcode IC array | P0–P1 | CLOSED / MEASURED_VERIFIED | ordinary-call micro + Ecom |
+| [RTO-003](../../../workflow/tasks/open/runtime-opt/RTO-003-numeric-operator-specialization.md) | One exact single-candidate numeric operation through RIF `TryRuntimeIntrinsic`; first shape is immediate Int × immediate Int | P0–P1 | Open | fiscal |
+| [RTO-004](../../../workflow/tasks/open/runtime-opt/RTO-004-statically-selected-direct-invoke.md) | Reuse one stable executable-callable target pool; start with trait-selected Callable | P1 | Open | selected-call micro |
+| [RTO-005](../../../workflow/tasks/open/runtime-opt/RTO-005-bound-exact-call-fast-path.md) | If Ecom uses exact live Family: prepared shape + world-generation monomorphic target cache | P1 | Open / trace-gated | pricing |
+| [RTO-006](../../../workflow/tasks/open/runtime-opt/RTO-006-component-field-access-specialization.md) | First eliminate duplicate Data descriptor/layout work; prepared exact accessor only if still hot | P1 | OPEN / PARTIAL — Slice A verified; Slice B measurement-gated | pricing/fiscal |
+| [RTO-007](../../../workflow/tasks/open/runtime-opt/RTO-007-interpreter-frame-registerization.md) | Remove full `CallFrame` source copy first; local IP only after assembly/profile proof | P1 | Measurement-gated | tight loop/fiscal |
+| [RTO-008](../../../workflow/tasks/open/runtime-opt/RTO-008-safepoint-polling-fast-path.md) | Event-signal worker ingress + bounded poll cadence; keep GC/control semantics explicit | P1 | Open | compute + latency |
+| [RTO-009](../../../workflow/tasks/open/runtime-opt/RTO-009-compact-immutable-data-values.md) | Attribute existing LANG005 materialization; if still dominant, payload-pack descriptor + i32 in a dedicated Data tag | P1 attr / P2 repr | Evidence-gated | pricing |
+| [RTO-010](../../../workflow/tasks/open/runtime-opt/RTO-010-dispatch-key-inline-cache-guard.md) | Reconcile live SPEC field; use bits 40–63 as unwrapped DispatchKey / wrapped Some specialization union | P1–P2 | Open / PERF004 correction required | send-heavy |
+| [RTO-011](../../../workflow/tasks/open/runtime-opt/RTO-011-ecom-allocation-gc-pressure.md) | Guest/host allocation attribution; remove small-arity Data Vec temporaries before collector changes | P1–P2 | Open | pricing stress |
+| [RTO-012](../../../workflow/tasks/planned/runtime-opt/RTO-012-tiering-and-jit-readiness.md) | Stabilize Tier 1; only then run a small baseline Cranelift spike | P2 | Deferred | future |
 
 ## Important corrected facts
 

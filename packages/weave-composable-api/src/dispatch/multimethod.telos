@@ -235,7 +235,7 @@ class Multimethod<R> {
       index = index + 1
     }
     _cases.append(MultimethodCase<R>(parameters: copy, body: body))
-    self.flush
+    self.flush()
     self
   }
 
@@ -328,7 +328,7 @@ class Multimethod<R> {
     }
     _misses = _misses + 1
     let selected = self.select(types)
-    if _entries >= _capacity { self.flush }
+    if _entries >= _capacity { self.flush() }
     let mut node = _root
     let mut index = 0
     while index < types.size {
@@ -341,11 +341,11 @@ class Multimethod<R> {
   }
 
   /// Drops every cached choice.
-  flush -> Unit {
+  flush() -> Unit {
     if _entries > 0 {
       _flushes = _flushes + 1
     }
-    _root.clearAll
+    _root.clearAll()
     _entries = 0
   }
 
@@ -427,10 +427,10 @@ class Multimethod<R> {
 
 impl ArmNode {
   /// Forgets this node's choice and every descendant.
-  clearAll -> Unit {
+  clearAll() -> Unit {
     _chosen = -1
     _next.clear
   }
 }
 
-export MultimethodCase, MultimethodStats, ArmNode, Multimethod
+export MultimethodStats, Multimethod

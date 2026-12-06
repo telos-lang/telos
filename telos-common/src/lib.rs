@@ -22,6 +22,7 @@
 pub mod identity;
 pub mod modifier;
 pub mod range;
+pub mod runtime_intrinsic;
 pub mod selector;
 pub mod source_layout;
 

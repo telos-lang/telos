@@ -3,7 +3,6 @@
 use crate::error::PhResult;
 use crate::error::RuntimeError;
 use crate::heap::{InstanceObject, Object};
-use crate::primitive::expect_string;
 use crate::primitive::int::expect_int_big;
 use crate::value::{Value, normalize_bigint};
 use crate::vm::VM;
@@ -125,10 +124,10 @@ pub fn timezone_fixed_native(vm: &mut VM, _receiver: &Value, args: &[Value]) -> 
 #[telos_native_macros::primitive(TimeZone, "namedNative(_)", params = [String], returns = TimeZone, types = "(String) -> TimeZone", side = class, visibility = internal
 )]
 pub fn timezone_named_native(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let identifier = expect_string(vm, &args[0])?;
+    let identifier = crate::primitive::expect_str(&vm.heap, &args[0])?;
     let zone = vm
         .timezone_adapter
-        .named(&identifier)
+        .named(identifier)
         .map_err(|error| RuntimeError::ArgumentError(error.to_string()))?;
     let identity = vm.timezone_adapter.register_handle(zone);
     Ok(make_timezone(vm, identity))

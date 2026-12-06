@@ -4,6 +4,7 @@ pub mod graph;
 pub mod predicate;
 pub mod state;
 pub mod transfer;
+pub mod worklist;
 
 pub use graph::{FlowEdge, FlowEdgeKind, FlowGraph, FlowNode, FlowNodeKind};
 pub use predicate::{

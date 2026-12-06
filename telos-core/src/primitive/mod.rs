@@ -292,21 +292,31 @@ pub(crate) fn expect_class(vm: &VM, value: &Value) -> PhResult<ClassId> {
 }
 
 /// Extracts a string's contents from a receiver value.
+/// Borrows a UTF-8 string slice from a `String` value without cloning.
 ///
 /// # Errors
 ///
 /// Returns [`RuntimeError::Type`] if `value` is not a string.
-pub(crate) fn expect_string(vm: &VM, value: &Value) -> PhResult<String> {
-    if let Some(id) = value.as_obj() {
-        if let Some(string) = vm.heap.as_string(id) {
-            return Ok(string.value());
-        }
+pub(crate) fn expect_str<'a>(heap: &'a crate::heap::Heap, value: &Value) -> PhResult<&'a str> {
+    if let Some(id) = value.as_obj()
+        && let Some(string) = heap.as_string(id)
+    {
+        return Ok(string.as_str());
     }
     Err(RuntimeError::Type {
         expected: "String",
         found: value.type_name(),
     }
     .into())
+}
+
+/// Extracts an owned `String` from a string value.
+///
+/// # Errors
+///
+/// Returns [`RuntimeError::Type`] if `value` is not a string.
+pub(crate) fn expect_string(vm: &VM, value: &Value) -> PhResult<String> {
+    expect_str(&vm.heap, value).map(str::to_owned)
 }
 
 /// Extracts a method's [`ObjRef`] handle from a receiver value.

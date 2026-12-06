@@ -229,18 +229,45 @@ impl Reactor {
     /// Polls cross-thread completion ingress and poller events non-blockingly into internal buffers.
     /// Safe to call from safepoints without allocating Telos objects.
     pub fn poll_ingress_safepoint(&mut self, max_batch: usize) {
-        // With no live external source, OS readiness cannot make progress.
-        // Avoid a syscall on every bytecode back-edge for pure computation.
-        // Always drain worker ingress below, including stale completions.
-        if self.registry.has_active()
-            && let Ok(ready_events) = self.poller.poll(Some(Duration::ZERO))
+        #[cfg(feature = "runtime-counters")]
         {
-            self.pending_poll_events.extend(ready_events);
+            let _ = self.poll_ingress_safepoint_counted(max_batch);
+            return;
         }
+        #[cfg(not(feature = "runtime-counters"))]
+        {
+            if self.registry.has_active()
+                && let Ok(ready_events) = self.poller.poll(Some(Duration::ZERO))
+            {
+                self.pending_poll_events.extend(ready_events);
+            }
 
-        // Non-blocking drain of the worker channel
-        let mut drained = 0;
+            let mut drained = 0;
+            while drained < max_batch {
+                match self.completion_rx.try_recv() {
+                    Ok(completion) => {
+                        drained += 1;
+                        self.pending_worker_completions.push(completion);
+                    }
+                    Err(_) => break,
+                }
+            }
+        }
+    }
+
+    #[cfg(feature = "runtime-counters")]
+    pub fn poll_ingress_safepoint_counted(&mut self, max_batch: usize) -> (u64, u64, u64) {
+        let mut os_polls = 0u64;
+        if self.registry.has_active() {
+            os_polls += 1;
+            if let Ok(ready_events) = self.poller.poll(Some(Duration::ZERO)) {
+                self.pending_poll_events.extend(ready_events);
+            }
+        }
+        let mut try_recv_probes = 0u64;
+        let mut drained = 0usize;
         while drained < max_batch {
+            try_recv_probes += 1;
             match self.completion_rx.try_recv() {
                 Ok(completion) => {
                     drained += 1;
@@ -249,6 +276,7 @@ impl Reactor {
                 Err(_) => break,
             }
         }
+        (try_recv_probes, os_polls, drained as u64)
     }
 
     /// Returns `true` if there is any pending external progress source (timers, workers, or pollables).

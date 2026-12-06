@@ -842,6 +842,42 @@ pub struct GlobalCache {
     pub version: u64,
 }
 
+/// Sentinel in [`Chunk::cache_site_for_ip`] indicating no invoke/global cache slot.
+pub const NO_CACHE_SITE: u32 = u32::MAX;
+
+/// Pre-classified Family gateway shape for a prepared invoke site (`RTO-002D`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PreparedFamilyGateway {
+    CallMethod,
+    Getter,
+    SubscriptGet,
+    SubscriptSet,
+}
+
+/// Immutable selector/layout shape precomputed once at compile/materialization (`RTO-002B`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreparedInvocationShape {
+    pub selector: Symbol,
+    pub base: Symbol,
+    pub kind: crate::method::SignatureKind,
+    pub layout: crate::method::InvocationLayout,
+    pub family_gateway: Option<PreparedFamilyGateway>,
+}
+
+/// Sparse metadata and inline-cache slot owned by one executable invoke site.
+#[derive(Debug, Clone)]
+pub struct ExecutableInvokeSite {
+    /// Instruction index holding the site's source span and `send_sites` row
+    /// (differs from the dispatch `ip` after superinstruction fusion, where
+    /// the fused `InvokeLocal`/`InvokeConst` sits at `p` and the dead `Invoke`
+    /// remains at `p + 1`).
+    pub span_ip: u32,
+    pub shape: Option<PreparedInvocationShape>,
+    pub boundary: Option<ExecutableSendSite>,
+    pub call_environment: Option<u16>,
+    pub cache: Cell<Option<InlineCache>>,
+}
+
 /// A chunk of compiled bytecode and its associated constant values.
 #[derive(Debug, Clone)]
 pub struct Chunk {
@@ -860,14 +896,15 @@ pub struct Chunk {
     /// Stamped by the compiler when it finalizes a [`Callable`](crate::callable::Callable);
     /// a hand-built [`Chunk`] keeps the default `0`.
     pub source_id: u32,
-    /// Parallel to `code`; only `Bytecode::Invoke` indices are ever non-`None`.
-    /// Cell enables interior mutability for cache refill through a shared `&Chunk` borrow.
-    pub caches: Vec<Cell<Option<InlineCache>>>,
-    /// Parallel to `code`; only `Bytecode::GetGlobal`/`SetGlobal` indices are ever
-    /// non-`None`. Separate from [`Self::caches`] because the two never occupy the
-    /// same instruction, and a single union would pay for the wider variant at
-    /// every site.
-    pub gcaches: Vec<Cell<Option<GlobalCache>>>,
+    /// Parallel to `code` (4 bytes/instruction instead of 48):
+    /// - For invoke opcodes -> index into [`Self::invoke_sites`]
+    /// - For global opcodes -> index into [`Self::global_caches`]
+    /// - Otherwise -> [`NO_CACHE_SITE`]
+    pub cache_site_for_ip: Vec<u32>,
+    /// Sparse invoke site pool.
+    pub invoke_sites: Vec<ExecutableInvokeSite>,
+    /// Sparse global-resolution cache pool.
+    pub global_caches: Vec<Cell<Option<GlobalCache>>>,
     /// Variant construction specs keyed by instruction index (`ip`).
     pub variant_constructions: HashMap<usize, Arc<VariantConstructionLoweringSpec>>,
     /// Specialization caches keyed by instruction index (`ip`).
@@ -921,8 +958,9 @@ impl Chunk {
             constants: Vec::new(),
             spans: Vec::new(),
             source_id: 0,
-            caches: Vec::new(),
-            gcaches: Vec::new(),
+            cache_site_for_ip: Vec::new(),
+            invoke_sites: Vec::new(),
+            global_caches: Vec::new(),
             variant_constructions: HashMap::new(),
             variant_construction_caches: HashMap::new(),
             resolved_call_environments: HashMap::new(),
@@ -1077,12 +1115,79 @@ impl Chunk {
         self.variant_construction_caches.get(&ip)
     }
 
-    /// Appends an instruction, keeping `caches.len() == gcaches.len() == code.len()`.
+    /// Clears all instructions, spans, and sparse cache pools (used when rebuilding synthetic thunks).
+    pub fn clear_code(&mut self) {
+        self.code.clear();
+        self.spans.clear();
+        self.cache_site_for_ip.clear();
+        self.invoke_sites.clear();
+        self.global_caches.clear();
+    }
+
+    /// Returns the sparse invoke site for `ip`, if `ip` is an invoke site.
+    #[inline]
+    pub fn invoke_site(&self, ip: usize) -> Option<&ExecutableInvokeSite> {
+        let idx = *self.cache_site_for_ip.get(ip)?;
+        if idx == NO_CACHE_SITE {
+            None
+        } else {
+            self.invoke_sites.get(idx as usize)
+        }
+    }
+
+    /// Returns the sparse global-resolution cache slot for `ip`, if `ip` is a global site.
+    #[inline]
+    pub fn global_cache(&self, ip: usize) -> Option<&Cell<Option<GlobalCache>>> {
+        let idx = *self.cache_site_for_ip.get(ip)?;
+        if idx == NO_CACHE_SITE {
+            None
+        } else {
+            self.global_caches.get(idx as usize)
+        }
+    }
+
+    /// Appends an instruction, keeping `cache_site_for_ip.len() == code.len()`.
     pub fn add_instruction(&mut self, opcode: Bytecode, range: SourceRange) {
+        let ip = self.code.len();
+        let prev_is_fused_invoke = ip > 0 && matches!(self.code[ip - 1], Bytecode::InvokeLocal(..) | Bytecode::InvokeConst(..));
+        let site_index = if prev_is_fused_invoke && matches!(opcode, Bytecode::Invoke(..)) {
+            // Materializing an already-fused `(InvokeLocal|InvokeConst, dead Invoke)` pair:
+            // keep one site at `ip - 1` and point its `span_ip` at `ip`.
+            let prev_site = self.cache_site_for_ip[ip - 1];
+            if prev_site != NO_CACHE_SITE
+                && let Some(site) = self.invoke_sites.get_mut(prev_site as usize)
+            {
+                site.span_ip = ip as u32;
+            }
+            NO_CACHE_SITE
+        } else {
+            match opcode {
+                Bytecode::Invoke(..)
+                | Bytecode::InvokeSpecialized(..)
+                | Bytecode::InvokeCompilerInternal(..)
+                | Bytecode::InvokeLocal(..)
+                | Bytecode::InvokeConst(..) => {
+                    let idx = u32::try_from(self.invoke_sites.len()).expect("invoke site pool overflow");
+                    self.invoke_sites.push(ExecutableInvokeSite {
+                        span_ip: ip as u32,
+                        shape: None,
+                        boundary: None,
+                        call_environment: None,
+                        cache: Cell::new(None),
+                    });
+                    idx
+                }
+                Bytecode::GetGlobal(_) | Bytecode::GetGlobalChecked(_) | Bytecode::SetGlobal(_) => {
+                    let idx = u32::try_from(self.global_caches.len()).expect("global cache pool overflow");
+                    self.global_caches.push(Cell::new(None));
+                    idx
+                }
+                _ => NO_CACHE_SITE,
+            }
+        };
         self.code.push(opcode);
         self.spans.push(range);
-        self.caches.push(Cell::new(None));
-        self.gcaches.push(Cell::new(None));
+        self.cache_site_for_ip.push(site_index);
     }
 
     /// Appends a constant after proving its bytecode index is representable.
@@ -1095,6 +1200,77 @@ impl Chunk {
         })?;
         self.constants.push(value);
         Ok(index)
+    }
+
+    /// Populates immutable [`PreparedInvocationShape`], boundary metadata, and
+    /// call-environment index for every invoke site in this chunk (`RTO-002B/C`).
+    ///
+    /// Called once after superinstruction fusion during source compilation and
+    /// once at the end of artifact materialization. Fails closed on malformed
+    /// selector constants or physical-arity mismatches.
+    pub fn prepare_invoke_sites(&mut self, interner: &mut crate::interner::Interner) -> Result<(), crate::error::RuntimeError> {
+        for ip in 0..self.code.len() {
+            let site_idx = self.cache_site_for_ip[ip];
+            if site_idx == NO_CACHE_SITE {
+                continue;
+            }
+            let (arity, selector_idx, call_environment) = match self.code[ip] {
+                Bytecode::Invoke(arity, selector_idx)
+                | Bytecode::InvokeCompilerInternal(arity, selector_idx)
+                | Bytecode::InvokeLocal(_, arity, selector_idx)
+                | Bytecode::InvokeConst(_, arity, selector_idx) => (arity, selector_idx, None),
+                Bytecode::InvokeSpecialized(arity, selector_idx, recipe_idx) => (arity, selector_idx, Some(recipe_idx)),
+                _ => continue,
+            };
+            let selector_sym = self
+                .constants
+                .get(selector_idx as usize)
+                .and_then(|v| v.symbol_value())
+                .ok_or_else(|| crate::error::RuntimeError::Internal(format!("invoke site {ip} has invalid selector constant {selector_idx}")))?;
+            let selector_text = interner.lookup(selector_sym).to_owned();
+            let (base_name, slots, kind) = crate::method::decode_selector(&selector_text);
+            let structural_positionals = slots.iter().filter(|slot| slot.is_none()).count();
+            let labels = slots
+                .iter()
+                .filter_map(|slot| slot.as_ref())
+                .map(|label| interner.intern(label))
+                .collect::<Vec<_>>()
+                .into_boxed_slice();
+            let layout = if matches!(kind, crate::method::SignatureKind::Setter | crate::method::SignatureKind::SubscriptSet(_)) {
+                crate::method::InvocationLayout::setter(structural_positionals, labels)
+            } else {
+                crate::method::InvocationLayout::ordinary(structural_positionals, labels)
+            };
+            if layout.physical_arity() != arity as usize {
+                return Err(crate::error::RuntimeError::Arity {
+                    signature: "prepare_invoke_sites",
+                    expected: layout.physical_arity(),
+                    found: arity as usize,
+                });
+            }
+            let base = interner.intern(&base_name);
+            let family_gateway = match (base_name.as_str(), kind, arity) {
+                ("call", crate::method::SignatureKind::Method(_), _) => Some(PreparedFamilyGateway::CallMethod),
+                ("value", crate::method::SignatureKind::Getter, _) => Some(PreparedFamilyGateway::Getter),
+                ("get", crate::method::SignatureKind::Method(_), 0) => Some(PreparedFamilyGateway::Getter),
+                (_, crate::method::SignatureKind::SubscriptGet(_), _) => Some(PreparedFamilyGateway::SubscriptGet),
+                (_, crate::method::SignatureKind::SubscriptSet(_), _) => Some(PreparedFamilyGateway::SubscriptSet),
+                _ => None,
+            };
+            let span_ip = self.invoke_sites[site_idx as usize].span_ip as usize;
+            let boundary = self.dispatch_send_site_at(span_ip);
+            let site = &mut self.invoke_sites[site_idx as usize];
+            site.shape = Some(PreparedInvocationShape {
+                selector: selector_sym,
+                base,
+                kind,
+                layout,
+                family_gateway,
+            });
+            site.boundary = boundary;
+            site.call_environment = call_environment;
+        }
+        Ok(())
     }
 
     /// Rewrites statically-adjacent `(GetLocal | Constant) -> Invoke` pairs into the
@@ -1161,6 +1337,9 @@ impl Chunk {
                 _ => continue,
             };
             self.code[p] = fused;
+            let site_idx = self.cache_site_for_ip[p + 1];
+            self.cache_site_for_ip[p] = site_idx;
+            self.cache_site_for_ip[p + 1] = NO_CACHE_SITE;
 
             // A CheckedCall anchor belongs to the call's actual executable
             // instruction. The fused instruction now executes at `p`, while
@@ -1495,7 +1674,10 @@ mod tests {
             .iter()
             .position(|op| matches!(op, Bytecode::Invoke(_, sel_idx) if chunk.constants[*sel_idx as usize] == Value::symbol(selector)))
             .expect("selector's Invoke site must exist in the warmed chunk");
-        assert!(chunk.caches[ip].get().is_some(), "cache must be populated after three warming sends");
+        assert!(
+            chunk.invoke_site(ip).and_then(|s| s.cache.get()).is_some(),
+            "cache must be populated after three warming sends"
+        );
         ip
     }
 
@@ -1531,7 +1713,7 @@ mod tests {
 
         let chunk = &vm.heap.closure(closure).callable.chunk;
         let ip = warmed_invoke_index(chunk, val_sym);
-        let old_entry = chunk.caches[ip].get().unwrap();
+        let old_entry = chunk.invoke_site(ip).unwrap().cache.get().unwrap();
 
         fn returns_two(_vm: &mut crate::vm::VM, _recv: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
             Ok(Value::int(2))
@@ -1588,7 +1770,7 @@ mod tests {
 
         let chunk = &vm.heap.closure(closure).callable.chunk;
         let ip = warmed_invoke_index(chunk, get_sym);
-        let old_entry = chunk.caches[ip].get().unwrap();
+        let old_entry = chunk.invoke_site(ip).unwrap().cache.get().unwrap();
 
         fn returns_two(_vm: &mut crate::vm::VM, _recv: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
             Ok(Value::int(2))

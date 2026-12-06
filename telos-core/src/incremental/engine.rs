@@ -232,13 +232,15 @@ pub struct BuildReport {
 }
 
 /// Compatible previous generation offered to a compiler under the package lock.
-pub struct PriorBuild<'a> {
+pub struct PriorBuild<'a, P = ()> {
     pub manifest: &'a GenerationManifest,
     pub bytes: &'a [u8],
     pub disposition: Disposition,
     /// Prior incremental evidence graph, when the manifest named one and it
     /// loaded and validated for the current semantic producer.
     pub incremental_graph: Option<&'a telos_semantic::incremental::IncrementalQueryGraphV1>,
+    /// In-process typed validation receipt produced by `validate_cached`.
+    pub validated: &'a P,
 }
 
 /// Candidate compilation and the work performed to produce it.
@@ -275,12 +277,13 @@ impl IncrementalBuilder {
         self.build_inner(
             request,
             false,
-            |request, staging, _prior| {
+            |request, staging, _prior: Option<&PriorBuild<'_, ()>>| {
                 compiler(request, staging).map(|bytes| CompiledArtifact {
                     bytes,
                     ..CompiledArtifact::default()
                 })
             },
+            |_, _| Ok(()),
             |_, _| Ok(()),
         )
     }
@@ -290,10 +293,10 @@ impl IncrementalBuilder {
     /// reusing products and reports reconstruction rejection after cold fallback.
     pub fn build_with_incremental_compiler<F, E>(&self, request: &BuildRequest<'_>, compiler: F) -> Result<BuildReport, BuildError<E>>
     where
-        F: FnOnce(&BuildRequest<'_>, &Path, Option<&PriorBuild<'_>>) -> Result<CompiledArtifact, E>,
+        F: FnOnce(&BuildRequest<'_>, &Path, Option<&PriorBuild<'_, ()>>) -> Result<CompiledArtifact, E>,
         E: std::fmt::Display + std::fmt::Debug,
     {
-        self.build_inner(request, true, compiler, |_, _| Ok(()))
+        self.build_inner(request, true, compiler, |_, _| Ok(()), |_, _| Ok(()))
     }
 
     /// Validates cached compiler products under the package lock before either
@@ -307,11 +310,31 @@ impl IncrementalBuilder {
         validate_cached: V,
     ) -> Result<BuildReport, BuildError<E>>
     where
-        F: FnOnce(&BuildRequest<'_>, &Path, Option<&PriorBuild<'_>>) -> Result<CompiledArtifact, E>,
+        F: FnOnce(&BuildRequest<'_>, &Path, Option<&PriorBuild<'_, ()>>) -> Result<CompiledArtifact, E>,
         V: FnOnce(&GenerationManifest, &[u8]) -> Result<(), String>,
         E: std::fmt::Display + std::fmt::Debug,
     {
-        self.build_inner(request, true, compiler, validate_cached)
+        self.build_inner(request, true, compiler, validate_cached, |_, _| Ok(()))
+    }
+
+    /// Typed variant of [`Self::build_with_validated_incremental_compiler`] that
+    /// checks manifest-only warm-start eligibility before reading prior bytes
+    /// and threads a non-forgeable typed receipt `P` from `validate_cached`
+    /// directly into `compiler`.
+    pub fn build_with_typed_validated_incremental_compiler<P, F, V, W, E>(
+        &self,
+        request: &BuildRequest<'_>,
+        compiler: F,
+        validate_cached: V,
+        check_warm_eligible: W,
+    ) -> Result<BuildReport, BuildError<E>>
+    where
+        F: FnOnce(&BuildRequest<'_>, &Path, Option<&PriorBuild<'_, P>>) -> Result<CompiledArtifact, E>,
+        V: FnOnce(&GenerationManifest, &[u8]) -> Result<P, String>,
+        W: FnOnce(&GenerationManifest, &Disposition) -> Result<(), String>,
+        E: std::fmt::Display + std::fmt::Debug,
+    {
+        self.build_inner(request, true, compiler, validate_cached, check_warm_eligible)
     }
 
     /// Runs a cold/no-op compiler that returns artifact provenance and metrics.
@@ -319,20 +342,34 @@ impl IncrementalBuilder {
     where
         F: FnOnce(&BuildRequest<'_>, &Path) -> Result<CompiledArtifact, String>,
     {
-        self.build_inner(request, false, |request, staging, _| compiler(request, staging), |_, _| Ok(()))
+        self.build_inner(
+            request,
+            false,
+            |request, staging, _: Option<&PriorBuild<'_, ()>>| compiler(request, staging),
+            |_, _| Ok(()),
+            |_, _| Ok(()),
+        )
     }
 
-    fn build_inner<F, V, E>(&self, request: &BuildRequest<'_>, supports_warm_start: bool, compiler: F, validate_cached: V) -> Result<BuildReport, BuildError<E>>
+    fn build_inner<P, F, V, W, E>(
+        &self,
+        request: &BuildRequest<'_>,
+        supports_warm_start: bool,
+        compiler: F,
+        validate_cached: V,
+        check_warm_eligible: W,
+    ) -> Result<BuildReport, BuildError<E>>
     where
-        F: FnOnce(&BuildRequest<'_>, &Path, Option<&PriorBuild<'_>>) -> Result<CompiledArtifact, E>,
-        V: FnOnce(&GenerationManifest, &[u8]) -> Result<(), String>,
+        F: FnOnce(&BuildRequest<'_>, &Path, Option<&PriorBuild<'_, P>>) -> Result<CompiledArtifact, E>,
+        V: FnOnce(&GenerationManifest, &[u8]) -> Result<P, String>,
+        W: FnOnce(&GenerationManifest, &Disposition) -> Result<(), String>,
         E: std::fmt::Display + std::fmt::Debug,
     {
         // 1. Acquire <package>/.telos/lock
         let state = PackageStateDir::open(request.state_dir)?;
         let _lock = state.lock()?;
 
-        // 2. Read current pointer -> previous generation
+        // 2. Read current pointer -> previous generation (manifest-only first; no object I/O yet)
         let previous_generation_id = state.read_current(&request.profile);
         let previous_manifest = previous_generation_id.as_ref().and_then(|id| {
             state.read_manifest(id).ok().filter(|manifest| {
@@ -343,26 +380,11 @@ impl IncrementalBuilder {
                     && manifest.profile == request.profile
             })
         });
-        let mut prior_rejection = None;
-        let previous_bytes = if request.force_cold {
-            None
-        } else {
-            previous_manifest.as_ref().and_then(|manifest| {
-                let bytes = fs::read(state.object_path(&manifest.artifact_digest))
-                    .ok()
-                    .filter(|bytes| ArtifactDigest::digest(bytes) == manifest.artifact_digest)?;
-                match validate_cached(manifest, &bytes) {
-                    Ok(()) => Some(bytes),
-                    Err(reason) => {
-                        prior_rejection = Some(reason);
-                        None
-                    }
-                }
-            })
-        };
 
         // 3. Compute inputs: source fingerprints (via sources.idx), producer fingerprints, BuildKey
+        let t_scan = std::time::Instant::now();
         let (source_digest, module_fingerprints, _) = self.scan_and_hash_sources(request, &state)?;
+        let scan_ns = t_scan.elapsed().as_nanos() as u64;
         // Compare committed inputs rather than the stat accelerator, which may
         // already have observed an earlier failed build of these same sources.
         let old_modules = previous_manifest.as_ref().map(|manifest| &manifest.module_fingerprints);
@@ -380,46 +402,124 @@ impl IncrementalBuilder {
         let producer_fps = request.producer_override.unwrap_or(PRODUCER);
         let build_key = self.compute_build_key(request, &source_digest, &module_fingerprints, &producer_fps);
 
-        // 4. Freshness check: if fresh -> Unchanged
-        if !request.force_cold {
-            if let Some(prev) = &previous_manifest {
-                if prev.build_key == build_key
-                    && prev.producer_fingerprints == producer_fps
-                    && prev.module_fingerprints == module_fingerprints
-                    && previous_bytes.is_some()
-                {
-                    // Ensure output projection is synchronized if requested
-                    if let Some(proj_path) = request.projection {
-                        if !proj_path.exists() || fs::read(proj_path).ok().map(|b| ArtifactDigest::digest(&b)) != Some(prev.artifact_digest) {
-                            let obj_path = state.object_path(&prev.artifact_digest);
-                            let bytes = fs::read(obj_path)?;
-                            write_projection(proj_path, &bytes)?;
+        // 4. Classify before any prior object read, validation, or query-graph load.
+        let mut prior_rejection: Option<String> = None;
+        let mut prior_bytes: Option<Vec<u8>> = None;
+        let mut prior_validated: Option<P> = None;
+
+        let hard_cold = if request.force_cold {
+            Some(ColdCause::Forced)
+        } else if previous_manifest.is_none() {
+            Some(ColdCause::NoState)
+        } else if let Some(prev) = &previous_manifest {
+            if prev.producer_fingerprints.frontend != producer_fps.frontend {
+                Some(ColdCause::Producer(ProducerFamily::Frontend))
+            } else if prev.producer_fingerprints.semantic != producer_fps.semantic {
+                Some(ColdCause::Producer(ProducerFamily::Semantic))
+            } else if prev.producer_fingerprints.shared != producer_fps.shared {
+                Some(ColdCause::Producer(ProducerFamily::Shared))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        let mut candidate_warm_disposition: Option<Disposition> = None;
+        if hard_cold.is_none()
+            && let Some(prev) = &previous_manifest
+        {
+            let is_exact_fresh = !request.force_cold
+                && prev.build_key == build_key
+                && prev.producer_fingerprints == producer_fps
+                && prev.module_fingerprints == module_fingerprints;
+
+            let eligible_for_object_read = if is_exact_fresh {
+                true
+            } else if !supports_warm_start {
+                false
+            } else {
+                let mut old_dependencies = prev
+                    .dependencies
+                    .iter()
+                    .map(|dependency| (&dependency.name, dependency.artifact_digest, dependency.interface_digest))
+                    .collect::<Vec<_>>();
+                let mut dependencies = request
+                    .dependencies
+                    .iter()
+                    .map(|dependency| (&dependency.name, dependency.artifact_digest, dependency.interface_digest))
+                    .collect::<Vec<_>>();
+                old_dependencies.sort();
+                dependencies.sort();
+                let cand = if prev.module_fingerprints != module_fingerprints || old_dependencies != dependencies {
+                    Disposition::Incremental
+                } else if prev.producer_fingerprints.lowering != producer_fps.lowering {
+                    Disposition::Relowered
+                } else {
+                    Disposition::Reassembled
+                };
+                match check_warm_eligible(prev, &cand) {
+                    Ok(()) => {
+                        candidate_warm_disposition = Some(cand);
+                        true
+                    }
+                    Err(reason) => {
+                        prior_rejection = Some(reason);
+                        false
+                    }
+                }
+            };
+
+            if eligible_for_object_read {
+                let t_val = std::time::Instant::now();
+                let loaded = fs::read(state.object_path(&prev.artifact_digest))
+                    .ok()
+                    .filter(|bytes| ArtifactDigest::digest(bytes) == prev.artifact_digest);
+                if let Some(bytes) = loaded {
+                    crate::perf_counter!(telos_observability::PerfCounter::PriorObjectReadCount, 1);
+                    match validate_cached(prev, &bytes) {
+                        Ok(receipt) => {
+                            let prior_validate_ns = t_val.elapsed().as_nanos() as u64;
+                            if is_exact_fresh {
+                                // Ensure output projection is synchronized using already-read &bytes (no duplicate read!)
+                                if let Some(proj_path) = request.projection {
+                                    if !proj_path.exists()
+                                        || fs::read(proj_path).ok().map(|b| ArtifactDigest::digest(&b)) != Some(prev.artifact_digest)
+                                    {
+                                        write_projection(proj_path, &bytes)?;
+                                    }
+                                }
+                                return Ok(BuildReport {
+                                    disposition: Disposition::Unchanged,
+                                    generation: build_key,
+                                    artifact_digest: prev.artifact_digest,
+                                    stats: BuildStats {
+                                        executable_modules_reused: module_fingerprints.len(),
+                                        phase_timings: PhaseTimings {
+                                            parse_ns: scan_ns,
+                                            validate_ns: prior_validate_ns,
+                                            ..PhaseTimings::default()
+                                        },
+                                        ..BuildStats::default()
+                                    },
+                                });
+                            }
+                            prior_bytes = Some(bytes);
+                            prior_validated = Some(receipt);
+                        }
+                        Err(reason) => {
+                            prior_rejection = Some(reason);
                         }
                     }
-
-                    return Ok(BuildReport {
-                        disposition: Disposition::Unchanged,
-                        generation: build_key,
-                        artifact_digest: prev.artifact_digest,
-                        stats: BuildStats::default(),
-                    });
                 }
             }
         }
 
         // 5. Hard producer invalidations precede all reusable-stage decisions.
-        let cold_cause = if request.force_cold {
-            ColdCause::Forced
-        } else if previous_manifest.is_none() {
-            ColdCause::NoState
+        let cold_cause = if let Some(cause) = hard_cold {
+            cause
         } else if let Some(prev) = &previous_manifest {
-            if prev.producer_fingerprints.frontend != producer_fps.frontend {
-                ColdCause::Producer(ProducerFamily::Frontend)
-            } else if prev.producer_fingerprints.semantic != producer_fps.semantic {
-                ColdCause::Producer(ProducerFamily::Semantic)
-            } else if prev.producer_fingerprints.shared != producer_fps.shared {
-                ColdCause::Producer(ProducerFamily::Shared)
-            } else if previous_bytes.is_none() {
+            if prior_bytes.is_none() && (supports_warm_start || prev.build_key == build_key) {
                 ColdCause::WarmStartRejected(prior_rejection.unwrap_or_else(|| "previous artifact object is missing or corrupt".into()))
             } else if prev.producer_fingerprints.lowering != producer_fps.lowering {
                 ColdCause::Producer(ProducerFamily::Lowering)
@@ -434,50 +534,37 @@ impl IncrementalBuilder {
             ColdCause::SourceChanged
         };
         let mut disposition = Disposition::Cold(cold_cause);
-        // The evidence graph is advisory: any load failure leaves it absent.
-        let prior_graph = previous_manifest
+
+        // Load prior_graph ONLY when incremental warm start is actually viable and validated.
+        let prior_graph = if candidate_warm_disposition == Some(Disposition::Incremental) && prior_validated.is_some() {
+            previous_manifest
+                .as_ref()
+                .and_then(|manifest| manifest.incremental_graph_digest.as_ref())
+                .and_then(|digest| {
+                    crate::perf_counter!(telos_observability::PerfCounter::PriorQueryGraphLoadCount, 1);
+                    state
+                        .load_query_graph(digest, &producer_fps.semantic.0, telos_semantic::incremental::IncrementalGraphBudget::default())
+                        .ok()
+                })
+        } else {
+            None
+        };
+
+        let prior = previous_manifest
             .as_ref()
-            .and_then(|manifest| manifest.incremental_graph_digest.as_ref())
-            .and_then(|digest| {
-                state
-                    .load_query_graph(digest, &producer_fps.semantic.0, telos_semantic::incremental::IncrementalGraphBudget::default())
-                    .ok()
+            .zip(prior_bytes.as_deref())
+            .zip(prior_validated.as_ref())
+            .zip(candidate_warm_disposition.clone())
+            .map(|(((manifest, bytes), validated), cand)| {
+                disposition = cand.clone();
+                PriorBuild {
+                    manifest,
+                    bytes,
+                    disposition: cand,
+                    incremental_graph: prior_graph.as_ref(),
+                    validated,
+                }
             });
-        let prior = previous_manifest.as_ref().zip(previous_bytes.as_deref()).and_then(|(manifest, bytes)| {
-            if !supports_warm_start
-                || request.force_cold
-                || manifest.producer_fingerprints.frontend != producer_fps.frontend
-                || manifest.producer_fingerprints.semantic != producer_fps.semantic
-                || manifest.producer_fingerprints.shared != producer_fps.shared
-            {
-                return None;
-            }
-            let mut old_dependencies = manifest
-                .dependencies
-                .iter()
-                .map(|dependency| (&dependency.name, dependency.artifact_digest, dependency.interface_digest))
-                .collect::<Vec<_>>();
-            let mut dependencies = request
-                .dependencies
-                .iter()
-                .map(|dependency| (&dependency.name, dependency.artifact_digest, dependency.interface_digest))
-                .collect::<Vec<_>>();
-            old_dependencies.sort();
-            dependencies.sort();
-            disposition = if manifest.module_fingerprints != module_fingerprints || old_dependencies != dependencies {
-                Disposition::Incremental
-            } else if manifest.producer_fingerprints.lowering != producer_fps.lowering {
-                Disposition::Relowered
-            } else {
-                Disposition::Reassembled
-            };
-            Some(PriorBuild {
-                manifest,
-                bytes,
-                disposition: disposition.clone(),
-                incremental_graph: prior_graph.as_ref(),
-            })
-        });
 
         // 6. Create staging/<txn>/
         let staging = state.create_staging_txn()?;

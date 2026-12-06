@@ -8,7 +8,8 @@ use crate::chunk::{ExecutableConditionalInvocation, ExecutableSemanticPool};
 use crate::compiler::lib::CompilerError;
 use telos_common::range::SourceRange;
 use telos_compiler_artifact::executable::instruction::{
-    PortableAccessV1, PortableBottomIntrinsicV1, PortableFamilyKindV1, PortableInstructionV1, PortableRuntimeTypeOperationV1, PortableSendKindV1,
+    PortableAccessV1, PortableBottomIntrinsicV1, PortableFamilyKindV1, PortableInstructionV1, PortableRuntimeIntrinsicExecutorV1,
+    PortableRuntimeTypeOperationV1, PortableSendKindV1,
 };
 use telos_semantic::bottom_intrinsic::BottomIntrinsic;
 
@@ -111,6 +112,27 @@ pub(crate) fn portable_from_chunk_instruction(value: Bytecode, pool: &Executable
             slot,
             case_local,
             variant,
+        },
+        Bytecode::TryRuntimeIntrinsic {
+            executor,
+            operands,
+            miss_offset,
+        } => PortableInstructionV1::TryRuntimeIntrinsic {
+            executor: match executor {
+                telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntMulI64 => PortableRuntimeIntrinsicExecutorV1::IntMulI64,
+                telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntAddI64 => PortableRuntimeIntrinsicExecutorV1::IntAddI64,
+                telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntSubI64 => PortableRuntimeIntrinsicExecutorV1::IntSubI64,
+                telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntLessI64 => PortableRuntimeIntrinsicExecutorV1::IntLessI64,
+                telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntLessEqualI64 => PortableRuntimeIntrinsicExecutorV1::IntLessEqualI64,
+                telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntGreaterI64 => PortableRuntimeIntrinsicExecutorV1::IntGreaterI64,
+                telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntGreaterEqualI64 => {
+                    PortableRuntimeIntrinsicExecutorV1::IntGreaterEqualI64
+                }
+                telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntFloorDivI64 => PortableRuntimeIntrinsicExecutorV1::IntFloorDivI64,
+                telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntModI64 => PortableRuntimeIntrinsicExecutorV1::IntModI64,
+            },
+            operands,
+            miss_offset,
         },
         Bytecode::PackExistential(spec) => PortableInstructionV1::PackExistential { spec },
         Bytecode::InvokeExistentialRequirement { spec, arity } => PortableInstructionV1::InvokeExistentialRequirement { spec, arity },
@@ -341,6 +363,29 @@ impl Bytecode {
                 slot,
                 case_local,
                 variant,
+            },
+            PortableInstructionV1::TryRuntimeIntrinsic {
+                executor,
+                operands,
+                miss_offset,
+            } => Self::TryRuntimeIntrinsic {
+                executor: match executor {
+                    PortableRuntimeIntrinsicExecutorV1::IntMulI64 => telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntMulI64,
+                    PortableRuntimeIntrinsicExecutorV1::IntAddI64 => telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntAddI64,
+                    PortableRuntimeIntrinsicExecutorV1::IntSubI64 => telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntSubI64,
+                    PortableRuntimeIntrinsicExecutorV1::IntLessI64 => telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntLessI64,
+                    PortableRuntimeIntrinsicExecutorV1::IntLessEqualI64 => {
+                        telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntLessEqualI64
+                    }
+                    PortableRuntimeIntrinsicExecutorV1::IntGreaterI64 => telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntGreaterI64,
+                    PortableRuntimeIntrinsicExecutorV1::IntGreaterEqualI64 => {
+                        telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntGreaterEqualI64
+                    }
+                    PortableRuntimeIntrinsicExecutorV1::IntFloorDivI64 => telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntFloorDivI64,
+                    PortableRuntimeIntrinsicExecutorV1::IntModI64 => telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntModI64,
+                },
+                operands,
+                miss_offset,
             },
             PortableInstructionV1::PackExistential { spec } => Self::PackExistential(spec),
             PortableInstructionV1::InvokeExistentialRequirement { spec, arity } => Self::InvokeExistentialRequirement { spec, arity },

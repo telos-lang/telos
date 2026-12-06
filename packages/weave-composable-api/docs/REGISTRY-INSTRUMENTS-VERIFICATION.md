@@ -1,5 +1,7 @@
 # Registry publication and instrument certification — fourth tranche
 
+> **Historical checkpoint.** This file records the state of its implementation tranche at the time it was written. For the current package-local surface and verification status, use [HANDOFF.md](HANDOFF.md) and `scripts/verify.sh`.
+
 This checkpoint follows [CONTRACTS-INSPECTION-DISPATCH-IMPLEMENTATION.md](CONTRACTS-INSPECTION-DISPATCH-IMPLEMENTATION.md).
 Changes are confined to packages/weave-composable-api. The compiler and the
 old weave package are not modified. The existing debug Archon binary was
@@ -22,7 +24,7 @@ with strict subtype precedence and registration order among currently
 eligible minima; equivalent types are not strict subtypes. Legacy
 tryDispatch resolves once. Receiver-identity unregister removes all
 matching bindings, clears the dynamic choice cache when changed, and
-returns the number removed. clear clears bindings and cache. The buses
+returns the number removed. `clear()` clears bindings and cache. The buses
 expose these operations, and existing detached snapshots remain valid.
 As before, legacy Registry.bind/discover can register a valid prefix before
 a failure; strict buses stage validation before installation.
@@ -39,7 +41,7 @@ The isolated buses gate is no longer blocked. It verifies:
 
 The new instruments gate copies actual sources for Memoization, Spy and
 Recorder, with their memoize, doubles, tape, and support dependencies.
-Memoization verifies cache hit, selector invalidation, clear and subsequent
+Memoization verifies cache hit, selector invalidation, `clear()` and subsequent
 delivery. Spy verifies success/failure capture, matching selector count,
 and detached snapshots. Recorder verifies normal and failing replay,
 including the original failure message and actual delivery to a candidate.
@@ -71,7 +73,7 @@ Full-package integration certification is still required.
 ```sh
 python3 packages/weave-composable-api/scripts/check/public_instruments.py buses
 python3 packages/weave-composable-api/scripts/check/public_instruments.py instruments
-target/debug/archon test --toolchain . --manifest-path packages/weave-composable-api/Archon.toml --test runtime --plain --diagnostic-detail compact
+target/debug/archon test --toolchain . --manifest-path packages/weave-composable-api/Archon.toml --kind test --plain --diagnostic-detail compact
 ```
 
 The new positive gates are wired in scripts/verify.sh. No commits or pushes.
@@ -109,4 +111,4 @@ consumer, then repair the compiler with the concurrent compiler owner
 or adopt a semantically equivalent package test spelling only if proven.
 Do not omit the failing test or suppress validation.
 
-The final explicit Archon check --test runtime completed with no errors (exit 0). The remaining gate is consumer canonical publication, not test semantic analysis.
+Historical note: the pre-W30 explicit `--test runtime` target completed with no errors (exit 0). The current package no longer has that harness target; canonical execution is through statically registered `@test` declarations and inferred test targets. That historical result is not verification of the migrated topology.

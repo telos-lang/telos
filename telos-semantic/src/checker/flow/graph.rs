@@ -50,6 +50,74 @@ pub struct FlowEdge {
     pub predicate: Option<PredicateId>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
+pub struct TransferOpId(pub usize);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LoopTransferKind {
+    While,
+    WhileLet,
+    WhileTrueMethod,
+    For,
+}
+
+#[derive(Clone, Debug)]
+pub enum FlowTransferOp<'ast> {
+    Entry,
+    Statement(&'ast Statement),
+    Expr(&'ast Expr),
+    BranchCondition(&'ast Expr),
+    LoopHeader {
+        kind: LoopTransferKind,
+        range: SourceRange,
+    },
+    Join,
+    Throw(SourceRange),
+    Exit,
+    Unreachable,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LoopRegionDescriptor {
+    pub header: FlowNodeId,
+    pub condition_node: Option<FlowNodeId>,
+    pub exit_join: FlowNodeId,
+    pub body_entry: Option<FlowNodeId>,
+    pub back_edges: Vec<FlowEdgeId>,
+    pub kind: LoopTransferKind,
+    pub range: SourceRange,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ExecutableFlowAttachment<'ast> {
+    pub node_transfers: BTreeMap<FlowNodeId, TransferOpId>,
+    pub transfer_ops: Vec<FlowTransferOp<'ast>>,
+    pub loop_regions: BTreeMap<FlowNodeId, LoopRegionDescriptor>,
+}
+
+impl<'ast> ExecutableFlowAttachment<'ast> {
+    pub fn record_node_transfer(&mut self, node_id: FlowNodeId, op: FlowTransferOp<'ast>) -> TransferOpId {
+        let id = TransferOpId(self.transfer_ops.len());
+        self.transfer_ops.push(op);
+        self.node_transfers.insert(node_id, id);
+        id
+    }
+
+    pub fn transfer_for_node(&self, node_id: FlowNodeId) -> Option<(TransferOpId, &FlowTransferOp<'ast>)> {
+        let &op_id = self.node_transfers.get(&node_id)?;
+        let op = self.transfer_ops.get(op_id.0)?;
+        Some((op_id, op))
+    }
+
+    pub fn transfer_op(&self, op_id: TransferOpId) -> Option<&FlowTransferOp<'ast>> {
+        self.transfer_ops.get(op_id.0)
+    }
+
+    pub fn loop_region(&self, header: FlowNodeId) -> Option<&LoopRegionDescriptor> {
+        self.loop_regions.get(&header)
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum FlowTransferSource {
     Entry,
@@ -454,17 +522,41 @@ impl FlowGraph {
 
     /// Builds a canonical control-flow graph from a callable's body statements.
     pub fn from_statements(statements: &[Statement]) -> Self {
+        Self::build_internal(statements, None)
+    }
+
+    /// Builds a canonical control-flow graph together with its transient AST transfer attachment.
+    pub fn from_statements_with_transfers<'ast>(
+        statements: &'ast [Statement],
+    ) -> (Self, ExecutableFlowAttachment<'ast>) {
+        let mut attachment = ExecutableFlowAttachment::default();
+        let graph = Self::build_internal(statements, Some(&mut attachment));
+        (graph, attachment)
+    }
+
+    fn build_internal<'ast>(
+        statements: &'ast [Statement],
+        mut attachment: Option<&mut ExecutableFlowAttachment<'ast>>,
+    ) -> Self {
         let mut graph = FlowGraph::new();
         let r0 = SourceRange { start: 0, end: 0 };
         let entry = graph.add_source_node(FlowNodeKind::Entry, r0);
         graph.set_source_entry(Some(entry));
+        if let Some(att) = attachment.as_deref_mut() {
+            att.record_node_transfer(entry, FlowTransferOp::Entry);
+        }
 
-        let mut builder = CfgBuilder { graph, loop_stack: Vec::new() };
+        let mut builder = CfgBuilder {
+            graph,
+            loop_stack: Vec::new(),
+            attachment,
+        };
 
         let active_tails = builder.build_statements(statements, vec![entry]);
 
         if !active_tails.is_empty() {
             let exit_node = builder.graph.add_source_node(FlowNodeKind::Exit, r0);
+            builder.record_transfer(exit_node, FlowTransferOp::Exit);
             for tail in active_tails {
                 builder.graph.add_source_edge(tail, exit_node, FlowEdgeKind::Return, None);
             }
@@ -480,28 +572,42 @@ struct LoopTarget {
     exit_join: FlowNodeId,
 }
 
-struct CfgBuilder {
+struct CfgBuilder<'a, 'ast> {
     graph: FlowGraph,
     loop_stack: Vec<LoopTarget>,
+    attachment: Option<&'a mut ExecutableFlowAttachment<'ast>>,
 }
 
-impl CfgBuilder {
+impl<'a, 'ast> CfgBuilder<'a, 'ast> {
+    fn record_transfer(&mut self, node_id: FlowNodeId, op: FlowTransferOp<'ast>) {
+        if let Some(att) = self.attachment.as_deref_mut() {
+            att.record_node_transfer(node_id, op);
+        }
+    }
+
+    fn record_loop_region(&mut self, descriptor: LoopRegionDescriptor) {
+        if let Some(att) = self.attachment.as_deref_mut() {
+            att.loop_regions.insert(descriptor.header, descriptor);
+        }
+    }
+
     #[allow(deprecated)]
     /// Builds flow for a branch or loop body. A lexical block contributes its
     /// statements; any other expression is a single flow expression. Braced
     /// and brace-less bodies therefore share one flow shape.
-    fn build_branch_flow(&mut self, branch: &Expr, stmt_idx: usize, incoming: Vec<FlowNodeId>) -> Vec<FlowNodeId> {
+    fn build_branch_flow(&mut self, branch: &'ast Expr, stmt_idx: usize, incoming: Vec<FlowNodeId>) -> Vec<FlowNodeId> {
         match branch {
             Expr::LexicalBlock(block) => self.build_statements(&block.body, incoming),
             other => self.build_expression_flow(other, other.range(), stmt_idx, incoming),
         }
     }
 
-    fn build_statements(&mut self, statements: &[Statement], mut incoming: Vec<FlowNodeId>) -> Vec<FlowNodeId> {
+    fn build_statements(&mut self, statements: &'ast [Statement], mut incoming: Vec<FlowNodeId>) -> Vec<FlowNodeId> {
         for (idx, stmt) in statements.iter().enumerate() {
             if incoming.is_empty() {
                 // Statements following unreachable paths
                 let unreach_node = self.graph.add_source_node(FlowNodeKind::Unreachable, stmt_range(stmt));
+                self.record_transfer(unreach_node, FlowTransferOp::Unreachable);
                 incoming = vec![unreach_node];
                 continue;
             }
@@ -509,6 +615,7 @@ impl CfgBuilder {
             match stmt {
                 Statement::Let(binding) => {
                     let node = self.graph.add_source_node(FlowNodeKind::Statement(idx), binding.range);
+                    self.record_transfer(node, FlowTransferOp::Statement(stmt));
                     for prev in incoming {
                         self.graph.add_source_edge(prev, node, FlowEdgeKind::Normal, None);
                     }
@@ -516,6 +623,7 @@ impl CfgBuilder {
                 }
                 Statement::Return(ret) => {
                     let ret_node = self.graph.add_source_node(FlowNodeKind::Exit, ret.range);
+                    self.record_transfer(ret_node, FlowTransferOp::Statement(stmt));
                     for prev in incoming {
                         self.graph.add_source_edge(prev, ret_node, FlowEdgeKind::Return, None);
                     }
@@ -524,6 +632,7 @@ impl CfgBuilder {
                 }
                 Statement::Throw { expr: _, range } => {
                     let throw_node = self.graph.add_source_node(FlowNodeKind::Throw, *range);
+                    self.record_transfer(throw_node, FlowTransferOp::Throw(*range));
                     for prev in incoming {
                         self.graph.add_source_edge(prev, throw_node, FlowEdgeKind::Throw, None);
                     }
@@ -538,6 +647,7 @@ impl CfgBuilder {
                         }
                     } else {
                         let err_node = self.graph.add_source_node(FlowNodeKind::Exit, *range);
+                        self.record_transfer(err_node, FlowTransferOp::Statement(stmt));
                         for prev in incoming {
                             self.graph.add_source_edge(prev, err_node, FlowEdgeKind::Break, None);
                         }
@@ -552,6 +662,7 @@ impl CfgBuilder {
                         }
                     } else {
                         let err_node = self.graph.add_source_node(FlowNodeKind::Exit, *range);
+                        self.record_transfer(err_node, FlowTransferOp::Statement(stmt));
                         for prev in incoming {
                             self.graph.add_source_edge(prev, err_node, FlowEdgeKind::Continue, None);
                         }
@@ -560,11 +671,19 @@ impl CfgBuilder {
                 }
                 Statement::For(for_stmt) => {
                     let header_node = self.graph.add_source_node(FlowNodeKind::LoopHeader, for_stmt.range);
+                    self.record_transfer(
+                        header_node,
+                        FlowTransferOp::LoopHeader {
+                            kind: LoopTransferKind::For,
+                            range: for_stmt.range,
+                        },
+                    );
                     for prev in incoming {
                         self.graph.add_source_edge(prev, header_node, FlowEdgeKind::Normal, None);
                     }
 
                     let loop_exit_join = self.graph.add_source_node(FlowNodeKind::Join, for_stmt.range);
+                    self.record_transfer(loop_exit_join, FlowTransferOp::Join);
                     self.loop_stack.push(LoopTarget {
                         header: header_node,
                         exit_join: loop_exit_join,
@@ -580,6 +699,32 @@ impl CfgBuilder {
                     self.graph.add_source_edge(header_node, loop_exit_join, FlowEdgeKind::FalseBranch, None);
 
                     self.loop_stack.pop();
+                    let back_edges = self
+                        .graph
+                        .node(&header_node)
+                        .map(|n| {
+                            n.predecessors
+                                .iter()
+                                .copied()
+                                .filter(|eid| self.graph.edge(eid).is_some_and(|e| e.kind == FlowEdgeKind::BackEdge))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    self.record_loop_region(LoopRegionDescriptor {
+                        header: header_node,
+                        condition_node: None,
+                        exit_join: loop_exit_join,
+                        body_entry: self
+                            .graph
+                            .node(&header_node)
+                            .and_then(|n| n.successors.first().copied())
+                            .and_then(|eid| self.graph.edge(&eid))
+                            .map(|e| e.target)
+                            .filter(|t| *t != loop_exit_join),
+                        back_edges,
+                        kind: LoopTransferKind::For,
+                        range: for_stmt.range,
+                    });
                     incoming = vec![loop_exit_join];
                 }
                 Statement::Expr { expr, range } => {
@@ -596,6 +741,7 @@ impl CfgBuilder {
                 | Statement::TypeDefinition(_)
                 | Statement::Export(_) => {
                     let node = self.graph.add_source_node(FlowNodeKind::Statement(idx), stmt_range(stmt));
+                    self.record_transfer(node, FlowTransferOp::Statement(stmt));
                     for prev in incoming {
                         self.graph.add_source_edge(prev, node, FlowEdgeKind::Normal, None);
                     }
@@ -606,15 +752,16 @@ impl CfgBuilder {
         incoming
     }
 
-    fn build_expression_flow(&mut self, expr: &Expr, expr_range: SourceRange, stmt_idx: usize, incoming: Vec<FlowNodeId>) -> Vec<FlowNodeId> {
+    fn build_expression_flow(&mut self, expr: &'ast Expr, expr_range: SourceRange, stmt_idx: usize, incoming: Vec<FlowNodeId>) -> Vec<FlowNodeId> {
         match expr {
             Expr::MethodCall(call) => {
-                if let Some(res) = self.build_method_call_flow(call, incoming.clone()) {
+                if let Some(res) = self.build_method_call_flow(expr, call, incoming.clone()) {
                     return res;
                 }
             }
             Expr::IfLet(if_let) => {
                 let cond_node = self.graph.add_source_node(FlowNodeKind::BranchCondition, if_let.range);
+                self.record_transfer(cond_node, FlowTransferOp::BranchCondition(expr));
                 for prev in incoming {
                     self.graph.add_source_edge(prev, cond_node, FlowEdgeKind::Normal, None);
                 }
@@ -631,6 +778,7 @@ impl CfgBuilder {
 
                 if !all_tails.is_empty() {
                     let join_node = self.graph.add_source_node(FlowNodeKind::Join, if_let.range);
+                    self.record_transfer(join_node, FlowTransferOp::Join);
                     for tail in all_tails {
                         self.graph.add_source_edge(tail, join_node, FlowEdgeKind::Normal, None);
                     }
@@ -640,6 +788,7 @@ impl CfgBuilder {
             }
             Expr::If(if_expr) => {
                 let cond_node = self.graph.add_source_node(FlowNodeKind::BranchCondition, if_expr.range);
+                self.record_transfer(cond_node, FlowTransferOp::BranchCondition(expr));
                 for prev in incoming {
                     self.graph.add_source_edge(prev, cond_node, FlowEdgeKind::Normal, None);
                 }
@@ -654,6 +803,7 @@ impl CfgBuilder {
                     return Vec::new();
                 }
                 let join_node = self.graph.add_source_node(FlowNodeKind::Join, if_expr.range);
+                self.record_transfer(join_node, FlowTransferOp::Join);
                 for tail in all_tails {
                     self.graph.add_source_edge(tail, join_node, FlowEdgeKind::Normal, None);
                 }
@@ -661,17 +811,26 @@ impl CfgBuilder {
             }
             Expr::While(while_expr) => {
                 let header_node = self.graph.add_source_node(FlowNodeKind::LoopHeader, while_expr.range);
+                self.record_transfer(
+                    header_node,
+                    FlowTransferOp::LoopHeader {
+                        kind: LoopTransferKind::While,
+                        range: while_expr.range,
+                    },
+                );
                 for prev in incoming {
                     self.graph.add_source_edge(prev, header_node, FlowEdgeKind::Normal, None);
                 }
 
                 let condition_tails = self.build_expression_flow(&while_expr.condition, while_expr.condition.range(), stmt_idx, vec![header_node]);
                 let cond_node = self.graph.add_source_node(FlowNodeKind::BranchCondition, while_expr.condition.range());
+                self.record_transfer(cond_node, FlowTransferOp::BranchCondition(&while_expr.condition));
                 for tail in condition_tails {
                     self.graph.add_source_edge(tail, cond_node, FlowEdgeKind::Normal, None);
                 }
 
                 let loop_exit_join = self.graph.add_source_node(FlowNodeKind::Join, while_expr.range);
+                self.record_transfer(loop_exit_join, FlowTransferOp::Join);
                 self.loop_stack.push(LoopTarget {
                     header: header_node,
                     exit_join: loop_exit_join,
@@ -684,18 +843,53 @@ impl CfgBuilder {
 
                 self.graph.add_source_edge(cond_node, loop_exit_join, FlowEdgeKind::FalseBranch, None);
                 self.loop_stack.pop();
+                let back_edges = self
+                    .graph
+                    .node(&header_node)
+                    .map(|n| {
+                        n.predecessors
+                            .iter()
+                            .copied()
+                            .filter(|eid| self.graph.edge(eid).is_some_and(|e| e.kind == FlowEdgeKind::BackEdge))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                self.record_loop_region(LoopRegionDescriptor {
+                    header: header_node,
+                    condition_node: Some(cond_node),
+                    exit_join: loop_exit_join,
+                    body_entry: self
+                        .graph
+                        .node(&cond_node)
+                        .and_then(|n| n.successors.first().copied())
+                        .and_then(|eid| self.graph.edge(&eid))
+                        .map(|e| e.target)
+                        .filter(|t| *t != loop_exit_join),
+                    back_edges,
+                    kind: LoopTransferKind::While,
+                    range: while_expr.range,
+                });
                 return vec![loop_exit_join];
             }
             Expr::WhileLet(while_let) => {
                 let header_node = self.graph.add_source_node(FlowNodeKind::LoopHeader, while_let.range);
+                self.record_transfer(
+                    header_node,
+                    FlowTransferOp::LoopHeader {
+                        kind: LoopTransferKind::WhileLet,
+                        range: while_let.range,
+                    },
+                );
                 for prev in incoming {
                     self.graph.add_source_edge(prev, header_node, FlowEdgeKind::Normal, None);
                 }
 
                 let cond_node = self.graph.add_source_node(FlowNodeKind::BranchCondition, while_let.range);
+                self.record_transfer(cond_node, FlowTransferOp::BranchCondition(expr));
                 self.graph.add_source_edge(header_node, cond_node, FlowEdgeKind::Normal, None);
 
                 let loop_exit_join = self.graph.add_source_node(FlowNodeKind::Join, while_let.range);
+                self.record_transfer(loop_exit_join, FlowTransferOp::Join);
                 self.loop_stack.push(LoopTarget {
                     header: header_node,
                     exit_join: loop_exit_join,
@@ -708,6 +902,32 @@ impl CfgBuilder {
 
                 self.graph.add_source_edge(cond_node, loop_exit_join, FlowEdgeKind::FalseBranch, None);
                 self.loop_stack.pop();
+                let back_edges = self
+                    .graph
+                    .node(&header_node)
+                    .map(|n| {
+                        n.predecessors
+                            .iter()
+                            .copied()
+                            .filter(|eid| self.graph.edge(eid).is_some_and(|e| e.kind == FlowEdgeKind::BackEdge))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                self.record_loop_region(LoopRegionDescriptor {
+                    header: header_node,
+                    condition_node: Some(cond_node),
+                    exit_join: loop_exit_join,
+                    body_entry: self
+                        .graph
+                        .node(&cond_node)
+                        .and_then(|n| n.successors.first().copied())
+                        .and_then(|eid| self.graph.edge(&eid))
+                        .map(|e| e.target)
+                        .filter(|t| *t != loop_exit_join),
+                    back_edges,
+                    kind: LoopTransferKind::WhileLet,
+                    range: while_let.range,
+                });
                 return vec![loop_exit_join];
             }
             Expr::LexicalBlock(block) => return self.build_statements(&block.body, incoming),
@@ -716,6 +936,7 @@ impl CfgBuilder {
                 // body continues the flow from it.
                 let binding_range: SourceRange = (let_expr.range.start..let_expr.initializer.range().end).into();
                 let node = self.graph.add_source_node(FlowNodeKind::Statement(stmt_idx), binding_range);
+                self.record_transfer(node, FlowTransferOp::Expr(expr));
                 for prev in incoming {
                     self.graph.add_source_edge(prev, node, FlowEdgeKind::Normal, None);
                 }
@@ -726,18 +947,20 @@ impl CfgBuilder {
 
         // Ordinary expression
         let node = self.graph.add_source_node(FlowNodeKind::Statement(stmt_idx), expr_range);
+        self.record_transfer(node, FlowTransferOp::Expr(expr));
         for prev in incoming {
             self.graph.add_source_edge(prev, node, FlowEdgeKind::Normal, None);
         }
         vec![node]
     }
 
-    fn build_method_call_flow(&mut self, call: &MethodCallExpr, incoming: Vec<FlowNodeId>) -> Option<Vec<FlowNodeId>> {
+    fn build_method_call_flow(&mut self, expr: &'ast Expr, call: &'ast MethodCallExpr, incoming: Vec<FlowNodeId>) -> Option<Vec<FlowNodeId>> {
         match call.method.as_str() {
             "ifTrue:ifFalse:" | "ifTrue" if has_labeled_arg(&call.args, "ifFalse") => {
                 let then_block = positional_block(&call.args, 0)?;
                 let else_block = labeled_block(&call.args, "ifFalse")?;
                 let cond_node = self.graph.add_source_node(FlowNodeKind::BranchCondition, call.range);
+                self.record_transfer(cond_node, FlowTransferOp::BranchCondition(expr));
                 for prev in incoming {
                     self.graph.add_source_edge(prev, cond_node, FlowEdgeKind::Normal, None);
                 }
@@ -751,6 +974,7 @@ impl CfgBuilder {
 
                 if !all_tails.is_empty() {
                     let join_node = self.graph.add_source_node(FlowNodeKind::Join, call.range);
+                    self.record_transfer(join_node, FlowTransferOp::Join);
                     for tail in all_tails {
                         self.graph.add_source_edge(tail, join_node, FlowEdgeKind::Normal, None);
                     }
@@ -762,12 +986,14 @@ impl CfgBuilder {
             "ifTrue" => {
                 let then_block = positional_block(&call.args, 0)?;
                 let cond_node = self.graph.add_source_node(FlowNodeKind::BranchCondition, call.range);
+                self.record_transfer(cond_node, FlowTransferOp::BranchCondition(expr));
                 for prev in incoming {
                     self.graph.add_source_edge(prev, cond_node, FlowEdgeKind::Normal, None);
                 }
 
                 let then_tails = self.build_statements(&then_block.body, vec![cond_node]);
                 let join_node = self.graph.add_source_node(FlowNodeKind::Join, call.range);
+                self.record_transfer(join_node, FlowTransferOp::Join);
 
                 for tail in then_tails {
                     self.graph.add_source_edge(tail, join_node, FlowEdgeKind::Normal, None);
@@ -780,12 +1006,14 @@ impl CfgBuilder {
             "ifFalse" => {
                 let else_block = positional_block(&call.args, 0)?;
                 let cond_node = self.graph.add_source_node(FlowNodeKind::BranchCondition, call.range);
+                self.record_transfer(cond_node, FlowTransferOp::BranchCondition(expr));
                 for prev in incoming {
                     self.graph.add_source_edge(prev, cond_node, FlowEdgeKind::Normal, None);
                 }
 
                 let else_tails = self.build_statements(&else_block.body, vec![cond_node]);
                 let join_node = self.graph.add_source_node(FlowNodeKind::Join, call.range);
+                self.record_transfer(join_node, FlowTransferOp::Join);
 
                 for tail in else_tails {
                     self.graph.add_source_edge(tail, join_node, FlowEdgeKind::Normal, None);
@@ -797,14 +1025,23 @@ impl CfgBuilder {
             }
             "whileTrue" => {
                 let header_node = self.graph.add_source_node(FlowNodeKind::LoopHeader, call.range);
+                self.record_transfer(
+                    header_node,
+                    FlowTransferOp::LoopHeader {
+                        kind: LoopTransferKind::WhileTrueMethod,
+                        range: call.range,
+                    },
+                );
                 for prev in incoming {
                     self.graph.add_source_edge(prev, header_node, FlowEdgeKind::Normal, None);
                 }
 
                 let cond_node = self.graph.add_source_node(FlowNodeKind::BranchCondition, call.range);
+                self.record_transfer(cond_node, FlowTransferOp::BranchCondition(expr));
                 self.graph.add_source_edge(header_node, cond_node, FlowEdgeKind::Normal, None);
 
                 let loop_exit_join = self.graph.add_source_node(FlowNodeKind::Join, call.range);
+                self.record_transfer(loop_exit_join, FlowTransferOp::Join);
                 self.loop_stack.push(LoopTarget {
                     header: header_node,
                     exit_join: loop_exit_join,
@@ -819,6 +1056,32 @@ impl CfgBuilder {
 
                 self.graph.add_source_edge(cond_node, loop_exit_join, FlowEdgeKind::FalseBranch, None);
                 self.loop_stack.pop();
+                let back_edges = self
+                    .graph
+                    .node(&header_node)
+                    .map(|n| {
+                        n.predecessors
+                            .iter()
+                            .copied()
+                            .filter(|eid| self.graph.edge(eid).is_some_and(|e| e.kind == FlowEdgeKind::BackEdge))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                self.record_loop_region(LoopRegionDescriptor {
+                    header: header_node,
+                    condition_node: Some(cond_node),
+                    exit_join: loop_exit_join,
+                    body_entry: self
+                        .graph
+                        .node(&cond_node)
+                        .and_then(|n| n.successors.first().copied())
+                        .and_then(|eid| self.graph.edge(&eid))
+                        .map(|e| e.target)
+                        .filter(|t| *t != loop_exit_join),
+                    back_edges,
+                    kind: LoopTransferKind::WhileTrueMethod,
+                    range: call.range,
+                });
                 Some(vec![loop_exit_join])
             }
             _ => None,
@@ -913,5 +1176,37 @@ mod frozen_storage_tests {
             .expect("source clone is mutable");
         assert_eq!(source.node_count(), 1);
         assert_eq!(source_clone.node_count(), 2);
+    }
+
+    #[test]
+    fn from_statements_with_transfers_assigns_distinct_transfer_ids_on_range_collisions() {
+        let shared_range = SourceRange { start: 10, end: 50 };
+        let statements = vec![Statement::Expr {
+            range: shared_range,
+            expr: Expr::While(Box::new(telos_ast::ast::WhileExpr {
+                condition: Expr::Boolean { value: true, range: shared_range },
+                body: Expr::LexicalBlock(Box::new(telos_ast::ast::LexicalBlock {
+                    body: vec![Statement::Expr {
+                        range: shared_range,
+                        expr: Expr::Boolean { value: false, range: shared_range },
+                    }],
+                    range: shared_range,
+                })),
+                range: shared_range,
+            })),
+        }];
+
+        let (graph, attachment) = FlowGraph::from_statements_with_transfers(&statements);
+        assert_eq!(graph.node_count(), attachment.node_transfers.len());
+        assert_eq!(attachment.loop_regions.len(), 1);
+        let region = attachment.loop_regions.values().next().expect("loop region recorded");
+        assert_eq!(region.kind, LoopTransferKind::While);
+        assert!(region.condition_node.is_some());
+        assert_ne!(region.header, region.exit_join);
+        let (header_op_id, header_op) = attachment.transfer_for_node(region.header).expect("header op");
+        let (exit_op_id, exit_op) = attachment.transfer_for_node(region.exit_join).expect("exit op");
+        assert_ne!(header_op_id, exit_op_id);
+        assert!(matches!(header_op, FlowTransferOp::LoopHeader { kind: LoopTransferKind::While, .. }));
+        assert!(matches!(exit_op, FlowTransferOp::Join));
     }
 }

@@ -81,8 +81,7 @@ pub fn bytes_class_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResu
 /// Returns [`RuntimeError::Type`] if the argument is not a `String`.
 #[telos_native_macros::primitive(Bytes, "rawFromString(_)" , side = class, visibility = internal)]
 pub fn bytes_class_from_string(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let string = crate::primitive::expect_string(vm, &args[0])?;
-    let octets = string.into_bytes();
+    let octets = crate::primitive::expect_str(&vm.heap, &args[0])?.as_bytes().to_vec();
     Ok(Value::obj(vm.heap.alloc_bytes(BytesObject::from_vec(octets))))
 }
 

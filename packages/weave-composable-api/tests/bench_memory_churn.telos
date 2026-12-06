@@ -1,0 +1,101 @@
+from testkit import bench
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.time.clock import SystemClock
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
+from weave_composable_api import Histogram, Inspector, Mirror, Tracer, Weave, timing(into: _, clock: _), tracing(into: _)
+from weave_composable_api.intercept import Memoize
+from .support.fixtures import Accounts, Circle, Pure
+
+data ChurnTag(_ label: String)
+
+impl<S> Intercept<S> for ChurnTag {
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    inv.proceed()
+  }
+}
+
+class ChurnCursor {
+  mut _next: Int
+
+  init Self() {
+    _next = 0
+  }
+
+  next -> Int {
+    let current = _next
+    _next = _next + 1
+    current
+  }
+}
+
+let churnClock = SystemClock.instance
+let churnMemo = Memoize.everything(capacity: 256, clock: churnClock)
+let churnMemoized = Weave.of(Pure()).with(churnMemo).build
+let churnKeys = ChurnCursor()
+let churnTracer = Tracer(churnClock)
+let churnTraced = Weave.of(Pure()).with(tracing(into: churnTracer)).build
+let churnCircle = Circle(radius: 4)
+let churnAccounts = Accounts()
+let churnHistogram = Histogram()
+let churnTimed = Weave.of(Pure()).with(timing(into: churnHistogram, clock: churnClock)).build
+
+@bench
+fn proxyChurn() -> Int {
+  Weave.of(Accounts())
+    .with(ChurnTag("t"))
+    .build
+    .deposit("a", amount: 1)
+}
+
+@bench
+fn deepStackChurn() -> Int {
+  let layers = List<ChurnTag>()
+  let mut n = 0
+  while n < 16 {
+    layers.append(ChurnTag("l"))
+    n = n + 1
+  }
+  Weave.stack(Pure(), layers).square(2)
+}
+
+@bench
+fn memoizeKeyChurn() -> Int {
+  churnMemoized.square(churnKeys.next)
+}
+
+@bench
+fn tracerGrowth() -> Int {
+  churnTraced.square(1)
+}
+
+@bench
+fn tracerWithClear() -> Int {
+  let value = churnTraced.square(1)
+  churnTracer.clear()
+  value
+}
+
+@bench
+fn descriptorMaterializationChurn() -> TypeDescriptor {
+  TypeDescriptor(of: List<Int>())
+}
+
+@bench
+fn snapshotChurn() -> Any {
+  Inspector.standard(depth: 2).snapshot(churnCircle)
+}
+
+@bench
+fn mirrorChurn() -> String {
+  Mirror.of(churnAccounts).render
+}
+
+@bench
+fn histogramChurn() -> Int {
+  churnTimed.square(1)
+}

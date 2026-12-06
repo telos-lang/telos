@@ -1,0 +1,10 @@
+// Question: does canonical @rate_limit reject zero refill rate?
+// Healthy: compile error `@rate_limit perSecond must be greater than zero; got 0`.
+from weave_composable_api import rate_limit
+
+class BadCanonicalRate {
+  @rate_limit(capacity: 1, perSecond: 0)
+  run(_ x: Int) -> Int { x }
+}
+
+let _ = BadCanonicalRate().run(1)

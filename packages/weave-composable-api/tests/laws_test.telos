@@ -1,0 +1,189 @@
+from universe.collection import MutMap
+from testkit import test
+from universe.selector import SelectorPattern
+from universe.time.testing import ManualClock
+from weave_composable_api import Multimethod, Replay, Tape, Weave, memoizing(capacity: _, matching: _), quotaLimiting(calls: _), recording(into: _), weave(_)
+from weave_composable_api.intercept import Memoize
+from .support.fixtures import Accounts, Circle, Pure, Shape, Square, Text
+from .support.lcg import Lcg
+from .support.tag import Tag
+from .support.test import Test
+
+/// Runs one random operation against `accounts` and returns a text outcome.
+/// Both the woven and the direct run use it, so a mismatch is a transparency bug.
+class Script {
+  Self.step(_ accounts: Accounts::Surface, _ rng: Lcg) -> String {
+    let id = "k\(rng.next(4))"
+    let amount = rng.next(60)
+    let kind = rng.next(5)
+    let mut outcome = ""
+    try {
+      if kind == 0 {
+        accounts.open(id, balance: amount)
+        outcome = "open"
+      } else if kind == 1 {
+        outcome = "deposit \(accounts.deposit(id, amount: amount))"
+      } else if kind == 2 {
+        outcome = "withdraw \(accounts.withdraw(id, amount: amount))"
+      } else if kind == 3 {
+        outcome = "balance \(accounts.balance(id))"
+      } else {
+        outcome = accounts.describe(id, verbose: rng.chance(50))
+      }
+    } catch error {
+      outcome = "raised \(error.message)"
+    }
+    outcome
+  }
+}
+
+@test
+fn lawWeaveWithZeroLayersIsExactIdentity() -> Unit {
+  let target = Accounts()
+  let same = weave(target)
+
+  Test.expect(same === target, "zero-layer weave preserves object identity")
+  same.open("a", balance: 4)
+  Test.expectEqual(target.balance("a"), Option::Some(4), "zero-layer weave preserves the nominal receiver")
+}
+
+@test
+fn lawAnyDepthOfPassThroughLayersIsTransparent() -> Unit {
+  let mut depth = 0
+  while depth <= 6 {
+    let direct = Accounts()
+    let target = Accounts()
+    let trail = List<String>()
+    let layers = List<Tag>()
+    let mut layer = 0
+    while layer < depth {
+      layers.append(Tag("l\(layer)", trail))
+      layer = layer + 1
+    }
+    let woven: Accounts::Surface = Weave.stack(target, layers)
+    let left = Lcg(depth + 100)
+    let right = Lcg(depth + 100)
+    let mut round = 0
+    while round < 60 {
+      Test.expectEqual(Script.step(woven, left), Script.step(direct, right), "round \(round) at depth \(depth)")
+      round = round + 1
+    }
+    Test.expectEqual(target.total, direct.total, "final state at depth \(depth)")
+    Test.expectEqual(target.size, direct.size, "final size at depth \(depth)")
+    depth = depth + 1
+  }
+}
+
+@test
+fn lawEntryOrderIsTheReverseOfExitOrderAndNestsProperly() -> Unit {
+  let mut depth = 1
+  while depth <= 8 {
+    let trail = List<String>()
+    let layers = List<Tag>()
+    let mut layer = 0
+    while layer < depth {
+      layers.append(Tag("l\(layer)", trail))
+      layer = layer + 1
+    }
+    Weave.stack(Pure(), layers).square(2)
+    let expected = List<String>()
+    let mut outer = depth - 1
+    while outer >= 0 {
+      expected.append("l\(outer)>")
+      outer = outer - 1
+    }
+    let mut inner = 0
+    while inner < depth {
+      expected.append("<l\(inner)")
+      inner = inner + 1
+    }
+    Test.expectEqual(trail.join(" "), expected.join(" "), "depth \(depth)")
+    depth = depth + 1
+  }
+}
+
+@test
+fn lawCompatibilityWithAppliesLayersInsideOut() -> Unit {
+  let pattern = SelectorPattern.from(#square(_))
+
+  // First added = inner. Memoization added second is outermost, so its hit
+  // returns before the inner quota sees the second call.
+  let cacheOuterTarget = Pure()
+  let cacheOuter = Weave.of(cacheOuterTarget)
+    .with(quotaLimiting(calls: 1).attach)
+    .with(memoizing(capacity: 4, matching: pattern).attach)
+    .build
+  Test.expectEqual(cacheOuter.square(3), 9, "cache-outer first call")
+  Test.expectEqual(cacheOuter.square(3), 9, "cache hit skips inner quota")
+  Test.expectEqual(cacheOuterTarget.evaluations, 1, "cache-outer target ran once")
+
+  // Quota added second is outermost, so every caller entry is charged before
+  // the inner cache can answer.
+  let quotaOuterTarget = Pure()
+  let quotaOuter = Weave.of(quotaOuterTarget)
+    .with(memoizing(capacity: 4, matching: pattern).attach)
+    .with(quotaLimiting(calls: 1).attach)
+    .build
+  Test.expectEqual(quotaOuter.square(3), 9, "quota-outer first call")
+  Test.expectRaises("outer quota charges cache hits", || { quotaOuter.square(3) })
+  Test.expectEqual(quotaOuterTarget.evaluations, 1, "inner cache retained the first answer")
+}
+
+@test
+fn lawMemoizationIsTransparentForPureFunctionsAndEvaluatesOncePerDistinctKey() -> Unit {
+  let rng = Lcg(5)
+  let pure = Pure()
+  let memo = Memoize.everything(capacity: 1000, clock: ManualClock(0))
+  let svc = Weave.of(pure).with(memo).build
+  let seen = MutMap<Int, Bool>()
+  let mut round = 0
+  while round < 400 {
+    let n = rng.next(50)
+    Test.expectEqual(svc.square(n), n * n, "value for \(n)")
+    let _ = seen.insert(true, for: n)
+    round = round + 1
+  }
+  Test.expectEqual(pure.evaluations, seen.size, "one evaluation per distinct argument")
+  Test.expectEqual(memo.stats.hits + memo.stats.misses, 400, "every call looked up")
+}
+
+@test
+fn lawRecordThenReplayOnAFreshInstanceNeverDiverges() -> Unit {
+  let mut seed = 1
+  while seed <= 12 {
+    let tape = Tape()
+    let svc = Weave.of(Accounts()).with(recording(into: tape)).build
+    let rng = Lcg(seed)
+    let mut round = 0
+    while round < 40 {
+      Script.step(svc, rng)
+      round = round + 1
+    }
+    Test.expectEqual(Replay.against(tape, Accounts()).size, 0, "seed \(seed)")
+    seed = seed + 1
+  }
+}
+
+@test
+fn lawMultimethodChoiceEqualsTheNominalAnswerForRandomValues() -> Unit {
+  let rng = Lcg(21)
+  let pick = Multimethod<String>.named("pick")
+  pick.on1<Shape>(|shape| { "shape" })
+  pick.on1<Circle>(|circle| { "circle" })
+  pick.on1<Text>(|text| { "text" })
+  let mut round = 0
+  while round < 200 {
+    let which = rng.next(3)
+    if which == 0 {
+      Test.expectEqual(pick.call1(Circle(radius: rng.next(5))), "circle", "circle")
+    } else if which == 1 {
+      Test.expectEqual(pick.call1(Square(side: rng.next(5))), "shape", "square")
+    } else {
+      Test.expectEqual(pick.call1(Text("t")), "text", "text")
+    }
+    round = round + 1
+  }
+  Test.expectEqual(pick.stats.misses, 3, "full selection ran once per distinct type")
+  Test.expectEqual(pick.stats.hits, 197, "every other call hit the cache")
+}
+

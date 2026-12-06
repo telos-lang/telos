@@ -296,12 +296,36 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                         source_expression,
                         static_iteration_path: step_ctx.static_iteration_path.clone(),
                     };
-                    if let Err(report) = step_ctx.control.grant_finite_iteration_steps(
+                    if let Err(err) = step_ctx.control.grant_finite_iteration_steps(
                         grant_key,
                         exact_items.len(),
                         STATIC_ITERATION_STEPS_PER_ITEM,
                     ) {
-                        step_ctx.record_terminal_status(crate::checker::analysis::AnalysisStatus::BudgetExceeded(report));
+                        let status = match err {
+                            crate::checker::context::FiniteGrantError::Cancelled => {
+                                crate::checker::analysis::AnalysisStatus::Cancelled
+                            }
+                            crate::checker::context::FiniteGrantError::BudgetExceeded(report) => {
+                                crate::checker::analysis::AnalysisStatus::BudgetExceeded(report)
+                            }
+                            crate::checker::context::FiniteGrantError::ExtentMismatch {
+                                recorded_steps,
+                                requested_steps,
+                            } => {
+                                let incident = step_ctx.record_internal_incident(
+                                    crate::checker::InternalSemanticIncidentKind::RelationInvariantViolation,
+                                    crate::checker::InternalSemanticIncidentDetails::Message {
+                                        message: format!(
+                                            "finite iteration grant extent mismatch: recorded {recorded_steps}, requested {requested_steps}"
+                                        )
+                                        .into_boxed_str(),
+                                    },
+                                    Some(for_stmt.range),
+                                );
+                                crate::checker::analysis::AnalysisStatus::InternalFailure(incident)
+                            }
+                        };
+                        step_ctx.record_terminal_status(status);
                         return (None, exit_flow, Vec::new(), crate::checker::causal::CausalInvalidity::Clean);
                     }
                     let mut backedges = Vec::new();

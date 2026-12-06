@@ -306,7 +306,7 @@ class Budget {
   }
 
   /// Consumes one call; false when none are left.
-  take -> Bool {
+  take() -> Bool {
     if _remaining > 0 {
       _remaining = _remaining - 1
       _spent = _spent + 1
@@ -361,7 +361,7 @@ impl<S> Intercept<S> for Metered {
     where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
-    if not self.budget.take {
+    if not self.budget.take() {
       throw QuotaExceededError("\(inv.selector) exceeds its call budget")
     }
     inv.proceed()

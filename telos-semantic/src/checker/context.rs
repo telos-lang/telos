@@ -22,7 +22,7 @@ use crate::types::evidence::{ContractAssumptionEligibility, EvidenceOrigin, Type
 use crate::types::id::TypeId;
 use crate::types::native::register_native_surfaces;
 use crate::types::outcome::{DynamicBoundaryObligation, RelationOutcome};
-use crate::types::relation::{TypeHierarchy, check_assignability_bounded, check_knowledge_against_type_bounded, check_subtype_bounded};
+use crate::types::relation::{TypeHierarchy, check_assignability_bounded, check_knowledge_against_type_bounded};
 use crate::types::rigid::{LocalConstraint, LocalType, RigidArena};
 use crate::types::specialization::SpecializationControl;
 use crate::types::specialization::{ReceiverSpecialization, ReceiverSpecializationFailure, project_direct_supertype, projected_owner_environment, specialize_receiver_to_owner};
@@ -114,6 +114,17 @@ pub(crate) struct FiniteGrantKey {
     pub static_iteration_path: Vec<crate::checker::static_iteration::StaticIterationPathStep>,
 }
 
+/// Failure returned when certifying or committing a finite static-iteration grant.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum FiniteGrantError {
+    Cancelled,
+    BudgetExceeded(BudgetReport),
+    ExtentMismatch {
+        recorded_steps: u64,
+        requested_steps: u64,
+    },
+}
+
 /// Shared control for one callable/query semantic analysis.
 ///
 /// Relation checks and statement transfer consume the same budget and
@@ -123,7 +134,9 @@ pub(crate) struct FiniteGrantKey {
 pub struct CheckerControl {
     pub(crate) budget: Rc<RefCell<QueryBudget>>,
     pub(crate) cancellation: CancellationToken,
-    pub(crate) finite_grants: Rc<RefCell<BTreeSet<FiniteGrantKey>>>,
+    pub(crate) finite_grants: Rc<RefCell<BTreeMap<FiniteGrantKey, u64>>>,
+    pub(crate) relation_cache: Rc<RefCell<crate::types::relation::ScopedRelationCache<Box<[SemanticDependency]>>>>,
+    pub(crate) probe_helpers: Rc<RefCell<crate::checker::probe_helpers::ProbeHelperCaches>>,
 }
 
 impl SpecializationControl for CheckerControl {
@@ -147,7 +160,9 @@ impl CheckerControl {
         Self {
             budget: Rc::new(RefCell::new(budget)),
             cancellation: cancellation.clone(),
-            finite_grants: Rc::new(RefCell::new(BTreeSet::new())),
+            finite_grants: Rc::new(RefCell::new(BTreeMap::new())),
+            relation_cache: Rc::new(RefCell::new(crate::types::relation::ScopedRelationCache::default())),
+            probe_helpers: Rc::new(RefCell::new(crate::checker::probe_helpers::ProbeHelperCaches::default())),
         }
     }
 
@@ -170,16 +185,44 @@ impl CheckerControl {
     }
 
     /// Idempotently grants finite-iteration steps once per semantic iteration
-    /// instance (`key`), failing closed on arithmetic overflow.
-    pub(crate) fn grant_finite_iteration_steps(&self, key: FiniteGrantKey, item_count: usize, steps_per_item: u64) -> Result<bool, BudgetReport> {
-        let steps = (item_count as u64).checked_mul(steps_per_item).ok_or_else(|| {
-            let b = self.budget.borrow();
-            BudgetReport::new(crate::types::outcome::BudgetKind::Steps, b.steps_taken, b.max_steps)
-        })?;
-        if !self.finite_grants.borrow_mut().insert(key) {
-            return Ok(false);
+    /// instance (`key`), failing closed on cancellation, arithmetic overflow,
+    /// or conflicting extent without mutating the grant ledger or budget.
+    pub(crate) fn grant_finite_iteration_steps(
+        &self,
+        key: FiniteGrantKey,
+        item_count: usize,
+        steps_per_item: u64,
+    ) -> Result<bool, FiniteGrantError> {
+        if self.is_cancelled() {
+            return Err(FiniteGrantError::Cancelled);
         }
-        self.budget.borrow_mut().checked_grant_steps(steps)?;
+        let steps = u64::try_from(item_count)
+            .ok()
+            .and_then(|count| count.checked_mul(steps_per_item))
+            .ok_or_else(|| {
+                let b = self.budget.borrow();
+                FiniteGrantError::BudgetExceeded(BudgetReport::new(
+                    crate::types::outcome::BudgetKind::Steps,
+                    b.max_steps,
+                    b.steps_taken,
+                ))
+            })?;
+        let mut grants = self.finite_grants.borrow_mut();
+        if let Some(&recorded_steps) = grants.get(&key) {
+            return if recorded_steps == steps {
+                Ok(false)
+            } else {
+                Err(FiniteGrantError::ExtentMismatch {
+                    recorded_steps,
+                    requested_steps: steps,
+                })
+            };
+        }
+        self.budget
+            .borrow_mut()
+            .checked_grant_steps(steps)
+            .map_err(FiniteGrantError::BudgetExceeded)?;
+        grants.insert(key, steps);
         Ok(true)
     }
 
@@ -245,6 +288,66 @@ mod checker_control_grant_tests {
             static_iteration_path: Vec::new(),
         };
         assert!(control.grant_finite_iteration_steps(overflow_key, usize::MAX, 128).is_err());
+    }
+
+    #[test]
+    fn failed_grant_leaves_ledger_and_budget_unchanged_and_rejects_mismatched_extent() {
+        use super::FiniteGrantError;
+        use crate::types::outcome::BudgetKind;
+
+        let initial_max = u64::MAX - 10;
+        let control = CheckerControl::new(QueryBudget::new(initial_max), &CancellationToken::new());
+        let expr1 = ExpressionId {
+            owner: BodyId(0),
+            local: LocalExpressionId(1),
+        };
+        let key_overflow = FiniteGrantKey {
+            callable: None,
+            source_expression: expr1,
+            static_iteration_path: Vec::new(),
+        };
+
+        // Quota overflow fails closed with exact (limit, used) and leaves ledger + budget untouched.
+        let err = control.grant_finite_iteration_steps(key_overflow.clone(), 1, 128).unwrap_err();
+        match err {
+            FiniteGrantError::BudgetExceeded(report) => {
+                assert_eq!(report.kind, BudgetKind::Steps);
+                assert_eq!(report.limit, initial_max);
+                assert_eq!(report.used, 0);
+            }
+            other => panic!("expected BudgetExceeded, got {other:?}"),
+        }
+        assert!(control.finite_grants.borrow().is_empty());
+        assert_eq!(control.budget.borrow().max_steps, initial_max);
+
+        // Retrying the same key must still fail rather than returning Ok(false).
+        assert!(matches!(
+            control.grant_finite_iteration_steps(key_overflow.clone(), 1, 128),
+            Err(FiniteGrantError::BudgetExceeded(_))
+        ));
+
+        // Same key with different extent fails closed without mutating budget or ledger.
+        let control2 = CheckerControl::new(QueryBudget::new(100), &CancellationToken::new());
+        assert_eq!(control2.grant_finite_iteration_steps(key_overflow.clone(), 2, 128), Ok(true));
+        assert_eq!(
+            control2.grant_finite_iteration_steps(key_overflow.clone(), 3, 128),
+            Err(FiniteGrantError::ExtentMismatch {
+                recorded_steps: 256,
+                requested_steps: 384,
+            })
+        );
+        assert_eq!(control2.budget.borrow().max_steps, 356);
+
+        // Cancellation before grant fails closed without mutating ledger or budget.
+        let token = CancellationToken::new();
+        token.cancel();
+        let cancelled_control = CheckerControl::new(QueryBudget::new(100), &token);
+        assert_eq!(
+            cancelled_control.grant_finite_iteration_steps(key_overflow, 1, 128),
+            Err(FiniteGrantError::Cancelled)
+        );
+        assert!(cancelled_control.finite_grants.borrow().is_empty());
+        assert_eq!(cancelled_control.budget.borrow().max_steps, 100);
     }
 }
 
@@ -1462,19 +1565,6 @@ enum StagedCallBoundary {
     Unbound(crate::caller_contract::CallerArgumentSlots),
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct ProbeBlockCacheEntry {
-    pub(crate) input_key: crate::checker::flow::state::FlowFixpointKey,
-    pub(crate) rigids_len: usize,
-    pub(crate) constraints_len: usize,
-    pub(crate) scopes_len: usize,
-    pub(crate) has_loop_frame: bool,
-    pub(crate) exit_flow: FlowState,
-    pub(crate) result: super::control::ExecutableRegionResult,
-    pub(crate) added_continues: Vec<FlowState>,
-    pub(crate) added_breaks: Vec<FlowState>,
-}
-
 pub struct CheckingContext<'a> {
     pub store: &'a mut TypeStore,
     pub hierarchy: TrackingTypeHierarchy<'a>,
@@ -1516,7 +1606,6 @@ pub struct CheckingContext<'a> {
     pub scopes: Vec<HashMap<String, LocalBindingInfo>>,
     pub flow: FlowState,
     pub(crate) is_flow_probe: bool,
-    pub(crate) probe_block_cache: std::rc::Rc<std::cell::RefCell<BTreeMap<SourceRange, Vec<ProbeBlockCacheEntry>>>>,
     pub(crate) normal_return_exits: Vec<crate::checker::analysis::NormalReturnFact>,
     pub(crate) throw_exit_flows: Vec<crate::checker::analysis::FlowStateSummary>,
     /// Binding products remain queryable after a branch-local scope closes.
@@ -1673,12 +1762,48 @@ impl<'a> CheckingContext<'a> {
     /// after call-site instantiation.
     pub(crate) fn check_subtype_with_generic_evidence(&mut self, sub: TypeId, sup: TypeId) -> RelationOutcome {
         let evidence = self.effective_generic_evidence().into_owned();
+        let assumptions_hash = {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            evidence.constraints().hash(&mut hasher);
+            hasher.finish()
+        };
+        let authority = crate::types::relation::RelationAuthorityKey {
+            store_id: self.store.id(),
+            variance_epoch: self.store.variance_epoch(),
+            hierarchy_token: (&self.hierarchy as *const TrackingTypeHierarchy<'_>) as usize as u64,
+            assumptions_hash,
+        };
+        let saved_deps = std::mem::take(&mut *self.semantic_dependencies.borrow_mut());
         let hierarchy = InferenceTypeHierarchy {
             inner: &self.hierarchy,
             evidence: &evidence,
         };
         let mut budget = self.control.budget.borrow_mut();
-        check_subtype_bounded(self.store, &hierarchy, sub, sup, &mut budget, &self.control.cancellation)
+        let mut cache = self.control.relation_cache.borrow_mut();
+        let mut replayed_deps: Option<Box<[SemanticDependency]>> = None;
+        let outcome = crate::types::relation::check_subtype_bounded_with_cache(
+            self.store,
+            &hierarchy,
+            sub,
+            sup,
+            &mut budget,
+            &self.control.cancellation,
+            &mut cache,
+            authority,
+            || self.semantic_dependencies.borrow().iter().cloned().collect::<Vec<_>>().into_boxed_slice(),
+            |deps| {
+                replayed_deps = Some(deps.clone());
+            },
+        );
+        drop(cache);
+        drop(budget);
+        let mut deps = self.semantic_dependencies.borrow_mut();
+        deps.extend(saved_deps);
+        if let Some(replayed) = replayed_deps {
+            deps.extend(replayed.into_vec());
+        }
+        outcome
     }
 
     pub(crate) fn record_proof_dependency(&self, fact: crate::proof_fact::ProofFact) {
@@ -1773,7 +1898,6 @@ impl<'a> CheckingContext<'a> {
             scopes: vec![HashMap::new()],
             flow: FlowState::new(),
             is_flow_probe: false,
-            probe_block_cache: std::rc::Rc::new(std::cell::RefCell::new(BTreeMap::new())),
             normal_return_exits: Vec::new(),
             throw_exit_flows: Vec::new(),
             binding_history: BTreeMap::new(),
@@ -1928,7 +2052,6 @@ impl<'a> CheckingContext<'a> {
             scopes: vec![HashMap::new()],
             flow: FlowState::new(),
             is_flow_probe: false,
-            probe_block_cache: std::rc::Rc::new(std::cell::RefCell::new(BTreeMap::new())),
             normal_return_exits: Vec::new(),
             throw_exit_flows: Vec::new(),
             binding_history: BTreeMap::new(),
@@ -2063,7 +2186,6 @@ impl<'a> CheckingContext<'a> {
             scopes: self.scopes.clone(),
             flow: self.flow.clone(),
             is_flow_probe: self.is_flow_probe,
-            probe_block_cache: std::rc::Rc::clone(&self.probe_block_cache),
             normal_return_exits: self.normal_return_exits.clone(),
             throw_exit_flows: self.throw_exit_flows.clone(),
             binding_history: self.binding_history.clone(),
@@ -2469,7 +2591,6 @@ impl<'a> CheckingContext<'a> {
         probe.scopes = self.scopes.clone();
         probe.flow = entry;
         probe.is_flow_probe = true;
-        probe.probe_block_cache = std::rc::Rc::clone(&self.probe_block_cache);
         probe.body_id = self.body_id;
         probe.field_signatures = self.field_signatures;
         probe.field_lifecycle = self.field_lifecycle;
@@ -3297,9 +3418,39 @@ impl<'a> CheckingContext<'a> {
     /// Checks `sub <: sup` using the caller's shared resource control,
     /// recording any operational terminal on `self`.
     pub(crate) fn check_subtype_with_control(&mut self, sub: TypeId, sup: TypeId) -> RelationOutcome {
-        let outcome = self
-            .control
-            .relation(|budget, cancel| crate::types::relation::check_subtype_bounded(self.store, &self.hierarchy, sub, sup, budget, cancel));
+        let authority = crate::types::relation::RelationAuthorityKey {
+            store_id: self.store.id(),
+            variance_epoch: self.store.variance_epoch(),
+            hierarchy_token: (&self.hierarchy as *const TrackingTypeHierarchy<'_>) as usize as u64,
+            assumptions_hash: 0,
+        };
+        let saved_deps = std::mem::take(&mut *self.semantic_dependencies.borrow_mut());
+        let mut replayed_deps: Option<Box<[SemanticDependency]>> = None;
+        let outcome = {
+            let mut budget = self.control.budget.borrow_mut();
+            let mut cache = self.control.relation_cache.borrow_mut();
+            crate::types::relation::check_subtype_bounded_with_cache(
+                self.store,
+                &self.hierarchy,
+                sub,
+                sup,
+                &mut budget,
+                &self.control.cancellation,
+                &mut cache,
+                authority,
+                || self.semantic_dependencies.borrow().iter().cloned().collect::<Vec<_>>().into_boxed_slice(),
+                |deps| {
+                    replayed_deps = Some(deps.clone());
+                },
+            )
+        };
+        {
+            let mut deps = self.semantic_dependencies.borrow_mut();
+            deps.extend(saved_deps);
+            if let Some(replayed) = replayed_deps {
+                deps.extend(replayed.into_vec());
+            }
+        }
         match &outcome {
             RelationOutcome::Cancelled => self.record_terminal_status(AnalysisStatus::Cancelled),
             RelationOutcome::BudgetExceeded(report) => self.record_terminal_status(AnalysisStatus::BudgetExceeded(report.clone())),
@@ -4855,8 +5006,57 @@ impl<'a> CheckingContext<'a> {
         self.scopes.iter().take(boundary).any(|scope| scope.values().any(|info| info.id == binding))
     }
 
+    pub(crate) fn substitute_type(&mut self, substitution: &crate::TypeSubstitution, ty: TypeId) -> TypeId {
+        self.control.probe_helpers.borrow_mut().apply_substitution(substitution, self.store, ty)
+    }
+
+    pub(crate) fn query_generic_conformance_proof_cached(
+        &mut self,
+        subject: &crate::types::TypeTerm,
+        trait_ref: &crate::TraitRef,
+        environment: Option<&crate::generic_evidence::GenericEvidenceEnvironment>,
+        conformance_index: Option<&crate::impls::ConformanceIndex>,
+        witness_plans: Option<&crate::impls::ConformanceWitnessPlans>,
+        trait_surfaces: Option<&crate::traits::TraitSurfaceTable>,
+        derived_rules: Option<&crate::derived_conformance::DerivedConformanceRuleIndex>,
+    ) -> crate::generic_evidence::GenericConformanceProof {
+        let key = crate::generic_evidence::GenericConformanceKey::new(subject.clone(), trait_ref.clone());
+        if let Some(cached) = self.control.probe_helpers.borrow_mut().conformance_proofs.get(&key, environment) {
+            return cached;
+        }
+        let proof = crate::generic_evidence::query_generic_conformance_proof(
+            subject,
+            trait_ref,
+            environment,
+            conformance_index,
+            witness_plans,
+            trait_surfaces,
+            derived_rules,
+            Some(self.declarations),
+            Some(self.hierarchy.inner()),
+            Some(&mut *self.store),
+        );
+        self.control
+            .probe_helpers
+            .borrow_mut()
+            .conformance_proofs
+            .insert(key, environment.cloned(), proof.clone());
+        proof
+    }
+
     pub(crate) fn local_binding_type(&self, binding: BindingId) -> Option<&LocalType> {
         self.local_binding_types.get(&binding)
+    }
+
+    pub(crate) fn local_binding_types(&self) -> &BTreeMap<BindingId, LocalType> {
+        &self.local_binding_types
+    }
+
+    pub(crate) fn has_terminal_control_status(&self) -> bool {
+        matches!(
+            self.terminal_status,
+            Some(crate::checker::analysis::AnalysisStatus::Cancelled | crate::checker::analysis::AnalysisStatus::BudgetExceeded(_))
+        ) || self.control.is_cancelled()
     }
 
     pub(crate) fn set_local_binding_type(&mut self, binding: BindingId, local_type: LocalType) {

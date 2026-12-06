@@ -715,7 +715,7 @@ impl FlowState {
             let bindings: usize = reachable_states.iter().map(|s| s.bindings.len()).sum();
             let fields: usize = reachable_states.iter().map(|s| s.fields.len()).sum();
             let facts: usize = reachable_states.iter().map(|s| s.facts.len()).sum();
-            let proofs: usize = reachable_states.iter().map(|s| s.proofs.len()).sum();
+            let proofs: usize = reachable_states.iter().map(|s| s.proofs.positive.len() + s.proofs.negative.len()).sum();
             perf.record_counter(telos_observability::PerfCounter::FlowBindingsVisited, bindings as u64);
             perf.record_counter(telos_observability::PerfCounter::FlowFieldsVisited, fields as u64);
             perf.record_counter(telos_observability::PerfCounter::FlowFactsVisited, facts as u64);

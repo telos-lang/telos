@@ -1,7 +1,7 @@
 //! Native primitives on `String`.
 
 use crate::error::{PhResult, RuntimeError};
-use crate::primitive::expect_string;
+use crate::primitive::int::expect_int_big;
 use crate::value::Value;
 use crate::vm::VM;
 use num_traits::ToPrimitive;
@@ -47,9 +47,16 @@ pub fn string_hash(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<V
     effects = pure
 )]
 pub fn string_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let first = expect_string(vm, receiver)?;
-    let second = expect_string(vm, &args[0])?;
-    Ok(vm.alloc_string_value(first + &second))
+    let out = {
+        let first = crate::primitive::expect_str(&vm.heap, receiver)?;
+        let second = crate::primitive::expect_str(&vm.heap, &args[0])?;
+        crate::vm_counter!(vm, string.borrowed_reads, 2);
+        let mut out = String::with_capacity(first.len() + second.len());
+        out.push_str(first);
+        out.push_str(second);
+        out
+    };
+    Ok(vm.alloc_string_value(out))
 }
 
 /// Signature: `String.class::call(_)` — builds a string from its argument.
@@ -122,7 +129,8 @@ pub fn string_byte_count(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRes
 /// Signature: `String::toString` — the string itself.
 #[telos_native_macros::primitive(String, "toString", params = [], returns = String, types = "() -> String", effects = pure)]
 pub fn string_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    expect_string(vm, receiver)?;
+    crate::primitive::expect_str(&vm.heap, receiver)?;
+    crate::vm_counter!(vm, string.borrowed_reads);
     Ok(*receiver)
 }
 
@@ -137,8 +145,10 @@ pub fn string_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
     visibility = internal
 )]
 pub fn string_raw_byte_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let s = expect_string(vm, receiver)?;
-    let int_val = crate::primitive::int::expect_int_big(&args[0], vm)?;
+    let _ = crate::primitive::expect_str(&vm.heap, receiver)?;
+    let int_val = expect_int_big(&args[0], vm)?;
+    let s = crate::primitive::expect_str(&vm.heap, receiver)?;
+    crate::vm_counter!(vm, string.borrowed_reads);
     let Some(idx) = int_val.to_usize() else {
         return Ok(Value::none());
     };
@@ -167,45 +177,49 @@ pub fn string_byte_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult
     visibility = internal
 )]
 pub fn string_raw_slice(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let s = expect_string(vm, receiver)?;
-    let start_big = crate::primitive::int::expect_int_big(&args[0], vm)?;
-    let end_big = crate::primitive::int::expect_int_big(&args[1], vm)?;
+    let _ = crate::primitive::expect_str(&vm.heap, receiver)?;
+    let start_big = expect_int_big(&args[0], vm)?;
+    let end_big = expect_int_big(&args[1], vm)?;
+    let sliced = {
+        let s = crate::primitive::expect_str(&vm.heap, receiver)?;
+        crate::vm_counter!(vm, string.borrowed_reads);
 
-    let Some(start) = start_big.to_usize() else {
-        return Err(RuntimeError::Type {
-            expected: "valid slice range",
-            found: "out of bounds",
+        let Some(start) = start_big.to_usize() else {
+            return Err(RuntimeError::Type {
+                expected: "valid slice range",
+                found: "out of bounds",
+            }
+            .into());
+        };
+
+        let Some(end) = end_big.to_usize() else {
+            return Err(RuntimeError::Type {
+                expected: "valid slice range",
+                found: "out of bounds",
+            }
+            .into());
+        };
+
+        // Validate bounds and char boundaries
+        if start > s.len() || end > s.len() || start > end {
+            return Err(RuntimeError::Type {
+                expected: "valid slice range",
+                found: "out of bounds",
+            }
+            .into());
         }
-        .into());
+
+        if !s.is_char_boundary(start) || !s.is_char_boundary(end) {
+            return Err(RuntimeError::Type {
+                expected: "char boundary",
+                found: "mid-sequence offset",
+            }
+            .into());
+        }
+
+        s[start..end].to_owned()
     };
-
-    let Some(end) = end_big.to_usize() else {
-        return Err(RuntimeError::Type {
-            expected: "valid slice range",
-            found: "out of bounds",
-        }
-        .into());
-    };
-
-    // Validate bounds and char boundaries
-    if start > s.len() || end > s.len() || start > end {
-        return Err(RuntimeError::Type {
-            expected: "valid slice range",
-            found: "out of bounds",
-        }
-        .into());
-    }
-
-    if !s.is_char_boundary(start) || !s.is_char_boundary(end) {
-        return Err(RuntimeError::Type {
-            expected: "char boundary",
-            found: "mid-sequence offset",
-        }
-        .into());
-    }
-
-    let slice = &s[start..end];
-    Ok(vm.alloc_string_value(slice.to_string()))
+    Ok(vm.alloc_string_value(sliced))
 }
 
 /// Signature: `String::byteSlice(_,_)` - extract a scalar-aligned UTF-8 byte range.
@@ -231,8 +245,10 @@ pub fn string_byte_slice(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRes
     effects = pure
 )]
 pub fn string_is_char_boundary(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let s = expect_string(vm, receiver)?;
-    let int_val = crate::primitive::int::expect_int_big(&args[0], vm)?;
+    let _ = crate::primitive::expect_str(&vm.heap, receiver)?;
+    let int_val = expect_int_big(&args[0], vm)?;
+    let s = crate::primitive::expect_str(&vm.heap, receiver)?;
+    crate::vm_counter!(vm, string.borrowed_reads);
     let Some(offset) = int_val.to_usize() else {
         return Ok(Value::bool(false));
     };
@@ -252,8 +268,10 @@ pub fn string_is_char_boundary(vm: &mut VM, receiver: &Value, args: &[Value]) ->
     effects = pure
 )]
 pub fn string_decode_char_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let s = expect_string(vm, receiver)?;
-    let int_val = crate::primitive::int::expect_int_big(&args[0], vm)?;
+    let _ = crate::primitive::expect_str(&vm.heap, receiver)?;
+    let int_val = expect_int_big(&args[0], vm)?;
+    let s = crate::primitive::expect_str(&vm.heap, receiver)?;
+    crate::vm_counter!(vm, string.borrowed_reads);
     let Some(offset) = int_val.to_usize() else {
         return Ok(Value::none());
     };
@@ -274,8 +292,12 @@ pub fn string_decode_char_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> P
     effects = pure
 )]
 pub fn string_lowercase(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let s = expect_string(vm, receiver)?;
-    Ok(vm.alloc_string_value(s.to_lowercase()))
+    let lowered = {
+        let s = crate::primitive::expect_str(&vm.heap, receiver)?;
+        crate::vm_counter!(vm, string.borrowed_reads);
+        s.to_lowercase()
+    };
+    Ok(vm.alloc_string_value(lowered))
 }
 
 /// Signature: `String::uppercase()` — converts the string to uppercase using default Unicode case mapping.
@@ -288,8 +310,12 @@ pub fn string_lowercase(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
     effects = pure
 )]
 pub fn string_uppercase(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let s = expect_string(vm, receiver)?;
-    Ok(vm.alloc_string_value(s.to_uppercase()))
+    let uppered = {
+        let s = crate::primitive::expect_str(&vm.heap, receiver)?;
+        crate::vm_counter!(vm, string.borrowed_reads);
+        s.to_uppercase()
+    };
+    Ok(vm.alloc_string_value(uppered))
 }
 
 /// Signature: `String::==(_)` — content equality; a `Substring` operand
@@ -355,10 +381,13 @@ pub fn string_raw_equals(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRes
     visibility = internal
 )]
 pub fn string_raw_find_slice(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let s = expect_string(vm, receiver)?;
-    let needle = expect_string(vm, &args[0])?;
-    let start_big = crate::primitive::int::expect_int_big(&args[1], vm)?;
-    let end_big = crate::primitive::int::expect_int_big(&args[2], vm)?;
+    let _ = crate::primitive::expect_str(&vm.heap, receiver)?;
+    let _ = crate::primitive::expect_str(&vm.heap, &args[0])?;
+    let start_big = expect_int_big(&args[1], vm)?;
+    let end_big = expect_int_big(&args[2], vm)?;
+    let s = crate::primitive::expect_str(&vm.heap, receiver)?;
+    let needle = crate::primitive::expect_str(&vm.heap, &args[0])?;
+    crate::vm_counter!(vm, string.borrowed_reads, 2);
     let Some(start) = start_big.to_usize() else {
         return Ok(Value::none());
     };
@@ -372,7 +401,7 @@ pub fn string_raw_find_slice(vm: &mut VM, receiver: &Value, args: &[Value]) -> P
         return Ok(Value::none());
     }
     let slice = &s[start..end];
-    match slice.find(needle.as_str()) {
+    match slice.find(needle) {
         Some(offset) => Ok(Value::int(offset as i64).wrap_some().unwrap()),
         None => Ok(Value::none()),
     }
@@ -381,29 +410,28 @@ pub fn string_raw_find_slice(vm: &mut VM, receiver: &Value, args: &[Value]) -> P
 /// Signature: `String.class::rawJoin(_)` — joins a list of strings into one without intermediate allocations.
 #[telos_native_macros::primitive(String, "rawJoin(_)", side = class, visibility = internal)]
 pub fn string_class_raw_join(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let list_ref = match args[0].as_obj() {
-        Some(r) => r,
-        None => {
-            return Err(RuntimeError::Type {
+    let res = {
+        let list = args[0]
+            .as_obj()
+            .and_then(|r| vm.heap.as_list(r))
+            .ok_or_else(|| RuntimeError::Type {
                 expected: "List",
                 found: args[0].type_name(),
-            }
-            .into());
+            })?;
+        let elements = list.elements();
+        let mut total_len = 0usize;
+        for elem in elements {
+            let s = crate::primitive::expect_str(&vm.heap, elem)?;
+            total_len = total_len.saturating_add(s.len());
         }
+        crate::vm_counter!(vm, string.borrowed_reads, elements.len() as u64);
+        let mut res = String::with_capacity(total_len);
+        for elem in elements {
+            let s = crate::primitive::expect_str(&vm.heap, elem)?;
+            res.push_str(s);
+        }
+        res
     };
-    let elements = vm.heap.list(list_ref).elements().to_vec();
-    let mut total_len = 0;
-    for elem in &elements {
-        if let Some(s_ref) = elem.as_obj() {
-            total_len += vm.heap.string(s_ref).as_str().len();
-        }
-    }
-    let mut res = String::with_capacity(total_len);
-    for elem in &elements {
-        if let Some(s_ref) = elem.as_obj() {
-            res.push_str(vm.heap.string(s_ref).as_str());
-        }
-    }
     Ok(vm.alloc_string_value(res))
 }
 
@@ -418,10 +446,13 @@ pub fn string_class_raw_join(vm: &mut VM, _receiver: &Value, args: &[Value]) -> 
     visibility = internal
 )]
 pub fn string_raw_rfind_slice(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let s = expect_string(vm, receiver)?;
-    let needle = expect_string(vm, &args[0])?;
-    let start_big = crate::primitive::int::expect_int_big(&args[1], vm)?;
-    let end_big = crate::primitive::int::expect_int_big(&args[2], vm)?;
+    let _ = crate::primitive::expect_str(&vm.heap, receiver)?;
+    let _ = crate::primitive::expect_str(&vm.heap, &args[0])?;
+    let start_big = expect_int_big(&args[1], vm)?;
+    let end_big = expect_int_big(&args[2], vm)?;
+    let s = crate::primitive::expect_str(&vm.heap, receiver)?;
+    let needle = crate::primitive::expect_str(&vm.heap, &args[0])?;
+    crate::vm_counter!(vm, string.borrowed_reads, 2);
     let Some(start) = start_big.to_usize() else {
         return Ok(Value::none());
     };
@@ -435,7 +466,7 @@ pub fn string_raw_rfind_slice(vm: &mut VM, receiver: &Value, args: &[Value]) -> 
         return Ok(Value::none());
     }
     let slice = &s[start..end];
-    match slice.rfind(needle.as_str()) {
+    match slice.rfind(needle) {
         Some(offset) => Ok(Value::int(offset as i64).wrap_some().unwrap()),
         None => Ok(Value::none()),
     }

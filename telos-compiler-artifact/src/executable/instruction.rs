@@ -47,6 +47,7 @@ pub enum OperandDomainV1 {
     ReifiedTypeTest,
     RuntimeTestCarrier,
     RuntimeTypeOperation,
+    RuntimeIntrinsicExecutor,
     ExactValueType,
     Upvalue,
     VariantTarget,
@@ -142,6 +143,7 @@ pub const fn relocation_requirement_v1(domain: OperandDomainV1) -> Option<Reloca
         | Domain::Arity
         | Domain::BottomIntrinsic
         | Domain::RuntimeTypeOperation
+        | Domain::RuntimeIntrinsicExecutor
         | Domain::Count
         | Domain::FamilyKind
         | Domain::Field
@@ -192,7 +194,7 @@ pub const fn validator_requirement_v1(domain: OperandDomainV1) -> ValidatorRequi
         Domain::Count => ValidatorRequirementV1::CountAndStackShape,
         Domain::RelativeJump => ValidatorRequirementV1::ControlFlowTarget,
         Domain::Flag => ValidatorRequirementV1::CanonicalFlag,
-        Domain::Access | Domain::BottomIntrinsic | Domain::FamilyKind | Domain::SendKind | Domain::RuntimeTypeOperation => ValidatorRequirementV1::OperandTag,
+        Domain::Access | Domain::BottomIntrinsic | Domain::FamilyKind | Domain::SendKind | Domain::RuntimeTypeOperation | Domain::RuntimeIntrinsicExecutor => ValidatorRequirementV1::OperandTag,
     }
 }
 
@@ -300,6 +302,17 @@ tagged_operand!(PortableSendKindV1 { Method = 0, SubscriptGet = 1, SubscriptSet 
 tagged_operand!(PortableAccessV1 { Ordinary = 0, CompilerInternal = 1 });
 tagged_operand!(PortableBottomIntrinsicV1 { Unimplemented = 0, Unsupported = 1, Unreachable = 2 });
 tagged_operand!(PortableRuntimeTypeOperationV1 { Subtype = 0, Equivalent = 1, Equal = 2, Hash = 3 });
+tagged_operand!(PortableRuntimeIntrinsicExecutorV1 {
+    IntMulI64 = 0,
+    IntAddI64 = 1,
+    IntSubI64 = 2,
+    IntLessI64 = 3,
+    IntLessEqualI64 = 4,
+    IntGreaterI64 = 5,
+    IntGreaterEqualI64 = 6,
+    IntFloorDivI64 = 7,
+    IntModI64 = 8
+});
 
 #[cfg(test)]
 trait TestOperand: Copy {
@@ -325,6 +338,7 @@ test_operand_samples!(
     PortableAccessV1 => PortableAccessV1::CompilerInternal,
     PortableBottomIntrinsicV1 => PortableBottomIntrinsicV1::Unsupported,
     PortableRuntimeTypeOperationV1 => PortableRuntimeTypeOperationV1::Equivalent,
+    PortableRuntimeIntrinsicExecutorV1 => PortableRuntimeIntrinsicExecutorV1::IntMulI64,
 );
 
 macro_rules! instructions {
@@ -557,6 +571,11 @@ instructions! {
         case_local: u16 => Local,
         variant: u16 => VariantTarget
     },
+    157 => TryRuntimeIntrinsic => ConditionalBranch {
+        executor: PortableRuntimeIntrinsicExecutorV1 => RuntimeIntrinsicExecutor,
+        operands: u8 => Arity,
+        miss_offset: i32 => RelativeJump
+    },
 }
 
 const _: () = {
@@ -583,7 +602,7 @@ mod tests {
     #[test]
     fn every_portable_opcode_variant_round_trips_and_matches_the_manifest() {
         let variants = PortableInstructionV1::test_variants();
-        assert_eq!(variants.len(), 156);
+        assert_eq!(variants.len(), 157);
         assert_eq!(OPCODE_MANIFEST_V1.len(), variants.len());
 
         let mut seen_tags = BTreeSet::new();
@@ -635,7 +654,7 @@ mod tests {
                 18 => ControlFlowKindV1::FunctionExit,
                 19 => ControlFlowKindV1::NonLocalExit,
                 24 | 27 => ControlFlowKindV1::UnconditionalBranch,
-                25 | 26 | 28 | 29 | 74 | 75 | 135 => ControlFlowKindV1::ConditionalBranch,
+                25 | 26 | 28 | 29 | 74 | 75 | 135 | 157 => ControlFlowKindV1::ConditionalBranch,
                 78 | 79 | 92 | 134 => ControlFlowKindV1::ExceptionalTermination,
                 _ => ControlFlowKindV1::Fallthrough,
             };

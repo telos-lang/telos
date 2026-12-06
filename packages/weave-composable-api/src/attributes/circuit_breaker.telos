@@ -104,3 +104,39 @@ impl<R, A, Out> DynamicBehavior<R, CallableTarget<R, A, Out>> for circuitBreaker
     context.intercept(circuitBreakerIntercept(self.threshold, self.cooldownMs, slot))
   }
 }
+
+/// Canonical lower-snake-case spelling. This is a compatibility declaration
+/// over the same runtime circuit engine; `circuitBreaker` remains available
+/// during migration and has distinct reflection identity.
+export const data circuit_breaker(threshold: Int, cooldownMs: Int)
+
+impl Attribute for circuit_breaker {}
+
+impl<R, A, Out> LayoutDerive<R, CallableTarget<R, A, Out>> for circuit_breaker {
+  deriveLayout(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: LayoutContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    if self.threshold < 1 {
+      context.reject(
+        "@circuit_breaker threshold must be at least 1; got \(self.threshold)"
+      )
+    }
+    if self.cooldownMs < 0 {
+      context.reject(
+        "@circuit_breaker cooldownMs must not be negative; got \(self.cooldownMs)"
+      )
+    }
+    let slot: LayoutSlot<R, Circuit> = context.reserve(#circuit)
+  }
+}
+
+impl<R, A, Out> DynamicBehavior<R, CallableTarget<R, A, Out>> for circuit_breaker {
+  bind(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    let slot: DynamicLayoutSlot<R, Circuit> = context.layout(#circuit)
+    context.intercept(circuitBreakerIntercept(self.threshold, self.cooldownMs, slot))
+  }
+}

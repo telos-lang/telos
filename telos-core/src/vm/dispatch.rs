@@ -1066,6 +1066,73 @@ impl VM {
     /// Predicate slots are declaration-local coordinates; incoming rest
     /// arguments are still raw. Map only fixed slots, without packing or
     /// evaluating any capture before arm selection.
+    /// Zero-allocation, zero-sort typed-route selection over an immutable prevalidated plan (`OPT-032`).
+    pub(crate) fn select_route_plan(
+        &self,
+        head: ObjRef,
+        plan: &crate::method::ValidatedRoutePlan,
+        arity: usize,
+        layout: Option<&InvocationLayout>,
+    ) -> Result<RouteSelection, RuntimeError> {
+        let signature = &self.heap.method(head).signature;
+        let structural_positionals = if let Some(ref coords) = plan.rest_coords {
+            let layout = layout.ok_or_else(|| RuntimeError::Internal("typed rest route selection requires an invocation layout".into()))?;
+            layout.validate_for_signature(signature)?;
+            if layout.physical_arity() != arity {
+                return Err(RuntimeError::Internal("typed rest route invocation arity disagrees with its layout".into()));
+            }
+            let _ = coords;
+            layout.structural_positionals()
+        } else {
+            0
+        };
+        let raw_slot = |slot: u16| -> usize {
+            if let Some(ref coords) = plan.rest_coords {
+                let fixed = coords.formal_to_fixed[usize::from(slot)].expect("validated route slot");
+                if fixed < coords.fixed_pos {
+                    usize::from(fixed)
+                } else {
+                    structural_positionals + usize::from(fixed - coords.fixed_pos)
+                }
+            } else {
+                usize::from(slot)
+            }
+        };
+        let base = self
+            .stack
+            .len()
+            .checked_sub(arity)
+            .ok_or_else(|| RuntimeError::Internal("route selection stack underflow".into()))?;
+        let slot_count = plan.slots.len();
+        let mut oracle = |rank: u16, slot: u16| {
+            let slot_idx = plan.slots.binary_search(&slot).expect("validated route slot");
+            let predicate = &plan.predicates[usize::from(rank) * slot_count + slot_idx];
+            let admits = match predicate {
+                crate::method::RuntimeRoutePredicate::Always => true,
+                crate::method::RuntimeRoutePredicate::NominalAnyOf { first, rest } => std::iter::once(*first)
+                    .chain(rest.iter().copied())
+                    .any(|class| crate::typing::membership::value_in_class_ancestry(self, self.stack[base + raw_slot(slot)], class)),
+            };
+            if admits {
+                telos_semantic::route_kernel::Admission::Admits
+            } else {
+                telos_semantic::route_kernel::Admission::Rejects
+            }
+        };
+        match telos_semantic::route_kernel::select_least_arm(plan.arms.len(), &plan.slots, &mut oracle) {
+            telos_semantic::route_kernel::LeastArm::Selected(rank) => Ok(RouteSelection::Selected(plan.arms[usize::from(rank)])),
+            telos_semantic::route_kernel::LeastArm::Miss(frontier) => Ok(RouteSelection::NoAdmittingArm(RouteMissFrontier {
+                slot: frontier.slot,
+                raw_slot: u16::try_from(raw_slot(frontier.slot))
+                    .map_err(|_| RuntimeError::Internal("route diagnostic argument coordinate overflow".into()))?,
+                actual: self.stack[base + raw_slot(frontier.slot)],
+                viable_ranks: frontier.viable_ranks,
+            })),
+            telos_semantic::route_kernel::LeastArm::Undecided { .. } => Err(RuntimeError::Internal("typed route predicate admission is undecidable".into())),
+            telos_semantic::route_kernel::LeastArm::Invalid(_) => Err(RuntimeError::Internal("typed route head has an unselectable shape".into())),
+        }
+    }
+
     pub(crate) fn select_route_arms_with_layout(
         &self,
         head: ObjRef,
@@ -2676,42 +2743,67 @@ impl VM {
         selector_idx: u16,
         call_environment: Option<&crate::typing::RuntimeCallEnvironmentRecipe>,
     ) -> VmDriveResult<()> {
+        crate::vm_counter!(self, send.invoke_total);
         let arity = arity as usize;
         let receiver_idx = self.stack.len() - 1 - arity;
         let receiver = self.unwrap_existential(self.stack[receiver_idx]);
         self.stack[receiver_idx] = receiver;
+        crate::vm_counter!(self, send.value_class_before_ic);
         let receiver_class = receiver.class(self);
-        let selector_val = callable.chunk.constants[selector_idx as usize];
-        let selector_sym = selector_val.as_symbol().unwrap();
-        let layout = self.invocation_layout_for_selector(selector_sym, arity)?;
-        let source_range = callable.chunk.span_at(cache_ip);
-        // Receiver and arguments are already evaluated and resident in the
-        // stack window. A compiler-emitted bilateral candidate reuses the
-        // operator lease owned by this exact frame/site; every other send
-        // captures the then-current world here.
+        let site = callable.chunk.invoke_site(cache_ip).expect("invoke site must exist for Invoke");
+        let span_ip = site.span_ip as usize;
+        let source_range = callable.chunk.span_at(span_ip);
+        crate::vm_counter!(self, send.dispatch_world_capture);
         let dispatch_world = self.capture_dispatch_world_for_send_site(source_range);
+        if call_environment.is_some() {
+            crate::vm_counter!(self, send.call_env_recipe_present);
+        }
 
-        // A specialized application through a behavioral Family gateway is
-        // still a live Family dispatch. Defer recipe validation and
-        // materialization until the Family has derived its selector and
-        // selected the captured receiver's actual method.
-        let send_site = callable.chunk.dispatch_send_site_at(cache_ip);
-        let (selector_base, _, kind) = decode_selector(self.resolve_symbol(selector_sym));
-        if selector_base == "call"
-            && matches!(kind, SignatureKind::Method(_))
+        let (selector_sym, base_sym, kind, family_gateway, layout_owned, send_site) = if let Some(shape) = site.shape.as_ref() {
+            (
+                shape.selector,
+                shape.base,
+                shape.kind,
+                shape.family_gateway,
+                std::borrow::Cow::Borrowed(&shape.layout),
+                site.boundary.clone(),
+            )
+        } else {
+            let selector_val = callable.chunk.constants[selector_idx as usize];
+            let selector_sym = selector_val.as_symbol().unwrap();
+            crate::vm_counter!(self, send.layout_build);
+            crate::vm_counter!(self, send.selector_decode);
+            let layout = self.invocation_layout_for_selector(selector_sym, arity)?;
+            crate::vm_counter!(self, send.send_site_lookup);
+            let send_site = callable.chunk.dispatch_send_site_at(span_ip);
+            crate::vm_counter!(self, send.selector_decode);
+            let (selector_base, _, kind) = decode_selector(self.resolve_symbol(selector_sym));
+            let base_sym = self.interner.intern(&selector_base);
+            let family_gateway = match (selector_base.as_str(), kind) {
+                ("call", SignatureKind::Method(_)) => Some(crate::chunk::PreparedFamilyGateway::CallMethod),
+                ("value", SignatureKind::Getter) | ("get", SignatureKind::Method(_)) if arity == 0 => {
+                    Some(crate::chunk::PreparedFamilyGateway::Getter)
+                }
+                (_, SignatureKind::SubscriptGet(_)) => Some(crate::chunk::PreparedFamilyGateway::SubscriptGet),
+                (_, SignatureKind::SubscriptSet(_)) => Some(crate::chunk::PreparedFamilyGateway::SubscriptSet),
+                _ => None,
+            };
+            (selector_sym, base_sym, kind, family_gateway, std::borrow::Cow::Owned(layout), send_site)
+        };
+        let layout = layout_owned.as_ref();
+
+        if matches!(family_gateway, Some(crate::chunk::PreparedFamilyGateway::CallMethod))
             && let Some(id) = receiver.as_obj()
             && matches!(self.heap.get(id), Object::UnboundFamily(_))
         {
             let authority = self.current_caller_authority();
-            let view = ArgumentView::from_layout(receiver_idx, layout, authority.0, authority.1);
+            let view = ArgumentView::from_layout(receiver_idx, layout.clone(), authority.0, authority.1);
             self.activate_unbound_family_callable_in_world(id, view, source_range, call_environment, send_site, &dispatch_world)?;
             return Ok(());
         }
-        let family_invocation = match (selector_base.as_str(), kind) {
-            ("call", SignatureKind::Method(_)) => Some(super::send::FamilyInvocationKind::Method),
-            ("value", SignatureKind::Getter) | ("get", SignatureKind::Method(_)) if arity == 0 => {
-                Some(super::send::FamilyInvocationKind::Getter)
-            }
+        let family_invocation = match family_gateway {
+            Some(crate::chunk::PreparedFamilyGateway::CallMethod) => Some(super::send::FamilyInvocationKind::Method),
+            Some(crate::chunk::PreparedFamilyGateway::Getter) => Some(super::send::FamilyInvocationKind::Getter),
             _ => None,
         };
         if let Some(recipe) = call_environment
@@ -2719,7 +2811,7 @@ impl VM {
             && receiver.as_obj().is_some_and(|id| matches!(self.heap.get(id), Object::Family(_)))
         {
             let authority = self.current_caller_authority();
-            let view = ArgumentView::from_layout(receiver_idx, layout, authority.0, authority.1);
+            let view = ArgumentView::from_layout(receiver_idx, layout.clone(), authority.0, authority.1);
             self.activate_family_with_kind_and_recipe_in_world(
                 view,
                 invocation,
@@ -2739,16 +2831,18 @@ impl VM {
         // A Family owns the selector shape of a callable reference. Bracket
         // sends therefore activate the family directly instead of looking up
         // the Family protocol's ordinary methods.
-        if matches!(kind, SignatureKind::SubscriptGet(_) | SignatureKind::SubscriptSet(_))
-            && receiver
-                .as_obj()
-                .is_some_and(|id| matches!(self.heap.get(id), Object::Family(_) | Object::AssociatedFamily(_)))
+        if matches!(
+            family_gateway,
+            Some(crate::chunk::PreparedFamilyGateway::SubscriptGet | crate::chunk::PreparedFamilyGateway::SubscriptSet)
+        ) && receiver
+            .as_obj()
+            .is_some_and(|id| matches!(self.heap.get(id), Object::Family(_) | Object::AssociatedFamily(_)))
         {
             self.dispatch_selector_window_as_at_site_in_world(
                 receiver_idx,
                 selector_sym,
                 layout.clone(),
-                callable.chunk.span_at(cache_ip),
+                source_range,
                 self.current_caller_authority(),
                 send_site,
                 dispatch_world.clone(),
@@ -2761,14 +2855,11 @@ impl VM {
         // current. Route heads are different: their heap arm table is mutable,
         // so a cached head must be re-associated with the captured world's
         // frozen arm array before selection.
-        let (cached, source_range) = {
-            let chunk = &callable.chunk;
-            let cached = chunk.caches[cache_ip]
-                .get()
-                .filter(|slot| slot.class == receiver_class && slot.version == dispatch_world.generation())
-                .map(|slot| slot.method);
-            (cached, chunk.span_at(cache_ip))
-        };
+        let cached = site
+            .cache
+            .get()
+            .filter(|slot| slot.class == receiver_class && slot.version == dispatch_world.generation())
+            .map(|slot| slot.method);
 
         let type_environment = type_environment.unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
         let conformance_environment = conformance_environment.unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
@@ -2777,17 +2868,14 @@ impl VM {
         if let Some(method) = cached
             && !matches!(self.heap.method(method).kind, MethodKind::RouteHead)
         {
+            crate::vm_counter!(self, send.ic_hit);
+            crate::vm_counter!(self, send.method_activations);
             if let Some(recipe) = call_environment {
                 self.validate_specialized_call(recipe, method)?;
             }
             if self.heap.method(method).signature.rest.is_some() {
-                let (_, slots, kind) = decode_selector(self.resolve_symbol(selector_sym));
-                let positional_count = slots.iter().filter(|slot| slot.is_none()).count();
-                let labels = slots
-                    .iter()
-                    .filter_map(|slot| slot.as_ref())
-                    .map(|label| self.interner.intern(label))
-                    .collect::<Vec<_>>();
+                let positional_count = layout.structural_positionals();
+                let labels = layout.labels();
                 if !matches!(kind, SignatureKind::Method(_)) {
                     return self.forward_does_not_understand_with_site_in_world(
                         receiver_idx,
@@ -2803,7 +2891,7 @@ impl VM {
                     method,
                     receiver_idx,
                     positional_count,
-                    &labels,
+                    labels,
                     selector_sym,
                     source_range,
                     caller_authority,
@@ -2828,13 +2916,16 @@ impl VM {
             return Ok(());
         }
 
+        crate::vm_counter!(self, send.ic_miss);
+
         if let Some(binding) = dispatch_world.world().lookup_method(&self.heap, receiver_class, selector_sym) {
+            crate::vm_counter!(self, send.method_activations);
             let selected = match self.resolve_world_binding_method(&binding, arity, caller_authority)? {
                 super::send::WorldBindingResolution::Selected(method) => method,
                 super::send::WorldBindingResolution::Consumed => return Ok(()),
             };
             if self.dispatch_world_capture_is_current(&dispatch_world) {
-                callable.chunk.caches[cache_ip].set(Some(crate::chunk::InlineCache {
+                site.cache.set(Some(crate::chunk::InlineCache {
                     class: receiver_class,
                     method: binding.head(),
                     version: dispatch_world.generation(),
@@ -2862,17 +2953,12 @@ impl VM {
             return Ok(());
         }
 
-        let (name, slots, kind) = decode_selector(self.resolve_symbol(selector_sym));
-        let positional_count = slots.iter().filter(|slot| slot.is_none()).count();
-        let labels = slots
-            .iter()
-            .filter_map(|slot| slot.as_ref())
-            .map(|label| self.interner.intern(label))
-            .collect::<Vec<_>>();
+        crate::vm_counter!(self, send.rest_lookup);
+        let positional_count = layout.structural_positionals();
+        let labels = layout.labels();
         let rest = if matches!(kind, SignatureKind::Method(_)) {
-            let base = self.interner.intern(&name);
-            dispatch_world.world().lookup_rest_method(&self.heap, receiver_class, base).filter(|binding| {
-                InvocationLayout::validate_signature_shape(&self.heap.method(binding.head()).signature, positional_count, &labels, false).is_ok()
+            dispatch_world.world().lookup_rest_method(&self.heap, receiver_class, base_sym).filter(|binding| {
+                InvocationLayout::validate_signature_shape(&self.heap.method(binding.head()).signature, positional_count, labels, false).is_ok()
             })
         } else {
             None
@@ -2884,7 +2970,7 @@ impl VM {
                 super::send::WorldBindingResolution::Consumed => return Ok(()),
             };
             if self.dispatch_world_capture_is_current(&dispatch_world) {
-                callable.chunk.caches[cache_ip].set(Some(crate::chunk::InlineCache {
+                site.cache.set(Some(crate::chunk::InlineCache {
                     class: receiver_class,
                     method: binding.head(),
                     version: dispatch_world.generation(),
@@ -2898,7 +2984,7 @@ impl VM {
                 selected,
                 receiver_idx,
                 positional_count,
-                &labels,
+                labels,
                 selector_sym,
                 source_range,
                 caller_authority,
@@ -3816,7 +3902,7 @@ impl VM {
                         // can have shadowed it). One integer compare replaces the
                         // SipHash probe — and the second, core-module probe that a
                         // kernel name would otherwise pay on every access.
-                        let cached = callable.chunk.gcaches[ip].get();
+                        let cached = callable.chunk.global_cache(ip).expect("global cache site").get();
                         if let Some(hit) = cached
                             && hit.version == version
                             && let Some(value) = self.heap.module(hit.module).get_by_slot(hit.slot)
@@ -3841,7 +3927,7 @@ impl VM {
                             }
                         };
 
-                        callable.chunk.gcaches[ip].set(Some(crate::chunk::GlobalCache {
+                        callable.chunk.global_cache(ip).expect("global cache site").set(Some(crate::chunk::GlobalCache {
                             module: resolved_module,
                             slot,
                             version,
@@ -3865,7 +3951,7 @@ impl VM {
                         let module_id = self.heap.closure(closure_id).module;
                         let version = self.heap.module(module_id).globals_version;
 
-                        let cached = callable.chunk.gcaches[ip].get();
+                        let cached = callable.chunk.global_cache(ip).expect("global cache site").get();
                         if let Some(hit) = cached
                             && hit.version == version
                             && let Some(value) = self.heap.module(hit.module).get_by_slot(hit.slot)
@@ -3890,7 +3976,7 @@ impl VM {
                             }
                         };
 
-                        callable.chunk.gcaches[ip].set(Some(crate::chunk::GlobalCache {
+                        callable.chunk.global_cache(ip).expect("global cache site").set(Some(crate::chunk::GlobalCache {
                             module: resolved_module,
                             slot,
                             version,
@@ -3915,13 +4001,13 @@ impl VM {
                         // fallback: writing a kernel name the module never declared
                         // is an error, not a write into core. So a hit here always
                         // names this module's own slot.
-                        let cached = callable.chunk.gcaches[ip].get();
+                        let cached = callable.chunk.global_cache(ip).expect("SetGlobal site").get();
                         let slot = match cached {
                             Some(hit) if hit.version == version => Some(hit.slot),
                             _ => {
                                 let resolved = self.heap.module(module_id).slot_of(name_sym);
                                 if let Some(slot) = resolved {
-                                    callable.chunk.gcaches[ip].set(Some(crate::chunk::GlobalCache {
+                                    callable.chunk.global_cache(ip).expect("SetGlobal site").set(Some(crate::chunk::GlobalCache {
                                         module: module_id,
                                         slot,
                                         version,
@@ -4463,7 +4549,9 @@ impl VM {
                     } else if callable.chunk.resolved_call_environment_at(ip).is_some() {
                         return Err(RuntimeError::Internal("specialized super send could not find the selected parent initializer".into()).into());
                     } else {
-                        let (name, slots, kind) = decode_selector(self.resolve_symbol(selector_sym));
+                        crate::vm_counter!(self, send.selector_decode);
+        crate::vm_counter!(self, send.rest_lookup);
+        let (name, slots, kind) = decode_selector(self.resolve_symbol(selector_sym));
                         let positional_count = slots.iter().filter(|slot| slot.is_none()).count();
                         let labels = slots
                             .iter()
@@ -5034,6 +5122,38 @@ impl VM {
                         self.apply_jump_offset(missing_offset);
                     }
                 }
+                Bytecode::TryRuntimeIntrinsic {
+                    executor,
+                    operands: _,
+                    miss_offset,
+                } => {
+                    use telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor as E;
+                    let len = self.stack.len();
+                    let lhs = self.stack[len - 2];
+                    let rhs = self.stack[len - 1];
+                    if let (Some(a), Some(b)) = (lhs.as_int(), rhs.as_int()) {
+                        let result = match executor {
+                            E::IntMulI64 => Some(crate::primitive::number::int_mul_i64_kernel(self, a, b)?),
+                            E::IntAddI64 => Some(crate::primitive::number::int_add_i64_kernel(self, a, b)?),
+                            E::IntSubI64 => Some(crate::primitive::number::int_sub_i64_kernel(self, a, b)?),
+                            E::IntLessI64 => Some(Value::bool(a < b)),
+                            E::IntLessEqualI64 => Some(Value::bool(a <= b)),
+                            E::IntGreaterI64 => Some(Value::bool(a > b)),
+                            E::IntGreaterEqualI64 => Some(Value::bool(a >= b)),
+                            E::IntFloorDivI64 if b != 0 && !(a == i64::MIN && b == -1) => Some(Value::int(num_integer::Integer::div_floor(&a, &b))),
+                            E::IntModI64 if b != 0 && !(a == i64::MIN && b == -1) => Some(Value::int(num_integer::Integer::mod_floor(&a, &b))),
+                            E::IntFloorDivI64 | E::IntModI64 => None,
+                        };
+                        if let Some(result) = result {
+                            self.stack.truncate(len - 2);
+                            self.stack.push(result);
+                        } else {
+                            self.apply_jump_offset(miss_offset);
+                        }
+                    } else {
+                        self.apply_jump_offset(miss_offset);
+                    }
+                }
                 Bytecode::ValidateOrdering { reverse } => {
                     let value = self.pop()?;
                     let class = value.class(self);
@@ -5305,76 +5425,79 @@ impl VM {
                         }
                     };
                     let argc = arity as usize;
-                    let components: Vec<Value> = self.stack.drain(self.stack.len() - argc..).collect();
                     if let Some(represented_slots) = self.data_registry.descriptor(desc_id).and_then(|desc| desc.represented_slots.clone()) {
+                        let components: Vec<Value> = self.stack.drain(self.stack.len() - argc..).collect();
                         let slot_values = self.map_data_arguments_to_slots(desc_id, &spec.argument_to_component, components)?;
                         let target_index = self.stack.len();
                         self.start_represented_data_build(desc_id, slot_values, &represented_slots, target_index, callable.chunk.span_at(ip))?;
                         continue;
                     }
-                    let val = self.construct_data_value_with_mapping(desc_id, &spec.argument_to_component, components)?;
+                    let val = if argc <= 8 {
+                        let start = self.stack.len() - argc;
+                        let mut raw_args = [Value::nil(); 8];
+                        raw_args[..argc].copy_from_slice(&self.stack[start..]);
+                        self.stack.truncate(start);
+                        self.construct_data_value_with_mapping_slice(desc_id, &spec.argument_to_component, &raw_args[..argc])?
+                    } else {
+                        let components: Vec<Value> = self.stack.drain(self.stack.len() - argc..).collect();
+                        self.construct_data_value_with_mapping_slice(desc_id, &spec.argument_to_component, &components)?
+                    };
                     self.stack.push(val);
                 }
                 Bytecode::GetDataComponent(logical_index) => {
+                    crate::vm_counter!(self, product.get_data_component);
+                    crate::vm_counter!(self, product.data_classify);
+                    crate::vm_counter!(self, product.descriptor_lookup);
+                    crate::vm_counter!(self, product.component_map);
                     let receiver = self.pop()?;
-                    if let Some(id) = receiver.as_obj()
-                        && let Some(data_obj) = self.heap.as_data(id)
-                    {
-                        let descriptor = data_obj.descriptor;
-                        let layout_id = data_obj.storage.layout_id();
-                        if let Some(desc) = self.data_registry.descriptor(descriptor)
-                            && let Some(product_slot) = desc
-                                .component_slots
-                                .as_ref()
-                                .and_then(|slots| slots.get(logical_index as usize).copied())
-                                .or_else(|| desc.component_slots.is_none().then_some(logical_index as u32))
-                            && let Some(Some((rep_id, exact_physical))) =
-                                desc.represented_slots.as_ref().and_then(|slots| slots.get(product_slot as usize).copied())
-                        {
+                    match self.read_data_component_or_represented(receiver, logical_index as u32)? {
+                        super::data::DataSlotAccess::Value(component) => {
+                            crate::vm_counter!(self, product.product_storage_load);
+                            self.stack.push(component);
+                        }
+                        super::data::DataSlotAccess::Represented(rep) => {
+                            crate::vm_counter!(self, product.represented_slot_path);
                             let target_index = self.stack.len();
                             self.start_represented_data_slot_read(
-                                id,
-                                descriptor,
-                                layout_id,
-                                product_slot,
-                                rep_id,
-                                exact_physical,
+                                rep.data_obj,
+                                rep.descriptor,
+                                rep.layout,
+                                rep.product_slot,
+                                rep.rep_id,
+                                rep.exact_physical,
                                 target_index,
                                 callable.chunk.span_at(ip),
                             )?;
                             continue;
                         }
                     }
-                    let component = self.get_data_component(receiver, logical_index as u32)?;
-                    self.stack.push(component);
                 }
                 Bytecode::GetDataProductSlot(logical_index) => {
+                    crate::vm_counter!(self, product.get_data_product_slot);
+                    crate::vm_counter!(self, product.data_classify);
+                    crate::vm_counter!(self, product.descriptor_lookup);
                     let receiver = self.pop()?;
-                    if let Some(id) = receiver.as_obj()
-                        && let Some(data_obj) = self.heap.as_data(id)
-                    {
-                        let descriptor = data_obj.descriptor;
-                        let layout_id = data_obj.storage.layout_id();
-                        if let Some(desc) = self.data_registry.descriptor(descriptor)
-                            && let Some(Some((rep_id, exact_physical))) =
-                                desc.represented_slots.as_ref().and_then(|slots| slots.get(logical_index as usize).copied())
-                        {
+                    match self.read_data_product_slot_or_represented(receiver, logical_index as u32)? {
+                        super::data::DataSlotAccess::Value(component) => {
+                            crate::vm_counter!(self, product.product_storage_load);
+                            self.stack.push(component);
+                        }
+                        super::data::DataSlotAccess::Represented(rep) => {
+                            crate::vm_counter!(self, product.represented_slot_path);
                             let target_index = self.stack.len();
                             self.start_represented_data_slot_read(
-                                id,
-                                descriptor,
-                                layout_id,
-                                logical_index as u32,
-                                rep_id,
-                                exact_physical,
+                                rep.data_obj,
+                                rep.descriptor,
+                                rep.layout,
+                                rep.product_slot,
+                                rep.rep_id,
+                                rep.exact_physical,
                                 target_index,
                                 callable.chunk.span_at(ip),
                             )?;
                             continue;
                         }
                     }
-                    let component = self.get_data_product_slot(receiver, logical_index as u32)?;
-                    self.stack.push(component);
                 }
                 Bytecode::MakeResolvedBoundMethod(target_idx) => {
                     let target = callable.chunk.executable_semantics.associated_target(target_idx).clone();
@@ -5677,41 +5800,36 @@ impl VM {
                             let logical_index = *logical_index;
                             let receiver = self.pop()?;
                             self.stack.pop();
-                            if let Some(id) = receiver.as_obj()
-                                && let Some(data_obj) = self.heap.as_data(id)
-                            {
-                                let descriptor = data_obj.descriptor;
-                                let layout_id = data_obj.storage.layout_id();
-                                if let Some(desc) = self.data_registry.descriptor(descriptor)
-                                    && let Some(product_slot) = desc
-                                        .component_slots
-                                        .as_ref()
-                                        .and_then(|slots| slots.get(logical_index as usize).copied())
-                                        .or_else(|| desc.component_slots.is_none().then_some(logical_index))
-                                    && let Some(Some((rep_id, exact_physical))) =
-                                        desc.represented_slots.as_ref().and_then(|slots| slots.get(product_slot as usize).copied())
-                                {
+                            crate::vm_counter!(self, product.get_data_component);
+                            crate::vm_counter!(self, product.data_classify);
+                            crate::vm_counter!(self, product.descriptor_lookup);
+                            crate::vm_counter!(self, product.component_map);
+                            match self.read_data_component_or_represented(receiver, logical_index)? {
+                                super::data::DataSlotAccess::Value(val) => {
+                                    crate::vm_counter!(self, product.product_storage_load);
+                                    self.stack.push(val);
+                                }
+                                super::data::DataSlotAccess::Represented(rep) => {
+                                    crate::vm_counter!(self, product.represented_slot_path);
                                     let target_index = self.stack.len();
                                     self.start_represented_data_slot_read(
-                                        id,
-                                        descriptor,
-                                        layout_id,
-                                        product_slot,
-                                        rep_id,
-                                        exact_physical,
+                                        rep.data_obj,
+                                        rep.descriptor,
+                                        rep.layout,
+                                        rep.product_slot,
+                                        rep.rep_id,
+                                        rep.exact_physical,
                                         target_index,
                                         source_range,
                                     )?;
                                     continue;
                                 }
                             }
-                            let val = self.get_data_component(receiver, logical_index)?;
-                            self.stack.push(val);
                         }
                     }
                 }
                 Bytecode::InvokeAssociatedFamilyPack { candidates } => {
-                    let candidates = callable.chunk.executable_semantics.family_candidate_set(candidates).clone();
+                    let candidate_set = callable.chunk.executable_semantics.family_candidate_set(candidates);
                     let builder = self
                         .pop()?
                         .as_obj()
@@ -5720,14 +5838,20 @@ impl VM {
                         return Err(RuntimeError::Internal("unfinished family pack label".into()).into());
                     }
                     let (positionals, labels, values) = self.heap.pack_builder_mut(builder).take_parts();
-                    let mut slots = vec![telos_common::selector::SelectorSlot::Positional; positionals.len()];
-                    slots.extend(
-                        labels
-                            .iter()
-                            .map(|label| telos_common::selector::SelectorSlot::Label(self.resolve_symbol(*label).to_owned())),
-                    );
-                    let operation = telos_semantic::types::family::FamilyOperationShape::method(slots.into_boxed_slice());
-                    if !candidates.candidates.iter().any(|candidate| candidate.operation == operation) {
+                    let pos_len = positionals.len();
+                    let total_slots = pos_len + labels.len();
+                    let matched = candidate_set.candidates.iter().any(|candidate| {
+                        let op = &candidate.operation;
+                        op.kind == telos_common::selector::SelectorKind::Method
+                            && op.slots.len() == total_slots
+                            && op.slots[..pos_len]
+                                .iter()
+                                .all(|slot| matches!(slot, telos_common::selector::SelectorSlot::Positional))
+                            && op.slots[pos_len..].iter().zip(labels.iter()).all(|(slot, label)| {
+                                matches!(slot, telos_common::selector::SelectorSlot::Label(name) if name == self.resolve_symbol(*label))
+                            })
+                    });
+                    if !matched {
                         return Err(RuntimeError::AssociatedFamilyNoMatchingCandidate.into());
                     }
                     let receiver_idx = self.stack.len().checked_sub(1).ok_or(RuntimeError::NotAnAssociatedFamily)?;
@@ -5781,13 +5905,13 @@ impl VM {
                     let value = self.stack[local_idx];
                     self.stack.push(value);
                     self.frames.last_mut().unwrap().ip += 1;
-                    self.invoke_at(callable, ip + 1, arity, selector_idx, None)?;
+                    self.invoke_at(callable, ip, arity, selector_idx, None)?;
                 }
                 Bytecode::InvokeConst(idx, arity, selector_idx) => {
                     let constant = callable.chunk.constants[idx as usize];
                     self.stack.push(constant);
                     self.frames.last_mut().unwrap().ip += 1;
-                    self.invoke_at(callable, ip + 1, arity, selector_idx, None)?;
+                    self.invoke_at(callable, ip, arity, selector_idx, None)?;
                 }
                 Bytecode::GetUpvalue(idx) => {
                     let cell = self.heap.closure(closure_id).upvalues[idx as usize];
@@ -6796,6 +6920,7 @@ impl VM {
                         .as_obj()
                         .filter(|id| matches!(self.heap.get(*id), Object::Method(_)))
                         .ok_or_else(|| RuntimeError::Internal("typed route predicate target is not a method".into()))?;
+                    let mut completed_holder: Option<crate::heap::ClassId> = None;
                     match self.heap.method_mut(method).route.as_deref_mut() {
                         Some(crate::method::MethodRoute::Arm(arm)) => {
                             arm.slots.retain(|(existing, _)| *existing != slot);
@@ -6809,8 +6934,14 @@ impl VM {
                                 }
                             };
                             arm.slots.push((slot, predicate));
+                            if arm.is_complete() {
+                                completed_holder = self.heap.method(method).holder;
+                            }
                         }
                         _ => return Err(RuntimeError::Internal("typed route predicate target is not a route arm".into()).into()),
+                    }
+                    if let Some(holder) = completed_holder {
+                        self.publish_dispatch_class(holder);
                     }
                 }
                 Bytecode::TypeTestClasses { count, negated } => {

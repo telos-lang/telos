@@ -6,13 +6,13 @@ checkpoint in [COMPOSABLE-API-IMPLEMENTATION.md](COMPOSABLE-API-IMPLEMENTATION.m
 ## Typed buses
 
 ```telos
-from weave_composable_api import Command, CommandBus, Handles
+from weave_composable_api import Command, CommandBus, handles
 
 data Lookup(id: Int)
 impl Command for Lookup { type Result = String }
 
 class Handlers {
-  @Handles
+  @handles
   lookup(_ query: Lookup) -> String { "item \(query.id)" }
 }
 
@@ -23,6 +23,8 @@ let result: String = bus.dispatch(Lookup(id: 4))
 
 `CommandBus.discover<C>` and `bind<C>` require explicit command evidence
 because erased reflection descriptors do not establish the associated result.
+The canonical marker is `@handles`; legacy `@Handles` remains accepted during
+migration and discovery deduplicates a method carrying both declarations.
 Each command type has one handler. Registration checks exact monomorphic
 unary positional shape, executable (non-const) route and exact declared
 result. It rejects missing and duplicate handlers without invocation or
@@ -101,12 +103,11 @@ the checked path uses the reified P surface instead. Generic list
 iteration in expectation verification caused a receiver/runtime-binding
 conflict; indexed loops passed.
 
-The isolated bus producer initially failed canonical publication in
-dispatch.buses due to a nested evidence count mismatch. Replacing new
-iteration chains with indexed loops moved the failure into the unchanged
-dispatch.registry. The bus runtime fixture has therefore not executed.
-Run `scripts/check/public_instruments.py buses` when that compiler gate is
-repaired.
+The isolated bus producer previously exposed canonical publication defects in
+dispatch evidence. Those compiler/runtime prerequisites have since advanced;
+`scripts/check/public_instruments.py buses` is now part of `verify.sh` and the
+fixture deliberately covers both canonical `@handles` and compatibility
+`@Handles`.
 
 Baseline comparison: extracted HEAD's original weave-composable-api into a
 temporary directory and attempted the runtime target. It first failed on
@@ -119,7 +120,7 @@ publication blocker predates the API revision under the current CLI build.
 
 The final full library semantic check passed with no errors after all source repairs.
 Seven full-package regression cases were added in
-`tests/src/public_instruments_test.telos`; full integration execution
+`tests/public_instruments_test.telos`; full integration execution
 remains blocked. Exact Method registration has source semantic coverage but
 no positive runtime acquisition fixture yet. The isolated family and
 selector forms are runtime verified.

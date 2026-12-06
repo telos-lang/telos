@@ -129,7 +129,7 @@ class Lru<K |= Hash, V> {
   }
 
   /// Drops every entry and resets counters.
-  clear -> Unit {
+  clear() -> Unit {
     _entries.clear
     _hits = 0
     _misses = 0

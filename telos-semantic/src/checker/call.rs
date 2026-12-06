@@ -5060,7 +5060,7 @@ fn discharge_generic_obligations_with_instantiation(
                     // against the original instantiated proposition. Keep all
                     // other normalized proof outcomes authoritative.
                     let proof = if matches!(&normalized_proof, crate::generic_evidence::GenericConformanceProof::Missing) {
-                        let source_contract_proof = crate::generic_evidence::query_generic_conformance_proof_with_structural(
+                        let source_contract_proof = ctx.query_generic_conformance_proof_cached(
                             &instantiated_subject,
                             &instantiated_trait_ref,
                             Some(&evidence),
@@ -5068,10 +5068,6 @@ fn discharge_generic_obligations_with_instantiation(
                             ctx.conformance_semantics.map(|cs| cs.witness_plans),
                             ctx.conformance_semantics.map(|cs| cs.trait_surfaces),
                             ctx.conformance_semantics.map(|cs| cs.derived_conformance_rules),
-                            Some(ctx.declarations),
-                            Some(ctx.hierarchy.inner()),
-                            Some(&mut ctx.store),
-                            None,
                         );
                         match &source_contract_proof {
                             crate::generic_evidence::GenericConformanceProof::Proven(
@@ -7580,7 +7576,7 @@ fn seed_conformance_inferred_generics(
             .arguments
             .iter()
             .map(|&arg| {
-                let sub = solved_subst.apply(ctx.store, arg);
+                let sub = ctx.substitute_type(&solved_subst, arg);
                 let norm = ctx.normalize_static_type_applications_deep(sub);
                 crate::impls::collapse_idempotent_behavioral_surface(ctx.store, norm)
             })
@@ -7622,7 +7618,7 @@ fn seed_conformance_inferred_generics(
                 if !type_contains_any_parameter(ctx.store, tmpl_arg, &unsolved_slice) {
                     continue;
                 }
-                let concrete_impl_arg = impl_subst.apply(ctx.store, head_arg);
+                let concrete_impl_arg = ctx.substitute_type(&impl_subst, head_arg);
                 let concrete_impl_arg = crate::impls::collapse_idempotent_behavioral_surface(ctx.store, concrete_impl_arg);
                 if !match_unsolved_template_against_concrete(ctx.store, tmpl_arg, concrete_impl_arg, &unsolved_params, &mut inferred) {
                     template_ok = false;

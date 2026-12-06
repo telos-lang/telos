@@ -3233,6 +3233,27 @@ impl<'vm> Compiler<'vm> {
         let operator_symbol = self.vm.interner.intern(operator);
         let operator_idx = self.add_constant(Value::symbol(operator_symbol), range)?;
 
+        let intrinsic_executor = self.eligible_bilateral_int_intrinsic(op, range);
+        let mut intrinsic_hit = None;
+        let mut has_intrinsic_operands_on_stack = false;
+        if let Some(executor) = intrinsic_executor {
+            self.emit(Bytecode::GetLocal(left_slot), range);
+            self.emit(Bytecode::GetLocal(right_slot), range);
+            let miss_idx = self.chunk_len();
+            self.emit(
+                Bytecode::TryRuntimeIntrinsic {
+                    executor,
+                    operands: 2,
+                    miss_offset: 0,
+                },
+                range,
+            );
+            intrinsic_hit = Some(self.emit_forward_jump(Bytecode::Jump, range));
+            let miss_label = self.chunk_len();
+            self.patch_forward_jump_to(miss_idx, miss_label);
+            has_intrinsic_operands_on_stack = true;
+        }
+
         // The published plan decides which orientations exist. A refuted
         // orientation is never lowered; a site without a plan keeps both.
         let (direct_executable, reflected_executable) = self
@@ -3253,8 +3274,10 @@ impl<'vm> Compiler<'vm> {
             let mut success = None;
             let mut miss = None;
             if let Some((receiver_slot, argument_slot, selector, orientation)) = attempt {
-                self.emit(Bytecode::GetLocal(receiver_slot), range);
-                self.emit(Bytecode::GetLocal(argument_slot), range);
+                if !has_intrinsic_operands_on_stack {
+                    self.emit(Bytecode::GetLocal(receiver_slot), range);
+                    self.emit(Bytecode::GetLocal(argument_slot), range);
+                }
                 miss = self.emit_bilateral_candidate(selector, range, orientation)?;
                 if compare {
                     self.emit(Bytecode::ValidateOrdering { reverse: false }, range);
@@ -3279,12 +3302,17 @@ impl<'vm> Compiler<'vm> {
             if let Some(success) = success {
                 self.patch_forward_jump_to(success, cleanup);
             }
+            if let Some(hit) = intrinsic_hit {
+                self.patch_forward_jump_to(hit, cleanup);
+            }
             self.release_pack_scratch_from(left_slot, 2, range);
             return Ok(());
         }
 
-        self.emit(Bytecode::GetLocal(left_slot), range);
-        self.emit(Bytecode::GetLocal(right_slot), range);
+        if !has_intrinsic_operands_on_stack {
+            self.emit(Bytecode::GetLocal(left_slot), range);
+            self.emit(Bytecode::GetLocal(right_slot), range);
+        }
         self.emit(Bytecode::BilateralPreferReflected(reflected), range);
         let direct_first = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
 
@@ -3350,11 +3378,70 @@ impl<'vm> Compiler<'vm> {
             range,
         );
         let cleanup = self.chunk_len();
+        if let Some(hit) = intrinsic_hit {
+            self.patch_forward_jump_to(hit, cleanup);
+        }
         for jump in success_jumps {
             self.patch_forward_jump_to(jump, cleanup);
         }
         self.release_pack_scratch_from(left_slot, 2, range);
         Ok(())
+    }
+
+    fn eligible_bilateral_int_intrinsic(
+        &self,
+        op: &BinaryOp,
+        range: SourceRange,
+    ) -> Option<telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor> {
+        use telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor as E;
+        use telos_semantic::bilateral::{CandidateBinding, EntryEvidence, OrientationPlan};
+        use telos_semantic::caller_contract::CallBoundaryAnalysis;
+        use telos_semantic::const_native::{ConstNativeOperation as Op, ConstNativeRegistry};
+
+        let expected_op = match op {
+            BinaryOp::Multiply => Op::NumberMultiply,
+            BinaryOp::Add => Op::NumberAdd,
+            BinaryOp::Subtract => Op::NumberSubtract,
+            BinaryOp::LessThan => Op::NumberLess,
+            BinaryOp::LessThanOrEqual => Op::NumberLessEqual,
+            BinaryOp::GreaterThan => Op::NumberGreater,
+            BinaryOp::GreaterThanOrEqual => Op::NumberGreaterEqual,
+            BinaryOp::IntegerDivide => Op::NumberFloorDivide,
+            BinaryOp::Modulo => Op::NumberRemainder,
+            _ => return None,
+        };
+        let lowering = self.lowering()?;
+        let plan = lowering.bilateral_plans.get(&range)?;
+        let callable = match &plan.direct {
+            OrientationPlan::Admitted {
+                binding: CandidateBinding::Exact(callable) | CandidateBinding::Virtual { declared: callable },
+                entry: EntryEvidence::Proven,
+                ..
+            } => callable,
+            _ => return None,
+        };
+        if matches!(plan.direct_boundary, Some(CallBoundaryAnalysis::Checked(_))) {
+            return None;
+        }
+        let site = crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range);
+        if lowering.call_environment_recipes.contains_key(&site) {
+            return None;
+        }
+        if ConstNativeRegistry::canonical().operation(callable) != Some(expected_op) {
+            return None;
+        }
+        Some(match expected_op {
+            Op::NumberMultiply => E::IntMulI64,
+            Op::NumberAdd => E::IntAddI64,
+            Op::NumberSubtract => E::IntSubI64,
+            Op::NumberLess => E::IntLessI64,
+            Op::NumberLessEqual => E::IntLessEqualI64,
+            Op::NumberGreater => E::IntGreaterI64,
+            Op::NumberGreaterEqual => E::IntGreaterEqualI64,
+            Op::NumberFloorDivide => E::IntFloorDivI64,
+            Op::NumberRemainder => E::IntModI64,
+            _ => return None,
+        })
     }
 
     /// A proven candidate uses its canonical evidence; other candidates retain
@@ -5022,5 +5109,36 @@ fn readImportedSeq() -> Object {
         let first = read_client(&vm, "first");
         let second = read_client(&vm, "second");
         assert_eq!(first, second, "repeated reads must reuse the cached materialized object");
+    }
+
+    #[test]
+    fn bilateral_int_operators_emit_try_runtime_intrinsic() {
+        use crate::modules::compile::{EntrySelection, ProgramCompiler};
+        let mut vm = crate::vm::VM::new();
+        let source: Arc<str> = "\
+fn calc(_ a: Int, _ b: Int) -> Int {
+    if a < b { a * b + 1 } else { a - b }
+}
+fn divmod(_ a: Int, _ b: Int) -> Int {
+    (a ~/ b) * 10 + (a % b)
+}
+let out = calc(6, 7)
+let out2 = calc(10, 3)
+let out3 = divmod(-5, 2)
+"
+        .into();
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source)).expect("compile");
+        let entry_id = program.initialization_order.last().expect("entry");
+        vm.run_compiled(&program).expect("run");
+        let mod_obj = vm.module_registry.get(entry_id).unwrap().object;
+        let out_sym = vm.interner.find("out").expect("out");
+        let out_slot = vm.heap.module(mod_obj).slot_of(out_sym).expect("slot");
+        assert_eq!(vm.heap.module(mod_obj).globals[out_slot].as_int(), Some(43));
+        let out2_sym = vm.interner.find("out2").expect("out2");
+        let out2_slot = vm.heap.module(mod_obj).slot_of(out2_sym).expect("slot2");
+        assert_eq!(vm.heap.module(mod_obj).globals[out2_slot].as_int(), Some(7));
+        let out3_sym = vm.interner.find("out3").expect("out3");
+        let out3_slot = vm.heap.module(mod_obj).slot_of(out3_sym).expect("slot3");
+        assert_eq!(vm.heap.module(mod_obj).globals[out3_slot].as_int(), Some(-29));
     }
 }

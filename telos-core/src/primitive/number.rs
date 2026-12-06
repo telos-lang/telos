@@ -346,6 +346,45 @@ pub fn number_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
     Ok(vm.alloc_string_value(text))
 }
 
+/// Shared immediate-`Int` addition kernel used by both `number_add` and RIF `IntAddI64`.
+#[inline]
+pub(crate) fn int_add_i64_kernel(vm: &mut VM, a: i64, b: i64) -> PhResult<Value> {
+    if let Some(res) = a.checked_add(b) {
+        Ok(Value::int(res))
+    } else {
+        let sum = i128::from(a) + i128::from(b);
+        let big = BigInt::from(sum);
+        check_limit_bigint(&big, vm)?;
+        Ok(normalize_bigint(big, &mut vm.heap))
+    }
+}
+
+/// Shared immediate-`Int` subtraction kernel used by both `number_sub` and RIF `IntSubI64`.
+#[inline]
+pub(crate) fn int_sub_i64_kernel(vm: &mut VM, a: i64, b: i64) -> PhResult<Value> {
+    if let Some(res) = a.checked_sub(b) {
+        Ok(Value::int(res))
+    } else {
+        let diff = i128::from(a) - i128::from(b);
+        let big = BigInt::from(diff);
+        check_limit_bigint(&big, vm)?;
+        Ok(normalize_bigint(big, &mut vm.heap))
+    }
+}
+
+/// Shared immediate-`Int` multiplication kernel used by both `number_mul` and RIF `IntMulI64`.
+#[inline]
+pub(crate) fn int_mul_i64_kernel(vm: &mut VM, a: i64, b: i64) -> PhResult<Value> {
+    if let Some(res) = a.checked_mul(b) {
+        Ok(Value::int(res))
+    } else {
+        let prod = i128::from(a) * i128::from(b);
+        let big = BigInt::from(prod);
+        check_limit_bigint(&big, vm)?;
+        Ok(normalize_bigint(big, &mut vm.heap))
+    }
+}
+
 /// Signature: `Number::+(_)`
 #[telos_native_macros::primitive(
     Number,
@@ -371,13 +410,7 @@ pub fn number_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
         return Err(crate::error::PhError::NativeDecline);
     };
     match pair {
-        PromotedPair::Int(a, b) => {
-            if let Some(res) = a.checked_add(b) {
-                Ok(Value::int(res))
-            } else {
-                apply_int_kernel(&BigInt::from(a), &BigInt::from(b), telos_type_meta::int_kernel::add, vm)
-            }
-        }
+        PromotedPair::Int(a, b) => int_add_i64_kernel(vm, a, b),
         PromotedPair::Big(a, b) => apply_int_kernel(&a, &b, telos_type_meta::int_kernel::add, vm),
         PromotedPair::Float(a, b) => Ok(Value::float(a + b)),
     }
@@ -408,13 +441,7 @@ pub fn number_sub(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
         return Err(crate::error::PhError::NativeDecline);
     };
     match pair {
-        PromotedPair::Int(a, b) => {
-            if let Some(res) = a.checked_sub(b) {
-                Ok(Value::int(res))
-            } else {
-                apply_int_kernel(&BigInt::from(a), &BigInt::from(b), telos_type_meta::int_kernel::subtract, vm)
-            }
-        }
+        PromotedPair::Int(a, b) => int_sub_i64_kernel(vm, a, b),
         PromotedPair::Big(a, b) => apply_int_kernel(&a, &b, telos_type_meta::int_kernel::subtract, vm),
         PromotedPair::Float(a, b) => Ok(Value::float(a - b)),
     }
@@ -445,13 +472,7 @@ pub fn number_mul(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
         return Err(crate::error::PhError::NativeDecline);
     };
     match pair {
-        PromotedPair::Int(a, b) => {
-            if let Some(res) = a.checked_mul(b) {
-                Ok(Value::int(res))
-            } else {
-                apply_int_kernel(&BigInt::from(a), &BigInt::from(b), telos_type_meta::int_kernel::multiply, vm)
-            }
-        }
+        PromotedPair::Int(a, b) => int_mul_i64_kernel(vm, a, b),
         PromotedPair::Big(a, b) => apply_int_kernel(&a, &b, telos_type_meta::int_kernel::multiply, vm),
         PromotedPair::Float(a, b) => Ok(Value::float(a * b)),
     }

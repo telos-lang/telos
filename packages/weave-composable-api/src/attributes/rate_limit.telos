@@ -87,3 +87,38 @@ impl<R, A, Out> DynamicBehavior<R, CallableTarget<R, A, Out>> for rateLimit {
     context.intercept(rateLimitIntercept(self.capacity, self.perSecond, slot))
   }
 }
+
+/// Canonical lower-snake-case spelling. It shares the same token-bucket
+/// runtime engine with the compatibility `rateLimit` declaration.
+export const data rate_limit(capacity: Int, perSecond: Int)
+
+impl Attribute for rate_limit {}
+
+impl<R, A, Out> LayoutDerive<R, CallableTarget<R, A, Out>> for rate_limit {
+  deriveLayout(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: LayoutContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    if self.capacity < 1 {
+      context.reject(
+        "@rate_limit capacity must be greater than zero; got \(self.capacity)"
+      )
+    }
+    if self.perSecond < 1 {
+      context.reject(
+        "@rate_limit perSecond must be greater than zero; got \(self.perSecond)"
+      )
+    }
+    let slot: LayoutSlot<R, TokenBucket> = context.reserve(#bucket)
+  }
+}
+
+impl<R, A, Out> DynamicBehavior<R, CallableTarget<R, A, Out>> for rate_limit {
+  bind(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    let slot: DynamicLayoutSlot<R, TokenBucket> = context.layout(#bucket)
+    context.intercept(rateLimitIntercept(self.capacity, self.perSecond, slot))
+  }
+}

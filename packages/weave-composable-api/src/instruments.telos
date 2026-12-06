@@ -35,8 +35,8 @@ export class Memoization<S |= Protocol> {
     _cache.invalidate(selector)
   }
 
-  clear -> Unit {
-    _cache.clear
+  clear() -> Unit {
+    _cache.clear()
   }
 }
 
@@ -77,8 +77,8 @@ export class Spy<S |= Protocol> {
     self.count(pattern) > 0
   }
 
-  clear -> Unit {
-    _log.clear
+  clear() -> Unit {
+    _log.clear()
   }
 }
 

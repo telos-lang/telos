@@ -162,15 +162,16 @@ impl QueryBudget {
     }
 
     /// Checked variant of [`Self::grant_steps`] that fails closed with a
-    /// [`BudgetReport`] on `u64` overflow instead of saturating.
+    /// [`BudgetReport`] on `u64` overflow instead of saturating, leaving
+    /// `self` unchanged on failure.
     pub fn checked_grant_steps(&mut self, steps: u64) -> Result<(), BudgetReport> {
-        self.bump_activity();
         match self.max_steps.checked_add(steps) {
             Some(next) => {
+                self.bump_activity();
                 self.max_steps = next;
                 Ok(())
             }
-            None => Err(BudgetReport::new(BudgetKind::Steps, self.steps_taken, self.max_steps)),
+            None => Err(BudgetReport::new(BudgetKind::Steps, self.max_steps, self.steps_taken)),
         }
     }
 

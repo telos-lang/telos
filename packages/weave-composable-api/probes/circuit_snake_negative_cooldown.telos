@@ -1,0 +1,10 @@
+// Question: does canonical @circuit_breaker reject negative cooldown?
+// Healthy: compile error `@circuit_breaker cooldownMs must not be negative; got -1`.
+from weave_composable_api import circuit_breaker
+
+class BadCanonicalCircuitCooldown {
+  @circuit_breaker(threshold: 1, cooldownMs: -1)
+  run(_ x: Int) -> Int { x }
+}
+
+let _ = BadCanonicalCircuitCooldown().run(1)

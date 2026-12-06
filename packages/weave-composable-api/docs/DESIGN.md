@@ -152,7 +152,7 @@ been run against this package copy.
 | INT-MESSAGE-CALLER / MSG-CALLER-TYPED | `Tracing`, `Recording` | `interception_test`, `tape_test` |
 | INT-MESSAGE-LAZY / INT-ARGUMENT-VIEW | `LeanTiming` vs `Tracing` | `intercept_overhead` (rows differ by one `message`) |
 | INT-PROCEED-REPEATABLE, INT-TARGET-RESELECTS | `Retry`, `Postponing`, `Twice` | `aspects_test`, `transformers_test`, `interception_test` |
-| XFORM-UNIFORM, XFORM-NO-REKEY | `Catching`, `Timed`, `Postponing`, `Quieting`; direct `catching<S>`, `measuring<S>`, `deferring<S>`, `quieting<S>` with target `T` inferred; direct outside-in composition; façade/low-level generated-type identity | `transformers_test`, `direct_transforms` probe |
+| XFORM-UNIFORM, XFORM-NO-REKEY | `Catching`, `Timed`, `Postponing`, `Quieting`; direct `catching<S>`, `measuring<S>`, `deferring<S>`, `quieting<S>` with target attenuated to selected `S`; direct outside-in composition; façade/low-level generated-type identity | `transformers_test`, `direct_transforms` probe |
 | INT-STUB-PER-ROUTE | `Weaver` | `capability_test` (rest stays symbolic) |
 | INT-RESULT-IS-SURFACE | fixtures `Ledger`/`Teller` | `capability_test`, `compat_test` |
 | PROXY-EXACT-GENERATED, PROXY-CLASS-AGREES, REFL-NO-UNWRAP | `Mirror` | `capability_test`, `stress_test` (shared generated type) |
@@ -232,7 +232,7 @@ map is not verification evidence for the package copy.
 | `Intercept`, `TransformSend`, `Invocation`, `Transformation`, `CallSite`, `Intercepted`, `MappedArmOf`, `TransformedSurface` | declared in `universe.callable.dispatch`; ordinary and transforming interception use distinct typed capabilities | `intercept`, direct `transform.telos` |
 | `Invocation#arguments`, `typeArguments`, `message`, `proceed()`, `proceed(with:)`, `forward(to:)` | implemented typed interception surface; declaration mediation uses the separate cursor-stable `DeclarationInvocation` continuation contract | every interceptor and declaration-mediator test |
 | `Proxy<S, T, I>(of:via:)`, `Proxy.transforming<S, T, FA, FR, X>(of:via:)` | ordinary explicit-source Proxy is now implemented in source but remains unverified; transforming creation already carries explicit source `S`. Direct layered behavior-preserving composition remains gated on the focused ordinary-Proxy compile/runtime proof. | `intercept/weaver.telos`, `intercept/gate.telos`, direct `transform.telos` |
-| `Capability.attenuate` | declared in `universe.proxy`; called directly, since `P` must be concrete at the call | `tests/src/capability_test.telos` |
+| `Capability.attenuate` | declared in `universe.proxy`; called directly, since `P` must be concrete at the call | `tests/capability_test.telos` |
 | `T::Surface`, `S::Surface::MapResults<F>`, `P::Surface::Exact`, `protocol` types | spec only (`surfaces.md`) | fixtures, tests, `Weaver`, `Grant`, `transform.telos` |
 | `MapResults<S, F>` alias | declared **locally** in `intercept/transform.telos` with the `surfaces.md` equation, so only the intrinsic projection is needed | `intercept/transform.telos` |
 | `doesNotUnderstand<TSel, A, R>(_ message: Message<TSel, A, R>) -> R where TSel <: Selector, A <: Pack<***: Any>` | declared in Universe; `Mirror.understands(Selector)` renamed `Mirror.resolves` to avoid `Any.understands(Symbol)` | `dispatch/delegation.telos` overrides |
@@ -273,11 +273,11 @@ Universe sources and the ratified specs. Fixed in that pass:
   where it is meant (cycle detection, proxy identity tests).
 - `protocol` and `type` were used as identifiers; renamed.
 - `Ledger` is now declared `protocol Ledger { … }` as in `surfaces.md`.
-- `Bench.run`/`micro` take `() -> T`, since benchmark bodies return values; they reject
-  non-positive `iterations` or `rounds`.
-- Benchmarks are real Archon targets (`[benches]`, five `[[bench]]` entries); the memory script
-  wraps `archon bench`. `memory_churn` uses a counter object instead of mutating a captured
-  `let mut` from a closure.
+- Package benchmarks use testkit `@bench` registrations. Archon owns warmup,
+  measurement, reporting, and stable benchmark identity; no production
+  `Bench`/`BenchResult` harness or manifest `[[bench]]` targets are published.
+- The memory helper wraps `archon bench --tests --filter ...` with OS RSS accounting.
+  Stateful churn fixtures live in the test world rather than production source.
 - Unused imports removed everywhere; `interception_test` was missing `Teller`; `Reroute` is
   instantiated at `Accounts::Surface`, the surface `with` requires.
 - `laws_test` multimethod counts were verified by simulating the LCG: all three types appear by

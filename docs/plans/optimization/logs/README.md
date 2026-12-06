@@ -13,7 +13,7 @@ Update the applicable task and subplan status with a relative link to its log. R
 
 ## Index
 
-No new achieved improvements are claimed by workspace setup. Add each verified record below in chronological order.
+Workspace setup itself claims no achieved improvements. Verified records are indexed below in chronological order.
 
 ## 2026-12-02 — initial typing follow-up
 
@@ -31,3 +31,10 @@ No new achieved improvements are claimed by workspace setup. Add each verified r
 ## 2026-12-05 — compiler inference
 
 - [2026-12-05-semantic-inference-linear-constructor-position-selection.md](2026-12-05-semantic-inference-linear-constructor-position-selection.md)
+
+## 2026-12-06 — Post-Weave focused closures
+
+- [2026-12-06-runtime-borrowed-string-primitives.md](2026-12-06-runtime-borrowed-string-primitives.md)
+- [2026-12-06-frontend-parser-cursor-consumption.md](2026-12-06-frontend-parser-cursor-consumption.md)
+- [2026-12-06-runtime-prepared-invoke-sites.md](2026-12-06-runtime-prepared-invoke-sites.md)
+- [2026-12-06-runtime-prevalidated-route-plans.md](2026-12-06-runtime-prevalidated-route-plans.md)

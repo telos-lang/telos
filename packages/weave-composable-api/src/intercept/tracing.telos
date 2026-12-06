@@ -121,7 +121,7 @@ class Tracer {
   }
 
   /// Forgets every record and resets depth.
-  clear -> Unit {
+  clear() -> Unit {
     _records.clear
     _depth = 0
     _sequence = 0

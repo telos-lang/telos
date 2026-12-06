@@ -1,0 +1,10 @@
+// Question: does canonical @rate_limit reject zero capacity?
+// Healthy: compile error `@rate_limit capacity must be greater than zero; got 0`.
+from weave_composable_api import rate_limit
+
+class BadCanonicalRateCapacity {
+  @rate_limit(capacity: 0, perSecond: 1)
+  run(_ x: Int) -> Int { x }
+}
+
+let _ = BadCanonicalRateCapacity().run(1)

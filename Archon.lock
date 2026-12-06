@@ -3,7 +3,7 @@
 version = 2
 
 [workspace]
-resolution-digest = "blake3:728163aa60638b05c024a09903c9ce7065d7d91207a40f43d6944aabbba6d36e"
+resolution-digest = "blake3:b49ffdd95749702053948670e0635dee0c8c62361d005dc4e0261c99b10e7b66"
 
 [[member]]
 name = "attribute-ergonomics-demo"
@@ -185,4 +185,4 @@ name = "weave-composable-api"
 namespace = "weave_composable_api"
 version = "0.1.0"
 path = "packages/weave-composable-api"
-resolution-digest = "blake3:7335d9400be3696b464ff08e4df22cc47baa636ee957058e3f347c3a3769fe8a"
+resolution-digest = "blake3:39877d97fb67cd61de5c4ba0c6a9f3695991b2969ba3c37f0253df9b520a35be"

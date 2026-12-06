@@ -12,7 +12,7 @@ pub(crate) use object::{InheritedMethodAliasRuntime, InheritedMethodAliasTarget}
 pub use object::{
     ArgumentView, CallOutcome, FrozenMethodBinding, InvocationLayout, LegacyPrimitiveFn, MethodAttributeChain, MethodKind, MethodObject, MethodRoute,
     ModuleProjection, PrimitiveFn, ProxyRestStubSpec, ProxyStubDelivery, ProxyStubRuntimeSpec, ResolvedAttributeActivationPlan, RouteArmRuntime, RuntimeAccessOrigin,
-    RuntimeAttributeChain, RuntimeAttributeChainBody, RuntimeAttributeMediator, RuntimeRoutePredicate,
+    RuntimeAttributeChain, RuntimeAttributeChainBody, RuntimeAttributeMediator, RoutePlanState, RuntimeRoutePredicate, ValidatedRoutePlan,
 };
 
 use crate::interner::Symbol;

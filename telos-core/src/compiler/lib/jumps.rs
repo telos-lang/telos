@@ -61,6 +61,7 @@ impl<'vm> Compiler<'vm> {
             | Bytecode::GuardBool(o)
             | Bytecode::GuardBlock(o) => *o = offset,
             Bytecode::TryInvokeExact { missing_offset, .. } => *missing_offset = offset,
+            Bytecode::TryRuntimeIntrinsic { miss_offset, .. } => *miss_offset = offset,
             Bytecode::ArmBilateralCandidate { decline_offset, .. } => *decline_offset = offset,
             other => unreachable!("patch_forward_jump_to on a non-jump opcode: {other:?}"),
         }

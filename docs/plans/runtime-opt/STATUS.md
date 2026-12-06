@@ -1,8 +1,7 @@
 # Runtime optimization status
 
-Status: **PLANNED / source-grounded**  
-Implementation changes: **none in this planning workspace yet**  
-Target branch: `feat/const-data`
+Status: **IN PROGRESS (`feat/const-data`, `d925e0c99+`)**\
+Updated: 2026-12-06 — Post-Weave Ranks 0–19 delivered focused implementation slices. Ranks 15–19 completed: `RTO-007A` (closed/reverted), `RTO-005` trace gate (deferred: 0 `FamilyObject` hits) + `InvokeAssociatedFamilyPack` zero-alloc matching, `RTO-011` small-arity `ConstructData` stack buffers, `RTO-003` / `RIF-003` Phases A–C & G (`TryRuntimeIntrinsic` immediate `Int` `*`, `+`, `-`, `<`, `<=`, `>`, `>=`, `~/`, `%`), and `ProductStorage` inline `[u64; 2]` words. Matched Ecom release timings: `pricingEnterpriseBatch` 262.10→166.28 ms (**1.58x**), `pricingStressBatch` 2643.83→1677.84 ms (**1.58x**), `signedFiscalRoundingBatch` 165.45→90.15 ms (**1.84x**), with `route(sel=0)` and `BilateralPreferReflected=0` across Ecom. See `docs/plans/optimization/evidence/post-weave/`.
 
 ## Current benchmark evidence
 
@@ -38,47 +37,48 @@ Already implemented:
 
 Current residuals:
 
-- ordinary send reconstructs invocation layout/selector structure before IC;
-- dense `Chunk::caches` pays IC storage for every instruction;
-- exact live Family can decode shape/re-resolve target repeatedly;
-- bilateral integer work may still pay multiple bytecodes/activation before primitive kernel;
-- materialized Data component path can repeat descriptor/layout work;
-- interpreter copies a whole `CallFrame` source record each iteration;
-- reactor channel/OS ingress polling occurs at dispatch safepoint cadence;
-- execution-control allocation limits periodically full-scan heap;
-- current `Value` upper 24 meta bits are Some specialization, not free DispatchKey space.
+- Ecom callable representation attribution is incomplete: the RTO-001 records show zero for each callable category, including `bound`;
+- call-site selector/layout decoding and dense per-instruction cache storage have been removed by RTO-002A–D; validate the broader miss-path/artifact matrix on future changes;
+- exact live Family lookup cost remains trace-gated under RTO-005;
+- bilateral integer operations still lack the measured runtime-intrinsic slice in RTO-003;
+- RTO-006A bounds classification, descriptor lookup, and component mapping to one each; a second prepared-accessor slice is not justified until measured;
+- interpreter frame-copy and reactor/safepoint costs remain unmeasured under RTO-007/008;
+- execution-control allocation scans and heap mutation accounting remain open under OPT-012/013 and RTO-011;
+- the current `Value` upper 24 meta bits remain Some specialization, not free DispatchKey space; RTO-010 is open.
 
 ## Gate states
 
 | Gate | State | Required evidence |
 |---|---|---|
-| G0 attribution | OPEN | same-revision release + feature-gated structural counters |
-| G1 prepared invoke sites | design now concrete | selector/layout/cell-memory counts + parity |
+| G0 attribution | PARTIAL / OPEN | matched Ecom release baseline exists; identify the `apply` callable representation and complete the remaining counter acceptance |
+| G1 prepared invoke sites | CLOSED / MEASURED_VERIFIED | ranks 9–10: sparse storage, prepared shape, zero warm selector/layout decode, matched Ecom results |
 | G2 numeric runtime intrinsic | trace-gated | operator frequency + exact callable proof + fast representation shape + generic fallback |
 | G3 selected direct call | substrate exists | one trait-selected Callable through shared target pool |
 | G4 exact callable capability | Ecom trace required | prove `&policy.apply(_)` runtime object and lookup cost |
 | G5 frame loop | measurement-gated | assembly/profile proving full-frame/IP traffic |
-| G6 product residual | **LANG005 optimizer COMPLETE** | Ecom `MaterializationReason` + residual allocations |
+| G6 product residual | PARTIAL | RTO-006A projection bounds verified; Ecom `MaterializationReason` and remaining allocation cost still need attribution |
 | G7 DispatchKey | design correction required | Some SPEC coexistence + semantic-sameness tests |
 | G8 JIT | DEFERRED | stable Tier-1 executable model + residual interpreter dominance |
 
-## Recommended implementation campaign
+## Original implementation campaign and remaining work
 
-### Patch A — RTO-001
+Ranks 0–14 supersede the original Patch A and Patch B sequence, complete RTO-006A's Slice A, and complete OPT-032. The following entries describe the remaining RTO work; use the ticket register for current state.
 
-Feature-gated counts only. No runtime behavior change.
+### Remaining RTO-001 attribution
 
-### Patch B — RTO-002A/B
+Complete the missing callable representation attribution. The counter substrate and matched Ecom timings already exist; current `bound=0` output does not answer which capability Ecom executes.
 
-Move ICs into sparse invoke sites, then precompute call shape. No direct-call semantics yet.
+### Completed — RTO-002A/B/C/D
+
+Sparse invoke sites and prepared call shape are implemented and measured; see ranks 9–10 and the achieved log.
 
 ### Patch C — RTO-003 / RIF
 
 One highest-value exact single-candidate numeric operation through the shared runtime-intrinsic substrate. The first Int lane uses `ImmediateInt × ImmediateInt`; LargeInt operands miss to existing bilateral code, while immediate overflow may promote to LargeInt inside the shared kernel.
 
-### Patch D — RTO-005 trace/cache and RTO-006A
+### RTO-005 trace and conditional RTO-006B
 
-Trace the exact Ecom Family representation; if live exact, add its guarded target cache. Independently eliminate duplicate Data projection work.
+Trace the exact Ecom Family representation; if live exact, consider its guarded target cache. RTO-006A already bounds duplicate Data projection work; implement Slice B only if fresh measurements justify it.
 
 ### Patch E — RTO-004
 

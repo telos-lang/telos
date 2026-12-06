@@ -446,20 +446,45 @@ impl VM {
         argument_to_component: &[u32],
         arguments: Vec<Value>,
     ) -> Result<Value, RuntimeError> {
-        if arguments.len() != argument_to_component.len() {
+        self.construct_data_value_with_mapping_slice(descriptor_id, argument_to_component, &arguments)
+    }
+
+    /// Constructs a runtime Value for a data instance from a borrowed argument slice and mapping,
+    /// avoiding host `Vec` allocations for small arities (`<= 8`).
+    pub fn construct_data_value_with_mapping_slice(
+        &mut self,
+        descriptor_id: RuntimeDataDescriptorId,
+        argument_to_component: &[u32],
+        arguments: &[Value],
+    ) -> Result<Value, RuntimeError> {
+        let len = arguments.len();
+        if len != argument_to_component.len() {
             return Err(RuntimeError::Internal("data argument mapping arity mismatch".into()));
         }
-        let mut components = vec![Value::nil(); arguments.len()];
-        let mut seen = vec![false; arguments.len()];
-        for (argument, &index) in arguments.into_iter().zip(argument_to_component.iter()) {
+        if len <= 8 {
+            let mut components = [Value::nil(); 8];
+            let mut seen = [false; 8];
+            for (&argument, &index) in arguments.iter().zip(argument_to_component.iter()) {
+                let slot = index as usize;
+                if slot >= len || seen[slot] {
+                    return Err(RuntimeError::Internal("invalid data argument mapping".into()));
+                }
+                seen[slot] = true;
+                components[slot] = argument;
+            }
+            return self.construct_data_value_from_slice(descriptor_id, &components[..len]);
+        }
+        let mut components = vec![Value::nil(); len];
+        let mut seen = vec![false; len];
+        for (&argument, &index) in arguments.iter().zip(argument_to_component.iter()) {
             let slot = index as usize;
-            if slot >= components.len() || seen[slot] {
+            if slot >= len || seen[slot] {
                 return Err(RuntimeError::Internal("invalid data argument mapping".into()));
             }
             seen[slot] = true;
             components[slot] = argument;
         }
-        self.construct_data_value(descriptor_id, components)
+        self.construct_data_value_from_slice(descriptor_id, &components)
     }
 
     /// Binds a canonical, exported exact data type to a VM-local descriptor and constructs the value.
@@ -469,11 +494,16 @@ impl VM {
         arguments: Vec<Value>,
     ) -> Result<Value, RuntimeError> {
         let descriptor = self.get_or_bind_data_descriptor(spec)?;
-        self.construct_data_value_with_mapping(descriptor, &spec.argument_to_component, arguments)
+        self.construct_data_value_with_mapping_slice(descriptor, &spec.argument_to_component, &arguments)
     }
 
     /// Constructs a runtime Value for a data instance.
     pub fn construct_data_value(&mut self, descriptor_id: RuntimeDataDescriptorId, components: Vec<Value>) -> Result<Value, RuntimeError> {
+        self.construct_data_value_from_slice(descriptor_id, &components)
+    }
+
+    /// Constructs a runtime Value for a data instance from a borrowed component slice.
+    pub fn construct_data_value_from_slice(&mut self, descriptor_id: RuntimeDataDescriptorId, components: &[Value]) -> Result<Value, RuntimeError> {
         let desc = self
             .data_registry
             .descriptor(descriptor_id)
@@ -490,52 +520,77 @@ impl VM {
         if layout.is_nullary() {
             return Ok(Value::data_singleton(descriptor_id));
         }
-        let storage = ProductStorage::from_values(desc.layout, layout, &components).map_err(|e| RuntimeError::Internal(e.into()))?;
+        let storage = ProductStorage::from_values(desc.layout, layout, components).map_err(|e| RuntimeError::Internal(e.into()))?;
 
         let data_obj = crate::heap::DataObject::new(descriptor_id, storage);
         let data_ref = self.heap.alloc(Object::Data(Box::new(data_obj)));
         Ok(Value::obj(data_ref))
     }
+}
 
-    /// Loads a component from a DataObject or DataSingleton.
-    pub fn get_data_component(&self, receiver: Value, logical_index: u32) -> Result<Value, RuntimeError> {
-        if let Some(desc_id) = receiver.as_data_singleton() {
-            let _ = desc_id;
+pub(crate) struct RepresentedDataRead {
+    pub(crate) data_obj: crate::heap::ObjRef,
+    pub(crate) descriptor: RuntimeDataDescriptorId,
+    pub(crate) layout: crate::product::ProductLayoutId,
+    pub(crate) product_slot: u32,
+    pub(crate) rep_id: crate::vm::RuntimeRepresentationId,
+    pub(crate) exact_physical: RuntimeTypeRef,
+}
+
+pub(crate) enum DataSlotAccess {
+    Value(Value),
+    Represented(RepresentedDataRead),
+}
+
+impl VM {
+    /// Single-pass lookup + load (or represented-read descriptor) for declaration-ordinal Data components.
+    #[inline]
+    pub(crate) fn read_data_component_or_represented(
+        &self,
+        receiver: Value,
+        logical_index: u32,
+    ) -> Result<DataSlotAccess, RuntimeError> {
+        if receiver.as_data_singleton().is_some() {
             return Err(RuntimeError::Internal("data singleton has no components".into()));
         }
 
-        if let Some(obj_ref) = receiver.as_obj() {
-            if let Object::Data(data_obj) = self.heap.get(obj_ref) {
-                let desc = self
-                    .data_registry
-                    .descriptor(data_obj.descriptor)
-                    .ok_or_else(|| RuntimeError::Internal("unknown data descriptor".into()))?;
-                let layout = self
-                    .heap
-                    .product_layouts
-                    .get(desc.layout)
-                    .ok_or_else(|| RuntimeError::Internal("unknown product layout".into()))?;
-                let component_index = desc
-                    .component_slots
-                    .as_ref()
-                    .and_then(|slots| slots.get(logical_index as usize).copied())
-                    .or_else(|| desc.component_slots.is_none().then_some(logical_index))
-                    .ok_or_else(|| RuntimeError::Internal("unknown fixed data component".into()))?;
-                if desc
-                    .represented_slots
-                    .as_ref()
-                    .and_then(|slots| slots.get(component_index as usize))
-                    .is_some_and(Option::is_some)
-                {
-                    return Err(RuntimeError::Internal(
-                        "represented data component cannot be read synchronously without Rep.read".into(),
-                    ));
-                }
-                return data_obj
-                    .storage
-                    .load_component(layout, component_index)
-                    .map_err(|e| RuntimeError::Internal(e.into()));
+        if let Some(obj_ref) = receiver.as_obj()
+            && let Object::Data(data_obj) = self.heap.get(obj_ref)
+        {
+            let desc = self
+                .data_registry
+                .descriptor(data_obj.descriptor)
+                .ok_or_else(|| RuntimeError::Internal("unknown data descriptor".into()))?;
+            let layout = self
+                .heap
+                .product_layouts
+                .get(desc.layout)
+                .ok_or_else(|| RuntimeError::Internal("unknown product layout".into()))?;
+            let component_index = desc
+                .component_slots
+                .as_ref()
+                .and_then(|slots| slots.get(logical_index as usize).copied())
+                .or_else(|| desc.component_slots.is_none().then_some(logical_index))
+                .ok_or_else(|| RuntimeError::Internal("unknown fixed data component".into()))?;
+            if let Some(Some((rep_id, exact_physical))) = desc
+                .represented_slots
+                .as_ref()
+                .and_then(|slots| slots.get(component_index as usize).copied())
+            {
+                return Ok(DataSlotAccess::Represented(RepresentedDataRead {
+                    data_obj: obj_ref,
+                    descriptor: data_obj.descriptor,
+                    layout: data_obj.storage.layout_id(),
+                    product_slot: component_index,
+                    rep_id,
+                    exact_physical,
+                }));
             }
+            let val = data_obj
+                .storage
+                .load_component(layout, component_index)
+                .map_err(|e| RuntimeError::Internal(e.into()))?;
+            return Ok(DataSlotAccess::Value(val));
         }
 
         Err(RuntimeError::Type {
@@ -544,14 +599,12 @@ impl VM {
         })
     }
 
-    /// Loads an exact specialization-local product slot without interpreting
-    /// its index as a declaration component ordinal.
-    ///
-    /// Closed first-class Packs use the same logical product coordinate:
-    /// positionals precede labeled entries in their canonical shape. This lets
-    /// semantic Pack-label projection bypass selector dispatch without adding a
-    /// second representation-specific bytecode.
-    pub fn get_data_product_slot(&self, receiver: Value, logical_index: u32) -> Result<Value, RuntimeError> {
+    /// Single-pass lookup + load (or represented-read descriptor) for exact product slots (Data or Pack).
+    pub(crate) fn read_data_product_slot_or_represented(
+        &self,
+        receiver: Value,
+        logical_index: u32,
+    ) -> Result<DataSlotAccess, RuntimeError> {
         if receiver.as_data_singleton().is_some() {
             return Err(RuntimeError::Internal("data singleton has no components".into()));
         }
@@ -559,13 +612,14 @@ impl VM {
         if let Some(view) = self.pack_view_value(receiver) {
             let index = logical_index as usize;
             let positional_len = view.positional_len();
-            return if index < positional_len {
+            let val = if index < positional_len {
                 view.get_positional(index)
-                    .ok_or_else(|| RuntimeError::Internal("unknown exact Pack positional product slot".into()))
+                    .ok_or_else(|| RuntimeError::Internal("unknown exact Pack positional product slot".into()))?
             } else {
                 view.get_labeled_value(index - positional_len)
-                    .ok_or_else(|| RuntimeError::Internal("unknown exact Pack labeled product slot".into()))
+                    .ok_or_else(|| RuntimeError::Internal("unknown exact Pack labeled product slot".into()))?
             };
+            return Ok(DataSlotAccess::Value(val));
         }
 
         if let Some(obj_ref) = receiver.as_obj()
@@ -583,26 +637,57 @@ impl VM {
             if layout.component(logical_index).is_none() {
                 return Err(RuntimeError::Internal("unknown exact data product slot".into()));
             }
-            if desc
+            if let Some(Some((rep_id, exact_physical))) = desc
                 .represented_slots
                 .as_ref()
-                .and_then(|slots| slots.get(logical_index as usize))
-                .is_some_and(Option::is_some)
+                .and_then(|slots| slots.get(logical_index as usize).copied())
             {
-                return Err(RuntimeError::Internal(
-                    "represented data product slot cannot be read synchronously without Rep.read".into(),
-                ));
+                return Ok(DataSlotAccess::Represented(RepresentedDataRead {
+                    data_obj: obj_ref,
+                    descriptor: data_obj.descriptor,
+                    layout: data_obj.storage.layout_id(),
+                    product_slot: logical_index,
+                    rep_id,
+                    exact_physical,
+                }));
             }
-            return data_obj
+            let val = data_obj
                 .storage
                 .load_component(layout, logical_index)
-                .map_err(|e| RuntimeError::Internal(e.into()));
+                .map_err(|e| RuntimeError::Internal(e.into()))?;
+            return Ok(DataSlotAccess::Value(val));
         }
 
         Err(RuntimeError::Type {
             expected: "data object or Pack",
             found: receiver.type_name(),
         })
+    }
+
+    /// Loads a component from a DataObject or DataSingleton.
+    pub fn get_data_component(&self, receiver: Value, logical_index: u32) -> Result<Value, RuntimeError> {
+        match self.read_data_component_or_represented(receiver, logical_index)? {
+            DataSlotAccess::Value(val) => Ok(val),
+            DataSlotAccess::Represented(_) => Err(RuntimeError::Internal(
+                "represented data component cannot be read synchronously without Rep.read".into(),
+            )),
+        }
+    }
+
+    /// Loads an exact specialization-local product slot without interpreting
+    /// its index as a declaration component ordinal.
+    ///
+    /// Closed first-class Packs use the same logical product coordinate:
+    /// positionals precede labeled entries in their canonical shape. This lets
+    /// semantic Pack-label projection bypass selector dispatch without adding a
+    /// second representation-specific bytecode.
+    pub fn get_data_product_slot(&self, receiver: Value, logical_index: u32) -> Result<Value, RuntimeError> {
+        match self.read_data_product_slot_or_represented(receiver, logical_index)? {
+            DataSlotAccess::Value(val) => Ok(val),
+            DataSlotAccess::Represented(_) => Err(RuntimeError::Internal(
+                "represented data product slot cannot be read synchronously without Rep.read".into(),
+            )),
+        }
     }
 }
 

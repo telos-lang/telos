@@ -1,0 +1,117 @@
+from testkit import test
+from universe.reflect.type_descriptor import TypeDescriptor
+from weave_composable_api import Conformance, SurfaceCompat, Viewer
+from .support.fixtures import Accounts, Circle, Ledger, SavingsAccounts, Shape, Square, Text
+from weave_composable_api import Weave
+from .support.lcg import Lcg
+from .support.tag import Tag
+from .support.test import Test
+
+/// Open protocols: a closed literal would also demand that the value has no further entries.
+protocol HasArea { area -> Int; ... }
+protocol HasTitle { title -> String; ... }
+
+@test
+fn aSubclassSurfaceCoversItsSuperclassSurface() -> Unit {
+  let report = SurfaceCompat.between(
+    TypeDescriptor.reflect<Shape>(),
+    TypeDescriptor.reflect<Circle>(),
+    viewer: Viewer.library
+  )
+  Test.expect(report.isCompatible, "Circle can stand in for Shape: \(report.render)")
+  Test.expect(report.added.size >= 1, "and offers entries Shape lacks (radius)")
+}
+
+@test
+fn anUnrelatedSurfaceIsReportedWithTheMissingSelectors() -> Unit {
+  let report = SurfaceCompat.between(
+    TypeDescriptor.reflect<Shape>(),
+    TypeDescriptor.reflect<Text>(),
+    viewer: Viewer.library
+  )
+  Test.expect(not report.isCompatible, "Text cannot stand in for Shape")
+  Test.expectContains(report.render, "missing area", "the missing selector is named")
+}
+
+@test
+fn aNarrowedResultIsCoveredAndAWidenedOneIsNot() -> Unit {
+  let narrowed = SurfaceCompat.between(
+    TypeDescriptor.reflect<Accounts>(),
+    TypeDescriptor.reflect<SavingsAccounts>(),
+    viewer: Viewer.library
+  )
+  Test.expect(narrowed.isCompatible, "interest -> Int covers interest -> Number: \(narrowed.render)")
+  let widened = SurfaceCompat.between(
+    TypeDescriptor.reflect<SavingsAccounts>(),
+    TypeDescriptor.reflect<Accounts>(),
+    viewer: Viewer.library
+  )
+  Test.expect(not widened.isCompatible, "interest -> Number does not cover interest -> Int")
+  Test.expectContains(widened.render, "interest", "the widened selector is named")
+}
+
+@test
+fn theVMSubtypeRelationAndTheTelosSideOracleAgree() -> Unit {
+  let pairs = List<(TypeDescriptor, TypeDescriptor)>()
+  pairs.append((TypeDescriptor.reflect<Shape>(), TypeDescriptor.reflect<Circle>()))
+  pairs.append((TypeDescriptor.reflect<Shape>(), TypeDescriptor.reflect<Square>()))
+  pairs.append((TypeDescriptor.reflect<Shape>(), TypeDescriptor.reflect<Text>()))
+  pairs.append((TypeDescriptor.reflect<Accounts>(), TypeDescriptor.reflect<SavingsAccounts>()))
+  pairs.append((TypeDescriptor.reflect<SavingsAccounts>(), TypeDescriptor.reflect<Accounts>()))
+  pairs.append((TypeDescriptor.reflect<Circle>(), TypeDescriptor.reflect<Square>()))
+  for (requiredType, candidateType) in pairs {
+    let required = requiredType.surface(viewedFrom: Viewer.library)
+    let candidate = candidateType.surface(viewedFrom: Viewer.library)
+    let byVm = SurfaceCompat.check(required, candidate, viewer: Viewer.library)
+    let byOracle = SurfaceCompat.oracle(required, candidate, viewer: Viewer.library)
+    Test.expectEqual(
+      byVm.isCompatible,
+      byOracle.isCompatible,
+      "VM and oracle must agree for \(requiredType) and \(candidateType)"
+    )
+  }
+}
+
+@test
+fn nominalSubtypingImpliesSurfaceCompatibility() -> Unit {
+  let rng = Lcg(7)
+  let lattice = List<TypeDescriptor>()
+  lattice.append(TypeDescriptor.reflect<Shape>())
+  lattice.append(TypeDescriptor.reflect<Circle>())
+  lattice.append(TypeDescriptor.reflect<Square>())
+  lattice.append(TypeDescriptor.reflect<Text>())
+  lattice.append(TypeDescriptor.reflect<Accounts>())
+  lattice.append(TypeDescriptor.reflect<SavingsAccounts>())
+  let mut checked = 0
+  while checked < 64 {
+    let sub = lattice.at(rng.next(lattice.size))
+    let sup = lattice.at(rng.next(lattice.size))
+    if sub.isSubtype(of: sup, viewedFrom: Viewer.library) {
+      let report = SurfaceCompat.between(sup, sub, viewer: Viewer.library)
+      Test.expect(report.isCompatible, "\(sub) <: \(sup) must imply compatible surfaces: \(report.render)")
+    }
+    checked = checked + 1
+  }
+}
+
+@test
+fn conformanceExplainsAndAgreesWithTheIsOperator() -> Unit {
+  let circle = Circle(radius: 3)
+  let text = Text("hi")
+  Test.expect(Conformance.agreesWithIs<HasArea>(circle), "circle satisfies area")
+  Test.expect(Conformance.agreesWithIs<HasArea>(text), "text does not, and both ways agree")
+  Test.expect(Conformance.agreesWithIs<HasTitle>(text), "text has no title either")
+  let report = Conformance.explain<HasArea>(text)
+  Test.expect(not report.isCompatible, "explain reports the gap")
+  Test.expectContains(report.render, "missing area", "and names it")
+}
+
+@test
+fn aWovenValueSatisfiesAProtocolItsTargetClassDoesNotName() -> Unit {
+  let accounts = Accounts()
+  let proxy = Weave.of(accounts).with(Tag("t", List<String>())).build
+  Test.expect(proxy is Ledger, "the proxy conforms to Ledger by surface")
+  Test.expect(Conformance.agreesWithIs<Ledger>(proxy), "and the surface check agrees")
+  Test.expect(not (proxy is Accounts), "it is still not a nominal Accounts")
+}
+

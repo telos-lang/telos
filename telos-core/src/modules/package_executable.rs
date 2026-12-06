@@ -99,13 +99,63 @@ pub fn build_full_package_telosc_with_options(
 /// Built by the toolchain plan executor from a validated plan: Archon already
 /// chose every package, version, alias, and source-versus-artifact realization.
 /// Building from it never reads a `Archon.toml` or resolves a dependency.
+#[derive(Clone, Debug)]
+pub(crate) struct SharedDependencyArtifact {
+    bytes: Arc<Vec<u8>>,
+    artifact_digest: ArtifactDigest,
+    interface_digest: ArtifactDigest,
+}
+
+impl SharedDependencyArtifact {
+    pub(crate) fn new(bytes: Vec<u8>, artifact_digest: ArtifactDigest, interface_digest: ArtifactDigest) -> Self {
+        Self {
+            bytes: Arc::new(bytes),
+            artifact_digest,
+            interface_digest,
+        }
+    }
+
+    pub(crate) fn as_bytes(&self) -> &[u8] {
+        self.bytes.as_slice()
+    }
+
+    pub(crate) fn artifact_digest(&self) -> ArtifactDigest {
+        self.artifact_digest
+    }
+
+    pub(crate) fn interface_digest(&self) -> ArtifactDigest {
+        self.interface_digest
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct DependencyArtifactSet {
+    artifacts: Arc<[SharedDependencyArtifact]>,
+}
+
+impl DependencyArtifactSet {
+    pub(crate) fn new(artifacts: Vec<SharedDependencyArtifact>) -> Self {
+        Self {
+            artifacts: Arc::from(artifacts),
+        }
+    }
+
+    pub(crate) fn iter(&self) -> std::slice::Iter<'_, SharedDependencyArtifact> {
+        self.artifacts.iter()
+    }
+
+    pub(crate) fn as_slices(&self) -> Vec<&[u8]> {
+        self.artifacts.iter().map(SharedDependencyArtifact::as_bytes).collect()
+    }
+}
+
 pub(crate) struct ResolvedPackageGraph {
     /// Every node of the graph; edge targets index this list.
     pub(crate) specs: Vec<telos_modules::ResolvedProjectSpec>,
     /// Position of the package to build in `specs`. Must be source-realized.
     pub(crate) root: usize,
-    /// Bytes of every artifact node, authenticated by the caller.
-    pub(crate) dependency_artifacts: Vec<Vec<u8>>,
+    /// Shared immutable bytes and verified digests of every artifact node.
+    pub(crate) dependency_artifacts: DependencyArtifactSet,
     /// Logical target role used to scope stable testing identity.
     pub(crate) test_target_role: Option<telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2>,
 }
@@ -117,7 +167,7 @@ fn capture_resolved_graph(
     universe: &LoadedUniverseArtifact,
     limits: &ValidationLimits,
 ) -> Result<(PackageCompilerImage, AdmittedPackageSet), TeloscArtifactError> {
-    let dep_refs = graph.dependency_artifacts.iter().map(Vec::as_slice).collect::<Vec<_>>();
+    let dep_refs = graph.dependency_artifacts.as_slices();
     let prefix = admit_package_set(&dep_refs, universe, limits)?;
     let root_spec = graph
         .specs
@@ -177,17 +227,22 @@ pub(crate) fn build_incremental_package_telosc_from_resolved_graph(
     prior_incremental_graph: Option<&telos_semantic::incremental::IncrementalQueryGraphV1>,
 ) -> Result<(BuiltPackageTelosc, super::package_image::PackageIncrementalCaptureStats), TeloscArtifactError> {
     let target_role = graph.test_target_role.clone();
-    let dep_refs = graph.dependency_artifacts.iter().map(Vec::as_slice).collect::<Vec<_>>();
-    let mut prefix = admit_package_set(&dep_refs, universe, limits)?;
-    let mut projects = prefix.base.projects().as_ref().clone();
-    let prefix_base = Arc::new(
-        prior_loaded
-            .set
-            .base
-            .prefix_without_project(prior_loaded.project, limits)
-            .map_err(TeloscArtifactError::Staging)?,
-    );
-    prefix.base = prefix_base;
+    let dep_refs = graph.dependency_artifacts.as_slices();
+    let (prefix, mut projects) = if let Some((reused_prefix, reused_projects)) = prior_loaded.reuse_dependency_prefix(universe, &dep_refs, limits)? {
+        (reused_prefix, reused_projects)
+    } else {
+        let mut prefix = admit_package_set(&dep_refs, universe, limits)?;
+        let projects = prefix.base.projects().as_ref().clone();
+        let prefix_base = Arc::new(
+            prior_loaded
+                .set
+                .base
+                .prefix_without_project(prior_loaded.project, limits)
+                .map_err(TeloscArtifactError::Staging)?,
+        );
+        prefix.base = prefix_base;
+        (prefix, projects)
+    };
     let root_spec = graph
         .specs
         .get(graph.root)
@@ -604,6 +659,7 @@ struct AdmittedTestEntryAuthority {
 }
 
 /// One package of an admitted package set.
+#[derive(Clone)]
 struct AdmittedPackage {
     identity: StableProjectRef,
     project: ResolvedProjectId,
@@ -1247,6 +1303,28 @@ pub struct ResolvedDirectTestEntry {
     pub parameter_count: u32,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct AdmissionProvenance {
+    universe_digest: ArtifactDigest,
+    ordered_dependency_digests: Box<[ArtifactDigest]>,
+    limits: ValidationLimits,
+}
+
+impl AdmissionProvenance {
+    fn from_inputs(universe: &LoadedUniverseArtifact, dependencies: &[&[u8]], limits: &ValidationLimits) -> Self {
+        let ordered_dependency_digests = dependencies
+            .iter()
+            .map(|bytes| ArtifactDigest::digest(bytes))
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        Self {
+            universe_digest: universe.artifact_digest(),
+            ordered_dependency_digests,
+            limits: *limits,
+        }
+    }
+}
+
 /// One package artifact admitted over a loaded Universe artifact and the
 /// dependency package artifacts it was compiled against.
 pub struct LoadedPackageArtifact {
@@ -1256,6 +1334,8 @@ pub struct LoadedPackageArtifact {
     pub project: ResolvedProjectId,
     capabilities: telos_compiler_artifact::header::TeloscCapabilities,
     set: AdmittedPackageSet,
+    provenance: AdmissionProvenance,
+    dependency_projects: Option<Arc<ProjectUniverse>>,
 }
 
 /// Reads and admits a package artifact from disk; see [`load_package_telosc_from_bytes`].
@@ -1267,6 +1347,35 @@ pub fn load_package_telosc(
 ) -> Result<LoadedPackageArtifact, TeloscArtifactError> {
     let dependencies = dependencies.iter().map(std::fs::read).collect::<Result<Vec<_>, _>>()?;
     load_package_telosc_from_bytes(&std::fs::read(path)?, universe, &dependencies, limits)
+}
+
+/// Admits a package artifact over `universe` and borrowed `dependencies` slices
+/// without reading package source.
+pub fn load_package_telosc_from_slices(
+    bytes: &[u8],
+    universe: &LoadedUniverseArtifact,
+    dependencies: &[&[u8]],
+    limits: &ValidationLimits,
+) -> Result<LoadedPackageArtifact, TeloscArtifactError> {
+    let provenance = AdmissionProvenance::from_inputs(universe, dependencies, limits);
+    let mut blobs = Vec::with_capacity(dependencies.len() + 1);
+    blobs.extend_from_slice(dependencies);
+    blobs.push(bytes);
+    let (set, target_info) = admit_package_set_with_target(&blobs, universe, limits)?;
+    let (identity, project, capabilities) = target_info.ok_or(TeloscArtifactError::Capability("admitted package set lost its target artifact"))?;
+    let dependency_projects = if dependencies.is_empty() {
+        Some(Arc::clone(universe.formal_image.modules().projects()))
+    } else {
+        None
+    };
+    Ok(LoadedPackageArtifact {
+        identity,
+        project,
+        capabilities,
+        set,
+        provenance,
+        dependency_projects,
+    })
 }
 
 /// Admits a package artifact over `universe` and its `dependencies` without
@@ -1281,20 +1390,46 @@ pub fn load_package_telosc_from_bytes(
     dependencies: &[Vec<u8>],
     limits: &ValidationLimits,
 ) -> Result<LoadedPackageArtifact, TeloscArtifactError> {
-    let mut blobs = Vec::with_capacity(dependencies.len() + 1);
-    blobs.extend(dependencies.iter().map(Vec::as_slice));
-    blobs.push(bytes);
-    let (set, target_info) = admit_package_set_with_target(&blobs, universe, limits)?;
-    let (identity, project, capabilities) = target_info.ok_or(TeloscArtifactError::Capability("admitted package set lost its target artifact"))?;
-    Ok(LoadedPackageArtifact {
-        identity,
-        project,
-        capabilities,
-        set,
-    })
+    let dep_slices = dependencies.iter().map(Vec::as_slice).collect::<Vec<_>>();
+    load_package_telosc_from_slices(bytes, universe, &dep_slices, limits)
 }
 
 impl LoadedPackageArtifact {
+    pub(crate) fn reuse_dependency_prefix(
+        &self,
+        universe: &LoadedUniverseArtifact,
+        dependencies: &[&[u8]],
+        limits: &ValidationLimits,
+    ) -> Result<Option<(AdmittedPackageSet, ProjectUniverse)>, TeloscArtifactError> {
+        let current = AdmissionProvenance::from_inputs(universe, dependencies, limits);
+        if self.provenance != current {
+            return Ok(None);
+        }
+        let Some(ref dep_projects) = self.dependency_projects else {
+            return Ok(None);
+        };
+        let prefix_base = Arc::new(
+            self.set
+                .base
+                .prefix_without_project(self.project, limits)
+                .map_err(TeloscArtifactError::Staging)?,
+        );
+        let packages = self
+            .set
+            .packages
+            .iter()
+            .filter(|package| package.project != self.project)
+            .cloned()
+            .collect::<Vec<_>>();
+        Ok(Some((
+            AdmittedPackageSet {
+                base: prefix_base,
+                packages,
+            },
+            dep_projects.as_ref().clone(),
+        )))
+    }
+
     /// Explicit execution capability declared by the loaded artifact.
     pub fn execution_capability(&self) -> telos_compiler_artifact::test_catalog_v2::TestExecutionCapability {
         let target = self.target();
@@ -1452,6 +1587,13 @@ impl LoadedPackageArtifact {
         for _ in 0..WARMUP_ITERATIONS {
             Self::invoke_nullary_target(vm, callable)?;
         }
+        #[cfg(feature = "opcode-histogram")]
+        crate::opcode_stats::reset();
+        #[cfg(feature = "runtime-counters")]
+        {
+            vm.runtime_counters.reset();
+            vm.heap.counters.reset();
+        }
         let started = std::time::Instant::now();
         let mut iterations: u64 = 0;
         let min_window = std::time::Duration::from_millis(5);
@@ -1459,10 +1601,15 @@ impl LoadedPackageArtifact {
             Self::invoke_nullary_target(vm, callable)?;
             iterations += 1;
         }
+        let elapsed_nanoseconds = started.elapsed().as_nanos();
+        #[cfg(feature = "runtime-counters")]
+        vm.runtime_counters.dump_summary(&vm.heap.counters, iterations, &format!("{callable:?}"));
+        #[cfg(feature = "opcode-histogram")]
+        crate::opcode_stats::dump();
         Ok(DirectBenchmarkMeasurement {
             warmup_iterations: WARMUP_ITERATIONS,
             measured_iterations: iterations,
-            elapsed_nanoseconds: started.elapsed().as_nanos(),
+            elapsed_nanoseconds,
         })
     }
 

@@ -156,7 +156,7 @@ pub fn build_universe_artifact(state_dir: &Path, output: &Path, force_cold: bool
         producer_override: None,
     };
     let builder = IncrementalBuilder::new();
-    let report = builder.build_with_validated_incremental_compiler(
+    let report = builder.build_with_typed_validated_incremental_compiler(
         &request,
         |req, _staging, prior| compile_universe_candidate(prior, &ValidationLimits::default(), req.producer_fingerprints().semantic.0),
         |manifest, bytes| {
@@ -172,8 +172,9 @@ pub fn build_universe_artifact(state_dir: &Path, output: &Path, force_cold: bool
             {
                 return Err("prior Universe lacks retained public documentation".into());
             }
-            Ok(())
+            Ok(loaded)
         },
+        |_, _| Ok(()),
     )?;
 
     if explain {
@@ -218,23 +219,15 @@ fn cold_universe_candidate(limits: &ValidationLimits, rejection: Option<String>,
     })
 }
 
-fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &ValidationLimits, producer: [u8; 32]) -> Result<CompiledArtifact, String> {
+fn compile_universe_candidate(
+    prior: Option<&PriorBuild<'_, std::sync::Arc<LoadedUniverseArtifact>>>,
+    limits: &ValidationLimits,
+    producer: [u8; 32],
+) -> Result<CompiledArtifact, String> {
     let Some(prior) = prior else {
         return cold_universe_candidate(limits, None, producer);
     };
-    // Build state is never authority: use the full consumer reader before
-    // exposing reconstructed products to either the semantic or lowering lane.
-    let loaded = match load_universe_telosc_from_bytes(prior.bytes, limits) {
-        Ok(loaded) if loaded.has_portable_executable() && loaded.header().source_digest == prior.manifest.source_digest => loaded,
-        Ok(_) => {
-            return cold_universe_candidate(
-                limits,
-                Some("prior artifact disagrees with its manifest or lacks executable products".into()),
-                producer,
-            );
-        }
-        Err(error) => return cold_universe_candidate(limits, Some(error.to_string()), producer),
-    };
+    let loaded = prior.validated;
     let mut prior_sources = BTreeMap::new();
     for module in loaded.formal_image.modules().linked().modules.keys() {
         let Some(digest) = prior.manifest.module_fingerprints.get(&module.to_string()) else {
@@ -539,6 +532,7 @@ mod incremental_regressions {
             incremental_graph_digest: None,
         };
         let cold_view = TeloscContainerView::parse(&cold.bytes, &limits).unwrap();
+        let validated = load_universe_telosc_from_bytes(&cold.bytes, &limits).unwrap();
         for disposition in [Disposition::Reassembled, Disposition::Relowered, Disposition::Incremental] {
             let started = std::time::Instant::now();
             let prior = PriorBuild {
@@ -546,6 +540,7 @@ mod incremental_regressions {
                 bytes: &cold.bytes,
                 disposition: disposition.clone(),
                 incremental_graph: None,
+                validated: &validated,
             };
             let warmed = compile_universe_candidate(Some(&prior), &limits, PRODUCER.semantic.0).unwrap_or_else(|error| panic!("{disposition:?}: {error}"));
             eprintln!("{disposition:?}: {:?}", started.elapsed());

@@ -81,5 +81,19 @@ macro_rules! perf_counter {
     }};
 }
 
+/// Increments a VM-local runtime attribution counter when `runtime-counters` is enabled.
+#[macro_export]
+macro_rules! vm_counter {
+    ($vm:expr, $($field:ident).+ $(, $amount:expr)? $(,)?) => {{
+        #[cfg(feature = "runtime-counters")]
+        {
+            let delta: u64 = $crate::vm_counter!(@amount $($amount)?);
+            $vm.runtime_counters.$($field).+ += delta;
+        }
+    }};
+    (@amount) => { 1u64 };
+    (@amount $amount:expr) => { ($amount) as u64 };
+}
+
 #[cfg(test)]
 mod tests {}

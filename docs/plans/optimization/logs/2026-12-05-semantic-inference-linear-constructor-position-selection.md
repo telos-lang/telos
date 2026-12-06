@@ -2,7 +2,7 @@
 
 Date: 2026-12-05
 
-Subplan/task: [OPT-020](../tickets/OPT-020-constructor-position-uniqueness.md)
+Subplan/task: [OPT-020](../../../workflow/tasks/closed/optimization/OPT-020-constructor-position-uniqueness.md)
 
 Status: STRUCTURAL_VERIFIED
 

@@ -1,0 +1,68 @@
+from testkit import bench
+from universe.time.clock import SystemClock
+from weave_composable_api import Weave, cached, lru
+from weave_composable_api.intercept import Memoize
+from .support.fixtures import Pure
+
+class CachedTarget {
+  mut _counter: Int
+
+  init Self() {
+    _counter = 0
+  }
+
+  direct(_ n: Int) -> Int { n * n }
+
+  @lru(128)
+  cachedSquare(_ n: Int) -> Int { n * n }
+
+  @lru(1)
+  evictingSquare(_ n: Int) -> Int { n * n }
+
+  @cached
+  schema -> Int { 42 }
+
+  nextKey -> Int {
+    _counter = _counter + 1
+    _counter
+  }
+}
+
+let cacheBenchTarget = CachedTarget()
+let cacheBenchClock = SystemClock.instance
+let _ = cacheBenchTarget.cachedSquare(7)
+let _ = cacheBenchTarget.schema
+let cacheBenchMemo = Weave.of(Pure())
+  .with(Memoize.everything(capacity: 128, clock: cacheBenchClock))
+  .build
+let _ = cacheBenchMemo.square(7)
+
+@bench
+fn directCall() -> Int {
+  cacheBenchTarget.direct(7)
+}
+
+@bench
+fn directChangingKeyCall() -> Int {
+  cacheBenchTarget.direct(cacheBenchTarget.nextKey)
+}
+
+@bench
+fn lruHit() -> Int {
+  cacheBenchTarget.cachedSquare(7)
+}
+
+@bench
+fn lruMissAndEviction() -> Int {
+  cacheBenchTarget.evictingSquare(cacheBenchTarget.nextKey)
+}
+
+@bench
+fn cachedGetterHit() -> Int {
+  cacheBenchTarget.schema
+}
+
+@bench
+fn memoizeProxyHit() -> Int {
+  cacheBenchMemo.square(7)
+}

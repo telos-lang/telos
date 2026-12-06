@@ -639,9 +639,22 @@ impl VM {
     ) -> VmDriveResult<WorldBindingResolution> {
         match binding {
             super::dispatch_world::WorldMethodBinding::Direct(method) => Ok(WorldBindingResolution::Selected(*method)),
-            super::dispatch_world::WorldMethodBinding::Route { head, arms } => {
+            super::dispatch_world::WorldMethodBinding::Route { head, arms, plan } => {
                 self.authorize_method_access_as(*head, caller_authority.0, caller_authority.1)?;
-                match self.select_route_arms_with_layout(*head, arms, arity, layout)? {
+                let mut fast_hit = false;
+                let selection = match plan {
+                    crate::method::RoutePlanState::Ready(plan) => {
+                        fast_hit = true;
+                        self.select_route_plan(*head, plan, arity, layout)?
+                    }
+                    crate::method::RoutePlanState::Invalid(msg) => return Err(RuntimeError::Internal((*msg).into()).into()),
+                    crate::method::RoutePlanState::Pending => self.select_route_arms_with_layout(*head, arms, arity, layout)?,
+                };
+                crate::vm_counter!(self, route.route_selections);
+                if fast_hit {
+                    crate::vm_counter!(self, route.route_plan_fast_hits);
+                }
+                match selection {
                     super::dispatch::RouteSelection::Selected(arm) => Ok(WorldBindingResolution::Selected(arm)),
                     super::dispatch::RouteSelection::NoAdmittingArm(_) if self.native_candidate_boundary == Some(self.native_activation_depth + 1) => {
                         Err(crate::error::PhError::NativeDecline.into())
@@ -1079,9 +1092,22 @@ impl VM {
                 let capture = self.capture_dispatch_world();
                 if let Some(binding) = self.lookup_class_family_binding(source_class, selector, &capture) {
                     match binding {
-                        super::dispatch_world::WorldMethodBinding::Route { head, arms } => {
+                        super::dispatch_world::WorldMethodBinding::Route { head, arms, plan } => {
                             let layout = self.invocation_layout_for_selector(selector, arity)?;
-                            match self.select_route_arms_with_layout(head, &arms, arity, Some(&layout))? {
+                            let mut fast_hit = false;
+                            let selection = match plan {
+                                crate::method::RoutePlanState::Ready(plan) => {
+                                    fast_hit = true;
+                                    self.select_route_plan(head, &plan, arity, Some(&layout))?
+                                }
+                                crate::method::RoutePlanState::Invalid(msg) => return Err(RuntimeError::Internal((*msg).into()).into()),
+                                crate::method::RoutePlanState::Pending => self.select_route_arms_with_layout(head, &arms, arity, Some(&layout))?,
+                            };
+                            crate::vm_counter!(self, route.route_selections);
+                            if fast_hit {
+                                crate::vm_counter!(self, route.route_plan_fast_hits);
+                            }
+                            match selection {
                                 super::dispatch::RouteSelection::Selected(selected_arm) => {
                                     let effective_env = if type_environment == crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY
                                         && crate::typing::runtime_conformance::method_requires_runtime_environment(self, self.stack[receiver_idx], selected_arm)

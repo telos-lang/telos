@@ -152,6 +152,8 @@ impl VM {
 
                 #[cfg(feature = "fiber-pool")]
                 fiber_pool: Vec::new(),
+                #[cfg(feature = "runtime-counters")]
+                runtime_counters: crate::vm::runtime_counters::RuntimeCounters::default(),
             };
             let _ = vm.ensure_canonical_universe_enum_registered(&telos_semantic::core_surface::CoreDeclarationIds::default().option);
             let _ = vm.ensure_canonical_universe_enum_registered(&telos_semantic::core_surface::CoreDeclarationIds::default().bool_);

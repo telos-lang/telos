@@ -251,11 +251,11 @@ class Histogram {
   }
 
   /// Forgets everything.
-  clear -> Unit {
+  clear() -> Unit {
     _by.clear
   }
 }
 
 impl TimingSink for Histogram {}
 
-export LatencySnapshot, LatencyStats, Histogram
+export LatencySnapshot, Histogram

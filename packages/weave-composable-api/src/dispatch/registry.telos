@@ -27,6 +27,12 @@ data Handles()
 /// by reified type test (MTH-TYPED-ATTRIBUTES).
 impl Attribute for Handles {}
 
+/// Canonical lower-snake-case marker. `Handles` remains as a compatibility
+/// declaration; discovery accepts either marker and deduplicates methods that
+/// deliberately carry both.
+data handles()
+impl Attribute for handles {}
+
 /// One handler: which type it admits, which exact method runs, and on what.
 data Binding(
   /// The declared type of the handler's single positional parameter.
@@ -132,13 +138,13 @@ class Registry {
         removed = removed + 1
       }
     }
-    if removed > 0 { _choices.clear }
+    if removed > 0 { _choices.clear() }
     removed
   }
 
-  clear -> Unit {
+  clear() -> Unit {
     _bindings.clear
-    _choices.clear
+    _choices.clear()
   }
 
   /// Immutable registry/cache statistics.
@@ -170,17 +176,38 @@ class Registry {
     self
   }
 
-  /// Registers every method of `target` that carries a `Handles` attribute.
+  /// Registers every method carrying either canonical `@handles` or the
+  /// compatibility `@Handles` marker. A method carrying both is registered once.
   discover(_ target: Any) -> Registry {
-    let methods = MethodIndex.of(target.class).attributed<Handles>()
-    let mut index = 0
-    while index < methods.size {
-      let method = methods.at(index)
+    let index = MethodIndex.of(target.class)
+    let methods = List<MethodDescriptor>()
+    let legacy = index.attributed<Handles>()
+    let canonical = index.attributed<handles>()
+    let mut cursor = 0
+    while cursor < legacy.size {
+      methods.append(legacy.at(cursor))
+      cursor = cursor + 1
+    }
+    cursor = 0
+    while cursor < canonical.size {
+      let candidate = canonical.at(cursor)
+      let mut duplicate = false
+      let mut existing = 0
+      while existing < methods.size and not duplicate {
+        duplicate = methods.at(existing) == candidate
+        existing = existing + 1
+      }
+      if not duplicate { methods.append(candidate) }
+      cursor = cursor + 1
+    }
+    cursor = 0
+    while cursor < methods.size {
+      let method = methods.at(cursor)
       match method.selector {
         Option::Some(selector) => self.register(target, selector, target.class.acquire(method, for: selector).unwrap)
         Option::None => {}
       }
-      index = index + 1
+      cursor = cursor + 1
     }
     self
   }
@@ -193,7 +220,7 @@ class Registry {
     match parameters.at(0) {
       ParameterDescriptor::Positional(command) => {
         _bindings.append(Binding(command: command, selector: selector, target: target, method: method))
-        _choices.clear
+        _choices.clear()
       }
       _ => {
         throw NoHandlerError("\(selector): a handler's parameter must be positional")
@@ -334,4 +361,4 @@ class Registry {
   }
 }
 
-export Handles, Binding, RegistryStats, Registry
+export Handles, handles, Binding, RegistryStats, Registry

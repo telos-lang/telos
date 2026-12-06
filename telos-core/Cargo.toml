@@ -79,6 +79,9 @@ fiber-pool = []
 # build, wall-clock from a default build, divided. That keeps the counter's own cost
 # out of the number it produces. `benchmarks/vm/opcode-cost.py` does exactly this.
 opcode-histogram = []
+# Deterministic runtime attribution counters (RTO-001): compiled out completely
+# unless enabled. Never publish wall-clock timings from a `runtime-counters` build.
+runtime-counters = []
 # Criterion is only used by `benches/vm_bench.rs`. Keep its sizable dependency
 # graph out of ordinary test builds; opt in with `--features benchmarks`.
 benchmarks = ["dep:criterion"]

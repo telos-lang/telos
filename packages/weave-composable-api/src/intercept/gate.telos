@@ -30,7 +30,7 @@ class Revoker {
   }
 
   /// Makes every gated proxy reject every later call. Irreversible.
-  revoke -> Unit {
+  revoke() -> Unit {
     _revoked = true
   }
 

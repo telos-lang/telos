@@ -4,53 +4,9 @@ namespace = "weave_composable_api"
 version = "0.1.0"
 
 [dependencies]
+
+[dev-dependencies]
 testkit = { path = "../testkit" }
 
 [lib]
 
-[tests]
-namespace = "weave_composable_api_tests"
-path = "tests/src"
-
-[[test]]
-name = "runtime"
-entry = "weave_composable_api_tests.main"
-
-[[test]]
-name = "transformations"
-entry = "weave_composable_api_tests.transformers_main"
-
-[examples]
-namespace = "weave_composable_api_examples"
-
-[[example]]
-name = "service_stack"
-entry = "weave_composable_api_examples.service_stack"
-
-[[example]]
-name = "cache_attributes"
-entry = "weave_composable_api_examples.cache_attributes"
-
-[benches]
-namespace = "weave_composable_api_benches"
-path = "benchmarks"
-
-[[bench]]
-name = "intercept_overhead"
-entry = "weave_composable_api_benches.intercept_overhead"
-
-[[bench]]
-name = "dispatch_paths"
-entry = "weave_composable_api_benches.dispatch_paths"
-
-[[bench]]
-name = "reflection_cost"
-entry = "weave_composable_api_benches.reflection_cost"
-
-[[bench]]
-name = "memory_churn"
-entry = "weave_composable_api_benches.memory_churn"
-
-[[bench]]
-name = "cache_attributes"
-entry = "weave_composable_api_benches.cache_attributes"

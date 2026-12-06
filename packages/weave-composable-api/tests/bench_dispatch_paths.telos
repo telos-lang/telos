@@ -1,0 +1,128 @@
+from testkit import bench
+from universe.message import Message
+from universe.pack import Pack
+from universe.selector import Selector
+from weave_composable_api import Composite, MethodIndex, Multimethod, Registry, Send, handles
+from .support.fixtures import Accounts, Circle, Shape
+
+base class Command {}
+class Ping is Command {}
+
+class Handlers {
+  @handles
+  onPing(_ command: Ping) -> Int { 1 }
+}
+
+class Calc {
+  double(_ n: Int) -> Int { n * 2 }
+}
+
+let dispatchCalc = Calc()
+let dispatchDynamic: Dynamic = dispatchCalc
+let dispatchDoubleSelector = Selector.parse("double(_)").unwrap
+let dispatchMessage = Message<Selector, Pack<Int>, Int>(
+  for: dispatchDoubleSelector,
+  with: Pack(21)
+).unwrap
+let dispatchResolution = dispatchCalc.class.effectiveMethods
+  .resolveDynamic(dispatchDoubleSelector, for: dispatchMessage.argumentTypes)
+  .unwrap
+let dispatchMethod = dispatchCalc.class
+  .acquire(dispatchResolution.selection.method, for: dispatchDoubleSelector)
+  .unwrap
+
+let dispatchDelegates = List<Any>()
+dispatchDelegates.append(Accounts())
+dispatchDelegates.append(dispatchCalc)
+let dispatchComposite: Dynamic = Composite(dispatchDelegates)
+
+let dispatchShapes = Multimethod<Int>.named("area")
+dispatchShapes.on1<Shape>(|shape| { 1 })
+dispatchShapes.on1<Circle>(|circle| { 2 })
+let dispatchCircle = Circle(radius: 1)
+let _ = dispatchShapes.call1(dispatchCircle)
+
+let dispatchRegistry = Registry.standard.discover(Handlers())
+let dispatchPing = Ping()
+let _ = dispatchRegistry.dispatch<Ping, Int>(dispatchPing)
+let dispatchIndex = MethodIndex.of(dispatchCalc.class)
+
+@bench
+fn directSend() -> Int {
+  dispatchCalc.double(21)
+}
+
+@bench
+fn typedReflectiveSend() -> Int {
+  dispatchCalc.send(#double(_), 21)
+}
+
+@bench
+fn dynamicSend() -> Int {
+  dispatchDynamic.double(21)
+}
+
+@bench
+fn prebuiltMessageSend() -> Int {
+  dispatchMessage.send(to: dispatchCalc)
+}
+
+@bench
+fn dynamicResolution() -> Any {
+  dispatchCalc.class.effectiveMethods.resolveDynamic(
+    dispatchDoubleSelector,
+    for: dispatchMessage.argumentTypes
+  )
+}
+
+@bench
+fn prebuiltDynamicMethodInvoke() -> Int {
+  dispatchMethod.invoke(dispatchMessage, on: dispatchCalc)
+}
+
+@bench
+fn constructMessageAndSend() -> Int {
+  match Message<Selector, Pack<Int>, Int>(
+    for: dispatchDoubleSelector,
+    with: Pack(21)
+  ) {
+    Result::Ok(message) => message.send(to: dispatchCalc)
+    Result::Error(_) => 0
+  }
+}
+
+@bench
+fn erasedSend() -> Int {
+  Send.erased<Pack<Int>, Int>(dispatchCalc, dispatchDoubleSelector, 21)
+}
+
+@bench
+fn compositeDoesNotUnderstand() -> Int {
+  dispatchComposite.double(21)
+}
+
+@bench
+fn multimethodCachedArm() -> Int {
+  dispatchShapes.call1(dispatchCircle)
+}
+
+@bench
+fn multimethodUncachedArm() -> Int {
+  dispatchShapes.flush()
+  dispatchShapes.call1(dispatchCircle)
+}
+
+@bench
+fn registryCachedBinding() -> Int {
+  dispatchRegistry.dispatch<Ping, Int>(dispatchPing)
+}
+
+@bench
+fn methodIndexBuild() -> MethodIndex {
+  MethodIndex.of(dispatchCalc.class)
+}
+
+@bench
+fn methodIndexLookup() -> Any {
+  dispatchIndex.named(Symbol("double"))
+}

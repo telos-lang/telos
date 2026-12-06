@@ -13,6 +13,12 @@ path = "src/lib.rs"
 name = "archon"
 path = "src/main.rs"
 
+[features]
+default = []
+opcode-histogram = ["telos-core/opcode-histogram"]
+runtime-counters = ["telos-core/runtime-counters"]
+perf-observability = ["telos-core/perf-observability", "telos-semantic/perf-observability", "telos-cli/perf-observability"]
+
 [dependencies]
 clap = { version = "4.5.41", features = ["derive"] }
 semver = { version = "1", features = ["serde"] }

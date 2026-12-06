@@ -1,0 +1,145 @@
+from testkit import bench
+from universe.time.clock import SystemClock
+from universe.time.duration import Duration
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
+from weave_composable_api import (
+  BreakerScope,
+  ContractPolicy,
+  Histogram,
+  RetryPolicy,
+  CallLog,
+  Tracer,
+  Weave,
+  spying(into: _),
+  timing(into: _, clock: _),
+  tracing(into: _),
+)
+from weave_composable_api.intercept import CircuitBreaker, LeanTiming, Memoize, NoSleeper, RateLimiter, Retry
+from .support.fixtures import Pure
+
+data Noop()
+
+impl<S> Intercept<S> for Noop {
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    inv.proceed()
+  }
+}
+
+fn noopStack(_ depth: Int) -> Pure::Surface {
+  let layers = List<Noop>()
+  let mut n = 0
+  while n < depth {
+    layers.append(Noop())
+    n = n + 1
+  }
+  Weave.stack(Pure(), layers)
+}
+
+let overheadClock = SystemClock.instance
+let overheadDirect = Pure()
+let overheadNoop1 = noopStack(1)
+let overheadNoop2 = noopStack(2)
+let overheadNoop4 = noopStack(4)
+let overheadNoop8 = noopStack(8)
+let overheadNoop16 = noopStack(16)
+let overheadNoop32 = noopStack(32)
+let overheadNoop = Weave.of(Pure()).with(Noop()).build
+let overheadHistogram = Histogram()
+let overheadTiming = Weave.of(Pure()).with(timing(into: overheadHistogram, clock: overheadClock)).build
+let overheadLean = Weave.of(Pure()).with(LeanTiming(overheadHistogram, clock: overheadClock)).build
+let overheadTracer = Tracer(overheadClock)
+let overheadTracing = Weave.of(Pure()).with(tracing(into: overheadTracer)).build
+let overheadSpy = Weave.of(Pure()).with(spying(into: CallLog())).build
+let overheadMemo = Weave.of(Pure()).with(Memoize.everything(capacity: 128, clock: overheadClock)).build
+let _ = overheadMemo.square(7)
+let overheadRetry = Weave.of(Pure()).with(Retry(RetryPolicy.attempts(3), sleeper: NoSleeper())).build
+let overheadBreaker = Weave.of(Pure()).with(
+  CircuitBreaker(
+    scope: BreakerScope::Whole,
+    threshold: 5,
+    cooldown: Duration.seconds(1),
+    clock: overheadClock
+  )
+).build
+let overheadLimiter = Weave.of(Pure()).with(
+  RateLimiter(capacity: 1000000000, perSecond: 1000000000, clock: overheadClock)
+).build
+let overheadContracts = Weave.of(Pure()).with(ContractPolicy().attach).build
+let overheadStack = Weave.of(Pure())
+  .with(Memoize.everything(capacity: 128, clock: overheadClock))
+  .with(timing(into: Histogram(), clock: overheadClock))
+  .with(
+    CircuitBreaker(
+      scope: BreakerScope::PerSelector,
+      threshold: 5,
+      cooldown: Duration.seconds(1),
+      clock: overheadClock
+    )
+  )
+  .with(Retry(RetryPolicy.attempts(3), sleeper: NoSleeper()))
+  .with(ContractPolicy().attach)
+  .build
+let _ = overheadStack.square(7)
+
+@bench
+fn directSend() -> Int { overheadDirect.square(7) }
+
+@bench
+fn noopDepth1() -> Int { overheadNoop1.square(7) }
+
+@bench
+fn noopDepth2() -> Int { overheadNoop2.square(7) }
+
+@bench
+fn noopDepth4() -> Int { overheadNoop4.square(7) }
+
+@bench
+fn noopDepth8() -> Int { overheadNoop8.square(7) }
+
+@bench
+fn noopDepth16() -> Int { overheadNoop16.square(7) }
+
+@bench
+fn noopDepth32() -> Int { overheadNoop32.square(7) }
+
+@bench
+fn noopAspect() -> Int { overheadNoop.square(7) }
+
+@bench
+fn timingAspect() -> Int { overheadTiming.square(7) }
+
+@bench
+fn leanTimingAspect() -> Int { overheadLean.square(7) }
+
+@bench
+fn tracingAspect() -> Int {
+  let value = overheadTracing.square(7)
+  overheadTracer.clear()
+  value
+}
+
+@bench
+fn spyAspect() -> Int { overheadSpy.square(7) }
+
+@bench
+fn memoizeHitAspect() -> Int { overheadMemo.square(7) }
+
+@bench
+fn retrySuccessAspect() -> Int { overheadRetry.square(7) }
+
+@bench
+fn closedBreakerAspect() -> Int { overheadBreaker.square(7) }
+
+@bench
+fn admittingRateLimiterAspect() -> Int { overheadLimiter.square(7) }
+
+@bench
+fn emptyContractsAspect() -> Int { overheadContracts.square(7) }
+
+@bench
+fn fiveLayerMemoizedStack() -> Int { overheadStack.square(7) }

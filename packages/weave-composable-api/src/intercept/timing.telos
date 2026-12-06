@@ -75,7 +75,7 @@ impl<S, Sink> Intercept<S> for Timing<Sink>
 
 /// Failure-blind timing with no closure and no `Attempt`. A raised error skips
 /// the report. It exists to price the cheapest possible handler against `Timing`
-/// in `benchmarks/intercept_overhead.telos`.
+/// by the `@bench` registrations in `tests/bench_intercept_overhead.telos`.
 data LeanTiming<Sink>(_ sink: Sink, clock: Clock)
   where Sink |= TimingSink
 

@@ -1,0 +1,41 @@
+from testkit import example
+from weave_composable_api import lru, cached
+
+class Catalog {
+  mut _lookups: Int
+  mut _schemaBuilds: Int
+
+  init Self() {
+    _lookups = 0
+    _schemaBuilds = 0
+  }
+
+  @lru(32)
+  product(_ id: Int) -> String {
+    _lookups = _lookups + 1
+    "product-\(id)"
+  }
+
+  @cached
+  schema -> String {
+    _schemaBuilds = _schemaBuilds + 1
+    "catalog-schema"
+  }
+
+  lookups -> Int { _lookups }
+  schemaBuilds -> Int { _schemaBuilds }
+}
+
+@example
+fn cacheAttributes() -> Unit {
+  let catalog = Catalog()
+
+  System.print(catalog.product(7))
+  System.print(catalog.product(7))
+  System.print(catalog.lookups)
+
+  System.print(catalog.schema)
+  System.print(catalog.schema)
+  System.print(catalog.schemaBuilds)
+  ()
+}

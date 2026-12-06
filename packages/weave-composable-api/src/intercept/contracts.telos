@@ -338,4 +338,4 @@ impl<S> Intercept<S> for Contracts {
   }
 }
 
-export Phase, Clause, ContractPolicy, Contracts
+export Phase, ContractPolicy, Contracts

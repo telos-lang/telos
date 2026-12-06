@@ -14,9 +14,9 @@ A speedup does not compensate for a collapsed cancellation/budget outcome or sta
 This workspace does not duplicate SBUD verification.
 
 Use:
-- [SBUD-001](../../semantic-analysis-budget-optimization/tickets/SBUD-001-preserve-resource-outcomes-and-budget-provenance.md) for resource-terminal correctness;
-- [SBUD-003](../../semantic-analysis-budget-optimization/tickets/SBUD-003-semantic-work-attribution-and-budget-diagnostics.md) for charged-work attribution;
-- [SBUD-010](../../semantic-analysis-budget-optimization/tickets/SBUD-010-scaling-regression-and-qualification.md) for large-function/budget scaling.
+- [SBUD-001](../../../workflow/tasks/closed/semantic-analysis-budget-optimization/SBUD-001-preserve-resource-outcomes-and-budget-provenance.md) for resource-terminal correctness;
+- [SBUD-003](../../../workflow/tasks/closed/semantic-analysis-budget-optimization/SBUD-003-semantic-work-attribution-and-budget-diagnostics.md) for charged-work attribution;
+- [SBUD-010](../../../workflow/tasks/open/semantic-analysis-budget-optimization/SBUD-010-scaling-regression-and-qualification.md) for large-function/budget scaling.
 
 SCO tests add algorithmic locality/allocation/incrementality assertions.
 

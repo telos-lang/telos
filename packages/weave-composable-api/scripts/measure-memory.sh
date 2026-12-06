@@ -1,20 +1,22 @@
 #!/bin/sh
-# Peak resident memory of one weave-composable-api benchmark target.
+# Peak resident memory for one attribute-registered weave benchmark filter.
 #
-# Telos exposes no heap counter, so this wraps `archon bench` in the OS accounting
-# (`/usr/bin/time -l` on macOS, `-v` on Linux) and prints peak RSS next to the benchmark's own
-# `##phase`, `##bench` and `##retained` markers. Run from the repository root:
+# Telos exposes no heap counter, so this wraps `archon bench` in OS accounting
+# (`/usr/bin/time -l` on macOS, `-v` on Linux). Archon owns the benchmark
+# warmup/measurement protocol and renders `BENCH ... ns/iter` records.
 #
-#   packages/weave-composable-api/scripts/measure-memory.sh memory_churn
+# Run from the repository root, filtering by module or callable identity:
 #
-# The peak covers the whole process, compilation included, so compare scenarios by running each
-# bench target in its own process, or read growth from the `drift` column and `##retained` lines.
-# A scenario that retains memory shows a peak that grows with `iterations`; a bounded one stays flat.
+#   packages/weave-composable-api/scripts/measure-memory.sh bench_memory_churn
+#   packages/weave-composable-api/scripts/measure-memory.sh proxyChurn
+#
+# Peak RSS covers compilation plus execution, so compare equivalent filters on
+# the same toolchain/artifact state rather than treating one run as heap usage.
 #
 # Environment: ARCHON (default target/debug/archon), ARCHON_TOOLCHAIN (default .).
 set -eu
 
-bench="${1:?usage: measure-memory.sh <bench-name>}"
+bench="${1:?usage: measure-memory.sh <bench-filter>}"
 archon="${ARCHON:-target/debug/archon}"
 toolchain="${ARCHON_TOOLCHAIN:-.}"
 
@@ -24,9 +26,8 @@ case "$(uname)" in
 esac
 
 # shellcheck disable=SC2086
-$timer "$archon" bench --manifest-path packages/weave-composable-api/Archon.toml --toolchain "$toolchain" --bench "$bench" 2>&1 | awk -v pattern="$pattern" '
-  /^##phase/    { print; next }
-  /^##bench/    { print; next }
-  /^##retained/ { print; next }
+$timer "$archon" bench --manifest-path packages/weave-composable-api/Archon.toml \
+  --toolchain "$toolchain" --tests --filter "$bench" 2>&1 | awk -v pattern="$pattern" '
+  /^  BENCH /   { print; next }
   $0 ~ pattern  { print "##peak-rss\t" $0 }
 '

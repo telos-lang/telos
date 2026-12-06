@@ -1,0 +1,160 @@
+from universe.collection import MutMap
+from testkit import test, tag, timeout
+from universe.pack import Pack
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
+from universe.time.duration import Duration
+from universe.time.testing import ManualClock
+from weave_composable_api import Histogram, Mirror, TimingRecord, Weave
+from weave_composable_api.intercept import Memoize
+from weave_composable_api.support import Lru
+from .support.fixtures import Accounts, Pure
+from .support.lcg import Lcg
+from .support.tag import Tag
+from .support.test import Test
+
+/// Position lookup for the reference model.
+class Positions {
+  /// Index of `key` in `items`, or -1.
+  Self.of(_ items: List<Int>, _ key: Int) -> Int {
+    let mut index = 0
+    while index < items.size {
+      if items.at(index) == key {
+        return index
+      }
+      index = index + 1
+    }
+    -1
+  }
+}
+
+@test
+@tag(#stress)
+fn sixtyFourStackedLayersDeliverExactlyOnce() -> Unit {
+  let trail = List<String>()
+  let layers = List<Tag>()
+  let mut layer = 0
+  while layer < 64 {
+    layers.append(Tag("l\(layer)", trail))
+    layer = layer + 1
+  }
+  let accounts = Accounts()
+  let svc = Weave.stack(accounts, layers)
+  svc.open("a", balance: 1)
+  Test.expectEqual(trail.size, 128, "every layer entered and left once")
+  Test.expectEqual(accounts.writes, 1, "the target ran exactly once")
+}
+
+@test
+@tag(#stress)
+fn proxiesOfOneShapeShareOneGeneratedTypeWhateverTheirTarget() -> Unit {
+  let first = Weave.of(Accounts()).with(Tag("t", List<String>())).build
+  let second = Weave.of(Accounts()).with(Tag("u", List<String>())).build
+  Test.expectEqual(TypeDescriptor(of: first), TypeDescriptor(of: second), "same stub shape, same type (target identity is not in the key)")
+  let layered = Weave.of(Accounts())
+    .with(Tag("t", List<String>()))
+    .with(Tag("u", List<String>()))
+    .build
+  Test.expectEqual(TypeDescriptor(of: layered), TypeDescriptor(of: first), "stacking adds no stubs to the shape")
+}
+
+@test
+@tag(#stress)
+@timeout(Duration.seconds(900))
+fn manyShortLivedProxiesStayCorrectAcrossCollections() -> Unit {
+  let mut round = 0
+  let mut total = 0
+  while round < 2000 {
+    let accounts = Accounts()
+    let svc = Weave.of(accounts).with(Tag("t", List<String>())).build
+    total = total + svc.deposit("a", amount: 1)
+    if round % 500 == 0 {
+      System.gc
+    }
+    round = round + 1
+  }
+  Test.expectEqual(total, 2000, "every proxy delivered to its own target")
+}
+
+@test
+@tag(#stress)
+@timeout(Duration.seconds(900))
+fn aMemoStoreNeverExceedsItsCapacityUnderKeyChurn() -> Unit {
+  let memo = Memoize.everything(capacity: 64, clock: ManualClock(0))
+  let svc = Weave.of(Pure()).with(memo).build
+  let mut n = 0
+  while n < 5000 {
+    svc.square(n)
+    n = n + 1
+  }
+  Test.expectEqual(memo.stats.entries, 64, "bounded by construction")
+  Test.expectEqual(memo.stats.evictions, 5000 - 64, "every overflow evicted one entry")
+}
+
+@test
+@tag(#stress)
+fn theLruCacheMatchesAReferenceModelOverRandomOperations() -> Unit {
+  let rng = Lcg(3)
+  let cache = Lru<Int, Int>(8)
+  let order = List<Int>()
+  let model = MutMap<Int, Int>()
+  let mut step = 0
+  while step < 2000 {
+    let key = rng.next(20)
+    if rng.chance(60) {
+      let value = rng.next(1000)
+      cache.put(key, value)
+      let _ = model.insert(value, for: key)
+      let at = Positions.of(order, key)
+      if at >= 0 {
+        order.remove(at: at)
+      }
+      order.append(key)
+      while order.size > 8 {
+        let dropped = order.at(0)
+        order.remove(at: 0)
+        let _ = model.remove(dropped)
+      }
+    } else {
+      let got = cache.get(key)
+      Test.expectEqual(got, model.get(key), "lookup of \(key) at step \(step)")
+      if got.isSome {
+        let at = Positions.of(order, key)
+        order.remove(at: at)
+        order.append(key)
+      }
+    }
+    Test.expect(cache.size <= 8, "never above capacity")
+    step = step + 1
+  }
+}
+
+@test
+@tag(#stress)
+fn aHistogramSTotalsAreExactOverAHundredThousandObservations() -> Unit {
+  let histogram = Histogram()
+  let tick = Selector.parse("tick(_)").unwrap
+  let mut n = 0
+  while n < 100000 {
+    histogram.record(TimingRecord(selector: tick, typeArguments: Pack(), duration: Duration.nanoseconds(n % 1000), failed: n % 10 == 0))
+    n = n + 1
+  }
+  let stats = histogram.stats(for: tick).unwrap
+  Test.expectEqual(stats.count, 100000, "count")
+  Test.expectEqual(stats.failures, 10000, "failures")
+  Test.expectEqual(stats.maxNanoseconds, 999, "max")
+  Test.expectEqual(stats.totalNanoseconds, 100 * 499500, "sum of n % 1000")
+  Test.expect(stats.percentileNanoseconds(50) <= 1024, "median bucket bound")
+}
+
+@test
+@tag(#stress)
+fn reflectionAnswersAreStableAcrossRepeatedQueries() -> Unit {
+  let first = Mirror.of(Accounts()).render
+  let mut round = 0
+  while round < 200 {
+    Test.expectEqual(Mirror.of(Accounts()).render, first, "surface text at round \(round)")
+    round = round + 1
+  }
+}
+

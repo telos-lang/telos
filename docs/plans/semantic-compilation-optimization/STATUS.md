@@ -1,15 +1,14 @@
 # Status
 
-Date: 2026-12-03  
+Date: 2026-12-06\
 Branch: `feat/const-data`  
-Production-source audit revision: `7633aed0b02751e8645f6ce86c323e309b3857ce`  
-Source-equivalence verified through planning head: `13e506349b56f29be342d47864d6dc4cf85e6abe`
+Post-Weave campaign (`7c441349ce+`): `SCO-001..011` and `SCO-014` are structurally landed; `SCO-009` (`SCN-018`) is focused-tested in Rank 2 (`rank-02-SCN-018.md`).
 
 ## State
 
-**PARTIALLY IMPLEMENTED — see current reconciliation.**
+**PARTIALLY IMPLEMENTED — residual open tickets are listed below. Focused slices do not close the broader optimization program.**
 
-GitHub comparison confirms no production-source changes between the source audit and this verification head. Concurrent planning work added/updated documentation only.
+The Post-Weave work added production implementations and focused evidence. Remaining release qualification is owned by OPT-010; several tickets also retain implementation or focused-evidence work.
 
 ## Reconciliation with semantic-analysis-budget-optimization
 
@@ -45,26 +44,23 @@ Do not create duplicate counters or competing scheduler designs. SCO counters sh
 - Three additional granular issues added: SCO-016/017/018.
 - Budget sibling-plan ownership reconciled.
 
-## Immediate queue
+## Current residual queue
 
-1. SBUD-001/003 and SCO-014 can proceed in coordinated fashion: resource correctness/attribution + structural counters.
-2. SCO-001.
-3. SCO-017.
-4. SCO-002.
-5. SCO-003/004.
-6. SCO-005/018/006.
-7. SCO-016/010.
-8. SCO-007/008/009 and SCO-011 according to profile evidence.
-9. SCO-012 only after authority audit.
-10. SCO-013/015 only after measurement/readiness gates.
+1. `SCO-017`: obtain focused evidence for the already-landed provenance-local merge; release qualification remains with OPT-010.
+2. `SCO-016`: remove the remaining conditional scheduler snapshot through the SCN-013 residual slice.
+3. `SCO-018`: measure and remove avoidable row-unification temporary storage through the SCN-019 residual slice.
+4. `SCO-012`: revisit cross-process proof persistence only after candidate-authority and checked-value availability are established.
+5. `SCO-013` and `SCO-015`: retain their measure-first/readiness gates.
+
+`SCO-001..011` and `SCO-014` are structurally landed; `SCO-009` is specifically `CLOSED / FOCUSED_TESTED`. These statuses do not claim release qualification.
 
 ## Closure evidence
 
 Every implementation records exact source identity, tests, structural counters, cold-vs-incremental equivalence where relevant, memory/allocation evidence, and matched release timing only when a throughput claim is made.
 
-## 2026-12-05 — next-wave reconciliation (supersedes historical planning-state descriptions)
+## 2026-12-06 — next-wave reconciliation (supersedes historical planning-state descriptions)
 
-The [semantic compilation next-wave program](../semantic-compilation-next-wave/README.md) records the residual tasks at audit baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. SCO-017 provenance-local merge is present in VarSlot; SCO-016 is partial (scheduler clone remains); SCO-012 requires candidate authority and checked-value availability. Remaining relation scope, binder history, row allocation and deferred tasks map to SCN. Historical findings and evidence below/above retain their original date and scope; neither historical OPEN nor CLOSED labels alone establish current acceptance. See the next-wave status and verification matrix for exact ownership and gates. No fresh release benchmark or production implementation is claimed by this documentation update.
+The [semantic compilation next-wave program](../semantic-compilation-next-wave/README.md) records current residual slices. SCO-009's historical binder scan is resolved and focused-tested in Rank 2. SCO-016 remains partial because the scheduler clone remains; SCO-017 needs focused evidence; SCO-012 still requires candidate authority and checked-value availability. SCO-018 row allocation remains open. SCN-009/010 relation and helper reuse are focused-tested, and the remaining deferred work is listed in the ticket register. See the next-wave status and verification matrix for exact ownership and gates. No release benchmark is claimed here.
 
 ### Next-wave follow-up review
 

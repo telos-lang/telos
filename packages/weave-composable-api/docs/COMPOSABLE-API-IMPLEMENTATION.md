@@ -1,5 +1,7 @@
 # Composable API implementation checkpoint — 2026-12-06
 
+> **Historical checkpoint.** This file records the state of its implementation tranche at the time it was written. For the current package-local surface and verification status, use [HANDOFF.md](HANDOFF.md) and `scripts/verify.sh`.
+
 This checkpoint describes changes in the temporary replacement package only.
 The existing `packages/weave` and compiler sources are not part of this change.
 
@@ -25,8 +27,8 @@ The existing `packages/weave` and compiler sources are not part of this change.
   source selection and separate revocation authority. The old `grant.proxy`
   spelling is retained as a compatibility alias for `grant.target`.
 - Existing compatibility callers explicitly attach policies; the service-stack
-  example uses functional composition. `tests/src/composition_test.telos`
-  adds seven cases and is registered in the runtime harness.
+  example uses functional composition. `tests/composition_test.telos`
+  adds seven statically registered `@test` cases discovered through the conventional test world.
 - `probes/composition.telos` exercises the complete package. The independent
   `scripts/check/composition_core.py` gate builds a minimal temporary package
   from the actual generic algebra in `src/composition.telos`; it does not
@@ -41,10 +43,13 @@ Commands from the repository root:
 cargo build -j 4 -p archon -p telos-cli
 target/debug/archon check --toolchain . --manifest-path packages/weave-composable-api/Archon.toml --plain --diagnostic-detail compact
 python3 packages/weave-composable-api/scripts/check/composition_core.py
-target/debug/archon test --toolchain . --manifest-path packages/weave-composable-api/Archon.toml --test runtime --plain --diagnostic-detail compact
+target/debug/archon test --toolchain . --manifest-path packages/weave-composable-api/Archon.toml --kind test --plain --diagnostic-detail compact
 ```
 
-The CLI build and library semantic check passed. Both independent artifact
+The CLI build, library semantic check, and markers described below are
+historical evidence from before the W30 attribute-driven test topology migration.
+The current `--kind test` command above is the canonical replacement but has not
+yet been rerun against that migrated topology. Both earlier independent artifact
 and runtime markers passed:
 
 ```text

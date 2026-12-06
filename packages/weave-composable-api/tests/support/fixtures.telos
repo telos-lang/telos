@@ -1,0 +1,365 @@
+//! Development-only domain fixtures shared by weave tests, examples, benches, and probes.
+//!
+//! These types intentionally live in the test world so synthetic sample services do not
+//! become production API. Each class exists to pin one reflection or dispatch feature:
+//!
+//! - `Accounts`: exact, overloaded (`describe(_)` and `describe(_,verbose)`),
+//!   labeled (`transfer(from:to:amount:)`), generic (`echo<T>`), rest
+//!   (`sum(*values)`), final (`audit`) and failing (`withdraw`) members.
+//! - `SavingsAccounts`: a subclass that narrows a result and overrides, to test
+//!   arm selection, finality bypass and `Arm::Result <: Site::Result`.
+//! - `Shape`, `Circle`, `Square`, `Text`: a nominal lattice for multimethods,
+//!   registries and surface compatibility.
+//! - `Flaky`, `Counter`, `Pure`: deterministic stand-ins for retry, breaker,
+//!   limiter and memoization tests.
+
+from universe.collection import MutMap
+from universe.pack import PositionalPackView
+from universe.time.testing import ManualClock
+from universe.time.duration import Duration
+
+/// Raised by `Accounts.withdraw` when funds are short.
+class InsufficientFunds is Error {}
+
+/// A keyed store of integer balances.
+base class Accounts {
+  mut _balances: MutMap<String, Int>
+  mut _reads: Int
+  mut _writes: Int
+
+  /// Creates an empty store.
+  init Self() {
+    _balances = MutMap<String, Int>()
+    _reads = 0
+    _writes = 0
+  }
+
+  /// Opens an account with `balance`.
+  open(_ id: String, balance: Int) -> Unit {
+    _balances.insert(balance, for: id)
+    _writes = _writes + 1
+  }
+
+  /// The balance of `id`, when the account exists.
+  balance(_ id: String) -> Option<Int> {
+    _reads = _reads + 1
+    _balances.get(id)
+  }
+
+  /// Adds `amount` and returns the new balance.
+  deposit(_ id: String, amount: Int) -> Int {
+    let next = _balances.get(id).unwrapOr(0) + amount
+    _balances.insert(next, for: id)
+    _writes = _writes + 1
+    next
+  }
+
+  /// Removes `amount` and returns the new balance; raises `InsufficientFunds` when short.
+  withdraw(_ id: String, amount: Int) -> Int {
+    let current = _balances.get(id).unwrapOr(0)
+    if current < amount {
+      throw InsufficientFunds("\(id): balance \(current) is below \(amount)")
+    }
+    _balances.insert(current - amount, for: id)
+    _writes = _writes + 1
+    current - amount
+  }
+
+  /// Moves `amount` between two accounts.
+  transfer(from source: String, to target: String, amount: Int) -> Unit {
+    self.withdraw(source, amount: amount)
+    self.deposit(target, amount: amount)
+    ()
+  }
+
+  /// A one-line description of `id`.
+  describe(_ id: String) -> String {
+    "\(id): \(_balances.get(id).unwrapOr(0))"
+  }
+
+  /// A description that can also say how many writes the store has seen.
+  describe(_ id: String, verbose: Bool) -> String {
+    if verbose {
+      "\(id): \(_balances.get(id).unwrapOr(0)) (writes: \(_writes))"
+    } else {
+      self.describe(id)
+    }
+  }
+
+  /// Interest owed on `id`. Accounts pay none; subclasses narrow the result type.
+  interest(_ id: String) -> Number {
+    0
+  }
+
+  /// A generic identity, to observe fixed type arguments.
+  echo<T>(_ value: T) -> T {
+    value
+  }
+
+  /// Sums its positional arguments; a rest declaration.
+  sum(*values: Int) -> Int {
+    let mut total = 0
+    let mut view: PositionalPackView<Dynamic> = values.positionalView
+    let mut done = false
+    while not done {
+      match view {
+        PositionalPackView::Empty => {
+          done = true
+        }
+        PositionalPackView::Entry(value, rest) => {
+          if value is Int {
+            total = total + value
+          }
+          view = rest.positionalView
+        }
+      }
+    }
+    total
+  }
+
+  /// Number of accounts.
+  size -> Int {
+    _balances.size
+  }
+
+  /// Sum of every balance.
+  total -> Int {
+    let mut sum = 0
+    let cursor = _balances.entries
+    let mut next = cursor.next
+    while next.isSome {
+      sum = sum + next.unwrap.value
+      next = cursor.next
+    }
+    sum
+  }
+
+  /// Reads performed so far.
+  reads -> Int {
+    _reads
+  }
+
+  /// Writes performed so far.
+  writes -> Int {
+    _writes
+  }
+
+  /// The number of operations performed; final, so interceptors never see it.
+  final audit() -> Int {
+    _reads + _writes
+  }
+}
+
+/// An account store that pays interest and narrows `interest` to a plain `Int`.
+class SavingsAccounts is Accounts {
+  _rate: Int
+
+  /// Creates a store paying `rate` percent.
+  init Self(rate: Int) {
+    super()
+    _rate = rate
+  }
+
+  /// Whole interest owed on `id`. The result is narrower than the inherited `Number`.
+  interest(_ id: String) -> Int {
+    (self.balance(id).unwrapOr(0) * _rate) ~/ 100
+  }
+
+  /// Credits interest to `id` and returns the new balance.
+  accrue(_ id: String) -> Int {
+    self.deposit(id, amount: self.interest(id))
+  }
+}
+
+/// The part of `Accounts` that `Teller` needs. A woven `Accounts` satisfies it
+/// although it is not an `Accounts` (INT-RESULT-IS-SURFACE).
+protocol Ledger {
+  deposit(_ id: String, amount: Int) -> Int
+  balance(_ id: String) -> Option<Int>
+  ...
+}
+
+/// A client of a `Ledger`. Wrap the ledger and the teller in separate proxies
+/// to get nested intercepted calls.
+class Teller {
+  _ledger: Ledger
+
+  /// Creates a teller that works against `ledger`.
+  init Self(_ ledger: Ledger) {
+    _ledger = ledger
+  }
+
+  /// Pays `amount` into `id` and returns the resulting balance.
+  payday(_ id: String, amount: Int) -> Int {
+    _ledger.deposit(id, amount: amount)
+    _ledger.balance(id).unwrapOr(0)
+  }
+}
+
+/// A shape that can report its area.
+base class Shape {
+  /// Area in square units.
+  area -> Int
+
+  /// A short name.
+  name -> String {
+    "shape"
+  }
+}
+
+/// A circle approximated with integer arithmetic.
+class Circle is Shape {
+  _radius: Int
+
+  /// Creates a circle.
+  init Self(radius: Int) {
+    super()
+    _radius = radius
+  }
+
+  /// The radius.
+  radius -> Int {
+    _radius
+  }
+
+  /// Three times the radius squared.
+  area -> Int {
+    3 * _radius * _radius
+  }
+
+  /// The circle's name.
+  name -> String {
+    "circle"
+  }
+}
+
+/// A square.
+class Square is Shape {
+  _side: Int
+
+  /// Creates a square.
+  init Self(side: Int) {
+    super()
+    _side = side
+  }
+
+  /// The side length.
+  side -> Int {
+    _side
+  }
+
+  /// The side length squared.
+  area -> Int {
+    _side * _side
+  }
+
+  /// The square's name.
+  name -> String {
+    "square"
+  }
+}
+
+/// A value that is not a shape, for negative dispatch cases.
+class Text {
+  _value: String
+
+  /// Wraps `value`.
+  init Self(_ value: String) {
+    _value = value
+  }
+
+  /// The wrapped text.
+  value -> String {
+    _value
+  }
+}
+
+/// A service that fails a fixed number of times and then succeeds.
+class Flaky {
+  _failures: Int
+  mut _calls: Int
+
+  /// Creates a service that raises on its first `failures` calls.
+  init Self(failures: Int) {
+    _failures = failures
+    _calls = 0
+  }
+
+  /// Raises until the failure budget is spent, then returns `input` plus the call count.
+  fetch(_ input: Int) -> Int {
+    _calls = _calls + 1
+    if _calls <= _failures {
+      throw Error("flaky call \(_calls)")
+    }
+    input + _calls
+  }
+
+  /// Calls made so far.
+  calls -> Int {
+    _calls
+  }
+}
+
+/// A target that counts how often each member really ran and advances a manual clock.
+class Counter {
+  _clock: ManualClock
+  _cost: Duration
+  mut _runs: Int
+
+  /// Creates a counter whose every call advances `clock` by `cost`.
+  init Self(clock: ManualClock, cost: Duration) {
+    _clock = clock
+    _cost = cost
+    _runs = 0
+  }
+
+  /// Returns `n` doubled.
+  double(_ n: Int) -> Int {
+    _runs = _runs + 1
+    _clock.advance(_cost)
+    n * 2
+  }
+
+  /// Returns `a` plus `b`.
+  add(_ a: Int, _ b: Int) -> Int {
+    _runs = _runs + 1
+    _clock.advance(_cost)
+    a + b
+  }
+
+  /// A running count readable as a getter.
+  runs -> Int {
+    _runs
+  }
+}
+
+/// A pure function object, for memoization laws.
+class Pure {
+  mut _evaluations: Int
+
+  /// Creates the function object.
+  init Self() {
+    _evaluations = 0
+  }
+
+  /// Squares `n`.
+  square(_ n: Int) -> Int {
+    _evaluations = _evaluations + 1
+    n * n
+  }
+
+  /// Joins two strings.
+  concat(_ a: String, _ b: String) -> String {
+    _evaluations = _evaluations + 1
+    a + b
+  }
+
+  /// Evaluations actually performed.
+  evaluations -> Int {
+    _evaluations
+  }
+}
+
+export InsufficientFunds, Accounts, SavingsAccounts, Ledger, Teller
+export Shape, Circle, Square, Text
+export Flaky, Counter, Pure

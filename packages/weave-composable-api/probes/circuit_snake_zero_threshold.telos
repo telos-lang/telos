@@ -1,0 +1,10 @@
+// Question: does canonical @circuit_breaker reject a zero threshold?
+// Healthy: compile error `@circuit_breaker threshold must be at least 1; got 0`.
+from weave_composable_api import circuit_breaker
+
+class BadCanonicalCircuitThreshold {
+  @circuit_breaker(threshold: 0, cooldownMs: 1000)
+  run(_ x: Int) -> Int { x }
+}
+
+let _ = BadCanonicalCircuitThreshold().run(1)

@@ -16,8 +16,8 @@ from weave_composable_api.support import Attempt
 /// | `exact` | the table's own arm | holder, entry, result | bypassing overrides, tooling |
 /// | direct send | compile time | none | everything else |
 ///
-/// They are benchmarked against each other in `benchmarks/dispatch_paths.telos`
-/// and asserted equivalent in `tests/src/reflective-test.telos`.
+/// They are benchmarked against each other by `@bench` registrations in `tests/bench_dispatch_paths.telos`
+/// and asserted equivalent in `tests/reflective_test.telos`.
 class Send {
   /// A typed reflective send, typed exactly as the static send of `C::Sel` (`send<C>`).
   Self.typed<T, C>(_ receiver: T, _ selector: C::Sel, ***arguments: ***C::Arguments) -> C::Result

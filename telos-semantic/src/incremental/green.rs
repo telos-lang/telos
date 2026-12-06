@@ -120,6 +120,9 @@ pub struct IncrementalRevision {
     verdicts: BTreeMap<StableQueryKeyV1, Verdict>,
     in_progress: BTreeSet<StableQueryKeyV1>,
     providers_executed: usize,
+    green_without_provider: usize,
+    evidence_only_green: usize,
+    early_cutoff: usize,
 }
 
 impl IncrementalRevision {
@@ -131,6 +134,9 @@ impl IncrementalRevision {
             verdicts: BTreeMap::new(),
             in_progress: BTreeSet::new(),
             providers_executed: 0,
+            green_without_provider: 0,
+            evidence_only_green: 0,
+            early_cutoff: 0,
         }
     }
 
@@ -143,6 +149,21 @@ impl IncrementalRevision {
     /// oracle while validating edges.
     pub const fn providers_executed(&self) -> usize {
         self.providers_executed
+    }
+
+    /// Number of queries settled green for the first time in this revision without running their provider.
+    pub const fn green_without_provider(&self) -> usize {
+        self.green_without_provider
+    }
+
+    /// Number of green settlements in this revision where only evidence persisted (no cached value).
+    pub const fn evidence_only_green(&self) -> usize {
+        self.evidence_only_green
+    }
+
+    /// Number of provider executions in this revision whose recomputed product matched the prior fingerprint.
+    pub const fn early_cutoff(&self) -> usize {
+        self.early_cutoff
     }
 
     /// Decides whether `key` is still valid without running its provider.
@@ -181,11 +202,17 @@ impl IncrementalRevision {
         if !all_green {
             return GreenResult::NeedsEvaluation(InvalidationReason::DependencyChanged);
         }
+        let value = availability(previous.value);
         let result = GreenResult::Green {
             product_fingerprint: previous.product_fingerprint,
-            value: availability(previous.value),
+            value,
         };
-        self.verdicts.insert(key.clone(), Verdict::Settled(previous.product_fingerprint));
+        if self.verdicts.insert(key.clone(), Verdict::Settled(previous.product_fingerprint)).is_none() {
+            self.green_without_provider += 1;
+            if matches!(value, CachedValueAvailability::EvidenceOnly) {
+                self.evidence_only_green += 1;
+            }
+        }
         self.current.record(previous);
         result
     }
@@ -232,6 +259,9 @@ impl IncrementalRevision {
         };
         self.providers_executed += 1;
         let product = executed.product_fingerprint;
+        if self.previous.get(key).is_some_and(|prev| prev.product_fingerprint == product) {
+            self.early_cutoff += 1;
+        }
         self.record_executed(key.clone(), executed);
         Some(product)
     }

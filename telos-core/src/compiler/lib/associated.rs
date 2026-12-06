@@ -655,10 +655,7 @@ impl<'vm> Compiler<'vm> {
 
         let cls = self.vm.heap.closure_mut(closure);
         let mut callable = (*cls.callable).clone();
-        callable.chunk.code.clear();
-        callable.chunk.spans.clear();
-        callable.chunk.caches.clear();
-        callable.chunk.gcaches.clear();
+        callable.chunk.clear_code();
         let var_idx = callable.chunk.executable_semantics.add_variant_target(variant, range)?;
         // Reserve slot 0 for receiver, arguments in slots 1..=arity
         for slot in 1..=u16::from(arity) {
@@ -694,10 +691,7 @@ impl<'vm> Compiler<'vm> {
 
         let cls = self.vm.heap.closure_mut(closure);
         let mut callable = (*cls.callable).clone();
-        callable.chunk.code.clear();
-        callable.chunk.spans.clear();
-        callable.chunk.caches.clear();
-        callable.chunk.gcaches.clear();
+        callable.chunk.clear_code();
         let constructor_labels = operation
             .slots
             .iter()
@@ -751,10 +745,7 @@ impl<'vm> Compiler<'vm> {
 
         let cls = self.vm.heap.closure_mut(closure);
         let mut callable = (*cls.callable).clone();
-        callable.chunk.code.clear();
-        callable.chunk.spans.clear();
-        callable.chunk.caches.clear();
-        callable.chunk.gcaches.clear();
+        callable.chunk.clear_code();
         callable.chunk.add_instruction(Bytecode::GetLocal(1), range);
         callable.chunk.add_instruction(Bytecode::GetDataComponent(logical_index as u16), range);
         callable.chunk.add_instruction(Bytecode::Return, range);

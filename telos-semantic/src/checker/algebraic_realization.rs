@@ -753,7 +753,7 @@ fn resolve_capability(
     let trait_ref = TraitRef::new(trait_declaration.clone(), trait_arguments.to_vec().into_boxed_slice());
     let conformance_key = crate::generic_evidence::GenericConformanceKey::new(TypeTerm::Canonical(subject), trait_ref.clone());
     let evidence = ctx.effective_generic_evidence().into_owned();
-    let proof = crate::generic_evidence::query_generic_conformance_proof(
+    let proof = ctx.query_generic_conformance_proof_cached(
         &TypeTerm::Canonical(subject),
         &trait_ref,
         Some(&evidence),
@@ -761,9 +761,6 @@ fn resolve_capability(
         Some(view.witness_plans),
         Some(view.trait_surfaces),
         Some(view.derived_conformance_rules),
-        Some(ctx.declarations),
-        Some(ctx.hierarchy.inner()),
-        Some(&mut *ctx.store),
     );
     ctx.record_exact_conformance_query_dependency(&conformance_key, &proof);
     let selection = match proof {

@@ -88,8 +88,9 @@ pub fn project_callable_prototype(
         constants,
         spans,
         source_id: _,
-        caches: _,
-        gcaches: _,
+        cache_site_for_ip: _,
+        invoke_sites: _,
+        global_caches: _,
         // Projected through relocations as instruction-indexed rows.
         variant_constructions: _,
         variant_construction_caches: _,

@@ -1,5 +1,7 @@
 # Checked contracts, bounded inspection and Pack dispatch — third tranche
 
+> **Historical checkpoint.** This file records the state of its implementation tranche at the time it was written. For the current package-local surface and verification status, use [HANDOFF.md](HANDOFF.md) and `scripts/verify.sh`.
+
 Scope: `packages/weave-composable-api` only. This checkpoint follows
 [COMPOSABLE-API-IMPLEMENTATION.md](COMPOSABLE-API-IMPLEMENTATION.md) and
 [PUBLIC-INSTRUMENTS-IMPLEMENTATION.md](PUBLIC-INSTRUMENTS-IMPLEMENTATION.md).

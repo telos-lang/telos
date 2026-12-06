@@ -26,6 +26,8 @@ pub mod interception;
 pub(crate) mod message;
 mod output;
 pub mod proxy;
+#[cfg(feature = "runtime-counters")]
+pub mod runtime_counters;
 pub(crate) mod selector;
 pub(crate) mod send;
 mod storage_cell;
@@ -603,6 +605,9 @@ pub struct VM {
     /// gated off by default, kept for future re-measurement.
     #[cfg(feature = "fiber-pool")]
     pub(crate) fiber_pool: Vec<(Vec<Value>, Vec<CallFrame>)>,
+    /// Deterministic VM-local runtime attribution counters (`RTO-001`).
+    #[cfg(feature = "runtime-counters")]
+    pub runtime_counters: runtime_counters::RuntimeCounters,
 }
 
 impl VM {

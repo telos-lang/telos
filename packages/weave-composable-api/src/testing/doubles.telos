@@ -76,7 +76,7 @@ class CallLog {
   }
 
   /// Forgets every observation.
-  clear -> Unit {
+  clear() -> Unit {
     _calls.clear
   }
 }

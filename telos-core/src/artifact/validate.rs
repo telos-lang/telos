@@ -236,6 +236,7 @@ impl From<ExecutableValidationError> for ExecutableValidationFailure {
 /// An executable image that has passed every core-owned static authorization
 /// check. Its private fields prevent callers from manufacturing this authority
 /// from a decoded DTO.
+#[derive(Clone)]
 pub(crate) struct ValidatedExecutableImage {
     image: Arc<ExecutableImageV1>,
     /// Certified typed route arm of each method constant a `RouteArm`
@@ -3641,7 +3642,8 @@ fn validate_instruction_operand(
         | OperandDomainV1::BottomIntrinsic
         | OperandDomainV1::FamilyKind
         | OperandDomainV1::SendKind
-        | OperandDomainV1::RuntimeTypeOperation => {
+        | OperandDomainV1::RuntimeTypeOperation
+        | OperandDomainV1::RuntimeIntrinsicExecutor => {
             if !matches!(value, PortableOperandValueV1::Tag(_)) {
                 return Err(invalid("operand is not a validated portable tag".to_owned()));
             }
@@ -4141,6 +4143,14 @@ fn instruction_stack_transfer(
             Ok(StackTransfer::Conditional {
                 taken: StackDelta { pop: arguments, push: 0 },
                 fallthrough: StackDelta { pop: arguments, push: 1 },
+            })
+        }
+        I::TryRuntimeIntrinsic { operands, .. } => {
+            let operands = usize::from(operands);
+            require_stack_values(state, prototype, instruction_index, operands)?;
+            Ok(StackTransfer::Conditional {
+                taken: StackDelta { pop: 0, push: 0 },
+                fallthrough: StackDelta { pop: operands, push: 1 },
             })
         }
         I::ArmBilateralCandidate { arity, .. } => {
@@ -6143,6 +6153,7 @@ fn semantic_operand_table_len(pool: &telos_compiler_artifact::executable::semant
         | OperandDomainV1::Arity
         | OperandDomainV1::BottomIntrinsic
         | OperandDomainV1::RuntimeTypeOperation
+        | OperandDomainV1::RuntimeIntrinsicExecutor
         | OperandDomainV1::Component
         | OperandDomainV1::Constant
         | OperandDomainV1::Count
@@ -6170,6 +6181,7 @@ fn operand_domain_name(domain: OperandDomainV1) -> &'static str {
         OperandDomainV1::AssociatedTarget => "associated-target reference",
         OperandDomainV1::BottomIntrinsic => "bottom-intrinsic operand",
         OperandDomainV1::RuntimeTypeOperation => "runtime type operation operand",
+        OperandDomainV1::RuntimeIntrinsicExecutor => "runtime intrinsic executor operand",
         OperandDomainV1::CallEnvironment => "call-environment reference",
         OperandDomainV1::ClosureTemplateConstant => "closure-template constant",
         OperandDomainV1::Component => "component ordinal",

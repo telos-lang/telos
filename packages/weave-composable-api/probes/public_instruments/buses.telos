@@ -1,4 +1,4 @@
-from weave_composable_api import Command, CommandBus, EventBus, Handles
+from weave_composable_api import Command, CommandBus, EventBus, Handles, handles
 from universe.selector import Selector
 from weave_composable_api.dispatch.registry import Registry
 from weave_composable_api.support.lru import Lru
@@ -15,7 +15,7 @@ class Handler {
   init Self() { _calls = 0 }
   calls -> Int { _calls }
 
-  @Handles
+  @handles
   lookup(_ query: Lookup) -> String {
     _calls = _calls + 1
     "item \(query.id)"
@@ -79,7 +79,7 @@ let removed = bus.unregister(handler) == 2
 let absent = (|| { bus.dispatch(Lookup(id: 2)) }).attempt().isErr
 bus.discover<Lookup>(handler)
 let rebound = bus.dispatch(Lookup(id: 2)) == "item 2"
-bus.clear
+bus.clear()
 let eventRemoved = events.unregister(subscribers) == 2 and events.publish(Derived()) == 0
 System.print("##probe bus-lifecycle \(if removed and absent and rebound and oldBindings.size == 2 and bus.size == 0 and eventRemoved { "pass" } else { "FAIL" })")
 
@@ -102,9 +102,9 @@ let lruOk = one == "one" and evicted and dropped == 1 and lru.size == 1 and lru.
 System.print("##probe lru-regression \(if lruOk { "pass" } else { "FAIL" })")
 
 let methods = MethodIndex.of(handler.class)
-let attributed = methods.attributed<Handles>()
+let attributed = methods.attributed<Handles>().size + methods.attributed<handles>().size
 let exactCount = methods.withArity(1).size
 let detached = methods.all
 detached.clear
-let indexed = attributed.size == 2 and methods.named(Symbol("lookup")).size == 1 and exactCount >= 2 and methods.count > 0
+let indexed = attributed == 2 and methods.named(Symbol("lookup")).size == 1 and exactCount >= 2 and methods.count > 0
 System.print("##probe method-index \(if indexed { "pass" } else { "FAIL" })")

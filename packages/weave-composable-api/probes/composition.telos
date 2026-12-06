@@ -5,7 +5,41 @@ from universe.selector import SelectorPattern
 from universe.time.testing import ManualClock
 from universe.time.duration import Duration
 from weave_composable_api import catching(), compose(_, _), measuring(clock: _), memoizing(capacity: _, matching: _), quotaLimiting(calls: _), weave(_, _)
-from weave_composable_api.fixtures import Counter, Pure
+
+class Pure {
+  mut _evaluations: Int
+
+  init Self() {
+    _evaluations = 0
+  }
+
+  square(_ n: Int) -> Int {
+    _evaluations = _evaluations + 1
+    n * n
+  }
+
+  evaluations -> Int { _evaluations }
+}
+
+class Counter {
+  _clock: ManualClock
+  _cost: Duration
+  mut _runs: Int
+
+  init Self(clock: ManualClock, cost: Duration) {
+    _clock = clock
+    _cost = cost
+    _runs = 0
+  }
+
+  double(_ n: Int) -> Int {
+    _runs = _runs + 1
+    _clock.advance(_cost)
+    n * 2
+  }
+
+  runs -> Int { _runs }
+}
 
 protocol Squares {
   square(_ n: Int) -> Int

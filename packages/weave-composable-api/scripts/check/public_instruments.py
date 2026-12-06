@@ -114,13 +114,13 @@ with tempfile.TemporaryDirectory(prefix="weave-public-gate-") as directory:
         )
         modules[".telos"] = (
             "expose .errors\nexpose .support\nexpose .mirror\nexpose .dispatch\n"
-            "from .dispatch import Command, CommandBus, EventBus, Handles\n"
-            "export Command, CommandBus, EventBus, Handles\n"
+            "from .dispatch import Command, CommandBus, EventBus, Handles, handles\n"
+            "export Command, CommandBus, EventBus, Handles, handles\n"
         )
         modules["dispatch/.telos"] = (
-            "expose .registry\nexpose .buses\nfrom .registry import Handles\n"
+            "expose .registry\nexpose .buses\nfrom .registry import Handles, handles\n"
             "from .buses import Command, CommandBus, EventBus\n"
-            "export Handles, Command, CommandBus, EventBus\n"
+            "export Handles, handles, Command, CommandBus, EventBus\n"
         )
         modules["mirror/.telos"] = "expose .method_index\nexpose .type_text\n"
         markers = ["command-bus", "event-bus", "bus-lifecycle", "registry-legacy", "lru-regression", "method-index"]

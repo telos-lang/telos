@@ -3,7 +3,7 @@
 //! Major surfaces:
 //!
 //! - `attributes`: declaration-attached runtime policies such as `@lru`,
-//!   `@cached`, `@retry`, `@quota`/`@metered`, `@circuitBreaker`, and `@rateLimit`.
+//!   `@cached`, `@retry`, `@quota`/`@metered`, `@circuit_breaker`, and `@rate_limit`.
 //! - `intercept`: interceptors and transformers written against typed
 //!   `Invocation`s, including the low-level `Weave` compatibility builder.
 //! - `transform`: direct typed functions for result-mapped proxy surfaces.
@@ -11,9 +11,7 @@
 //!   `MethodTable` and `SurfaceDescriptor`.
 //! - `dispatch`: multimethods, a command registry, `doesNotUnderstand`
 //!   delegation and the reflective send forms.
-//! - `testing`: spies, stubs, record/replay and structured expectations over them.
-//! - `fixtures`: sample domain services shared by this candidate's tests, benchmarks and examples.
-//! - `bench`: the benchmark harness used by `benchmarks/`.
+//! - `testing`: reusable spies, stubs, record/replay and structured expectations.
 
 expose .errors
 expose .support
@@ -22,8 +20,6 @@ expose .attributes
 expose .mirror
 expose .dispatch
 expose .testing
-expose .fixtures
-expose .bench
 expose .transform
 expose .layers
 expose .composition
@@ -33,7 +29,7 @@ from .errors import WeaveError, ContractViolation, CircuitOpenError, RateLimited
 from .errors import QuotaExceededError, DownstreamFailureError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
 from .errors import AmbiguousDispatchError, ReplayMismatchError, HandlerContractError, DuplicateHandlerError, StubContractError, UnexpectedCallError, RouteContractError
 from .support import Viewer
-from .attributes import lru, cached, retry, metered, quota, circuitBreaker, rateLimit
+from .attributes import lru, cached, retry, metered, quota, circuitBreaker, circuit_breaker, rateLimit, rate_limit
 from .intercept import CallSelection, Outcome, CallRecord, CallSink, CallRecorder
 from .intercept import TimingRecord, TimingSink, LatencySnapshot, Histogram
 from .intercept import Tracer
@@ -49,10 +45,10 @@ from .mirror import TypeText, Mirror, MethodIndex
 from .mirror import CompatIssue, CompatReport, SurfaceCompat, Conformance
 from .mirror import Snapshot, SnapshotField, Inspector, InspectionMetadata, FieldDelta, SnapshotDiff
 from .dispatch import MultimethodStats, Multimethod
-from .dispatch import Handles, Binding, RegistryStats, Registry, Command, CommandBus, EventBus
+from .dispatch import Handles, handles, Binding, RegistryStats, Registry, Command, CommandBus, EventBus
 from .dispatch import Composite, Broadcast, Failover, Send
 from .testing import Observed, CallLog, Stubs, Stub, StubRule, Mock, ExpectedCall, ExpectationReport
-from .testing import Take, Tape, Divergence, Replay, Expect
+from .testing import Take, Tape, Divergence, Replay
 from .transform import ResultSurface, catching(_), deferring(_), measuring(_), measuring(_, clock: _), quieting(_), catching(), quieting(), deferring(), measuring(), measuring(clock: _)
 
 
@@ -61,8 +57,8 @@ from .instruments import Memoization, Spy, Recorder, ReplayReport
 from .layers import (
   tracing(into: _),
   timing(into: _), timing(into: _, clock: _),
-  retrying(attempts: _), retrying(attempts: _, matching: _), retrying(_),
-  memoizing(capacity: _), memoizing(capacity: _, matching: _), memoizing(capacity: _, matching: _, ttl: _), memoizing(_),
+  retrying(attempts: _, matching: _), retrying(attempts: _, all: _), retrying(_),
+  memoizing(capacity: _, matching: _), memoizing(capacity: _, all: _), memoizing(capacity: _, matching: _, ttl: _), memoizing(_),
   circuitBreaking(threshold: _, cooldown: _), circuitBreaking(threshold: _, cooldown: _, clock: _), circuitBreaking(_),
   rateLimiting(capacity: _, perSecond: _), rateLimiting(capacity: _, perSecond: _, clock: _), rateLimiting(_),
   contracting(_), quotaLimiting(calls: _), quotaLimiting(_),
@@ -72,11 +68,11 @@ from .layers import (
   tracing(_, into: _),
   timing(_, into: _),
   timing(_, into: _, clock: _),
-  retrying(_, attempts: _),
   retrying(_, attempts: _, matching: _),
+  retrying(_, attempts: _, all: _),
   retrying(_, _),
-  memoizing(_, capacity: _),
   memoizing(_, capacity: _, matching: _),
+  memoizing(_, capacity: _, all: _),
   memoizing(_, capacity: _, matching: _, ttl: _),
   memoizing(_, _),
   circuitBreaking(_, threshold: _, cooldown: _),
@@ -104,7 +100,7 @@ export WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
 export QuotaExceededError, DownstreamFailureError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
 export AmbiguousDispatchError, ReplayMismatchError, HandlerContractError, DuplicateHandlerError, StubContractError, UnexpectedCallError, RouteContractError
 export Viewer
-export lru, cached, retry, metered, quota, circuitBreaker, rateLimit
+export lru, cached, retry, metered, quota, circuitBreaker, circuit_breaker, rateLimit, rate_limit
 export CallSelection, Outcome, CallRecord, CallSink, CallRecorder
 export TimingRecord, TimingSink, LatencySnapshot, Histogram
 export Tracer
@@ -120,14 +116,14 @@ export TypeText, Mirror, MethodIndex
 export CompatIssue, CompatReport, SurfaceCompat, Conformance
 export Snapshot, SnapshotField, Inspector, InspectionMetadata, FieldDelta, SnapshotDiff
 export MultimethodStats, Multimethod
-export Handles, Binding, RegistryStats, Registry, Command, CommandBus, EventBus
+export Handles, handles, Binding, RegistryStats, Registry, Command, CommandBus, EventBus
 export Composite, Broadcast, Failover, Send
 export Observed, CallLog, Stubs, Stub, StubRule, Mock, ExpectedCall, ExpectationReport
-export Take, Tape, Divergence, Replay, Expect
+export Take, Tape, Divergence, Replay
 export ResultSurface, catching(_), deferring(_), measuring(_), measuring(_, clock: _), quieting(_)
 export tracing(into: _), timing(into: _), timing(into: _, clock: _)
-export retrying(attempts: _), retrying(attempts: _, matching: _), retrying(_)
-export memoizing(capacity: _), memoizing(capacity: _, matching: _), memoizing(capacity: _, matching: _, ttl: _), memoizing(_)
+export retrying(attempts: _, matching: _), retrying(attempts: _, all: _), retrying(_)
+export memoizing(capacity: _, matching: _), memoizing(capacity: _, all: _), memoizing(capacity: _, matching: _, ttl: _), memoizing(_)
 export circuitBreaking(threshold: _, cooldown: _), circuitBreaking(threshold: _, cooldown: _, clock: _), circuitBreaking(_)
 export rateLimiting(capacity: _, perSecond: _), rateLimiting(capacity: _, perSecond: _, clock: _), rateLimiting(_)
 export contracting(_), quotaLimiting(calls: _), quotaLimiting(_)
@@ -137,11 +133,11 @@ export Decorator, Composition, ClockedCircuitPolicy, ClockedRateLimitPolicy
 export tracing(_, into: _)
 export timing(_, into: _)
 export timing(_, into: _, clock: _)
-export retrying(_, attempts: _)
 export retrying(_, attempts: _, matching: _)
+export retrying(_, attempts: _, all: _)
 export retrying(_, _)
-export memoizing(_, capacity: _)
 export memoizing(_, capacity: _, matching: _)
+export memoizing(_, capacity: _, all: _)
 export memoizing(_, capacity: _, matching: _, ttl: _)
 export memoizing(_, _)
 export circuitBreaking(_, threshold: _, cooldown: _)

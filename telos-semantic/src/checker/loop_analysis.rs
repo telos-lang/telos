@@ -46,99 +46,13 @@ pub(crate) fn solve_loop_header_with_limit(
     ctx: &mut CheckingContext<'_>,
     entry: &FlowState,
     limit: usize,
-    mut probe_iteration: impl FnMut(&mut CheckingContext<'_>, &FlowState) -> LoopStepResult,
+    probe_iteration: impl FnMut(&mut CheckingContext<'_>, &FlowState) -> LoopStepResult,
 ) -> Result<LoopFixpoint, FlowInvariantFailure> {
-    if !entry.is_reachable() {
-        return Ok(LoopFixpoint {
-            header: entry.clone(),
-            convergence: LoopConvergence::Stable { iterations: 0 },
-        });
-    }
-
-    let mut header = entry.clone();
-    let mut iterations = 0;
-
-    for iter_idx in 1..=limit {
-        iterations = iter_idx as u8;
-        #[cfg(feature = "perf-observability")]
-        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::FlowLoopProbes, 1);
-        let mut step_res = None;
-        let _ = ctx.run_flow_probe(header.clone(), |probe_ctx| {
-            step_res = Some(probe_iteration(probe_ctx, &header));
-        });
-        let step = step_res.expect("probe must execute");
-
-        let reachable_backedges: Vec<FlowState> = step.backedge_states().filter(|s| s.is_reachable()).cloned().collect();
-
-        if reachable_backedges.is_empty() {
-            // No backedges reach the header; entry header is stable
-            return Ok(LoopFixpoint {
-                header,
-                convergence: LoopConvergence::Stable { iterations },
-            });
-        }
-
-        if reachable_backedges.len() == 1 && reachable_backedges[0].fixpoint_key() == header.fixpoint_key() {
-            return Ok(LoopFixpoint {
-                header,
-                convergence: LoopConvergence::Stable { iterations },
-            });
-        }
-
-        let mut candidate_states = vec![entry.clone()];
-        candidate_states.extend(reachable_backedges);
-
-        let candidate = ctx
-            .control
-            .relation(|budget, cancel| FlowState::join_with_hierarchy_with_control(&candidate_states, ctx.store, &ctx.hierarchy, budget, cancel))?;
-        let next_header = ctx
-            .control
-            .relation(|budget, cancel| FlowState::widen_loop_state_with_hierarchy_with_control(&header, &candidate, ctx.store, &ctx.hierarchy, budget, cancel))?;
-        record_flow_control_terminals(ctx, &next_header);
-
-        if next_header.fixpoint_key() == header.fixpoint_key() {
-            return Ok(LoopFixpoint {
-                header: next_header,
-                convergence: LoopConvergence::Stable { iterations },
-            });
-        }
-
-        header = next_header;
-    }
-
-    // Limit exhausted: run one more probe and weaken unstable dimensions
-    #[cfg(feature = "perf-observability")]
-    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::FlowLoopProbes, 1);
-    let mut step_res = None;
-    let _ = ctx.run_flow_probe(header.clone(), |probe_ctx| {
-        step_res = Some(probe_iteration(probe_ctx, &header));
-    });
-    let step = step_res.expect("probe must execute");
-    let reachable_backedges: Vec<FlowState> = step.backedge_states().filter(|s| s.is_reachable()).cloned().collect();
-
-    let next_header = if !reachable_backedges.is_empty() {
-        let mut candidate_states = vec![entry.clone()];
-        candidate_states.extend(reachable_backedges);
-        let candidate = ctx
-            .control
-            .relation(|budget, cancel| FlowState::join_with_hierarchy_with_control(&candidate_states, ctx.store, &ctx.hierarchy, budget, cancel))?;
-        let widened_next = ctx
-            .control
-            .relation(|budget, cancel| FlowState::widen_loop_state_with_hierarchy_with_control(&header, &candidate, ctx.store, &ctx.hierarchy, budget, cancel))?;
-        record_flow_control_terminals(ctx, &widened_next);
-        widened_next
-    } else {
-        header.clone()
-    };
-
-    let weakened = FlowState::weaken_unstable_fixpoint_facts(&header, &next_header);
-    Ok(LoopFixpoint {
-        header: weakened,
-        convergence: LoopConvergence::Exhausted { iterations },
-    })
+    crate::checker::flow::worklist::CfgWorklistSolver::new()
+        .solve_loop_header_with_limit(ctx, entry, limit, probe_iteration)
 }
 
-fn record_flow_control_terminals(ctx: &mut CheckingContext<'_>, state: &FlowState) {
+pub(crate) fn record_flow_control_terminals(ctx: &mut CheckingContext<'_>, state: &FlowState) {
     for binding in state.bindings.values() {
         match &binding.consistency {
             crate::checker::binding::BindingConsistency::Cancelled => {

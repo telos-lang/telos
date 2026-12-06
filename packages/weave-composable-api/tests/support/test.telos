@@ -1,0 +1,30 @@
+import testkit.assertions as Assertions
+
+/// Assertions shared by weave tests; thin wrappers over `testkit.assertions`, so failures
+/// are structured `AssertionRaised` errors instead of bare `Error` strings.
+class Test {
+  /// Fails with `message` unless `condition` holds.
+  Self.expect(_ condition: Bool, _ message: String) -> Unit {
+    Assertions.expect(condition, message: message)
+  }
+
+  /// Fails unless `actual == expected`. Preserve the caller's static `T`
+  /// instead of erasing both operands to `Dynamic`; erased forwarding loses
+  /// parameterization for values such as `Option::None` and forces runtime
+  /// generic inference that an assertion helper does not need.
+  Self.expectEqual<T>(_ actual: T, _ expected: T, _ label: String) -> Unit {
+    Assertions.expectEqual<T>(actual, expected, message: label)
+  }
+
+  /// Fails unless `body` raises. Returns the raised error's message.
+  Self.expectRaises<T>(_ label: String, _ body: () -> T) -> String {
+    Assertions.expectRaises(body, message: label).message
+  }
+
+  /// Fails unless `text` contains `needle`.
+  Self.expectContains(_ text: String, _ needle: String, _ label: String) -> Unit {
+    Assertions.expectContains(text, needle, message: label)
+  }
+}
+
+export Test

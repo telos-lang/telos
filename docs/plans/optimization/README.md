@@ -13,13 +13,13 @@ Baseline: 2026-12-02; worktree `const-data`, branch `feat/const-data`, HEAD `d7c
 
 | Subplan | Scope | State |
 |---|---|---|
-| [01 — Initial typing performance](01-initial-typing-performance/README.md) | Compiler queries, runtime typing, specialization, metadata installation and memory; heavy-package usability | PLANNED |
-| [Runtime execution optimization](../runtime-opt/README.md) | Ecom-driven guest execution: call-site structure, numeric specialization, direct/bound calls, interpreter loop, representation and GC attribution | PLANNED — preliminary Ecom evidence available |
+| [01 — Initial typing performance](01-initial-typing-performance/README.md) | Compiler queries, runtime typing, specialization, metadata installation and memory; heavy-package usability | IN_PROGRESS |
+| [Runtime execution optimization](../runtime-opt/README.md) | Ecom-driven guest execution: call-site structure, numeric specialization, direct/bound calls, interpreter loop, representation and GC attribution | IN_PROGRESS — RTO-002 is closed; attribution and residual runtime tickets remain open |
 | Future subplans | Collection/iterator throughput and later advanced compiler/JIT work | Deferred; define from measured evidence |
 
 ## Workspace conventions
 
-The [grouped optimization ticket register](tickets/README.md) tracks broader architectural defects, their concrete findings, dependencies and verification gates. Tickets are open work; achieved improvements remain in logs.
+The [grouped optimization ticket register](tickets/README.md) tracks broader architectural defects, their concrete findings, dependencies and verification gates. Focused tickets may close while their umbrella tickets remain open; achieved improvements and evidence are linked from each ticket.
 
 
 Each subplan has its own numbered directory containing its mission, current findings, design decisions, ordered tasks, gates, and evidence. Avoid overlapping implementation ownership. The umbrella [status](STATUS.md) is the entry point for progress; detailed state belongs to the subplan.
@@ -35,3 +35,7 @@ Preserve concurrent changes. Never reset, stash, clean, mass-format, or overwrit
 ## 2026-12-05 — next-wave reconciliation (supersedes historical planning-state descriptions)
 
 The [semantic compilation next-wave program](../semantic-compilation-next-wave/README.md) records the residual tasks at audit baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. SCN-001/014–017/023 coordinate measurement, artifact and package residuals; SCN-002–006 own remaining incremental provider locality. Historical findings and evidence below/above retain their original date and scope; neither historical OPEN nor CLOSED labels alone establish current acceptance. See the next-wave status and verification matrix for exact ownership and gates. No fresh release benchmark or production implementation is claimed by this documentation update.
+
+## 2026-12-06 — post-weave ticket reconciliation
+
+The [post-weave evidence index](evidence/post-weave/README.md) records focused rank results and matched Ecom runtime gains. It closes `OPT-025/026/027/032` and `RTO-002`; `RTO-001` remains open because the recorded callable representation counters are zero, and `RTO-006` remains open after Slice A pending a measured Slice B decision. Semantic ticket closures and residual qualification are listed in the [next-wave status](../semantic-compilation-next-wave/STATUS.md). Broader umbrella tickets remain open when their acceptance extends beyond these child changes.

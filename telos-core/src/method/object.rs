@@ -615,24 +615,232 @@ pub enum MethodRoute {
     },
 }
 
+/// Precomputed fixed-slot coordinate map for a rest typed route (`OPT-032`).
+#[derive(Debug, Clone)]
+pub struct ValidatedRestRouteCoords {
+    pub formal_to_fixed: Box<[Option<u16>]>,
+    pub fixed_pos: u16,
+}
+
+/// Immutable, prevalidated execution plan for a complete typed route (`OPT-032`).
+#[derive(Debug, Clone)]
+pub struct ValidatedRoutePlan {
+    pub arms: Box<[ObjRef]>,
+    /// Sorted, unique discriminating formal slot coordinates.
+    pub slots: Box<[u16]>,
+    /// Row-major predicates: `predicates[rank * slots.len() + slot_index]`.
+    pub predicates: Box<[RuntimeRoutePredicate]>,
+    pub rest_coords: Option<ValidatedRestRouteCoords>,
+    pub expected: std::sync::Arc<[crate::modules::semantic_lowering::RouteExpectedSlotLoweringSpec]>,
+}
+
+/// Publication-time state of a captured typed-route plan.
+#[derive(Debug, Clone)]
+pub enum RoutePlanState {
+    Pending,
+    Ready(std::sync::Arc<ValidatedRoutePlan>),
+    Invalid(&'static str),
+}
+
+fn compile_route_plan(heap: &Heap, head: ObjRef, arms: &[Option<ObjRef>]) -> RoutePlanState {
+    if arms.is_empty() {
+        return RoutePlanState::Invalid("typed route head has no arms");
+    }
+    let head_method = heap.method(head);
+    if !matches!(head_method.route.as_deref(), Some(MethodRoute::Head { .. })) {
+        return RoutePlanState::Invalid("captured route head lost route identity");
+    }
+    let signature = &head_method.signature;
+    let rest_coords = if let Some(rest) = signature.rest.as_ref() {
+        let (cap0, cap1) = match rest.mode() {
+            crate::method::RestMode::Positional { param_index }
+            | crate::method::RestMode::Labeled { param_index }
+            | crate::method::RestMode::Complete { param_index } => (usize::from(param_index), None),
+            crate::method::RestMode::Split {
+                positional_param_index,
+                labeled_param_index,
+            } => (usize::from(positional_param_index), Some(usize::from(labeled_param_index))),
+        };
+        let fixed_pos = rest.fixed_positionals();
+        let fixed_count = usize::from(fixed_pos) + rest.fixed_labels().len();
+        let formal_count = fixed_count + if cap1.is_some() { 2 } else { 1 };
+        if cap0 >= formal_count || cap1.is_some_and(|c| c >= formal_count || c == cap0) {
+            return RoutePlanState::Invalid("typed rest route capture coordinates are invalid");
+        }
+        let mut formal_to_fixed = Vec::with_capacity(formal_count);
+        let mut fixed = 0u16;
+        for slot in 0..formal_count {
+            if slot == cap0 || cap1 == Some(slot) {
+                formal_to_fixed.push(None);
+            } else {
+                formal_to_fixed.push(Some(fixed));
+                fixed += 1;
+            }
+        }
+        Some(ValidatedRestRouteCoords {
+            formal_to_fixed: formal_to_fixed.into_boxed_slice(),
+            fixed_pos: u16::from(fixed_pos),
+        })
+    } else {
+        None
+    };
+
+    let mut arm_methods = Vec::with_capacity(arms.len());
+    let mut runtimes = Vec::with_capacity(arms.len());
+    let mut slot_order: Option<Vec<u16>> = None;
+    let mut expected_product: Option<&std::sync::Arc<[crate::modules::semantic_lowering::RouteExpectedSlotLoweringSpec]>> = None;
+
+    for (rank, arm_opt) in arms.iter().enumerate() {
+        let Some(arm) = *arm_opt else {
+            return RoutePlanState::Pending;
+        };
+        let arm_method = heap.method(arm);
+        let Some(MethodRoute::Arm(runtime)) = arm_method.route.as_deref() else {
+            return RoutePlanState::Invalid("typed route arm lost its predicate table");
+        };
+        if arm_method.signature.rest != signature.rest {
+            return RoutePlanState::Invalid("typed route arm rest layout disagrees with head");
+        }
+        if !runtime.is_complete() {
+            return RoutePlanState::Pending;
+        }
+        if usize::from(runtime.rank) != rank || usize::from(runtime.arm_count) != arms.len() {
+            return RoutePlanState::Invalid("typed route arm rank or count is inconsistent");
+        }
+        let Some(expected) = runtime.expected.as_ref() else {
+            return RoutePlanState::Invalid("typed route diagnostic product is not initialized");
+        };
+        if let Some(prev) = expected_product {
+            if prev.as_ref() != expected.as_ref() {
+                return RoutePlanState::Invalid("typed route arms disagree on diagnostic product");
+            }
+        } else {
+            expected_product = Some(expected);
+        }
+        let mut slots = runtime.slots.iter().map(|(slot, _)| *slot).collect::<Vec<_>>();
+        slots.sort_unstable();
+        if slots.windows(2).any(|pair| pair[0] == pair[1]) {
+            return RoutePlanState::Invalid("typed route predicate slot is invalid");
+        }
+        let valid_slot_bounds = if let Some(ref coords) = rest_coords {
+            slots
+                .iter()
+                .all(|&s| coords.formal_to_fixed.get(usize::from(s)).copied().flatten().is_some())
+        } else {
+            let physical_arity = match signature.kind {
+                SignatureKind::Getter => 0,
+                SignatureKind::Setter => 1,
+                SignatureKind::Method(slots) | SignatureKind::SubscriptGet(slots) => usize::from(slots),
+                SignatureKind::SubscriptSet(slots) => usize::from(slots) + 1,
+            };
+            slots.iter().all(|&s| usize::from(s) < physical_arity)
+        };
+        if !valid_slot_bounds {
+            return RoutePlanState::Invalid("typed route predicate slot is invalid");
+        }
+        if let Some(ref prev_slots) = slot_order {
+            if *prev_slots != slots {
+                return RoutePlanState::Invalid("typed route arms disagree on predicate slots");
+            }
+        } else {
+            slot_order = Some(slots);
+        }
+        arm_methods.push(arm);
+        runtimes.push(runtime);
+    }
+
+    let slots = slot_order.unwrap_or_default();
+    let Some(expected) = expected_product else {
+        return RoutePlanState::Invalid("typed route diagnostic product is absent");
+    };
+    if expected.len() != slots.len()
+        || expected.iter().zip(&slots).any(|(product, slot)| {
+            product.slot != *slot
+                || product.arm_atoms.len() != arms.len()
+                || product.arm_always.len() != arms.len()
+                || product.subtype_of.len() != product.atoms.len()
+                || product.arm_atoms.iter().flatten().any(|atom| usize::from(*atom) >= product.atoms.len())
+                || product.subtype_of.iter().flatten().any(|atom| usize::from(*atom) >= product.atoms.len())
+        })
+    {
+        return RoutePlanState::Invalid("typed route diagnostic product has an invalid shape");
+    }
+
+    let mut predicates = Vec::with_capacity(arms.len() * slots.len());
+    for (rank, runtime) in runtimes.iter().enumerate() {
+        for product in expected.iter() {
+            let Some((_, predicate)) = runtime.slots.iter().find(|(slot, _)| *slot == product.slot) else {
+                return RoutePlanState::Invalid("typed route predicate slot is missing");
+            };
+            let always = matches!(predicate, RuntimeRoutePredicate::Always);
+            if product.arm_always[rank] != always || product.arm_atoms[rank].is_empty() != always {
+                return RoutePlanState::Invalid("typed route predicate and diagnostic product disagree");
+            }
+            predicates.push(predicate.clone());
+        }
+    }
+
+    RoutePlanState::Ready(std::sync::Arc::new(ValidatedRoutePlan {
+        arms: arm_methods.into_boxed_slice(),
+        slots: slots.into_boxed_slice(),
+        predicates: predicates.into_boxed_slice(),
+        rest_coords,
+        expected: std::sync::Arc::clone(expected),
+    }))
+}
+
 /// One immutable executable binding captured from a method dictionary.
 ///
 /// Direct methods retain their exact method identity. Typed-route heads also
 /// retain the canonical arm array visible at capture time, so later in-place
 /// route-head updates cannot change an old dispatch world or MethodFamily.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub enum FrozenMethodBinding {
     Direct(ObjRef),
-    Route { head: ObjRef, arms: std::sync::Arc<[Option<ObjRef>]> },
+    Route {
+        head: ObjRef,
+        arms: std::sync::Arc<[Option<ObjRef>]>,
+        plan: RoutePlanState,
+    },
+}
+
+impl PartialEq for FrozenMethodBinding {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Direct(a), Self::Direct(b)) => a == b,
+            (Self::Route { head: h1, arms: a1, .. }, Self::Route { head: h2, arms: a2, .. }) => h1 == h2 && a1 == a2,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for FrozenMethodBinding {}
+
+impl std::hash::Hash for FrozenMethodBinding {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        std::mem::discriminant(self).hash(state);
+        match self {
+            Self::Direct(m) => m.hash(state),
+            Self::Route { head, arms, .. } => {
+                head.hash(state);
+                arms.hash(state);
+            }
+        }
+    }
 }
 
 impl FrozenMethodBinding {
     pub(crate) fn capture(heap: &Heap, method: ObjRef) -> Self {
         match heap.method(method).route.as_deref() {
-            Some(MethodRoute::Head { arms }) => Self::Route {
-                head: method,
-                arms: std::sync::Arc::from(arms.clone().into_boxed_slice()),
-            },
+            Some(MethodRoute::Head { arms }) => {
+                let arms_arc: std::sync::Arc<[Option<ObjRef>]> = std::sync::Arc::from(arms.clone().into_boxed_slice());
+                let plan = compile_route_plan(heap, method, &arms_arc);
+                Self::Route {
+                    head: method,
+                    arms: arms_arc,
+                    plan,
+                }
+            }
             _ => Self::Direct(method),
         }
     }
@@ -653,9 +861,22 @@ impl FrozenMethodBinding {
 
     pub(crate) fn trace_handles(&self, push: &mut impl FnMut(ObjRef)) {
         push(self.head());
-        if let Self::Route { arms, .. } = self {
+        if let Self::Route { arms, plan, .. } = self {
             for arm in arms.iter().flatten().copied() {
                 push(arm);
+            }
+            if let RoutePlanState::Ready(plan) = plan {
+                for &arm in plan.arms.iter() {
+                    push(arm);
+                }
+                for predicate in plan.predicates.iter() {
+                    if let RuntimeRoutePredicate::NominalAnyOf { first, rest } = predicate {
+                        push(*first);
+                        for &c in rest.iter() {
+                            push(c);
+                        }
+                    }
+                }
             }
         }
     }

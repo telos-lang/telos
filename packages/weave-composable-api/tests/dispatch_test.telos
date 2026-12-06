@@ -1,0 +1,187 @@
+from testkit import test
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
+from weave_composable_api import (
+  Broadcast, Composite, Failover, Handles, Multimethod, Registry, Viewer,
+)
+from .support.fixtures import Accounts, Circle, Flaky, Shape, Square, Text
+from .support.lists import Lists
+from .support.test import Test
+
+/// A command and two specializations, to exercise most-specific selection.
+base class Command {}
+base class Deposit is Command {}
+class BigDeposit is Deposit {}
+class Withdrawal is Command {}
+
+/// Handlers found by explicit binding and by attribute.
+class Handlers {
+  mut _log: List<String>
+
+  /// Creates handlers with an empty log.
+  init Self() {
+    _log = List<String>()
+  }
+
+  /// The calls seen so far.
+  log -> List<String> {
+    _log
+  }
+
+  @Handles
+  onDeposit(_ command: Deposit) -> Int {
+    _log.append("deposit")
+    1
+  }
+
+  @Handles
+  onBig(_ command: BigDeposit) -> Int {
+    _log.append("big")
+    2
+  }
+
+  @Handles
+  onAny(_ command: Command) -> Int {
+    _log.append("any")
+    3
+  }
+}
+
+/// A delegate with a few members, for dNU forwarding.
+class Greeter {
+  /// Greets `name`.
+  greet(_ name: String) -> String {
+    "hello \(name)"
+  }
+}
+
+/// A second delegate that overlaps `Greeter`'s selector.
+class Shouter {
+  /// Greets `name` loudly.
+  greet(_ name: String) -> String {
+    "HELLO \(name)"
+  }
+
+  /// Doubles `n`.
+  twice(_ n: Int) -> Int {
+    n * 2
+  }
+}
+
+@test
+fn multimethodsPickTheMostSpecificApplicableCase() -> Unit {
+  let describe = Multimethod<String>.named("describe")
+  describe.on1<Shape>(|shape| { "shape" })
+  describe.on1<Circle>(|circle| { "circle" })
+  describe.on1<Text>(|text| { "text" })
+  Test.expectEqual(describe.call1(Circle(radius: 1)), "circle", "most specific")
+  Test.expectEqual(describe.call1(Square(side: 1)), "shape", "inherited case")
+  Test.expectEqual(describe.call1(Text("t")), "text", "unrelated case")
+}
+
+@test
+fn multimethodsDispatchOnEveryArgument() -> Unit {
+  let collide = Multimethod<String>.named("collide")
+  collide.on2<Shape, Shape>(|a, b| { "shape-shape" })
+  collide.on2<Circle, Shape>(|a, b| { "circle-shape" })
+  collide.on2<Shape, Circle>(|a, b| { "shape-circle" })
+  collide.on2<Circle, Circle>(|a, b| { "circle-circle" })
+  Test.expectEqual(collide.call2(Square(side: 1), Square(side: 1)), "shape-shape", "base")
+  Test.expectEqual(collide.call2(Circle(radius: 1), Square(side: 1)), "circle-shape", "first narrower")
+  Test.expectEqual(collide.call2(Square(side: 1), Circle(radius: 1)), "shape-circle", "second narrower")
+  Test.expectEqual(collide.call2(Circle(radius: 1), Circle(radius: 1)), "circle-circle", "both narrower")
+}
+
+@test
+fn ambiguityAndGapsAreErrorsNeverSilentChoices() -> Unit {
+  let ambiguous = Multimethod<String>.named("ambiguous")
+  ambiguous.on2<Circle, Shape>(|a, b| { "left" })
+  ambiguous.on2<Shape, Circle>(|a, b| { "right" })
+  let message = Test.expectRaises("two equally specific cases", || {
+    ambiguous.call2(Circle(radius: 1), Circle(radius: 1))
+  })
+  Test.expectContains(message, "ambiguous", "ambiguity is named")
+  let gap = Multimethod<String>.named("gap")
+  gap.on1<Circle>(|c| { "circle" })
+  let _ = Test.expectRaises("no case admits a Square", || { gap.call1(Square(side: 1)) })
+}
+
+@test
+fn multimethodRegistrationSnapshotsItsParameterContract() -> Unit {
+  let parameters = List<TypeDescriptor>()
+  parameters.append(TypeDescriptor.reflect<Shape>())
+  let dispatch = Multimethod<String>.named("snapshot")
+  dispatch.add(parameters, |arguments| { "shape" })
+  parameters.clear
+
+  Test.expectEqual(dispatch.call1(Circle(radius: 1)), "shape", "caller mutation cannot rewrite the registered case")
+  let _ = Test.expectRaises("cache capacity must be positive", || {
+    Multimethod<Int>("invalid", capacity: 0, viewer: Viewer.library)
+  })
+}
+
+@test
+fn theArmCacheHitsOnRepeatedArgumentTypesAndStaysBounded() -> Unit {
+  let bounded = Multimethod<Int>("bounded", capacity: 2, viewer: Viewer.library)
+  bounded.on1<Int>(|n| { n })
+  bounded.on1<String>(|s| { 0 })
+  bounded.on1<Float>(|f| { 0 })
+  bounded.call1(1)
+  bounded.call1(2)
+  Test.expectEqual(bounded.stats.hits, 1, "second Int call hit the cache")
+  bounded.call1("a")
+  bounded.call1(1.5)
+  Test.expect(bounded.stats.flushes >= 1, "a third distinct type flushed the capacity-2 cache")
+}
+
+@test
+fn aRegistryDispatchesByTheExactTypeOfTheCommand() -> Unit {
+  let handlers = Handlers()
+  let registry = Registry.standard.discover(handlers)
+  Test.expectEqual(registry.size, 3, "three handlers found through attributes")
+  let bindings = registry.bindings
+  bindings.clear
+  Test.expectEqual(registry.size, 3, "mutating a binding snapshot cannot mutate the registry")
+  Test.expectEqual(registry.dispatch<Deposit, Int>(Deposit()), 1, "Deposit")
+  Test.expectEqual(registry.dispatch<BigDeposit, Int>(BigDeposit()), 2, "BigDeposit: most specific handler")
+  Test.expectEqual(registry.dispatch<Withdrawal, Int>(Withdrawal()), 3, "Withdrawal: only the general handler admits it")
+  Test.expectEqual(registry.stats.cachedChoices, 3, "three cached choices")
+}
+
+@test
+fn aRegistryReportsMissingAndAmbiguousHandlers() -> Unit {
+  let registry = Registry.standard
+  let _ = Test.expectRaises("nothing registered", || { registry.dispatch<Deposit, Int>(Deposit()) })
+  Test.expectEqual(registry.tryDispatch<Deposit, Int>(Deposit()), Option<Int>::None, "tryDispatch reports None")
+  registry.bind(Handlers(), Selector.parse("onDeposit(_)").unwrap)
+  Test.expectEqual(registry.dispatch<Deposit, Int>(Deposit()), 1, "after bind")
+  let _ = Test.expectRaises("a method with the wrong shape cannot be bound", || {
+    registry.bind(Accounts(), Selector.parse("deposit(_,amount)").unwrap)
+  })
+}
+
+@test
+fn publishRunsEveryAdmittingHandlerMostSpecificFirst() -> Unit {
+  let handlers = Handlers()
+  let registry = Registry.standard.discover(handlers)
+  Test.expectEqual(registry.publish<BigDeposit>(BigDeposit()), 3, "three handlers admit a BigDeposit")
+  Test.expectEqual(handlers.log.join(","), "big,deposit,any", "specific before general")
+}
+
+@test
+fn aCompositeForwardsUnknownMessagesToTheFirstDelegateThatUnderstandsThem() -> Unit {
+  let composite: Dynamic = Composite(Lists.pair(Greeter(), Shouter()))
+  Test.expectEqual(composite.greet("ada"), "hello ada", "first delegate wins")
+  Test.expectEqual(composite.twice(4), 8, "second delegate serves what the first lacks")
+  let _ = Test.expectRaises("nobody understands", || { composite.missing(1) })
+}
+
+@test
+fn broadcastReachesEveryDelegateAndFailoverSkipsFailingOnes() -> Unit {
+  let broadcast: Dynamic = Broadcast(Lists.pair(Greeter(), Shouter()))
+  Test.expectEqual(broadcast.greet("ada"), "HELLO ada", "the last answer is returned")
+  let flaky = Flaky(failures: 1)
+  let failover: Dynamic = Failover(Lists.pair(flaky, Flaky(failures: 0)))
+  Test.expectEqual(failover.fetch(1), 2, "the second delegate answered after the first failed")
+}
+

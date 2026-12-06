@@ -1,0 +1,141 @@
+from testkit import bench
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
+from weave_composable_api import (
+  Conformance, Inspector, MethodIndex, Mirror, SurfaceCompat, TypeText, Viewer,
+)
+from .support.fixtures import Accounts, Circle, Shape
+
+class ReflectionCalc {
+  double(_ n: Int) -> Int { n * 2 }
+}
+
+let reflectionCalc = ReflectionCalc()
+let reflectionAccounts = Accounts()
+let reflectionCircle = Circle(radius: 3)
+
+let reflectionSmall = TypeDescriptor(of: reflectionCalc)
+let reflectionLarge = TypeDescriptor(of: reflectionAccounts)
+let reflectionSmallSurface = reflectionSmall.surface(viewedFrom: Viewer.library)
+let reflectionLargeSurface = reflectionLarge.surface(viewedFrom: Viewer.library)
+let reflectionDoubleSelector = Selector.parse("double(_)").unwrap
+let reflectionDepositSelector = Selector.parse("deposit(_,amount)").unwrap
+let reflectionSumSelector = Selector.parse("sum(_,_,_)").unwrap
+let reflectionShapeType = TypeDescriptor.reflect<Shape>()
+let reflectionCircleType = TypeDescriptor(of: reflectionCircle)
+
+@bench
+fn descriptorOfInt() -> TypeDescriptor {
+  TypeDescriptor(of: 1)
+}
+
+@bench
+fn descriptorOfList() -> TypeDescriptor {
+  TypeDescriptor(of: List<Int>())
+}
+
+@bench
+fn descriptorReflectNestedGeneric() -> TypeDescriptor {
+  TypeDescriptor.reflect<Map<String, List<Int>>>()
+}
+
+@bench
+fn descriptorEquality() -> Bool {
+  TypeDescriptor.reflect<List<Int>>() == TypeDescriptor(of: List<Int>())
+}
+
+@bench
+fn smallSurfaceMaterialization() -> Any {
+  reflectionSmall.surface(viewedFrom: Viewer.library)
+}
+
+@bench
+fn largeSurfaceMaterialization() -> Any {
+  reflectionLarge.surface(viewedFrom: Viewer.library)
+}
+
+@bench
+fn smallSurfaceLookup() -> Any {
+  reflectionSmallSurface.lookup(reflectionDoubleSelector)
+}
+
+@bench
+fn largeSurfaceLookup() -> Any {
+  reflectionLargeSurface.lookup(reflectionDepositSelector)
+}
+
+@bench
+fn largeRestResolution() -> Any {
+  reflectionLargeSurface.resolve(reflectionSumSelector)
+}
+
+@bench
+fn nominalSubtypeHit() -> Bool {
+  reflectionCircleType.isSubtype(
+    of: reflectionShapeType,
+    viewedFrom: Viewer.library
+  )
+}
+
+@bench
+fn nominalIsOperator() -> Bool {
+  reflectionCircle is Shape
+}
+
+@bench
+fn protocolIsOperator() -> Bool {
+  reflectionCircle is protocol { area -> Int }
+}
+
+@bench
+fn conformanceAgreement() -> Bool {
+  Conformance.agreesWithIs<protocol { area -> Int }>(reflectionCircle)
+}
+
+@bench
+fn surfaceCompatibilityVmRelation() -> Any {
+  SurfaceCompat.between(
+    reflectionShapeType,
+    reflectionCircleType,
+    viewer: Viewer.library
+  )
+}
+
+@bench
+fn surfaceCompatibilityOracle() -> Any {
+  SurfaceCompat.oracle(
+    reflectionShapeType.surface(viewedFrom: Viewer.library),
+    reflectionCircleType.surface(viewedFrom: Viewer.library),
+    viewer: Viewer.library
+  )
+}
+
+@bench
+fn typeTextRenderList() -> String {
+  TypeText.render(TypeDescriptor.reflect<List<Int>>())
+}
+
+@bench
+fn typeTextLargeSurface() -> String {
+  TypeText.surface(reflectionLargeSurface)
+}
+
+@bench
+fn mirrorSelectors() -> Any {
+  Mirror.of(reflectionAccounts).selectors
+}
+
+@bench
+fn methodIndexOfAccounts() -> MethodIndex {
+  MethodIndex.of(reflectionAccounts.class)
+}
+
+@bench
+fn inspectorDepth1Circle() -> Any {
+  Inspector.standard(depth: 1).snapshot(reflectionCircle)
+}
+
+@bench
+fn inspectorDepth3Accounts() -> Any {
+  Inspector.standard(depth: 3).snapshot(reflectionAccounts)
+}

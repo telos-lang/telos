@@ -545,15 +545,30 @@ impl VM {
         let arm = match (&selected_contract, &binding) {
             (Some((arm, _)), _) => *arm,
             (_, super::dispatch_world::WorldMethodBinding::Direct(method)) => *method,
-            (_, super::dispatch_world::WorldMethodBinding::Route { head, arms }) => match {
-                let layout = self.invocation_layout_for_selector(selector, arguments.len())?;
-                self.select_route_arms_with_layout(*head, arms, arguments.len(), Some(&layout))?
-            } {
-                super::dispatch::RouteSelection::Selected(arm) => arm,
-                super::dispatch::RouteSelection::NoAdmittingArm(_) => {
-                    return Err(RuntimeError::Message(format!("{context}: target route admits no arm for the arguments")).into());
+            (_, super::dispatch_world::WorldMethodBinding::Route { head, arms, plan }) => {
+                let mut fast_hit = false;
+                let selection = {
+                    let layout = self.invocation_layout_for_selector(selector, arguments.len())?;
+                    match plan {
+                        crate::method::RoutePlanState::Ready(plan) => {
+                            fast_hit = true;
+                            self.select_route_plan(*head, plan, arguments.len(), Some(&layout))?
+                        }
+                        crate::method::RoutePlanState::Invalid(msg) => return Err(RuntimeError::Internal((*msg).into()).into()),
+                        crate::method::RoutePlanState::Pending => self.select_route_arms_with_layout(*head, arms, arguments.len(), Some(&layout))?,
+                    }
+                };
+                crate::vm_counter!(self, route.route_selections);
+                if fast_hit {
+                    crate::vm_counter!(self, route.route_plan_fast_hits);
                 }
-            },
+                match selection {
+                    super::dispatch::RouteSelection::Selected(arm) => arm,
+                    super::dispatch::RouteSelection::NoAdmittingArm(_) => {
+                        return Err(RuntimeError::Message(format!("{context}: target route admits no arm for the arguments")).into());
+                    }
+                }
+            }
         };
         let forwarded_environment = match forward_context {
             Some((recipes, type_environment, conformance_environment, preselected)) => match preselected {

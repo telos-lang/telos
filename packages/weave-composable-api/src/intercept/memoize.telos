@@ -148,6 +148,7 @@ class Memoize {
   _store: Lru<MemoKey, MemoEntry>
   _clock: Clock
   mut _expired: Int
+  mut _generation: Int
 
   /// Creates a cache with a detached, validated snapshot of `rules`, at most `capacity` entries, expiring by `clock`.
   init Self(rules: List<MemoRule>, capacity: Int, clock: Clock) {
@@ -163,6 +164,7 @@ class Memoize {
     _store = Lru<MemoKey, MemoEntry>(capacity)
     _clock = clock
     _expired = 0
+    _generation = 0
   }
 
   /// A cache covering every cacheable selector with no expiry.
@@ -204,14 +206,21 @@ class Memoize {
   }
 
   /// Removes every retained entry for `selector` immediately.
+  ///
+  /// Advancing the attachment generation also invalidates any cache miss that
+  /// started before this call, so an in-flight result cannot reinsert stale
+  /// state after invalidation completes.
   invalidate(_ selector: Selector) -> Unit {
+    _generation = _generation + 1
     _store.removeAll(where: |key| { key.selector === selector })
     ()
   }
 
   /// Drops every entry and resets memoization-local counters.
-  clear -> Unit {
-    _store.clear
+  /// In-flight misses from the previous generation are not retained.
+  clear() -> Unit {
+    _generation = _generation + 1
+    _store.clear()
     _expired = 0
   }
 
@@ -261,6 +270,16 @@ class Memoize {
   internal discard(_ key: MemoKey) -> Unit {
     _store.remove(key)
     ()
+  }
+
+  /// Current invalidation generation used to authenticate an in-flight miss.
+  internal generation -> Int { _generation }
+
+  /// Stores only when no invalidation or clear occurred since `generation`.
+  internal keepIfCurrent(_ key: MemoKey, _ value: Any, _ rule: MemoRule, generation: Int) -> Unit {
+    if _generation == generation {
+      self.keep(key, value, rule)
+    }
   }
 
   /// Stores `value` under `key` according to `rule`.
@@ -358,12 +377,13 @@ impl<S> Intercept<S> for Memoize {
           }
           Option::None => {}
         }
+        let generation = self.generation
         let computed = inv.proceed()
-        self.keep(key, computed, rule)
+        self.keepIfCurrent(key, computed, rule, generation: generation)
         computed
       }
     }
   }
 }
 
-export MemoRule, MemoKey, MemoEntry, MemoStats, MemoPolicy, Memoize
+export MemoRule, MemoStats, MemoPolicy, Memoize

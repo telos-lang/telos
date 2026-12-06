@@ -1,6 +1,6 @@
 # Status
 
-2026-12-05 — PLANNED, source-grounded execution decomposition. No production changes or test runs by this planning batch. Audit snapshot ac98856b7b1c165fda97ef09ab5ff5b4956957be. All SCN tasks pending; 001 starts first. Release qualification pending OPT-010.
+2026-12-06 — Post-Weave implementation slices were recorded on `feat/const-data` (`7c441349ce+`); see `docs/plans/optimization/evidence/post-weave/`. Closed with focused evidence: SCN-007/008/009/010/014/015/016/018/020. SCN-001 remains open because the recorded baseline is Ecom runtime attribution, not the required compilation matrix; SCN-012 remains open because full grant/static-budget certification is not recorded. SCN-002–006/011/013/017/019/021–026 also remain open.
 
 ## Reconciliation at audit boundary
 
@@ -21,26 +21,26 @@ Prior structural closures are not timing claims. Revalidate symbols and status a
 
 ## Execution ledger
 
-- [ ] SCN-001 — Establish post-landing release baseline and attribution
+- [ ] SCN-001 — Establish post-landing release baseline and attribution (Ecom runtime baseline captured; compilation qualification remains)
 - [ ] SCN-002 — Finish ARTF003 S6 pre-provider reuse gates
 - [ ] SCN-003 — Introduce portable declaration/source summaries (ARTF003 S7)
 - [ ] SCN-004 — Partition open-world candidate authority (ARTF003 S8)
 - [ ] SCN-005 — Certify cross-process CallableBody dependencies (ARTF003 S9A)
 - [ ] SCN-006 — Enable measured body value reuse and package resumption locality (S9B/S12)
-- [ ] SCN-007 — Complete executable CFG transfer attachment
-- [ ] SCN-008 — Implement executable dirty CFG fixed-point solver
-- [ ] SCN-009 — Extend definitive relation memo across top-level calls within exact authority
-- [ ] SCN-010 — Reintroduce sound probe-local semantic helper reuse
+- [x] SCN-007 — Complete executable CFG transfer attachment (`rank-13-SCN-007-008.md`)
+- [x] SCN-008 — Implement executable dirty CFG fixed-point solver (`rank-13-SCN-007-008.md`)
+- [x] SCN-009 — Extend definitive relation memo across top-level calls within exact authority (`rank-12-SCN-009.md`)
+- [x] SCN-010 — Reintroduce sound probe-local semantic helper reuse (`rank-14-SCN-010.md`)
 - [ ] SCN-011 — Qualify resource ownership, coverage and GADT/row search
-- [ ] SCN-012 — Finish finite iteration grant and static budget boundary
+- [ ] SCN-012 — Finish finite iteration grant and static budget boundary (grant-publication slice verified; full certification remains)
 - [ ] SCN-013 — Remove transactional whole QueryScheduler snapshots
-- [ ] SCN-014 — Reorder cheap freshness and remove duplicate object reads
-- [ ] SCN-015 — Reuse admission across exact trust boundaries
-- [ ] SCN-016 — Share immutable dependency artifact backing
+- [x] SCN-014 — Reorder cheap freshness and remove duplicate object reads (`rank-05-SCN-014.md`)
+- [x] SCN-015 — Reuse admission across exact trust boundaries (`rank-06-SCN-015.md`)
+- [x] SCN-016 — Share immutable dependency artifact backing (`rank-07-SCN-016.md`)
 - [ ] SCN-017 — Limit package worker dependencies and coordinate worker memory
-- [ ] SCN-018 — Index historical type-parameter semantic identity
+- [x] SCN-018 — Index historical type-parameter semantic identity (`rank-02-SCN-018.md`)
 - [ ] SCN-019 — Avoid unnecessary row shape temporary allocations
-- [ ] SCN-020 — Eliminate discarded native parser token clones
+- [x] SCN-020 — Eliminate discarded native parser token clones (`rank-08-SCN-020.md`)
 - [ ] SCN-021 — Index active lexical locals and upvalue descriptors
 - [ ] SCN-022 — Profile remaining solver, static evaluation, query graph and lowering hotspots
 - [ ] SCN-023 — Qualify integrated speed, correctness and resource scaling

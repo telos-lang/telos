@@ -2189,6 +2189,7 @@ export fn carrierCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
                 adjusted(operand0, source, insertion, count);
             }
             I::TryInvokeExact { missing_offset, .. } => adjusted(missing_offset, source, insertion, count),
+            I::TryRuntimeIntrinsic { miss_offset, .. } => adjusted(miss_offset, source, insertion, count),
             I::JumpIfUnsupported { operand0 } => adjusted(operand0, source, insertion, count),
             I::ArmBilateralCandidate { decline_offset, .. } => adjusted(decline_offset, source, insertion, count),
             _ => {}

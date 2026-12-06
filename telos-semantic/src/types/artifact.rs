@@ -4754,6 +4754,17 @@ impl TypeStore {
         }
         let parameter_to_id = allocations.boxed_slice(parameter_to_id_vec).map_err(ArtifactError::Allocation)?;
 
+        let mut parameter_history_vec = allocations.vector(type_parameters.len()).map_err(ArtifactError::Allocation)?;
+        for i in 0..type_parameters.len() {
+            parameter_history_vec.push(TypeParameterId(i as u32));
+        }
+        parameter_history_vec.sort_unstable_by(|&a, &b| {
+            crate::types::store::parameter_semantic_key_parts(&type_parameters[a.index()])
+                .cmp(&crate::types::store::parameter_semantic_key_parts(&type_parameters[b.index()]))
+                .then_with(|| a.0.cmp(&b.0))
+        });
+        let parameter_history_to_id = allocations.boxed_slice(parameter_history_vec).map_err(ArtifactError::Allocation)?;
+
         // Variances
         let mut variances_vec = allocations.vector(graph.variance_overrides.len()).map_err(ArtifactError::Allocation)?;
         for value in &graph.variance_overrides {
@@ -4787,6 +4798,7 @@ impl TypeStore {
             type_kinds,
             type_parameters,
             parameter_to_id,
+            parameter_history_to_id,
             parameter_variances,
             lambda_arena,
             row_arena,

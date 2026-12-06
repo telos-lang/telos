@@ -1,7 +1,7 @@
 // Question: which interceptor receiver shapes satisfy `Intercept<S>`?
 // Healthy: no diagnostics. `plain` is the control and is expected to pass at the time of writing.
 // `Proxy(of:)` lines compare receiver shapes directly; the `Weave` lines go through `Weaver.with`,
-// which is what tests/src/interception_test.telos:163 does with `Reroute<Accounts::Surface>`.
+// which is what tests/interception_test.telos does with `Reroute<Accounts::Surface>`.
 // Compare the two groups: if `Proxy(of:)` accepts `Generic<Svc::Surface>` but `Weave...with` does
 // not, the rejection comes from `Weaver.with`'s `I |= Interceptor<P::Surface>` bound, not from the impl.
 from universe.proxy import Proxy

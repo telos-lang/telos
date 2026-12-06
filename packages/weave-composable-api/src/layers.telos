@@ -47,6 +47,15 @@ export fn retrying(attempts: Int, matching pattern: SelectorPattern) -> RetryPol
   RetryPolicy.attempts(attempts, matching: pattern)
 }
 
+/// Explicit broad retry opt-in. `all` must be true; false is rejected rather
+/// than silently selecting no routes or broadening a scoped policy.
+export fn retrying(attempts: Int, all: Bool) -> RetryPolicy {
+  if not all {
+    throw Error("retrying(all:): broad retry requires all: true")
+  }
+  RetryPolicy.attempts(attempts)
+}
+
 /// Reuses an already-configured retry policy.
 export fn retrying(_ policy: RetryPolicy) -> RetryPolicy {
   policy
@@ -60,6 +69,14 @@ export fn memoizing(capacity: Int) -> MemoPolicy {
 /// Memoizes selectors matching `pattern`.
 export fn memoizing(capacity: Int, matching pattern: SelectorPattern) -> MemoPolicy {
   MemoPolicy.matching(pattern, capacity: capacity)
+}
+
+/// Explicit broad memoization opt-in. `all` must be true.
+export fn memoizing(capacity: Int, all: Bool) -> MemoPolicy {
+  if not all {
+    throw Error("memoizing(all:): broad memoization requires all: true")
+  }
+  MemoPolicy.everything(capacity: capacity)
 }
 
 /// Memoizes selectors matching `pattern` with entry expiry.
@@ -261,6 +278,13 @@ export fn retrying<S, T>(_ target: T, attempts: Int, matching pattern: SelectorP
   Proxy<S, T, Retry>(of: target, via: retrying(attempts: attempts, matching: pattern).attach)
 }
 
+export fn retrying<S, T>(_ target: T, attempts: Int, all: Bool) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, Retry>(of: target, via: retrying(attempts: attempts, all: all).attach)
+}
+
 export fn retrying<S, T>(_ target: T, _ policy: RetryPolicy) -> S
   where S |= Protocol,
         T <: S
@@ -280,6 +304,13 @@ export fn memoizing<S, T>(_ target: T, capacity: Int, matching pattern: Selector
         T <: S
 {
   Proxy<S, T, Memoize>(of: target, via: memoizing(capacity: capacity, matching: pattern).attach)
+}
+
+export fn memoizing<S, T>(_ target: T, capacity: Int, all: Bool) -> S
+  where S |= Protocol,
+        T <: S
+{
+  Proxy<S, T, Memoize>(of: target, via: memoizing(capacity: capacity, all: all).attach)
 }
 
 export fn memoizing<S, T>(_ target: T, capacity: Int, matching pattern: SelectorPattern, ttl: Duration) -> S

@@ -143,12 +143,11 @@ pub fn build_package_artifact_incremental(
         },
     ];
     let artifact_nodes = resolved.projects.iter().filter(|node| matches!(node.input, ProjectInputAuthority::Artifact(_)));
-    for (node, bytes) in artifact_nodes.zip(&graph.dependency_artifacts) {
-        let view = TeloscContainerView::parse(bytes, limits).map_err(TeloscArtifactError::from)?;
+    for (node, dep) in artifact_nodes.zip(graph.dependency_artifacts.iter()) {
         dependencies.push(ResolvedDependencyArtifact {
             name: format!("{}@{}", node.package.name, node.package.version),
-            artifact_digest: view.header().artifact_digest,
-            interface_digest: view.header().interface_digest,
+            artifact_digest: dep.artifact_digest(),
+            interface_digest: dep.interface_digest(),
         });
     }
     let request = BuildRequest {
@@ -163,67 +162,67 @@ pub fn build_package_artifact_incremental(
         force_cold,
         producer_override: None,
     };
-    let dependencies = graph.dependency_artifacts.clone();
+    struct ValidatedPriorPackage {
+        loaded: crate::modules::LoadedPackageArtifact,
+        header: telos_compiler_artifact::header::TeloscHeaderV2,
+    }
+    let dep_set = graph.dependency_artifacts.clone();
     let mut graph = Some(graph);
-    let mut compile = |request: &crate::incremental::BuildRequest<'_>, _: &Path, prior: Option<&crate::incremental::PriorBuild<'_>>| {
+    let mut compile = |request: &crate::incremental::BuildRequest<'_>, _: &Path, prior: Option<&crate::incremental::PriorBuild<'_, ValidatedPriorPackage>>| {
         let mut rejection = None;
         let mut prior_loaded = None;
         let mut prior_graph_for_incremental = None;
         if let Some(prior) = prior {
-            match crate::modules::load_package_telosc_from_bytes(prior.bytes, universe, &dependencies, limits) {
-                Ok(loaded) if canonical_framework.is_none() && loaded.is_executable() && prior.disposition == Disposition::Reassembled => {
-                    let view = TeloscContainerView::parse(prior.bytes, limits).map_err(TeloscArtifactError::Artifact)?;
-                    if view.header().source_digest != prior.manifest.source_digest {
-                        rejection = Some("prior package source provenance disagrees with its manifest".into());
-                    } else {
-                        let mut container = telos_compiler_artifact::container::TeloscContainerBuilder::new(view.header().clone());
-                        for section in view.directory() {
-                            container.add_section(
-                                section.kind,
-                                section.schema_version,
-                                section.flags,
-                                view.require_section(section.kind)
-                                    .map_err(telos_compiler_artifact::ArtifactError::from)?
-                                    .to_vec(),
-                            );
-                        }
-                        let bytes = container.build().map_err(TeloscArtifactError::Artifact)?;
-                        crate::modules::load_package_telosc_from_bytes(&bytes, universe, &dependencies, limits)?;
-                        return Ok(CompiledArtifact {
-                            bytes,
-                            source_digest: Some(view.header().source_digest),
-                            stats: crate::incremental::BuildStats {
-                                executable_modules_reused: loaded.modules().len(),
-                                ..crate::incremental::BuildStats::default()
-                            },
-                            ..CompiledArtifact::default()
-                        });
-                    }
+            let loaded = &prior.validated.loaded;
+            if canonical_framework.is_none() && loaded.is_executable() && prior.disposition == Disposition::Reassembled {
+                let view = TeloscContainerView::parse(prior.bytes, limits).map_err(TeloscArtifactError::Artifact)?;
+                let mut container = telos_compiler_artifact::container::TeloscContainerBuilder::new(prior.validated.header.clone());
+                for section in view.directory() {
+                    container.add_section(
+                        section.kind,
+                        section.schema_version,
+                        section.flags,
+                        view.require_section(section.kind)
+                            .map_err(telos_compiler_artifact::ArtifactError::from)?
+                            .to_vec(),
+                    );
                 }
-                Ok(loaded) if !loaded.is_executable() => rejection = Some("prior package lacks executable products".into()),
-                Ok(_) if canonical_framework.is_some() => rejection = Some("canonical testing framework requires a cold build".into()),
-                Ok(loaded) => {
-                    let mut old_deps = prior
-                        .manifest
-                        .dependencies
-                        .iter()
-                        .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
-                        .collect::<Vec<_>>();
-                    let mut new_deps = request
-                        .dependencies
-                        .iter()
-                        .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
-                        .collect::<Vec<_>>();
-                    old_deps.sort();
-                    new_deps.sort();
-                    if old_deps != new_deps {
-                        rejection = Some("package dependencies changed".into());
-                    } else {
-                        prior_loaded = Some(loaded);
-                        prior_graph_for_incremental = prior.incremental_graph;
-                    }
+                let bytes = container.build().map_err(TeloscArtifactError::Artifact)?;
+                let dep_slices = dep_set.as_slices();
+                crate::modules::package_executable::load_package_telosc_from_slices(&bytes, universe, &dep_slices, limits)?;
+                return Ok(CompiledArtifact {
+                    bytes,
+                    source_digest: Some(prior.validated.header.source_digest),
+                    stats: crate::incremental::BuildStats {
+                        executable_modules_reused: loaded.modules().len(),
+                        ..crate::incremental::BuildStats::default()
+                    },
+                    ..CompiledArtifact::default()
+                });
+            } else if !loaded.is_executable() {
+                rejection = Some("prior package lacks executable products".into());
+            } else if canonical_framework.is_some() {
+                rejection = Some("canonical testing framework requires a cold build".into());
+            } else {
+                let mut old_deps = prior
+                    .manifest
+                    .dependencies
+                    .iter()
+                    .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
+                    .collect::<Vec<_>>();
+                let mut new_deps = request
+                    .dependencies
+                    .iter()
+                    .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
+                    .collect::<Vec<_>>();
+                old_deps.sort();
+                new_deps.sort();
+                if old_deps != new_deps {
+                    rejection = Some("package dependencies changed".into());
+                } else {
+                    prior_loaded = Some(loaded);
+                    prior_graph_for_incremental = prior.incremental_graph;
                 }
-                Err(error) => rejection = Some(error.to_string()),
             }
         }
         let graph = graph
@@ -247,7 +246,8 @@ pub fn build_package_artifact_incremental(
         if rejection.is_none() {
             rejection = capture_stats.warm_start_rejection;
         }
-        let loaded = crate::modules::load_package_telosc_from_bytes(&built.bytes, universe, &dependencies, limits)?;
+        let dep_slices = dep_set.as_slices();
+        let loaded = crate::modules::package_executable::load_package_telosc_from_slices(&built.bytes, universe, &dep_slices, limits)?;
         let source_digest = TeloscContainerView::parse(&built.bytes, limits)
             .map_err(TeloscArtifactError::Artifact)?
             .header()
@@ -276,25 +276,54 @@ pub fn build_package_artifact_incremental(
         })
     };
     let builder = IncrementalBuilder::new();
-    Ok(builder.build_with_validated_incremental_compiler(&request, &mut compile, |manifest, bytes| {
-        let view = TeloscContainerView::parse(bytes, limits).map_err(|error| error.to_string())?;
-        if let Some(kind) = canonical_framework
-            && !universe.testing_framework_authority.contains(kind, view.header().artifact_digest)
-        {
-            // A cache hit is not a compiler-issued framework receipt. Rebuild
-            // the canonical source once instead of granting it authority from
-            // an old manifest or from the source digest asserted by the bytes.
-            return Err("cached testing framework artifact has no trusted compiler receipt".into());
-        }
-        let loaded = crate::modules::load_package_telosc_from_bytes(bytes, universe, &dependencies, limits).map_err(|error| error.to_string())?;
-        if !loaded.is_executable() {
-            return Err("prior package lacks executable products".into());
-        }
-        if view.header().source_digest != manifest.source_digest {
-            return Err("prior package source provenance disagrees with its manifest".into());
-        }
-        Ok(())
-    })?)
+    Ok(builder.build_with_typed_validated_incremental_compiler(
+        &request,
+        &mut compile,
+        |manifest, bytes| {
+            let view = TeloscContainerView::parse(bytes, limits).map_err(|error| error.to_string())?;
+            if let Some(kind) = canonical_framework
+                && !universe.testing_framework_authority.contains(kind, view.header().artifact_digest)
+            {
+                // A cache hit is not a compiler-issued framework receipt. Rebuild
+                // the canonical source once instead of granting it authority from
+                // an old manifest or from the source digest asserted by the bytes.
+                return Err("cached testing framework artifact has no trusted compiler receipt".into());
+            }
+            let dep_slices = dep_set.as_slices();
+            let loaded = crate::modules::package_executable::load_package_telosc_from_slices(bytes, universe, &dep_slices, limits)
+                .map_err(|error| error.to_string())?;
+            if !loaded.is_executable() {
+                return Err("prior package lacks executable products".into());
+            }
+            if view.header().source_digest != manifest.source_digest {
+                return Err("prior package source provenance disagrees with its source manifest".into());
+            }
+            Ok(ValidatedPriorPackage {
+                loaded,
+                header: view.header().clone(),
+            })
+        },
+        |manifest, _disposition| {
+            if canonical_framework.is_some() {
+                return Err("canonical testing framework requires a cold build".into());
+            }
+            let mut old_deps = manifest
+                .dependencies
+                .iter()
+                .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
+                .collect::<Vec<_>>();
+            let mut new_deps = dependencies
+                .iter()
+                .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
+                .collect::<Vec<_>>();
+            old_deps.sort();
+            new_deps.sort();
+            if old_deps != new_deps {
+                return Err("package dependencies changed".into());
+            }
+            Ok(())
+        },
+    )?)
 }
 
 /// Freezes the plan's root package into a full `.telosc` over `universe`.
@@ -453,13 +482,20 @@ fn realize_graph(plan: &ValidatedBuildPlan, universe: &LoadedUniverseArtifact, l
                 })?;
                 // Parsing recomputes and checks the container digest, so the
                 // header digest compared here is the bytes' own.
-                let view = TeloscContainerView::parse(&bytes, limits).map_err(TeloscArtifactError::from)?;
-                if view.header().artifact_digest != artifact.digest {
-                    return Err(PlanExecutionError::ArtifactDigestMismatch {
-                        package: node.package.name.clone(),
-                    });
-                }
-                dependency_artifacts.push(bytes);
+                let (art_digest, iface_digest) = {
+                    let view = TeloscContainerView::parse(&bytes, limits).map_err(TeloscArtifactError::from)?;
+                    if view.header().artifact_digest != artifact.digest {
+                        return Err(PlanExecutionError::ArtifactDigestMismatch {
+                            package: node.package.name.clone(),
+                        });
+                    }
+                    (view.header().artifact_digest, view.header().interface_digest)
+                };
+                dependency_artifacts.push(crate::modules::package_executable::SharedDependencyArtifact::new(
+                    bytes,
+                    art_digest,
+                    iface_digest,
+                ));
                 ResolvedProjectRealization::Artifact
             }
         };
@@ -486,7 +522,7 @@ fn realize_graph(plan: &ValidatedBuildPlan, universe: &LoadedUniverseArtifact, l
     Ok(ResolvedPackageGraph {
         specs,
         root: plan.root.index(),
-        dependency_artifacts,
+        dependency_artifacts: crate::modules::package_executable::DependencyArtifactSet::new(dependency_artifacts),
         test_target_role,
     })
 }

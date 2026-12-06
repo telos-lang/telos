@@ -7,7 +7,7 @@
 #   packages/weave-composable-api/scripts/probe.sh attribute-negative  assert declaration-attribute rejection diagnostics
 #   packages/weave-composable-api/scripts/probe.sh list              list probes
 #
-# Targets for `check`: lib, test (runtime and transformations), example, bench, or `all`. Default: all.
+# Targets for `check`: lib, inferred @test targets, @example targets, @bench targets, or `all`. Default: all.
 #
 # Probe flags (after the probe name):
 #   --run                   `archon run` the probe instead of only checking it.
@@ -56,16 +56,29 @@ cmd_check() {
   esac
   case "$target" in
     test|all)
-      echo "== test runtime"; archon_check "$pkg/Archon.toml" --test runtime | tally
-      echo "== test transformations"; archon_check "$pkg/Archon.toml" --test transformations | tally ;;
+      for file in "$pkg"/tests/*_test.telos; do
+        [ -f "$file" ] || continue
+        name=$(basename "$file" .telos)
+        echo "== test $name"
+        archon_check "$pkg/Archon.toml" --test "$name" | tally
+      done ;;
   esac
   case "$target" in
-    example|all) echo "== example service_stack"; archon_check "$pkg/Archon.toml" --example service_stack | tally ;;
+    example|all)
+      for file in "$pkg"/tests/example_*.telos; do
+        [ -f "$file" ] || continue
+        name=$(basename "$file" .telos)
+        echo "== registered example target $name"
+        archon_check "$pkg/Archon.toml" --test "$name" | tally
+      done ;;
   esac
   case "$target" in
     bench|all)
-      for b in intercept_overhead dispatch_paths reflection_cost memory_churn cache_attributes; do
-        echo "== bench $b"; archon_check "$pkg/Archon.toml" --bench "$b" | tally
+      for file in "$pkg"/tests/bench_*.telos; do
+        [ -f "$file" ] || continue
+        name=$(basename "$file" .telos)
+        echo "== registered bench target $name"
+        archon_check "$pkg/Archon.toml" --test "$name" | tally
       done ;;
   esac
 }
@@ -80,6 +93,17 @@ prepare_copy() { # prepare_copy <keep-proxy 0|1>
   cp -R "$pkg/." "$work/"
   rm -rf "$work/.telos"                       # build state belongs to the real package
   edit "$work/Archon.toml" "s#path = \"../testkit\"#path = \"$root/packages/testkit\"#"
+  mkdir -p "$work/examples"
+  printf 'expose .probe\n' > "$work/examples/.telos"
+  cat >> "$work/Archon.toml" <<EOF
+
+[examples]
+namespace = "weave_composable_api_probe_examples"
+
+[[example]]
+name = "probe"
+entry = "weave_composable_api_probe_examples.probe"
+EOF
   if [ "$1" = 0 ]; then
     edit "$work/src/intercept/gate.telos" 's/Proxy<T::Surface>(of: target, via: Gate(revoker))/Proxy.of(target, via: Gate(revoker))/'
     edit "$work/src/intercept/weaver.telos" 's/Proxy<P::Surface>(of: _value, via: interceptor)/Proxy.of(_value, via: interceptor)/'
@@ -101,18 +125,18 @@ cmd_probe() {
   src="$pkg/probes/$name.telos"
   [ -f "$src" ] || { echo "no probe $name; see: probe.sh list" >&2; exit 2; }
   prepare_copy "$keep"
-  cp "$src" "$work/examples/service_stack.telos"   # the probe replaces the example in the copy only
+  cp "$src" "$work/examples/probe.telos"
   echo "probe $name (scratch copy: $work, keep-proxy=$keep)"
   if [ "$run" = 1 ]; then
     if [ "$strict" = 1 ]; then
       "$archon" run --toolchain "$toolchain" --manifest-path "$work/Archon.toml" --plain \
-        --diagnostic-detail compact --example service_stack 2>&1
+        --diagnostic-detail compact --example probe 2>&1
     else
       "$archon" run --toolchain "$toolchain" --manifest-path "$work/Archon.toml" --plain \
-        --diagnostic-detail compact --example service_stack 2>&1 || true
+        --diagnostic-detail compact --example probe 2>&1 || true
     fi
   else
-    archon_check "$work/Archon.toml" --example service_stack | tally
+    archon_check "$work/Archon.toml" --example probe | tally
   fi
 }
 
@@ -125,10 +149,9 @@ negative_probe() { # negative_probe <name> <expected-substring>
   name="$1"; expected="$2"
   src="$pkg/probes/$name.telos"
   [ -f "$src" ] || { echo "missing negative probe $name" >&2; return 1; }
-  prepare_copy 1
-  cp "$src" "$work/examples/service_stack.telos"
+  cp "$src" "$work/examples/probe.telos"
   if out=$("$archon" check --toolchain "$toolchain" --manifest-path "$work/Archon.toml" --plain \
-      --diagnostic-detail compact --example service_stack 2>&1); then
+      --diagnostic-detail compact --example probe 2>&1); then
     echo "FAIL $name: compile unexpectedly succeeded; expected diagnostic substring: $expected" >&2
     printf '%s\n' "$out" >&2
     return 1
@@ -143,6 +166,10 @@ negative_probe() { # negative_probe <name> <expected-substring>
 }
 
 cmd_attribute_negative() {
+  # Prepare one isolated package copy, then replace only the negative example.
+  # Keeping the scratch build state between fixtures makes this diagnostic
+  # matrix incremental without sharing state with the real package.
+  prepare_copy 1
   negative_probe lru_zero_capacity "@lru capacity must be greater than zero; got 0"
   negative_probe lru_negative_capacity "@lru capacity must be greater than zero; got -1"
   negative_probe lru_on_setter "@lru cannot be applied to setter declarations; cache hits would skip mutation"
@@ -160,6 +187,10 @@ cmd_attribute_negative() {
   negative_probe rate_limit_negative_capacity "@rateLimit capacity must be greater than zero; got -1"
   negative_probe rate_limit_zero_rate "@rateLimit perSecond must be greater than zero; got 0"
   negative_probe rate_limit_negative_rate "@rateLimit perSecond must be greater than zero; got -1"
+  negative_probe circuit_snake_zero_threshold "@circuit_breaker threshold must be at least 1; got 0"
+  negative_probe circuit_snake_negative_cooldown "@circuit_breaker cooldownMs must not be negative; got -1"
+  negative_probe rate_limit_snake_zero_capacity "@rate_limit capacity must be greater than zero; got 0"
+  negative_probe rate_limit_snake_zero_rate "@rate_limit perSecond must be greater than zero; got 0"
 }
 
 cmd_list() {

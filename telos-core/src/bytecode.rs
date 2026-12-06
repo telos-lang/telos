@@ -160,6 +160,7 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "RuntimeTypeOp",
     "RuntimeTypeIntersection",
     "InvokeCaseTraitRequirement",
+    "TryRuntimeIntrinsic",
 ];
 
 /// Compiler-owned runtime operation on reified type-form denotations.
@@ -1025,6 +1026,18 @@ pub enum Bytecode {
     /// The operand indexes the executable semantic pool's type-parameter
     /// receivers, shared with [`Bytecode::LoadTypeParameterClass`].
     LoadCallKeySelector(u16),
+    /// Fast-path runtime intrinsic attempt (RIF-002 / RTO-003).
+    ///
+    /// Inspects the top `operands` values without popping them on miss. If the
+    /// fast representation guard succeeds, consumes `operands`, executes
+    /// `executor`, pushes the single result, and falls through. Otherwise leaves
+    /// the operands intact and branches by `miss_offset` (relative to the next
+    /// instruction).
+    TryRuntimeIntrinsic {
+        executor: telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor,
+        operands: u8,
+        miss_offset: i32,
+    },
 }
 
 const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
@@ -1032,7 +1045,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 156;
+    pub const VARIANTS: usize = 157;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -1199,6 +1212,7 @@ impl Bytecode {
             Bytecode::RuntimeTypeOp(..) => 153,
             Bytecode::RuntimeTypeIntersection => 154,
             Bytecode::InvokeCaseTraitRequirement { .. } => 155,
+            Bytecode::TryRuntimeIntrinsic { .. } => 156,
         }
     }
 

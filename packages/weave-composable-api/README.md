@@ -26,12 +26,19 @@ uniformly.
 | `W.deferring<S>(target)` | `R` → `() -> R` | Deferred. Arguments are captured; each thunk invocation starts a fresh target delivery. |
 
 ```telos
+import weave_composable_api as W
 from universe.time.clock import SystemClock
-from weave_composable_api import catching(_), deferring(_), measuring(_), measuring(_, clock: _), quieting(_)
-from weave_composable_api.fixtures import Accounts, Counter
+
+class Accounts {
+  balance(_ id: String) -> Int { 100 }
+
+  withdraw(_ id: String, amount: Int) -> Int {
+    if amount > 100 { throw Error("insufficient funds") }
+    100 - amount
+  }
+}
 
 let accounts = Accounts()
-
 let safe = W.catching<Accounts::Surface>(accounts)
 let optional = W.quieting<Accounts::Surface>(accounts)
 
@@ -45,10 +52,10 @@ let balanceLater = deferred.balance("alice")
 let balance = balanceLater.call()
 ```
 
-The four functions share one package-private typed construction kernel. This
+The four functions share the same explicit-source construction discipline. This
 keeps the public API semantic—callers choose the operation they want—while the
-implementation centralizes the `S`, `T <: S`, `TransformSend`, and
-`TransformedSurface` constraints.
+implementation centralizes the `S`, `TransformSend`, and `TransformedSurface`
+constraints after the target is attenuated to the approved source.
 
 The façade is intentionally zero-overhead at the proxy-structure level:
 `W.catching<S>(target)` produces the same generated proxy type as the low-level
@@ -59,12 +66,13 @@ They are ordinary composable operations. Nesting is outside-in. For example,
 `W.measuring<S>` followed by `W.catching<ResultSurface<S, Measured>>` produces
 `Result<(value: R, elapsed: Duration), Error>`. `ResultSurface` hides the
 identity argument-map plumbing while keeping the outer operation's source
-surface explicit; the concrete proxy target type is still inferred.
+surface explicit.
 
-Callers select only the source protocol `S`; the target type `T` is inferred
-from the target argument and then checked against `T <: S`. The implementation
-still names both type parameters internally because `Proxy.transforming`
-requires both pieces of evidence.
+Callers select only the source protocol `S`. Direct transform parameters are
+accepted as `S`, so a nominal target is attenuated at the call boundary before
+proxy synthesis. This keeps the approved source visible to both static and
+runtime route inference when transformed surfaces are stacked; the public API
+does not expose a redundant target generic `T`.
 
 ## Behavior-preserving operations and reusable composition
 
@@ -90,8 +98,10 @@ identity.
 
 | Operation | Targetless behavior |
 |---|---|
-| `retrying(attempts:, matching:)` | retry configuration |
-| `memoizing(capacity:, matching:)` | bounded cache configuration |
+| `retrying(attempts:, matching:)` | route-scoped retry configuration |
+| `retrying(attempts:, all: true)` | explicit broad retry opt-in |
+| `memoizing(capacity:, matching:)` | route-scoped bounded cache configuration |
+| `memoizing(capacity:, all: true)` | explicit broad memoization opt-in |
 | `circuitBreaking(threshold:, cooldown:)` | circuit configuration |
 | `rateLimiting(capacity:, perSecond:)` | token bucket configuration |
 | `quotaLimiting(calls:)` | private budget configuration |
@@ -127,7 +137,7 @@ need explicit `.attach` when used with it:
 
 ```telos
 let service = Weave.of(target)
-  .with(retrying(attempts: 3).attach)
+  .with(retrying(attempts: 3, all: true).attach)
   .with(circuitBreaking(threshold: 5, cooldown: Duration.seconds(10)).attach)
   .build
 ```
@@ -139,7 +149,7 @@ the outer layer first.
 ### Management and testing instruments
 
 ```telos
-let cache = Memoization<Accounts::Surface>(on: Accounts(), policy: memoizing(capacity: 64))
+let cache = Memoization<Accounts::Surface>(on: Accounts(), policy: memoizing(capacity: 64, all: true))
 let spy = Spy<Accounts::Surface>(on: Accounts())
 let recorder = Recorder<Accounts::Surface>(on: Accounts())
 let grant = W.revocable<Accounts::Surface>(Accounts())
@@ -187,7 +197,7 @@ for usage, isolated runtime results and the remaining compiler gates.
 ### Registry lifecycle and runtime-certified instruments
 
 `CommandBus`, `EventBus` and `Registry` support receiver-identity
-`unregister(target)` and `clear`. Independent artifact probes certify
+`unregister(target)` and `clear()`. Independent artifact probes certify
 the typed buses, legacy registry, LRU and method index, plus
 `Memoization<S>`, `Spy<S>` and `Recorder<S>`.
 
@@ -197,10 +207,9 @@ for the current publication and runtime gates.
 ## Root API boundary
 
 The root namespace favors semantic operations, policies, observation snapshots,
-and primary utilities. Implementation-only records such as `MemoKey`,
-`MemoEntry`, `LatencyStats`, `MultimethodCase`, and `ArmNode` remain
-available from their advanced submodules but are no longer promoted from the
-package root.
+and primary utilities. Representation records such as `MemoKey`, `MemoEntry`,
+`LatencyStats`, `MultimethodCase`, `ArmNode`, and erased contract `Clause` are
+package-internal; they are not exported even from the advanced submodules.
 
 Stateful interceptor engines follow the same rule. The root exports
 `MemoPolicy`, `RetryPolicy`, `CircuitPolicy`, `RateLimitPolicy`,
@@ -210,10 +219,15 @@ runtime engines live under `weave_composable_api.intercept`.
 Mutable cache internals are not part of the observation API: use
 `Memoize.stats` and `Registry.stats`; their backing caches are private.
 
-The same rule applies to execution mechanics: sleeper implementations,
-low-level transform handlers/identity maps, and the benchmark harness live in
-`weave_composable_api.intercept` or `weave_composable_api.bench` rather than
-the root namespace. Concrete behavior interceptors such as `Timing`, `Tracing`, `Rewrite`, `Gate`, `SpyInterceptor`, `Stubbing`, and `Recording` are likewise advanced-submodule types; root callers use their semantic factories. The root keeps the semantic result maps
+The same rule applies to execution mechanics: sleeper implementations and
+low-level transform handlers/identity maps live under advanced implementation
+modules rather than the root namespace. Benchmarking and package fixtures are
+development-only: the package registers benchmarks with testkit `@bench` and
+keeps synthetic fixture domains under its test world instead of publishing
+either as production API. Concrete behavior interceptors such as `Timing`,
+`Tracing`, `Rewrite`, `Gate`, `SpyInterceptor`, `Stubbing`, and
+`Recording` are likewise advanced-submodule types; root callers use their
+semantic factories. The root keeps the semantic result maps
 (`Attempted`, `Measured`, `Deferred`, `Maybe`) because callers use them
 with `ResultSurface`.
 
@@ -221,13 +235,42 @@ Generic support helpers (`Attempt`, `Packs`, `Lru`) likewise live under
 `weave_composable_api.support`; only the semantic reflection viewer remains
 promoted at the root.
 
-## Remaining package content
+## Compatibility and verification
 
-The package also includes attributes, interceptors, reflection, dispatch,
-testing utilities, fixtures, and benchmarks inherited from the earlier
-implementation. Those areas are being migrated toward the composable API in
-place under this temporary namespace.
+Canonical declaration markers use lower snake case: `@circuit_breaker`,
+`@rate_limit`, and `@handles`. The older `@circuitBreaker`, `@rateLimit`, and
+`@Handles` declarations remain during migration and intentionally retain their
+own reflection identity while sharing the same runtime engines. Do not apply a
+legacy and canonical spelling to the same declaration.
 
-**Verification status:** these direct wrappers have source tests and a focused
-`direct_transforms` probe, but this GitHub-side change has not been compiled or
-executed locally yet.
+Mutating Weave capabilities are commands: use `clear()`, `revoke()`, `take()`
+and `flush()`. Production library code has no `testkit` dependency; `testkit`
+is a dev dependency used by statically registered tests, executable examples,
+benchmarks, and test-only expectation helpers.
+
+The development world is convention-driven: top-level files under `tests/`
+are inferred targets, shared fixtures live under the non-root `tests/support/`
+directory, and declarations opt into the static catalog with `@test`,
+`@example`, or `@bench`. Stress cases additionally carry `@tag(#stress)`, and
+historically slow cases carry declaration-local `@timeout(...)` policy.
+
+```sh
+target/debug/archon test --manifest-path packages/weave-composable-api/Archon.toml --kind test
+target/debug/archon test --manifest-path packages/weave-composable-api/Archon.toml --kind example
+target/debug/archon test --manifest-path packages/weave-composable-api/Archon.toml --kind test --tag stress
+target/debug/archon bench --manifest-path packages/weave-composable-api/Archon.toml --tests
+```
+
+The focused package gate is executable directly from the repository root:
+
+```sh
+packages/weave-composable-api/scripts/probe.sh tools
+packages/weave-composable-api/scripts/verify.sh
+```
+
+The verifier runs isolated artifact probes, package checks, statically
+registered `@test` cases, `@example` registrations, `@bench` registrations,
+explicit Proxy/transform probes, and positive and negative attribute diagnostics.
+Archon owns static registration identity and benchmark measurement; performance
+comparisons and the cross-mode ATTR001 release matrix remain separate release
+evidence rather than being inferred from compile validity.
