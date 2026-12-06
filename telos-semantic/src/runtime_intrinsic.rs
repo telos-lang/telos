@@ -12,8 +12,7 @@ use crate::signature::CallableSignatureTable;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 use telos_common::runtime_intrinsic::{
-    RuntimeIntrinsicCoverage, RuntimeIntrinsicDomainRepresentation, RuntimeIntrinsicExecutionLaneContract, RuntimeIntrinsicFastShape,
-    RuntimeIntrinsicOperation,
+    RuntimeIntrinsicCoverage, RuntimeIntrinsicDomainRepresentation, RuntimeIntrinsicExecutionLaneContract, RuntimeIntrinsicFastShape, RuntimeIntrinsicOperation,
 };
 use telos_native_meta::PrimitiveKey;
 use telos_native_surface::{NATIVE_SURFACE_CATALOG, NativeSurfaceCatalog, runtime_intrinsic_shape_spec};
@@ -73,7 +72,7 @@ pub struct RuntimeIntrinsicWrapperTarget {
     pub shape: RuntimeIntrinsicFastShape,
 }
 
-pub const WRAPPER_SEMANTIC_NORMALIZATION_VERSION: u32 = 1;
+pub const WRAPPER_SEMANTIC_NORMALIZATION_VERSION: u32 = 2;
 
 /// First narrow slice: non-specialized canonical Bytes getter forwarding to
 /// an exact non-raising storage intrinsic. No recognition by wrapper name.
@@ -98,6 +97,39 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
         return None;
     }
     let owner = wrapper.try_declaration_owner()?;
+    // The forwarding grammar has a single exact receiver; neither a subclass
+    // nor an applied owner may add dispatch or environment obligations.
+    let owner_info = snapshot.declarations.get(owner)?;
+    if snapshot.hierarchy.inheritance_policy(owner)?.is_base
+        || owner_info.generic_signature.is_some()
+        || owner_info.generic_binder_header.is_some()
+        || !matches!(snapshot.store.get(owner_info.form), crate::types::store::TypeData::Nominal { declaration } if declaration == owner)
+    {
+        return None;
+    }
+    use crate::impls::{CallableDefinitionBodyProvenance, CallableDefinitionOrigin};
+    use crate::signature::{ReturnContractValidation, StaticCallContract};
+    // Imported P7 does not necessarily retain a primary definition row.
+    // Reject contradictory retained provenance; the executable half still
+    // requires the actual installed method and its exact lexical origin.
+    if snapshot.callable_definitions.get(wrapper).is_some_and(|definition| {
+        !matches!(definition.origin, CallableDefinitionOrigin::PrimaryDeclaration)
+            || !matches!(definition.body_provenance, CallableDefinitionBodyProvenance::SourceBody)
+            || definition.inherent_body_context.is_some()
+    }) || signature.static_call_contract != StaticCallContract::RuntimeOrdinary
+        || !matches!(signature.return_validation, ReturnContractValidation::Satisfied(_))
+        || signature.flow != telos_native_meta::ReturnFlowSpec::Value
+    {
+        return None;
+    }
+    let surface = &snapshot.surfaces.get(owner)?.instance;
+    use crate::surface::MemberVisibility;
+    if surface.callables_by_selector.get(&wrapper.selector) != Some(wrapper)
+        || surface.callable_visibility.get(&wrapper.selector) != Some(&MemberVisibility::Public)
+    {
+        return None;
+    }
+
     if snapshot
         .attribute_publications
         .get(owner)
@@ -114,7 +146,19 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
         return None;
     }
 
+    // The executable normalizer independently proves GetSelf/Invoke/Return.
+    // P7 supplies exactly one receiver fact and one selected call fact, not a
+    // general-purpose inference from absent lowering metadata.
+    if analysis.expressions.len() != 2
+        || !analysis.bindings.is_empty()
+        || analysis.exits.normal_returns.len() != 1
+        || !analysis.exits.throws.is_empty()
+        || analysis.exits.unreachable
+    {
+        return None;
+    }
     let mut selected = None;
+    let mut receiver = None;
     for expression in analysis.expressions.values() {
         if !matches!(expression.status, AnalysisStatus::Ready)
             || expression.call_specialization.is_some()
@@ -134,12 +178,38 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
             return None;
         }
         if let Some(callable) = &expression.callable {
-            if selected.replace(callable).is_some() {
+            if selected.replace((callable, expression)).is_some() {
                 return None;
             }
+        } else if receiver.replace(expression).is_some() {
+            return None;
         }
     }
-    let delegated = selected?;
+    let (delegated, call) = selected?;
+    let receiver = receiver?;
+    use crate::types::evidence::EvidenceStatus;
+    if receiver.knowledge.ty() != Some(owner_info.form)
+        || receiver.knowledge.status() != Some(EvidenceStatus::Established)
+        || receiver.binding_read.is_some()
+        || call.caller_surface.is_some_and(|ty| ty != owner_info.form)
+    {
+        return None;
+    }
+    // Source analysis must agree when the lowering-only boundary is present.
+    // Imported analysis may omit it; that omission grants no authority.
+    // The positive, closed-domain semantic proof here must be paired with
+    // independently validated executable forwarding and boundary metadata.
+    if let Some(boundary) = call.call_boundary {
+        let proven = boundary.proven()?;
+        if proven.arguments.is_some() || proven.result.is_some() {
+            return None;
+        }
+    }
+    if surface.callables_by_selector.get(&delegated.selector) != Some(delegated)
+        || surface.callable_visibility.get(&delegated.selector) != Some(&MemberVisibility::Internal)
+    {
+        return None;
+    }
     if delegated.owner != wrapper.owner || delegated.side != wrapper.side || delegated.selector.kind != SelectorKind::Getter || delegated == wrapper {
         return None;
     }
@@ -161,6 +231,8 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
     if target_signature.native_id != Some(telos_native_surface::NativeSurfaceId(key))
         || !target_signature.parameters.is_empty()
         || target_signature.generics.is_some()
+        || target_signature.static_call_contract != StaticCallContract::RuntimeOrdinary
+        || target_signature.flow != telos_native_meta::ReturnFlowSpec::Value
         || target_signature.effects != telos_native_meta::EffectSpec::Pure
     {
         return None;
@@ -176,6 +248,10 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
             crate::types::store::TypeData::Nominal { declaration } if *declaration == universe_declaration(UniverseKey::Int)
         )
     {
+        return None;
+    }
+    let exit = &analysis.exits.normal_returns[0];
+    if call.knowledge.ty() != Some(*delegate_result) || exit.publication_knowledge().ty() != Some(*wrapper_result) {
         return None;
     }
     let shape = binding.supported_shapes[0];
@@ -259,10 +335,7 @@ impl RuntimeIntrinsicRegistry {
             }
         }
 
-        Self {
-            by_callable,
-            by_native_key,
-        }
+        Self { by_callable, by_native_key }
     }
 
     /// Looks up the canonical runtime-intrinsic binding for an exact callable.
@@ -295,7 +368,7 @@ impl RuntimeIntrinsicRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::identity::{DispatchSide, DeclarationId};
+    use crate::identity::{DeclarationId, DispatchSide};
     use telos_common::runtime_intrinsic::RuntimeIntrinsicTotality;
     use telos_common::selector::{Selector, SelectorSlot};
     use telos_modules::identity::{ModuleId, ModulePath, ResolvedProjectId};
@@ -356,7 +429,14 @@ mod tests {
         assert_eq!(callable_binding, key_binding);
 
         assert_eq!(registry.binding_for_callable(float_callable), Some(float_binding));
-        assert_eq!(registry.execution_lane_contract(float_binding, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly), None);
+        assert_eq!(
+            registry.execution_lane_contract(
+                float_binding,
+                RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
+                RuntimeIntrinsicCoverage::FastShapeOnly
+            ),
+            None
+        );
 
         let int_contract = registry
             .execution_lane_contract(
@@ -371,11 +451,7 @@ mod tests {
         assert!(!int_contract.supports_micro_run);
 
         assert_eq!(
-            registry.execution_lane_contract(
-                callable_binding,
-                RuntimeIntrinsicFastShape::FloatFloat,
-                RuntimeIntrinsicCoverage::FastShapeOnly,
-            ),
+            registry.execution_lane_contract(callable_binding, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly,),
             None,
             "Int arm binding must reject FloatFloat lane contract"
         );

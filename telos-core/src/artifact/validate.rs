@@ -12387,13 +12387,64 @@ class Compare {
         let callable = getter(telos_native_meta::UniverseKey::Bytes);
         let target = runtime_intrinsic_wrapper_target(snapshot, &callable).expect("exact P7 semantic target");
         assert_eq!(target.binding.operation, RuntimeIntrinsicOperation::BytesSize);
+        // Exercise the same semantic boundary reconstruction with explicit
+        // source facts and hostile imported facts. Use a fresh source analysis
+        // table so the immutable admitted snapshot is never mutated.
+        use telos_semantic::caller_contract::{CallBoundaryAnalysis, CallerSendContract, ProvenSendContract};
+        use telos_semantic::types::evidence::{TypeKnowledge, EvidenceOrigin};
+        let analysis = snapshot.callable_analyses.get(&callable).unwrap();
+        let call_id = analysis.expressions.values().find(|e| e.callable.is_some()).unwrap().id;
+        let receiver_id = analysis.expressions.values().find(|e| e.callable.is_none()).unwrap().id;
+        let receiver_type = analysis.expressions.get(&receiver_id).unwrap().knowledge.ty().unwrap();
+        let result_type = analysis.expressions.get(&call_id).unwrap().knowledge.ty().unwrap();
+        let fresh_analysis = || {
+            let mut clone = analysis.as_ref().clone();
+            clone.expressions = analysis.expressions.iter().map(|(id, row)| (*id,row.clone())).collect();
+            clone
+        };
+        let check = |analysis: telos_semantic::checker::analysis::CallableAnalysis| {
+            let mut changed = snapshot.as_ref().clone();
+            let mut table = telos_semantic::checker::analysis::CallableAnalysisTable::new();
+            table.insert_source(callable.clone(),Arc::new(analysis)).unwrap();
+            changed.callable_analyses = Arc::new(table);
+            runtime_intrinsic_wrapper_target(&changed,&callable)
+        };
+        let mut explicit = fresh_analysis();
+        let call = explicit.expressions.get_source_mut(&call_id).unwrap().unwrap();
+        call.caller_surface = Some(receiver_type);
+        call.call_boundary = Some(CallBoundaryAnalysis::Proven(ProvenSendContract::default()));
+        assert_eq!(check(explicit),Some(target.clone()));
+        let mut bad = fresh_analysis();
+        bad.expressions.get_source_mut(&call_id).unwrap().unwrap().call_boundary =
+            Some(CallBoundaryAnalysis::Checked(CallerSendContract {message_type:result_type,arguments:result_type,result:result_type}));
+        assert!(check(bad).is_none());
+        let mut bad = fresh_analysis();
+        bad.expressions.get_source_mut(&call_id).unwrap().unwrap().call_boundary =
+            Some(CallBoundaryAnalysis::Proven(ProvenSendContract {arguments:None,result:Some(result_type)}));
+        assert!(check(bad).is_none());
+        let mut bad = fresh_analysis();
+        bad.expressions.get_source_mut(&call_id).unwrap().unwrap().caller_surface = Some(result_type);
+        assert!(check(bad).is_none());
+        let mut bad = fresh_analysis();
+        bad.expressions.get_source_mut(&receiver_id).unwrap().unwrap().knowledge = TypeKnowledge::established(result_type,EvidenceOrigin::Flow);
+        assert!(check(bad).is_none());
+        let mut bad = fresh_analysis();
+        bad.expressions.get_source_mut(&call_id).unwrap().unwrap().knowledge = TypeKnowledge::established(receiver_type,EvidenceOrigin::Flow);
+        assert!(check(bad).is_none());
+        let mut bad = fresh_analysis();
+        bad.exits.normal_returns.push(bad.exits.normal_returns[0].clone());
+        assert!(check(bad).is_none());
+        let mut bad = fresh_analysis();
+        bad.exits.throws.push(bad.exits.normal_returns[0].flow.clone());
+        assert!(check(bad).is_none());
+
         let evidence = validated
             .wrapper_body_evidence(&callable)
             .expect("canonical Bytes forwarding body").clone();
         assert_eq!(evidence.wrapper, to_stable_callable(&callable));
         assert_eq!(evidence.delegated, to_stable_callable(&target.delegated));
         assert_eq!(evidence.operation, RuntimeIntrinsicOperation::BytesSize);
-        assert_eq!(evidence.semantic_normalization_version, 1);
+        assert_eq!(evidence.semantic_normalization_version, 2);
         assert_eq!(evidence.compiler_normalization_version, 1);
         assert_ne!(evidence.body_digest, telos_compiler_artifact::digest::ArtifactDigest::ZERO);
         let certificate = evidence.certificate();
@@ -12463,11 +12514,11 @@ class Compare {
             )
             .unwrap()
         };
-        assert_eq!(digest(1, 1, &evidence.delegated, "BytesSize"), evidence.body_digest);
-        assert_ne!(digest(2, 1, &evidence.delegated, "BytesSize"), evidence.body_digest);
-        assert_ne!(digest(1, 2, &evidence.delegated, "BytesSize"), evidence.body_digest);
-        assert_ne!(digest(1, 1, &evidence.wrapper, "BytesSize"), evidence.body_digest);
-        assert_ne!(digest(1, 1, &evidence.delegated, "ListLength"), evidence.body_digest);
+        assert_eq!(digest(2, 1, &evidence.delegated, "BytesSize"), evidence.body_digest);
+        assert_ne!(digest(1, 1, &evidence.delegated, "BytesSize"), evidence.body_digest);
+        assert_ne!(digest(2, 2, &evidence.delegated, "BytesSize"), evidence.body_digest);
+        assert_ne!(digest(2, 1, &evidence.wrapper, "BytesSize"), evidence.body_digest);
+        assert_ne!(digest(2, 1, &evidence.delegated, "ListLength"), evidence.body_digest);
 
         // Diagnostic/source movement and constant-pool index relocation do
         // not change semantic body identity.
