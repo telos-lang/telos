@@ -344,3 +344,74 @@ System.print(subtract(3, 100000000000000000000))
     assert_eq!(actual, execute(&generic, false));
     assert_eq!(actual, b"-2\n9223372036854775808\n100000000000000000003\n100000000000000000003\n-2\n-9223372036854775809\n99999999999999999997\n-99999999999999999997\n");
 }
+
+#[test]
+fn m7_selected_relational_predicates_use_scratch_free_cold_send() {
+    use telos_common::runtime_intrinsic::RuntimeIntrinsicOperation as Op;
+    use telos_core::{bytecode::Bytecode, method::MethodKind};
+    let source = r#"
+fn less(_ a: Int, _ b: Int) -> Bool { a < b }
+fn lessEqual(_ a: Int, _ b: Int) -> Bool { a <= b }
+fn greater(_ a: Int, _ b: Int) -> Bool { a > b }
+fn greaterEqual(_ a: Int, _ b: Int) -> Bool { a >= b }
+fn mixed(_ a: Int, _ b: Number) -> Bool { a < b }
+fn open(_ a: Number, _ b: Number) -> Bool { a < b }
+fn floating(_ a: Float, _ b: Float) -> Bool { a < b }
+let large: Int = 100000000000000000000
+"#;
+    let (mut vm, program) = run_inline(source);
+    let lowering = &program.modules[&program.entry].lowering;
+    let sites = &lowering.runtime_intrinsics;
+    assert_eq!(sites.len(), 5, "only proven Int receiver calls: {sites:?}");
+    assert!(sites.values().all(|spec| spec.orientation.is_none() && spec.representation.is_guarded()));
+    let mut generic = program.clone();
+    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering).runtime_intrinsics.clear();
+    let mut generic_vm = VM::new();
+    generic_vm.run_compiled(&generic).expect("generic program");
+    let big = read_global(&vm, &program, "large");
+    let generic_big = read_global(&generic_vm, &generic, "large");
+    for (name, operation, answers) in [
+        ("less(_,_)", Op::NumberLess, [true,false,false,true,false]),
+        ("lessEqual(_,_)", Op::NumberLessEqual, [true,true,false,true,false]),
+        ("greater(_,_)", Op::NumberGreater, [false,false,true,false,true]),
+        ("greaterEqual(_,_)", Op::NumberGreaterEqual, [false,true,true,false,true]),
+    ] {
+        let callable = lowering.detached_methods.values().find(|s| s.callable.selector.encode() == name).expect(name).callable.clone();
+        let method = vm.detached_method(&callable).expect("detached callable");
+        let MethodKind::Closure(closure) = &vm.heap.method(method).kind else { panic!("closure expected") };
+        let chunk = &vm.heap.closure(*closure).callable.chunk;
+        let code = &chunk.code;
+        let ip = code.iter().position(|op| matches!(op, Bytecode::TryRuntimeIntrinsic { .. })).expect("selected intrinsic");
+        let Bytecode::TryRuntimeIntrinsic { site, operands:2, miss_offset } = code[ip] else { panic!("two operands") };
+        assert_eq!(chunk.resolved_runtime_intrinsics.get(site as usize).expect("resolved").executor.operation(), operation);
+        let cold = (ip as i32 + 1 + miss_offset) as usize;
+        assert!(matches!(code[ip+1], Bytecode::Return));
+        assert!(matches!(code[cold], Bytecode::Invoke(1, _)));
+        assert!(matches!(code[cold+1], Bytecode::Jump(offset) if cold as i32 + 2 + offset == ip as i32 + 1));
+        assert!(!code.iter().any(|op| matches!(op, Bytecode::ReserveScratchLocal(_) | Bytecode::ReleaseScratchLocal(_))));
+        #[cfg(feature = "runtime-counters")]
+        vm.runtime_counters.reset();
+        for (idx,(a,b)) in [(Value::int(-7),Value::int(3)),(Value::int(3),Value::int(3)),(Value::int(9),Value::int(3)),(Value::int(9),big),(big,Value::int(9))].into_iter().enumerate() {
+            let ga = if a == big {generic_big} else {a};
+            let gb = if b == big {generic_big} else {b};
+            let hit = vm.invoke_callable(&callable, None, &[a,b]).expect("selected call");
+            let baseline = generic_vm.invoke_callable(&callable, None, &[ga,gb]).expect("generic call");
+            assert_eq!(hit.as_bool(), Some(answers[idx]));
+            assert_eq!(hit,baseline);
+        }
+        #[cfg(feature = "runtime-counters")]
+        {
+            let counts = vm.runtime_counters.runtime_intrinsic.operation(operation.name()).expect("predicate count");
+            assert_eq!(counts.attempts,5);
+            assert_eq!(counts.fast_hits,3);
+            assert_eq!(counts.representation_misses,2);
+            assert_eq!(counts.generic_fallbacks,2);
+            assert_eq!(counts.allocations,0);
+            assert_eq!(vm.runtime_counters.runtime_intrinsic.scratch_reserve_ops,0);
+            assert_eq!(vm.runtime_counters.runtime_intrinsic.scratch_release_ops,0);
+        }
+    }
+    let mixed = lowering.detached_methods.values().find(|s| s.callable.selector.encode() == "mixed(_,_)").unwrap().callable.clone();
+    assert_eq!(vm.invoke_callable(&mixed,None,&[Value::int(3),Value::float(3.5)]).unwrap().as_bool(),Some(true));
+    assert_eq!(vm.invoke_callable(&mixed,None,&[Value::int(3),Value::float(f64::NAN)]).unwrap().as_bool(),Some(false));
+}

@@ -757,7 +757,8 @@ pub fn float_pow_int(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<
     params = [Number],
     returns = Bool,
     types = "(Number) -> Bool",
-    effects = pure
+    effects = pure,
+    runtime_intrinsic = NumberLess
 )]
 pub fn number_lt(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     Ok(Value::bool(matches!(exact_compare(receiver, &args[0], vm)?, Some(std::cmp::Ordering::Less))))
@@ -770,7 +771,8 @@ pub fn number_lt(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Valu
     params = [Number],
     returns = Bool,
     types = "(Number) -> Bool",
-    effects = pure
+    effects = pure,
+    runtime_intrinsic = NumberLessEqual
 )]
 pub fn number_le(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     Ok(Value::bool(matches!(
@@ -786,7 +788,8 @@ pub fn number_le(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Valu
     params = [Number],
     returns = Bool,
     types = "(Number) -> Bool",
-    effects = pure
+    effects = pure,
+    runtime_intrinsic = NumberGreater
 )]
 pub fn number_gt(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     Ok(Value::bool(matches!(exact_compare(receiver, &args[0], vm)?, Some(std::cmp::Ordering::Greater))))
@@ -799,7 +802,8 @@ pub fn number_gt(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Valu
     params = [Number],
     returns = Bool,
     types = "(Number) -> Bool",
-    effects = pure
+    effects = pure,
+    runtime_intrinsic = NumberGreaterEqual
 )]
 pub fn number_ge(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     Ok(Value::bool(matches!(

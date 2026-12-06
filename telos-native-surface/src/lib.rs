@@ -342,7 +342,6 @@ pub const fn runtime_intrinsic_shape_spec(
 
     const INT_INT: &[Shape] = &[Shape::ImmediateIntImmediateInt];
     const FLOAT_FLOAT: &[Shape] = &[Shape::FloatFloat];
-    const NUMERIC_BOTH: &[Shape] = &[Shape::ImmediateIntImmediateInt, Shape::FloatFloat];
 
     match (operation, key.owner, key.side) {
         (Op::NumberAdd | Op::NumberSub | Op::NumberMul, UniverseKey::Number, NativeDispatch::Instance) => {
@@ -362,7 +361,8 @@ pub const fn runtime_intrinsic_shape_spec(
             NativeDispatch::Instance,
         ) => {
             if key.arm.is_empty() {
-                Some((NUMERIC_BOTH, Dom::Variable))
+                // The first predicate implementation admits only the raw Int lane.
+                Some((INT_INT, Dom::Variable))
             } else if str_eq(key.arm, "Int") {
                 Some((INT_INT, Dom::Variable))
             } else if str_eq(key.arm, "Float") {

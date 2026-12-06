@@ -29,6 +29,10 @@ pub enum RuntimeIntrinsicExecutor {
     IntMulI64 = 0,
     IntAddI64,
     IntSubI64,
+    IntLessI64,
+    IntLessEqualI64,
+    IntGreaterI64,
+    IntGreaterEqualI64,
 }
 
 impl RuntimeIntrinsicExecutor {
@@ -38,13 +42,17 @@ impl RuntimeIntrinsicExecutor {
             Self::IntMulI64 => RuntimeIntrinsicOperation::NumberMul,
             Self::IntAddI64 => RuntimeIntrinsicOperation::NumberAdd,
             Self::IntSubI64 => RuntimeIntrinsicOperation::NumberSub,
+            Self::IntLessI64 => RuntimeIntrinsicOperation::NumberLess,
+            Self::IntLessEqualI64 => RuntimeIntrinsicOperation::NumberLessEqual,
+            Self::IntGreaterI64 => RuntimeIntrinsicOperation::NumberGreater,
+            Self::IntGreaterEqualI64 => RuntimeIntrinsicOperation::NumberGreaterEqual,
         }
     }
 
     #[inline]
     pub const fn fast_shape(self) -> RuntimeIntrinsicFastShape {
         match self {
-            Self::IntMulI64 | Self::IntAddI64 | Self::IntSubI64 => RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
+            Self::IntMulI64 | Self::IntAddI64 | Self::IntSubI64 | Self::IntLessI64 | Self::IntLessEqualI64 | Self::IntGreaterI64 | Self::IntGreaterEqualI64 => RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
         }
     }
 
@@ -220,6 +228,10 @@ pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof)
         ) => RuntimeIntrinsicExecutor::IntMulI64,
         (RuntimeIntrinsicOperation::NumberAdd, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntAddI64,
         (RuntimeIntrinsicOperation::NumberSub, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntSubI64,
+        (RuntimeIntrinsicOperation::NumberLess, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntLessI64,
+        (RuntimeIntrinsicOperation::NumberLessEqual, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntLessEqualI64,
+        (RuntimeIntrinsicOperation::NumberGreater, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntGreaterI64,
+        (RuntimeIntrinsicOperation::NumberGreaterEqual, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntGreaterEqualI64,
         _ => {
             return Err(RuntimeError::Internal(format!(
                 "no runtime intrinsic executor implemented for ({:?}, {:?}, {:?})",
@@ -371,6 +383,10 @@ impl VM {
                     RuntimeIntrinsicExecutor::IntMulI64 => crate::primitive::number::int_mul_i64_kernel(self, a, b)?,
                     RuntimeIntrinsicExecutor::IntAddI64 => crate::primitive::number::int_add_i64_kernel(self, a, b)?,
                     RuntimeIntrinsicExecutor::IntSubI64 => crate::primitive::number::int_sub_i64_kernel(self, a, b)?,
+                    RuntimeIntrinsicExecutor::IntLessI64 => Value::bool(a < b),
+                    RuntimeIntrinsicExecutor::IntLessEqualI64 => Value::bool(a <= b),
+                    RuntimeIntrinsicExecutor::IntGreaterI64 => Value::bool(a > b),
+                    RuntimeIntrinsicExecutor::IntGreaterEqualI64 => Value::bool(a >= b),
                 };
                 Ok(RuntimeIntrinsicOutcome::Hit(result))
             }

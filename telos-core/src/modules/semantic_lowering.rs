@@ -4740,7 +4740,7 @@ pub(crate) fn project_module_lowering_with_source_and_analyses(
         }
     }
 
-    let runtime_intrinsics = project_bilateral_runtime_intrinsics(
+    let runtime_intrinsics = project_runtime_intrinsics(
         &source_id,
         module_analyses,
         snapshot,
@@ -5015,14 +5015,14 @@ fn callable_has_attribute_interception(
     })
 }
 
-/// Projects first-wave bilateral runtime-intrinsic proofs from canonical
-/// `BilateralDispatchPlan` facts (RIF-001).
+/// Projects guarded runtime-intrinsic proofs from canonical selected-call
+/// evidence and `BilateralDispatchPlan` facts (RIF-001, RIF-010).
 ///
 /// Authority flows exclusively through exact `CallableId` lookup in
 /// [`telos_semantic::RuntimeIntrinsicRegistry::canonical`]. Selector spelling
 /// never participates.
 #[allow(clippy::too_many_arguments)]
-fn project_bilateral_runtime_intrinsics(
+fn project_runtime_intrinsics(
     source_id: &SourceId,
     module_analyses: &[(&CallableId, &Arc<telos_semantic::checker::analysis::CallableAnalysis>)],
     snapshot: &SemanticSnapshot,
@@ -5045,20 +5045,57 @@ fn project_bilateral_runtime_intrinsics(
 
     for &(_, analysis) in module_analyses {
         for expression in analysis.expressions.values() {
-            let Some(plan) = expression.bilateral_dispatch.as_deref() else {
-                continue;
-            };
             if !matches!(expression.status, AnalysisStatus::Ready) {
                 continue;
             }
             if expression.trait_dispatch.is_some()
                 || expression.case_trait_dispatch.is_some()
                 || expression.conditional_dispatch.is_some()
+                || expression.conditional_capability.is_some()
                 || expression.alternate_conditional_capability.is_some()
+                || expression.checked_case_call_transfer.is_some()
                 || matches!(expression.call_boundary, Some(CallBoundaryAnalysis::Checked(_)))
             {
                 continue;
             }
+
+            let Some(plan) = expression.bilateral_dispatch.as_deref() else {
+                // Ordinary selected calls: a proven closed Int receiver fixes the
+                // canonical native callable (no subclass override). The exact
+                // binding authorizes the operation, not the operator spelling.
+                // A Number argument is permitted by the selected signature;
+                // the paired representation guard proves the actual raw Int
+                // lane, otherwise the original selected send executes unchanged.
+                let (Some(callable), Some(receiver), Some(CallBoundaryAnalysis::Proven(_))) =
+                    (expression.callable.as_ref(), expression.caller_surface, expression.call_boundary.as_ref())
+                else { continue; };
+                if !is_canonical_int_operand_type(&snapshot.store, receiver)
+                    || callable_has_attribute_interception(callable, snapshot, attribute_chains, attribute_publication_chains)
+                    || expression.call_specialization.is_some()
+                    || expression.interpolation_site.is_some()
+                { continue; }
+                let call_site = CallEnvironmentSite::for_expression(expression);
+                if runtime_call_environment_recipes.contains_key(&call_site)
+                    || conditional_call_environment_recipes.contains_key(&(call_site, callable.clone()))
+                    || proxy_creation_sites.contains_key(&call_site)
+                    || family_restriction_sites.contains_key(&call_site)
+                { continue; }
+                let Some(binding) = registry.binding_for_callable(callable) else { continue; };
+                let shape = RuntimeIntrinsicFastShape::ImmediateIntImmediateInt;
+                let coverage = RuntimeIntrinsicCoverage::FastShapeOnly;
+                let Some(contract) = registry.execution_lane_contract(binding, shape, coverage) else { continue; };
+                if contract.totality != RuntimeIntrinsicTotality::TotalOnFastShape || contract.may_decline
+                    || contract.requires_call_environment || contract.requires_caller_authority || contract.requires_native_context
+                { continue; }
+                let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ResolvedInvoke);
+                runtime_intrinsics.insert(RuntimeIntrinsicSiteKey { site, orientation: None }, RuntimeIntrinsicLoweringSpec {
+                    operation: binding.operation, callable: callable.clone(),
+                    representation: RuntimeRepresentationProof::Guarded(shape),
+                    authority: RuntimeIntrinsicAuthoritySpec::ExactCallable, coverage,
+                    native_key: binding.native_key, orientation: None,
+                });
+                continue;
+            };
 
             // First-wave bilateral admission:
             // - Single executable orientation (direct-only or reflected-only); OR
@@ -12961,7 +12998,7 @@ fn mul_boxed(_ a: Boxed, _ b: Boxed) -> Boxed {
                 Arc::default(),
             );
             let source_id = telos_modules::SourceId(module.to_string().into_boxed_str());
-            let projected = super::project_bilateral_runtime_intrinsics(
+            let projected = super::project_runtime_intrinsics(
                 &source_id,
                 &[(&host_callable, &analysis)],
                 &snapshot,

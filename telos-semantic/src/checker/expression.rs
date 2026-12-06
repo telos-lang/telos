@@ -7206,6 +7206,11 @@ fn plan_binary_site(
     expected: &ExpectedType,
     range: SourceRange,
 ) -> (TypedExpression, Option<Box<crate::bilateral::BilateralDispatchPlan>>) {
+    // Non-bilateral operators are ordinary selected sends. Publish their
+    // checked receiver surface exactly as explicit method and unary calls do.
+    if !spec.is_bilateral() {
+        ctx.stage_caller_surface(left_typed.knowledge.ty());
+    }
     let (typed, selection) = select_binary_operation(ctx, left_expr, left_typed, op, spec, right_expr, right_typed, expected, range);
     let plan = spec
         .is_bilateral()

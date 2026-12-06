@@ -320,6 +320,11 @@ impl<'vm> Compiler<'vm> {
         authority: InvocationAuthority,
         site: crate::modules::semantic_lowering::CallEnvironmentSite,
     ) -> Result<(), CompilerError> {
+        if authority == InvocationAuthority::Ordinary
+            && self.try_emit_runtime_intrinsic_for_selected_call(arity, selector_idx, range, site)?
+        {
+            return Ok(());
+        }
         let invoke_ip = self.functions.last().expect("compiler always has an active function").chunk.code.len();
         let emitted = if authority == InvocationAuthority::CompilerInternal {
             self.emit(Bytecode::InvokeCompilerInternal(arity, selector_idx), range);

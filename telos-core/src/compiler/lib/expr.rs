@@ -3231,6 +3231,47 @@ impl<'vm> Compiler<'vm> {
         Some(spec)
     }
 
+    /// Shared ordinary selected-call hook, after operand evaluation. No selector
+    /// recognition: the published exact callable is checked against the actual
+    /// emission only to prevent attaching a proof to a different send.
+    pub(super) fn try_emit_runtime_intrinsic_for_selected_call(
+        &mut self, arity: u8, selector: u16, range: SourceRange,
+        site: crate::modules::semantic_lowering::CallEnvironmentSite,
+    ) -> Result<bool, CompilerError> {
+        use crate::modules::semantic_lowering::LoweringSiteKind;
+        let Some(lowering) = self.lowering() else { return Ok(false); };
+        let mut matches = lowering.runtime_intrinsics.iter().filter(|(key, _)|
+            key.orientation.is_none() && key.site.kind == LoweringSiteKind::ResolvedInvoke
+            && key.site.range == range && key.site.call_environment_site() == site);
+        let Some((_, spec)) = matches.next() else { return Ok(false); };
+        if matches.next().is_some() || spec.operation.descriptor().operands != arity.checked_add(1).unwrap_or(0) {
+            return Ok(false);
+        }
+        let symbol = self.functions.last().expect("active function").chunk.constants[selector as usize].symbol_value();
+        if !symbol.is_some_and(|symbol| self.vm.resolve_symbol(symbol) == spec.callable.selector.encode()) { return Ok(false); }
+        let proof = crate::chunk::ExecutableRuntimeIntrinsicProof {
+            operation: spec.operation, callable: spec.callable.clone(), representation: spec.representation,
+            authority: spec.authority, coverage: spec.coverage, native_key: spec.native_key, orientation: None,
+        };
+        if crate::vm::runtime_intrinsic::resolve_runtime_intrinsic(&proof).is_err() { return Ok(false); }
+        let operands = spec.operation.descriptor().operands;
+        let guaranteed = spec.representation.is_guaranteed();
+        let index = self.functions.last_mut().expect("active function").chunk.executable_semantics.add_runtime_intrinsic_proof(proof, range)?;
+        if guaranteed {
+            self.emit(Bytecode::RuntimeIntrinsic { site: index, operands }, range);
+        } else {
+            let try_ip = self.chunk_len();
+            self.emit(Bytecode::TryRuntimeIntrinsic { site: index, operands, miss_offset: 0 }, range);
+            let continuation_ip = self.chunk_len();
+            self.functions.last_mut().expect("active function").deferred_runtime_intrinsic_fallbacks.push(
+                super::state::DeferredRuntimeIntrinsicFallback {
+                    try_ip, continuation_ip, source_range: range, active_local_depth: 0,
+                    kind: super::state::DeferredRuntimeIntrinsicFallbackKind::SelectedCall { arity, selector, site },
+                });
+        }
+        Ok(true)
+    }
+
     /// Emits a deferred cold-block `ReserveScratchLocal(slot)` updating peak
     /// `max_slots` WITHOUT mutating lexical `locals`, `num_locals`, or
     /// `local_names` (`RIF-D061`).
@@ -3266,6 +3307,15 @@ impl<'vm> Compiler<'vm> {
             let cold_start = self.chunk_len();
             self.patch_forward_jump_to(fallback.try_ip, cold_start);
             match fallback.kind {
+                super::state::DeferredRuntimeIntrinsicFallbackKind::SelectedCall { arity, selector, site } => {
+                    // Miss preserves the original receiver/argument window.
+                    // This ordinary send ABI needs no scratch or operand reload.
+                    self.emit(Bytecode::Invoke(arity, selector), fallback.source_range);
+                    self.attach_send_site_semantics(site);
+                    let jump_ip = self.chunk_len();
+                    let offset = fallback.continuation_ip as i32 - (jump_ip as i32 + 1);
+                    self.emit(Bytecode::Jump(offset), fallback.source_range);
+                }
                 super::state::DeferredRuntimeIntrinsicFallbackKind::Bilateral {
                     direct,
                     reflected,

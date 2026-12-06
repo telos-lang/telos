@@ -106,6 +106,7 @@ pub(super) struct DeferredRuntimeIntrinsicFallback {
 
 /// Kind of generic fallback emitted inside a deferred cold block.
 pub(super) enum DeferredRuntimeIntrinsicFallbackKind {
+    SelectedCall { arity: u8, selector: u16, site: crate::modules::semantic_lowering::CallEnvironmentSite },
     Bilateral {
         direct: u16,
         reflected: u16,
