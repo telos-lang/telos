@@ -638,6 +638,39 @@ Do not maintain a long-lived source-only executable representation.
 
 ---
 
+## R44 — Behavioral flags are modeled at operation scope instead of lane scope
+
+### Failure
+
+A single `RuntimeIntrinsicOperation` contract is reused for all physical lanes even though allocation, totality, raising, reentrancy or fusion eligibility differs.
+
+Example:
+
+```text
+NumberMul / ImmediateIntImmediateInt
+    may allocate on overflow
+
+NumberMul / FloatFloat
+    nonallocating
+```
+
+An operation-wide `may_allocate = false` is unsafe; `true` makes Float unnecessarily ineligible for micro-runs and other optimizations.
+
+### Mitigation
+
+Use:
+
+- operation structural descriptor for operand/result counts;
+- trusted exact execution-lane contract keyed by exact binding + shape + coverage for behavioral flags;
+- resolved runtime flags derived from that lane contract;
+- hostile artifact cannot author flags.
+
+### Stop condition
+
+Any optimizer/materializer decides allocation/reentrancy/fusion/micro-run eligibility from operation identity alone.
+
+---
+
 # Stop conditions
 
 Pause implementation/catalog expansion when any of these holds:
@@ -654,6 +687,7 @@ Pause implementation/catalog expansion when any of these holds:
 - dispatch elision would bypass the shared RTO-008 execution-control service contract;
 - a claimed `Guaranteed` site lacks durable physical representation proof;
 - deferred cold emission mutates lexical compiler state;
+- behavioral optimization flags are derived at operation scope rather than exact execution-lane scope;
 - interpreter layout regression overwhelms the measured structural win;
 - artifact complexity grows without measured runtime value;
 - enabling a site requires broad new language semantics merely for performance;
