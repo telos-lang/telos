@@ -12317,4 +12317,93 @@ class Compare {
             "18: TryRuntimeIntrinsic on Guaranteed site"
         );
     }
+
+    #[test]
+    fn package_runtime_intrinsic_formal_admission_rejects_hostile_mutations() {
+        use telos_common::runtime_intrinsic::RuntimeIntrinsicOperation;
+        use telos_compiler_artifact::executable::constant::NativeAnchorId;
+        use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
+        use telos_compiler_artifact::executable::semantic::{
+            PortableRuntimeIntrinsicAuthorityV1, PortableRuntimeIntrinsicCoverageV1, PortableRuntimeIntrinsicFastShapeV1,
+            PortableRuntimeIntrinsicOperationV1, PortableRuntimeIntrinsicSiteV1, PortableRuntimeRepresentationProofV1,
+        };
+        use telos_semantic::metadata::stable_identity::to_stable_callable;
+        use telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry;
+
+        let registry = RuntimeIntrinsicRegistry::canonical();
+        let (callable, _) = registry
+            .iter_callables()
+            .find(|(_, binding)| binding.operation == RuntimeIntrinsicOperation::NumberMul)
+            .expect("canonical NumberMul binding");
+        let stable_callable = to_stable_callable(callable);
+        let source: Arc<str> = Arc::from("class Probe { check() -> Bool { true } }");
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let semantic_module = telos_modules::identity::ModuleId::universe(telos_modules::identity::ModulePath::from_components(vec![
+            telos_modules::identity::ModuleComponent::from_identifier("object").unwrap(),
+        ]));
+        let snapshot = telos_semantic::analyze_single_module(semantic_module, source, Arc::new(parsed))
+            .unwrap()
+            .snapshot;
+
+        let mut pkg_image = empty_image();
+        pkg_image.semantic_pools.push(empty_semantic_pool());
+        pkg_image.semantic_pools[0].runtime_intrinsics.push(PortableRuntimeIntrinsicSiteV1 {
+            operation: PortableRuntimeIntrinsicOperationV1::NumberMul,
+            callable: stable_callable.clone(),
+            representation: PortableRuntimeRepresentationProofV1::Guarded {
+                shape: PortableRuntimeIntrinsicFastShapeV1::ImmediateIntImmediateInt,
+            },
+            authority: PortableRuntimeIntrinsicAuthorityV1::ExactCallable,
+            coverage: PortableRuntimeIntrinsicCoverageV1::FastShapeOnly,
+            orientation: None,
+            native_anchor: None,
+        });
+        let mut proto = probe_prototype(vec![
+            I::Nil {},
+            I::Nil {},
+            I::TryRuntimeIntrinsic {
+                site: 0,
+                operands: 2,
+                miss_offset: 1,
+            },
+            I::Return {},
+            I::Pop {},
+            I::Return {},
+        ]);
+        proto.max_slots = 4;
+        pkg_image.prototypes.push(proto);
+
+        assert!(
+            validate_package_runtime_intrinsics(&pkg_image, &[], &snapshot).is_ok(),
+            "baseline valid package site must admit cleanly"
+        );
+
+        // 1. Package site must not carry an image-local native_anchor.
+        let mut bad_anchor = pkg_image.clone();
+        bad_anchor.semantic_pools[0].runtime_intrinsics[0].native_anchor = Some(NativeAnchorId(0));
+        assert!(
+            validate_package_runtime_intrinsics(&bad_anchor, &[], &snapshot).is_err(),
+            "package site with non-None native_anchor must be rejected"
+        );
+
+        // 2. Non-canonical callable must be rejected.
+        let mut bad_callable = pkg_image.clone();
+        bad_callable.semantic_pools[0].runtime_intrinsics[0].callable.selector = "notCanonical(_)".into();
+        assert!(
+            validate_package_runtime_intrinsics(&bad_callable, &[], &snapshot).is_err(),
+            "package site with non-canonical callable must be rejected"
+        );
+
+        // 3. Mismatched operand count on package prototype must be rejected.
+        let mut bad_operands = pkg_image;
+        bad_operands.prototypes[0].code[2] = I::TryRuntimeIntrinsic {
+            site: 0,
+            operands: 1,
+            miss_offset: 1,
+        };
+        assert!(
+            validate_package_runtime_intrinsics(&bad_operands, &[], &snapshot).is_err(),
+            "package prototype with wrong operand count must be rejected"
+        );
+    }
 }

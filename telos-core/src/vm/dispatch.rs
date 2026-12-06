@@ -4061,6 +4061,7 @@ impl VM {
                     }
                 }
                 Bytecode::ReserveScratchLocal(slot) => {
+                    crate::vm_counter!(self, runtime_intrinsic.scratch_reserve_ops);
                     // Bilateral lowering reserves its operand scratch slots
                     // before evaluating either operand. Clearing a matching
                     // stale lease here guarantees loop re-evaluation starts
@@ -4085,6 +4086,7 @@ impl VM {
                     self.stack.insert(local_idx, Value::nil());
                 }
                 Bytecode::ReleaseScratchLocal(slot) => {
+                    crate::vm_counter!(self, runtime_intrinsic.scratch_release_ops);
                     let local_idx = stack_offset + slot as usize;
                     if local_idx >= self.stack.len() {
                         return Err(RuntimeError::Internal(format!(
@@ -5014,6 +5016,7 @@ impl VM {
                     selector,
                     missing_offset,
                 } => {
+                    crate::vm_counter!(self, bilateral.try_invoke_exact);
                     let arity = arity as usize;
                     let receiver_idx = self
                         .stack
@@ -5177,6 +5180,7 @@ impl VM {
                     return Err(self.unsupported_operands_error(direct, lhs, rhs)?.into());
                 }
                 Bytecode::ArmBilateralCandidate { arity, decline_offset } => {
+                    crate::vm_counter!(self, bilateral.arm_candidate);
                     let source_range = callable.chunk.span_at(ip);
                     let _ = self.ensure_bilateral_dispatch_world(source_range);
                     let frame_ip = self.frames.last().map_or(0, |frame| frame.ip);

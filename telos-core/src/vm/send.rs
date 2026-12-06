@@ -497,6 +497,7 @@ impl VM {
                 };
                 self.switch_pending = false;
                 const INLINE_ARGS: usize = 8;
+                crate::vm_counter!(self, frame.native_activations);
                 self.native_activation_depth += 1;
                 self.native_method_contexts.push(native_context);
                 let result = if arity <= INLINE_ARGS {
@@ -1563,6 +1564,7 @@ impl VM {
                 };
                 self.native_method_contexts.push(native_context);
                 self.switch_pending = false;
+                crate::vm_counter!(self, frame.native_activations);
                 self.native_activation_depth += 1;
                 let result = native_fn(self, receiver, view);
                 self.native_method_contexts.pop();

@@ -493,11 +493,18 @@ mod tests {
             .unwrap();
         chunk2.materialize_runtime_intrinsics().unwrap();
         let before_op = vm.heap.live_count();
+        #[cfg(feature = "runtime-counters")]
+        let allocations_before = vm.heap.counters.total_allocations;
         vm.stack.clear();
         vm.stack.push(Value::int(-12345));
         vm.stack.push(Value::int(6789));
         vm.execute_try_runtime_intrinsic(&chunk2, 0, 2, 1).expect("direct hit");
         assert_eq!(vm.heap.live_count(), before_op, "small Int multiplication must not allocate");
+        #[cfg(feature = "runtime-counters")]
+        assert_eq!(
+            vm.heap.counters.total_allocations, allocations_before,
+            "small Int multiplication must not allocate even transient heap objects"
+        );
         assert_eq!(vm.stack.len(), 1);
         assert_eq!(vm.stack[0].as_int(), Some(-12345 * 6789));
     }

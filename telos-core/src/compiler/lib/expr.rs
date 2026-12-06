@@ -5231,6 +5231,60 @@ fn readImportedSeq() -> Object {
     }
 
     #[test]
+    fn runtime_intrinsic_structural_deferred_multiply() {
+        use crate::bytecode::Bytecode;
+        use crate::heap::Object;
+        use crate::modules::compile::{EntrySelection, ProgramCompiler};
+        let mut vm = crate::vm::VM::new();
+        let source: Arc<str> = "fn forcingMul(_ a: Int, _ b: Int) -> Int { a * b }
+let result = forcingMul(6, 7)
+"
+        .into();
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source)).expect("compile forcing slice");
+        vm.run_compiled(&program).expect("execute forcing slice");
+        let callable = vm
+            .detached_method_objects
+            .values()
+            .find_map(|reference| {
+                let Object::Method(method) = vm.heap.get(*reference) else {
+                    return None;
+                };
+                let crate::method::MethodKind::Closure(closure) = method.kind else {
+                    return None;
+                };
+                let callable = &vm.heap.closure(closure).callable;
+                vm.resolve_symbol(callable.name_sym).starts_with("forcingMul").then_some(callable)
+            })
+            .expect("compiled forcingMul callable");
+        let code = &callable.chunk.code;
+        let (ip, miss_offset) = code
+            .iter()
+            .enumerate()
+            .find_map(|(ip, op)| match op {
+                Bytecode::TryRuntimeIntrinsic { operands: 2, miss_offset, .. } => Some((ip, *miss_offset)),
+                _ => None,
+            })
+            .expect("multiplication must emit a guarded intrinsic");
+        let cold = usize::try_from(ip as i64 + 1 + i64::from(miss_offset)).expect("positive cold target");
+        let terminal = code.iter().position(|op| matches!(op, Bytecode::Return)).expect("hot return");
+        assert!(ip < terminal && terminal < cold);
+        assert!(!code[..=terminal].iter().any(|op| matches!(
+            op,
+            Bytecode::ReserveScratchLocal(_) | Bytecode::ReleaseScratchLocal(_) | Bytecode::TryInvokeExact { .. } | Bytecode::ArmBilateralCandidate { .. }
+        )));
+        let Bytecode::ReserveScratchLocal(left) = code[cold] else {
+            panic!("missing cold left scratch");
+        };
+        let Bytecode::ReserveScratchLocal(right) = code[cold + 1] else {
+            panic!("missing cold right scratch");
+        };
+        assert_eq!(right, left + 1);
+        assert!(callable.max_slots > usize::from(right));
+        assert!(callable.local_names.iter().all(|name| !vm.resolve_symbol(*name).starts_with("$bilateral")));
+        assert!(code[cold..].windows(3).enumerate().any(|(offset, ops)| matches!(ops, [Bytecode::ReleaseScratchLocal(r), Bytecode::ReleaseScratchLocal(l), Bytecode::Jump(delta)] if *r == right && *l == left && (cold + offset + 3) as i64 + i64::from(*delta) == (ip + 1) as i64)));
+    }
+
+    #[test]
     fn bilateral_int_operators_emit_try_runtime_intrinsic() {
         use crate::modules::compile::{EntrySelection, ProgramCompiler};
         let mut vm = crate::vm::VM::new();
