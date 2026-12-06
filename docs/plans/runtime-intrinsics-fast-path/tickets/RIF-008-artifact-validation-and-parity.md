@@ -446,7 +446,7 @@ Do not leave the VM to reconstruct executor selection per hit.
 
 ## 20. Derived flags
 
-Materialization derives behavior flags from trusted operation contract plus admitted proof.
+Materialization derives behavior flags from the trusted exact execution-lane contract selected by the admitted exact binding + shape + coverage.
 
 Artifact does not author:
 
