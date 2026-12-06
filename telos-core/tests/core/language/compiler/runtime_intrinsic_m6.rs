@@ -566,7 +566,13 @@ fn absF(_ a: Float) -> Float { a.abs }
     let (mut vm, program) = run_inline(source);
     let lowering = &program.modules[&program.entry].lowering;
     assert_eq!(lowering.runtime_intrinsics.len(), 4, "unary Float projections: {:?}",lowering.runtime_intrinsics);
-    assert!(lowering.runtime_intrinsics.values().all(|s| s.representation == RuntimeRepresentationProof::Guarded(RuntimeIntrinsicFastShape::Float)));
+    assert!(lowering.runtime_intrinsics.values().all(|s| s.representation == RuntimeRepresentationProof::Guaranteed { shape: RuntimeIntrinsicFastShape::Float, basis: telos_common::runtime_intrinsic::RuntimeRepresentationGuaranteeBasis::CanonicalDomain }));
+    let mut guarded = program.clone();
+    for spec in Arc::make_mut(&mut guarded.modules.get_mut(&guarded.entry).unwrap().lowering).runtime_intrinsics.values_mut() {
+        spec.representation = telos_common::runtime_intrinsic::RuntimeRepresentationProof::Guarded(spec.representation.shape());
+    }
+    let mut guarded_vm = VM::new();
+    guarded_vm.run_compiled(&guarded).unwrap();
     let mut generic = program.clone();
     Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering).runtime_intrinsics.clear();
     let mut baseline = VM::new();
@@ -574,12 +580,21 @@ fn absF(_ a: Float) -> Float { a.abs }
     let inputs = [0.0, -0.0, -2.5, f64::MIN_POSITIVE, f64::from_bits(1), f64::MAX, f64::MIN, f64::INFINITY, f64::NEG_INFINITY, f64::NAN, f64::from_bits(0xfff8000000000001)];
     for name in ["finiteF", "nanF", "infiniteF", "absF"] {
         let callable = lowering.detached_methods.values().find(|s| s.callable.selector.encode() == format!("{name}(_)" )).expect(name).callable.clone();
+        let method = vm.detached_method(&callable).unwrap();
+        let telos_core::method::MethodKind::Closure(closure) = vm.heap.method(method).kind else { panic!("source closure") };
+        let code = &vm.heap.closure(closure).callable.chunk.code;
+        assert_eq!(code.iter().filter(|op| matches!(op, telos_core::bytecode::Bytecode::RuntimeIntrinsic { operands: 1, .. })).count(),1);
+        assert!(!code.iter().any(|op| matches!(op, telos_core::bytecode::Bytecode::TryRuntimeIntrinsic { .. } | telos_core::bytecode::Bytecode::Invoke(..))));
         #[cfg(feature = "runtime-counters")]
         vm.runtime_counters.reset();
         for a in inputs {
             let args = [Value::float(a)];
             let actual = vm.invoke_callable(&callable,None,&args).unwrap();
             let expected = baseline.invoke_callable(&callable,None,&args).unwrap();
+            let checked = guarded_vm.invoke_callable(&callable,None,&args).unwrap();
+            if let Some(value) = actual.as_float() {
+                assert_eq!(value.to_bits(),checked.as_float().unwrap().to_bits());
+            } else { assert_eq!(actual,checked); }
             if let Some(f) = actual.as_float() {
                 assert_eq!(f.to_bits(),expected.as_float().unwrap().to_bits(),"Float.abs canonicalizes NaN and preserves expected bits");
             } else {
@@ -619,7 +634,13 @@ fn hashChar(_ a: Char) -> Int { a.hash }
     let (mut vm, program) = run_inline(source);
     let lowering = &program.modules[&program.entry].lowering;
     assert_eq!(lowering.runtime_intrinsics.len(), 13, "immediate projections: {:?}",lowering.runtime_intrinsics);
-    assert!(lowering.runtime_intrinsics.values().all(|s| matches!(s.representation, Proof::Guarded(Shape::Bool | Shape::Char))));
+    assert!(lowering.runtime_intrinsics.values().all(|s| matches!(s.representation, Proof::Guaranteed { shape: Shape::Bool | Shape::Char, basis: telos_common::runtime_intrinsic::RuntimeRepresentationGuaranteeBasis::CanonicalDomain })));
+    let mut guarded = program.clone();
+    for spec in Arc::make_mut(&mut guarded.modules.get_mut(&guarded.entry).unwrap().lowering).runtime_intrinsics.values_mut() {
+        spec.representation = telos_common::runtime_intrinsic::RuntimeRepresentationProof::Guarded(spec.representation.shape());
+    }
+    let mut guarded_vm = VM::new();
+    guarded_vm.run_compiled(&guarded).unwrap();
     let mut generic = program.clone();
     Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering).runtime_intrinsics.clear();
     let mut baseline = VM::new();
@@ -629,11 +650,17 @@ fn hashChar(_ a: Char) -> Int { a.hash }
         let values = if name == "negate" { vec![Value::bool(false),Value::bool(true)] } else {
             ['\0','\t','\n',' ','0','9','a','F','Z','g','\u{7f}','é','\u{a0}','中','\u{1f600}','\u{10ffff}'].into_iter().map(Value::char).collect()
         };
+        let method = vm.detached_method(&callable).unwrap();
+        let telos_core::method::MethodKind::Closure(closure) = vm.heap.method(method).kind else { panic!("source closure") };
+        let code = &vm.heap.closure(closure).callable.chunk.code;
+        assert_eq!(code.iter().filter(|op| matches!(op, telos_core::bytecode::Bytecode::RuntimeIntrinsic { operands: 1, .. })).count(),1);
+        assert!(!code.iter().any(|op| matches!(op, telos_core::bytecode::Bytecode::TryRuntimeIntrinsic { .. } | telos_core::bytecode::Bytecode::Invoke(..))));
         #[cfg(feature = "runtime-counters")]
         vm.runtime_counters.reset();
         for value in &values {
             let actual = vm.invoke_callable(&callable,None,&[*value]).unwrap();
             let expected = baseline.invoke_callable(&callable,None,&[*value]).unwrap();
+            assert_eq!(actual,guarded_vm.invoke_callable(&callable,None,&[*value]).unwrap());
             assert_eq!(actual,expected,"{name} {value:?}");
         }
         #[cfg(feature = "runtime-counters")]

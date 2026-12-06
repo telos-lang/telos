@@ -12425,6 +12425,45 @@ class Compare {
         wrong_anchor.native_anchors[0].signature.selector = "+(_)".into();
         assert!(validate_package_runtime_intrinsics(&pkg_image, &[&wrong_anchor], &snapshot).is_err());
 
+        // Canonical unary domain is a valid proof, but it cannot be
+        // forged for a Number-owned typed arm or another physical shape.
+        use telos_compiler_artifact::executable::semantic::PortableRuntimeRepresentationGuaranteeBasisV1 as Basis;
+        let mut forged_int = pkg_image.clone();
+        forged_int.semantic_pools[0].runtime_intrinsics[0].representation =
+            PortableRuntimeRepresentationProofV1::Guaranteed {
+                shape: PortableRuntimeIntrinsicFastShapeV1::ImmediateIntImmediateInt,
+                basis: Basis::CanonicalDomain,
+            };
+        forged_int.prototypes[0].code = vec![I::Nil {},I::Nil {},I::RuntimeIntrinsic {site:0,operands:2},I::Return {}];
+        assert!(validate_package_runtime_intrinsics(&forged_int,&prefixes,&snapshot).is_err());
+
+        let (finite_callable,finite_binding) = registry.iter_callables()
+            .find(|(_, b)| b.operation == RuntimeIntrinsicOperation::FloatIsFinite).unwrap();
+        let finite_stable = to_stable_callable(finite_callable);
+        let StableCallableOwnerRef::Declaration(finite_owner) = &finite_stable.owner else { panic!("Float owner") };
+        let mut finite_prefix = universe_prefix.clone();
+        finite_prefix.native_anchors.push(PortableNativeAnchorV1 {
+            binding_key: crate::native::primitive_binding_key(finite_binding.native_key.unwrap()),
+            owner: StableClassRefV1 { declaration: finite_owner.clone(), side: finite_stable.side },
+            signature: MethodSignatureV1 { selector: finite_callable.selector.encode(), kind: MethodSignatureKindV1::Getter, positional_arity: 0, rest: None },
+            contract_identity: None,
+        });
+        let mut finite = pkg_image.clone();
+        let site = &mut finite.semantic_pools[0].runtime_intrinsics[0];
+        site.operation = PortableRuntimeIntrinsicOperationV1::FloatIsFinite;
+        site.callable = finite_stable;
+        site.representation = PortableRuntimeRepresentationProofV1::Guaranteed {shape:PortableRuntimeIntrinsicFastShapeV1::Float,basis:Basis::CanonicalDomain};
+        // A synthetic Nil producer illustrates the limit of this metadata
+        // validator. The live unconditional handler MUST still reject it.
+        finite.prototypes[0].code = vec![I::Nil {},I::RuntimeIntrinsic {site:0,operands:1},I::Return {}];
+        assert!(validate_package_runtime_intrinsics(&finite,&[&finite_prefix],&snapshot).is_ok());
+        let mut bad = finite.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].representation = PortableRuntimeRepresentationProofV1::Guaranteed {shape:PortableRuntimeIntrinsicFastShapeV1::Bool,basis:Basis::CanonicalDomain};
+        assert!(validate_package_runtime_intrinsics(&bad,&[&finite_prefix],&snapshot).is_err());
+        let mut bad = finite.clone();
+        bad.prototypes[0].code = vec![I::Nil {},I::TryRuntimeIntrinsic {site:0,operands:1,miss_offset:0},I::Return {}];
+        assert!(validate_package_runtime_intrinsics(&bad,&[&finite_prefix],&snapshot).is_err());
+
         // 1. Package site must not carry an image-local native_anchor.
         let mut bad_anchor = pkg_image.clone();
         bad_anchor.semantic_pools[0].runtime_intrinsics[0].native_anchor = Some(NativeAnchorId(0));

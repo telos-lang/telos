@@ -572,6 +572,11 @@ impl VM {
     }
 
     /// Out-of-line handler for unconditional [`Bytecode::RuntimeIntrinsic`].
+    ///
+    /// CanonicalDomain validates the callable domain, not arbitrary producer
+    /// values in source-free bytecode. Until operand provenance is independently
+    /// verified, the physical representation check remains mandatory. A
+    /// mismatch is an invariant failure, never reinterpretation or redispatch.
     #[inline(never)]
     pub(crate) fn execute_runtime_intrinsic(&mut self, chunk: &Chunk, site: u16, operands: u8) -> PhResult<()> {
         let resolved = chunk.resolved_runtime_intrinsic(site).ok_or_else(|| {
@@ -1025,6 +1030,44 @@ mod tests {
         );
         assert_eq!(vm.stack.len(), 1);
         assert_eq!(vm.stack[0].as_int(), Some(-12345 * 6789));
+    }
+
+    #[test]
+    fn canonical_domain_unconditional_execution_rejects_wrong_operand_carriers() {
+        use telos_common::runtime_intrinsic::RuntimeRepresentationGuaranteeBasis as Basis;
+        let mut vm = VM::new();
+        for (operation, shape, valid, expected) in [
+            (RuntimeIntrinsicOperation::BoolNot, RuntimeIntrinsicFastShape::Bool, Value::bool(false), Value::bool(true)),
+            (RuntimeIntrinsicOperation::FloatIsFinite, RuntimeIntrinsicFastShape::Float, Value::float(2.5), Value::bool(true)),
+            (RuntimeIntrinsicOperation::CharCodePoint, RuntimeIntrinsicFastShape::Char, Value::char('é'), Value::int(233)),
+        ] {
+            let (callable,binding) = RuntimeIntrinsicRegistry::canonical().iter_callables()
+                .find(|(_, b)| b.operation == operation).unwrap();
+            let mut proof = number_mul_proof();
+            proof.operation = operation;
+            proof.callable = callable.clone();
+            proof.native_key = binding.native_key;
+            proof.orientation = None;
+            proof.representation = RuntimeRepresentationProof::Guaranteed { shape, basis: Basis::CanonicalDomain };
+            let mut chunk = Chunk::new();
+            chunk.executable_semantics.add_runtime_intrinsic_proof(proof.clone(), SourceRange::default()).unwrap();
+            chunk.materialize_runtime_intrinsics().unwrap();
+            vm.stack = vec![Value::int(777),valid];
+            vm.execute_runtime_intrinsic(&chunk,0,1).unwrap();
+            assert_eq!(vm.stack,vec![Value::int(777),expected]);
+            for outside in [Value::int(9),Value::none(),valid.wrap_some().unwrap()] {
+                vm.stack = vec![Value::int(777),outside];
+                let before = vm.stack.clone();
+                let error = vm.execute_runtime_intrinsic(&chunk,0,1).expect_err("domain proof is not operand provenance");
+                assert!(format!("{error:?}").contains("invalid runtime representation"));
+                assert_eq!(vm.stack,before);
+            }
+            proof.representation = RuntimeRepresentationProof::Guaranteed { shape: RuntimeIntrinsicFastShape::ImmediateInt, basis: Basis::CanonicalDomain };
+            assert!(resolve_runtime_intrinsic(&proof).is_err());
+        }
+        let mut proof = number_mul_proof();
+        proof.representation = RuntimeRepresentationProof::Guaranteed { shape: RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, basis: Basis::CanonicalDomain };
+        assert!(resolve_runtime_intrinsic(&proof).is_err());
     }
 
     #[test]

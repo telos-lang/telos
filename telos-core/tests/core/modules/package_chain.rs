@@ -935,9 +935,15 @@ System.print(absolute(-2.5))
     for operation in [PortableRuntimeIntrinsicOperationV1::NumberAdd, PortableRuntimeIntrinsicOperationV1::NumberSub, PortableRuntimeIntrinsicOperationV1::NumberMul, PortableRuntimeIntrinsicOperationV1::NumberLess, PortableRuntimeIntrinsicOperationV1::NumberLessEqual, PortableRuntimeIntrinsicOperationV1::NumberGreater, PortableRuntimeIntrinsicOperationV1::NumberGreaterEqual, PortableRuntimeIntrinsicOperationV1::NumberCompare, PortableRuntimeIntrinsicOperationV1::FloatIsFinite, PortableRuntimeIntrinsicOperationV1::FloatIsNaN, PortableRuntimeIntrinsicOperationV1::FloatIsInfinite, PortableRuntimeIntrinsicOperationV1::FloatAbs] {
         let site = sites.iter().find(|site| site.operation == operation).expect("one proof per operation");
         assert!(site.native_anchor.is_none(), "package must resolve Universe anchor, not own a native anchor");
+        use telos_compiler_artifact::executable::semantic::{PortableRuntimeRepresentationProofV1 as Proof,PortableRuntimeRepresentationGuaranteeBasisV1 as Basis,PortableRuntimeIntrinsicFastShapeV1 as Shape};
+        if matches!(operation,PortableRuntimeIntrinsicOperationV1::FloatIsFinite | PortableRuntimeIntrinsicOperationV1::FloatIsNaN | PortableRuntimeIntrinsicOperationV1::FloatIsInfinite | PortableRuntimeIntrinsicOperationV1::FloatAbs) {
+            assert_eq!(site.representation,Proof::Guaranteed {shape:Shape::Float,basis:Basis::CanonicalDomain});
+        } else {
+            assert_eq!(site.representation,Proof::Guarded {shape:Shape::FloatFloat});
+        }
     }
     assert_eq!(image.prototypes.iter().flat_map(|proto| &proto.code).filter(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 2, .. })).count(), 8);
-    assert_eq!(image.prototypes.iter().flat_map(|proto| &proto.code).filter(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 1, .. })).count(), 4);
+    assert_eq!(image.prototypes.iter().flat_map(|proto| &proto.code).filter(|op| matches!(op, PortableInstructionV1::RuntimeIntrinsic { operands: 1, .. })).count(), 4);
     std::fs::remove_dir_all(project.join("src")).expect("remove source before admission");
     let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load admitted package");
     let mut vm = universe.new_vm().expect("artifact VM");
@@ -958,6 +964,81 @@ System.print(absolute(-2.5))
             assert_eq!(counts.generic_fallbacks, 0);
             assert_eq!(counts.allocations, 0);
         }
+    }
+}
+
+/// RIF-016: all Bool/Char canonical unary operations preserve the
+/// CanonicalDomain basis across package emission and source removal.
+#[test]
+fn canonical_bool_char_intrinsics_survive_source_free_package_loading() {
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    use telos_compiler_artifact::executable::semantic::{PortableRuntimeRepresentationProofV1 as Proof,PortableRuntimeRepresentationGuaranteeBasisV1 as Basis,PortableRuntimeIntrinsicFastShapeV1 as Shape};
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_type_meta::allocation::AllocationBudget;
+    let source = r#"
+fn negate(_ a: Bool) -> Bool { not a }
+fn point(_ a: Char) -> Int { a.codePoint }
+fn width(_ a: Char) -> Int { a.utf8Length }
+fn ascii(_ a: Char) -> Bool { a.isAscii }
+fn digit(_ a: Char) -> Bool { a.isAsciiDigit }
+fn alphabetic(_ a: Char) -> Bool { a.isAsciiAlphabetic }
+fn lower(_ a: Char) -> Bool { a.isAsciiLowercase }
+fn upper(_ a: Char) -> Bool { a.isAsciiUppercase }
+fn alphanumeric(_ a: Char) -> Bool { a.isAsciiAlphanumeric }
+fn hexDigit(_ a: Char) -> Bool { a.isAsciiHexDigit }
+fn whitespace(_ a: Char) -> Bool { a.isWhitespace }
+fn control(_ a: Char) -> Bool { a.isControl }
+fn hashChar(_ a: Char) -> Int { a.hash }
+System.print(negate(false))
+System.print(point('é'))
+System.print(width('😀'))
+System.print(ascii('é'))
+System.print(digit('7'))
+System.print(alphabetic('z'))
+System.print(lower('z'))
+System.print(upper('Z'))
+System.print(alphanumeric('7'))
+System.print(hexDigit('F'))
+System.print(whitespace(' '))
+System.print(control('a'))
+System.print(hashChar('é'))
+"#;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits,scratch.path());
+    let project = package(&scratch.path().join("packages"),"rifcanonicalunary",&[],&[(".telos","expose .main\n"),("main.telos",source)]);
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into())).unwrap();
+    let mut source_vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let source_capture = output.handle();
+    source_vm.set_output(Box::new(output));
+    #[cfg(feature = "runtime-counters")]
+    source_vm.runtime_counters.reset();
+    source_vm.run_compiled(&program).unwrap();
+    let artifact = build_full_package_telosc(&project,&universe,&[],&limits).unwrap();
+    let container = TeloscContainerView::parse(&artifact.bytes,&limits).unwrap();
+    let image = ExecutableImageV1::decode(container.require_section(SectionKind::Executable).unwrap(),&limits,&ExecutableImageLimitsV1::default(),&mut AllocationBudget::new(128 * 1024 * 1024)).unwrap();
+    let sites: Vec<_> = image.semantic_pools.iter().flat_map(|p| &p.runtime_intrinsics).collect();
+    assert_eq!(sites.len(),13);
+    assert!(sites.iter().all(|s| s.native_anchor.is_none() && matches!(s.representation,Proof::Guaranteed {shape:Shape::Bool | Shape::Char,basis:Basis::CanonicalDomain})));
+    assert_eq!(image.prototypes.iter().flat_map(|p| &p.code).filter(|op| matches!(op,PortableInstructionV1::RuntimeIntrinsic { operands:1,.. })).count(),13);
+    assert!(!image.prototypes.iter().flat_map(|p| &p.code).any(|op| matches!(op,PortableInstructionV1::TryRuntimeIntrinsic { .. })));
+    std::fs::remove_dir_all(project.join("src")).unwrap();
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes,&universe,&[],&limits).unwrap();
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let capture = output.handle();
+    vm.set_output(Box::new(output));
+    #[cfg(feature = "runtime-counters")]
+    vm.runtime_counters.reset();
+    loaded.install_into(&mut vm).unwrap();
+    assert_eq!(capture.bytes(),source_capture.bytes());
+    assert_eq!(capture.bytes(),b"true\n233\n4\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\n233\n");
+    #[cfg(feature = "runtime-counters")]
+    for c in [&source_vm.runtime_counters.runtime_intrinsic,&vm.runtime_counters.runtime_intrinsic] {
+        assert_eq!((c.attempts,c.fast_hits,c.representation_misses,c.generic_fallbacks,c.allocations),(13,13,0,0,0));
     }
 }
 

@@ -5166,10 +5166,27 @@ fn project_runtime_intrinsics(
                 if !matches!(contract.totality, RuntimeIntrinsicTotality::TotalOnFastShape | RuntimeIntrinsicTotality::TotalOnSemanticDomain) || contract.may_decline
                     || contract.requires_call_environment || contract.requires_caller_authority || contract.requires_native_context
                 { continue; }
+                // Only the canonical exact unary receiver domain may publish
+                // this guarantee. The selected-call boundary is proven above,
+                // and all interception/environment/authority gates still apply.
+                // A loader can recompute domain legality, but not arbitrary
+                // operand provenance; the unconditional executor therefore
+                // retains a defensive representation check (RIF-016).
+                let representation = if binding.operation.descriptor().operands == 1
+                    && binding.proves_canonical_domain(shape)
+                    && !contract.may_decline && !contract.may_reenter
+                {
+                    RuntimeRepresentationProof::Guaranteed {
+                        shape,
+                        basis: telos_common::runtime_intrinsic::RuntimeRepresentationGuaranteeBasis::CanonicalDomain,
+                    }
+                } else {
+                    RuntimeRepresentationProof::Guarded(shape)
+                };
                 let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ResolvedInvoke);
                 runtime_intrinsics.insert(RuntimeIntrinsicSiteKey { site, orientation: None }, RuntimeIntrinsicLoweringSpec {
                     operation: binding.operation, callable: callable.clone(),
-                    representation: RuntimeRepresentationProof::Guarded(shape),
+                    representation,
                     authority: RuntimeIntrinsicAuthoritySpec::ExactCallable, coverage,
                     native_key: binding.native_key, orientation: None,
                 });

@@ -30,6 +30,10 @@ Commit `474cad3ff`:
 - `telos-common` runtime intrinsic contract tests: 4/4. Counter-enabled core and M6 example cargo check passed.
 - Direct invocation of test executables without Cargo's configured `RUST_MIN_STACK=33554432` caused test-thread stack overflow; the corrected Cargo run of the hostile matrix passed.
 
+- Pinned M6 hot-hit/cold-miss structural regression: passed (88.86 s).
+- Complete-domain NumberMul source-free package regression: passed (96.30 s).
+- Complete-domain NumberAdd/NumberSub source-free package regression: passed (94.99 s).
+
 ## Remaining acceptance
 
 Fresh release measurements of immediate throughput versus the pre-expansion implementation remain required. The ordinary source and artifact runtime must still pass the full corpus and workspace regressions. Complete-domain equality/hash and any additional legal Int carrier need separate exact semantic authority and lane contracts; neither is inferred from representation. Physical producer/branch batching remains default-deny under RTO-008. The M6 cross-binary acceptance gate is still open.
