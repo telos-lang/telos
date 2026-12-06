@@ -12538,18 +12538,18 @@ fn mul_floats(_ a: Float, _ b: Float) -> Float {
             float_lowering.runtime_intrinsics
         );
 
-        // Int + Int uses Number::+(_) Int arm (not yet annotated in RIF-001).
-        let add_lowering = lower_source_for_runtime_intrinsic_test(
+        // Int / Int remains unregistered in this slice.
+        let div_lowering = lower_source_for_runtime_intrinsic_test(
             r#"
-fn add_ints(_ a: Int, _ b: Int) -> Int {
-    a + b
+fn div_ints(_ a: Int, _ b: Int) -> Float {
+    a / b
 }
 "#,
         );
         assert!(
-            add_lowering.runtime_intrinsics.is_empty(),
-            "unregistered Number::+(_) must not publish runtime_intrinsic: {:?}",
-            add_lowering.runtime_intrinsics
+            div_lowering.runtime_intrinsics.is_empty(),
+            "unregistered Number::/(_) must not publish runtime_intrinsic: {:?}",
+            div_lowering.runtime_intrinsics
         );
 
         // Open Number receiver cannot prove exact callable or canonical Int operands.

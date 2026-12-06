@@ -95,7 +95,10 @@ fn main() {
         )),
         "timing must be uninstrumented"
     );
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(SOURCE))).expect("compile benchmark");
+    let mut program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(SOURCE))).expect("compile benchmark");
+    // Retain the forcing-slice workload as the catalog grows.
+    Arc::make_mut(&mut program.modules.get_mut(&program.entry).expect("entry").lowering)
+        .runtime_intrinsics.retain(|_, spec| spec.operation == telos_common::runtime_intrinsic::RuntimeIntrinsicOperation::NumberMul);
     let mut control = program.clone();
     Arc::make_mut(&mut control.modules.get_mut(&control.entry).expect("entry").lowering)
         .runtime_intrinsics

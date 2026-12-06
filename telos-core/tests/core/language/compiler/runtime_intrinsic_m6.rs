@@ -119,7 +119,7 @@ let total = mixedLoop(10)
             .clone();
         vm.runtime_counters.reset();
         let total = vm.invoke_callable(&callable, None, &[Value::int(10)]).expect("mixed loop");
-        let rif = &vm.runtime_counters.runtime_intrinsic;
+        let rif = vm.runtime_counters.runtime_intrinsic.operation("NumberMul").expect("multiplication bucket");
         assert_eq!(rif.attempts, 10);
         assert_eq!(rif.fast_hits, 5);
         assert_eq!(rif.representation_misses, 5);
@@ -206,11 +206,8 @@ fn m6_generic_corpus_fixture_parity() {
             include_bytes!("../../../fixtures/language/arithmetic/arithmetic_ordering_spaceship.expected").as_slice(),
         ),
     ] {
-        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile generic arithmetic fixture");
-        assert!(
-            program.modules[&program.entry].lowering.runtime_intrinsics.is_empty(),
-            "generic control must not lower a RIF site"
-        );
+        let mut program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile generic arithmetic fixture");
+        Arc::make_mut(&mut program.modules.get_mut(&program.entry).expect("entry").lowering).runtime_intrinsics.clear();
         let mut vm = VM::new();
         let output = BufferedOutput::new();
         let handle = output.handle();
@@ -287,4 +284,63 @@ fn m6_generic_layout_control_has_no_intrinsic_projections() {
         assert!(vm.runtime_counters.send.invoke_total >= 16385, "control must execute the user sends");
     }
 
+}
+
+/// M7: the newly admitted arithmetic arms must preserve the same generic
+/// semantics for immediate hits, promotion, and both LargeInt miss positions.
+#[test]
+fn m7_add_sub_guarded_arithmetic_differential() {
+    use telos_common::runtime_intrinsic::{RuntimeIntrinsicOperation as Op, RuntimeRepresentationProof};
+    use telos_core::vm::BufferedOutput;
+    let source = r#"
+fn add(_ a: Int, _ b: Int) -> Int { a + b }
+fn subtract(_ a: Int, _ b: Int) -> Int { a - b }
+System.print(add(7, -9))
+System.print(add(9223372036854775807, 1))
+System.print(add(100000000000000000000, 3))
+System.print(add(3, 100000000000000000000))
+System.print(subtract(7, 9))
+System.print(subtract(-9223372036854775807, 2))
+System.print(subtract(100000000000000000000, 3))
+System.print(subtract(3, 100000000000000000000))
+"#;
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile M7 fixture");
+    let sites = &program.modules[&program.entry].lowering.runtime_intrinsics;
+    // Negative literal expressions may themselves have projected operations in
+    // later campaigns; check exact add/sub authority rather than total count.
+    for operation in [Op::NumberAdd, Op::NumberSub] {
+        let matches: Vec<_> = sites.values().filter(|spec| spec.operation == operation).collect();
+        assert_eq!(matches.len(), 1, "{operation:?}: {sites:?}");
+        assert!(matches!(matches[0].representation, RuntimeRepresentationProof::Guarded(_)));
+        assert_eq!(matches[0].native_key.expect("native authority").arm, "Int");
+    }
+    let mut generic = program.clone();
+    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).expect("entry").lowering).runtime_intrinsics.clear();
+    let execute = |program: &CompiledProgram, optimized: bool| {
+        let mut vm = VM::new();
+        let output = BufferedOutput::new();
+        let handle = output.handle();
+        vm.set_output(Box::new(output));
+        vm.run_compiled(program).expect("execute arithmetic");
+        #[cfg(feature = "runtime-counters")]
+        for op in ["NumberAdd", "NumberSub"] {
+            let counts = vm.runtime_counters.runtime_intrinsic.operation(op);
+            if optimized {
+                let counts = counts.expect("operation attribution");
+                assert_eq!(counts.attempts, 4);
+                assert_eq!(counts.fast_hits, 2);
+                assert_eq!(counts.overflow_promotions, 1);
+                assert_eq!(counts.allocations, 1);
+                assert_eq!(counts.representation_misses, 2);
+                assert_eq!(counts.generic_fallbacks, 2);
+            } else {
+                assert!(counts.is_none());
+            }
+        }
+        let _ = optimized;
+        handle.bytes()
+    };
+    let actual = execute(&program, true);
+    assert_eq!(actual, execute(&generic, false));
+    assert_eq!(actual, b"-2\n9223372036854775808\n100000000000000000003\n100000000000000000003\n-2\n-9223372036854775809\n99999999999999999997\n-99999999999999999997\n");
 }

@@ -27,6 +27,8 @@ use telos_common::runtime_intrinsic::{
 #[repr(u8)]
 pub enum RuntimeIntrinsicExecutor {
     IntMulI64 = 0,
+    IntAddI64,
+    IntSubI64,
 }
 
 impl RuntimeIntrinsicExecutor {
@@ -34,13 +36,15 @@ impl RuntimeIntrinsicExecutor {
     pub const fn operation(self) -> RuntimeIntrinsicOperation {
         match self {
             Self::IntMulI64 => RuntimeIntrinsicOperation::NumberMul,
+            Self::IntAddI64 => RuntimeIntrinsicOperation::NumberAdd,
+            Self::IntSubI64 => RuntimeIntrinsicOperation::NumberSub,
         }
     }
 
     #[inline]
     pub const fn fast_shape(self) -> RuntimeIntrinsicFastShape {
         match self {
-            Self::IntMulI64 => RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
+            Self::IntMulI64 | Self::IntAddI64 | Self::IntSubI64 => RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
         }
     }
 
@@ -214,6 +218,8 @@ pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof)
             RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
             RuntimeIntrinsicCoverage::FastShapeOnly,
         ) => RuntimeIntrinsicExecutor::IntMulI64,
+        (RuntimeIntrinsicOperation::NumberAdd, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntAddI64,
+        (RuntimeIntrinsicOperation::NumberSub, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntSubI64,
         _ => {
             return Err(RuntimeError::Internal(format!(
                 "no runtime intrinsic executor implemented for ({:?}, {:?}, {:?})",
@@ -354,20 +360,20 @@ impl VM {
             return Err(RuntimeError::Internal("runtime intrinsic stack underflow".into()).into());
         }
         match resolved.input_plan {
-            RuntimeIntrinsicInputPlan::Stack => match resolved.executor {
-                RuntimeIntrinsicExecutor::IntMulI64 => {
-                    let lhs = self.stack[len - 2];
-                    let rhs = self.stack[len - 1];
-                    // Operands stay rooted on `self.stack` across any allocating
-                    // overflow promotion inside `int_mul_i64_kernel`.
-                    if let Some((a, b)) = Value::as_raw_int_pair(lhs, rhs) {
-                        let result = crate::primitive::number::int_mul_i64_kernel(self, a, b)?;
-                        Ok(RuntimeIntrinsicOutcome::Hit(result))
-                    } else {
-                        Ok(RuntimeIntrinsicOutcome::Miss)
-                    }
-                }
-            },
+            RuntimeIntrinsicInputPlan::Stack => {
+                let lhs = self.stack[len - 2];
+                let rhs = self.stack[len - 1];
+                let Some((a, b)) = Value::as_raw_int_pair(lhs, rhs) else {
+                    return Ok(RuntimeIntrinsicOutcome::Miss);
+                };
+                // Both operands remain rooted throughout allocating overflow promotion.
+                let result = match resolved.executor {
+                    RuntimeIntrinsicExecutor::IntMulI64 => crate::primitive::number::int_mul_i64_kernel(self, a, b)?,
+                    RuntimeIntrinsicExecutor::IntAddI64 => crate::primitive::number::int_add_i64_kernel(self, a, b)?,
+                    RuntimeIntrinsicExecutor::IntSubI64 => crate::primitive::number::int_sub_i64_kernel(self, a, b)?,
+                };
+                Ok(RuntimeIntrinsicOutcome::Hit(result))
+            }
         }
     }
 }

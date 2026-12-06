@@ -404,7 +404,8 @@ pub(crate) fn int_mul_i64_kernel(vm: &mut VM, a: i64, b: i64) -> PhResult<Value>
     returns = Self,
     types = "(Int) -> Self",
     flow = receiver,
-    effects = pure
+    effects = pure,
+    runtime_intrinsic = NumberAdd
 )]
 #[telos_native_macros::primitive(
     Number,
@@ -435,7 +436,8 @@ pub fn number_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
     returns = Self,
     types = "(Int) -> Self",
     flow = receiver,
-    effects = pure
+    effects = pure,
+    runtime_intrinsic = NumberSub
 )]
 #[telos_native_macros::primitive(
     Number,
