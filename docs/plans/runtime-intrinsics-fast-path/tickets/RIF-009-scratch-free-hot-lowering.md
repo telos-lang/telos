@@ -81,6 +81,8 @@ Do not rewrite `emit_bilateral_candidate` semantics unless needed for reuse from
 
 Add a per-function list of deferred cold blocks/fallback stubs.
 
+The live compiler's per-function owner is `telos-core/src/compiler/lib/state.rs::FunctionState`. Prefer storing the deferred list there (or in an equivalently scoped per-function structure), because finalization must flush the records while that exact `FunctionState` is still active.
+
 Conceptually:
 
 ```rust
@@ -117,7 +119,9 @@ Do not store operand ASTs.
 
 ## 6. Deliverable B — cold-region emission
 
-Emit deferred fallback blocks only after the function's normal terminal execution path.
+Emit deferred fallback blocks only after the function's normal terminal execution path and **before** the compiler freezes `max_slots`, pops the `FunctionState`, or calls `Chunk::fuse_superinstructions()`.
+
+The live compiler has multiple callable-finalization paths. Introduce/reuse one `flush_deferred_runtime_intrinsic_fallbacks()` step and invoke it consistently from every path rather than fixing only ordinary methods.
 
 Conceptual layout:
 
@@ -148,7 +152,9 @@ If the compiler already gains a generic out-of-line block facility before this t
 
 ## 7. Deliverable C — captured local depth
 
-The deferred record must capture the lexical/local depth active at the original source site.
+The deferred record must capture the runtime local-slot depth active at the original source site.
+
+For the current compiler this is the checked `FunctionState.num_locals` value at RIF emission time. Call it `active_local_depth` in the record, but do not derive it later from scope depth or the final `locals` vector.
 
 Do **not** use the compiler's ambient local depth when cold stubs are finally emitted.
 
@@ -170,7 +176,30 @@ At cold entry the stack is:
 [..., lhs, rhs]
 ```
 
-Create two scratch locals at the captured active local depth.
+Create two **runtime scratch slots** at the captured active local depth.
+
+Critical implementation rule: the deferred cold emitter must **not** call the current `reserve_pack_scratch()` helper. That helper calls `add_local()`, mutates the compiler's lexical `locals`/`num_locals`, appends synthetic local-name bookkeeping, and is only correct while compiling the lexical site itself. At finalization time that state describes a different scope.
+
+Add a low-level deferred-scratch emission helper, conceptually:
+
+```rust
+fn emit_deferred_scratch_reserve(
+    &mut self,
+    base_slot: u16,
+    count: u16,
+    range: SourceRange,
+) -> Result<(), CompilerError>
+```
+
+It must:
+
+- emit the runtime `ReserveScratchLocal` instructions for the historical slots;
+- update `FunctionState.max_slots` to cover `base_slot + count`;
+- **not** mutate `FunctionState.locals`;
+- **not** mutate `FunctionState.num_locals`;
+- **not** fabricate ordinary lexical locals or pollute `local_names`.
+
+Cold release similarly emits raw `ReleaseScratchLocal` instructions without changing lexical compiler state.
 
 Conceptually:
 
@@ -362,9 +391,15 @@ Cold scratch slots may use local indices not live on the hot path.
 
 Ensure chunk/function metadata permits those slot IDs.
 
-If there is a maximum-local count used for frame allocation/validation, update it to include the maximum deferred scratch slot while preserving the fact that scratch is dynamically inserted only on the cold path.
+The live compiler records `FunctionState.max_slots` as the callable's peak local-slot count. Update it explicitly so:
 
-Do not allocate permanent hot-path locals merely to satisfy metadata.
+```text
+max_slots >= active_local_depth + deferred_scratch_count
+```
+
+while preserving the fact that deferred scratch is dynamically inserted only on the cold path.
+
+Do not increase `num_locals`, append lexical `Local` rows, or allocate permanent hot-path slots merely to satisfy metadata.
 
 ---
 
@@ -419,6 +454,9 @@ Verify:
 
 Cover:
 
+- deferred fallback flush occurs before `FunctionState` pop and `Chunk::fuse_superinstructions()`;
+- every callable-finalization path flushes its own deferred list;
+- deferred scratch updates `max_slots` but leaves `num_locals`, `locals`, and `local_names` unchanged;
 - RIF site in nested lexical scope;
 - locals declared after RIF site;
 - multiple RIF sites at different local depths;
