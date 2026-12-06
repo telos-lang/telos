@@ -691,9 +691,98 @@ impl VM {
         ))
     }
 
+    fn nominal_route_head_arms(&mut self, head: ObjRef) -> PhResult<Vec<crate::typing::overlay::RuntimeSurfaceRouteArm>> {
+        use crate::typing::overlay::{RuntimeCallableParameter, RuntimeOverlayTypeNode, RuntimeSurfaceRouteArm};
+        use telos_type_meta::declaration::{CallableParameterRoleRef as Role, PublishedTypeSlot, RestContractRef, RestValueKindRef as R};
+        let Some(crate::method::MethodRoute::Head { arms }) = self.heap.method(head).route.as_deref().cloned() else {
+            return Ok(Vec::new());
+        };
+        let any_ref = self
+            .runtime_typing_context
+            .overlay
+            .type_ref(RuntimeOverlayTypeNode::Special("Any".into()));
+        let mut out = Vec::new();
+        for arm_id in arms.into_iter().flatten() {
+            let leaf = self.resolve_inherited_alias_leaf(arm_id, "proxy nominal route arm alias has no delegate")?;
+            self.ensure_method_semantics(leaf)?;
+            let Some(callable) = self.typing_registry.method_semantics.get(leaf) else {
+                continue;
+            };
+            let Some((pool, rec)) = self
+                .typing_registry
+                .get_pool(callable.pool)
+                .and_then(|loaded| loaded.bundle.callables.get(callable.record.0 as usize).map(|r| (callable.pool, r.clone())))
+            else {
+                continue;
+            };
+            if rec.generic_signature.is_some() {
+                continue;
+            }
+            let PublishedTypeSlot::Known { form: return_form, .. } = rec.return_type else {
+                continue;
+            };
+            let mut parameters = Vec::with_capacity(rec.parameters.len());
+            let mut complete = true;
+            for param in &rec.parameters {
+                match param.role {
+                    Some(Role::Positional | Role::Labeled) => {
+                        let PublishedTypeSlot::Known { form, .. } = param.ty else {
+                            complete = false;
+                            break;
+                        };
+                        parameters.push(RuntimeCallableParameter {
+                            label: param.external_label.clone(),
+                            ty: RuntimeTypeRef::Base { pool, node: form },
+                            rest: false,
+                            rest_mode: None,
+                            rest_value: None,
+                        });
+                    }
+                    Some(Role::Rest { mode, ref contract }) => {
+                        let (ty, rest_value) = match contract {
+                            RestContractRef::Unconstrained => (any_ref, R::Unconstrained),
+                            RestContractRef::Element(PublishedTypeSlot::Known { form, .. }) => {
+                                (RuntimeTypeRef::Base { pool, node: *form }, R::Element)
+                            }
+                            RestContractRef::Lane(node) => (RuntimeTypeRef::Base { pool, node: *node }, R::Lane),
+                            _ => {
+                                complete = false;
+                                break;
+                            }
+                        };
+                        parameters.push(RuntimeCallableParameter {
+                            label: param.external_label.clone(),
+                            ty,
+                            rest: true,
+                            rest_mode: Some(mode),
+                            rest_value: Some(rest_value),
+                        });
+                    }
+                    _ => {
+                        complete = false;
+                        break;
+                    }
+                }
+            }
+            if !complete {
+                continue;
+            }
+            let signature = self.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
+                parameters: parameters.into_boxed_slice(),
+                return_type: RuntimeTypeRef::Base { pool, node: return_form },
+            });
+            out.push(RuntimeSurfaceRouteArm {
+                signature,
+                is_final: false,
+                routable: true,
+            });
+        }
+        Ok(out)
+    }
+
     /// Maps the result of each source-owned callable without changing its
     /// parameters, lane roles, or flags. Used by exact and symbolic stubs.
-    fn map_structural_proxy_result_arms(
+    pub(super) fn map_structural_proxy_result_arms(
         &mut self,
         arms: &mut [crate::typing::overlay::RuntimeSurfaceRouteArm],
         result_map: RuntimeTypeRef,
@@ -710,6 +799,50 @@ impl VM {
                 applied, &mut self.runtime_typing_context, &self.typing_registry,
             ).ok_or_else(|| RuntimeError::NotAllowed("structural transforming proxy result contract cannot be normalized".into()))?;
             arm.signature = self.runtime_typing_context.overlay.type_ref(Node::Callable { parameters, return_type });
+        }
+        Ok(())
+    }
+
+    fn verify_mapped_arms_monotone(&self, exposed: &[crate::typing::overlay::RuntimeSurfaceRouteArm]) -> PhResult<()> {
+        if exposed.len() <= 1 {
+            return Ok(());
+        }
+        let is_subtype = |left, right| {
+            crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right)
+                || crate::typing::relation::subtype(
+                    &self.runtime_typing_context, &self.typing_registry, &self.heap, left, right,
+                )
+                .unwrap_or_else(|| crate::typing::inspect::subtype(
+                    &self.runtime_typing_context, &self.typing_registry, &self.heap, left, right,
+                ))
+        };
+        let parts = exposed
+            .iter()
+            .map(|arm| {
+                crate::typing::environment::runtime_surface_callable_parts(
+                    arm.signature, &self.runtime_typing_context, &self.typing_registry,
+                )
+                .ok_or_else(|| RuntimeError::NotAllowed("mapped structural arm is not a reifiable callable".into()))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        for (i, (params_i, res_i)) in parts.iter().enumerate() {
+            for (j, (params_j, res_j)) in parts.iter().enumerate() {
+                if i == j || params_i.len() != params_j.len() {
+                    continue;
+                }
+                let domain_refines = params_i.iter().zip(params_j.iter()).all(|(pi, pj)| {
+                    pi.label == pj.label
+                        && pi.exact_rest_mode() == pj.exact_rest_mode()
+                        && pi.rest_value == pj.rest_value
+                        && is_subtype(pi.ty, pj.ty)
+                });
+                if domain_refines && !is_subtype(*res_i, *res_j) {
+                    return Err(RuntimeError::NotAllowed(
+                        "mapped structural proxy arms violate result monotonicity".into(),
+                    )
+                    .into());
+                }
+            }
         }
         Ok(())
     }
@@ -746,14 +879,11 @@ impl VM {
                 &mut self.runtime_typing_context, &self.typing_registry, row,
             ).map_err(|error| RuntimeError::NotAllowed(format!("structural proxy rest publication is not certified: {error:?}")))?;
             for entry in entries.iter() {
-                // First mapped slice is single-arm. Do not assume an
-                // arbitrary FR preserves the specificity of overloaded arms.
-                if match (key.mode, key.transform) {
-                    (ProxySynthesisMode::Intercepting, None) => false,
-                    (ProxySynthesisMode::Transforming, Some(_)) => entry.arms.len() != 1,
-                    _ => true,
-                } {
-                    return Err(RuntimeError::NotAllowed("symbolic proxy mapping requires a certified single source arm and closed result map".into()).into());
+                if !matches!(
+                    (key.mode, key.transform),
+                    (ProxySynthesisMode::Intercepting, None) | (ProxySynthesisMode::Transforming, Some(_))
+                ) {
+                    return Err(RuntimeError::NotAllowed("symbolic proxy mapping requires a valid transform mode and closed result map".into()).into());
                 }
                 let encoded = telos_common::selector::SurfaceRestDomain::Declared(entry.domain.clone()).encode();
                 let symbol = self.get_or_intern(&encoded);
@@ -783,6 +913,7 @@ impl VM {
                             return Err(RuntimeError::NotAllowed("mapped symbolic rest arm changes under grounding".into()).into());
                         }
                     }
+                    self.verify_mapped_arms_monotone(&exposed)?;
                     Some(original)
                 } else { None };
                 rest_plans.insert(symbol, (signature, entry.clone(), effective_domains, exposed.into_boxed_slice(), source_rest_arms));
@@ -871,6 +1002,15 @@ impl VM {
                     self.ensure_method_semantics(target_method)?;
                     let semantic_source_method =
                         self.resolve_inherited_alias_leaf(target_method, "generated proxy source inherited alias has no exact delegate")?;
+                    if let (ProxySynthesisMode::Transforming, Some(result_map)) = (key.mode, key.transform)
+                        && matches!(self.heap.method(semantic_source_method).kind, MethodKind::RouteHead)
+                    {
+                        let mut nominal_arms = self.nominal_route_head_arms(semantic_source_method)?;
+                        if nominal_arms.len() > 1 {
+                            self.map_structural_proxy_result_arms(&mut nominal_arms, result_map)?;
+                            self.verify_mapped_arms_monotone(&nominal_arms)?;
+                        }
+                    }
                     let source_callable = self.typing_registry.method_semantics.get(semantic_source_method);
                     let stub_result_override = match (key.mode, key.transform) {
                         (ProxySynthesisMode::Transforming, Some(result_map)) => {
@@ -930,6 +1070,7 @@ impl VM {
                     }
                     if let (ProxySynthesisMode::Transforming, Some(result_map)) = (key.mode, key.transform) {
                         self.map_structural_proxy_result_arms(&mut arms, result_map)?;
+                        self.verify_mapped_arms_monotone(&arms)?;
                     }
                     Arc::new(ProxyStubRuntimeSpec { exposed_arms: Some(arms.into_boxed_slice()), ..(*spec).clone() })
                 } else {
@@ -1144,8 +1285,8 @@ impl VM {
             };
             let mut symbolic_keys = Vec::with_capacity(rest.len());
             if !rest.is_empty() {
-                if mode == ProxySynthesisMode::Transforming && (transform.is_none() || rest.iter().any(|entry| entry.arms.len() != 1)) {
-                    return Err(RuntimeError::NotAllowed("symbolic proxy mapping requires single source arms and a closed result map".into()).into());
+                if mode == ProxySynthesisMode::Transforming && transform.is_none() {
+                    return Err(RuntimeError::NotAllowed("symbolic proxy mapping requires a closed result map".into()).into());
                 }
                 // A generated target is eligible only through the same full
                 // source coverage proof. Its exposed stubs, never its hidden
@@ -1331,16 +1472,9 @@ impl VM {
                 .ok_or_else(|| RuntimeError::Internal("generated proxy is missing a hidden slot".into()))
         };
         let target = slot(spec.target_slot)?;
-        let pre_specialized_source_arms = if let Some(rest) = spec.rest.as_ref() {
+        let pre_specialized_arms = if let Some(rest) = spec.rest.as_ref() {
             let exact = telos_common::selector::Selector::try_decode_exact(self.resolve_symbol(selector))
                 .map_err(|_| RuntimeError::NotAllowed("symbolic proxy activation requires an exact selector".into()))?;
-            let arms = self.structural_proxy_stub_arms(method, &exact)?
-                .ok_or_else(|| RuntimeError::NotAllowed("symbolic proxy activation has no source arms".into()))?;
-            if arms.is_empty() {
-                return Err(RuntimeError::NotAllowed("symbolic proxy activation is outside its source declaration".into()).into());
-            }
-            // Authenticate the actual generated stub's scope and the raw
-            // window here. Capture independently resolves S before T.
             if exact.slots.len() != arity
                 || receiver_idx.checked_add(1).and_then(|start| start.checked_add(arity)) != Some(self.stack.len())
             {
@@ -1351,7 +1485,23 @@ impl VM {
             {
                 return Err(RuntimeError::NotAllowed("symbolic proxy activation disagrees with its published mapping".into()).into());
             }
-            state.transform.is_none().then_some(arms)
+            if state.transform.is_some() {
+                let (exposed, source) = self
+                    .structural_proxy_stub_arm_pairs(method, &exact)?
+                    .ok_or_else(|| RuntimeError::NotAllowed("symbolic transforming proxy activation has no source arms".into()))?;
+                if exposed.is_empty() {
+                    return Err(RuntimeError::NotAllowed("symbolic proxy activation is outside its source declaration".into()).into());
+                }
+                Some((None, Some((exposed, source))))
+            } else {
+                let arms = self
+                    .structural_proxy_stub_arms(method, &exact)?
+                    .ok_or_else(|| RuntimeError::NotAllowed("symbolic proxy activation has no source arms".into()))?;
+                if arms.is_empty() {
+                    return Err(RuntimeError::NotAllowed("symbolic proxy activation is outside its source declaration".into()).into());
+                }
+                Some((Some(arms), None))
+            }
         } else {
             None
         };
@@ -1373,6 +1523,16 @@ impl VM {
                 // (XFORM-SITE-EXPOSED): a proven site is the exposed route's
                 // contract, a checked one keeps its caller contract.
                 let source_site = send_site;
+                let pre_specialized = pre_specialized_arms.as_ref().and_then(|(source, mapped)| {
+                    if let Some((exposed, orig)) = mapped {
+                        Some(super::interception::PreSpecializedProxyArms::Mapped {
+                            exposed: exposed.as_ref(),
+                            source: orig.as_ref(),
+                        })
+                    } else {
+                        source.as_deref().map(super::interception::PreSpecializedProxyArms::Source)
+                    }
+                });
                 self.begin_interception_delivery(
                     interceptor,
                     handler,
@@ -1391,7 +1551,7 @@ impl VM {
                         access_class: state.access_class,
                         access_origin: state.access_origin,
                     },
-                    pre_specialized_source_arms.as_deref(),
+                    pre_specialized,
                     receiver_idx,
                 )
             }
@@ -1977,5 +2137,73 @@ let labeledOnly = LabeledOnly()
         };
         let error = vm.validate_specialized_call(&recipe, method).expect_err("selector identity is not binder authority");
         assert!(format!("{error:?}").contains("no certified source callable binder"));
+    }
+
+    #[test]
+    fn verify_mapped_arms_monotone_rejects_contravariant_and_accepts_covariant_maps() {
+        use crate::typing::overlay::{RuntimeCallableParameter, RuntimeSurfaceRouteArm};
+        use telos_type_meta::declaration::{RestModeRef as M, RestValueKindRef as R};
+
+        let mut vm = VM::new();
+        let number = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.number_class);
+        let int = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.int_class);
+        let never = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Special("Never".into()));
+
+        let mk_sink = |vm: &mut VM, input: RuntimeTypeRef| {
+            vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
+                parameters: Box::new([RuntimeCallableParameter {
+                    label: None, ty: input, rest: false, rest_mode: None, rest_value: None,
+                }]),
+                return_type: int,
+            })
+        };
+        let sink_never = mk_sink(&mut vm, never);
+        let sink_int = mk_sink(&mut vm, int);
+        let covariant = [
+            RuntimeSurfaceRouteArm {
+                signature: vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
+                    parameters: Box::new([RuntimeCallableParameter {
+                        label: None, ty: int, rest: true, rest_mode: Some(M::Positional), rest_value: Some(R::Element),
+                    }]),
+                    return_type: int,
+                }),
+                is_final: false, routable: true,
+            },
+            RuntimeSurfaceRouteArm {
+                signature: vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
+                    parameters: Box::new([RuntimeCallableParameter {
+                        label: None, ty: number, rest: true, rest_mode: Some(M::Positional), rest_value: Some(R::Element),
+                    }]),
+                    return_type: number,
+                }),
+                is_final: false, routable: true,
+            },
+        ];
+        vm.verify_mapped_arms_monotone(&covariant).expect("covariant Int <: Number remains monotone");
+
+        let non_monotone = [
+            RuntimeSurfaceRouteArm {
+                signature: vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
+                    parameters: Box::new([RuntimeCallableParameter {
+                        label: None, ty: int, rest: true, rest_mode: Some(M::Positional), rest_value: Some(R::Element),
+                    }]),
+                    return_type: sink_never,
+                }),
+                is_final: false, routable: true,
+            },
+            RuntimeSurfaceRouteArm {
+                signature: vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
+                    parameters: Box::new([RuntimeCallableParameter {
+                        label: None, ty: number, rest: true, rest_mode: Some(M::Positional), rest_value: Some(R::Element),
+                    }]),
+                    return_type: sink_int,
+                }),
+                is_final: false, routable: true,
+            },
+        ];
+        assert!(
+            vm.verify_mapped_arms_monotone(&non_monotone).is_err(),
+            "contravariant mapping reverses subtype order and must be rejected"
+        );
     }
 }

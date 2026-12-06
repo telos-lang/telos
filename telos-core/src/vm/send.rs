@@ -1047,6 +1047,56 @@ impl VM {
         let exact_selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
         let leaf = self.resolve_inherited_alias_leaf(method, "checked entry inherited alias has no delegate")?;
         self.ensure_method_semantics(leaf)?;
+        if matches!(self.heap.method(leaf).kind, MethodKind::ProxyStub) && self.typing_registry.method_semantics.get(leaf).is_none() {
+            if let Some(arms) = self.structural_proxy_stub_arms(leaf, &exact_selector)? {
+                if arms.len() > 1 {
+                    let args_slice = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
+                    let admitted = self.select_structural_proxy_arms(&exact_selector, &arms, &args_slice, origin)?;
+                    if admitted.is_none() {
+                        return Err(RuntimeError::Message(format!(
+                            "checked structural proxy call to `{}` does not match any exposed arm",
+                            exact_selector.encode()
+                        ))
+                        .into());
+                    }
+                    return Ok(());
+                }
+            } else if let Some(spec) = self.heap.method(leaf).proxy_stub.clone()
+                && let Some(source_class) = crate::typing::inspect::surface_origin_class(
+                    &self.runtime_typing_context, &self.typing_registry, spec.source_surface,
+                )
+            {
+                let capture = self.capture_dispatch_world();
+                if let Some(binding) = self.lookup_class_family_binding(source_class, selector, &capture) {
+                    match binding {
+                        super::dispatch_world::WorldMethodBinding::Route { head, arms } => {
+                            let layout = self.invocation_layout_for_selector(selector, arity)?;
+                            match self.select_route_arms_with_layout(head, &arms, arity, Some(&layout))? {
+                                super::dispatch::RouteSelection::Selected(selected_arm) => {
+                                    return self.check_checked_entry_arguments(
+                                        selected_arm, selector, receiver_idx, arity, type_environment, origin,
+                                    );
+                                }
+                                super::dispatch::RouteSelection::NoAdmittingArm(frontier) => {
+                                    let assigned = matches!(
+                                        exact_selector.kind,
+                                        telos_common::selector::SelectorKind::Setter | telos_common::selector::SelectorKind::SubscriptSet
+                                    ) && usize::from(frontier.slot) + 1 == arity;
+                                    let expected = self.route_miss_expected_type(head, &frontier)?;
+                                    return Err(self.route_type_error(selector, frontier.slot, assigned, frontier.actual, expected)?.into());
+                                }
+                            }
+                        }
+                        super::dispatch_world::WorldMethodBinding::Direct(target_method) if target_method != leaf => {
+                            return self.check_checked_entry_arguments(
+                                target_method, selector, receiver_idx, arity, type_environment, origin,
+                            );
+                        }
+                        super::dispatch_world::WorldMethodBinding::Direct(_) => {}
+                    }
+                }
+            }
+        }
         let environment = self
             .runtime_type_environments
             .get(type_environment)
@@ -2568,15 +2618,12 @@ impl VM {
         effective.iter().any(|domain| domain.contains(&exact))
     }
 
-    /// Resolve exactly one live selector (including compatible method rest).
-    /// No fallback to doesNotUnderstand is permitted for a capability grant.
-    pub(crate) fn lookup_exact_family_binding(
+    pub(crate) fn lookup_class_family_binding(
         &mut self,
-        receiver: Value,
+        receiver_class: ClassId,
         selector: Symbol,
         capture: &DispatchWorldCapture,
     ) -> Option<super::dispatch_world::WorldMethodBinding> {
-        let receiver_class = receiver.class(self);
         if let Some(binding) = capture.world().lookup_method(&self.heap, receiver_class, selector) {
             return Some(binding);
         }
@@ -2598,6 +2645,18 @@ impl VM {
                 InvocationLayout::validate_signature_shape(&self.heap.method(binding.head()).signature, positionals, &labels, false).is_ok()
                     && self.method_rest_admits_selector(binding.head(), selector)
             })
+    }
+
+    /// Resolve exactly one live selector (including compatible method rest).
+    /// No fallback to doesNotUnderstand is permitted for a capability grant.
+    pub(crate) fn lookup_exact_family_binding(
+        &mut self,
+        receiver: Value,
+        selector: Symbol,
+        capture: &DispatchWorldCapture,
+    ) -> Option<super::dispatch_world::WorldMethodBinding> {
+        let receiver_class = receiver.class(self);
+        self.lookup_class_family_binding(receiver_class, selector, capture)
     }
 
     /// Finds an ordinary subclass override of a semantically selected

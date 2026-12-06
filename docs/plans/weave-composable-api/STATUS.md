@@ -1538,6 +1538,30 @@ Diagnosed and repaired the two runtime/semantic root causes behind the Section 1
 ### Verification summary
 - `vm::proxy::tests`: **4 passed, 0 failed**.
 - `language::typed_interception`: **56 passed, 0 failed, 1 ignored** (`emit_production_interception_traces`).
+
+---
+
+## REP-07.6-G.5: Multi-arm transforming symbolic proxies, result monotonicity, and `RouteHead` checked entry
+
+Implemented multi-arm transforming symbolic/nominal proxy specialization, 1:1 exposed/source arm alignment (`SelectedMappedArm`), arm-wise site union preservation (`FR<A> | FR<B>` without collapsing `FR<A | B>`), synthesis-time result monotonicity checks, and `Checked` entry handling for nominal `RouteHead` / multi-arm structural `ProxyStub`s:
+
+- `telos-core/src/typing/rest_specialization.rs`: extracted `specialize_one_arm_in_tx` and added `specialize_runtime_rest_arm_pairs` to specialize `(exposed, source)` rest arms together under `effective_domains` in one lazy `RuntimeTypes` adapter and one overlay transaction, preserving strict 1:1 alignment.
+- `telos-core/src/vm/interception.rs`:
+  - Added `PreSpecializedProxyArms` (`Source` vs `Mapped { exposed, source }`), `selected_exposed_result` on `StructuralProxyRoute`, `structural_proxy_stub_arm_pairs`, and correspondence-aware `select_mapped_structural_proxy_arms`.
+  - Updated `structural_proxy_route_with_arms` (direct and rest mapped paths), verified `selected_exposed_result` agrees with `ground_transformed_result(transform, arm_key)`, and extended `surface_route_site` to return individual nominal arm results (`site_arm_results`) for `mapped_route_result`.
+- `telos-core/src/vm/proxy.rs`:
+  - Lifted `entry.arms.len() != 1` gates in `proxy_type` and `synthesize_proxy`.
+  - Added `nominal_route_head_arms` and `verify_mapped_arms_monotone` across structural rest, structural exact, and nominal `RouteHead` transforming stubs so non-monotone result maps fail closed at proxy creation.
+  - Passed `PreSpecializedProxyArms::Mapped` in `activate_proxy_stub`.
+- `telos-core/src/vm/send.rs`:
+  - Extracted `lookup_class_family_binding` and updated `check_checked_entry_arguments` for `MethodKind::ProxyStub` without `method_semantics` (multi-arm structural stubs and nominal `RouteHead` stubs), enabling `Checked` / `Dynamic` sends on multi-arm nominal and structural proxies without spurious missing-metadata errors while preserving structured `TypeError` checks.
+- `telos-core/tests/core/language/typed_interception.rs`, `telos-core/src/vm/proxy.rs`, `telos-core/src/vm/interception.rs`: added unit and guest end-to-end coverage (`verify_mapped_arms_monotone_rejects_contravariant_and_accepts_covariant_maps`, `mapped_multi_arm_preserves_index_correspondence_and_arm_wise_site_union`, `symbolic_multi_arm_transforming_proxy_preserves_arm_contracts_layouts_and_stacks`).
+
+### Focused verification (`REP-07.6-G.5`)
+- `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --lib typing::rest_specialization::tests`: **3 passed, 0 failed**.
+- `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --lib mapped_`: **3 passed, 0 failed**.
+- `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --lib vm::proxy::tests`: **5 passed, 0 failed**.
+- `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --test core language::typed_interception -- --test-threads=1`: **57 passed, 0 failed, 1 ignored** (`emit_production_interception_traces`).
 - `reflection_conformance`: **13 passed, 0 failed**.
 - `execution_family_runtime`: **62 passed, 0 failed**.
 - `telos-semantic --test semantic capabilities::surfaces`: **29 passed, 0 failed**.

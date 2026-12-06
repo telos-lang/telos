@@ -200,11 +200,22 @@ pub(super) struct ResolvedTarget {
 }
 
 
+/// Pre-specialized structural source (and optional exposed mapped) arms supplied
+/// by `activate_proxy_stub` so `capture_intercepted_call_inner` reuses them.
+pub(crate) enum PreSpecializedProxyArms<'a> {
+    Source(&'a [crate::typing::overlay::RuntimeSurfaceRouteArm]),
+    Mapped {
+        exposed: &'a [crate::typing::overlay::RuntimeSurfaceRouteArm],
+        source: &'a [crate::typing::overlay::RuntimeSurfaceRouteArm],
+    },
+}
+
 /// Ground source-side contract of a structural proxy send. These types are
 /// owned by S, not by the target's implementation declaration.
 pub(crate) struct StructuralProxyRoute {
     pub(crate) selected_arguments: Vec<RuntimeTypeRef>,
     pub(crate) selected_result: RuntimeTypeRef,
+    pub(crate) selected_exposed_result: Option<RuntimeTypeRef>,
     site_arguments: Vec<RuntimeTypeRef>,
     site_result: RuntimeTypeRef,
     // Preserve arm boundaries: FR<A | B> need not equal FR<A> | FR<B>.
@@ -607,7 +618,7 @@ impl VM {
         arguments: &[Value],
         origin: RuntimeAccessOrigin,
     ) -> PhResult<Option<StructuralProxyRoute>> {
-        self.structural_proxy_route_with_arms(surface, selector, arguments, origin, None)
+        self.structural_proxy_route_with_arms(surface, selector, arguments, origin, None, None)
     }
 
     fn structural_proxy_route_with_arms(
@@ -616,20 +627,33 @@ impl VM {
         selector: Symbol,
         arguments: &[Value],
         origin: RuntimeAccessOrigin,
-        pre_specialized_arms: Option<&[crate::typing::overlay::RuntimeSurfaceRouteArm]>,
+        pre_specialized_arms: Option<PreSpecializedProxyArms<'_>>,
+        transform_result_map: Option<RuntimeTypeRef>,
     ) -> PhResult<Option<StructuralProxyRoute>> {
         use telos_common::selector::Selector;
 
         let text = self.resolve_symbol(selector);
         let exact = Selector::try_decode_exact(text)
             .map_err(|_| RuntimeError::Internal("structural proxy received a noncanonical selector".into()))?;
-        if let Some(arms) = pre_specialized_arms {
-            if arms.is_empty() {
-                return Err(RuntimeError::NotAllowed("structural proxy source route admits no exact selector contract".into()).into());
-            }
-            return self.select_structural_proxy_arms(&exact, arms, arguments, origin)?
-                .map(Some)
-                .ok_or_else(|| RuntimeError::NotAllowed("structural proxy source route admits no argument tuple".into()).into());
+        if let Some(pre) = pre_specialized_arms {
+            return match pre {
+                PreSpecializedProxyArms::Source(arms) => {
+                    if arms.is_empty() {
+                        return Err(RuntimeError::NotAllowed("structural proxy source route admits no exact selector contract".into()).into());
+                    }
+                    self.select_structural_proxy_arms(&exact, arms, arguments, origin)?
+                        .map(Some)
+                        .ok_or_else(|| RuntimeError::NotAllowed("structural proxy source route admits no argument tuple".into()).into())
+                }
+                PreSpecializedProxyArms::Mapped { exposed, source } => {
+                    if exposed.is_empty() || exposed.len() != source.len() {
+                        return Err(RuntimeError::NotAllowed("mapped structural proxy source route has invalid arms".into()).into());
+                    }
+                    self.select_mapped_structural_proxy_arms(&exact, exposed, source, arguments, origin)?
+                        .map(Some)
+                        .ok_or_else(|| RuntimeError::NotAllowed("mapped structural proxy route admits no argument tuple".into()).into())
+                }
+            };
         }
 
         let Some(row) = crate::typing::environment::runtime_surface_row(
@@ -677,6 +701,14 @@ impl VM {
         if arms.is_empty() {
             return Err(RuntimeError::NotAllowed("structural proxy source route admits no exact selector contract".into()).into());
         }
+        if let Some(result_map) = transform_result_map {
+            let mut exposed = arms.to_vec();
+            self.map_structural_proxy_result_arms(&mut exposed, result_map)?;
+            return self
+                .select_mapped_structural_proxy_arms(&exact, &exposed, arms, arguments, origin)?
+                .map(Some)
+                .ok_or_else(|| RuntimeError::NotAllowed("mapped structural proxy route admits no argument tuple".into()).into());
+        }
         self.select_structural_proxy_arms(&exact, arms, arguments, origin)?
             .map(Some)
             .ok_or_else(|| RuntimeError::NotAllowed("structural proxy source route admits no argument tuple".into()).into())
@@ -716,26 +748,32 @@ impl VM {
     /// None means a non-structural method; Some(empty) means a symbolic
     /// declaration cannot be used for this exact selector. An exact source
     /// shadow owns the selector even when accessed through a rest handle.
-    pub(crate) fn structural_proxy_stub_arms(
-        &mut self,
+    fn validate_stub_rest_entry(
+        &self,
         method: ObjRef,
         exact: &telos_common::selector::Selector,
-    ) -> PhResult<Option<Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>>> {
-        let Some(spec) = self.heap.method(method).proxy_stub.clone() else { return Ok(None); };
-        let Some(arms) = spec.exposed_arms.as_ref() else {
-            if spec.rest.is_some() {
+    ) -> PhResult<Option<(
+        crate::method::ProxyStubRuntimeSpec,
+        telos_common::selector::SelectorDomain,
+        Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>,
+    )>> {
+        let Some(spec_arc) = self.heap.method(method).proxy_stub.clone() else { return Ok(None); };
+        let Some(arms) = spec_arc.exposed_arms.as_ref() else {
+            if spec_arc.rest.is_some() {
                 return Err(RuntimeError::NotAllowed("symbolic proxy stub has no source arms".into()).into());
             }
             return Ok(None);
         };
-        let Some(rest) = spec.rest.as_ref() else { return Ok(Some(arms.clone())); };
+        let Some(rest) = spec_arc.rest.as_ref() else {
+            return Ok(Some(((*spec_arc).clone(), telos_common::selector::SelectorDomain::exact(exact.clone()), arms.clone())));
+        };
         let domain = &rest.domain;
         let row = crate::typing::environment::runtime_surface_row(
-            spec.source_surface, &self.runtime_typing_context, &self.typing_registry,
+            spec_arc.source_surface, &self.runtime_typing_context, &self.typing_registry,
         ).ok_or_else(|| RuntimeError::NotAllowed("symbolic proxy stub source row is unavailable".into()))?;
         let text = exact.encode();
         if !domain.contains(exact) || row.entries.iter().any(|entry| entry.selector.as_ref() == text) {
-            return Ok(Some(Box::new([])));
+            return Ok(Some(((*spec_arc).clone(), domain.clone(), Box::new([]))));
         }
         let mut matching = row.rest_entries.iter().filter(|entry| entry.domain.contains(exact));
         let Some(entry) = matching.next() else {
@@ -748,12 +786,64 @@ impl VM {
         {
             return Err(RuntimeError::NotAllowed("symbolic proxy stub disagrees with source declaration".into()).into());
         }
+        Ok(Some(((*spec_arc).clone(), domain.clone(), arms.clone())))
+    }
+
+    pub(crate) fn structural_proxy_stub_arms(
+        &mut self,
+        method: ObjRef,
+        exact: &telos_common::selector::Selector,
+    ) -> PhResult<Option<Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>>> {
+        let Some((spec, domain, arms)) = self.validate_stub_rest_entry(method, exact)? else {
+            return Ok(None);
+        };
+        let Some(rest) = spec.rest.as_ref() else { return Ok(Some(arms)); };
+        if arms.is_empty() {
+            return Ok(Some(arms));
+        }
         Ok(Some(self.specialize_structural_rest_arms(
-            domain,
-            arms,
+            &domain,
+            &arms,
             Some(&rest.effective_domains),
             exact,
         )?))
+    }
+
+    /// Specializes both exposed (mapped) and source rest arms for an exact
+    /// selector in one transaction, retaining strict 1:1 arm index alignment.
+    pub(crate) fn structural_proxy_stub_arm_pairs(
+        &mut self,
+        method: ObjRef,
+        exact: &telos_common::selector::Selector,
+    ) -> PhResult<Option<(Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>, Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>)>> {
+        let Some((spec, domain, exposed_arms)) = self.validate_stub_rest_entry(method, exact)? else {
+            return Ok(None);
+        };
+        let Some(rest) = spec.rest.as_ref() else {
+            return Ok(None);
+        };
+        let Some(source_arms) = rest.source_arms.as_ref() else {
+            return Err(RuntimeError::NotAllowed("transforming symbolic proxy stub is missing source arms".into()).into());
+        };
+        if exposed_arms.is_empty() {
+            return Ok(Some((Box::new([]), Box::new([]))));
+        }
+        if exposed_arms.iter().any(|arm| !arm.routable) || source_arms.iter().any(|arm| !arm.routable) {
+            return Err(RuntimeError::NotAllowed("structural proxy rest entry has incomplete arms".into()).into());
+        }
+        let surface_domain = telos_common::selector::SurfaceRestDomain::declared(domain)
+            .map_err(|_| RuntimeError::NotAllowed("structural proxy rest domain is invalid".into()))?;
+        let pairs = crate::typing::rest_specialization::specialize_runtime_rest_arm_pairs(
+            &mut self.runtime_typing_context,
+            &self.typing_registry,
+            &surface_domain,
+            &exposed_arms,
+            source_arms,
+            Some(&rest.effective_domains),
+            exact,
+        )
+        .map_err(|error| RuntimeError::NotAllowed(format!("mapped symbolic rest arm cannot be specialized: {error:?}")))?;
+        Ok(Some(pairs))
     }
 
     pub(crate) fn structural_proxy_contracts(
@@ -818,14 +908,12 @@ impl VM {
         Ok((lanes, result))
     }
 
-    pub(crate) fn select_structural_proxy_arms(
+    fn select_least_admitted_index(
         &mut self,
-        exact: &telos_common::selector::Selector,
-        arms: &[crate::typing::overlay::RuntimeSurfaceRouteArm],
+        contracts: &[(Vec<RuntimeTypeRef>, RuntimeTypeRef)],
         arguments: &[Value],
         origin: RuntimeAccessOrigin,
-    ) -> PhResult<Option<StructuralProxyRoute>> {
-        let contracts = self.structural_proxy_contracts(exact, arms, arguments.len())?;
+    ) -> PhResult<Option<usize>> {
         let mut admitted = Vec::new();
         for (index, (lanes, _)) in contracts.iter().enumerate() {
             let mut rejected = false;
@@ -848,7 +936,7 @@ impl VM {
         }
 
         // Structural row ordering is a canonical serialization order, not
-        // a specificity order. Recover the unique least admitted source arm
+        // a specificity order. Recover the unique least admitted arm
         // by its argument-domain and result refinement relations.
         let subtype = |left, right| {
             crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right)
@@ -868,13 +956,72 @@ impl VM {
         if least.next().is_some() {
             return Err(RuntimeError::NotAllowed("structural proxy source route has multiple least admitting arms".into()).into());
         }
+        Ok(Some(selected))
+    }
+
+    pub(crate) fn select_structural_proxy_arms(
+        &mut self,
+        exact: &telos_common::selector::Selector,
+        arms: &[crate::typing::overlay::RuntimeSurfaceRouteArm],
+        arguments: &[Value],
+        origin: RuntimeAccessOrigin,
+    ) -> PhResult<Option<StructuralProxyRoute>> {
+        let contracts = self.structural_proxy_contracts(exact, arms, arguments.len())?;
+        let Some(selected) = self.select_least_admitted_index(&contracts, arguments, origin)? else {
+            return Ok(None);
+        };
         let (selected_arguments, selected_result) = contracts[selected].clone();
         let site_arguments = (0..arguments.len()).map(|index| {
             self.runtime_join(contracts.iter().map(|(lanes, _)| lanes[index]).collect())
         }).collect();
         let site_arm_results = contracts.iter().map(|(_, result)| *result).collect::<Vec<_>>();
         let site_result = self.runtime_join(site_arm_results.clone());
-        Ok(Some(StructuralProxyRoute { selected_arguments, selected_result, site_arguments, site_result, site_arm_results }))
+        Ok(Some(StructuralProxyRoute {
+            selected_arguments,
+            selected_result,
+            selected_exposed_result: None,
+            site_arguments,
+            site_result,
+            site_arm_results,
+        }))
+    }
+
+    /// Selects the unique least admitting arm over the exposed mapped surface
+    /// and retrieves the exact corresponding source arm by index (`SelectedMappedArm`).
+    fn select_mapped_structural_proxy_arms(
+        &mut self,
+        exact: &telos_common::selector::Selector,
+        exposed_arms: &[crate::typing::overlay::RuntimeSurfaceRouteArm],
+        source_arms: &[crate::typing::overlay::RuntimeSurfaceRouteArm],
+        arguments: &[Value],
+        origin: RuntimeAccessOrigin,
+    ) -> PhResult<Option<StructuralProxyRoute>> {
+        if exposed_arms.len() != source_arms.len() {
+            return Err(RuntimeError::Internal("mapped structural proxy arms lost 1:1 alignment with source arms".into()).into());
+        }
+        let exposed_contracts = self.structural_proxy_contracts(exact, exposed_arms, arguments.len())?;
+        let source_contracts = self.structural_proxy_contracts(exact, source_arms, arguments.len())?;
+        if exposed_contracts.len() != source_contracts.len() {
+            return Err(RuntimeError::Internal("mapped structural proxy contract count disagrees with source contract count".into()).into());
+        }
+        let Some(selected) = self.select_least_admitted_index(&exposed_contracts, arguments, origin)? else {
+            return Ok(None);
+        };
+        let (_, selected_exposed_result) = exposed_contracts[selected];
+        let (selected_arguments, selected_result) = source_contracts[selected].clone();
+        let site_arguments = (0..arguments.len()).map(|index| {
+            self.runtime_join(source_contracts.iter().map(|(lanes, _)| lanes[index]).collect())
+        }).collect();
+        let site_arm_results = source_contracts.iter().map(|(_, result)| *result).collect::<Vec<_>>();
+        let site_result = self.runtime_join(site_arm_results.clone());
+        Ok(Some(StructuralProxyRoute {
+            selected_arguments,
+            selected_result,
+            selected_exposed_result: Some(selected_exposed_result),
+            site_arguments,
+            site_result,
+            site_arm_results,
+        }))
     }
 
     /// Captures an intercepted call in heap-owned storage.
@@ -889,7 +1036,7 @@ impl VM {
     fn capture_intercepted_call_inner(
         &mut self,
         request: InterceptionRequest,
-        pre_specialized_arms: Option<&[crate::typing::overlay::RuntimeSurfaceRouteArm]>,
+        pre_specialized_arms: Option<PreSpecializedProxyArms<'_>>,
     ) -> PhResult<Value> {
         let roots = self.stack.len();
         let result = (|| {
@@ -897,7 +1044,12 @@ impl VM {
             self.stack.extend_from_slice(&request.arguments);
             self.check_interception_value_as(request.target, request.surface, request.access_origin)?;
             let structural_route = self.structural_proxy_route_with_arms(
-                request.surface, request.selector, &request.arguments, request.access_origin, pre_specialized_arms,
+                request.surface,
+                request.selector,
+                &request.arguments,
+                request.access_origin,
+                pre_specialized_arms,
+                request.transform.as_ref().map(|t| t.result_map),
             )?;
             // PROXY-ONE-SURFACE: a nominal `S` owns the route the source arm
             // is selected in. A structural `S` has no runtime class, so its
@@ -951,7 +1103,7 @@ impl VM {
             };
             let arm_pack = self.selector_pack_type(request.selector, &lanes);
             let transform = request.transform.as_deref();
-            let (site_pack, site_result, contract, site_mode, site_contract_is_exposed) = match request.source_site.as_ref() {
+            let (site_pack, site_result, site_arm_results, contract, site_mode, site_contract_is_exposed) = match request.source_site.as_ref() {
                 Some(crate::chunk::ExecutableSendSite::Checked { caller_contract, .. }) => {
                     // A Checked send site was not statically proven against S:
                     // it exposes `CallSite<S>` (never `Call<S>`).
@@ -970,7 +1122,7 @@ impl VM {
                     let mut contract = (*caller_contract.message_construction).clone();
                     contract.exact_type = None;
                     contract.type_recipe = RuntimeTypeRecipe::Closed(exact_type);
-                    (site_pack, site_result, Some(Arc::new(contract)), InterceptionSiteMode::Checked, transform.is_some())
+                    (site_pack, site_result, None, Some(Arc::new(contract)), InterceptionSiteMode::Checked, transform.is_some())
                 }
                 // A statically bound send carries Proven evidence: the checker
                 // proved it against `S`'s entry. The Site is that route's
@@ -996,7 +1148,7 @@ impl VM {
                     // For transforming proxies this caller contract already
                     // names the exposed TransformedSurface route. Preserve
                     // that fact so FA/FR are not applied a second time below.
-                    (site_pack, site_result, None, InterceptionSiteMode::Proven, transform.is_some())
+                    (site_pack, site_result, None, None, InterceptionSiteMode::Proven, transform.is_some())
                 }
                 Some(crate::chunk::ExecutableSendSite::Proven {
                     caller_contract: None,
@@ -1005,11 +1157,15 @@ impl VM {
                 | None => {
                     // Recover an unprojected Site from S, never from a
                     // structural implementation's wider overload table.
-                    let (site_pack, site_result) = match structural_route.as_ref() {
-                        Some(route) => (self.selector_pack_type(request.selector, &route.site_arguments), route.site_result),
+                    let (site_pack, site_result, site_arm_results) = match structural_route.as_ref() {
+                        Some(route) => (
+                            self.selector_pack_type(request.selector, &route.site_arguments),
+                            route.site_result,
+                            Some(route.site_arm_results.clone()),
+                        ),
                         None => self.surface_route_site(request.selector, &resolved, &lanes)?,
                     };
-                    (site_pack, site_result, None, InterceptionSiteMode::Proven, false)
+                    (site_pack, site_result, site_arm_results, None, InterceptionSiteMode::Proven, false)
                 }
             };
             // A transforming proxy's checked caller contract is the exposed
@@ -1053,6 +1209,19 @@ impl VM {
                     // arm rebuilt by the maps. With an identity `FA` its pack
                     // is the source pack and its result is `FR<R>`.
                     let exposed_result = self.ground_transformed_result(transform, arm_key)?;
+                    if let Some(expected_exposed) = structural_route.as_ref().and_then(|route| route.selected_exposed_result)
+                        && !crate::typing::identity::equivalent(
+                            &self.runtime_typing_context,
+                            &self.typing_registry,
+                            exposed_result,
+                            expected_exposed,
+                        )
+                    {
+                        return Err(RuntimeError::Internal(
+                            "mapped structural proxy exposed result disagrees with route transform law".into(),
+                        )
+                        .into());
+                    }
                     let site_result = match site_mode {
                         // A proven exposed site is the exposed route's
                         // declared contract: `FR` of the source route's.
@@ -1063,8 +1232,15 @@ impl VM {
                                 // Mapping it again would compute FR<FR<R>>.
                                 site_result
                             } else {
-                                self.mapped_route_result(transform, request.selector, &resolved.generics, site_pack, site_result, site_kind,
-                                    structural_route.as_ref().map(|route| route.site_arm_results.as_slice()))?
+                                self.mapped_route_result(
+                                    transform,
+                                    request.selector,
+                                    &resolved.generics,
+                                    site_pack,
+                                    site_result,
+                                    site_kind,
+                                    site_arm_results.as_deref(),
+                                )?
                             };
                             // Admitted mapped route monotonicity: the selected
                             // exposed arm refines the exposed Site.
@@ -1221,7 +1397,7 @@ impl VM {
     /// result by construction. A slot or result that some arm does not
     /// publish falls back to the selected arm's lane and to `Any`; neither is
     /// a fact derived from the selected arm's result.
-    fn surface_route_site(&mut self, selector: Symbol, resolved: &ResolvedTarget, arm_lanes: &[RuntimeTypeRef]) -> PhResult<(RuntimeTypeRef, RuntimeTypeRef)> {
+    fn surface_route_site(&mut self, selector: Symbol, resolved: &ResolvedTarget, arm_lanes: &[RuntimeTypeRef]) -> PhResult<(RuntimeTypeRef, RuntimeTypeRef, Option<Vec<RuntimeTypeRef>>)> {
         let arity = arm_lanes.len();
         let exact_selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
         let mut lanes: Vec<Option<Vec<RuntimeTypeRef>>> = vec![Some(Vec::new()); arity];
@@ -1253,14 +1429,14 @@ impl VM {
             .map(|(members, fallback)| members.map_or(*fallback, |members| self.runtime_join(members)))
             .collect::<Vec<_>>();
         let pack = self.selector_pack_type(selector, &lanes);
-        let result = match results {
-            Some(members) => self.runtime_join(members),
+        let result = match results.as_ref() {
+            Some(members) => self.runtime_join(members.clone()),
             None => self
                 .runtime_typing_context
                 .overlay
                 .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Special("Any".into())),
         };
-        Ok((pack, result))
+        Ok((pack, result, results))
     }
 
     /// Union of `members` with duplicates removed; a single member is itself.
@@ -1569,7 +1745,7 @@ impl VM {
         interceptor: Value,
         handler: &Arc<GeneratedProxyHandler>,
         request: InterceptionRequest,
-        pre_specialized_source_arms: Option<&[crate::typing::overlay::RuntimeSurfaceRouteArm]>,
+        pre_specialized_arms: Option<PreSpecializedProxyArms<'_>>,
         receiver_index: usize,
     ) -> VmDriveResult<()> {
         let access_class = request.access_class;
@@ -1587,7 +1763,7 @@ impl VM {
             ))
             .into());
         }
-        let invocation = self.capture_intercepted_call_inner(request, pre_specialized_source_arms)?;
+        let invocation = self.capture_intercepted_call_inner(request, pre_specialized_arms)?;
         // Root the capture, then build the handler window in place.
         self.stack.truncate(receiver_index);
         self.stack.push(interceptor);
@@ -2620,5 +2796,43 @@ let reader = Reader()
 
     fn selector_named(vm: &mut VM, name: &str) -> crate::interner::Symbol {
         selector(vm, name, &[], SignatureKind::Method(0))
+    }
+
+    #[test]
+    fn mapped_multi_arm_preserves_index_correspondence_and_arm_wise_site_union() {
+        use super::{RuntimeAccessOrigin, RuntimeTypeRef};
+        use crate::typing::overlay::{RuntimeCallableParameter, RuntimeOverlayTypeNode, RuntimeSurfaceRouteArm};
+
+        let mut vm = VM::new();
+        let origin = RuntimeAccessOrigin::none();
+        let int = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.int_class);
+        let string = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.string_class);
+        let object = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.object_class);
+        let box_int = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(Box::new([
+            crate::typing::overlay::RuntimeTupleElement { label: None, ty: int },
+        ])));
+        let box_obj = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(Box::new([
+            crate::typing::overlay::RuntimeTupleElement { label: None, ty: object },
+        ])));
+
+        let mk_unary = |vm: &mut VM, param: RuntimeTypeRef, ret: RuntimeTypeRef| RuntimeSurfaceRouteArm {
+            signature: vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
+                parameters: Box::new([RuntimeCallableParameter {
+                    label: None, ty: param, rest: false, rest_mode: None, rest_value: None,
+                }]),
+                return_type: ret,
+            }),
+            is_final: false, routable: true,
+        };
+        let exact = telos_common::selector::Selector::try_decode_exact("pick(_)").unwrap();
+        let exposed = [mk_unary(&mut vm, int, box_int), mk_unary(&mut vm, object, box_obj)];
+        let source = [mk_unary(&mut vm, int, string), mk_unary(&mut vm, object, object)];
+        let route = vm
+            .select_mapped_structural_proxy_arms(&exact, &exposed, &source, &[Value::int(7)], origin)
+            .expect("mapped arm selection succeeds")
+            .expect("Int argument admits narrower first arm");
+        assert!(crate::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, route.selected_result, string));
+        assert_eq!(route.selected_exposed_result, Some(box_int));
+        assert_eq!(route.site_arm_results.as_slice(), &[string, object]);
     }
 }

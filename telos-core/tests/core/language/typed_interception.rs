@@ -1592,6 +1592,330 @@ let mixedDirect: Pair<Int | String> = mixed.collect(1)
     assert_eq!(vm.send_dynamic(pair, first, &[]).unwrap().as_int(), Some(20));
 }
 
+#[test]
+fn symbolic_multi_arm_transforming_proxy_preserves_arm_contracts_layouts_and_stacks() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation, TransformSend, Transformation, TransformedSurface, MappedArmOf
+
+type Same<T> = T
+
+base class Animal {
+  init Self() {}
+  tag -> Int { 10 }
+}
+class Dog is Animal {
+  _tag: Int
+  init Self(_ tag: Int) {
+    super()
+    _tag = tag
+  }
+  tag -> Int { _tag }
+}
+class Pair<+T> {
+  _first: T
+  _second: T
+  init Self(_ a: T, _ b: T) {
+    _first = a
+    _second = b
+  }
+  first -> T { _first }
+  second -> T { _second }
+}
+class BoxTag<+T> {
+  _inner: T
+  init Self(_ value: T) { _inner = value }
+  value -> T { _inner }
+}
+
+base class MultiNominal {
+  init Self() {}
+  pickExact(_ x: Dog) -> Dog { Dog(0) }
+  pickExact(_ x: Animal) -> Animal { Animal() }
+  collectPos(_ head: Dog, *items: Int) -> Dog { Dog(0) }
+  collectPos(_ head: Animal, *items: Int) -> Animal { Animal() }
+  collectLab(kind k: Dog, **items: Int) -> Dog { Dog(0) }
+  collectLab(kind k: Animal, **items: Int) -> Animal { Animal() }
+  collectSplit(_ head: Dog, *pos: Int, **lab: Int) -> Dog { Dog(0) }
+  collectSplit(_ head: Animal, *pos: Int, **lab: Int) -> Animal { Animal() }
+  collectAll(_ head: Dog, ***items: Any) -> Dog { Dog(0) }
+  collectAll(_ head: Animal, ***items: Any) -> Animal { Animal() }
+}
+protocol StructSource {
+  shadowExact(_ only: Bool) -> Int
+  shadowExact(*items: Int) -> Dog
+  collectPos(*items: Int) -> Dog
+  collectLab(**items: Dog) -> Dog
+  collectSplit(*pos: Dog, **lab: Int) -> Dog
+  collectAll(***items: Any) -> Dog
+  ...
+}
+protocol ExposedStruct {
+  shadowExact(_ only: Bool) -> Pair<Int>
+  shadowExact(*items: Int) -> Pair<Dog>
+  collectPos(*items: Int) -> Pair<Dog>
+  collectLab(**items: Dog) -> Pair<Dog>
+  collectSplit(*pos: Dog, **lab: Int) -> Pair<Dog>
+  collectAll(***items: Any) -> Pair<Dog>
+  ...
+}
+
+class LiveTarget is MultiNominal {
+  init Self() { super() }
+  pickExact(_ x: Animal) -> Dog { Dog(x.tag + 100) }
+  collectPos(_ head: Animal, *items: Int) -> Dog {
+    Dog(items.positionalSize * 10 + items.labeledSize + 1)
+  }
+  collectLab(kind k: Animal, **items: Int) -> Dog {
+    Dog(items.positionalSize * 10 + items.labeledSize * 10 + 2)
+  }
+  collectSplit(_ head: Animal, *pos: Int, **lab: Int) -> Dog {
+    Dog(pos.positionalSize * 10 + lab.labeledSize + 5)
+  }
+  collectAll(_ head: Animal, ***items: Any) -> Dog {
+    Dog(items.positionalSize * 100 + items.labeledSize)
+  }
+}
+
+class StructTarget {
+  init Self() {}
+  shadowExact(_ only: Bool) -> Int {
+    if only { return 77 }
+    11
+  }
+  shadowExact(*items: Int) -> Dog {
+    Dog(items.positionalSize * 10 + items.labeledSize + 3)
+  }
+  collectPos(*items: Int) -> Dog {
+    Dog(items.positionalSize * 10 + items.labeledSize + 3)
+  }
+  collectLab(***items: Any) -> Dog {
+    Dog(items.positionalSize * 10 + items.labeledSize * 10 + 4)
+  }
+  collectSplit(*pos: Dog, **lab: Int) -> Dog {
+    Dog(pos.positionalSize * 10 + lab.labeledSize)
+  }
+  collectAll(***items: Any) -> Dog {
+    Dog(items.positionalSize * 100 + items.labeledSize)
+  }
+}
+
+class RepeatDoubler {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  bump() -> Int {
+    _calls = _calls + 1
+    _calls
+  }
+  calls -> Int { _calls }
+}
+impl<S> TransformSend<S, Same, Pair> for RepeatDoubler {
+  transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Pair, Site, ExposedArm>) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Pair>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Pair>>,
+          ExposedArm |= MappedArmOf<S, Same, Pair>
+  {
+    self.bump()
+    let a = t.proceed(with: t.arguments)
+    let b = t.proceed(with: t.arguments)
+    Pair(a, b)
+  }
+}
+
+class Gate {}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    inv.proceed()
+  }
+}
+
+class Tagger {}
+impl<S> TransformSend<S, Same, BoxTag> for Tagger {
+  transformSend<Site, ExposedArm>(around t: Transformation<S, Same, BoxTag, Site, ExposedArm>) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, BoxTag>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, BoxTag>>,
+          ExposedArm |= MappedArmOf<S, Same, BoxTag>
+  {
+    BoxTag(t.proceed(with: t.arguments))
+  }
+}
+
+class Checks {
+  init Self() {}
+  animalAsDynamic() -> Dynamic {
+    Pair(Animal(), Animal())
+  }
+  checkNarrowDynamic(_ obj: Dynamic) -> Int {
+    let pair: Pair<Dog> = obj.collectPos(Animal(), 2)
+    pair.first.tag
+  }
+}
+
+class EvilSiteOnly {}
+impl<S> TransformSend<S, Same, Pair> for EvilSiteOnly {
+  transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Pair, Site, ExposedArm>) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Pair>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Pair>>,
+          ExposedArm |= MappedArmOf<S, Same, Pair>
+  {
+    Checks().animalAsDynamic()
+  }
+}
+
+let handler = RepeatDoubler()
+let target = LiveTarget()
+let structTarget = StructTarget()
+let mappedNom = Proxy.transforming<MultiNominal::Surface, LiveTarget, Same, Pair, RepeatDoubler>(of: target, via: handler)
+let mappedStruct = Proxy.transforming<StructSource, StructTarget, Same, Pair, RepeatDoubler>(of: structTarget, via: handler)
+
+// Nominal multi-arm rest contracts preserve arm-wise Pair<Dog> / Pair<Animal> / Pair<Int>
+let exactHit: Pair<Int> = mappedStruct.shadowExact(true)
+let exactVal = exactHit.first
+let nomExactDog: Pair<Dog> = mappedNom.pickExact(Dog(5))
+let nomExactDogVal = nomExactDog.first.tag
+let nomExactAnim: Pair<Animal> = mappedNom.pickExact(Animal())
+let nomExactAnimVal = nomExactAnim.first.tag
+let dogPos: Pair<Dog> = mappedNom.collectPos(Dog(1), 2)
+let dogPosVal = dogPos.second.tag
+let animPos: Pair<Animal> = mappedNom.collectPos(Animal(), 2, 3)
+let animPosVal = animPos.first.tag
+let dogLab: Pair<Dog> = mappedNom.collectLab(kind: Dog(1), b: 2)
+let dogLabVal = dogLab.first.tag
+let dogSplit: Pair<Dog> = mappedNom.collectSplit(Dog(1), 2, k: 9)
+let dogSplitVal = dogSplit.first.tag
+let allPos: Pair<Animal> = mappedNom.collectAll(Animal(), 2, flag: true)
+let allPosVal = allPos.first.tag
+
+// Structural protocol symbolic rest + stacking compositions
+let ordOverXform = Proxy<ExposedStruct>(of: mappedStruct, via: Gate())
+let ordOverVal = ordOverXform.collectLab(x: Dog(1)).first.tag
+let ordBase = Proxy<StructSource>(of: structTarget, via: Gate())
+let xformOverOrd = Proxy.transforming<StructSource, StructSource, Same, Pair, RepeatDoubler>(of: ordBase, via: handler)
+let xformOverVal = xformOverOrd.shadowExact(false).second
+let twoLayer = Proxy.transforming<ExposedStruct, ExposedStruct, Same, BoxTag, Tagger>(of: mappedStruct, via: Tagger())
+let twoLayerBox: BoxTag<Pair<Dog>> = twoLayer.collectPos(1, 2)
+let twoLayerVal = twoLayerBox.value.first.tag
+let evil = Proxy.transforming<MultiNominal::Surface, LiveTarget, Same, Pair, EvilSiteOnly>(of: target, via: EvilSiteOnly())
+let sampleDog = Dog(1)
+let checks = Checks()
+let totalHandlerCalls = handler.calls
+"#;
+    let (_scratch, program) = compile_capability_project("symbolicmultiarmxform", source);
+    let program = program.expect("multi-arm transforming symbolic proxy compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.run_compiled(&program).expect("multi-arm transforming symbolic proxy executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(
+        [
+            "exactVal", "nomExactDogVal", "nomExactAnimVal", "dogPosVal", "animPosVal",
+            "dogLabVal", "dogSplitVal", "allPosVal", "ordOverVal", "xformOverVal", "twoLayerVal"
+        ]
+        .map(|name| module_binding(&vm, module, name).as_int()),
+        [Some(77), Some(105), Some(110), Some(11), Some(21), Some(12), Some(16), Some(101), Some(14), Some(11), Some(23)]
+    );
+    assert!(module_binding(&vm, module, "totalHandlerCalls").as_int().unwrap() >= 11);
+
+    // Exact shadow owns shadowExact(_): Int argument must not fall through to *items rest arm.
+    let mapped_nom = module_binding(&vm, module, "mappedNom");
+    let mapped_struct = module_binding(&vm, module, "mappedStruct");
+    let shadow_one = vm.get_or_intern("shadowExact(_)");
+    assert!(vm.send_dynamic(mapped_struct, shadow_one, &[Value::int(5)]).is_err(), "exact shadow owns shadowExact(_) on structural mapped proxy");
+
+    // Checked dynamic caller expecting narrower Pair<Dog> rejects Animal-arm Pair<Animal> result.
+    let checks = module_binding(&vm, module, "checks");
+    let check_narrow = vm.get_or_intern("checkNarrowDynamic(_)");
+    assert!(
+        vm.send_dynamic(checks, check_narrow, &[mapped_nom]).is_err(),
+        "checked dynamic caller requiring Pair<Dog> must reject Pair<Animal>"
+    );
+
+    // Malicious/dynamic handler returning Site-widened Pair<Animal> is rejected on Dog arm.
+    let evil = module_binding(&vm, module, "evil");
+    let dog = module_binding(&vm, module, "sampleDog");
+    let collect_two = vm.get_or_intern("collectPos(_,_)");
+    assert!(
+        vm.send_dynamic(evil, collect_two, &[dog, Value::int(2)]).is_err(),
+        "handler returning wider Site::Result must not pass Dog Arm::Result boundary"
+    );
+
+    // Non-monotone (invariant) FR fails either statically or at proxy creation.
+    let non_monotone_src = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercepted, TransformSend, Transformation, TransformedSurface, MappedArmOf
+
+type Same<T> = T
+class InvBox<T> {
+  _v: T
+  init Self(_ v: T) { _v = v }
+  value -> T { _v }
+}
+base class Animal { init Self() {} }
+class Dog is Animal { init Self() { super() } }
+base class MonoBase {
+  init Self() {}
+  pick(_ head: Dog, *items: Int) -> Dog { Dog() }
+  pick(_ head: Animal, *items: Int) -> Animal { Animal() }
+}
+class MonoImpl is MonoBase {
+  init Self() { super() }
+  pick(_ head: Animal, *items: Int) -> Dog { Dog() }
+}
+class Mapper {}
+impl<S> TransformSend<S, Same, InvBox> for Mapper {
+  transformSend<Site, ExposedArm>(around t: Transformation<S, Same, InvBox, Site, ExposedArm>) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, InvBox>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, InvBox>>,
+          ExposedArm |= MappedArmOf<S, Same, InvBox>
+  {
+    InvBox(t.proceed(with: t.arguments))
+  }
+}
+let bad = Proxy.transforming<MonoBase::Surface, MonoImpl, Same, InvBox, Mapper>(of: MonoImpl(), via: Mapper())
+"#;
+    let (_s2, compiled_bad) = compile_capability_project("nonmonotone", non_monotone_src);
+    if let Ok(prog) = compiled_bad {
+        let mut vm2 = vm_support::universe_vm();
+        assert!(vm2.run_compiled(&prog).is_err(), "non-monotone FR must fail at proxy creation");
+    }
+
+    // Incompatible outer source fails either statically or at proxy creation.
+    let bad_stack_src = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation, TransformSend, Transformation, TransformedSurface, MappedArmOf
+
+type Same<T> = T
+class Pair<+T> { _a: T; init Self(_ a: T) { _a = a } }
+protocol Inner { collect(*items: Int) -> Int; ... }
+protocol WrongOuter { collect(*items: Int) -> Int; ... }
+class Impl { collect(*items: Int) -> Int { 1 } }
+class Wrap {}
+impl<S> TransformSend<S, Same, Pair> for Wrap {
+  transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Pair, Site, ExposedArm>) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Pair>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Pair>>,
+          ExposedArm |= MappedArmOf<S, Same, Pair>
+  {
+    Pair(t.proceed(with: t.arguments))
+  }
+}
+class Gate {}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  { inv.proceed() }
+}
+let inner = Proxy.transforming<Inner, Impl, Same, Pair, Wrap>(of: Impl(), via: Wrap())
+let bad = Proxy<WrongOuter>(of: inner, via: Gate())
+"#;
+    let (_s3, compiled_bad_stack) = compile_capability_project("badstack", bad_stack_src);
+    if let Ok(prog) = compiled_bad_stack {
+        let mut vm3 = vm_support::universe_vm();
+        assert!(vm3.run_compiled(&prog).is_err(), "incompatible outer source over transforming proxy must fail");
+    }
+}
+
 /// G.2: Labeled-rest symbolic Proxy over a broader complete-rest target,
 /// verifying fixed positional prefix, fixed label, empty/single/multiple
 /// captured labels, Dynamic sends, stacking, valid/invalid replacement Packs,

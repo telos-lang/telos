@@ -67,6 +67,34 @@ pub(crate) fn specialize_runtime_rest_arm(
     Ok(RuntimeSurfaceRouteArm { signature, ..arm })
 }
 
+fn specialize_one_arm_in_tx(
+    adapter: &mut RuntimeTypes<'_>,
+    overlay: &mut crate::typing::overlay::RuntimeTypingOverlayTypeTransaction<'_>,
+    domain: &SurfaceRestDomain,
+    arm: RuntimeSurfaceRouteArm,
+    selector: &Selector,
+) -> Result<Option<RuntimeSurfaceRouteArm>, RuntimeRestSpecializationError> {
+    use RuntimeRestSpecializationError as E;
+    let signature = adapter.ty(arm.signature).ok_or(E::Unavailable)?;
+    match specialize_declared_rest_arm(
+        &mut adapter.store,
+        domain,
+        SurfaceRouteArm {
+            signature,
+            is_final: arm.is_final,
+            routable: arm.routable,
+        },
+        selector,
+    ) {
+        Ok(specialized) => {
+            let signature = adapter.to_runtime_type_ref(overlay, specialized.signature).ok_or(E::Unavailable)?;
+            Ok(Some(RuntimeSurfaceRouteArm { signature, ..arm }))
+        }
+        Err(RestSpecializationError::IncompatibleCapture) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
 /// Batch-specialize all viable source arms in one lazy `RuntimeTypes` adapter
 /// and commit one overlay type transaction. When `effective_domains` is supplied
 /// (1:1 with `arms`), arms whose effective shape excludes `selector` are
@@ -102,23 +130,8 @@ pub(crate) fn specialize_runtime_rest_arms(
             if effective_domains.is_some_and(|effective| !effective[index].contains(selector)) {
                 continue;
             }
-            let signature = adapter.ty(arm.signature).ok_or(E::Unavailable)?;
-            match specialize_declared_rest_arm(
-                &mut adapter.store,
-                domain,
-                SurfaceRouteArm {
-                    signature,
-                    is_final: arm.is_final,
-                    routable: arm.routable,
-                },
-                selector,
-            ) {
-                Ok(specialized) => {
-                    let signature = adapter.to_runtime_type_ref(&mut overlay, specialized.signature).ok_or(E::Unavailable)?;
-                    results.push(RuntimeSurfaceRouteArm { signature, ..arm });
-                }
-                Err(RestSpecializationError::IncompatibleCapture) => {}
-                Err(error) => return Err(error.into()),
+            if let Some(specialized) = specialize_one_arm_in_tx(&mut adapter, &mut overlay, domain, arm, selector)? {
+                results.push(specialized);
             }
         }
         (results.into_boxed_slice(), overlay.finish())
@@ -127,6 +140,64 @@ pub(crate) fn specialize_runtime_rest_arms(
         context.overlay.commit_type_delta(delta);
     }
     Ok(specialized_arms)
+}
+
+/// Batch-specialize paired `(exposed, source)` rest arms in one transaction,
+/// preserving exact 1:1 index alignment for correspondence-aware selection.
+pub(crate) fn specialize_runtime_rest_arm_pairs(
+    context: &mut TypingContextData,
+    registry: &RuntimeTypingRegistry,
+    domain: &SurfaceRestDomain,
+    exposed_arms: &[RuntimeSurfaceRouteArm],
+    source_arms: &[RuntimeSurfaceRouteArm],
+    effective_domains: Option<&[telos_common::selector::SelectorDomain]>,
+    selector: &Selector,
+) -> Result<(Box<[RuntimeSurfaceRouteArm]>, Box<[RuntimeSurfaceRouteArm]>), RuntimeRestSpecializationError> {
+    use RuntimeRestSpecializationError as E;
+    let SurfaceRestDomain::Declared(declared) = domain else {
+        return Err(E::InvalidDeclaration);
+    };
+    if exposed_arms.len() != source_arms.len() {
+        return Err(E::InvalidDeclaration);
+    }
+    if !declared.contains(selector) {
+        return Err(E::OutsideDomain);
+    }
+    if let Some(effective) = effective_domains {
+        if effective.len() != exposed_arms.len() {
+            return Err(E::InvalidDeclaration);
+        }
+        if !effective.iter().any(|candidate| candidate.contains(selector)) {
+            return Ok((Box::new([]), Box::new([])));
+        }
+    }
+    let ((exposed_out, source_out), delta) = {
+        let mut adapter = RuntimeTypes::new_lazy(context, registry);
+        let mut overlay = context.overlay.type_transaction();
+        let mut exposed_results = Vec::with_capacity(exposed_arms.len());
+        let mut source_results = Vec::with_capacity(source_arms.len());
+        for (index, (&exp_arm, &src_arm)) in exposed_arms.iter().zip(source_arms.iter()).enumerate() {
+            if effective_domains.is_some_and(|effective| !effective[index].contains(selector)) {
+                continue;
+            }
+            match (
+                specialize_one_arm_in_tx(&mut adapter, &mut overlay, domain, exp_arm, selector)?,
+                specialize_one_arm_in_tx(&mut adapter, &mut overlay, domain, src_arm, selector)?,
+            ) {
+                (Some(exp_spec), Some(src_spec)) => {
+                    exposed_results.push(exp_spec);
+                    source_results.push(src_spec);
+                }
+                (None, None) => {}
+                _ => return Err(E::InvalidDeclaration),
+            }
+        }
+        ((exposed_results.into_boxed_slice(), source_results.into_boxed_slice()), overlay.finish())
+    };
+    if !exposed_out.is_empty() {
+        context.overlay.commit_type_delta(delta);
+    }
+    Ok((exposed_out, source_out))
 }
 
 #[cfg(test)]
