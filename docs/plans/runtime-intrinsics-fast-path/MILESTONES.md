@@ -1,126 +1,531 @@
-# Milestones and exit criteria
+# Runtime intrinsic fast-path milestones
 
-## M0 — Attribution complete
+Status: **RATIFIED / RE-AUDITED IMPLEMENTATION MILESTONES**
 
-Deliverable:
+Milestones are acceptance gates, not calendar estimates. A later milestone may begin in code only when doing so does not weaken an earlier semantic/artifact invariant.
 
-- measured candidate frequency;
-- exact/virtual/single/two-candidate breakdown;
-- chosen first operation.
+The first forcing operation is already decided: **`NumberMul` on guarded immediate Int × immediate Int**.
 
-Exit:
+---
 
-- no selection based only on intuition.
+## M0 — Live baseline and reservation audit
 
-## M1 — Canonical intrinsic identity exists
+### Scope
 
-Deliverable:
+Re-read implementation-time HEAD before code changes.
 
-- common operation vocabulary;
-- native metadata mapping;
-- catalog validation/fingerprint coverage.
+Record:
 
-Exit:
+```text
+Bytecode::VARIANTS
+size_of::<Bytecode>()
+highest portable opcode tag
+portable bytecode ABI
+latest executable schema
+NumberMul call/activation attribution
+current bilateral lowering shape
+current interpreter-loop common prefix
+```
 
-- one exact `PrimitiveKey` maps to one operation;
-- wrong arm/arity mapping fails validation.
+At the specification audit baseline:
 
-## M2 — Semantic proof published
+```text
+Bytecode::VARIANTS      = 156
+bytecode size           = 8 bytes
+portable max tag        = 156
+portable ABI            = V18
+executable schema       = V36
+```
 
-Deliverable:
+### Exit gate
 
-- semantic registry;
-- lowering spec;
-- one positive and multiple negative sites.
+The implementation branch records the actual next free compatibility values. No ticket hard-codes stale historical reservations.
 
-Exit:
+---
 
-- compiler can consume a proof without re-running semantic resolution.
+## M1 — Common operation vocabulary and native mapping
 
-## M3 — In-memory fast execution works
+Tickets: **RIF-001**
 
-Deliverable:
+### Deliver
 
-- executable site;
+- `RuntimeIntrinsicOperation`;
+- physical fast-shape vocabulary;
+- `Guarded` / `Guaranteed`;
+- coverage;
+- trusted execution-contract descriptors;
+- native `runtime_intrinsic` metadata;
+- exact `NumberMul` typed-arm annotation;
+- native catalog fingerprint participation;
+- canonical exact-callable registry.
+
+### Exit gate
+
+The exact canonical `NumberMul` typed native arm maps deterministically to `NumberMul` without selector inference.
+
+No bytecode changes yet.
+
+---
+
+## M2 — Semantic authority publication
+
+Tickets: **RIF-001**
+
+### Deliver
+
+- rich `RuntimeIntrinsicSiteKey`;
+- `RuntimeIntrinsicLoweringSpec`;
+- `ModuleLoweringSemantics.runtime_intrinsics`;
+- exact-callable bilateral eligibility;
+- negative gates for virtual/residual/two-candidate/boundary/environment cases.
+
+### Exit gate
+
+One canonical one-orientation Int multiplication source site publishes:
+
+```text
+NumberMul
+ExactCallable
+Guarded(ImmediateIntImmediateInt)
+FastShapeOnly
+exact orientation
+exact typed native key
+```
+
+while all hostile/ineligible semantic cases publish no RIF row.
+
+---
+
+## M3 — Canonical forcing kernel and pre-bytecode executor core
+
+Tickets: **RIF-003 Phase A**, partial **RIF-002**
+
+### Deliver
+
+- `int_mul_i64_kernel`;
+- exact i128 overflow result normalization;
+- ordinary primitive reuse;
+- runtime executor enum/type;
+- compact resolved-site type;
+- stack-execution helper logic that can be unit tested without yet requiring the full portable bytecode surface.
+
+### Exit gate
+
+Direct kernel/executor tests prove:
+
+- ordinary multiplication parity;
+- zero allocation when result remains immediate;
+- overflow stays in canonical integer semantics;
+- no temporary Telos LargeInt operands are introduced.
+
+### Buildability rule
+
+Do **not** require an independently mergeable commit that adds new exhaustive `Bytecode`/`ExecutableSemanticPool` variants while artifact conversion is still unaware of them.
+
+Those surfaces land atomically at M4.
+
+---
+
+## M4 — Atomic executable bytecode + portable artifact/admission substrate
+
+Tickets: **RIF-002 bytecode/pool surface + RIF-008**
+
+### Why atomic
+
+Current live artifact code exhaustively matches:
+
+- `Bytecode`;
+- `ExecutableSemanticPool`;
+- portable operand domains.
+
+Therefore introducing RIF instructions/pool rows without artifact plumbing is not a clean independent buildable seam.
+
+### Deliver
+
+- executable RIF cold proof row;
+- compact resolved runtime table;
 - `TryRuntimeIntrinsic`;
-- canonical kernel factorization;
-- VM hit/miss tests.
+- `RuntimeIntrinsic`;
+- bytecode names/indices/variant count;
+- 8-byte invariant;
+- next portable tags/ABI;
+- next executable schema;
+- portable RIF semantic rows;
+- instruction conversions;
+- formal site/instruction admission;
+- materialization;
+- source-free codec round trip;
+- hostile artifact rejection.
 
-Exit:
+### Exit gate
 
-- hit performs zero method lookup/activation;
-- miss preserves operands and generic behavior.
+A hand-built/source-captured `NumberMul` RIF can:
 
-## M4 — Compiler emits fast path
+```text
+encode
+-> remove source dependency
+-> decode
+-> admit
+-> materialize IntMulI64
+-> hit/miss correctly
+```
 
-Deliverable:
+with malformed authority rejected before execution.
 
-- insertion into single-orientation bilateral path.
+---
 
-Exit:
+## M5 — Scratch-free source lowering
 
-- immediate Int path disassembles to `TryRuntimeIntrinsic`;
-- LargeInt/custom/reflected paths retain generic semantics.
+Tickets: **RIF-009**
 
-## M5 — Portable execution parity
+### Deliver
 
-Deliverable:
+- per-function deferred cold fallback records;
+- cold-block flush before function-state finalization/fusion;
+- historical local-depth capture;
+- low-level deferred scratch emission that does not mutate lexical `locals`/`num_locals`;
+- correct `max_slots` accounting;
+- stack-resident hot operand evaluation;
+- cold reuse of existing bilateral candidate machinery;
+- dispatch-world/upvalue correctness.
 
-- V33/V19 artifact support;
-- admission validation;
-- source-free execution.
+### Exit gate
 
-Exit:
+Successful source-level `NumberMul` hit executes zero:
 
-- source and artifact executions produce the same intrinsic site and semantics;
-- forged rows are rejected.
+```text
+ReserveScratchLocal
+ReleaseScratchLocal
+bilateral preservation SetLocal/Pop
+bilateral reload GetLocal
+BilateralPreferReflected
+ArmBilateralCandidate
+TryInvokeExact
+native activation
+```
 
-## M6 — First performance decision
+A representation miss executes the unchanged generic bilateral semantics and rejoins correctly.
 
-Deliverable:
+---
 
-- microbenchmark;
-- Ecom fiscal;
-- counters;
-- release timing.
+## M6 — NumberMul forcing acceptance
 
-Exit:
+Tickets: **RIF-003 forcing gate**
 
-- decision to keep/alter/revert first operation is documented.
+### Required gates
 
-## M7 — Float numeric expansion
+- semantic differential PASS;
+- source-free artifact parity PASS;
+- cold fallback/local/upvalue/world tests PASS;
+- zero-allocation small result PASS;
+- overflow promotion parity PASS;
+- structural zero-count assertions PASS;
+- release timing measured with layout controls;
+- Ecom fiscal/pricing regression controls.
 
-Deliverable:
+### Exit gate
 
-- Float×Float arithmetic and at least one unary predicate if measured.
+The first RIF slice is demonstrably correct and removes the intended structural work.
 
-Exit:
+No broad catalog expansion before this milestone.
 
-- complete IEEE edge differential suite;
-- structural activation elimination.
+---
 
-## M8 — Standard library structural expansion
+## M7 — Immediate Int family and ordinary selected-call generalization
 
-Deliverable:
+Tickets: **RIF-003**, **RIF-010**
 
-- measured String/collection/immediate-value operations.
+### Deliver
 
-Exit:
+- Int add/sub/mul;
+- Int relational predicates;
+- compare where result semantics are proven;
+- one common selected-call RIF compiler hook;
+- ordinary comparison/unary/raw-structural call support;
+- conditional selected-call cold fallback.
 
-- no ad hoc selector recognition;
-- every operation uses the shared site/bytecode/kernel infrastructure.
+### Exit gate
 
-## M9 — Source wrapper certification
+RIF is no longer bilateral-syntax-specific.
 
-Deliverable:
+At least:
 
-- one canonical source wrapper compiled directly to an existing runtime intrinsic.
+```text
+one bilateral arithmetic call
+one ordinary comparison
+one unary canonical call
+one raw structural call
+```
 
-Exit:
+use the same semantic/executable substrate.
 
-- body change invalidates certificate;
-- no AST-text peephole in `telos-core`.
+---
 
-## M10 — Protocol specialization review
+## M8 — Guarded Float and immediate-value expansion
 
-Only start if profiling after M8 shows iterator/hash/equality dispatch remains material.
+Tickets: **RIF-003**, **RIF-004**
+
+### Deliver
+
+- guarded Float arithmetic/comparisons;
+- Float predicates;
+- BoolNot;
+- Char code point/predicates;
+- Option isSome/isNone representation-safe paths.
+
+### Rule
+
+Until RIF-016 publishes a durable physical representation guarantee, use `Guarded`.
+
+Do not infer `Guaranteed` locally merely from semantic type spelling.
+
+### Exit gate
+
+All ordinary immediate lanes are source-free portable, exact-callable authorized, and zero-allocation where specified.
+
+---
+
+## M9 — Post-emission CFG safety and execution-control batching prerequisite
+
+Tickets: **RIF-015** plus **RTO-008** execution-control contract
+
+### Deliver RIF-015
+
+- complete in-memory relative branch inventory;
+- `TryInvokeExact`, `JumpIfUnsupported`, `ArmBilateralCandidate`, RIF miss branches, and every other current branch represented;
+- transformation-safe branch target API;
+- post-emission side-table/provenance barriers;
+- existing `fuse_superinstructions` migrated to the complete inventory.
+
+### Deliver/consume RTO-008 contract
+
+Establish when multiple logical bytecodes may physically execute without returning through the main loop's per-op:
+
+```text
+check_execution_control
+service_gc_safepoint
+```
+
+boundary.
+
+### Exit gate
+
+RIF may safely begin physically eliding producer/consumer opcode dispatches without changing CFG reachability or execution-control semantics.
+
+---
+
+## M10 — Producer quickening and predicate/branch fusion
+
+Tickets: **RIF-011**, **RIF-012**
+
+Depends on: **M9**
+
+### Deliver
+
+- local/local and local/constant input plans;
+- exact miss-stack reconstruction;
+- compare/predicate + branch fused plans;
+- no transient Bool on fused hit;
+- debugger/tracing fallback;
+- no portable opcode explosion.
+
+### Exit gate
+
+Representative loops retire fewer physical VM dispatches with:
+
+- exact logical behavior;
+- no skipped independent branch target;
+- legal execution-control cadence;
+- source/debug parity.
+
+---
+
+## M11 — Guaranteed representation proofs
+
+Tickets: **RIF-016**
+
+### Deliver
+
+A conservative physical representation fact system that can prove selected sites:
+
+```text
+Guaranteed(ImmediateInt...)
+Guaranteed(Float...)
+...
+```
+
+without treating semantic type as representation.
+
+First facts should come from already-certain producers/constants and safe merges.
+
+Later bounded induction/range facts are optional follow-on.
+
+### Exit gate
+
+At least one measured hot site lowers from guarded:
+
+```text
+TryRuntimeIntrinsic
+```
+
+to unconditional:
+
+```text
+RuntimeIntrinsic
+```
+
+with zero release-mode representation eligibility checks and a durable source-free proof.
+
+---
+
+## M12 — Structural read intrinsics
+
+Tickets: **RIF-005**
+
+### Deliver
+
+Priority:
+
+```text
+collection/String lengths
+indexed reads
+tuple/data projections where not already stronger dedicated bytecode
+String raw equality/hash/read operations
+```
+
+Mutation remains excluded.
+
+### Exit gate
+
+Nonallocating read paths skip lookup/activation and allocate zero while preserving exact bounds/UTF-8/Option semantics.
+
+---
+
+## M13 — Certified source wrappers
+
+Tickets: **RIF-006**
+
+### Deliver
+
+- stable wrapper certificate;
+- semantic/body digest;
+- delegated exact callable/operation;
+- normalization versions;
+- source-free artifact validation;
+- first measured trivial wrapper.
+
+### Exit gate
+
+One public canonical wrapper eliminates both source-wrapper and delegated native activation, and a behavior-relevant body edit invalidates authority.
+
+---
+
+## M14 — Complete-domain Int / LargeInt lanes
+
+Tickets: **RIF-013**
+
+### Deliver
+
+For measured canonical Int operations:
+
+```text
+Immediate × LargeInt
+LargeInt × Immediate
+LargeInt × LargeInt
+```
+
+remain under intrinsic authority.
+
+Borrow existing LargeInt operands.
+
+### Exit gate
+
+Covered legal Int values no longer redispatch generically on representation mismatch, while the common immediate path does not materially regress.
+
+---
+
+## M15 — Protocol kernel specialization
+
+Tickets: **RIF-007**
+
+Depends on exact conformance/witness target architecture and post-scalar profiling.
+
+### Deliver
+
+Measured exact witness specializations for:
+
+- Range/iterator advancement;
+- equality/hash inside Map/Set or equivalent hot protocols.
+
+### Exit gate
+
+Per-element/per-probe protocol activation is removed under formally reconstructed exact witness authority.
+
+---
+
+## M16 — Micro-run review, not automatic implementation
+
+Tickets: **RIF-014**
+
+Depends on:
+
+- RIF-011/RIF-012 accepted;
+- RTO-008 accepted;
+- profiling showing remaining interpreter dispatch is still material.
+
+### Decision gate
+
+If dispatch is no longer a material bottleneck, close/defer RIF-014 without implementation.
+
+If justified, implement bounded nonallocating/nonreentrant runtime-only micro-runs with exact service/bailout/debug semantics.
+
+---
+
+# Deferred program — mutation intrinsics
+
+No implementation milestone is assigned until heap mutation contracts are ratified for:
+
+```text
+live-byte accounting
+GC/write barriers
+rooting
+resource limits
+alias/version semantics
+```
+
+Mutation does not enter the RIF schedule merely because read-only structural intrinsics succeed.
+
+---
+
+# Program completion definitions
+
+## Core RIF complete
+
+Requires:
+
+```text
+M0–M8
+plus source-free artifact/security verification
+```
+
+This establishes the reusable scalar intrinsic substrate and first operation families.
+
+## Dispatch-elision layer complete
+
+Requires:
+
+```text
+M9–M10
+```
+
+only after shared execution-control legality is settled.
+
+## Advanced representation/domain expansion
+
+```text
+M11–M15
+```
+
+is measured follow-on work on the stable substrate.
+
+M16 remains optional/evidence-gated.
