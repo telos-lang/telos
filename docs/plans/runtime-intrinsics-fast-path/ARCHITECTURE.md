@@ -193,7 +193,10 @@ RuntimeIntrinsicOperation::NumberAdd
       -> IntAddI64
 
 RuntimeIntrinsicOperation::NumberAdd
-  + Guaranteed(FloatFloat)
+  + Guaranteed {
+        shape: FloatFloat,
+        basis: CanonicalDomain,
+    }
       -> FloatAddF64
 ```
 
@@ -306,7 +309,14 @@ The required model is:
 ```rust
 pub enum RuntimeRepresentationProof {
     Guarded(RuntimeIntrinsicFastShape),
-    Guaranteed(RuntimeIntrinsicFastShape),
+    Guaranteed {
+        shape: RuntimeIntrinsicFastShape,
+        basis: RuntimeRepresentationGuaranteeBasis,
+    },
+}
+
+pub enum RuntimeRepresentationGuaranteeBasis {
+    CanonicalDomain,
 }
 ```
 
