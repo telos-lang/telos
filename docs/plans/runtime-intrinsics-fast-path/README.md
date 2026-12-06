@@ -100,7 +100,10 @@ Runtime representation proof is explicit:
 
 ```rust
 RuntimeRepresentationProof::Guarded(shape)
-RuntimeRepresentationProof::Guaranteed(shape)
+RuntimeRepresentationProof::Guaranteed {
+    shape,
+    basis: CanonicalDomain,
+}
 ```
 
 For guarded immediate Int binary execution, the minimum runtime test is equivalent to:
