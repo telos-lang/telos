@@ -759,21 +759,25 @@ Give `RuntimeRepresentationProof::Guaranteed` a sound compiler/semantic owner.
 
 ## Implement
 
-Begin with conservative physical facts:
+Implement the first formally admissible guarantee basis:
 
-- known immediate constants/producers;
-- safe immutable local propagation;
-- same-shape control-flow merges.
+```text
+CanonicalDomain
+```
 
-Invalidate across:
+The trusted exact callable/operation semantic domain must prove that every legal operand value has one physical representation under the current runtime ABI.
 
-- LargeInt-capable arithmetic results;
-- opaque calls;
-- existential/Option wrapping;
-- unknown/mixed merges;
-- mutable captured state.
+Initial candidates are validated Float/Bool/Char domains.
 
-Do not create a full SSA optimizer solely for RIF.
+Explicitly reject:
+
+```text
+Int -> ImmediateInt
+```
+
+under `CanonicalDomain`, because LargeInt is legal.
+
+Do not add compiler-local constant/range/dataflow guarantees in this phase. Those require a separately ratified stable evidence/certificate design that formal artifact admission can independently verify.
 
 ## Exit gate
 
