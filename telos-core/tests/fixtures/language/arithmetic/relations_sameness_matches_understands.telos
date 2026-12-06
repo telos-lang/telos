@@ -2,16 +2,18 @@
 // spec: ===, matches, understands, ...
 
 from universe.ellipsis import Ellipsis
+from universe.selector import SelectorPattern
 
-// 1. === exact sameness
+// 1. === exact sameness: String is a Value, not an allocation-identity Object.
 let mut s1 = "hello"
 let mut s2 = "hello"
 System.print(s1 === s1)
 System.print(s1 === s2)
+System.print(s1 === "different")
 System.print(1 === 1)
 System.print(1 === 1.0)
 System.print(Some(1) === Some(1))
-System.print(None === None)
+System.print(Option<Int>::None === Option<Int>::None)
 
 // 2. candidate matches pattern
 System.print("abc" matches "abc")
@@ -24,7 +26,7 @@ System.print([1, 2] understands #nonExistentMethod)
 
 // 4. ... ellipsis
 System.print(...)
-System.print(... === Ellipsis.instance)
+System.print(... === Ellipsis())
 
 // 5. Comparison chain: 0 <= x < 10
 let mut x = 5
