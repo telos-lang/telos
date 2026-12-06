@@ -62,7 +62,7 @@ Seven metadata-load/test/branch instructions and six payload-load/multiply/check
 
 ### Layout-control baseline provenance
 
-A clean detached worktree `../rif-m6-baseline` was created at `e07bb775350311ef362ab4354edbb1d011ca56aa`, immediately before PR C replaces the legacy inline intrinsic opcode/executor with formally admitted resolved sites. It shares the exact Ecom sources, packages, Cargo manifests and lockfile of the current revision (verified `git diff --exit-code`). This is the pre-redesign legacy control, not an intrinsic-free binary. It retains broader legacy Int add/subtract/comparison/division/remainder lowering through `eligible_bilateral_int_intrinsic`; the current forcing slice admits only NumberMul. Thus Ecom differences cannot be attributed to interpreter layout alone. A generic-only workload is necessary, and numeric catalog coverage must be restored or matched before claiming equivalent whole-program optimization. Its separate release target directory prevents accidental replacement of the current executable.
+A clean detached worktree `../rif-m6-baseline` was created at `e07bb775350311ef362ab4354edbb1d011ca56aa`, immediately before PR C replaces the legacy inline intrinsic opcode/executor with formally admitted resolved sites. It shares the exact Ecom sources, packages, Cargo manifests and lockfile of the current revision (verified `git diff --exit-code`). This is the pre-redesign legacy control, not an intrinsic-free binary. It retains broader legacy Int add/subtract/floor-division/remainder lowering through `eligible_bilateral_int_intrinsic` (the relational entries in that selector are unreachable through the ordinary relational expression lowering); the current forcing slice admits only NumberMul. Thus Ecom differences cannot be attributed to interpreter layout alone. A generic-only workload is necessary, and numeric catalog coverage must be restored or matched before claiming equivalent whole-program optimization. Its separate release target directory prevents accidental replacement of the current executable.
 
 Use identical default release builds and each checkout's own Universe/package artifacts. Preserve baseline and implementation binaries and record SHA-256 and git revision. For the inert layout arm, follow the historical alignment perturbation (`RUSTFLAGS='-C llvm-args=-align-all-functions=5'`) at the same baseline revision; verify equivalent observable results and normalize disassembly before treating it as a layout-only draw. Do not compare timing while either release build or the corpus is running. Measure repeated fiscal/pricing and generic-dispatch runs across all arms in a quiet window; record dispersion and raw output. The prior local Archon executable is retained for inspection but cannot count as a provenance-known previous-good arm without independent provenance.
 
@@ -177,3 +177,25 @@ python3.12 benchmarks/vm/rif-m6-disassembly.py \
 ```
 
 The layout build is still active, and no final M6 acceptance decision has been made.
+
+### Executable artifact inventory: actual catalog coverage
+
+Decoded the existing Ecom `unit-lib-ecom.telosc` artifacts from the pinned release arms' smoke/parity runs using their matching executable decoders (offline inspection, no VM or release rebuild). Baseline ABI 18/schema 32 SHA-256 `59b2676b336974efc6123003b8ffadb6207e33d55a39a3a5ad2b002109e398c8`; M6 ABI 19/schema 37 SHA-256 `87d7cdbd048673821184ac8c696b6354914e1b1b998285987fc68598924b1669`. Each has 451 prototypes. Raw per-prototype/IP inventories: [legacy](evidence/m6-legacy-ecom-inventory.txt), [M6](evidence/m6-current-ecom-inventory.txt). These are emitted static instructions, not dynamic retirement counts, and do not establish that corresponding sites have identical semantics or hit rates.
+
+| Operation | Legacy static instructions | M6 static instructions |
+|---|---:|---:|
+| Add | 96 | 0 |
+| Subtract | 10 | 0 |
+| Multiply | 24 | 24 |
+| Floor divide | 14 | 0 |
+| Remainder | 8 | 0 |
+| Relational predicates | 0 | 0 |
+| **Total** | **152** | **24** |
+
+The old `eligible_bilateral_int_intrinsic` contains relational branches, but its sole caller is `compile_bilateral_binary`; `<`, `<=`, `>`, `>=` go through ordinary `emit_operator_send`, so their legacy executor entries were not emitted here. This corrects the earlier description of the legacy catalog.
+
+The actual hot callables show the difference directly: `priceBatch(_)` loses two adds and one remainder (retains multiply); `DiscountPolicy.apply(_)` loses floor divide and subtract (retains multiply); `Rate.apply(_,rounding)` loses floor divide, two remainder sites, and one add (retains four static multiply sites, including mutually exclusive branches); `signedFiscalRoundingBatch()` loses both loop adds. `Money.plus(_)` loses its add. Source-level inspection therefore identifies six removed arithmetic fast-path executions per pricing iteration in the usual non-rejected discount path, and at least four per fiscal iteration (two loop adds, quotient and remainder), before conditional rounding operations. This is a source-path estimate, not a measured retired-opcode count.
+
+This evidence confirms a substantial real coverage confound: the forcing slice has 128 fewer emitted intrinsic instructions (84.2%). It supports prioritizing restoration of exact, formally admitted Int add/subtract and floor-divide/remainder coverage before claiming legacy-equivalent Ecom performance. The M7 add/sub and selected predicates already landed; floor-divide/remainder require the explicit Phase G canonical kernel/exception contract, not reintroducing the legacy unproven opcode. A neutral generic-dispatch control alone does not satisfy the whole-program no-regression gate. Keep M6 performance acceptance open until the quiet four-arm comparison and any necessary matched-catalog follow-up establish attribution.
+
+Reproduce the inventory with `benchmarks/vm/rif-m6-artifact-inventory.rs`: compile using `rustc --edition 2024 -L dependency=<matching-target>/deps --extern telos_compiler_artifact=<matching-rlib> --extern telos_type_meta=<matching-rlib>`, adding `--cfg legacy` for the ABI 18 decoder, and run on the corresponding existing package artifact. The actual legacy reader used release decoder `777747e51aa6e68e` and type-meta `9c2da7e2351fec61`; the ABI 19 reader used debug decoder `b11bd59919e834fc` and type-meta `ad0f4e124756356a`. Decoder builds are not timing arms.
