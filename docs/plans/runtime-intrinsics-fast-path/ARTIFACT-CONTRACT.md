@@ -534,9 +534,12 @@ NumberAdd
 + FastShapeOnly
     -> IntAddI64 guarded executor
 
-NumberLess
-+ Guaranteed(ImmediateIntImmediateInt)
-    -> IntLessI64 unconditional executor
+FloatIsFinite
++ Guaranteed {
+      shape: Float,
+      basis: CanonicalDomain,
+  }
+    -> FloatIsFinite unconditional executor
 ```
 
 Do not preserve a nested operation/shape decision tree for every hit if it can be resolved once.
