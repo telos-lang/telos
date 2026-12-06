@@ -869,6 +869,91 @@ System.print(compareInts(7, 100000000000000000000))
     }
 }
 
+/// RIF-008: guarded Float arithmetic, comparisons and unary getters survive source-free admission.
+#[test]
+fn m8_float_intrinsics_survive_source_free_package_loading() {
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    use telos_compiler_artifact::executable::semantic::PortableRuntimeIntrinsicOperationV1;
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_type_meta::allocation::AllocationBudget;
+
+    let source = r#"
+fn add(_ a: Float, _ b: Float) -> Float { a + b }
+fn subtract(_ a: Float, _ b: Float) -> Float { a - b }
+fn multiply(_ a: Float, _ b: Float) -> Float { a * b }
+fn less(_ a: Float, _ b: Float) -> Bool { a < b }
+fn lessEqual(_ a: Float, _ b: Float) -> Bool { a <= b }
+fn greater(_ a: Float, _ b: Float) -> Bool { a > b }
+fn greaterEqual(_ a: Float, _ b: Float) -> Bool { a >= b }
+fn compare(_ a: Float, _ b: Float) -> Ordering { a <=> b }
+fn finite(_ a: Float) -> Bool { a.isFinite }
+fn nan(_ a: Float) -> Bool { a.isNaN }
+fn infinite(_ a: Float) -> Bool { a.isInfinite }
+fn absolute(_ a: Float) -> Float { a.abs }
+System.print(add(-2.5, 4.0))
+System.print(subtract(-2.5, 4.0))
+System.print(multiply(-2.5, 4.0))
+System.print(less(-2.5, 4.0))
+System.print(lessEqual(-2.5, 4.0))
+System.print(greater(-2.5, 4.0))
+System.print(greaterEqual(-2.5, 4.0))
+System.print(compare(-2.5, 4.0))
+System.print(finite(-2.5))
+System.print(nan(-2.5))
+System.print(infinite(-2.5))
+System.print(absolute(-2.5))
+"#;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(&scratch.path().join("packages"), "riffloat", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into())).expect("compile source");
+    let mut source_vm = universe.new_vm().expect("source VM");
+    let output = BufferedOutput::new();
+    let source_captured = output.handle();
+    source_vm.set_output(Box::new(output));
+    #[cfg(feature = "runtime-counters")]
+    source_vm.runtime_counters.reset();
+    source_vm.run_compiled(&program).expect("run source");
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build RIF package");
+    let container = TeloscContainerView::parse(&artifact.bytes, &limits).expect("parse artifact");
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).expect("executable"),
+        &limits, &ExecutableImageLimitsV1::default(), &mut AllocationBudget::new(128 * 1024 * 1024),
+    ).expect("decode executable");
+    let sites = image.semantic_pools.iter().flat_map(|pool| &pool.runtime_intrinsics).collect::<Vec<_>>();
+    assert_eq!(sites.len(), 12, "one proof per operation");
+    for operation in [PortableRuntimeIntrinsicOperationV1::NumberAdd, PortableRuntimeIntrinsicOperationV1::NumberSub, PortableRuntimeIntrinsicOperationV1::NumberMul, PortableRuntimeIntrinsicOperationV1::NumberLess, PortableRuntimeIntrinsicOperationV1::NumberLessEqual, PortableRuntimeIntrinsicOperationV1::NumberGreater, PortableRuntimeIntrinsicOperationV1::NumberGreaterEqual, PortableRuntimeIntrinsicOperationV1::NumberCompare, PortableRuntimeIntrinsicOperationV1::FloatIsFinite, PortableRuntimeIntrinsicOperationV1::FloatIsNaN, PortableRuntimeIntrinsicOperationV1::FloatIsInfinite, PortableRuntimeIntrinsicOperationV1::FloatAbs] {
+        let site = sites.iter().find(|site| site.operation == operation).expect("one proof per operation");
+        assert!(site.native_anchor.is_none(), "package must resolve Universe anchor, not own a native anchor");
+    }
+    assert_eq!(image.prototypes.iter().flat_map(|proto| &proto.code).filter(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 2, .. })).count(), 8);
+    assert_eq!(image.prototypes.iter().flat_map(|proto| &proto.code).filter(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 1, .. })).count(), 4);
+    std::fs::remove_dir_all(project.join("src")).expect("remove source before admission");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load admitted package");
+    let mut vm = universe.new_vm().expect("artifact VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    #[cfg(feature = "runtime-counters")]
+    vm.runtime_counters.reset();
+    loaded.install_into(&mut vm).expect("execute without source");
+    assert_eq!(captured.bytes(), source_captured.bytes());
+    #[cfg(feature = "runtime-counters")]
+    for counters in [&source_vm.runtime_counters.runtime_intrinsic, &vm.runtime_counters.runtime_intrinsic] {
+        for operation in ["NumberAdd", "NumberSub", "NumberMul", "NumberLess", "NumberLessEqual", "NumberGreater", "NumberGreaterEqual", "NumberCompare", "FloatIsFinite", "FloatIsNaN", "FloatIsInfinite", "FloatAbs"] {
+            let counts = counters.operation(operation).expect("observed operation");
+            assert_eq!(counts.attempts, 1);
+            assert_eq!(counts.fast_hits, 1);
+            assert_eq!(counts.representation_misses, 0);
+            assert_eq!(counts.generic_fallbacks, 0);
+            assert_eq!(counts.allocations, 0);
+        }
+    }
+}
+
 /// C9 / schema 10: a package compiled to `.telosc` persists both proven and
 /// checked send-site rows, and a source-free load still enforces the checked
 /// caller contract of a `Dynamic` send at its result boundary.
