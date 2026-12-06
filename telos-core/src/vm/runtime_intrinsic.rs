@@ -46,6 +46,19 @@ pub enum RuntimeIntrinsicExecutor {
     FloatIsNaN,
     FloatIsInfinite,
     FloatAbs,
+    BoolNot,
+    CharCodePoint,
+    CharUtf8Length,
+    CharIsAscii,
+    CharIsAsciiDigit,
+    CharIsAsciiAlphabetic,
+    CharIsAsciiLowercase,
+    CharIsAsciiUppercase,
+    CharIsAsciiAlphanumeric,
+    CharIsAsciiHexDigit,
+    CharIsWhitespace,
+    CharIsControl,
+    CharHash,
 }
 
 impl RuntimeIntrinsicExecutor {
@@ -72,6 +85,19 @@ impl RuntimeIntrinsicExecutor {
             Self::FloatIsNaN => RuntimeIntrinsicOperation::FloatIsNaN,
             Self::FloatIsInfinite => RuntimeIntrinsicOperation::FloatIsInfinite,
             Self::FloatAbs => RuntimeIntrinsicOperation::FloatAbs,
+            Self::BoolNot => RuntimeIntrinsicOperation::BoolNot,
+            Self::CharCodePoint => RuntimeIntrinsicOperation::CharCodePoint,
+            Self::CharUtf8Length => RuntimeIntrinsicOperation::CharUtf8Length,
+            Self::CharIsAscii => RuntimeIntrinsicOperation::CharIsAscii,
+            Self::CharIsAsciiDigit => RuntimeIntrinsicOperation::CharIsAsciiDigit,
+            Self::CharIsAsciiAlphabetic => RuntimeIntrinsicOperation::CharIsAsciiAlphabetic,
+            Self::CharIsAsciiLowercase => RuntimeIntrinsicOperation::CharIsAsciiLowercase,
+            Self::CharIsAsciiUppercase => RuntimeIntrinsicOperation::CharIsAsciiUppercase,
+            Self::CharIsAsciiAlphanumeric => RuntimeIntrinsicOperation::CharIsAsciiAlphanumeric,
+            Self::CharIsAsciiHexDigit => RuntimeIntrinsicOperation::CharIsAsciiHexDigit,
+            Self::CharIsWhitespace => RuntimeIntrinsicOperation::CharIsWhitespace,
+            Self::CharIsControl => RuntimeIntrinsicOperation::CharIsControl,
+            Self::CharHash => RuntimeIntrinsicOperation::CharHash,
         }
     }
 
@@ -81,6 +107,8 @@ impl RuntimeIntrinsicExecutor {
             Self::IntMulI64 | Self::IntAddI64 | Self::IntSubI64 | Self::IntLessI64 | Self::IntLessEqualI64 | Self::IntGreaterI64 | Self::IntGreaterEqualI64 | Self::IntCompareI64 => RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
             Self::FloatMul | Self::FloatAdd | Self::FloatSub | Self::FloatLess | Self::FloatLessEqual | Self::FloatGreater | Self::FloatGreaterEqual | Self::FloatCompare => RuntimeIntrinsicFastShape::FloatFloat,
             Self::FloatIsFinite | Self::FloatIsNaN | Self::FloatIsInfinite | Self::FloatAbs => RuntimeIntrinsicFastShape::Float,
+            Self::BoolNot => RuntimeIntrinsicFastShape::Bool,
+            Self::CharCodePoint | Self::CharUtf8Length | Self::CharIsAscii | Self::CharIsAsciiDigit | Self::CharIsAsciiAlphabetic | Self::CharIsAsciiLowercase | Self::CharIsAsciiUppercase | Self::CharIsAsciiAlphanumeric | Self::CharIsAsciiHexDigit | Self::CharIsWhitespace | Self::CharIsControl | Self::CharHash => RuntimeIntrinsicFastShape::Char,
         }
     }
 
@@ -273,6 +301,19 @@ pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof)
         (RuntimeIntrinsicOperation::FloatIsNaN, RuntimeIntrinsicFastShape::Float, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatIsNaN,
         (RuntimeIntrinsicOperation::FloatIsInfinite, RuntimeIntrinsicFastShape::Float, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatIsInfinite,
         (RuntimeIntrinsicOperation::FloatAbs, RuntimeIntrinsicFastShape::Float, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatAbs,
+        (RuntimeIntrinsicOperation::BoolNot, RuntimeIntrinsicFastShape::Bool, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::BoolNot,
+        (RuntimeIntrinsicOperation::CharCodePoint, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharCodePoint,
+        (RuntimeIntrinsicOperation::CharUtf8Length, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharUtf8Length,
+        (RuntimeIntrinsicOperation::CharIsAscii, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsAscii,
+        (RuntimeIntrinsicOperation::CharIsAsciiDigit, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsAsciiDigit,
+        (RuntimeIntrinsicOperation::CharIsAsciiAlphabetic, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsAsciiAlphabetic,
+        (RuntimeIntrinsicOperation::CharIsAsciiLowercase, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsAsciiLowercase,
+        (RuntimeIntrinsicOperation::CharIsAsciiUppercase, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsAsciiUppercase,
+        (RuntimeIntrinsicOperation::CharIsAsciiAlphanumeric, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsAsciiAlphanumeric,
+        (RuntimeIntrinsicOperation::CharIsAsciiHexDigit, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsAsciiHexDigit,
+        (RuntimeIntrinsicOperation::CharIsWhitespace, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsWhitespace,
+        (RuntimeIntrinsicOperation::CharIsControl, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsControl,
+        (RuntimeIntrinsicOperation::CharHash, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharHash,
         _ => {
             return Err(RuntimeError::Internal(format!(
                 "no runtime intrinsic executor implemented for ({:?}, {:?}, {:?})",
@@ -422,6 +463,29 @@ impl VM {
                         RuntimeIntrinsicExecutor::FloatIsInfinite => Value::bool(value.is_infinite()),
                         RuntimeIntrinsicExecutor::FloatAbs => crate::primitive::float::float_abs_kernel(value),
                         _ => unreachable!("resolved unary Float lane must have unary executor"),
+                    };
+                    return Ok(RuntimeIntrinsicOutcome::Hit(result));
+                }
+                if resolved.executor.fast_shape() == RuntimeIntrinsicFastShape::Bool {
+                    let Some(value) = self.stack[len - 1].as_raw_bool() else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                    return Ok(RuntimeIntrinsicOutcome::Hit(Value::bool(!value)));
+                }
+                if resolved.executor.fast_shape() == RuntimeIntrinsicFastShape::Char {
+                    let Some(value) = self.stack[len - 1].as_raw_char() else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                    let result = match resolved.executor {
+                        RuntimeIntrinsicExecutor::CharCodePoint => Value::int(value as u32 as i64),
+                        RuntimeIntrinsicExecutor::CharUtf8Length => Value::int(value.len_utf8() as i64),
+                        RuntimeIntrinsicExecutor::CharIsAscii => Value::bool(value.is_ascii()),
+                        RuntimeIntrinsicExecutor::CharIsAsciiDigit => Value::bool(value.is_ascii_digit()),
+                        RuntimeIntrinsicExecutor::CharIsAsciiAlphabetic => Value::bool(value.is_ascii_alphabetic()),
+                        RuntimeIntrinsicExecutor::CharIsAsciiLowercase => Value::bool(value.is_ascii_lowercase()),
+                        RuntimeIntrinsicExecutor::CharIsAsciiUppercase => Value::bool(value.is_ascii_uppercase()),
+                        RuntimeIntrinsicExecutor::CharIsAsciiAlphanumeric => Value::bool(value.is_ascii_alphanumeric()),
+                        RuntimeIntrinsicExecutor::CharIsAsciiHexDigit => Value::bool(value.is_ascii_hexdigit()),
+                        RuntimeIntrinsicExecutor::CharIsWhitespace => Value::bool(value.is_whitespace()),
+                        RuntimeIntrinsicExecutor::CharIsControl => Value::bool(value.is_control()),
+                        RuntimeIntrinsicExecutor::CharHash => Value::int(value as u32 as i64),
+                        _ => unreachable!("resolved Char lane must have Char executor"),
                     };
                     return Ok(RuntimeIntrinsicOutcome::Hit(result));
                 }

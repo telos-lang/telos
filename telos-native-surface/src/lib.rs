@@ -343,9 +343,13 @@ pub const fn runtime_intrinsic_shape_spec(
     const INT_INT: &[Shape] = &[Shape::ImmediateIntImmediateInt];
     const FLOAT_FLOAT: &[Shape] = &[Shape::FloatFloat];
     const FLOAT: &[Shape] = &[Shape::Float];
+    const BOOL: &[Shape] = &[Shape::Bool];
+    const CHAR: &[Shape] = &[Shape::Char];
     const NUMERIC_BOTH: &[Shape] = &[Shape::ImmediateIntImmediateInt, Shape::FloatFloat];
 
     match (operation, key.owner, key.side) {
+        (Op::BoolNot, UniverseKey::Bool, NativeDispatch::Instance) if key.arm.is_empty() => Some((BOOL, Dom::Canonical(Shape::Bool))),
+        (Op::CharCodePoint | Op::CharUtf8Length | Op::CharIsAscii | Op::CharIsAsciiDigit | Op::CharIsAsciiAlphabetic | Op::CharIsAsciiLowercase | Op::CharIsAsciiUppercase | Op::CharIsAsciiAlphanumeric | Op::CharIsAsciiHexDigit | Op::CharIsWhitespace | Op::CharIsControl | Op::CharHash, UniverseKey::Char, NativeDispatch::Instance) if key.arm.is_empty() => Some((CHAR, Dom::Canonical(Shape::Char))),
         (Op::FloatIsFinite | Op::FloatIsNaN | Op::FloatIsInfinite | Op::FloatAbs, UniverseKey::Float, NativeDispatch::Instance) if key.arm.is_empty() => Some((FLOAT, Dom::Canonical(Shape::Float))),
         (Op::NumberAdd | Op::NumberSub | Op::NumberMul, UniverseKey::Number, NativeDispatch::Instance) => {
             if str_eq(key.arm, "Int") {
@@ -470,12 +474,17 @@ pub fn validate_runtime_intrinsic_expectations(records: &[NativeSurfaceRecord]) 
         }
 
         match operation {
-            Op::FloatIsFinite | Op::FloatIsNaN | Op::FloatIsInfinite | Op::NumberLess | Op::NumberLessEqual | Op::NumberGreater | Op::NumberGreaterEqual => {
+            Op::BoolNot | Op::CharIsAscii | Op::CharIsAsciiDigit | Op::CharIsAsciiAlphabetic | Op::CharIsAsciiLowercase | Op::CharIsAsciiUppercase | Op::CharIsAsciiAlphanumeric | Op::CharIsAsciiHexDigit | Op::CharIsWhitespace | Op::CharIsControl | Op::FloatIsFinite | Op::FloatIsNaN | Op::FloatIsInfinite | Op::NumberLess | Op::NumberLessEqual | Op::NumberGreater | Op::NumberGreaterEqual => {
                 if !matches!(record.returns(), TypeExprSpec::Universe(UniverseKey::Bool)) {
                     failures.push(format!(
                         "runtime_intrinsic {:?} on {:?} requires Bool return type, found {:?}",
                         operation, key, record.returns()
                     ));
+                }
+            }
+            Op::CharCodePoint | Op::CharUtf8Length | Op::CharHash => {
+                if !matches!(record.returns(), TypeExprSpec::Universe(UniverseKey::Int)) {
+                    failures.push(format!("runtime_intrinsic {:?} requires Int return type", operation));
                 }
             }
             Op::FloatAbs => {

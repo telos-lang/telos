@@ -2181,6 +2181,19 @@ pub(super) fn runtime_intrinsic_operation(
         portable::PortableRuntimeIntrinsicOperationV1::FloatIsNaN => Op::FloatIsNaN,
         portable::PortableRuntimeIntrinsicOperationV1::FloatIsInfinite => Op::FloatIsInfinite,
         portable::PortableRuntimeIntrinsicOperationV1::FloatAbs => Op::FloatAbs,
+        portable::PortableRuntimeIntrinsicOperationV1::BoolNot => Op::BoolNot,
+        portable::PortableRuntimeIntrinsicOperationV1::CharCodePoint => Op::CharCodePoint,
+        portable::PortableRuntimeIntrinsicOperationV1::CharUtf8Length => Op::CharUtf8Length,
+        portable::PortableRuntimeIntrinsicOperationV1::CharIsAscii => Op::CharIsAscii,
+        portable::PortableRuntimeIntrinsicOperationV1::CharIsAsciiDigit => Op::CharIsAsciiDigit,
+        portable::PortableRuntimeIntrinsicOperationV1::CharIsAsciiAlphabetic => Op::CharIsAsciiAlphabetic,
+        portable::PortableRuntimeIntrinsicOperationV1::CharIsAsciiLowercase => Op::CharIsAsciiLowercase,
+        portable::PortableRuntimeIntrinsicOperationV1::CharIsAsciiUppercase => Op::CharIsAsciiUppercase,
+        portable::PortableRuntimeIntrinsicOperationV1::CharIsAsciiAlphanumeric => Op::CharIsAsciiAlphanumeric,
+        portable::PortableRuntimeIntrinsicOperationV1::CharIsAsciiHexDigit => Op::CharIsAsciiHexDigit,
+        portable::PortableRuntimeIntrinsicOperationV1::CharIsWhitespace => Op::CharIsWhitespace,
+        portable::PortableRuntimeIntrinsicOperationV1::CharIsControl => Op::CharIsControl,
+        portable::PortableRuntimeIntrinsicOperationV1::CharHash => Op::CharHash,
     }
 }
 
@@ -2193,6 +2206,8 @@ pub(super) fn runtime_intrinsic_fast_shape(
         portable::PortableRuntimeIntrinsicFastShapeV1::ImmediateIntImmediateInt => Shape::ImmediateIntImmediateInt,
         portable::PortableRuntimeIntrinsicFastShapeV1::Float => Shape::Float,
         portable::PortableRuntimeIntrinsicFastShapeV1::FloatFloat => Shape::FloatFloat,
+        portable::PortableRuntimeIntrinsicFastShapeV1::Bool => Shape::Bool,
+        portable::PortableRuntimeIntrinsicFastShapeV1::Char => Shape::Char,
     }
 }
 

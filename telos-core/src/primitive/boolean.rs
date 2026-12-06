@@ -151,6 +151,7 @@ pub fn bool_or(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveResult<V
     returns = Bool,
     types = "() -> Bool",
     intrinsic = BoolNot,
+    runtime_intrinsic = BoolNot,
     effects = pure
 )]
 pub fn bool_not(_vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {

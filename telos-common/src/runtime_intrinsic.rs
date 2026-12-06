@@ -25,6 +25,19 @@ pub enum RuntimeIntrinsicOperation {
     FloatIsNaN,
     FloatIsInfinite,
     FloatAbs,
+    BoolNot,
+    CharCodePoint,
+    CharUtf8Length,
+    CharIsAscii,
+    CharIsAsciiDigit,
+    CharIsAsciiAlphabetic,
+    CharIsAsciiLowercase,
+    CharIsAsciiUppercase,
+    CharIsAsciiAlphanumeric,
+    CharIsAsciiHexDigit,
+    CharIsWhitespace,
+    CharIsControl,
+    CharHash,
 }
 
 /// Representation-independent stack contract of a runtime intrinsic operation.
@@ -44,13 +57,15 @@ pub enum RuntimeIntrinsicFastShape {
     ImmediateIntImmediateInt,
     Float,
     FloatFloat,
+    Bool,
+    Char,
 }
 
 impl RuntimeIntrinsicFastShape {
     /// Number of runtime operand values consumed by this representation lane.
     pub const fn operand_count(self) -> u8 {
         match self {
-            Self::ImmediateInt | Self::Float => 1,
+            Self::ImmediateInt | Self::Float | Self::Bool | Self::Char => 1,
             Self::ImmediateIntImmediateInt | Self::FloatFloat => 2,
         }
     }
@@ -178,6 +193,19 @@ impl RuntimeIntrinsicOperation {
             "FloatIsNaN" => Some(Self::FloatIsNaN),
             "FloatIsInfinite" => Some(Self::FloatIsInfinite),
             "FloatAbs" => Some(Self::FloatAbs),
+            "BoolNot" => Some(Self::BoolNot),
+            "CharCodePoint" => Some(Self::CharCodePoint),
+            "CharUtf8Length" => Some(Self::CharUtf8Length),
+            "CharIsAscii" => Some(Self::CharIsAscii),
+            "CharIsAsciiDigit" => Some(Self::CharIsAsciiDigit),
+            "CharIsAsciiAlphabetic" => Some(Self::CharIsAsciiAlphabetic),
+            "CharIsAsciiLowercase" => Some(Self::CharIsAsciiLowercase),
+            "CharIsAsciiUppercase" => Some(Self::CharIsAsciiUppercase),
+            "CharIsAsciiAlphanumeric" => Some(Self::CharIsAsciiAlphanumeric),
+            "CharIsAsciiHexDigit" => Some(Self::CharIsAsciiHexDigit),
+            "CharIsWhitespace" => Some(Self::CharIsWhitespace),
+            "CharIsControl" => Some(Self::CharIsControl),
+            "CharHash" => Some(Self::CharHash),
             _ => None,
         }
     }
@@ -197,6 +225,19 @@ impl RuntimeIntrinsicOperation {
             Self::FloatIsNaN => "FloatIsNaN",
             Self::FloatIsInfinite => "FloatIsInfinite",
             Self::FloatAbs => "FloatAbs",
+            Self::BoolNot => "BoolNot",
+            Self::CharCodePoint => "CharCodePoint",
+            Self::CharUtf8Length => "CharUtf8Length",
+            Self::CharIsAscii => "CharIsAscii",
+            Self::CharIsAsciiDigit => "CharIsAsciiDigit",
+            Self::CharIsAsciiAlphabetic => "CharIsAsciiAlphabetic",
+            Self::CharIsAsciiLowercase => "CharIsAsciiLowercase",
+            Self::CharIsAsciiUppercase => "CharIsAsciiUppercase",
+            Self::CharIsAsciiAlphanumeric => "CharIsAsciiAlphanumeric",
+            Self::CharIsAsciiHexDigit => "CharIsAsciiHexDigit",
+            Self::CharIsWhitespace => "CharIsWhitespace",
+            Self::CharIsControl => "CharIsControl",
+            Self::CharHash => "CharHash",
         }
     }
 
@@ -219,7 +260,7 @@ impl RuntimeIntrinsicOperation {
                 operands: 2,
                 result_count: 1,
             },
-            Self::FloatIsFinite | Self::FloatIsNaN | Self::FloatIsInfinite | Self::FloatAbs => RuntimeIntrinsicOperationDescriptor { operands: 1, result_count: 1 },
+            Self::FloatIsFinite | Self::FloatIsNaN | Self::FloatIsInfinite | Self::FloatAbs | Self::BoolNot | Self::CharCodePoint | Self::CharUtf8Length | Self::CharIsAscii | Self::CharIsAsciiDigit | Self::CharIsAsciiAlphabetic | Self::CharIsAsciiLowercase | Self::CharIsAsciiUppercase | Self::CharIsAsciiAlphanumeric | Self::CharIsAsciiHexDigit | Self::CharIsWhitespace | Self::CharIsControl | Self::CharHash => RuntimeIntrinsicOperationDescriptor { operands: 1, result_count: 1 },
         }
     }
 
@@ -305,6 +346,14 @@ impl RuntimeIntrinsicOperation {
                 may_allocate: false, may_raise: false, may_decline: false,
                 requires_call_environment: false, requires_caller_authority: false, requires_native_context: false, may_reenter: false,
                 supports_branch_fusion: !matches!(self, Op::FloatAbs), supports_input_quickening: true, supports_micro_run: true,
+            }),
+            (Op::BoolNot, Shape::Bool, Cov::FastShapeOnly) |
+            (Op::CharCodePoint | Op::CharUtf8Length | Op::CharIsAscii | Op::CharIsAsciiDigit | Op::CharIsAsciiAlphabetic | Op::CharIsAsciiLowercase | Op::CharIsAsciiUppercase | Op::CharIsAsciiAlphanumeric | Op::CharIsAsciiHexDigit | Op::CharIsWhitespace | Op::CharIsControl | Op::CharHash, Shape::Char, Cov::FastShapeOnly) => Some(RuntimeIntrinsicExecutionLaneContract {
+                totality: Totality::TotalOnFastShape,
+                may_allocate: false, may_raise: false, may_decline: false,
+                requires_call_environment: false, requires_caller_authority: false, requires_native_context: false, may_reenter: false,
+                supports_branch_fusion: !matches!(self, Op::CharCodePoint | Op::CharUtf8Length | Op::CharHash),
+                supports_input_quickening: true, supports_micro_run: true,
             }),
             _ => None,
         }

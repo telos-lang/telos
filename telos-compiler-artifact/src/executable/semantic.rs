@@ -1028,6 +1028,19 @@ tagged!(PortableRuntimeIntrinsicOperationV1 {
     9 => FloatIsNaN,
     10 => FloatIsInfinite,
     11 => FloatAbs,
+    12 => BoolNot,
+    13 => CharCodePoint,
+    14 => CharUtf8Length,
+    15 => CharIsAscii,
+    16 => CharIsAsciiDigit,
+    17 => CharIsAsciiAlphabetic,
+    18 => CharIsAsciiLowercase,
+    19 => CharIsAsciiUppercase,
+    20 => CharIsAsciiAlphanumeric,
+    21 => CharIsAsciiHexDigit,
+    22 => CharIsWhitespace,
+    23 => CharIsControl,
+    24 => CharHash,
 });
 
 tagged!(PortableRuntimeIntrinsicFastShapeV1 {
@@ -1035,6 +1048,8 @@ tagged!(PortableRuntimeIntrinsicFastShapeV1 {
     1 => ImmediateIntImmediateInt,
     2 => Float,
     3 => FloatFloat,
+    4 => Bool,
+    5 => Char,
 });
 
 tagged!(PortableRuntimeRepresentationGuaranteeBasisV1 {

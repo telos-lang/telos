@@ -563,3 +563,54 @@ fn absF(_ a: Float) -> Float { a.abs }
         }
     }
 }
+
+#[test]
+fn m8_bool_char_immediate_differential() {
+    use telos_common::runtime_intrinsic::{RuntimeIntrinsicFastShape as Shape, RuntimeRepresentationProof as Proof};
+    let source = r#"
+fn negate(_ a: Bool) -> Bool { not a }
+fn point(_ a: Char) -> Int { a.codePoint }
+fn width(_ a: Char) -> Int { a.utf8Length }
+fn ascii(_ a: Char) -> Bool { a.isAscii }
+fn digit(_ a: Char) -> Bool { a.isAsciiDigit }
+fn alphabetic(_ a: Char) -> Bool { a.isAsciiAlphabetic }
+fn lower(_ a: Char) -> Bool { a.isAsciiLowercase }
+fn upper(_ a: Char) -> Bool { a.isAsciiUppercase }
+fn alphanumeric(_ a: Char) -> Bool { a.isAsciiAlphanumeric }
+fn hexDigit(_ a: Char) -> Bool { a.isAsciiHexDigit }
+fn whitespace(_ a: Char) -> Bool { a.isWhitespace }
+fn control(_ a: Char) -> Bool { a.isControl }
+fn hashChar(_ a: Char) -> Int { a.hash }
+"#;
+    let (mut vm, program) = run_inline(source);
+    let lowering = &program.modules[&program.entry].lowering;
+    assert_eq!(lowering.runtime_intrinsics.len(), 13, "immediate projections: {:?}",lowering.runtime_intrinsics);
+    assert!(lowering.runtime_intrinsics.values().all(|s| matches!(s.representation, Proof::Guarded(Shape::Bool | Shape::Char))));
+    let mut generic = program.clone();
+    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering).runtime_intrinsics.clear();
+    let mut baseline = VM::new();
+    baseline.run_compiled(&generic).unwrap();
+    for name in ["negate","point","width","ascii","digit","alphabetic","lower","upper","alphanumeric","hexDigit","whitespace","control","hashChar"] {
+        let callable = lowering.detached_methods.values().find(|s| s.callable.selector.encode() == format!("{name}(_)")).expect(name).callable.clone();
+        let values = if name == "negate" { vec![Value::bool(false),Value::bool(true)] } else {
+            ['\0','\t','\n',' ','0','9','a','F','Z','g','\u{7f}','é','\u{a0}','中','\u{1f600}','\u{10ffff}'].into_iter().map(Value::char).collect()
+        };
+        #[cfg(feature = "runtime-counters")]
+        vm.runtime_counters.reset();
+        for value in &values {
+            let actual = vm.invoke_callable(&callable,None,&[*value]).unwrap();
+            let expected = baseline.invoke_callable(&callable,None,&[*value]).unwrap();
+            assert_eq!(actual,expected,"{name} {value:?}");
+        }
+        #[cfg(feature = "runtime-counters")]
+        {
+            let counts = &vm.runtime_counters.runtime_intrinsic;
+            assert_eq!(counts.attempts,values.len() as u64,"{name}");
+            assert_eq!(counts.fast_hits,counts.attempts);
+            assert_eq!(counts.generic_fallbacks,0);
+            assert_eq!(counts.allocations,0);
+            assert_eq!(counts.scratch_reserve_ops,0);
+            assert_eq!(vm.runtime_counters.frame.native_activations,0);
+        }
+    }
+}

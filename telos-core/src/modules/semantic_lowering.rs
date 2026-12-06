@@ -5011,6 +5011,34 @@ fn is_canonical_float_operand_type(store: &TypeStore, ty: TypeId) -> bool {
     }
 }
 
+fn is_canonical_char_operand_type(store: &TypeStore, ty: TypeId) -> bool {
+    let char_decl = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Char);
+    match store.get(ty) {
+        TypeData::Nominal { declaration } => *declaration == char_decl,
+        TypeData::Exact(val_id) => {
+            let values = store.values();
+            values
+                .get(telos_semantic::static_value::StaticValueRef::new(values.id(), *val_id))
+                .is_ok_and(|data| matches!(data, telos_semantic::static_value::StaticValueData::Char(_)))
+        }
+        _ => false,
+    }
+}
+
+fn is_canonical_bool_operand_type(store: &TypeStore, ty: TypeId) -> bool {
+    let bool_decl = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Bool);
+    match store.get(ty) {
+        TypeData::Nominal { declaration } => *declaration == bool_decl,
+        TypeData::Exact(val_id) => {
+            let values = store.values();
+            values
+                .get(telos_semantic::static_value::StaticValueRef::new(values.id(), *val_id))
+                .is_ok_and(|data| matches!(data, telos_semantic::static_value::StaticValueData::Bool(_)))
+        }
+        _ => false,
+    }
+}
+
 /// Returns whether bypassing callable activation for `callable` would skip any
 /// committed attribute mediation/interception chain.
 fn callable_has_attribute_interception(
@@ -5098,6 +5126,10 @@ fn project_runtime_intrinsics(
                     RuntimeIntrinsicFastShape::ImmediateIntImmediateInt
                 } else if is_canonical_float_operand_type(&snapshot.store, receiver) {
                     if binding.operation.descriptor().operands == 1 { RuntimeIntrinsicFastShape::Float } else { RuntimeIntrinsicFastShape::FloatFloat }
+                } else if is_canonical_bool_operand_type(&snapshot.store, receiver) {
+                    RuntimeIntrinsicFastShape::Bool
+                } else if is_canonical_char_operand_type(&snapshot.store, receiver) {
+                    RuntimeIntrinsicFastShape::Char
                 } else { continue; };
                 let coverage = RuntimeIntrinsicCoverage::FastShapeOnly;
                 let Some(contract) = registry.execution_lane_contract(binding, shape, coverage) else { continue; };

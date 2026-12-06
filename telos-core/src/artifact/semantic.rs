@@ -2631,6 +2631,19 @@ fn portable_runtime_intrinsic_operation(
         Op::FloatIsNaN => PortableRuntimeIntrinsicOperationV1::FloatIsNaN,
         Op::FloatIsInfinite => PortableRuntimeIntrinsicOperationV1::FloatIsInfinite,
         Op::FloatAbs => PortableRuntimeIntrinsicOperationV1::FloatAbs,
+        Op::BoolNot => PortableRuntimeIntrinsicOperationV1::BoolNot,
+        Op::CharCodePoint => PortableRuntimeIntrinsicOperationV1::CharCodePoint,
+        Op::CharUtf8Length => PortableRuntimeIntrinsicOperationV1::CharUtf8Length,
+        Op::CharIsAscii => PortableRuntimeIntrinsicOperationV1::CharIsAscii,
+        Op::CharIsAsciiDigit => PortableRuntimeIntrinsicOperationV1::CharIsAsciiDigit,
+        Op::CharIsAsciiAlphabetic => PortableRuntimeIntrinsicOperationV1::CharIsAsciiAlphabetic,
+        Op::CharIsAsciiLowercase => PortableRuntimeIntrinsicOperationV1::CharIsAsciiLowercase,
+        Op::CharIsAsciiUppercase => PortableRuntimeIntrinsicOperationV1::CharIsAsciiUppercase,
+        Op::CharIsAsciiAlphanumeric => PortableRuntimeIntrinsicOperationV1::CharIsAsciiAlphanumeric,
+        Op::CharIsAsciiHexDigit => PortableRuntimeIntrinsicOperationV1::CharIsAsciiHexDigit,
+        Op::CharIsWhitespace => PortableRuntimeIntrinsicOperationV1::CharIsWhitespace,
+        Op::CharIsControl => PortableRuntimeIntrinsicOperationV1::CharIsControl,
+        Op::CharHash => PortableRuntimeIntrinsicOperationV1::CharHash,
     }
 }
 
@@ -2643,6 +2656,8 @@ fn portable_runtime_intrinsic_fast_shape(
         Shape::ImmediateIntImmediateInt => PortableRuntimeIntrinsicFastShapeV1::ImmediateIntImmediateInt,
         Shape::Float => PortableRuntimeIntrinsicFastShapeV1::Float,
         Shape::FloatFloat => PortableRuntimeIntrinsicFastShapeV1::FloatFloat,
+        Shape::Bool => PortableRuntimeIntrinsicFastShapeV1::Bool,
+        Shape::Char => PortableRuntimeIntrinsicFastShapeV1::Char,
     }
 }
 
