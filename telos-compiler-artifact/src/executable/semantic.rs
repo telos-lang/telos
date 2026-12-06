@@ -1041,6 +1041,8 @@ tagged!(PortableRuntimeIntrinsicOperationV1 {
     22 => CharIsWhitespace,
     23 => CharIsControl,
     24 => CharHash,
+    25 => NumberFloorDiv,
+    26 => NumberMod,
 });
 
 tagged!(PortableRuntimeIntrinsicFastShapeV1 {

@@ -71,6 +71,27 @@ pub fn floor_divide_remainder(dividend: &BigInt, divisor: &BigInt, limit: usize)
     Ok((quotient, remainder))
 }
 
+/// Allocation-free floor division for immediate operands. Preserve the same
+/// quotient/remainder sign law and *both* bit-limit checks as the BigInt kernel.
+pub fn floor_divide_remainder_i64(a: i64, b: i64, limit: usize) -> Result<(i128, i64), IntKernelError> {
+    if b == 0 { return Err(IntKernelError::DivideByZero); }
+    let (quotient, remainder) = if a == i64::MIN && b == -1 {
+        (-(i64::MIN as i128), 0)
+    } else {
+        let q = a / b;
+        let r = a % b;
+        if r != 0 && (r < 0) != (b < 0) {
+            (i128::from(q) - 1, r + b)
+        } else {
+            (i128::from(q), r)
+        }
+    };
+    let quotient_bits = (128 - quotient.unsigned_abs().leading_zeros()) as usize;
+    let remainder_bits = (64 - remainder.unsigned_abs().leading_zeros()) as usize;
+    if quotient_bits > limit || remainder_bits > limit { return Err(IntKernelError::BitLimit); }
+    Ok((quotient, remainder))
+}
+
 /// Total order of two exact integers.
 pub fn compare(left: &BigInt, right: &BigInt) -> Ordering {
     left.cmp(right)
@@ -91,6 +112,17 @@ mod tests {
         assert_eq!(floor_divide_remainder(&int(7), &int(-2), limit), Ok((int(-4), int(-1))));
         assert_eq!(floor_divide_remainder(&int(-7), &int(-2), limit), Ok((int(3), int(-1))));
         assert_eq!(floor_divide_remainder(&int(7), &int(0), limit), Err(IntKernelError::DivideByZero));
+    }
+
+    #[test]
+    fn immediate_floor_division_matches_bigint_for_signs_extremes_and_limits() {
+        let values = [i64::MIN, i64::MIN + 1, -7, -3, -1, 0, 1, 2, 7, i64::MAX - 1, i64::MAX];
+        for limit in [0, 1, 3, 31, 63, 64, DEFAULT_MAX_INTEGER_BITS] {
+            for a in values { for b in values {
+                let actual = floor_divide_remainder_i64(a,b,limit).map(|(q,r)| (BigInt::from(q),BigInt::from(r)));
+                assert_eq!(actual, floor_divide_remainder(&int(a),&int(b),limit), "a={a}, b={b}, limit={limit}");
+            }}
+        }
     }
 
     #[test]

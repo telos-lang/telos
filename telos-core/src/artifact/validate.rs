@@ -7257,6 +7257,8 @@ fn validate_runtime_intrinsic_sites(
                 RuntimeIntrinsicOperation::NumberAdd
                     | RuntimeIntrinsicOperation::NumberSub
                     | RuntimeIntrinsicOperation::NumberMul
+                    | RuntimeIntrinsicOperation::NumberFloorDiv
+                    | RuntimeIntrinsicOperation::NumberMod
                     | RuntimeIntrinsicOperation::NumberLess
                     | RuntimeIntrinsicOperation::NumberLessEqual
                     | RuntimeIntrinsicOperation::NumberGreater
@@ -7445,6 +7447,8 @@ fn validate_package_runtime_intrinsics(
                     RuntimeIntrinsicOperation::NumberAdd
                         | RuntimeIntrinsicOperation::NumberSub
                         | RuntimeIntrinsicOperation::NumberMul
+                        | RuntimeIntrinsicOperation::NumberFloorDiv
+                        | RuntimeIntrinsicOperation::NumberMod
                         | RuntimeIntrinsicOperation::NumberLess
                         | RuntimeIntrinsicOperation::NumberLessEqual
                         | RuntimeIntrinsicOperation::NumberGreater

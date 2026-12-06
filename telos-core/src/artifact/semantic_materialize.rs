@@ -2194,6 +2194,8 @@ pub(super) fn runtime_intrinsic_operation(
         portable::PortableRuntimeIntrinsicOperationV1::CharIsWhitespace => Op::CharIsWhitespace,
         portable::PortableRuntimeIntrinsicOperationV1::CharIsControl => Op::CharIsControl,
         portable::PortableRuntimeIntrinsicOperationV1::CharHash => Op::CharHash,
+        portable::PortableRuntimeIntrinsicOperationV1::NumberFloorDiv => Op::NumberFloorDiv,
+        portable::PortableRuntimeIntrinsicOperationV1::NumberMod => Op::NumberMod,
     }
 }
 

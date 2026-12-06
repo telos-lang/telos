@@ -348,6 +348,7 @@ pub const fn runtime_intrinsic_shape_spec(
     const NUMERIC_BOTH: &[Shape] = &[Shape::ImmediateIntImmediateInt, Shape::FloatFloat];
 
     match (operation, key.owner, key.side) {
+        (Op::NumberFloorDiv | Op::NumberMod, UniverseKey::Number, NativeDispatch::Instance) if str_eq(key.arm, "Int") => Some((INT_INT, Dom::Variable)),
         (Op::BoolNot, UniverseKey::Bool, NativeDispatch::Instance) if key.arm.is_empty() => Some((BOOL, Dom::Canonical(Shape::Bool))),
         (Op::CharCodePoint | Op::CharUtf8Length | Op::CharIsAscii | Op::CharIsAsciiDigit | Op::CharIsAsciiAlphabetic | Op::CharIsAsciiLowercase | Op::CharIsAsciiUppercase | Op::CharIsAsciiAlphanumeric | Op::CharIsAsciiHexDigit | Op::CharIsWhitespace | Op::CharIsControl | Op::CharHash, UniverseKey::Char, NativeDispatch::Instance) if key.arm.is_empty() => Some((CHAR, Dom::Canonical(Shape::Char))),
         (Op::FloatIsFinite | Op::FloatIsNaN | Op::FloatIsInfinite | Op::FloatAbs, UniverseKey::Float, NativeDispatch::Instance) if key.arm.is_empty() => Some((FLOAT, Dom::Canonical(Shape::Float))),
@@ -500,7 +501,7 @@ pub fn validate_runtime_intrinsic_expectations(records: &[NativeSurfaceRecord]) 
                     ));
                 }
             }
-            Op::NumberAdd | Op::NumberSub | Op::NumberMul => {
+            Op::NumberAdd | Op::NumberSub | Op::NumberMul | Op::NumberFloorDiv | Op::NumberMod => {
                 if key.arm == "Int" && !matches!(record.returns(), TypeExprSpec::SelfType | TypeExprSpec::Universe(UniverseKey::Int | UniverseKey::Number)) {
                     failures.push(format!(
                         "runtime_intrinsic {:?} Int arm on {:?} has incompatible return type {:?}",

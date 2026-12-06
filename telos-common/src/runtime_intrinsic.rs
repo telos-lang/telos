@@ -38,6 +38,8 @@ pub enum RuntimeIntrinsicOperation {
     CharIsWhitespace,
     CharIsControl,
     CharHash,
+    NumberFloorDiv,
+    NumberMod,
 }
 
 /// Representation-independent stack contract of a runtime intrinsic operation.
@@ -206,6 +208,8 @@ impl RuntimeIntrinsicOperation {
             "CharIsWhitespace" => Some(Self::CharIsWhitespace),
             "CharIsControl" => Some(Self::CharIsControl),
             "CharHash" => Some(Self::CharHash),
+            "NumberFloorDiv" => Some(Self::NumberFloorDiv),
+            "NumberMod" => Some(Self::NumberMod),
             _ => None,
         }
     }
@@ -238,6 +242,8 @@ impl RuntimeIntrinsicOperation {
             Self::CharIsWhitespace => "CharIsWhitespace",
             Self::CharIsControl => "CharIsControl",
             Self::CharHash => "CharHash",
+            Self::NumberFloorDiv => "NumberFloorDiv",
+            Self::NumberMod => "NumberMod",
         }
     }
 
@@ -256,7 +262,7 @@ impl RuntimeIntrinsicOperation {
             | Self::NumberLessEqual
             | Self::NumberGreater
             | Self::NumberGreaterEqual
-            | Self::NumberCompare => RuntimeIntrinsicOperationDescriptor {
+            | Self::NumberCompare | Self::NumberFloorDiv | Self::NumberMod => RuntimeIntrinsicOperationDescriptor {
                 operands: 2,
                 result_count: 1,
             },
@@ -279,7 +285,7 @@ impl RuntimeIntrinsicOperation {
         use RuntimeIntrinsicTotality as Totality;
 
         match (self, shape, coverage) {
-            (Op::NumberAdd | Op::NumberSub | Op::NumberMul, Shape::ImmediateIntImmediateInt, Cov::FastShapeOnly) => {
+            (Op::NumberAdd | Op::NumberSub | Op::NumberMul | Op::NumberFloorDiv | Op::NumberMod, Shape::ImmediateIntImmediateInt, Cov::FastShapeOnly) => {
                 Some(RuntimeIntrinsicExecutionLaneContract {
                     totality: Totality::TotalOnFastShape,
                     may_allocate: true,

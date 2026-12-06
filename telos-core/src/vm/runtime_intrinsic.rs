@@ -59,6 +59,8 @@ pub enum RuntimeIntrinsicExecutor {
     CharIsWhitespace,
     CharIsControl,
     CharHash,
+    IntFloorDivI64,
+    IntModI64,
 }
 
 impl RuntimeIntrinsicExecutor {
@@ -98,13 +100,15 @@ impl RuntimeIntrinsicExecutor {
             Self::CharIsWhitespace => RuntimeIntrinsicOperation::CharIsWhitespace,
             Self::CharIsControl => RuntimeIntrinsicOperation::CharIsControl,
             Self::CharHash => RuntimeIntrinsicOperation::CharHash,
+            Self::IntFloorDivI64 => RuntimeIntrinsicOperation::NumberFloorDiv,
+            Self::IntModI64 => RuntimeIntrinsicOperation::NumberMod,
         }
     }
 
     #[inline]
     pub const fn fast_shape(self) -> RuntimeIntrinsicFastShape {
         match self {
-            Self::IntMulI64 | Self::IntAddI64 | Self::IntSubI64 | Self::IntLessI64 | Self::IntLessEqualI64 | Self::IntGreaterI64 | Self::IntGreaterEqualI64 | Self::IntCompareI64 => RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
+            Self::IntMulI64 | Self::IntAddI64 | Self::IntSubI64 | Self::IntLessI64 | Self::IntLessEqualI64 | Self::IntGreaterI64 | Self::IntGreaterEqualI64 | Self::IntCompareI64 | Self::IntFloorDivI64 | Self::IntModI64 => RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
             Self::FloatMul | Self::FloatAdd | Self::FloatSub | Self::FloatLess | Self::FloatLessEqual | Self::FloatGreater | Self::FloatGreaterEqual | Self::FloatCompare => RuntimeIntrinsicFastShape::FloatFloat,
             Self::FloatIsFinite | Self::FloatIsNaN | Self::FloatIsInfinite | Self::FloatAbs => RuntimeIntrinsicFastShape::Float,
             Self::BoolNot => RuntimeIntrinsicFastShape::Bool,
@@ -431,6 +435,8 @@ pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof)
         (RuntimeIntrinsicOperation::CharIsWhitespace, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsWhitespace,
         (RuntimeIntrinsicOperation::CharIsControl, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsControl,
         (RuntimeIntrinsicOperation::CharHash, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharHash,
+        (RuntimeIntrinsicOperation::NumberFloorDiv, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntFloorDivI64,
+        (RuntimeIntrinsicOperation::NumberMod, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntModI64,
         _ => {
             return Err(RuntimeError::Internal(format!(
                 "no runtime intrinsic executor implemented for ({:?}, {:?}, {:?})",
@@ -636,6 +642,8 @@ impl VM {
                     RuntimeIntrinsicExecutor::IntGreaterI64 => Value::bool(a > b),
                     RuntimeIntrinsicExecutor::IntGreaterEqualI64 => Value::bool(a >= b),
                     RuntimeIntrinsicExecutor::IntCompareI64 => crate::primitive::number::ordering_result(self, Some(a.cmp(&b)))?,
+                    RuntimeIntrinsicExecutor::IntFloorDivI64 => crate::primitive::number::int_floor_div_i64_kernel(self,a,b)?,
+                    RuntimeIntrinsicExecutor::IntModI64 => crate::primitive::number::int_mod_i64_kernel(self,a,b)?,
                     _ => unreachable!("resolved Int lane must have Int executor"),
                 };
                 Ok(RuntimeIntrinsicOutcome::Hit(result))

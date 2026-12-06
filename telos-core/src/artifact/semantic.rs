@@ -2644,6 +2644,8 @@ fn portable_runtime_intrinsic_operation(
         Op::CharIsWhitespace => PortableRuntimeIntrinsicOperationV1::CharIsWhitespace,
         Op::CharIsControl => PortableRuntimeIntrinsicOperationV1::CharIsControl,
         Op::CharHash => PortableRuntimeIntrinsicOperationV1::CharHash,
+        Op::NumberFloorDiv => PortableRuntimeIntrinsicOperationV1::NumberFloorDiv,
+        Op::NumberMod => PortableRuntimeIntrinsicOperationV1::NumberMod,
     }
 }
 

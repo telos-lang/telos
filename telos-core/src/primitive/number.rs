@@ -525,6 +525,24 @@ pub fn number_div(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
     Ok(Value::float(a / b))
 }
 
+/// Immediate quotient kernel shared by native and RIF execution.
+#[inline]
+pub(crate) fn int_floor_div_i64_kernel(vm: &mut VM, a: i64, b: i64) -> PhResult<Value> {
+    let (q, _) = telos_type_meta::int_kernel::floor_divide_remainder_i64(a,b,integer_bit_limit(vm))
+        .map_err(|error| raise_int_kernel_error(error,vm))?;
+    if let Ok(small) = i64::try_from(q) { Ok(Value::int(small)) }
+    else { promote_i128_integer_result(vm,q) }
+}
+
+/// Immediate remainder kernel. Check the quotient limit even when discarded,
+/// without allocating the quotient's LargeInt representation.
+#[inline]
+pub(crate) fn int_mod_i64_kernel(vm: &mut VM, a: i64, b: i64) -> PhResult<Value> {
+    let (_,r) = telos_type_meta::int_kernel::floor_divide_remainder_i64(a,b,integer_bit_limit(vm))
+        .map_err(|error| raise_int_kernel_error(error,vm))?;
+    Ok(Value::int(r))
+}
+
 /// Signature: `Number::~/(_)` — floor division.
 #[telos_native_macros::primitive(
     Number,
@@ -533,7 +551,8 @@ pub fn number_div(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
     params = [Int],
     returns = Int,
     types = "(Int) -> Int",
-    effects = pure
+    effects = pure,
+    runtime_intrinsic = NumberFloorDiv
 )]
 #[telos_native_macros::primitive(
     Number,
@@ -545,6 +564,7 @@ pub fn number_div(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
     effects = pure
 )]
 pub fn number_floor_div(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    if let Some((a,b)) = Value::as_raw_int_pair(*receiver,args[0]) { return int_floor_div_i64_kernel(vm,a,b); }
     let left = expect_number_big_or_float(receiver, vm)?;
     let right = expect_number_big_or_float(&args[0], vm)?;
     match (left, right) {
@@ -592,7 +612,8 @@ pub fn number_floor_div(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResu
     returns = Self,
     types = "(Int) -> Self",
     flow = receiver,
-    effects = pure
+    effects = pure,
+    runtime_intrinsic = NumberMod
 )]
 #[telos_native_macros::primitive(
     Number,
@@ -604,6 +625,7 @@ pub fn number_floor_div(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResu
     effects = pure
 )]
 pub fn number_mod(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    if let Some((a,b)) = Value::as_raw_int_pair(*receiver,args[0]) { return int_mod_i64_kernel(vm,a,b); }
     let left = expect_number_big_or_float(receiver, vm)?;
     let right = expect_number_big_or_float(&args[0], vm)?;
     match (left, right) {

@@ -614,3 +614,51 @@ fn hashChar(_ a: Char) -> Int { a.hash }
         }
     }
 }
+
+#[test]
+fn floor_div_and_mod_immediate_and_largeint_differential() {
+    use telos_common::runtime_intrinsic::RuntimeIntrinsicOperation as Op;
+    use telos_core::vm::BufferedOutput;
+    let source = r#"
+fn floorDivide(_ a: Int, _ b: Int) -> Int { a ~/ b }
+fn remainder(_ a: Int, _ b: Int) -> Int { a % b }
+System.print(floorDivide(-7, 3))
+System.print(floorDivide(7, -3))
+System.print(floorDivide(-7, -3))
+System.print(floorDivide(-9223372036854775808, -1))
+System.print(floorDivide(100000000000000000000, -3))
+System.print(remainder(-7, 3))
+System.print(remainder(7, -3))
+System.print(remainder(-7, -3))
+System.print(remainder(-9223372036854775808, -1))
+System.print(remainder(100000000000000000000, -3))
+"#;
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile floor/mod");
+    let lowering = &program.modules[&program.entry].lowering;
+    for op in [Op::NumberFloorDiv,Op::NumberMod] {
+        assert_eq!(lowering.runtime_intrinsics.values().filter(|s| s.operation == op).count(),1,"{op:?}: {:?}",lowering.runtime_intrinsics);
+    }
+    let mut generic = program.clone();
+    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering).runtime_intrinsics.clear();
+    let execute = |program: &CompiledProgram, optimized: bool| {
+        let mut vm = VM::new();
+        let output = BufferedOutput::new();
+        let handle = output.handle();
+        vm.set_output(Box::new(output));
+        vm.run_compiled(program).expect("floor/mod");
+        #[cfg(feature = "runtime-counters")]
+        if optimized {
+            for op in ["NumberFloorDiv","NumberMod"] {
+                let c = vm.runtime_counters.runtime_intrinsic.operation(op).unwrap();
+                assert_eq!(c.attempts,5);
+                assert_eq!(c.fast_hits,4);
+                assert_eq!(c.generic_fallbacks,1);
+                assert_eq!(c.overflow_promotions,u64::from(op == "NumberFloorDiv"));
+            }
+        }
+        let _ = optimized;
+        handle.bytes()
+    };
+    assert_eq!(execute(&program,true),execute(&generic,false));
+    assert_eq!(execute(&program,true),b"-3\n-3\n2\n9223372036854775808\n-33333333333333333334\n2\n-2\n-1\n0\n-2\n");
+}
