@@ -71,7 +71,7 @@ Representation:
 Guarded(Bool)
 ```
 
-or `Guaranteed(Bool)` where representation analysis proves it.
+or `Guaranteed(Bool)` only where RIF-016's durable physical-representation analysis proves it.
 
 Kernel:
 
@@ -265,7 +265,7 @@ Guarded(Char)
 
 are valid baseline lanes.
 
-Where semantic representation is uniquely fixed and the proof survives lowering, `Guaranteed` may be emitted.
+Where RIF-016 proves the exact physical representation and the proof survives lowering/artifact admission, `Guaranteed` may be emitted. This ticket must not mint operation-local guaranteed proofs from semantic type alone.
 
 Option predicates require an Option-specific representation contract rather than treating any non-None value as `Some`.
 
