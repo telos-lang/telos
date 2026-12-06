@@ -19,7 +19,7 @@ use crate::chunk::{ExecutableProxyCreationHandler, ExecutableProxyCreationSpec, 
 use crate::error::{PhResult, RuntimeError, VmDriveResult};
 use crate::heap::{ClassId, InstanceObject, ObjRef, Object};
 use crate::interner::Symbol;
-use crate::method::{ArgumentView, CallOutcome, MemberVisibility, MethodKind, MethodObject, ProxyStubDelivery, ProxyStubRuntimeSpec, RuntimeAccessOrigin};
+use crate::method::{ArgumentView, CallOutcome, MemberVisibility, MethodKind, MethodObject, ProxyRestStubSpec, ProxyStubDelivery, ProxyStubRuntimeSpec, RuntimeAccessOrigin};
 use crate::modules::semantic_lowering::InterceptionHandlerKind;
 use crate::typing::{RuntimeConformanceSlot, RuntimeTypeEnvironment, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
 use crate::value::Value;
@@ -534,55 +534,159 @@ impl VM {
         Ok(shape.into_boxed_slice())
     }
 
-    /// First publication slice: a source-owned positional capture, with an
-    /// unrestricted selector shape and identical physical coordinates in
-    /// every arm. No target declaration contributes to this signature.
-    fn positional_proxy_rest_signature(
+    /// Derives the physical rest declaration `Signature` from certified source
+    /// callable parameters, supporting positional, labeled, split, and complete
+    /// capture layouts. No target declaration contributes to this signature.
+    fn structural_proxy_rest_signature(
         &mut self,
         entry: &crate::typing::proxy_surface::CertifiedProxyRestEntry,
     ) -> PhResult<crate::method::Signature> {
         use crate::method::{RestLayout, RestMode, Signature, SignatureKind, encode_label_component};
-        use telos_common::selector::SelectorSlot;
+        use telos_common::selector::{SelectorKind, SelectorSlot};
         use telos_type_meta::declaration::{RestModeRef as M, RestValueKindRef as R};
-        let unsupported = || RuntimeError::NotAllowed("structural proxy rest publication requires a ground open positional capture with shared source layout".into());
+        let unsupported = || {
+            RuntimeError::NotAllowed(
+                "structural proxy rest publication requires a ground open capture with shared source layout".into(),
+            )
+        };
         let domain = &entry.domain;
-        if !domain.positional_rest() || domain.labeled_rest() || entry.arms.is_empty() {
+        if (!domain.positional_rest() && !domain.labeled_rest()) || entry.arms.is_empty() {
             return Err(unsupported().into());
         }
         let fixed = domain.fixed();
-        let positionals = fixed.slots.iter().take_while(|slot| **slot == SelectorSlot::Positional).count();
-        let index = u16::try_from(positionals).map_err(|_| unsupported())?;
+        if fixed.kind != SelectorKind::Method {
+            return Err(unsupported().into());
+        }
+        let name = fixed.name().ok_or_else(unsupported)?;
+        let fixed_pos_expected = fixed.slots.iter().take_while(|slot| **slot == SelectorSlot::Positional).count();
+        let mut fixed_label_strs = Vec::with_capacity(fixed.slots.len() - fixed_pos_expected);
+        for slot in &fixed.slots[fixed_pos_expected..] {
+            let SelectorSlot::Label(label) = slot else {
+                return Err(unsupported().into());
+            };
+            fixed_label_strs.push(label.as_str());
+        }
+
+        let mut shared: Option<(RestMode, Vec<String>)> = None;
         for arm in entry.arms.iter() {
             if arm.effective_domain != *domain {
                 return Err(unsupported().into());
             }
             let (parameters, _) = crate::typing::environment::runtime_surface_callable_parts(
-                arm.arm.signature, &self.runtime_typing_context, &self.typing_registry,
-            ).ok_or_else(unsupported)?;
-            let capture = parameters.get(positionals).ok_or_else(unsupported)?;
-            if parameters.len() != fixed.slots.len() + 1
-                || parameters.iter().filter(|p| p.rest).count() != 1
-                || !capture.rest
-                || capture.exact_rest_mode() != Some(M::Positional)
-                || !matches!(capture.rest_value, Some(R::Element | R::Unconstrained))
-            {
+                arm.arm.signature,
+                &self.runtime_typing_context,
+                &self.typing_registry,
+            )
+            .ok_or_else(unsupported)?;
+            let mut arm_fixed_pos = 0usize;
+            let mut arm_labels: Vec<&str> = Vec::with_capacity(fixed_label_strs.len());
+            let mut pos_idx: Option<u16> = None;
+            let mut lab_idx: Option<u16> = None;
+            let mut complete_idx: Option<u16> = None;
+            let mut spelling = Vec::with_capacity(parameters.len());
+
+            for (idx, param) in parameters.iter().enumerate() {
+                let idx_u16 = u16::try_from(idx).map_err(|_| unsupported())?;
+                match param.exact_rest_mode() {
+                    Some(M::None) => {
+                        if param.rest || param.rest_value.is_some() {
+                            return Err(unsupported().into());
+                        }
+                        if let Some(label) = param.label.as_deref() {
+                            arm_labels.push(label);
+                            spelling.push(encode_label_component(label));
+                        } else {
+                            if !arm_labels.is_empty() || pos_idx.is_some() || complete_idx.is_some() {
+                                return Err(unsupported().into());
+                            }
+                            arm_fixed_pos += 1;
+                            spelling.push("_".to_owned());
+                        }
+                    }
+                    Some(M::Positional) => {
+                        if !param.rest
+                            || param.label.is_some()
+                            || !matches!(param.rest_value, Some(R::Element | R::Unconstrained))
+                            || pos_idx.is_some()
+                            || complete_idx.is_some()
+                            || !arm_labels.is_empty()
+                        {
+                            return Err(unsupported().into());
+                        }
+                        pos_idx = Some(idx_u16);
+                        spelling.push("*".to_owned());
+                    }
+                    Some(M::Labeled) => {
+                        if !param.rest
+                            || param.label.is_some()
+                            || !matches!(param.rest_value, Some(R::Element | R::Unconstrained))
+                            || lab_idx.is_some()
+                            || complete_idx.is_some()
+                            || idx + 1 != parameters.len()
+                        {
+                            return Err(unsupported().into());
+                        }
+                        lab_idx = Some(idx_u16);
+                        spelling.push("**".to_owned());
+                    }
+                    Some(M::Complete) => {
+                        if !param.rest
+                            || param.label.is_some()
+                            || !matches!(param.rest_value, Some(R::Element | R::Unconstrained))
+                            || pos_idx.is_some()
+                            || lab_idx.is_some()
+                            || complete_idx.is_some()
+                            || idx + 1 != parameters.len()
+                        {
+                            return Err(unsupported().into());
+                        }
+                        complete_idx = Some(idx_u16);
+                        spelling.push("***".to_owned());
+                    }
+                    _ => return Err(unsupported().into()),
+                }
+            }
+            if arm_fixed_pos != fixed_pos_expected || arm_labels != fixed_label_strs {
                 return Err(unsupported().into());
             }
+            let mode = match (pos_idx, lab_idx, complete_idx) {
+                (Some(param_index), None, None) if domain.positional_rest() && !domain.labeled_rest() => {
+                    RestMode::Positional { param_index }
+                }
+                (None, Some(param_index), None) if !domain.positional_rest() && domain.labeled_rest() => {
+                    RestMode::Labeled { param_index }
+                }
+                (Some(positional_param_index), Some(labeled_param_index), None) if domain.positional_rest() && domain.labeled_rest() => {
+                    RestMode::Split {
+                        positional_param_index,
+                        labeled_param_index,
+                    }
+                }
+                (None, None, Some(param_index)) if domain.positional_rest() && domain.labeled_rest() => {
+                    RestMode::Complete { param_index }
+                }
+                _ => return Err(unsupported().into()),
+            };
+            match &shared {
+                Some((shared_mode, shared_spelling)) if *shared_mode == mode && *shared_spelling == spelling => {}
+                Some(_) => return Err(unsupported().into()),
+                None => shared = Some((mode, spelling)),
+            }
         }
-        let name = fixed.name().ok_or_else(unsupported)?;
-        let mut spelling = vec!["_".to_owned(); positionals];
-        spelling.push("*".to_owned());
-        let mut labels = Vec::new();
-        for slot in &fixed.slots[positionals..] {
-            let SelectorSlot::Label(label) = slot else { return Err(unsupported().into()); };
-            spelling.push(encode_label_component(label));
-            labels.push(self.get_or_intern(label));
-        }
-        let selector = self.get_or_intern(&format!("{name}({})", spelling.join(",")));
+        let (mode, spelling) = shared.ok_or_else(unsupported)?;
         let fixed_count = u8::try_from(fixed.slots.len()).map_err(|_| unsupported())?;
-        let positional_count = u8::try_from(positionals).map_err(|_| unsupported())?;
-        Ok(Signature::new_with_arity(selector, SignatureKind::Method(fixed_count), positional_count,
-            Some(RestLayout::new(positional_count, labels.into_boxed_slice(), RestMode::Positional { param_index: index }))))
+        let positional_count = u8::try_from(fixed_pos_expected).map_err(|_| unsupported())?;
+        let labels = fixed_label_strs
+            .into_iter()
+            .map(|label| self.get_or_intern(label))
+            .collect::<Vec<_>>();
+        let selector = self.get_or_intern(&format!("{name}({})", spelling.join(",")));
+        Ok(Signature::new_with_arity(
+            selector,
+            SignatureKind::Method(fixed_count),
+            positional_count,
+            Some(RestLayout::new(positional_count, labels.into_boxed_slice(), mode)),
+        ))
     }
 
     /// Maps the result of each source-owned callable without changing its
@@ -654,8 +758,14 @@ impl VM {
                 if !key.shape.iter().any(|&(candidate, method)| candidate == symbol && method.is_none()) {
                     return Err(RuntimeError::NotAllowed("symbolic proxy cache key omits a required source domain".into()).into());
                 }
-                let signature = self.positional_proxy_rest_signature(entry)?;
+                let signature = self.structural_proxy_rest_signature(entry)?;
                 let mut exposed = entry.arms.iter().map(|arm| arm.arm).collect::<Vec<_>>();
+                let effective_domains = entry
+                    .arms
+                    .iter()
+                    .map(|arm| arm.effective_domain.clone())
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice();
                 let source_rest_arms = if let Some(result_map) = key.transform {
                     let original = exposed.clone().into_boxed_slice();
                     self.map_structural_proxy_result_arms(&mut exposed, result_map)?;
@@ -673,14 +783,14 @@ impl VM {
                     }
                     Some(original)
                 } else { None };
-                rest_plans.insert(symbol, (signature, entry.clone(), exposed.into_boxed_slice(), source_rest_arms));
+                rest_plans.insert(symbol, (signature, entry.clone(), effective_domains, exposed.into_boxed_slice(), source_rest_arms));
             }
             // Exact source shadows must actually be published. A symbolic
             // fallback may not silently reopen a shadow omitted from the key.
             for exact in row.entries.iter().filter(|entry| !rest_plans.is_empty() && !entry.optional) {
                 let selector = telos_common::selector::Selector::try_decode_exact(&exact.selector)
                     .map_err(|_| RuntimeError::NotAllowed("structural proxy source contains an invalid exact selector".into()))?;
-                if rest_plans.values().any(|(_, entry, _, _)| entry.domain.contains(&selector)) {
+                if rest_plans.values().any(|(_, entry, _, _, _)| entry.domain.contains(&selector)) {
                     let symbol = self.get_or_intern(&exact.selector);
                     if !key.shape.iter().any(|&(candidate, method)| candidate == symbol && method.is_none()) {
                         return Err(RuntimeError::NotAllowed("symbolic proxy cache key omits a required exact shadow".into()).into());
@@ -715,8 +825,7 @@ impl VM {
             let spec = Arc::new(ProxyStubRuntimeSpec {
                 source_surface: key.surface,
                 exposed_arms: None,
-                exposed_rest_domain: None,
-                source_rest_arms: None,
+                rest: None,
                 delivery,
                 target_slot: TARGET_SLOT,
             });
@@ -732,15 +841,18 @@ impl VM {
                 generated.native_repr = true;
             }
             for &(selector, target_method) in key.shape.iter() {
-                if let Some((signature, entry, exposed, source_rest_arms)) = rest_plans.get(&selector) {
+                if let Some((signature, entry, effective_domains, exposed, source_rest_arms)) = rest_plans.get(&selector) {
                     let mut stub = MethodObject::new(signature.clone(), MethodKind::ProxyStub, Some(class));
                     stub.visibility = MemberVisibility::Public;
                     stub.access_owner = None;
                     stub.origin = RuntimeAccessOrigin::none();
                     stub.proxy_stub = Some(Arc::new(ProxyStubRuntimeSpec {
                         exposed_arms: Some(exposed.clone()),
-                        exposed_rest_domain: Some(entry.domain.clone()),
-                        source_rest_arms: source_rest_arms.clone(),
+                        rest: Some(Box::new(ProxyRestStubSpec {
+                            domain: entry.domain.clone(),
+                            effective_domains: effective_domains.clone(),
+                            source_arms: source_rest_arms.clone(),
+                        })),
                         ..(*spec).clone()
                     }));
                     let method = self.heap.alloc(Object::Method(Box::new(stub)));
@@ -1040,7 +1152,7 @@ impl VM {
                 for entry in rest.iter() {
                     // Preflight supported layout even on cache hits; target
                     // coverage above is checked for every individual instance.
-                    self.positional_proxy_rest_signature(entry)?;
+                    self.structural_proxy_rest_signature(entry)?;
                     let encoded = telos_common::selector::SurfaceRestDomain::Declared(entry.domain.clone()).encode();
                     let symbol = self.get_or_intern(&encoded);
                     if !required.contains(&symbol) {
@@ -1217,7 +1329,7 @@ impl VM {
                 .ok_or_else(|| RuntimeError::Internal("generated proxy is missing a hidden slot".into()))
         };
         let target = slot(spec.target_slot)?;
-        if spec.exposed_rest_domain.is_some() {
+        let pre_specialized_source_arms = if let Some(rest) = spec.rest.as_ref() {
             let exact = telos_common::selector::Selector::try_decode_exact(self.resolve_symbol(selector))
                 .map_err(|_| RuntimeError::NotAllowed("symbolic proxy activation requires an exact selector".into()))?;
             let arms = self.structural_proxy_stub_arms(method, &exact)?
@@ -1233,11 +1345,14 @@ impl VM {
                 return Err(RuntimeError::NotAllowed("symbolic proxy activation has an invalid raw argument window".into()).into());
             }
             if !matches!(spec.delivery, ProxyStubDelivery::Intercept { .. })
-                || state.transform.is_some() != spec.source_rest_arms.is_some()
+                || state.transform.is_some() != rest.source_arms.is_some()
             {
                 return Err(RuntimeError::NotAllowed("symbolic proxy activation disagrees with its published mapping".into()).into());
             }
-        }
+            state.transform.is_none().then_some(arms)
+        } else {
+            None
+        };
         let arguments = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
         // Both deliveries replace the stub window in place and run on the VM
         // control stack, never in a nested Rust drive (interception depth is
@@ -1265,7 +1380,7 @@ impl VM {
                         arguments,
                         // This source-owned symbolic slice is monomorphic.
                         // Do not let a wider target infer a different G.
-                        type_arguments: spec.exposed_rest_domain.as_ref().map(|_| Vec::new()),
+                        type_arguments: spec.rest.as_ref().map(|_| Vec::new()),
                         surface: spec.source_surface,
                         source_site,
                         caller_environment,
@@ -1274,6 +1389,7 @@ impl VM {
                         access_class: state.access_class,
                         access_origin: state.access_origin,
                     },
+                    pre_specialized_source_arms.as_deref(),
                     receiver_idx,
                 )
             }
@@ -1519,7 +1635,7 @@ let labeledOnly = LabeledOnly()
         assert_eq!(stub.signature.kind, crate::method::SignatureKind::Method(0));
         assert_eq!(stub.signature.rest.as_ref().unwrap().mode(), crate::method::RestMode::Positional { param_index: 0 });
         let spec = stub.proxy_stub.as_ref().unwrap();
-        assert_eq!(spec.exposed_rest_domain.as_ref(), Some(&plan[0].domain));
+        assert_eq!(spec.rest_domain(), Some(&plan[0].domain));
         assert_eq!(spec.exposed_arms.as_deref(), Some(&source_arms[..]));
         assert!(vm.typing_registry.method_semantics.get(method).is_none(), "must not copy target callable identity");
         let mut instance = InstanceObject::new(class, vm.heap.class(class).field_count);
@@ -1688,7 +1804,7 @@ let labeledOnly = LabeledOnly()
     }
 
     #[test]
-    fn symbolic_proxy_positional_publication_layout_is_derived_from_source() {
+    fn symbolic_proxy_publication_layout_is_derived_from_source() {
         use crate::typing::overlay::{RuntimeCallableParameter, RuntimeSurfaceRouteArm};
         use crate::typing::proxy_surface::{CertifiedProxyRestArm, CertifiedProxyRestEntry};
         use telos_common::selector::{Selector, SelectorDomain};
@@ -1698,38 +1814,138 @@ let labeledOnly = LabeledOnly()
         let fixed = |label: Option<&str>| RuntimeCallableParameter {
             label: label.map(Into::into), ty, rest: false, rest_mode: None, rest_value: None,
         };
-        let capture = RuntimeCallableParameter {
-            label: None, ty, rest: true, rest_mode: Some(M::Positional), rest_value: Some(R::Element),
+        let capture = |mode: M, role: R| RuntimeCallableParameter {
+            label: None, ty, rest: true, rest_mode: Some(mode), rest_value: Some(role),
         };
-        let signature = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
-            parameters: Box::new([fixed(None), capture.clone(), fixed(Some("mode"))]), return_type: ty,
-        });
-        let domain = SelectorDomain::with_rest(Selector::try_decode_exact("collect(_,mode)").unwrap(), true, false);
-        let arm = RuntimeSurfaceRouteArm { signature, is_final: false, routable: true };
+        let make_arm = |vm: &mut VM, parameters: Vec<RuntimeCallableParameter>| RuntimeSurfaceRouteArm {
+            signature: vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
+                parameters: parameters.into_boxed_slice(),
+                return_type: ty,
+            }),
+            is_final: false,
+            routable: true,
+        };
+
+        // Table-driven check across positional, labeled, split, and complete layouts.
+        let cases = [
+            (
+                "collect(_,mode)",
+                true,
+                false,
+                vec![fixed(None), capture(M::Positional, R::Element), fixed(Some("mode"))],
+                "collect(_,*,mode)",
+                2u8,
+                1u8,
+                vec!["mode"],
+                crate::method::RestMode::Positional { param_index: 1 },
+            ),
+            (
+                "collect(_,mode)",
+                false,
+                true,
+                vec![fixed(None), fixed(Some("mode")), capture(M::Labeled, R::Element)],
+                "collect(_,mode,**)",
+                2u8,
+                1u8,
+                vec!["mode"],
+                crate::method::RestMode::Labeled { param_index: 2 },
+            ),
+            (
+                "collect(_,mode)",
+                true,
+                true,
+                vec![fixed(None), capture(M::Positional, R::Element), fixed(Some("mode")), capture(M::Labeled, R::Unconstrained)],
+                "collect(_,*,mode,**)",
+                2u8,
+                1u8,
+                vec!["mode"],
+                crate::method::RestMode::Split { positional_param_index: 1, labeled_param_index: 3 },
+            ),
+            (
+                "collect(_,mode)",
+                true,
+                true,
+                vec![fixed(None), fixed(Some("mode")), capture(M::Complete, R::Unconstrained)],
+                "collect(_,mode,***)",
+                2u8,
+                1u8,
+                vec!["mode"],
+                crate::method::RestMode::Complete { param_index: 2 },
+            ),
+            (
+                "collect()",
+                false,
+                true,
+                vec![capture(M::Labeled, R::Unconstrained)],
+                "collect(**)",
+                0u8,
+                0u8,
+                vec![],
+                crate::method::RestMode::Labeled { param_index: 0 },
+            ),
+            (
+                "collect()",
+                true,
+                true,
+                vec![capture(M::Complete, R::Element)],
+                "collect(***)",
+                0u8,
+                0u8,
+                vec![],
+                crate::method::RestMode::Complete { param_index: 0 },
+            ),
+        ];
+
+        for (fixed_sel, pos, lab, params, expected_sel, expected_fixed, expected_pos, expected_labels, expected_mode) in cases {
+            let arm = make_arm(&mut vm, params);
+            let domain = SelectorDomain::with_rest(Selector::try_decode_exact(fixed_sel).unwrap(), pos, lab);
+            let entry = CertifiedProxyRestEntry {
+                domain: domain.clone(),
+                arms: Box::new([CertifiedProxyRestArm { arm, effective_domain: domain }]),
+            };
+            let signature = vm.structural_proxy_rest_signature(&entry).unwrap();
+            assert_eq!(vm.resolve_symbol(signature.selector), expected_sel);
+            assert_eq!(signature.kind, crate::method::SignatureKind::Method(expected_fixed));
+            assert_eq!(signature.positional_arity, expected_pos);
+            let rest = signature.rest.unwrap();
+            assert_eq!(rest.mode(), expected_mode);
+            assert_eq!(rest.fixed_positionals(), expected_pos);
+            let interned_labels: Vec<_> = expected_labels.into_iter().map(|label| vm.get_or_intern(label)).collect();
+            assert_eq!(rest.fixed_labels(), interned_labels.as_slice());
+        }
+
+        // Split and complete arms share a selector domain, but have incompatible
+        // physical capture layouts and must fail closed together.
+        let both_domain = SelectorDomain::with_rest(Selector::try_decode_exact("collect()").unwrap(), true, true);
+        let split_arm = make_arm(&mut vm, vec![capture(M::Positional, R::Element), capture(M::Labeled, R::Element)]);
+        let complete_arm = make_arm(&mut vm, vec![capture(M::Complete, R::Element)]);
+        let mixed = CertifiedProxyRestEntry {
+            domain: both_domain.clone(),
+            arms: Box::new([
+                CertifiedProxyRestArm { arm: split_arm, effective_domain: both_domain.clone() },
+                CertifiedProxyRestArm { arm: complete_arm, effective_domain: both_domain },
+            ]),
+        };
+        assert!(vm.structural_proxy_rest_signature(&mixed).is_err(), "mixed split/complete arms must not publish a single physical stub");
+
+        let pos_domain = SelectorDomain::with_rest(Selector::try_decode_exact("collect(_,mode)").unwrap(), true, false);
+        let pos_arm = make_arm(&mut vm, vec![fixed(None), capture(M::Positional, R::Element), fixed(Some("mode"))]);
         let entry = CertifiedProxyRestEntry {
-            domain: domain.clone(),
-            arms: Box::new([CertifiedProxyRestArm { arm, effective_domain: domain.clone() }]),
+            domain: pos_domain.clone(),
+            arms: Box::new([CertifiedProxyRestArm { arm: pos_arm, effective_domain: pos_domain }]),
         };
-        let signature = vm.positional_proxy_rest_signature(&entry).unwrap();
-        assert_eq!(vm.resolve_symbol(signature.selector), "collect(_,*,mode)");
-        assert_eq!(signature.kind, crate::method::SignatureKind::Method(2));
-        assert_eq!(signature.positional_arity, 1);
-        let rest = signature.rest.unwrap();
-        assert_eq!(rest.mode(), crate::method::RestMode::Positional { param_index: 1 });
-        assert_eq!(rest.fixed_positionals(), 1);
-        assert_eq!(rest.fixed_labels(), &[vm.get_or_intern("mode")]);
 
         let mut confined = entry.clone();
         confined.arms[0].effective_domain = SelectorDomain::with_rest(Selector::try_decode_exact("collect(_,mode)").unwrap(), false, false);
-        assert!(vm.positional_proxy_rest_signature(&confined).is_err(), "restricted effective shapes remain gated");
+        assert!(vm.structural_proxy_rest_signature(&confined).is_err(), "restricted effective shapes remain gated");
 
         let lane_signature = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
-            parameters: Box::new([fixed(None), RuntimeCallableParameter { rest_value: Some(R::Lane), ..capture }, fixed(Some("mode"))]),
+            parameters: Box::new([fixed(None), capture(M::Positional, R::Lane), fixed(Some("mode"))]),
             return_type: ty,
         });
         let mut lane = entry.clone();
         lane.arms[0].arm.signature = lane_signature;
-        assert!(vm.positional_proxy_rest_signature(&lane).is_err(), "whole-Pack lanes remain gated");
+        assert!(vm.structural_proxy_rest_signature(&lane).is_err(), "whole-Pack lanes remain gated");
     }
 
     #[test]
@@ -1740,7 +1956,7 @@ let labeledOnly = LabeledOnly()
         let mut stub = MethodObject::new(crate::method::Signature::new(selector, crate::method::SignatureKind::Method(0), 0), MethodKind::ProxyStub, None);
         let source = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.object_class);
         stub.proxy_stub = Some(Arc::new(ProxyStubRuntimeSpec {
-            source_surface: source, exposed_arms: Some(Box::new([])), exposed_rest_domain: None, source_rest_arms: None, delivery: ProxyStubDelivery::Forward, target_slot: TARGET_SLOT,
+            source_surface: source, exposed_arms: Some(Box::new([])), rest: None, delivery: ProxyStubDelivery::Forward, target_slot: TARGET_SLOT,
         }));
         let method = vm.heap.alloc(Object::Method(Box::new(stub)));
         let recipe = crate::typing::RuntimeCallEnvironmentRecipe {

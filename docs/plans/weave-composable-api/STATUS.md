@@ -1484,3 +1484,27 @@ this status does **not** claim:
 
 Record exact commands and results here and in
 `packages/weave-composable-api/docs/HANDOFF.md` after the focused gates run.
+
+---
+
+## REP-07.6-G.1 / G.2 / G.3: Shared runtime structural layouts, labeled, split, and complete symbolic proxies
+
+Added boxed rest-only stub metadata (`ProxyRestStubSpec`) and generalized symbolic proxy publication, exact-selector admission, raw-window capture, ordered fixed+labeled Pack packing, target-layout packing, and single-arm runtime rest-specialization batching across `Positional`, `Labeled`, `Split`, and `Complete` rest modes.
+
+### Modified runtime and semantic glue
+- `telos-core/src/method/object.rs`, `telos-core/src/method/mod.rs`: introduced `ProxyRestStubSpec { domain, effective_domains, source_arms }` on `ProxyStubRuntimeSpec::rest`.
+- `telos-core/src/typing/relation.rs`, `telos-core/src/typing/rest_specialization.rs`, `telos-core/src/typing/proxy_surface.rs`: added `RuntimeTypes::new_lazy` (`preintern_all_parameters = false`), domain containment short-circuiting, and single-transaction batch `specialize_runtime_rest_arms`.
+- `telos-core/src/typing/arm_contract.rs`: fixed fixed-label vs rest-capture boundary checks via ordered fixed prefix slot counts instead of unordered slot set lookup.
+- `telos-core/src/vm/proxy.rs`: generalized `structural_proxy_rest_signature` across all four `RestMode` layouts; forwarded pre-specialized source arms at activation.
+- `telos-core/src/vm/interception.rs`, `telos-core/src/vm/send.rs`: ordered labeled slot extraction in `selector_pack_arguments`, single-pass specialization reuse in `begin_interception_delivery` -> `capture_intercepted_call_inner`, and selector/type context on boundary `Unavailable` diagnostics.
+- `telos-core/src/primitive/route_reflection.rs`: updated stub rest metadata accessors.
+
+### Focused verification (`REP-07.6-G.1` / `G.2` / `G.3`)
+- `env RUSTFLAGS='' cargo check -p telos-core`: passed.
+- `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --lib typing::rest_specialization::tests`: 3 passed, 0 failed.
+- `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --lib typing::proxy_surface::tests`: 3 passed, 0 failed.
+- `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --lib symbolic_proxy`: 2 passed, 0 failed.
+- `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --lib vm::interception::tests`: 10 passed, 0 failed.
+- `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --test core language::typed_interception::symbolic_ -- --nocapture --test-threads=1`: 8 passed, 0 failed (including `symbolic_labeled_proxy_preserves_source_and_raw_arguments` and `symbolic_split_and_complete_proxy_cross_layout_execution`).
+
+*(Note: in `symbolic_split_and_complete_proxy_cross_layout_execution`, `LabeledTarget::collect` uses `PackHelper.sumLabScored(items.labeledView)` rather than `items.labeledSize` due to the pre-existing `Pack` size typing defect tracked separately under Section 11.4 / Phase 4.)*

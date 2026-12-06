@@ -1413,7 +1413,7 @@ impl<S> Intercept<S> for Gate {
     where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     let text: Any = "text"
-    self.mark(if text is Arm::Result { 1 } else { 0 })
+    self.mark(if text is Arm::Result then 1 else 0)
     inv.proceed()
   }
 }
@@ -1590,6 +1590,434 @@ let mixedDirect: Pair<Int | String> = mixed.collect(1)
     let first = vm.get_or_intern("first");
     let pair = vm.send_dynamic(mixed, collect, &[Value::int(1), Value::int(2)]).expect("FR<Int | String> is the unprojected site result");
     assert_eq!(vm.send_dynamic(pair, first, &[]).unwrap().as_int(), Some(20));
+}
+
+/// G.2: Labeled-rest symbolic Proxy over a broader complete-rest target,
+/// verifying fixed positional prefix, fixed label, empty/single/multiple
+/// captured labels, Dynamic sends, stacking, valid/invalid replacement Packs,
+/// and rejection before handler/target entry.
+#[test]
+fn symbolic_labeled_proxy_preserves_source_and_raw_arguments() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.pack import PositionalPackView, LabeledPackView
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+protocol LabeledCollector {
+  collect(_ head: Int, mode flag: Bool, **items: Int) -> Int
+  ...
+}
+class Broad {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  secret(_ value: Int) -> Int {
+    _calls = _calls + 1
+    value
+  }
+  sumPos(_ view: PositionalPackView<Dynamic>) -> Int {
+    match view {
+      PositionalPackView::Empty => 0
+      PositionalPackView::Entry(v, rest) => {
+        let head = if v is Int { v } else { 0 }
+        head + self.sumPos(rest.positionalView)
+      }
+    }
+  }
+  sumLab(_ view: LabeledPackView<Dynamic>) -> Int {
+    match view {
+      LabeledPackView::Empty => 0
+      LabeledPackView::Entry(label, v, rest) => {
+        let term = if label == #mode and v is Bool {
+          if v { 1000 } else { 0 }
+        } else {
+          if v is Int { v } else { 0 }
+        }
+        term + self.sumLab(rest.labeledView)
+      }
+    }
+  }
+  collect(***items: Any) -> Int {
+    _calls = _calls + 1
+    items.positionalSize * 10000 + items.labeledSize * 100 + self.sumPos(items.positionalView) + self.sumLab(items.labeledView)
+  }
+}
+class Gate {
+  mut _calls: Int
+  mut _saved: Dynamic
+  init Self() {
+    _calls = 0
+    _saved = 0
+  }
+  note(_ continuation: Dynamic) -> Unit {
+    _calls = _calls + 1
+    _saved = continuation
+  }
+  calls -> Int { _calls }
+  replace(_ arguments: Dynamic) -> Dynamic { _saved.call(with: arguments) }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.note(inv.continuation)
+    inv.proceed()
+  }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+
+let target = Broad()
+let innerGate = Gate()
+let outerGate = Gate()
+let proxy = Proxy<LabeledCollector>(of: target, via: innerGate)
+
+let emptyCapture = proxy.collect(3, mode: true)
+let oneLabel = proxy.collect(4, mode: false, alpha: 7)
+let multiLabel = proxy.collect(5, mode: true, alpha: 10, beta: 20)
+let erased = Opaque.pass(proxy)
+let checkedDynamic: Int = erased.collect(6, mode: true, gamma: 8)
+
+let stacked = Proxy<LabeledCollector>(of: proxy, via: outerGate)
+let stackedResult = stacked.collect(2, mode: false, x: 9)
+
+// Valid replacement Pack matching the multiLabel invocation (`collect(_,mode,alpha,beta)`).
+let primeReplace = proxy.collect(1, mode: false, alpha: 1, beta: 2)
+let replacedOk: Int = innerGate.replace(Pack(9, mode: true, alpha: 4, beta: 5))
+
+let innerAfterPositive = innerGate.calls
+let outerAfterPositive = outerGate.calls
+let targetAfterPositive = target.calls
+
+// Negative matrix: all rejections must leave handler and target counts unchanged.
+let rejExtraPos = (|| { erased.collect(1, 2, mode: true) }).attempt().isErr
+let rejMissingFixed = (|| { erased.collect(1, alpha: 2) }).attempt().isErr
+let rejWrongFixedType = (|| { erased.collect(1, mode: Opaque.pass(1)) }).attempt().isErr
+let rejWrongCapturedType = (|| { erased.collect(1, mode: true, alpha: Opaque.pass("bad")) }).attempt().isErr
+let rejTargetOnly = (|| { erased.secret(1) }).attempt().isErr
+let rejBadReplLabel = (|| { innerGate.replace(Pack(9, mode: true, wrong: 4, beta: 5)) }).attempt().isErr
+let rejMisorderedRepl = (|| { innerGate.replace(Pack(9, mode: true, beta: 5, alpha: 4)) }).attempt().isErr
+
+let rejectedAll = if rejExtraPos and rejMissingFixed and rejWrongFixedType and rejWrongCapturedType and rejTargetOnly and rejBadReplLabel and rejMisorderedRepl { 1 } else { 0 }
+let innerAfterNegative = innerGate.calls
+let outerAfterNegative = outerGate.calls
+let targetAfterNegative = target.calls
+
+// Subsequent valid invocation remains operational.
+let postRecovery = proxy.collect(7, mode: false, tail: 3)
+"#;
+    assert_eq!(
+        run_project_ints(
+            "symboliclabeledproxy",
+            source,
+            &[
+                "emptyCapture",
+                "oneLabel",
+                "multiLabel",
+                "checkedDynamic",
+                "stackedResult",
+                "replacedOk",
+                "innerAfterPositive",
+                "outerAfterPositive",
+                "targetAfterPositive",
+                "rejectedAll",
+                "innerAfterNegative",
+                "outerAfterNegative",
+                "targetAfterNegative",
+                "postRecovery",
+            ],
+        ),
+        vec![
+            Some(11103),
+            Some(10211),
+            Some(11335),
+            Some(11214),
+            Some(10211),
+            Some(11318),
+            Some(6),
+            Some(1),
+            Some(7),
+            Some(1),
+            Some(6),
+            Some(1),
+            Some(7),
+            Some(10210),
+        ],
+    );
+}
+
+/// G.3: Split and complete-rest symbolic proxies across compatible source/target
+/// physical layouts (Labeled->Labeled, Split->Split, Split->Complete,
+/// Complete->Complete, Complete->Split), exercising all four both-lane capture
+/// combinations plus fixed prefixes, Dynamic sends, and replacement Packs.
+#[test]
+fn symbolic_split_and_complete_proxy_cross_layout_execution() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.pack import PositionalPackView, LabeledPackView
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+protocol LabeledOnlySource {
+  collect(**items: Int) -> Int
+  ...
+}
+protocol SplitSource {
+  collect(*pos: Int, **lab: String) -> Int
+  format(_ head: Int, *pos: Int, mode flag: Bool, **lab: Int) -> Int
+  ...
+}
+protocol CompleteSource {
+  collect(***items: Int) -> Int
+  format(_ head: Int, mode flag: Bool, ***items: Int) -> Int
+  ...
+}
+
+class PackHelper {
+  Self.sumPosInts(_ view: PositionalPackView<Dynamic>) -> Int {
+    match view {
+      PositionalPackView::Empty => 0
+      PositionalPackView::Entry(v, rest) => {
+        let head = if v is Int { v } else { 0 }
+        head + PackHelper.sumPosInts(rest.positionalView)
+      }
+    }
+  }
+  Self.sumLabInts(_ view: LabeledPackView<Dynamic>) -> Int {
+    match view {
+      LabeledPackView::Empty => 0
+      LabeledPackView::Entry(label, v, rest) => {
+        let term = if label == #mode and v is Bool {
+          if v { 1000 } else { 0 }
+        } else {
+          if v is Int { v } else { 0 }
+        }
+        term + PackHelper.sumLabInts(rest.labeledView)
+      }
+    }
+  }
+  Self.sumLabScored(_ view: LabeledPackView<Dynamic>) -> Int {
+    match view {
+      LabeledPackView::Empty => 0
+      LabeledPackView::Entry(label, v, rest) => {
+        let term = if label == #mode and v is Bool {
+          if v { 1000 } else { 0 }
+        } else {
+          if v is Int { v } else { 0 }
+        }
+        100 + term + PackHelper.sumLabScored(rest.labeledView)
+      }
+    }
+  }
+  Self.sumLabStrSizes(_ view: LabeledPackView<Dynamic>) -> Int {
+    match view {
+      LabeledPackView::Empty => 0
+      LabeledPackView::Entry(_, v, rest) => {
+        let len = if v is String { v.size } else { 0 }
+        len + PackHelper.sumLabStrSizes(rest.labeledView)
+      }
+    }
+  }
+}
+
+class LabeledTarget {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  collect(**items: Any) -> Int {
+    _calls = _calls + 1
+    PackHelper.sumLabScored(items.labeledView)
+  }
+}
+
+class SplitTarget {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  collect(*pos: Any, **lab: Any) -> Int {
+    _calls = _calls + 1
+    pos.positionalSize * 10000 + lab.labeledSize * 100 + PackHelper.sumPosInts(pos.positionalView) + PackHelper.sumLabStrSizes(lab.labeledView) + PackHelper.sumLabInts(lab.labeledView)
+  }
+  format(_ head: Int, *pos: Any, mode flag: Bool, **lab: Any) -> Int {
+    _calls = _calls + 1
+    head * 100000 + pos.positionalSize * 10000 + lab.labeledSize * 100 + (if flag { 1000 } else { 0 }) + PackHelper.sumPosInts(pos.positionalView) + PackHelper.sumLabInts(lab.labeledView)
+  }
+}
+
+class CompleteTarget {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  collect(***items: Any) -> Int {
+    _calls = _calls + 1
+    items.positionalSize * 10000 + items.labeledSize * 100 + PackHelper.sumPosInts(items.positionalView) + PackHelper.sumLabStrSizes(items.labeledView) + PackHelper.sumLabInts(items.labeledView)
+  }
+  format(_ head: Int, mode flag: Bool, ***items: Any) -> Int {
+    _calls = _calls + 1
+    head * 100000 + items.positionalSize * 10000 + items.labeledSize * 100 + (if flag { 1000 } else { 0 }) + PackHelper.sumPosInts(items.positionalView) + PackHelper.sumLabInts(items.labeledView)
+  }
+}
+
+class Gate {
+  mut _calls: Int
+  mut _saved: Dynamic
+  init Self() {
+    _calls = 0
+    _saved = 0
+  }
+  note(_ continuation: Dynamic) -> Unit {
+    _calls = _calls + 1
+    _saved = continuation
+  }
+  calls -> Int { _calls }
+  replace(_ arguments: Dynamic) -> Dynamic { _saved.call(with: arguments) }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.note(inv.continuation)
+    inv.proceed()
+  }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+
+// 1) Labeled -> Labeled
+let labTarget = LabeledTarget()
+let labGate = Gate()
+let labProxy = Proxy<LabeledOnlySource>(of: labTarget, via: labGate)
+let labEmpty = labProxy.collect()
+let labTwo = labProxy.collect(a: 3, b: 4)
+
+// 2) Split -> Split (all 4 capture combinations + prefixed format)
+let splitTarget = SplitTarget()
+let splitGate = Gate()
+let splitProxy = Proxy<SplitSource>(of: splitTarget, via: splitGate)
+let s00 = splitProxy.collect()
+let s10 = splitProxy.collect(3, 4)
+let s01 = splitProxy.collect(tag: "hi", key: "abc")
+let s11 = splitProxy.collect(5, tag: "ok", key: "z")
+let splitFmt = splitProxy.format(2, 3, 4, mode: true, k: 7)
+
+// 3) Split -> Complete (all 4 capture combinations + prefixed format)
+let completeForSplit = CompleteTarget()
+let splitCompleteGate = Gate()
+let scProxy = Proxy<SplitSource>(of: completeForSplit, via: splitCompleteGate)
+let sc00 = scProxy.collect()
+let sc10 = scProxy.collect(3, 4)
+let sc01 = scProxy.collect(tag: "hi", key: "abc")
+let sc11 = scProxy.collect(5, tag: "ok", key: "z")
+let scFmt = scProxy.format(2, 3, 4, mode: true, k: 7)
+
+// 4) Complete -> Complete (all 4 capture combinations + prefixed format + Dynamic + replacement)
+let completeTarget = CompleteTarget()
+let completeGate = Gate()
+let ccProxy = Proxy<CompleteSource>(of: completeTarget, via: completeGate)
+let cc00 = ccProxy.collect()
+let cc10 = ccProxy.collect(3, 4)
+let cc01 = ccProxy.collect(a: 6, b: 7)
+let cc11 = ccProxy.collect(5, a: 8, b: 9)
+let ccFmt = ccProxy.format(2, 3, 4, mode: true, k: 7)
+let ccErased = Opaque.pass(ccProxy)
+let ccDynamic: Int = ccErased.collect(1, 2, x: 4)
+let ccRepl: Int = completeGate.replace(Pack(6, 7, x: 8))
+
+// 5) Complete -> Split (all 4 capture combinations, contracts prove coverage)
+let splitForComplete = SplitTarget()
+let csGate = Gate()
+let csProxy = Proxy<CompleteSource>(of: splitForComplete, via: csGate)
+let cs00 = csProxy.collect()
+let cs10 = csProxy.collect(3, 4)
+let cs01 = csProxy.collect(a: 6, b: 7)
+let cs11 = csProxy.collect(5, a: 8, b: 9)
+
+// Negative rejections on Split & Complete proxies must not enter handlers or targets.
+let scErased = Opaque.pass(scProxy)
+let rejSplitPos = (|| { scErased.collect(Opaque.pass("bad"), tag: "ok") }).attempt().isErr
+let rejSplitLab = (|| { scErased.collect(1, tag: Opaque.pass(9)) }).attempt().isErr
+let rejCompletePos = (|| { ccErased.collect(Opaque.pass("bad"), a: 1) }).attempt().isErr
+let rejCompleteLab = (|| { ccErased.collect(1, a: Opaque.pass("bad")) }).attempt().isErr
+let rejMissingMode = (|| { scErased.format(2, 3, k: 7) }).attempt().isErr
+let rejNegativeAll = if rejSplitPos and rejSplitLab and rejCompletePos and rejCompleteLab and rejMissingMode { 1 } else { 0 }
+
+let labCalls = labGate.calls
+let splitCalls = splitGate.calls
+let scCalls = splitCompleteGate.calls
+let ccCalls = completeGate.calls
+let csCalls = csGate.calls
+let ccTargetCalls = completeTarget.calls
+let scTargetCalls = completeForSplit.calls
+"#;
+    assert_eq!(
+        run_project_ints(
+            "symbolicsplitcomplete",
+            source,
+            &[
+                "labEmpty",
+                "labTwo",
+                "s00",
+                "s10",
+                "s01",
+                "s11",
+                "splitFmt",
+                "sc00",
+                "sc10",
+                "sc01",
+                "sc11",
+                "scFmt",
+                "cc00",
+                "cc10",
+                "cc01",
+                "cc11",
+                "ccFmt",
+                "ccDynamic",
+                "ccRepl",
+                "cs00",
+                "cs10",
+                "cs01",
+                "cs11",
+                "rejNegativeAll",
+                "labCalls",
+                "splitCalls",
+                "scCalls",
+                "ccCalls",
+                "csCalls",
+                "ccTargetCalls",
+                "scTargetCalls",
+            ],
+        ),
+        vec![
+            Some(0),
+            Some(207),
+            Some(0),
+            Some(20007),
+            Some(205),
+            Some(10208),
+            Some(221114),
+            Some(0),
+            Some(20007),
+            Some(205),
+            Some(10208),
+            Some(221114),
+            Some(0),
+            Some(20007),
+            Some(213),
+            Some(10222),
+            Some(221114),
+            Some(20107),
+            Some(20121),
+            Some(0),
+            Some(20007),
+            Some(213),
+            Some(10222),
+            Some(1),
+            Some(2),
+            Some(5),
+            Some(5),
+            Some(6),
+            Some(4),
+            Some(7),
+            Some(5),
+        ],
+    );
 }
 
 /// PROXY-S-CONTEXT: a protocol result expectation selects S at creation time,

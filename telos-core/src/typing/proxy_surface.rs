@@ -56,7 +56,7 @@ fn with_ground_callable<T>(
         registry,
     )
     .ok_or(E::UnavailableArm)?;
-    let mut adapter = RuntimeTypes::new(context, registry);
+    let mut adapter = RuntimeTypes::new_lazy(context, registry);
     let signature = adapter.ty(arm.signature).ok_or(E::UnavailableArm)?;
     if adapter.ty(grounded) != Some(signature) {
         return Err(E::UnavailableArm);

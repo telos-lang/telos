@@ -106,7 +106,7 @@ pub(crate) fn argument_templates(vm: &mut VM, method: ObjRef, selector: &Selecto
     if let Some(arms) = vm.structural_proxy_stub_arms(method, selector)
         .map_err(|error| RuntimeError::NotAllowed(format!("structural proxy argument contract is unavailable: {error:?}")))?
     {
-        let domain = vm.heap.method(method).proxy_stub.as_ref().and_then(|spec| spec.exposed_rest_domain.as_ref());
+        let domain = vm.heap.method(method).proxy_stub.as_ref().and_then(|spec| spec.rest_domain()).cloned();
         if arms.is_empty() && domain.is_some() {
             return Ok(None);
         }
@@ -118,10 +118,12 @@ pub(crate) fn argument_templates(vm: &mut VM, method: ObjRef, selector: &Selecto
         let mut templates = ArgumentTemplates { fixed: lanes.iter().copied().map(Some).collect(), rest_elements: Vec::new(), lanes: Vec::new() };
         if let Some(domain) = domain {
             let fixed_positionals = domain.fixed().slots.iter().take_while(|slot| **slot == SelectorSlot::Positional).count();
+            let fixed_labels_len = domain.fixed().slots.len() - fixed_positionals;
+            let selector_positionals = selector.slots.iter().take_while(|slot| **slot == SelectorSlot::Positional).count();
             for (index, slot) in selector.slots.iter().enumerate() {
                 let captured = match slot {
                     SelectorSlot::Positional => index >= fixed_positionals,
-                    SelectorSlot::Label(_) => !domain.fixed().slots.contains(slot),
+                    SelectorSlot::Label(_) => index >= selector_positionals + fixed_labels_len,
                 };
                 if captured {
                     if let Some(ty) = templates.fixed[index].take() {

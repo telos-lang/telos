@@ -806,7 +806,7 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                     let previously_incomplete = incomplete;
                     incomplete = true;
                     let source_rest = method.proxy_stub.as_ref().and_then(|spec| {
-                        Some((spec.exposed_rest_domain.as_ref()?, spec.exposed_arms.as_ref()?))
+                        Some((spec.rest_domain()?, spec.exposed_arms.as_ref()?))
                     });
                     if source_rest.is_none() && (*unprojectable_owner || method.proxy_stub.is_some()) {
                         continue;
@@ -1324,6 +1324,12 @@ pub(crate) struct RuntimeTypes<'a> {
 impl<'a> RuntimeTypes<'a> {
     pub(crate) fn new(context: &'a TypingContextData, registry: &'a RuntimeTypingRegistry) -> Self {
         Self::new_with_recipes_and_snapshot(context, registry, None, None)
+    }
+
+    /// Runtime type adapter with lazy declared-parameter interning, avoiding
+    /// whole-world parameter scans on focused specialization/certification paths.
+    pub(crate) fn new_lazy(context: &'a TypingContextData, registry: &'a RuntimeTypingRegistry) -> Self {
+        Self::new_with_recipes_and_snapshot_mode(context, registry, None, None, false)
     }
 
     pub(crate) fn from_snapshot(

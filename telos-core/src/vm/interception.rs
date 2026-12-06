@@ -599,6 +599,7 @@ impl VM {
     ///
     /// A declared rest entry is specialized against the exact raw selector
     /// before admitting values. Legacy patterns never supply lane authority.
+    #[cfg(test)]
     fn structural_proxy_route(
         &mut self,
         surface: RuntimeTypeRef,
@@ -606,7 +607,30 @@ impl VM {
         arguments: &[Value],
         origin: RuntimeAccessOrigin,
     ) -> PhResult<Option<StructuralProxyRoute>> {
+        self.structural_proxy_route_with_arms(surface, selector, arguments, origin, None)
+    }
+
+    fn structural_proxy_route_with_arms(
+        &mut self,
+        surface: RuntimeTypeRef,
+        selector: Symbol,
+        arguments: &[Value],
+        origin: RuntimeAccessOrigin,
+        pre_specialized_arms: Option<&[crate::typing::overlay::RuntimeSurfaceRouteArm]>,
+    ) -> PhResult<Option<StructuralProxyRoute>> {
         use telos_common::selector::Selector;
+
+        let text = self.resolve_symbol(selector);
+        let exact = Selector::try_decode_exact(text)
+            .map_err(|_| RuntimeError::Internal("structural proxy received a noncanonical selector".into()))?;
+        if let Some(arms) = pre_specialized_arms {
+            if arms.is_empty() {
+                return Err(RuntimeError::NotAllowed("structural proxy source route admits no exact selector contract".into()).into());
+            }
+            return self.select_structural_proxy_arms(&exact, arms, arguments, origin)?
+                .map(Some)
+                .ok_or_else(|| RuntimeError::NotAllowed("structural proxy source route admits no argument tuple".into()).into());
+        }
 
         let Some(row) = crate::typing::environment::runtime_surface_row(
             surface, &self.runtime_typing_context, &self.typing_registry,
@@ -622,8 +646,6 @@ impl VM {
             return Ok(None);
         };
         let text = self.resolve_symbol(selector);
-        let exact = Selector::try_decode_exact(text)
-            .map_err(|_| RuntimeError::Internal("structural proxy received a noncanonical selector".into()))?;
         let specialized;
         let arms = match row.entries.iter().find(|entry| entry.selector.as_ref() == text) {
             Some(entry) if !entry.optional => {
@@ -648,7 +670,7 @@ impl VM {
                 let telos_common::selector::SurfaceRestDomain::Declared(domain) = &entry.domain else {
                     return Err(RuntimeError::NotAllowed("legacy structural rest pattern grants no proxy authority".into()).into());
                 };
-                specialized = self.specialize_structural_rest_arms(domain, &entry.arms, &exact)?;
+                specialized = self.specialize_structural_rest_arms(domain, &entry.arms, None, &exact)?;
                 specialized.as_ref()
             }
         };
@@ -667,9 +689,10 @@ impl VM {
         &mut self,
         domain: &telos_common::selector::SelectorDomain,
         arms: &[crate::typing::overlay::RuntimeSurfaceRouteArm],
+        effective_domains: Option<&[telos_common::selector::SelectorDomain]>,
         exact: &telos_common::selector::Selector,
     ) -> PhResult<Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>> {
-        use crate::typing::rest_specialization::{RuntimeRestSpecializationError as E, specialize_runtime_rest_arm};
+        use crate::typing::rest_specialization::specialize_runtime_rest_arms;
         if !domain.contains(exact) {
             return Ok(Box::new([]));
         }
@@ -678,17 +701,15 @@ impl VM {
         }
         let domain = telos_common::selector::SurfaceRestDomain::declared(domain.clone())
             .map_err(|_| RuntimeError::NotAllowed("structural proxy rest domain is invalid".into()))?;
-        let mut specialized = Vec::with_capacity(arms.len());
-        for &arm in arms {
-            match specialize_runtime_rest_arm(
-                &mut self.runtime_typing_context, &self.typing_registry, &domain, arm, exact,
-            ) {
-                Ok(arm) => specialized.push(arm),
-                Err(E::IncompatibleCapture) => {}
-                Err(error) => return Err(RuntimeError::NotAllowed(format!("structural proxy rest arm cannot be specialized: {error:?}")).into()),
-            }
-        }
-        Ok(specialized.into_boxed_slice())
+        specialize_runtime_rest_arms(
+            &mut self.runtime_typing_context,
+            &self.typing_registry,
+            &domain,
+            arms,
+            effective_domains,
+            exact,
+        )
+        .map_err(|error| RuntimeError::NotAllowed(format!("structural proxy rest arm cannot be specialized: {error:?}")).into())
     }
 
     /// The single exact-contract boundary for generated stub consumers.
@@ -702,12 +723,13 @@ impl VM {
     ) -> PhResult<Option<Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>>> {
         let Some(spec) = self.heap.method(method).proxy_stub.clone() else { return Ok(None); };
         let Some(arms) = spec.exposed_arms.as_ref() else {
-            if spec.exposed_rest_domain.is_some() {
+            if spec.rest.is_some() {
                 return Err(RuntimeError::NotAllowed("symbolic proxy stub has no source arms".into()).into());
             }
             return Ok(None);
         };
-        let Some(domain) = spec.exposed_rest_domain.as_ref() else { return Ok(Some(arms.clone())); };
+        let Some(rest) = spec.rest.as_ref() else { return Ok(Some(arms.clone())); };
+        let domain = &rest.domain;
         let row = crate::typing::environment::runtime_surface_row(
             spec.source_surface, &self.runtime_typing_context, &self.typing_registry,
         ).ok_or_else(|| RuntimeError::NotAllowed("symbolic proxy stub source row is unavailable".into()))?;
@@ -721,12 +743,17 @@ impl VM {
         };
         if entry.optional || matching.next().is_some()
             || entry.domain != telos_common::selector::SurfaceRestDomain::Declared(domain.clone())
-            || entry.arms.as_ref() != spec.source_rest_arms.as_deref().unwrap_or(arms.as_ref())
+            || entry.arms.as_ref() != rest.source_arms.as_deref().unwrap_or(arms.as_ref())
             || entry.arms.len() != arms.len()
         {
             return Err(RuntimeError::NotAllowed("symbolic proxy stub disagrees with source declaration".into()).into());
         }
-        Ok(Some(self.specialize_structural_rest_arms(domain, arms, exact)?))
+        Ok(Some(self.specialize_structural_rest_arms(
+            domain,
+            arms,
+            Some(&rest.effective_domains),
+            exact,
+        )?))
     }
 
     pub(crate) fn structural_proxy_contracts(
@@ -856,13 +883,21 @@ impl VM {
     /// and proves `Arm::Result <: Site::Result` (INT-SITE-ARM). The source
     /// language has no constructor for this capability.
     pub fn capture_intercepted_call(&mut self, request: InterceptionRequest) -> PhResult<Value> {
+        self.capture_intercepted_call_inner(request, None)
+    }
+
+    fn capture_intercepted_call_inner(
+        &mut self,
+        request: InterceptionRequest,
+        pre_specialized_arms: Option<&[crate::typing::overlay::RuntimeSurfaceRouteArm]>,
+    ) -> PhResult<Value> {
         let roots = self.stack.len();
         let result = (|| {
             self.stack.push(request.target);
             self.stack.extend_from_slice(&request.arguments);
             self.check_interception_value_as(request.target, request.surface, request.access_origin)?;
-            let structural_route = self.structural_proxy_route(
-                request.surface, request.selector, &request.arguments, request.access_origin,
+            let structural_route = self.structural_proxy_route_with_arms(
+                request.surface, request.selector, &request.arguments, request.access_origin, pre_specialized_arms,
             )?;
             // PROXY-ONE-SURFACE: a nominal `S` owns the route the source arm
             // is selected in. A structural `S` has no runtime class, so its
@@ -1534,6 +1569,7 @@ impl VM {
         interceptor: Value,
         handler: &Arc<GeneratedProxyHandler>,
         request: InterceptionRequest,
+        pre_specialized_source_arms: Option<&[crate::typing::overlay::RuntimeSurfaceRouteArm]>,
         receiver_index: usize,
     ) -> VmDriveResult<()> {
         let access_class = request.access_class;
@@ -1551,7 +1587,7 @@ impl VM {
             ))
             .into());
         }
-        let invocation = self.capture_intercepted_call(request)?;
+        let invocation = self.capture_intercepted_call_inner(request, pre_specialized_source_arms)?;
         // Root the capture, then build the handler window in place.
         self.stack.truncate(receiver_index);
         self.stack.push(interceptor);
@@ -2177,13 +2213,17 @@ impl VM {
             return Err(RuntimeError::Message(format!("replacement Pack does not match {name}")));
         }
         let mut positional = positionals.into_iter();
+        let mut labeled_iter = labeled.into_iter();
         let mut arguments = Vec::with_capacity(slots.len() + usize::from(assigned));
         for slot in slots {
             let value = match slot {
                 None => positional.next(),
-                Some(label) => labeled.iter().find(|(key, _)| self.resolve_symbol(*key) == label).map(|(_, value)| *value),
+                Some(label) => labeled_iter
+                    .next()
+                    .filter(|(key, _)| self.resolve_symbol(*key) == label)
+                    .map(|(_, value)| value),
             }
-            .ok_or_else(|| RuntimeError::Message("replacement Pack has a missing selector slot".into()))?;
+            .ok_or_else(|| RuntimeError::Message("replacement Pack has a missing or misordered selector slot".into()))?;
             arguments.push(value);
         }
         if assigned {

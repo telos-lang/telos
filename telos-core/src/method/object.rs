@@ -449,6 +449,23 @@ pub enum ModuleProjection {
     ForwardMethod { target_method: ObjRef, receiver: ObjRef },
 }
 
+/// Rest-specific metadata for a source-owned symbolic proxy stub.
+///
+/// Boxed out of [`ProxyStubRuntimeSpec`] so exact proxy stubs pay only one
+/// `Option<Box<...>>` pointer.
+#[derive(Debug, Clone)]
+pub struct ProxyRestStubSpec {
+    /// Declaration envelope of the source-owned symbolic stub. The cache key
+    /// uses this domain, while `Signature` uses the physical declaration spelling.
+    pub domain: telos_common::selector::SelectorDomain,
+    /// Per-arm effective selector domains, aligned 1:1 with `exposed_arms` and
+    /// `source_arms`.
+    pub effective_domains: Box<[telos_common::selector::SelectorDomain]>,
+    /// Original certified source rest arms when the exposed arms are
+    /// result-mapped. `None` means `exposed_arms` are the source declaration.
+    pub source_arms: Option<Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>>,
+}
+
 /// Immutable typed-interception metadata attached to one generated proxy stub.
 ///
 /// The descriptor contains only generated-class state. Target/interceptor
@@ -461,16 +478,30 @@ pub struct ProxyStubRuntimeSpec {
     /// FR for transforming proxies). None denotes the legacy nominal path.
     /// These are descriptive contracts, never executable target handles.
     pub exposed_arms: Option<Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>>,
-    /// Declaration envelope of a source-owned symbolic stub. The cache key
-    /// uses this domain, while Signature uses the physical declaration spelling.
-    pub exposed_rest_domain: Option<telos_common::selector::SelectorDomain>,
-    /// Original certified rest arms when the exposed arms are result-mapped.
-    /// None means the exposed arms themselves are the source declaration.
-    pub source_rest_arms: Option<Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>>,
+    /// Source-owned symbolic rest metadata, present iff this stub represents
+    /// a certified rest declaration.
+    pub rest: Option<Box<ProxyRestStubSpec>>,
     /// What the stub does with an incoming send.
     pub delivery: ProxyStubDelivery,
     /// Hidden instance slot holding the wrapped target.
     pub target_slot: u16,
+}
+
+impl ProxyStubRuntimeSpec {
+    /// Declaration envelope of a source-owned symbolic rest stub, if any.
+    pub fn rest_domain(&self) -> Option<&telos_common::selector::SelectorDomain> {
+        self.rest.as_ref().map(|rest| &rest.domain)
+    }
+
+    /// Per-arm effective domains aligned 1:1 with `exposed_arms`, if any.
+    pub fn effective_domains(&self) -> Option<&[telos_common::selector::SelectorDomain]> {
+        self.rest.as_ref().map(|rest| rest.effective_domains.as_ref())
+    }
+
+    /// Original unmapped source rest arms when `exposed_arms` are result-mapped.
+    pub fn source_rest_arms(&self) -> Option<&[crate::typing::overlay::RuntimeSurfaceRouteArm]> {
+        self.rest.as_ref().and_then(|rest| rest.source_arms.as_deref())
+    }
 }
 
 /// Delivery mode of one generated proxy stub.

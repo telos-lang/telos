@@ -266,7 +266,7 @@ fn selector_value(vm: &mut VM, selector: &Selector) -> PhResult<Value> {
 /// Constructs the declaration route carried by a method handle. Rest
 /// provenance comes from `RestLayout`; selector text is never parsed for `*`.
 fn dispatch_route_for_method(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
-    if let Some(domain) = vm.heap.method(method).proxy_stub.as_ref().and_then(|spec| spec.exposed_rest_domain.clone()) {
+    if let Some(domain) = vm.heap.method(method).proxy_stub.as_ref().and_then(|spec| spec.rest_domain().cloned()) {
         return dispatch_route_for_domain(vm, &domain);
     }
     let signature = vm.heap.method(method).signature.clone();
@@ -1680,7 +1680,7 @@ pub(crate) fn surface_descriptor_for_class(vm: &mut VM, class: ClassId, viewer: 
         let mut rest_vals = Vec::with_capacity(rest_collected.len());
         for (owner, method) in rest_collected {
             if let Some((domain, arms)) = vm.heap.method(method).proxy_stub.as_ref().and_then(|spec| {
-                Some((spec.exposed_rest_domain.clone()?, spec.exposed_arms.clone()?))
+                Some((spec.rest_domain()?.clone(), spec.exposed_arms.clone()?))
             }) {
                 if arms.is_empty() {
                     return Err(RuntimeError::Internal("generated rest route has no source arms".into()).into());
@@ -4637,7 +4637,7 @@ pub(crate) fn checked_route_arm_as(
     origin: RuntimeAccessOrigin,
 ) -> PhResult<Option<InstantiatedArm>> {
     if let Some(arms) = vm.structural_proxy_stub_arms(arm, selector)? {
-        if arms.is_empty() && vm.heap.method(arm).proxy_stub.as_ref().is_some_and(|spec| spec.exposed_rest_domain.is_some()) {
+        if arms.is_empty() && vm.heap.method(arm).proxy_stub.as_ref().is_some_and(|spec| spec.rest.is_some()) {
             return Ok(None);
         }
         return Ok(vm.select_structural_proxy_arms(selector, &arms, arguments, origin)?.map(|selected| InstantiatedArm {

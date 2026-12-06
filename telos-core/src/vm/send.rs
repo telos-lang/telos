@@ -1015,7 +1015,12 @@ impl VM {
             crate::typing::membership::ReflectedMembership::Member => Ok(value),
             crate::typing::membership::ReflectedMembership::NotMember => Err(self.result_type_error(selector, value, expected)?.into()),
             crate::typing::membership::ReflectedMembership::Unavailable => {
-                Err(RuntimeError::Message(format!("{unavailable_context} requires unavailable runtime membership evidence")).into())
+                let selector_text = self.resolve_symbol(selector).to_owned();
+                let expected_text = crate::typing::inspect::display(&self.runtime_typing_context, &self.typing_registry, &self.heap, expected);
+                Err(RuntimeError::Message(format!(
+                    "{unavailable_context} for `{selector_text}` expecting `{expected_text}` requires unavailable runtime membership evidence"
+                ))
+                .into())
             }
         };
         self.stack.truncate(original_len);
