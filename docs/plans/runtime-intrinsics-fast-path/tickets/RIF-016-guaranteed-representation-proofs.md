@@ -45,7 +45,10 @@ Guarded(ImmediateIntImmediateInt)
 to:
 
 ```text
-Guaranteed(ImmediateIntImmediateInt)
+Guaranteed {
+  shape: ImmediateIntImmediateInt,
+  basis: CanonicalDomain
+}
 ```
 
 and force the VM to reinterpret a LargeInt as an immediate i64.
@@ -169,7 +172,7 @@ The fact that later `Value::class()` distinguishes True/False concrete behavior 
 
 Tests must prove:
 
-- `Guaranteed(Bool, CanonicalDomain)` is admitted only for the exact canonical Bool domain;
+- `Guaranteed { shape: Bool, basis: CanonicalDomain }` is admitted only for the exact canonical Bool domain;
 - resulting Bool semantics/reflection remain correct.
 
 ---
@@ -258,7 +261,7 @@ Guaranteed {
 
 using explicit stable tags.
 
-Do not persist a bare `Guaranteed(shape)` with no basis.
+Do not persist a basis-less guaranteed representation proof.
 
 Do not persist compiler-internal type IDs as the basis.
 
@@ -293,9 +296,11 @@ Thus a hostile artifact cannot promote guarded Int arithmetic to unconditional i
 
 If canonical domain representation mapping is part of a runtime/native compatibility descriptor, ensure changes invalidate stale artifacts.
 
-For example, if a future runtime changes a canonical domain from immediate to boxed representation, an old `Guaranteed(CanonicalDomain)` artifact must not load under the changed ABI.
+If a future runtime changes a domain so it is no longer canonical for the persisted abstract shape, formal admission against the current trusted domain descriptor rejects the old guarantee.
 
-Use existing executable/runtime ABI compatibility machinery rather than a per-hit generation check.
+`RuntimeIntrinsicFastShape` is a stable abstract executor shape, not a serialization of raw tag-bit layout. If the meaning of a portable shape tag itself changes incompatibly, that is a portable schema/ABI change.
+
+No per-hit generation check and no new baseline compatibility-header field is required.
 
 ---
 
