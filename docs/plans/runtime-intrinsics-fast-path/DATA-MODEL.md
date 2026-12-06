@@ -102,7 +102,7 @@ Rules:
 2. no selector strings;
 3. no `ObjRef`, `ClassId`, world generation, cache entry, source span, or operand location;
 4. variants are appended deliberately and mapped explicitly in portable form;
-5. every variant has exactly one trusted execution contract.
+5. every operation has one trusted structural descriptor and one or more trusted execution-lane contracts; behavioral flags are never assumed to be operation-wide when representation lanes differ.
 
 ---
 
@@ -286,7 +286,6 @@ pub struct RuntimeIntrinsicBinding {
     pub native_key: Option<PrimitiveKey>,
     pub supported_shapes: &'static [RuntimeIntrinsicFastShape],
     pub domain_representation: RuntimeIntrinsicDomainRepresentation,
-    pub contract: RuntimeIntrinsicContractId,
 }
 ```
 
@@ -339,16 +338,39 @@ Do not store fallback bytecode details in semantic lowering; fallback CFG is a c
 
 ---
 
-## 10. Execution contract descriptor
+## 10. Structural descriptor and execution-lane contract
 
-Every operation references a trusted, runtime-owned descriptor:
+Do not put allocation/raising/reentrancy/fusion properties on `RuntimeIntrinsicOperation` alone.
+
+One semantic operation can have materially different physical lanes. For example:
+
+```text
+NumberMul + ImmediateIntImmediateInt
+    may allocate on overflow promotion
+
+NumberMul + FloatFloat
+    does not allocate
+```
+
+The trusted model therefore has two levels.
+
+### Operation structural descriptor
 
 ```rust
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct RuntimeIntrinsicExecutionContract {
+pub struct RuntimeIntrinsicOperationDescriptor {
     pub operands: u8,
     pub result_count: u8,
+}
+```
 
+This owns representation-independent structural facts used for bytecode stack validation.
+
+### Exact execution-lane contract
+
+```rust
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RuntimeIntrinsicExecutionLaneContract {
     pub totality: RuntimeIntrinsicTotality,
 
     pub may_allocate: bool,
@@ -367,9 +389,19 @@ pub struct RuntimeIntrinsicExecutionContract {
 }
 ```
 
-`result_count` is initially one for the RIF catalog, but is explicit to prevent hidden assumptions.
+The trusted lookup is conceptually:
 
-Suggested totality enum:
+```rust
+pub fn execution_lane_contract(
+    binding: &RuntimeIntrinsicBinding,
+    shape: RuntimeIntrinsicFastShape,
+    coverage: RuntimeIntrinsicCoverage,
+) -> Option<RuntimeIntrinsicExecutionLaneContract>;
+```
+
+The exact implementation may key a generated/static table by operation + shape + coverage, with the exact callable binding restricting legal lanes.
+
+`RuntimeIntrinsicTotality` remains:
 
 ```rust
 pub enum RuntimeIntrinsicTotality {
@@ -379,9 +411,7 @@ pub enum RuntimeIntrinsicTotality {
 }
 ```
 
-The contract is derived from `RuntimeIntrinsicOperation` by trusted code.
-
-Portable artifacts do **not** persist arbitrary copies of these flags.
+Portable artifacts do **not** persist arbitrary copies of either descriptor or lane flags. Admission/materialization derives them from trusted current metadata.
 
 ---
 
@@ -680,7 +710,9 @@ bitflags::bitflags! {
 
 Exact encoding is implementation-local.
 
-The important invariant is that these flags are **derived from trusted operation contract + validated site**, never blindly copied from the artifact.
+The important invariant is that these flags are **derived from the trusted exact execution-lane contract + validated site**, never blindly copied from the artifact.
+
+This distinction is required for correctness as well as performance: a nonallocating Float lane must not inherit `may_allocate = true` merely because another lane of the same operation can promote to LargeInt, and an allocating Int lane must never inherit the Float lane's nonallocating flags.
 
 ---
 
@@ -837,7 +869,7 @@ Admission must reject pools that exceed representable index space before instruc
 
 Do not truncate indices.
 
-Operand count is derived from the execution contract and validated against the instruction encoding if the instruction retains an explicit structural `operands: u8` field.
+Operand count is derived from the operation structural descriptor and validated against the instruction encoding if the instruction retains an explicit structural `operands: u8` field.
 
 ---
 
