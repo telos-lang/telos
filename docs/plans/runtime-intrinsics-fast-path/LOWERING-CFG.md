@@ -238,9 +238,17 @@ continuation:
 
 Future lexical locals may reuse numeric indices after the original site because deferred scratch is released before rejoin.
 
-The cold-block emitter must use the **captured active local depth from the source site**, not the ambient compiler local depth at finalization time.
+The cold-block emitter must use the **captured `FunctionState.num_locals` value from the source site**, not the ambient compiler local depth at finalization time.
 
-If current compiler bookkeeping cannot represent this directly, introduce an explicit deferred-scratch slot accounting API rather than reserving ordinary lexical locals through the entire hot continuation.
+Critical implementation rule: finalization-time cold emission must not call the ordinary `reserve_pack_scratch()` helper, because that helper calls `add_local()` and mutates lexical compiler state.
+
+Introduce an explicit deferred-scratch emission API that:
+
+- emits raw `ReserveScratchLocal`/`ReleaseScratchLocal` instructions for the historical slot IDs;
+- updates `FunctionState.max_slots`;
+- does not mutate `locals`, `num_locals`, or ordinary local-name bookkeeping.
+
+Flush deferred blocks after the normal terminal `Return` but before `max_slots` is frozen, the `FunctionState` is popped, or `Chunk::fuse_superinstructions()` runs. Every callable-finalization path must use the same ordering.
 
 ---
 
@@ -437,7 +445,10 @@ Compiler decision is mechanical from the semantic spec.
 When the validated site has no normal miss edge, initially:
 
 ```text
-representation = Guaranteed(...)
+representation = Guaranteed {
+    shape,
+    basis: CanonicalDomain
+}
 AND operation/coverage does not require generic fallback
 ```
 
@@ -666,7 +677,9 @@ The lowering work should land in this order:
 6. reuse existing `emit_bilateral_candidate` in cold block;
 7. add structural tests proving hot path contains no scratch/candidate operations;
 8. generalize the same mechanism to ordinary selected calls;
-9. add quickening/fusion only after baseline measurement.
+9. repair/centralize complete post-emission branch-target safety through RIF-015;
+10. consume the shared RTO-008 service-cadence contract;
+11. only then enable physical quickening/fusion.
 
 ---
 
