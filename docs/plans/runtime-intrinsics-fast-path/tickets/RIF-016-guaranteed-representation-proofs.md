@@ -2,397 +2,413 @@
 
 Priority: **P1–P2**  
 State: **OPEN**  
-Depends on: accepted guarded RIF substrate; RIF-010 for ordinary selected calls.  
-Optional optimization prerequisite for unconditional `RuntimeIntrinsic` emission beyond trivially fixed representations.
+Depends on: accepted guarded RIF substrate; RIF-008 guaranteed-proof admission shape; RIF-010 for ordinary selected calls.  
+Optional optimization: guarded RIF remains semantically complete without this ticket.
 
 ## 1. Objective
 
-Give `RuntimeRepresentationProof::Guaranteed(shape)` a sound, explicit owner.
+Give `RuntimeRepresentationProof::Guaranteed` a sound, independently admissible basis.
 
-The ratified architecture distinguishes:
+The first implementation is intentionally narrow:
 
-```text
-semantic type
-from
-physical runtime representation
+```rust
+RuntimeRepresentationProof::Guaranteed {
+    shape,
+    basis: RuntimeRepresentationGuaranteeBasis::CanonicalDomain,
+}
 ```
 
-but the baseline compiler currently has no general RIF representation-proof pass.
+`CanonicalDomain` means:
 
-Without this ticket, operation-specific code might incorrectly infer:
+> Every legal runtime value in the exact admitted semantic operand domain has the requested physical representation under the current runtime representation ABI.
 
-```text
-static Int => immediate i64
-```
-
-or otherwise emit unconditional `RuntimeIntrinsic` from semantic type spelling.
-
-RIF-016 establishes conservative physical representation facts that can safely eliminate runtime representation guards.
+This allows the VM to remove the representation guard **without trusting compiler-local flow analysis**.
 
 ---
 
-## 2. Normative references
+## 2. Why the original broader idea is deferred
+
+Compiler-local facts such as:
+
+- “this local currently came from a small Int literal”;
+- “this induction variable appears bounded”;
+- “all current predecessors happen to produce immediate Int”;
+
+are not automatically verifiable by source-free artifact admission.
+
+A hostile artifact could otherwise flip:
+
+```text
+Guarded(ImmediateIntImmediateInt)
+```
+
+to:
+
+```text
+Guaranteed(ImmediateIntImmediateInt)
+```
+
+and force the VM to reinterpret a LargeInt as an immediate i64.
+
+Therefore the first RIF-016 slice admits only `CanonicalDomain`.
+
+Any future dataflow/range/producer guarantee requires a separate stable evidence/certificate design and a formal loader verifier. It must not be smuggled under the `CanonicalDomain` label.
+
+---
+
+## 3. Normative references
 
 - [../ARCHITECTURE.md](../ARCHITECTURE.md)
 - [../DATA-MODEL.md](../DATA-MODEL.md)
 - [../SEMANTIC-AUTHORITY.md](../SEMANTIC-AUTHORITY.md)
+- [../ARTIFACT-CONTRACT.md](../ARTIFACT-CONTRACT.md)
 - [../VERIFICATION.md](../VERIFICATION.md)
 - [../DECISIONS.md](../DECISIONS.md)
 
 ---
 
-## 3. Governing rule
+## 4. Trusted representation-domain descriptor
 
-`Guaranteed(shape)` means:
-
-> Every runtime execution reaching this exact intrinsic site presents the operands in the physical representation required by the resolved executor.
-
-It is stronger than:
-
-- static semantic type;
-- exact callable identity;
-- one successful observed execution;
-- common-case likelihood.
-
-If the representation can vary on any legal path, emit `Guarded`.
-
----
-
-## 4. First proof sources
-
-Begin with facts that are locally certain and inexpensive to maintain.
-
-Candidates:
-
-### Literal constants
-
-Examples:
+Add a trusted descriptor that can answer:
 
 ```text
-small Int literal known to fit immediate i64
-Float literal
-Bool literal
-Char literal
+Does this exact intrinsic semantic domain have one physical representation?
 ```
 
-### Exact immediate-producing operations
-
-A prior trusted operation whose descriptor guarantees an immediate result may publish a representation fact for the immediately consumed value where the compiler's dataflow is local and unambiguous.
-
-### Statically materialized constants
-
-If constant materialization descriptor guarantees a primitive immediate representation, use that existing authority.
-
-Do not infer from source syntax after semantic materialization has changed representation.
-
----
-
-## 5. Representation fact vocabulary
-
-Add a narrow compiler/semantic representation fact, conceptually:
+Conceptually:
 
 ```rust
-pub enum RuntimeRepresentationFact {
-    ImmediateInt,
-    Float,
-    Bool,
-    Char,
-    // add only when required
+pub enum RuntimeIntrinsicDomainRepresentation {
+    Variable,
+    Canonical(RuntimeIntrinsicFastShape),
 }
 ```
 
-or reuse an existing physical-representation product if one already expresses these facts exactly.
-
-Do not create a second parallel representation system if current static/materialization descriptors already own the truth.
-
-The RIF projection maps a proven fact to `RuntimeIntrinsicFastShape`.
-
----
-
-## 6. Ownership
-
-Expected owners may include:
-
-```text
-telos-core/src/modules/semantic_lowering.rs
-compiler constant/representation facts
-compiler/lib/product_opt.rs where an existing product fact is relevant
-a new narrow representation-fact module if necessary
-```
-
-The representation fact must originate from compiler/semantic authority, not the VM.
-
----
-
-## 7. No general SSA requirement
-
-The first implementation must not introduce a full SSA/dataflow optimizer solely to remove RIF guards.
-
-Use conservative local facts.
-
-A fact may be propagated only where the current compiler can prove the value identity cleanly.
-
-If a merge/use is difficult, lose the fact and emit `Guarded`.
-
-Correctness dominates guard elimination.
-
----
-
-## 8. Merge rule
-
-At a control-flow join:
-
-```text
-Guaranteed(shape)
-AND Guaranteed(same shape)
-=> Guaranteed(shape)
-```
-
-Any disagreement or unknown path:
-
-```text
-=> Unknown / Guarded
-```
-
-Do not represent “probably immediate.”
-
----
-
-## 9. Invalidating operations
-
-A representation guarantee must be dropped across any operation that can change or obscure the carrier unless explicitly modeled.
+or an equivalent operation/operand descriptor.
 
 Examples:
 
-- arbitrary call result;
-- existential packing;
-- Option/Some wrapping;
-- opaque generic conversion;
-- dynamic proxy/interception boundary;
-- phi/join with unknown representation;
-- heap boxing/materialization;
-- a numeric operation whose result may promote to LargeInt.
-
-For example:
-
 ```text
-immediate Int + immediate Int
+Int × Int
+    -> Variable
+       because immediate Int and LargeInt are both legal
+
+validated Float × Float domain
+    -> Canonical(FloatFloat)
+       if every legal Float value is raw immediate Float
+
+validated Bool receiver
+    -> Canonical(Bool)
+
+validated Char receiver
+    -> Canonical(Char)
 ```
 
-does **not** automatically guarantee immediate Int result because overflow may promote.
+Do not populate this table from selector spelling.
 
 ---
 
-## 10. Float nuance
+## 5. Exact callable/domain validation
 
-The runtime currently stores Float as an immediate `Value` representation, but RIF must still distinguish:
+A `CanonicalDomain` guarantee is legal only when:
 
-- a raw Float operand;
-- an Option/existential carrier containing Float;
-- an opaque value whose semantic type is not enough to establish the raw carrier.
+1. the site has exact semantic authority;
+2. the trusted operation descriptor identifies the exact semantic operand domain;
+3. that domain's runtime ABI guarantees one physical shape;
+4. the requested `RuntimeIntrinsicFastShape` exactly matches that canonical shape;
+5. no legal carrier/wrapper representation is admitted by that call edge.
 
-Where the checker/lowering guarantees an expression evaluates directly to a Float value with no wrapper carrier, `Guaranteed(Float)` may be legal.
-
-Document and test the exact proof rather than globally asserting “all Float-typed sites are guaranteed.”
-
----
-
-## 11. Int nuance
-
-Static `Int` is never sufficient by itself.
-
-Guaranteed immediate Int requires an additional range/representation proof.
-
-First-wave examples:
-
-- literal within i64;
-- exact compile-time constant within i64;
-- a value loaded from a local whose current reaching definition is one such fact and no unknown assignment intervenes.
-
-Do not infer from nominal Int type.
+The validator must be able to reach the same conclusion from source-free executable metadata.
 
 ---
 
-## 12. Local propagation
+## 6. Int is explicitly not canonical-immediate
 
-A conservative local fact table may track immutable locals or clearly dominated assignments.
-
-Requirements:
-
-- assignment invalidates/replaces the fact;
-- mutable local with multiple reaching definitions merges conservatively;
-- captured/upvalue mutation invalidates unless proven immutable;
-- branch joins apply the merge rule;
-- loop backedges default to unknown unless a dedicated induction proof exists.
-
-Do not implement complex loop range analysis in the first slice.
-
----
-
-## 13. Bounded induction follow-on
-
-Later, measured loops may justify a narrow range/induction proof.
-
-Example:
+This ticket must contain a regression test proving:
 
 ```text
-i = 0
-while i < 1_000_000 {
-    i = i + 1
-}
+semantic domain = Int × Int
+requested shape = ImmediateIntImmediateInt
+basis = CanonicalDomain
+=> reject
 ```
 
-A sound range proof could establish that:
+because LargeInt is also Int.
 
-- `i` remains immediate;
-- `i + 1` cannot overflow.
+This remains true even if profiling shows every observed value was small.
 
-Then the loop's comparison/increment may use unconditional representation lanes.
-
-This is a follow-on inside RIF-016, not required for the first `Guaranteed` acceptance.
+No nominal Int shortcut.
 
 ---
 
-## 14. Lowering effect
+## 7. Float qualification
 
-When semantic intrinsic authority already exists and representation analysis proves the exact fast shape:
+Float is a strong initial candidate because the current runtime representation is immediate binary64.
+
+However, do not globally assert:
+
+```text
+static spelling Float => guaranteed
+```
+
+without validating the exact call edge/domain cannot carry:
+
+- an existential wrapper;
+- Option/Some carrier;
+- another semantic abstraction whose runtime value is not raw Float.
+
+The trusted exact-callable/domain descriptor owns the answer.
+
+---
+
+## 8. Bool qualification
+
+Bool is another candidate if the exact semantic domain guarantees raw Bool `Value` representation.
+
+The fact that later `Value::class()` distinguishes True/False concrete behavior does not invalidate the raw Bool payload representation.
+
+Tests must prove:
+
+- `Guaranteed(Bool, CanonicalDomain)` is admitted only for the exact canonical Bool domain;
+- resulting Bool semantics/reflection remain correct.
+
+---
+
+## 9. Char qualification
+
+Char may use `CanonicalDomain` if every legal Char value is the immediate Char tag under the runtime ABI.
+
+Again, the descriptor proves the domain; the call site does not infer from method name or observed tag.
+
+---
+
+## 10. Lowering publication
+
+RIF-016 extends semantic lowering so an already-authorized site can be upgraded:
 
 ```text
 Guarded(shape)
--> Guaranteed(shape)
+    ↓ trusted domain representation proof
+Guaranteed {
+    shape,
+    basis: CanonicalDomain
+}
 ```
 
-The compiler emits:
+The operation/callable authority does not change.
+
+Coverage does not change.
+
+Only representation proof strength changes.
+
+---
+
+## 11. Compiler emission
+
+When:
+
+```text
+representation = Guaranteed { ..., CanonicalDomain }
+AND no other normal miss condition exists
+```
+
+emit:
 
 ```text
 RuntimeIntrinsic
 ```
 
-instead of:
+rather than:
 
 ```text
 TryRuntimeIntrinsic
 ```
 
-provided no other partiality condition requires a normal miss edge.
+No cold representation-miss block is needed.
+
+If some other partiality condition still requires generic fallback, keep the conditional form; representation guarantee alone does not erase unrelated semantic fallback.
 
 ---
 
-## 15. Runtime contract
+## 12. VM contract
 
-For a guaranteed site:
+For a valid guaranteed site:
 
-- no release-mode representation guard;
+- no release-mode tag/depth eligibility check;
 - no normal representation miss;
-- executor performs the machine/storage kernel directly;
-- a mismatch in debug/direct-construction tests is an internal invariant failure.
+- executor directly extracts/uses the known representation;
+- canonical kernel errors still propagate normally.
 
-Do not retain a hidden tag check and still call the site “guaranteed” for performance accounting.
+Debug/test builds may assert the invariant if the assertion does not survive into the release hot path.
 
-A debug assertion may exist if it compiles away in release mode.
+A mismatch indicates a compiler/artifact/runtime invariant failure.
 
 ---
 
-## 16. Artifact persistence
+## 13. Portable proof
 
-Portable proof already carries:
+Persist:
 
 ```text
-Guaranteed(shape)
+Guaranteed {
+    shape,
+    basis: CanonicalDomain
+}
 ```
 
-RIF-008 admission must validate that the persisted site category is allowed to carry the guarantee.
+using explicit stable tags.
 
-The artifact cannot manufacture a guarantee solely by changing the enum tag.
+Do not persist a bare `Guaranteed(shape)` with no basis.
 
-If the exact representation proof depends on compiler-only facts not otherwise reconstructible, persist enough stable proof class/producer identity for formal admission or restrict `Guaranteed` to proof classes the loader can validate from admitted executable semantics.
-
-Do not trust compiler output blindly.
+Do not persist compiler-internal type IDs as the basis.
 
 ---
 
-## 17. Source-free requirement
+## 14. Formal artifact admission
 
-A guaranteed site must remain guaranteed after:
+RIF-008 must independently recompute:
 
 ```text
-capture
-encode
-decode
-formal admission
-materialization
+exact callable
++ operation
++ trusted semantic domain descriptor
++ current runtime representation ABI
+=> canonical physical shape
 ```
 
-Source text is not required.
+and compare it with the artifact's claimed shape.
 
-If the loader cannot reconstruct the proof, the artifact must be rejected or captured as guarded; it must not silently reinterpret `Guaranteed`.
+Reject if:
+
+- operation/domain is variable representation;
+- claimed shape differs;
+- callable/domain does not authorize the basis;
+- representation ABI/catalog version is incompatible.
+
+Thus a hostile artifact cannot promote guarded Int arithmetic to unconditional i64 execution.
 
 ---
 
-## 18. First forcing examples
+## 15. Compatibility/fingerprinting
 
-Choose low-risk examples such as:
+If canonical domain representation mapping is part of a runtime/native compatibility descriptor, ensure changes invalidate stale artifacts.
+
+For example, if a future runtime changes a canonical domain from immediate to boxed representation, an old `Guaranteed(CanonicalDomain)` artifact must not load under the changed ABI.
+
+Use existing executable/runtime ABI compatibility machinery rather than a per-hit generation check.
+
+---
+
+## 16. First forcing sites
+
+Select one or more exact operations whose domain is truly canonical under current representation.
+
+Preferred candidates after verification:
 
 ```text
-literal small Int + literal small Int
-Float literal predicate
-Bool literal not
+Float.isFinite / isNaN / arithmetic
+Bool.not
+Char.codePoint
 ```
 
-provided constant folding does not eliminate the operation first.
+Do not force a guaranteed test by using Int.
 
-Remember optimization order:
+If compile-time folding would erase a literal test, use an exact canonical call whose runtime operand comes from a parameter/local whose **semantic domain itself** has canonical representation. The guarantee must not rely on the local reaching definition.
+
+---
+
+## 17. Verification — admitted canonical domain
+
+For each first admitted domain:
+
+- semantic lowering emits `Guaranteed { ..., CanonicalDomain }`;
+- compiler emits `RuntimeIntrinsic`;
+- artifact round-trip preserves basis;
+- formal admission independently accepts;
+- release VM performs zero representation eligibility branches;
+- result/error parity matches guarded/generic oracle.
+
+---
+
+## 18. Verification — hostile mutation
+
+Starting from a valid guarded Int artifact, mutate:
 
 ```text
-compile-time folding
-> guaranteed RIF
+Guarded(ImmediateIntImmediateInt)
+->
+Guaranteed {
+    ImmediateIntImmediateInt,
+    CanonicalDomain
+}
 ```
 
-A fixture may need to inhibit folding while keeping representation known, e.g. immutable local initialized from a known immediate producer.
+Formal admission must reject before VM execution.
+
+Also mutate:
+
+- valid canonical guarantee to wrong shape;
+- valid Float guarantee to Int shape;
+- callable/operation so domain no longer matches.
+
+Reject all.
 
 ---
 
-## 19. Verification — no guard
+## 19. Verification — representation ABI drift
 
-Use release assembly/instrumentation to prove:
+Where test infrastructure permits, alter/mock the trusted canonical representation descriptor/fingerprint and prove the old guaranteed artifact is rejected.
 
-```text
-representation guard branches = 0
-intrinsic representation misses = 0
-```
-
-for a guaranteed site.
-
-Structural disassembly must show `RuntimeIntrinsic`, not `TryRuntimeIntrinsic`.
+No runtime per-hit ABI check is required once admission succeeds.
 
 ---
 
-## 20. Verification — negative facts
+## 20. Performance gate
 
-Ensure the compiler emits guarded/unknown for:
+Compare guarded versus canonical-domain guaranteed execution for tiny kernels.
 
-- Int from arbitrary call;
-- Int result of overflowing-capable arithmetic;
-- local assigned immediate on one branch and LargeInt-capable value on another;
-- existentially wrapped value;
-- Option-wrapped value;
-- mutable captured local with unknown writes;
-- loop-carried Int without range proof.
+Measure:
 
----
-
-## 21. Performance gate
-
-Measure whether removing the raw tag/depth guard matters after baseline RIF.
-
-Report:
-
-- guarded vs guaranteed instruction/executor path;
-- branch count;
+- representation guard branches;
+- physical instructions/assembly;
 - wall time in guard-dense loops;
-- code size/layout effects.
+- interpreter/code-layout impact.
 
-If gains are negligible, keep the proof system conservative and do not expand complexity solely for theoretical completeness.
+If removing the guard is not materially valuable, keep the guaranteed catalog narrow.
+
+Correctness/value ratio governs expansion.
+
+---
+
+## 21. Future dataflow/range guarantees
+
+Not part of this ticket's accepted implementation.
+
+A later ticket/spec may introduce a new guarantee basis such as:
+
+```text
+CertifiedDataflow
+CertifiedRange
+```
+
+only if it defines:
+
+- stable portable evidence;
+- source-free formal verification;
+- merge/invalidation rules;
+- loop/backedge semantics;
+- mutable/captured-local handling;
+- artifact compatibility.
+
+Until then:
+
+```text
+small Int local
+bounded induction variable
+constant-derived Int
+```
+
+remain `Guarded` unless constant evaluation removes the operation entirely.
 
 ---
 
@@ -400,22 +416,23 @@ If gains are negligible, keep the proof system conservative and do not expand co
 
 RIF-016 does not:
 
-- prove semantic callable authority;
-- implement general type inference;
-- build a full SSA compiler;
-- guarantee Int representation from nominal type;
+- build SSA;
+- perform range analysis;
+- track reaching definitions;
+- infer immediate Int from nominal Int;
+- trust compiler-local facts that the loader cannot verify;
 - speculate from profiling;
 - add JIT guards/deoptimization;
-- weaken artifact admission.
+- change semantic callable authority.
 
 ---
 
 ## 23. Exit criteria
 
-RIF-016 is complete for its first slice when:
+RIF-016 is complete when:
 
-1. physical representation facts have an explicit compiler/semantic owner;
-2. at least one non-folded RIF site is soundly published as `Guaranteed`;
-3. source-free artifact admission preserves that proof;
-4. release execution uses `RuntimeIntrinsic` with zero representation eligibility branches;
-5. ambiguous/merged/wrapped/LargeInt-capable cases remain guarded.
+1. `Guaranteed` carries an explicit verifiable guarantee basis;
+2. `CanonicalDomain` is trusted-descriptor-driven and source-free admissible;
+3. at least one exact canonical domain uses `RuntimeIntrinsic` with zero release-mode representation guard;
+4. forged Int `CanonicalDomain -> ImmediateInt` artifacts are rejected;
+5. future dataflow/range guarantees remain explicitly deferred until they have their own formal evidence model.
