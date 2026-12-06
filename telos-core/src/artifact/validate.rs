@@ -247,6 +247,7 @@ pub(crate) struct ValidatedExecutableImage {
     static_getters: BTreeMap<telos_semantic::static_constant::StaticConstantId, telos_semantic::static_value::StaticValueRef>,
     /// Validated executable attribute payload (hidden layouts, chains, P5, P4.2, reflection).
     attributes: Option<Arc<telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>>,
+    wrapper_evidence: BTreeMap<StableCallableRef, wrapper::WrapperBodyEvidence>,
 }
 
 /// Validator-certified identity of one portable typed route arm.
@@ -266,16 +267,16 @@ impl ValidatedExecutableImage {
         &self.static_getters
     }
 
-    /// RIF-006 body evidence query; does not authorize frame elision.
-    #[allow(dead_code)] // consumer lands with complete wrapper certificate admission
-    fn wrapper_body_evidence(
-        &self,
-        context: &ExecutableValidationContext<'_>,
-        callable: &telos_semantic::identity::CallableId,
-    ) -> Result<Option<wrapper::WrapperBodyEvidence>, ExecutableValidationError> {
-        let Some(snapshot) = context.snapshot else { return Ok(None); };
-        let activations = collect_executable_provenance(&self.image,context,true)?;
-        Ok(wrapper::derive_wrapper_body_evidence(&self.image,snapshot,&activations,self.attributes(),callable))
+    /// RIF-006 evidence is derived during Universe validation, never from
+    /// a package claim. Querying it does not authorize frame elision.
+    #[allow(dead_code)] // consumer lands with complete wrapper site admission
+    fn wrapper_body_evidence(&self, callable: &telos_semantic::identity::CallableId) -> Option<&wrapper::WrapperBodyEvidence> {
+        self.wrapper_evidence.get(&to_stable_callable(callable))
+    }
+
+    #[allow(dead_code)]
+    fn verify_wrapper_certificate(&self, claim: &telos_compiler_artifact::executable::wrapper::PortableRuntimeIntrinsicWrapperCertificateV1) -> bool {
+        self.wrapper_evidence.get(&claim.callable).is_some_and(|evidence| evidence.matches_certificate(claim))
     }
 
     pub(crate) fn image(&self) -> &ExecutableImageV1 {
@@ -306,6 +307,9 @@ impl ValidatedExecutableImage {
         >,
     ) -> Result<Self, ExecutableValidationError> {
         validate_executable_attribute_section(&self.image, attributes.as_deref(), publications)?;
+        if let Some(section) = attributes.as_deref() {
+            self.wrapper_evidence.retain(|_, evidence| !evidence.is_intercepted(section));
+        }
         self.attributes = attributes;
         Ok(self)
     }
@@ -752,6 +756,7 @@ pub(crate) fn validate_package_executable_image_with_proof_snapshot(
         image,
         route_arms,
         attributes: None,
+        wrapper_evidence: BTreeMap::new(),
     })
 }
 
@@ -896,11 +901,13 @@ pub(crate) fn validate_executable_image(
     validate_case_trait_sites(&image, formal_image.snapshot())?;
     validate_acquired_family_sites(&image, formal_image.snapshot(), &activations)?;
     let route_arms = validate_typed_routes(&image, context.snapshot)?;
+    let wrapper_evidence = wrapper::collect_wrapper_body_evidence(&image,formal_image.snapshot(),&activations);
     Ok(ValidatedExecutableImage {
         static_getters: certify_static_getters(formal_image.snapshot(), &image)?,
         image,
         route_arms,
         attributes: None,
+        wrapper_evidence,
     })
 }
 
@@ -12381,15 +12388,32 @@ class Compare {
         let target = runtime_intrinsic_wrapper_target(snapshot, &callable).expect("exact P7 semantic target");
         assert_eq!(target.binding.operation, RuntimeIntrinsicOperation::BytesSize);
         let evidence = validated
-            .wrapper_body_evidence(&context, &callable)
-            .unwrap()
-            .expect("canonical Bytes forwarding body");
+            .wrapper_body_evidence(&callable)
+            .expect("canonical Bytes forwarding body").clone();
         assert_eq!(evidence.wrapper, to_stable_callable(&callable));
         assert_eq!(evidence.delegated, to_stable_callable(&target.delegated));
         assert_eq!(evidence.operation, RuntimeIntrinsicOperation::BytesSize);
         assert_eq!(evidence.semantic_normalization_version, 1);
         assert_eq!(evidence.compiler_normalization_version, 1);
         assert_ne!(evidence.body_digest, telos_compiler_artifact::digest::ArtifactDigest::ZERO);
+        let certificate = evidence.certificate();
+        assert!(validated.verify_wrapper_certificate(&certificate));
+        let mut bad = certificate.clone();
+        bad.semantic_normalization_version += 1;
+        assert!(!validated.verify_wrapper_certificate(&bad));
+        let mut bad = certificate.clone();
+        bad.compiler_normalization_version += 1;
+        assert!(!validated.verify_wrapper_certificate(&bad));
+        let mut bad = certificate.clone();
+        bad.body_digest[0] ^= 1;
+        assert!(!validated.verify_wrapper_certificate(&bad));
+        let mut bad = certificate.clone();
+        bad.delegated_callable = certificate.callable.clone();
+        assert!(!validated.verify_wrapper_certificate(&bad));
+        let mut bad = certificate.clone();
+        bad.operation = telos_compiler_artifact::executable::semantic::PortableRuntimeIntrinsicOperationV1::ListLength;
+        assert!(!validated.verify_wrapper_certificate(&bad));
+
         for key in [
             telos_native_meta::UniverseKey::List,
             telos_native_meta::UniverseKey::Array,

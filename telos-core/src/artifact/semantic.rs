@@ -2614,7 +2614,7 @@ fn empty_pool() -> PortableSemanticPoolV1 {
     }
 }
 
-fn portable_runtime_intrinsic_operation(
+pub(super) fn portable_runtime_intrinsic_operation(
     operation: telos_common::runtime_intrinsic::RuntimeIntrinsicOperation,
 ) -> PortableRuntimeIntrinsicOperationV1 {
     use telos_common::runtime_intrinsic::RuntimeIntrinsicOperation as Op;

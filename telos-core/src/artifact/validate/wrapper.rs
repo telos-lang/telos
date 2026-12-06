@@ -21,6 +21,53 @@ pub(super) struct WrapperBodyEvidence {
     pub body_digest: ArtifactDigest,
     pub semantic_normalization_version: u32,
     pub compiler_normalization_version: u32,
+    method_constant: usize,
+}
+
+impl WrapperBodyEvidence {
+    pub(super) fn certificate(&self) -> telos_compiler_artifact::executable::wrapper::PortableRuntimeIntrinsicWrapperCertificateV1 {
+        telos_compiler_artifact::executable::wrapper::PortableRuntimeIntrinsicWrapperCertificateV1 {
+            callable: self.wrapper.clone(),
+            delegated_callable: self.delegated.clone(),
+            operation: super::super::semantic::portable_runtime_intrinsic_operation(self.operation),
+            body_digest: self.body_digest.0,
+            semantic_normalization_version: self.semantic_normalization_version,
+            compiler_normalization_version: self.compiler_normalization_version,
+        }
+    }
+
+    pub(super) fn matches_certificate(&self, claim: &telos_compiler_artifact::executable::wrapper::PortableRuntimeIntrinsicWrapperCertificateV1) -> bool {
+        &self.certificate() == claim
+    }
+
+    pub(super) fn is_intercepted(&self, attributes: &telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1) -> bool {
+        attributes
+            .method_chains
+            .iter()
+            .any(|entry| entry.callable == self.wrapper || entry.callable == self.delegated || entry.constant_id as usize == self.method_constant)
+    }
+}
+
+/// Collect only the current narrow canonical owner, reusing the provenance
+/// already computed by formal Universe validation. Package images never mint
+/// these evidence records. This is a candidate inventory, not authorization.
+pub(super) fn collect_wrapper_body_evidence(
+    image: &ExecutableImageV1,
+    snapshot: &telos_semantic::SemanticSnapshot,
+    activations: &[Option<PrototypeActivationProvenance>],
+) -> BTreeMap<StableCallableRef, WrapperBodyEvidence> {
+    let owner = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Bytes);
+    snapshot
+        .callable_signatures
+        .iter()
+        .filter_map(|(callable, _)| {
+            if callable.try_declaration_owner() != Some(&owner) {
+                return None;
+            }
+            let evidence = derive_wrapper_body_evidence(image, snapshot, activations, None, callable)?;
+            Some((evidence.wrapper.clone(), evidence))
+        })
+        .collect()
 }
 
 /// Discover a single installed body by the *validated* method-installation
@@ -223,5 +270,6 @@ fn normalize_forwarding_body(
         body_digest,
         semantic_normalization_version: WRAPPER_SEMANTIC_NORMALIZATION_VERSION,
         compiler_normalization_version: WRAPPER_COMPILER_NORMALIZATION_VERSION,
+        method_constant,
     })
 }
