@@ -59,6 +59,146 @@ pub fn execution_lane_contract(
     binding.operation.lane_contract(shape, coverage)
 }
 
+/// Semantic half of a receiver-forwarding wrapper proof (RIF-006).
+///
+/// This is deliberately not intrinsic authority. The compiler must still prove
+/// the executable body, installed method identity, boundary/traceback behavior,
+/// and the actual call site. In particular, imported analysis does not retain
+/// every source send-boundary fact.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RuntimeIntrinsicWrapperTarget {
+    pub wrapper: CallableId,
+    pub delegated: CallableId,
+    pub binding: RuntimeIntrinsicBinding,
+    pub shape: RuntimeIntrinsicFastShape,
+}
+
+pub const WRAPPER_SEMANTIC_NORMALIZATION_VERSION: u32 = 1;
+
+/// First narrow slice: non-specialized canonical Bytes getter forwarding to
+/// an exact non-raising storage intrinsic. No recognition by wrapper name.
+/// Generic owners need a separate environment-equivalence proof.
+pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrapper: &CallableId) -> Option<RuntimeIntrinsicWrapperTarget> {
+    use crate::caller_contract::CallBoundaryAnalysis;
+    use crate::checker::analysis::AnalysisStatus;
+    use crate::types::parameter::TypeTerm;
+    use telos_common::runtime_intrinsic::RuntimeIntrinsicTotality;
+    use telos_common::selector::SelectorKind;
+    use telos_native_meta::UniverseKey;
+
+    let signature = snapshot.callable_signatures.get(wrapper)?;
+    if !signature.implementation.is_telos()
+        || signature.native_id.is_some()
+        || !signature.parameters.is_empty()
+        || signature.generics.is_some()
+        || wrapper.selector.kind != SelectorKind::Getter
+        || wrapper.side != crate::identity::DispatchSide::Instance
+        || wrapper.try_declaration_owner()? != &universe_declaration(UniverseKey::Bytes)
+    {
+        return None;
+    }
+    let owner = wrapper.try_declaration_owner()?;
+    if snapshot
+        .attribute_publications
+        .get(owner)
+        .is_some_and(|publication| !publication.applications.is_empty() || !publication.class_wide_targets.is_empty())
+    {
+        return None;
+    }
+    let analysis = snapshot.callable_analyses.get(wrapper)?;
+    if !analysis.status.is_complete()
+        || !analysis.internal_incidents.is_empty()
+        || analysis.diagnostics.iter().any(|d| d.severity == crate::diagnostic::DiagnosticSeverity::Error)
+        || !analysis.existential_coercions.is_empty()
+    {
+        return None;
+    }
+
+    let mut selected = None;
+    for expression in analysis.expressions.values() {
+        if !matches!(expression.status, AnalysisStatus::Ready)
+            || expression.call_specialization.is_some()
+            || expression.checked_case_call_transfer.is_some()
+            || expression.conditional_dispatch.is_some()
+            || expression.conditional_capability.is_some()
+            || expression.alternate_conditional_capability.is_some()
+            || expression.trait_dispatch.is_some()
+            || expression.case_trait_dispatch.is_some()
+            || expression.bilateral_dispatch.is_some()
+            || expression.bottom_intrinsic.is_some()
+            || expression.contextual_realization.is_some()
+            || expression.interpolation_site.is_some()
+            || expression.binding_write.is_some()
+            || matches!(expression.call_boundary, Some(CallBoundaryAnalysis::Checked(_)))
+        {
+            return None;
+        }
+        if let Some(callable) = &expression.callable {
+            if selected.replace(callable).is_some() {
+                return None;
+            }
+        }
+    }
+    let delegated = selected?;
+    if delegated.owner != wrapper.owner || delegated.side != wrapper.side || delegated.selector.kind != SelectorKind::Getter || delegated == wrapper {
+        return None;
+    }
+    let registry = RuntimeIntrinsicRegistry::canonical();
+    let binding = *registry.binding_for_callable(delegated)?;
+    let key = binding.native_key?;
+    if key.owner != UniverseKey::Bytes
+        || binding.operation != RuntimeIntrinsicOperation::BytesSize
+        || binding.operation.descriptor().operands != 1
+        || binding.supported_shapes.len() != 1
+    {
+        return None;
+    }
+    let native = NATIVE_SURFACE_CATALOG.find(key)?;
+    if native.visibility() != telos_native_meta::NativeVisibility::Internal {
+        return None;
+    }
+    let target_signature = snapshot.callable_signatures.get(delegated)?;
+    if target_signature.native_id != Some(telos_native_surface::NativeSurfaceId(key))
+        || !target_signature.parameters.is_empty()
+        || target_signature.generics.is_some()
+        || target_signature.effects != telos_native_meta::EffectSpec::Pure
+    {
+        return None;
+    }
+    let (Some(TypeTerm::Canonical(wrapper_result)), Some(TypeTerm::Canonical(delegate_result))) =
+        (signature.declared_return.known_term(), target_signature.declared_return.known_term())
+    else {
+        return None;
+    };
+    if wrapper_result != delegate_result
+        || !matches!(
+            snapshot.store.get(*wrapper_result),
+            crate::types::store::TypeData::Nominal { declaration } if *declaration == universe_declaration(UniverseKey::Int)
+        )
+    {
+        return None;
+    }
+    let shape = binding.supported_shapes[0];
+    let lane = registry.execution_lane_contract(&binding, shape, RuntimeIntrinsicCoverage::FastShapeOnly)?;
+    if lane.totality != RuntimeIntrinsicTotality::TotalOnFastShape
+        || lane.may_allocate
+        || lane.may_raise
+        || lane.may_decline
+        || lane.may_reenter
+        || lane.requires_call_environment
+        || lane.requires_caller_authority
+        || lane.requires_native_context
+    {
+        return None;
+    }
+    Some(RuntimeIntrinsicWrapperTarget {
+        wrapper: wrapper.clone(),
+        delegated: delegated.clone(),
+        binding,
+        shape,
+    })
+}
+
 /// Canonical runtime-intrinsic registry keyed by exact [`CallableId`] and
 /// exact [`PrimitiveKey`] (preserving typed-arm identity).
 #[derive(Clone, Debug, Default)]

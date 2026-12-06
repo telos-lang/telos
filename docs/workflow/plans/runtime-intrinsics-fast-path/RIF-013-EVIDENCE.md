@@ -34,6 +34,8 @@ Commit `474cad3ff`:
 - Complete-domain NumberMul source-free package regression: passed (96.30 s).
 - Complete-domain NumberAdd/NumberSub source-free package regression: passed (94.99 s).
 
+- `TELOS_GC_STRESS=1` complete-domain comparison source-free package regression: passed (66.63 s).
+
 ## Remaining acceptance
 
 Fresh release measurements of immediate throughput versus the pre-expansion implementation remain required. The ordinary source and artifact runtime must still pass the full corpus and workspace regressions. Complete-domain equality/hash and any additional legal Int carrier need separate exact semantic authority and lane contracts; neither is inferred from representation. Physical producer/branch batching remains default-deny under RTO-008. The M6 cross-binary acceptance gate is still open.

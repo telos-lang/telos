@@ -11,6 +11,7 @@ pub mod module;
 pub mod prototype;
 pub mod semantic;
 pub mod staging;
+pub mod wrapper;
 
 /// Legacy closed executable image schema. New readers continue to decode it.
 pub const EXECUTABLE_SCHEMA_V1: u32 = 1;

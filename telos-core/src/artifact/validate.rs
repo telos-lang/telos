@@ -2,6 +2,7 @@
 //! into runtime authority tied to the already-loaded P7 compiler image.
 
 mod case_provenance;
+mod wrapper;
 
 use case_provenance::validate_case_trait_sites;
 use std::collections::{BTreeMap, BTreeSet};
@@ -263,6 +264,18 @@ pub(crate) struct CertifiedRouteArmRef {
 impl ValidatedExecutableImage {
     pub(crate) fn static_getters(&self) -> &BTreeMap<telos_semantic::static_constant::StaticConstantId, telos_semantic::static_value::StaticValueRef> {
         &self.static_getters
+    }
+
+    /// RIF-006 body evidence query; does not authorize frame elision.
+    #[allow(dead_code)] // consumer lands with complete wrapper certificate admission
+    fn wrapper_body_evidence(
+        &self,
+        context: &ExecutableValidationContext<'_>,
+        callable: &telos_semantic::identity::CallableId,
+    ) -> Result<Option<wrapper::WrapperBodyEvidence>, ExecutableValidationError> {
+        let Some(snapshot) = context.snapshot else { return Ok(None); };
+        let activations = collect_executable_provenance(&self.image,context,true)?;
+        Ok(wrapper::derive_wrapper_body_evidence(&self.image,snapshot,&activations,self.attributes(),callable))
     }
 
     pub(crate) fn image(&self) -> &ExecutableImageV1 {
@@ -12338,6 +12351,189 @@ class Compare {
             validate_prototype_operands(&bad, &context, 1, &bad.prototypes[1]).is_err(),
             "18: TryRuntimeIntrinsic on Guaranteed site"
         );
+    }
+
+    #[test]
+    fn wrapper_body_evidence_binds_installed_bytes_getter_and_rejects_mutations() {
+        use telos_common::runtime_intrinsic::RuntimeIntrinsicOperation;
+        use telos_compiler_artifact::ValidationLimits;
+        use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
+        use telos_compiler_artifact::executable::prototype::{ConstantId, PortableSendSiteKindV1, PortableSendSiteV2};
+        use telos_semantic::runtime_intrinsic::runtime_intrinsic_wrapper_target;
+        let path = std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../artifacts/universe.telosc")));
+        let bytes = std::fs::read(path).unwrap();
+        let loaded = crate::modules::canonical_artifact::load_universe_telosc_from_bytes(&bytes, &ValidationLimits::default()).unwrap();
+        let validated = loaded.executable().unwrap();
+        let image = validated.image();
+        let context = ExecutableValidationContext::new(loaded.formal_image.linked(), &loaded.formal_image, &loaded.metadata).unwrap();
+        let activations = collect_executable_provenance(image, &context, true).unwrap();
+        let snapshot = loaded.formal_image.snapshot();
+        let getter = |key| {
+            telos_semantic::identity::CallableId::new(
+                telos_semantic::core_surface::universe_declaration(key),
+                telos_common::selector::Selector::getter("size").unwrap(),
+                telos_semantic::identity::DispatchSide::Instance,
+            )
+        };
+        let callable = getter(telos_native_meta::UniverseKey::Bytes);
+        let target = runtime_intrinsic_wrapper_target(snapshot, &callable).expect("exact P7 semantic target");
+        assert_eq!(target.binding.operation, RuntimeIntrinsicOperation::BytesSize);
+        let evidence = validated
+            .wrapper_body_evidence(&context, &callable)
+            .unwrap()
+            .expect("canonical Bytes forwarding body");
+        assert_eq!(evidence.wrapper, to_stable_callable(&callable));
+        assert_eq!(evidence.delegated, to_stable_callable(&target.delegated));
+        assert_eq!(evidence.operation, RuntimeIntrinsicOperation::BytesSize);
+        assert_eq!(evidence.semantic_normalization_version, 1);
+        assert_eq!(evidence.compiler_normalization_version, 1);
+        assert_ne!(evidence.body_digest, telos_compiler_artifact::digest::ArtifactDigest::ZERO);
+        for key in [
+            telos_native_meta::UniverseKey::List,
+            telos_native_meta::UniverseKey::Array,
+            telos_native_meta::UniverseKey::Vector,
+            telos_native_meta::UniverseKey::Slice,
+            telos_native_meta::UniverseKey::Tuple,
+        ] {
+            assert!(runtime_intrinsic_wrapper_target(snapshot, &getter(key)).is_none(), "generic owner {key:?}");
+        }
+        let stable = to_stable_callable(&callable);
+        let (body, method_constant) = activations
+            .iter()
+            .enumerate()
+            .find_map(|(ip, activation)| {
+                let activation = activation.as_ref()?;
+                if activation.conformance_caller != ProvenanceFact::Exact(Some(stable.clone())) {
+                    return None;
+                }
+                let ProvenanceFact::Exact(ActivationAuthority {
+                    origin: ReceiverOrigin::Method { method_constant, .. },
+                    ..
+                }) = &activation.receiver
+                else {
+                    return None;
+                };
+                Some((ip, *method_constant))
+            })
+            .unwrap();
+        let derive = |image: &ExecutableImageV1| wrapper::derive_wrapper_body_evidence(image, snapshot, &activations, validated.attributes(), &callable);
+        let ConstantRecipeV1::Method { recipe } = &image.constants[method_constant] else {
+            panic!("wrapper recipe")
+        };
+        let anchor = image
+            .native_anchors
+            .iter()
+            .find(|a| a.binding_key == crate::native::primitive_binding_key(target.binding.native_key.unwrap()))
+            .unwrap();
+        let digest = |semantic_version, compiler_version, delegate: &StableCallableRef, operation| {
+            telos_compiler_artifact::executable::wrapper::forwarding_getter_body_digest(
+                semantic_version,
+                compiler_version,
+                &evidence.wrapper,
+                delegate,
+                operation,
+                recipe,
+                anchor,
+            )
+            .unwrap()
+        };
+        assert_eq!(digest(1, 1, &evidence.delegated, "BytesSize"), evidence.body_digest);
+        assert_ne!(digest(2, 1, &evidence.delegated, "BytesSize"), evidence.body_digest);
+        assert_ne!(digest(1, 2, &evidence.delegated, "BytesSize"), evidence.body_digest);
+        assert_ne!(digest(1, 1, &evidence.wrapper, "BytesSize"), evidence.body_digest);
+        assert_ne!(digest(1, 1, &evidence.delegated, "ListLength"), evidence.body_digest);
+
+        // Diagnostic/source movement and constant-pool index relocation do
+        // not change semantic body identity.
+        let mut relocated = image.clone();
+        let new_constant = ConstantId(relocated.constants.len() as u32);
+        let original_symbol = relocated.prototypes[body].constants[0];
+        relocated.constants.push(relocated.constants[original_symbol.0 as usize].clone());
+        relocated.prototypes[body].constants.push(new_constant);
+        relocated.prototypes[body].code[1] = I::Invoke { operand0: 0, operand1: 1 };
+        relocated.prototypes[body].spans.clear();
+        relocated.prototypes[body].name = "presentation-only".into();
+        assert_eq!(derive(&relocated), Some(evidence.clone()));
+
+        let reject_code = |code| {
+            let mut changed = image.clone();
+            changed.prototypes[body].code = code;
+            assert!(derive(&changed).is_none());
+        };
+        reject_code(vec![I::Nil {}, I::Invoke { operand0: 0, operand1: 0 }, I::Return {}]);
+        reject_code(vec![I::GetSelf {}, I::Invoke { operand0: 0, operand1: 0 }, I::Pop {}, I::True {}, I::Return {}]);
+        reject_code(vec![
+            I::GetSelf {},
+            I::Invoke { operand0: 0, operand1: 0 },
+            I::JumpIfFalse { operand0: 0 },
+            I::Return {},
+        ]);
+        reject_code(vec![
+            I::GetSelf {},
+            I::Invoke { operand0: 0, operand1: 0 },
+            I::Invoke { operand0: 0, operand1: 0 },
+            I::Return {},
+        ]);
+        reject_code(vec![
+            I::GetSelf {},
+            I::InvokeSpecialized {
+                operand0: 0,
+                operand1: 0,
+                operand2: 0,
+            },
+            I::Return {},
+        ]);
+        reject_code(vec![I::GetSelf {}, I::Invoke { operand0: 1, operand1: 0 }, I::Return {}]);
+        let mut changed = image.clone();
+        changed.constants[original_symbol.0 as usize] = ConstantRecipeV1::Symbol { text: "hash".into() };
+        assert!(derive(&changed).is_none());
+        let mut changed = image.clone();
+        changed.prototypes[body].send_sites.push(PortableSendSiteV2 {
+            instruction: 1,
+            kind: PortableSendSiteKindV1::Checked { construction: 0 },
+            caller_surface: None,
+            proven_arguments: None,
+            proven_result: None,
+        });
+        assert!(derive(&changed).is_none());
+        let mut changed = image.clone();
+        let ConstantRecipeV1::Method { recipe } = &mut changed.constants[method_constant] else {
+            panic!("method")
+        };
+        recipe.attributes.push(original_symbol);
+        assert!(derive(&changed).is_none());
+        let mut changed = image.clone();
+        let ConstantRecipeV1::Method { recipe } = &mut changed.constants[method_constant] else {
+            panic!("method")
+        };
+        recipe.contracts = Some(vec![telos_compiler_artifact::executable::constant::ContractRecipeV1 {
+            predicate: "requires".into(),
+            value: original_symbol,
+        }]);
+        assert!(derive(&changed).is_none());
+        let mut changed = image.clone();
+        let anchor = changed
+            .native_anchors
+            .iter_mut()
+            .find(|a| a.binding_key == crate::native::primitive_binding_key(target.binding.native_key.unwrap()))
+            .unwrap();
+        anchor.signature.selector = "hash".into();
+        assert!(derive(&changed).is_none());
+        let mut changed = image.clone();
+        changed
+            .native_anchors
+            .iter_mut()
+            .find(|a| a.binding_key == crate::native::primitive_binding_key(target.binding.native_key.unwrap()))
+            .unwrap()
+            .contract_identity = Some("stale-catalog".into());
+        assert!(derive(&changed).is_none());
+
+        // An installed method identity cannot be replaced by a lexical name.
+        let mut wrong = activations.clone();
+        wrong[body].as_mut().unwrap().conformance_caller = ProvenanceFact::Exact(None);
+        assert!(wrapper::derive_wrapper_body_evidence(image, snapshot, &wrong, validated.attributes(), &callable).is_none());
     }
 
     #[test]

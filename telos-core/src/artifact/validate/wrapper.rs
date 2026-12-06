@@ -1,0 +1,227 @@
+//! RIF-006: normalized receiver-forwarding executable body evidence.
+//!
+//! A body digest is not an elision authorization. The first slice reconstructs
+//! the semantic target and executable body from an already admitted Universe.
+//! It intentionally does not introduce CertifiedWrapper or a new wire schema.
+
+use super::*;
+use telos_common::runtime_intrinsic::{RuntimeIntrinsicFastShape, RuntimeIntrinsicOperation};
+use telos_compiler_artifact::digest::ArtifactDigest;
+use telos_compiler_artifact::executable::constant::{MethodBodyV1, MethodSignatureKindV1, VisibilityV1};
+use telos_semantic::runtime_intrinsic::{RuntimeIntrinsicWrapperTarget, WRAPPER_SEMANTIC_NORMALIZATION_VERSION, runtime_intrinsic_wrapper_target};
+
+const WRAPPER_COMPILER_NORMALIZATION_VERSION: u32 = 1;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct WrapperBodyEvidence {
+    pub wrapper: StableCallableRef,
+    pub delegated: StableCallableRef,
+    pub operation: RuntimeIntrinsicOperation,
+    pub shape: RuntimeIntrinsicFastShape,
+    pub body_digest: ArtifactDigest,
+    pub semantic_normalization_version: u32,
+    pub compiler_normalization_version: u32,
+}
+
+/// Discover a single installed body by the *validated* method-installation
+/// provenance, not the nested prototype name, ordinal or its source span.
+pub(super) fn derive_wrapper_body_evidence(
+    image: &ExecutableImageV1,
+    snapshot: &telos_semantic::SemanticSnapshot,
+    activations: &[Option<PrototypeActivationProvenance>],
+    attributes: Option<&telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>,
+    wrapper: &telos_semantic::identity::CallableId,
+) -> Option<WrapperBodyEvidence> {
+    let target = runtime_intrinsic_wrapper_target(snapshot, wrapper)?;
+    let stable = to_stable_callable(wrapper);
+    let mut bodies = activations.iter().enumerate().filter_map(|(index, activation)| {
+        let activation = activation.as_ref()?;
+        if activation.conformance_caller != ProvenanceFact::Exact(Some(stable.clone())) {
+            return None;
+        }
+        // A nested closure inheriting a lexical caller is not the method body.
+        let ProvenanceFact::Exact(ActivationAuthority {
+            layout: FieldLayoutAuthority::Class(layout),
+            origin: ReceiverOrigin::Method { method_constant, .. },
+        }) = &activation.receiver
+        else {
+            return None;
+        };
+        let ConstantRecipeV1::Method { recipe } = image.constants.get(*method_constant)? else {
+            return None;
+        };
+        let (body, _) = method_body_prototype(image, *method_constant, &recipe.body).ok()?;
+        (body == Some(index)).then_some((index, *method_constant, layout))
+    });
+    let (index, method_constant, layout) = bodies.next()?;
+    if bodies.next().is_some() {
+        return None;
+    }
+    normalize_forwarding_body(image, index, method_constant, layout, attributes, &target)
+}
+
+/// The structural half is strict and closed: one self producer, one ordinary
+/// zero-argument send, one return, no captures or semantic side effects.
+/// This version refuses specialized sends and every send-boundary row.
+/// Absence of a row in an old image is NOT proof of an elidable boundary.
+fn normalize_forwarding_body(
+    image: &ExecutableImageV1,
+    index: usize,
+    method_constant: usize,
+    layout: &StableClassRefV1,
+    attributes: Option<&telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>,
+    target: &RuntimeIntrinsicWrapperTarget,
+) -> Option<WrapperBodyEvidence> {
+    use PortableInstructionV1 as I;
+    let wrapper = to_stable_callable(&target.wrapper);
+    let delegated = to_stable_callable(&target.delegated);
+    let StableCallableOwnerRef::Declaration(owner) = &wrapper.owner else {
+        return None;
+    };
+    if layout.declaration != *owner
+        || layout.side != wrapper.side
+        || wrapper.side != StableDispatchSide::Instance
+        || wrapper.owner != delegated.owner
+        || wrapper.side != delegated.side
+    {
+        return None;
+    }
+
+    let ConstantRecipeV1::Method { recipe } = image.constants.get(method_constant)? else {
+        return None;
+    };
+    let (body, _) = method_body_prototype(image, method_constant, &recipe.body).ok()?;
+    if body != Some(index)
+        || recipe.signature.selector != wrapper.selector.as_ref()
+        || recipe.signature.kind != MethodSignatureKindV1::Getter
+        || recipe.signature.positional_arity != 0
+        || recipe.signature.rest.is_some()
+        || recipe.visibility != VisibilityV1::Public
+        || recipe.contracts.as_ref().is_some_and(|c| !c.is_empty())
+        || !recipe.attributes.is_empty()
+        || recipe.holder.as_ref().is_some_and(|c| c != layout)
+        || recipe.access_owner.as_ref().is_some_and(|c| c != layout)
+        || recipe.origin.module.as_ref() != Some(&owner.module)
+        || recipe.origin.project.as_ref() != Some(&owner.module.project)
+    {
+        return None;
+    }
+
+    if attributes.is_some_and(|section| {
+        section
+            .method_chains
+            .iter()
+            .any(|entry| entry.callable == wrapper || entry.callable == delegated || entry.constant_id as usize == method_constant)
+    }) {
+        return None;
+    }
+
+    let proto = image.prototypes.get(index)?;
+    if proto.needs_intrinsic_context
+        || proto.arity != 0
+        || proto.max_slots != 1
+        || !proto.upvalues.is_empty()
+        || proto.parameters.fixed_positionals != 0
+        || !proto.parameters.fixed_labels.is_empty()
+        || proto.parameters.rest.is_some()
+        || !proto.send_sites.is_empty()
+        || !proto.proxy_creation_sites.is_empty()
+        || !proto.family_restriction_sites.is_empty()
+        || !proto.resolved_call_environments.is_empty()
+        || !proto.variant_constructions.is_empty()
+        || !proto.case_trait_sites.is_empty()
+        || !proto.case_provenance_anchors.is_empty()
+    {
+        return None;
+    }
+    let [
+        I::GetSelf {},
+        I::Invoke {
+            operand0: 0,
+            operand1: selector,
+        },
+        I::Return {},
+    ] = proto.code.as_slice()
+    else {
+        return None;
+    };
+    let ConstantRecipeV1::Symbol { text } = image.constants.get(proto.constants.get(usize::from(*selector))?.0 as usize)? else {
+        return None;
+    };
+    // A spelling comparison only cross-checks the already selected exact
+    // semantic callable; it never determines the intrinsic operation.
+    if text != &target.delegated.selector.encode() {
+        return None;
+    }
+    let pool = image.semantic_pools.get(proto.semantics.0 as usize)?;
+    if !pool.call_environments.is_empty() || !pool.runtime_intrinsics.is_empty() {
+        return None;
+    }
+
+    let key = target.binding.native_key?;
+    let binding_key = crate::native::primitive_binding_key(key);
+    let mut anchors = image.native_anchors.iter().enumerate().filter(|(_, a)| a.binding_key == binding_key);
+    let (anchor_index, anchor) = anchors.next()?;
+    if anchors.next().is_some()
+        || anchor.owner != *layout
+        || anchor.signature.selector != target.delegated.selector.encode()
+        || anchor.signature.kind != MethodSignatureKindV1::Getter
+        || anchor.signature.positional_arity != 0
+        || anchor.signature.rest.is_some()
+        || anchor.contract_identity.is_none()
+    {
+        return None;
+    }
+    // The native anchor's contract identity is its host ABI/catalog digest,
+    // not a language-level method contract. Recompute it; do not merely
+    // trust a string stored in the executable.
+    let descriptor = crate::native::PRIMITIVES.iter().find(|d| d.surface.key == key)?;
+    if *anchor != expected_native_anchor(descriptor, &telos_native_surface::catalog_fingerprint().0).ok()? {
+        return None;
+    }
+    // Primordial native methods may be installed directly by the host and
+    // need not appear as Method constants. Reject any captured native method
+    // recipe with attached contracts or attributes.
+    let native_methods: Vec<_> = image
+        .constants
+        .iter()
+        .filter_map(|c| {
+            let ConstantRecipeV1::Method { recipe } = c else {
+                return None;
+            };
+            let MethodBodyV1::Native { anchor } = &recipe.body else {
+                return None;
+            };
+            (anchor.0 as usize == anchor_index).then_some(recipe)
+        })
+        .collect();
+    if native_methods
+        .iter()
+        .any(|m| m.contracts.as_ref().is_some_and(|c| !c.is_empty()) || !m.attributes.is_empty())
+    {
+        return None;
+    }
+
+    // Stable identity encoding; no process IDs, constant-pool coordinates,
+    // prototype ordinals, diagnostic spans, source text or Debug formatting.
+    // The fixed grammar and version jointly describe the only accepted body.
+    let body_digest = telos_compiler_artifact::executable::wrapper::forwarding_getter_body_digest(
+        WRAPPER_SEMANTIC_NORMALIZATION_VERSION,
+        WRAPPER_COMPILER_NORMALIZATION_VERSION,
+        &wrapper,
+        &delegated,
+        target.binding.operation.name(),
+        recipe,
+        anchor,
+    )
+    .ok()?;
+    Some(WrapperBodyEvidence {
+        wrapper,
+        delegated,
+        operation: target.binding.operation,
+        shape: target.shape,
+        body_digest,
+        semantic_normalization_version: WRAPPER_SEMANTIC_NORMALIZATION_VERSION,
+        compiler_normalization_version: WRAPPER_COMPILER_NORMALIZATION_VERSION,
+    })
+}
