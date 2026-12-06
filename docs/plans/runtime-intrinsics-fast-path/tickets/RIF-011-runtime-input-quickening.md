@@ -2,8 +2,10 @@
 
 Priority: **P1**  
 State: **OPEN**  
-Depends on: RIF-002, RIF-008, RIF-009/RIF-010 baseline lowering stability.  
+Depends on: RIF-002, RIF-008, RIF-009/RIF-010 baseline lowering stability, **RIF-015 complete CFG/branch-transform safety**, and the **RTO-008 execution-control batching contract**.  
 Should begin only after baseline RIF structural/performance acceptance.
+
+The RTO-008 dependency is semantic, not merely a performance preference: the current VM executes `check_execution_control()` and `service_gc_safepoint()` before every opcode. Physically skipping producer opcodes changes those service boundaries unless batching is explicitly legal.
 
 ## 1. Objective
 
@@ -145,9 +147,10 @@ A producer instruction cannot be skipped if any control-flow edge targets it ind
 
 Before quickening:
 
-- compute/use existing branch-target metadata;
+- use the complete RIF-015 branch/control-flow index, not the pre-RIF partial `Chunk::branch_targets()` implementation;
 - ensure no branch targets the interior of the candidate sequence;
-- ensure no exceptional/provenance edge requires independent execution.
+- ensure no exceptional/provenance edge requires independent execution;
+- ensure every IP-indexed side-table/provenance invariant required by RIF-015 is preserved.
 
 If uncertain, leave `Stack` plan.
 
@@ -167,13 +170,26 @@ Do not rewrite portable source maps.
 
 ---
 
-## 9. Step/debug semantics
+## 9. Execution-control and step/debug semantics
 
-If exact bytecode stepping or instrumentation requires each producer to retire independently, use ordinary `Stack` execution.
+The live dispatch loop currently services:
 
-Quickening policy must be able to decline at runtime/materialization depending on debug configuration.
+```rust
+self.check_execution_control()?;
+self.service_gc_safepoint();
+```
 
-Performance mode must not silently change debugger semantics.
+before every opcode. A quickened local/local hit that physically skips two producer dispatches therefore also removes two ordinary service opportunities.
+
+RIF-011 may physically elide those opcodes only after RTO-008 provides a shared rule/API establishing when a short run of nonallocating/nonreentrant logical operations may execute between service points.
+
+Until that contract exists, an implementation may discover/materialize quickening candidates for diagnostics, but the default runtime must not physically skip the producer dispatches.
+
+If exact bytecode stepping or instrumentation requires each producer to retire independently, use ordinary `Stack` execution even after RTO-008.
+
+Quickening policy must be able to decline at runtime/materialization depending on execution-control/debug configuration.
+
+Performance mode must not silently change cancellation/deadline/reactor/GC or debugger semantics.
 
 ---
 
@@ -321,7 +337,9 @@ Different runtimes/build modes may choose different plans for the same artifact.
 
 Current Telos already has an in-place superinstruction/fusion mechanism for producer/invoke patterns.
 
-RIF-011 should reuse its proven invariants where practical:
+However, the pre-RIF implementation's branch-target inventory is incomplete for all live conditional branches. RIF-015 repairs that prerequisite first.
+
+After RIF-015, RIF-011 should reuse the existing in-place fusion invariants where practical:
 
 - no control-flow relayout;
 - no branch-offset rewrite when avoidable;
@@ -446,4 +464,4 @@ RIF-011 does not:
 
 ## 25. Exit criteria
 
-RIF-011 is complete when validated local/local and local/constant producer sequences execute through resolved input plans with fewer interpreter dispatches, preserve exact miss stack state, require no new portable opcodes, and remain optional/runtime-local.
+RIF-011 is complete when validated local/local and local/constant producer sequences execute through resolved input plans with fewer interpreter dispatches, preserve exact miss stack state, require no new portable opcodes, remain optional/runtime-local, use RIF-015's complete independent-entry barrier, and skip main-loop service boundaries only under the shared RTO-008 legality contract.
