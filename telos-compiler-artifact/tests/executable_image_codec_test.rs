@@ -88,6 +88,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         proxy_creation_specs: Vec::new(),
         type_test_surfaces: Vec::new(),
         variant_constructions: Vec::new(),
+        runtime_intrinsics: Vec::new(),
         provenance: None,
     }
 }
@@ -2023,4 +2024,78 @@ fn schema_36_declared_rest_domain_nested_surface_round_trip_and_layout_gate() {
         encoded: "[rest-domain]:pl:route()".into(),
     };
     assert!(image.encode().unwrap_err().to_string().contains("disagrees"));
+}
+
+#[test]
+fn schema_37_runtime_intrinsics_round_trip_and_compatibility_gates() {
+    use telos_compiler_artifact::executable::constant::NativeAnchorId;
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    use telos_compiler_artifact::executable::semantic::*;
+    use telos_type_meta::identity::{StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableModuleRef, StableProjectRef};
+
+    let mut img = image();
+    img.compatibility = ExecutableCompatibilityV1::current_v37(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let callable = StableCallableRef {
+        owner: StableCallableOwnerRef::Declaration(StableDeclarationRef {
+            module: StableModuleRef {
+                project: StableProjectRef::Builtin {
+                    namespace: "universe".into(),
+                    version: "1".into(),
+                },
+                path: Box::new(["number".into()]),
+            },
+            path: Box::new(["Number".into()]),
+        }),
+        side: StableDispatchSide::Instance,
+        selector: "*(_)".into(),
+    };
+    img.semantic_pools[0].runtime_intrinsics.push(PortableRuntimeIntrinsicSiteV1 {
+        operation: PortableRuntimeIntrinsicOperationV1::NumberMul,
+        callable,
+        representation: PortableRuntimeRepresentationProofV1::Guarded {
+            shape: PortableRuntimeIntrinsicFastShapeV1::ImmediateIntImmediateInt,
+        },
+        authority: PortableRuntimeIntrinsicAuthorityV1::ExactCallable,
+        coverage: PortableRuntimeIntrinsicCoverageV1::FastShapeOnly,
+        orientation: Some(PortableBilateralOrientationV1::Direct),
+        native_anchor: Some(NativeAnchorId(0)),
+    });
+    img.prototypes[0].code = vec![
+        PortableInstructionV1::TryRuntimeIntrinsic {
+            site: 0,
+            operands: 2,
+            miss_offset: 1,
+        },
+        PortableInstructionV1::RuntimeIntrinsic { site: 0, operands: 2 },
+        PortableInstructionV1::Return {},
+    ];
+    img.prototypes[0].spans = vec![SpanV1 { start: 0, end: 1 }; 3];
+    assert!(img.requires_executable_schema_v37());
+    assert!(img.requires_portable_bytecode_abi_v19());
+
+    // Round-trip under V37 / ABI V19.
+    let bytes = img.encode().unwrap();
+    let mut budget = AllocationBudget::new(64 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, img);
+
+    // Downgrade to V36 with non-empty runtime_intrinsics / instructions must fail.
+    let mut downgrade = img.clone();
+    downgrade.compatibility = ExecutableCompatibilityV1::current_v36(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    assert!(downgrade.encode().unwrap_err().to_string().contains("schema 37"));
+
+    // Downgrade with empty code but non-empty runtime_intrinsics must also fail.
+    let mut pool_only = img.clone();
+    pool_only.prototypes[0].code = vec![PortableInstructionV1::Return {}];
+    pool_only.prototypes[0].spans = vec![SpanV1 { start: 0, end: 1 }];
+    pool_only.compatibility = ExecutableCompatibilityV1::current_v36(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    assert!(pool_only.encode().unwrap_err().to_string().contains("schema 37"));
+
+    // V36 image upgrades to empty runtime_intrinsics cleanly.
+    let mut v36_image = image();
+    v36_image.compatibility = ExecutableCompatibilityV1::current_v36(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let v36_bytes = v36_image.encode().unwrap();
+    let mut budget = AllocationBudget::new(64 * 1024 * 1024);
+    let upgraded = ExecutableImageV1::decode(&v36_bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert!(upgraded.semantic_pools[0].runtime_intrinsics.is_empty());
 }

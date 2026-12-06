@@ -244,6 +244,25 @@ impl ExecutableImageV1 {
         })
     }
 
+    /// Runtime-intrinsic semantic pool rows and instructions require schema 37
+    /// and portable bytecode ABI 19.
+    pub fn requires_executable_schema_v37(&self) -> bool {
+        self.semantic_pools.iter().any(|pool| !pool.runtime_intrinsics.is_empty()) || self.requires_portable_bytecode_abi_v19()
+    }
+
+    /// Reports whether any prototype emits runtime-intrinsic bytecodes requiring
+    /// portable bytecode ABI 19.
+    pub fn requires_portable_bytecode_abi_v19(&self) -> bool {
+        self.prototypes.iter().any(|prototype| {
+            prototype.code.iter().any(|instruction| {
+                matches!(
+                    instruction,
+                    PortableInstructionV1::TryRuntimeIntrinsic { .. } | PortableInstructionV1::RuntimeIntrinsic { .. }
+                )
+            })
+        })
+    }
+
     /// Exact callable recipe roles need schema 34; the instruction ABI is unchanged.
     pub fn requires_executable_schema_v36(&self) -> bool {
         self.semantic_pools
@@ -520,6 +539,12 @@ impl ExecutableImageV1 {
                 .map(PortableSemanticPoolPreRuntimeTestCarrierV1::try_from)
                 .collect::<Result<Vec<_>, _>>()?;
             legacy.write(&mut out)?;
+        } else if compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V37 {
+            let legacy = semantic_pools
+                .iter()
+                .map(PortableSemanticPoolPreRuntimeIntrinsicsV1::try_from)
+                .collect::<Result<Vec<_>, _>>()?;
+            legacy.write(&mut out)?;
         } else {
             semantic_pools.write(&mut out)?;
         }
@@ -601,6 +626,7 @@ impl ExecutableImageV1 {
             | super::EXECUTABLE_SCHEMA_V34
             | super::EXECUTABLE_SCHEMA_V35
             | super::EXECUTABLE_SCHEMA_V36 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V18,
+            super::EXECUTABLE_SCHEMA_V37 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V19,
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -654,6 +680,11 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V37 && self.requires_executable_schema_v37() {
+            return Err(invalid(
+                "runtime-intrinsic sites and instructions require executable schema 37 and portable bytecode ABI 19",
+            ));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V36 && self.requires_executable_schema_v36() {
             return Err(invalid("declared structural rest domains require executable schema 36"));
@@ -1475,6 +1506,7 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V34
             | super::EXECUTABLE_SCHEMA_V35
             | super::EXECUTABLE_SCHEMA_V36
+            | super::EXECUTABLE_SCHEMA_V37
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
@@ -1586,6 +1618,11 @@ fn decode_inner(
             .collect()
     } else if schema < super::EXECUTABLE_SCHEMA_V22 {
         read_vec_with_cap::<PortableSemanticPoolPreRuntimeTestCarrierV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
+            .into_iter()
+            .map(Into::into)
+            .collect()
+    } else if schema < super::EXECUTABLE_SCHEMA_V37 {
+        read_vec_with_cap::<PortableSemanticPoolPreRuntimeIntrinsicsV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
             .into_iter()
             .map(Into::into)
             .collect()
@@ -1940,6 +1977,7 @@ impl PortableSemanticPoolV1 {
             self.proxy_creation_specs.len(),
             self.family_restriction_specs.len(),
             self.type_test_surfaces.len(),
+            self.runtime_intrinsics.len(),
         ]
         .into_iter()
         .try_fold(0usize, usize::checked_add)?;

@@ -218,6 +218,30 @@ fn disassemble_chunk(vm: &mut VM, chunk: &Chunk, indent: usize, visited: &mut Ha
             Bytecode::GetVariantPayload(slot) => {
                 format!("GetVariantPayload(slot={})", slot)
             }
+            Bytecode::TryRuntimeIntrinsic {
+                site,
+                operands,
+                miss_offset,
+            } => {
+                if let Some(proof) = chunk.executable_semantics.runtime_intrinsic_proof(site) {
+                    format!(
+                        "TryRuntimeIntrinsic(site={site}, op={:?}, representation={:?}, coverage={:?}, operands={operands}, miss={miss_offset:+})",
+                        proof.operation, proof.representation, proof.coverage
+                    )
+                } else {
+                    format!("TryRuntimeIntrinsic(site={site}, operands={operands}, miss={miss_offset:+})")
+                }
+            }
+            Bytecode::RuntimeIntrinsic { site, operands } => {
+                if let Some(proof) = chunk.executable_semantics.runtime_intrinsic_proof(site) {
+                    format!(
+                        "RuntimeIntrinsic(site={site}, op={:?}, representation={:?}, coverage={:?}, operands={operands})",
+                        proof.operation, proof.representation, proof.coverage
+                    )
+                } else {
+                    format!("RuntimeIntrinsic(site={site}, operands={operands})")
+                }
+            }
             _ => format!("{:?}", instr),
         };
 

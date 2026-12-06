@@ -698,7 +698,7 @@ impl<'a> ExecutableMaterializer<'a> {
             .get(row.semantics.0 as usize)
             .ok_or_else(|| internal(format!("artifact semantic pool {} is absent", row.semantics.0)))?;
         let (executable_semantics, type_test_surfaces, variant_constructions) =
-            super::semantic_materialize::materialize_semantic_pool(self.vm, semantic_pool, &row.constants)?;
+            super::semantic_materialize::materialize_semantic_pool(self.vm, semantic_pool, &row.constants, &self.image.native_anchors)?;
         chunk.executable_semantics = executable_semantics;
         chunk.type_test_surfaces = type_test_surfaces;
         if !row.case_trait_sites.is_empty() || !row.case_provenance_anchors.is_empty() {
@@ -947,6 +947,7 @@ impl<'a> ExecutableMaterializer<'a> {
         }
         chunk.source_id = 0;
         chunk.prepare_invoke_sites(&mut self.vm.interner)?;
+        chunk.materialize_runtime_intrinsics()?;
         let callable = Rc::new(Callable {
             chunk,
             max_slots: row.max_slots as usize,

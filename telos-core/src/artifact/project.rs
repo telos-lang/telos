@@ -116,6 +116,8 @@ pub fn project_callable_prototype(
         portable_case_provenance_anchors: _,
         portable_case_metadata_owner: _,
         executable_semantics,
+        // Derived runtime dispatch table materialized at load/finalization time; never persisted.
+        resolved_runtime_intrinsics: _,
     } = chunk;
     for (field, found, expected) in [
         ("constant relocations", relocations.constants.len(), constants.len()),

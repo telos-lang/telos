@@ -497,7 +497,6 @@ pub fn validate_runtime_intrinsic_expectations(records: &[NativeSurfaceRecord]) 
                     ));
                 }
             }
-            Op::NumberFloorDivide | Op::NumberRemainder => {}
         }
 
         for &shape in supported_shapes {

@@ -8,8 +8,7 @@ use crate::chunk::{ExecutableConditionalInvocation, ExecutableSemanticPool};
 use crate::compiler::lib::CompilerError;
 use telos_common::range::SourceRange;
 use telos_compiler_artifact::executable::instruction::{
-    PortableAccessV1, PortableBottomIntrinsicV1, PortableFamilyKindV1, PortableInstructionV1, PortableRuntimeIntrinsicExecutorV1,
-    PortableRuntimeTypeOperationV1, PortableSendKindV1,
+    PortableAccessV1, PortableBottomIntrinsicV1, PortableFamilyKindV1, PortableInstructionV1, PortableRuntimeTypeOperationV1, PortableSendKindV1,
 };
 use telos_semantic::bottom_intrinsic::BottomIntrinsic;
 
@@ -114,26 +113,15 @@ pub(crate) fn portable_from_chunk_instruction(value: Bytecode, pool: &Executable
             variant,
         },
         Bytecode::TryRuntimeIntrinsic {
-            executor,
+            site,
             operands,
             miss_offset,
         } => PortableInstructionV1::TryRuntimeIntrinsic {
-            executor: match executor {
-                telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntMulI64 => PortableRuntimeIntrinsicExecutorV1::IntMulI64,
-                telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntAddI64 => PortableRuntimeIntrinsicExecutorV1::IntAddI64,
-                telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntSubI64 => PortableRuntimeIntrinsicExecutorV1::IntSubI64,
-                telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntLessI64 => PortableRuntimeIntrinsicExecutorV1::IntLessI64,
-                telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntLessEqualI64 => PortableRuntimeIntrinsicExecutorV1::IntLessEqualI64,
-                telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntGreaterI64 => PortableRuntimeIntrinsicExecutorV1::IntGreaterI64,
-                telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntGreaterEqualI64 => {
-                    PortableRuntimeIntrinsicExecutorV1::IntGreaterEqualI64
-                }
-                telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntFloorDivI64 => PortableRuntimeIntrinsicExecutorV1::IntFloorDivI64,
-                telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntModI64 => PortableRuntimeIntrinsicExecutorV1::IntModI64,
-            },
+            site,
             operands,
             miss_offset,
         },
+        Bytecode::RuntimeIntrinsic { site, operands } => PortableInstructionV1::RuntimeIntrinsic { site, operands },
         Bytecode::PackExistential(spec) => PortableInstructionV1::PackExistential { spec },
         Bytecode::InvokeExistentialRequirement { spec, arity } => PortableInstructionV1::InvokeExistentialRequirement { spec, arity },
         Bytecode::BottomIntrinsic(kind) => PortableInstructionV1::BottomIntrinsic {
@@ -365,28 +353,15 @@ impl Bytecode {
                 variant,
             },
             PortableInstructionV1::TryRuntimeIntrinsic {
-                executor,
+                site,
                 operands,
                 miss_offset,
             } => Self::TryRuntimeIntrinsic {
-                executor: match executor {
-                    PortableRuntimeIntrinsicExecutorV1::IntMulI64 => telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntMulI64,
-                    PortableRuntimeIntrinsicExecutorV1::IntAddI64 => telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntAddI64,
-                    PortableRuntimeIntrinsicExecutorV1::IntSubI64 => telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntSubI64,
-                    PortableRuntimeIntrinsicExecutorV1::IntLessI64 => telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntLessI64,
-                    PortableRuntimeIntrinsicExecutorV1::IntLessEqualI64 => {
-                        telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntLessEqualI64
-                    }
-                    PortableRuntimeIntrinsicExecutorV1::IntGreaterI64 => telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntGreaterI64,
-                    PortableRuntimeIntrinsicExecutorV1::IntGreaterEqualI64 => {
-                        telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntGreaterEqualI64
-                    }
-                    PortableRuntimeIntrinsicExecutorV1::IntFloorDivI64 => telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntFloorDivI64,
-                    PortableRuntimeIntrinsicExecutorV1::IntModI64 => telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntModI64,
-                },
+                site,
                 operands,
                 miss_offset,
             },
+            PortableInstructionV1::RuntimeIntrinsic { site, operands } => Self::RuntimeIntrinsic { site, operands },
             PortableInstructionV1::PackExistential { spec } => Self::PackExistential(spec),
             PortableInstructionV1::InvokeExistentialRequirement { spec, arity } => Self::InvokeExistentialRequirement { spec, arity },
             PortableInstructionV1::BottomIntrinsic { kind } => Self::BottomIntrinsic(runtime_intrinsic(kind)),
@@ -709,6 +684,39 @@ mod tests {
         assert_eq!(
             Bytecode::from_portable_instruction(portable, &mut target, SourceRange::default()).unwrap(),
             instruction
+        );
+    }
+
+    #[test]
+    fn runtime_intrinsic_instructions_round_trip() {
+        let pool = ExecutableSemanticPool::new();
+        let mut target = ExecutableSemanticPool::new();
+
+        let try_inst = Bytecode::TryRuntimeIntrinsic {
+            site: 3,
+            operands: 2,
+            miss_offset: 17,
+        };
+        let portable_try = portable_from_chunk_instruction(try_inst, &pool).expect("self-contained TryRuntimeIntrinsic");
+        assert_eq!(
+            portable_try,
+            PortableInstructionV1::TryRuntimeIntrinsic {
+                site: 3,
+                operands: 2,
+                miss_offset: 17,
+            }
+        );
+        assert_eq!(
+            Bytecode::from_portable_instruction(portable_try, &mut target, SourceRange::default()).unwrap(),
+            try_inst
+        );
+
+        let uncond_inst = Bytecode::RuntimeIntrinsic { site: 5, operands: 1 };
+        let portable_uncond = portable_from_chunk_instruction(uncond_inst, &pool).expect("self-contained RuntimeIntrinsic");
+        assert_eq!(portable_uncond, PortableInstructionV1::RuntimeIntrinsic { site: 5, operands: 1 });
+        assert_eq!(
+            Bytecode::from_portable_instruction(portable_uncond, &mut target, SourceRange::default()).unwrap(),
+            uncond_inst
         );
     }
 

@@ -496,6 +496,23 @@ impl ExecutableInterceptionHandlerSpec {
     }
 }
 
+/// Cold executable proof metadata for one admitted runtime-intrinsic site (`RIF-002`).
+///
+/// Retained in [`ExecutableSemanticPool::runtime_intrinsic_proofs`] for
+/// disassembly, diagnostics, and portable artifact capture. Hot VM execution
+/// reads only the parallel compact [`ResolvedRuntimeIntrinsic`] table on
+/// [`Chunk`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExecutableRuntimeIntrinsicProof {
+    pub operation: telos_common::runtime_intrinsic::RuntimeIntrinsicOperation,
+    pub callable: CallableId,
+    pub representation: telos_common::runtime_intrinsic::RuntimeRepresentationProof,
+    pub authority: telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec,
+    pub coverage: telos_common::runtime_intrinsic::RuntimeIntrinsicCoverage,
+    pub native_key: Option<telos_native_meta::PrimitiveKey>,
+    pub orientation: Option<crate::modules::semantic_lowering::BilateralOrientation>,
+}
+
 /// Typed executable semantic side table stored directly on Chunk.
 #[derive(Debug, Clone, Default)]
 pub struct ExecutableSemanticPool {
@@ -538,6 +555,8 @@ pub struct ExecutableSemanticPool {
     pub runtime_test_carriers: Vec<Arc<crate::typing::membership::RuntimeTestCarrierSpec>>,
     /// Canonical type recipes addressed by RetainRuntimeType and ReifyTypeForm.
     pub exact_value_types: Vec<RuntimeTypeRecipe>,
+    /// Cold executable proof rows addressed by `TryRuntimeIntrinsic` / `RuntimeIntrinsic`.
+    pub runtime_intrinsic_proofs: Vec<ExecutableRuntimeIntrinsicProof>,
 }
 
 impl ExecutableSemanticPool {
@@ -567,6 +586,33 @@ impl ExecutableSemanticPool {
 
     pub fn variant_target(&self, index: u16) -> &VariantId {
         &self.variant_targets[index as usize]
+    }
+
+    /// Inserts or deduplicates an [`ExecutableRuntimeIntrinsicProof`] by exact
+    /// full-field equality (`RIF-008 §29`), returning its `u16` site index.
+    pub fn add_runtime_intrinsic_proof(
+        &mut self,
+        proof: ExecutableRuntimeIntrinsicProof,
+        span: SourceRange,
+    ) -> Result<u16, CompilerError> {
+        if let Some(existing) = self.runtime_intrinsic_proofs.iter().position(|row| row == &proof) {
+            return u16::try_from(existing).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
+                kind: "RuntimeIntrinsicProof",
+                span,
+            });
+        }
+        let index = u16::try_from(self.runtime_intrinsic_proofs.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
+            kind: "RuntimeIntrinsicProof",
+            span,
+        })?;
+        self.runtime_intrinsic_proofs.push(proof);
+        Ok(index)
+    }
+
+    /// Checked cold-proof lookup by runtime-intrinsic site index.
+    #[inline]
+    pub fn runtime_intrinsic_proof(&self, index: u16) -> Option<&ExecutableRuntimeIntrinsicProof> {
+        self.runtime_intrinsic_proofs.get(index as usize)
     }
 
     pub fn add_data_spec(&mut self, spec: Arc<DataDeclarationLoweringSpec>, span: SourceRange) -> Result<u16, CompilerError> {
@@ -964,6 +1010,9 @@ pub struct Chunk {
     pub type_test_surfaces: Vec<Arc<crate::typing::membership::SurfaceTestSpec>>,
     /// Typed pool of executable semantic specifications.
     pub executable_semantics: ExecutableSemanticPool,
+    /// Parallel compact resolved runtime-intrinsic table materialized once from
+    /// `executable_semantics.runtime_intrinsic_proofs` (`RIF-D011`).
+    pub resolved_runtime_intrinsics: Vec<crate::vm::runtime_intrinsic::ResolvedRuntimeIntrinsic>,
 }
 
 impl Default for Chunk {
@@ -998,7 +1047,29 @@ impl Chunk {
             family_restriction_sites: HashMap::new(),
             type_test_surfaces: Vec::new(),
             executable_semantics: ExecutableSemanticPool::new(),
+            resolved_runtime_intrinsics: Vec::new(),
         }
+    }
+
+    /// Materializes every cold proof in `executable_semantics.runtime_intrinsic_proofs`
+    /// into the parallel hot [`Self::resolved_runtime_intrinsics`] table.
+    pub(crate) fn materialize_runtime_intrinsics(&mut self) -> Result<(), crate::error::RuntimeError> {
+        let proofs = &self.executable_semantics.runtime_intrinsic_proofs;
+        let mut resolved = Vec::with_capacity(proofs.len());
+        for proof in proofs {
+            resolved.push(crate::vm::runtime_intrinsic::resolve_runtime_intrinsic(proof)?);
+        }
+        self.resolved_runtime_intrinsics = resolved;
+        Ok(())
+    }
+
+    /// Checked hot lookup of a materialized runtime-intrinsic site.
+    #[inline]
+    pub(crate) fn resolved_runtime_intrinsic(
+        &self,
+        site: u16,
+    ) -> Option<crate::vm::runtime_intrinsic::ResolvedRuntimeIntrinsic> {
+        self.resolved_runtime_intrinsics.get(site as usize).copied()
     }
 
     pub fn add_type_test_surface(&mut self, spec: Arc<crate::typing::membership::SurfaceTestSpec>) -> Option<u16> {
@@ -1684,7 +1755,7 @@ mod tests {
                 decline_offset: offset,
             },
             "TryRuntimeIntrinsic" => Bytecode::TryRuntimeIntrinsic {
-                executor: telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntMulI64,
+                site: 0,
                 operands: 2,
                 miss_offset: offset,
             },

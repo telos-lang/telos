@@ -676,6 +676,7 @@ impl<'vm> Compiler<'vm> {
         let mut func = self.functions.pop().unwrap();
         func.chunk.fuse_superinstructions()?;
         func.chunk.prepare_invoke_sites(&mut self.vm.interner).map_err(|e| CompilerError::Message(e.to_string()))?;
+        func.chunk.materialize_runtime_intrinsics().map_err(|e| CompilerError::Message(e.to_string()))?;
         func.chunk.source_id = self.source_id;
         let callable = Rc::new(Callable {
             chunk: func.chunk,
@@ -734,6 +735,7 @@ impl<'vm> Compiler<'vm> {
         let mut func = self.functions.pop().unwrap();
         func.chunk.fuse_superinstructions()?;
         func.chunk.prepare_invoke_sites(&mut self.vm.interner).map_err(|e| CompilerError::Message(e.to_string()))?;
+        func.chunk.materialize_runtime_intrinsics().map_err(|e| CompilerError::Message(e.to_string()))?;
         func.chunk.source_id = self.source_id;
         let callable = Rc::new(Callable {
             chunk: func.chunk,
@@ -808,6 +810,7 @@ impl<'vm> Compiler<'vm> {
         let mut func = self.functions.pop().unwrap();
         func.chunk.fuse_superinstructions()?;
         func.chunk.prepare_invoke_sites(&mut self.vm.interner).map_err(|e| CompilerError::Message(e.to_string()))?;
+        func.chunk.materialize_runtime_intrinsics().map_err(|e| CompilerError::Message(e.to_string()))?;
         func.chunk.source_id = self.source_id;
         let callable = Rc::new(Callable {
             chunk: func.chunk,

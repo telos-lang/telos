@@ -1580,7 +1580,7 @@ impl VM {
     /// [`Bytecode::GuardBlock`] — see [`Bytecode::Jump`]'s doc for the offset
     /// convention (`ip` is already advanced past the jump instruction itself
     /// by the time this runs).
-    fn apply_jump_offset(&mut self, offset: i32) {
+    pub(crate) fn apply_jump_offset(&mut self, offset: i32) {
         let frame = self.frames.last_mut().unwrap();
         frame.ip = (frame.ip as i64 + offset as i64) as usize;
     }
@@ -5123,36 +5123,14 @@ impl VM {
                     }
                 }
                 Bytecode::TryRuntimeIntrinsic {
-                    executor,
-                    operands: _,
+                    site,
+                    operands,
                     miss_offset,
                 } => {
-                    use telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor as E;
-                    let len = self.stack.len();
-                    let lhs = self.stack[len - 2];
-                    let rhs = self.stack[len - 1];
-                    if let (Some(a), Some(b)) = (lhs.as_int(), rhs.as_int()) {
-                        let result = match executor {
-                            E::IntMulI64 => Some(crate::primitive::number::int_mul_i64_kernel(self, a, b)?),
-                            E::IntAddI64 => Some(crate::primitive::number::int_add_i64_kernel(self, a, b)?),
-                            E::IntSubI64 => Some(crate::primitive::number::int_sub_i64_kernel(self, a, b)?),
-                            E::IntLessI64 => Some(Value::bool(a < b)),
-                            E::IntLessEqualI64 => Some(Value::bool(a <= b)),
-                            E::IntGreaterI64 => Some(Value::bool(a > b)),
-                            E::IntGreaterEqualI64 => Some(Value::bool(a >= b)),
-                            E::IntFloorDivI64 if b != 0 && !(a == i64::MIN && b == -1) => Some(Value::int(num_integer::Integer::div_floor(&a, &b))),
-                            E::IntModI64 if b != 0 && !(a == i64::MIN && b == -1) => Some(Value::int(num_integer::Integer::mod_floor(&a, &b))),
-                            E::IntFloorDivI64 | E::IntModI64 => None,
-                        };
-                        if let Some(result) = result {
-                            self.stack.truncate(len - 2);
-                            self.stack.push(result);
-                        } else {
-                            self.apply_jump_offset(miss_offset);
-                        }
-                    } else {
-                        self.apply_jump_offset(miss_offset);
-                    }
+                    self.execute_try_runtime_intrinsic(&callable.chunk, site, operands, miss_offset)?;
+                }
+                Bytecode::RuntimeIntrinsic { site, operands } => {
+                    self.execute_runtime_intrinsic(&callable.chunk, site, operands)?;
                 }
                 Bytecode::ValidateOrdering { reverse } => {
                     let value = self.pop()?;

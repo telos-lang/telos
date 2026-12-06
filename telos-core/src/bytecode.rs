@@ -161,6 +161,7 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "RuntimeTypeIntersection",
     "InvokeCaseTraitRequirement",
     "TryRuntimeIntrinsic",
+    "RuntimeIntrinsic",
 ];
 
 /// Compiler-owned runtime operation on reified type-form denotations.
@@ -1026,17 +1027,25 @@ pub enum Bytecode {
     /// The operand indexes the executable semantic pool's type-parameter
     /// receivers, shared with [`Bytecode::LoadTypeParameterClass`].
     LoadCallKeySelector(u16),
-    /// Fast-path runtime intrinsic attempt (RIF-002 / RTO-003).
+    /// Conditional proof-directed runtime-intrinsic attempt (`RIF-002`).
     ///
-    /// Inspects the top `operands` values without popping them on miss. If the
-    /// fast representation guard succeeds, consumes `operands`, executes
-    /// `executor`, pushes the single result, and falls through. Otherwise leaves
-    /// the operands intact and branches by `miss_offset` (relative to the next
-    /// instruction).
+    /// `site` indexes `ExecutableSemanticPool.runtime_intrinsic_proofs` and
+    /// `Chunk.resolved_runtime_intrinsics`. On hit, consumes `operands`, pushes
+    /// the single result, and falls through. On genuine miss, leaves the
+    /// operand stack unchanged and branches by `miss_offset` (relative to the
+    /// next instruction).
     TryRuntimeIntrinsic {
-        executor: telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor,
+        site: u16,
         operands: u8,
         miss_offset: i32,
+    },
+    /// Unconditional proof-directed runtime-intrinsic execution (`RIF-002`).
+    ///
+    /// Admitted only for guaranteed/no-miss sites. Consumes `operands`, pushes
+    /// the single result, and falls through.
+    RuntimeIntrinsic {
+        site: u16,
+        operands: u8,
     },
 }
 
@@ -1045,7 +1054,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 157;
+    pub const VARIANTS: usize = 158;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -1213,6 +1222,7 @@ impl Bytecode {
             Bytecode::RuntimeTypeIntersection => 154,
             Bytecode::InvokeCaseTraitRequirement { .. } => 155,
             Bytecode::TryRuntimeIntrinsic { .. } => 156,
+            Bytecode::RuntimeIntrinsic { .. } => 157,
         }
     }
 
@@ -1388,7 +1398,8 @@ impl Bytecode {
             | Bytecode::GuardFieldKey
             | Bytecode::RecordLiteralCheckKey
             | Bytecode::LoadTypeParameterClass(..)
-            | Bytecode::LoadCallKeySelector(..) => None,
+            | Bytecode::LoadCallKeySelector(..)
+            | Bytecode::RuntimeIntrinsic { .. } => None,
         }
     }
 }

@@ -58,6 +58,7 @@ pub(crate) struct ChunkSideTables<'a> {
     pub case_provenance_anchors: &'a std::collections::HashMap<usize, crate::chunk::CaseProvenanceAnchor>,
     pub portable_case_trait_sites: &'a [PortableCaseTraitSiteV1],
     pub portable_case_provenance_anchors: &'a [PortableCaseProvenanceAnchorV1],
+    pub native_anchor_by_key: &'a std::collections::HashMap<telos_native_meta::PrimitiveKey, telos_compiler_artifact::executable::constant::NativeAnchorId>,
 }
 
 pub(crate) fn project_semantic_pool(
@@ -80,6 +81,7 @@ pub(crate) fn project_semantic_pool(
         case_provenance_anchors,
         portable_case_trait_sites,
         portable_case_provenance_anchors,
+        native_anchor_by_key,
     } = side_tables;
     // Keep this exhaustive so every emitter-pool field gets an explicit
     // portable, reconstructed, or runtime-only disposition.
@@ -112,6 +114,7 @@ pub(crate) fn project_semantic_pool(
         type_tests: _,
         runtime_test_carriers: _,
         exact_value_types: _,
+        runtime_intrinsic_proofs: _,
         // Runtime-only exact interception handler witnesses; not serialized by this projection.
         interception_handlers: _,
     } = source;
@@ -315,6 +318,59 @@ pub(crate) fn project_semantic_pool(
     for &recipe in &source.exact_value_types {
         let portable = project.runtime_type_recipe(recipe)?;
         project.output.exact_value_types.push(portable);
+    }
+    let intrinsic_registry = telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry::canonical();
+    for (index, proof) in source.runtime_intrinsic_proofs.iter().enumerate() {
+        let Some(binding) = intrinsic_registry.binding_for_callable(&proof.callable) else {
+            return fail(
+                "runtime_intrinsics",
+                format!("runtime intrinsic site {index} references unregistered callable {:?}", proof.callable),
+            );
+        };
+        if binding.operation != proof.operation {
+            return fail(
+                "runtime_intrinsics",
+                format!(
+                    "runtime intrinsic site {index} operation {:?} disagrees with canonical binding {:?}",
+                    proof.operation, binding.operation
+                ),
+            );
+        }
+        if binding.native_key != proof.native_key {
+            return fail(
+                "runtime_intrinsics",
+                format!(
+                    "runtime intrinsic site {index} native key {:?} disagrees with canonical binding {:?}",
+                    proof.native_key, binding.native_key
+                ),
+            );
+        }
+        let native_anchor = match proof.authority {
+            telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec::ExactCallable => {
+                let Some(key) = proof.native_key else {
+                    return fail(
+                        "runtime_intrinsics",
+                        format!("exact-callable runtime intrinsic site {index} is missing its native PrimitiveKey"),
+                    );
+                };
+                let Some(&anchor_id) = native_anchor_by_key.get(&key) else {
+                    return fail(
+                        "runtime_intrinsics",
+                        format!("runtime intrinsic site {index} native key {key:?} has no captured NativeAnchorId"),
+                    );
+                };
+                Some(anchor_id)
+            }
+        };
+        project.output.runtime_intrinsics.push(PortableRuntimeIntrinsicSiteV1 {
+            operation: portable_runtime_intrinsic_operation(proof.operation),
+            callable: to_stable_callable(&proof.callable),
+            representation: portable_runtime_representation_proof(proof.representation),
+            authority: portable_runtime_intrinsic_authority(proof.authority),
+            coverage: portable_runtime_intrinsic_coverage(proof.coverage),
+            orientation: proof.orientation.map(portable_bilateral_orientation),
+            native_anchor,
+        });
     }
     let mut site_rows = send_sites.iter().collect::<Vec<_>>();
     site_rows.sort_by_key(|(instruction, _)| **instruction);
@@ -2545,7 +2601,82 @@ fn empty_pool() -> PortableSemanticPoolV1 {
         family_restriction_specs: Vec::new(),
         type_test_surfaces: Vec::new(),
         variant_constructions: Vec::new(),
+        runtime_intrinsics: Vec::new(),
         provenance: None,
+    }
+}
+
+fn portable_runtime_intrinsic_operation(
+    operation: telos_common::runtime_intrinsic::RuntimeIntrinsicOperation,
+) -> PortableRuntimeIntrinsicOperationV1 {
+    use telos_common::runtime_intrinsic::RuntimeIntrinsicOperation as Op;
+    match operation {
+        Op::NumberAdd => PortableRuntimeIntrinsicOperationV1::NumberAdd,
+        Op::NumberSub => PortableRuntimeIntrinsicOperationV1::NumberSub,
+        Op::NumberMul => PortableRuntimeIntrinsicOperationV1::NumberMul,
+        Op::NumberLess => PortableRuntimeIntrinsicOperationV1::NumberLess,
+        Op::NumberLessEqual => PortableRuntimeIntrinsicOperationV1::NumberLessEqual,
+        Op::NumberGreater => PortableRuntimeIntrinsicOperationV1::NumberGreater,
+        Op::NumberGreaterEqual => PortableRuntimeIntrinsicOperationV1::NumberGreaterEqual,
+        Op::NumberCompare => PortableRuntimeIntrinsicOperationV1::NumberCompare,
+    }
+}
+
+fn portable_runtime_intrinsic_fast_shape(
+    shape: telos_common::runtime_intrinsic::RuntimeIntrinsicFastShape,
+) -> PortableRuntimeIntrinsicFastShapeV1 {
+    use telos_common::runtime_intrinsic::RuntimeIntrinsicFastShape as Shape;
+    match shape {
+        Shape::ImmediateInt => PortableRuntimeIntrinsicFastShapeV1::ImmediateInt,
+        Shape::ImmediateIntImmediateInt => PortableRuntimeIntrinsicFastShapeV1::ImmediateIntImmediateInt,
+        Shape::Float => PortableRuntimeIntrinsicFastShapeV1::Float,
+        Shape::FloatFloat => PortableRuntimeIntrinsicFastShapeV1::FloatFloat,
+    }
+}
+
+fn portable_runtime_representation_proof(
+    proof: telos_common::runtime_intrinsic::RuntimeRepresentationProof,
+) -> PortableRuntimeRepresentationProofV1 {
+    use telos_common::runtime_intrinsic::{RuntimeRepresentationGuaranteeBasis as Basis, RuntimeRepresentationProof as Proof};
+    match proof {
+        Proof::Guarded(shape) => PortableRuntimeRepresentationProofV1::Guarded {
+            shape: portable_runtime_intrinsic_fast_shape(shape),
+        },
+        Proof::Guaranteed { shape, basis } => PortableRuntimeRepresentationProofV1::Guaranteed {
+            shape: portable_runtime_intrinsic_fast_shape(shape),
+            basis: match basis {
+                Basis::CanonicalDomain => PortableRuntimeRepresentationGuaranteeBasisV1::CanonicalDomain,
+            },
+        },
+    }
+}
+
+fn portable_runtime_intrinsic_authority(
+    authority: telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec,
+) -> PortableRuntimeIntrinsicAuthorityV1 {
+    use telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec as Auth;
+    match authority {
+        Auth::ExactCallable => PortableRuntimeIntrinsicAuthorityV1::ExactCallable,
+    }
+}
+
+fn portable_runtime_intrinsic_coverage(
+    coverage: telos_common::runtime_intrinsic::RuntimeIntrinsicCoverage,
+) -> PortableRuntimeIntrinsicCoverageV1 {
+    use telos_common::runtime_intrinsic::RuntimeIntrinsicCoverage as Cov;
+    match coverage {
+        Cov::FastShapeOnly => PortableRuntimeIntrinsicCoverageV1::FastShapeOnly,
+        Cov::CompleteSemanticDomain => PortableRuntimeIntrinsicCoverageV1::CompleteSemanticDomain,
+    }
+}
+
+fn portable_bilateral_orientation(
+    orientation: crate::modules::semantic_lowering::BilateralOrientation,
+) -> PortableBilateralOrientationV1 {
+    use crate::modules::semantic_lowering::BilateralOrientation as Ori;
+    match orientation {
+        Ori::Direct => PortableBilateralOrientationV1::Direct,
+        Ori::Reflected => PortableBilateralOrientationV1::Reflected,
     }
 }
 
@@ -3119,6 +3250,7 @@ mod type_recipe_canonicalization_tests {
                 case_provenance_anchors: &std::collections::HashMap::new(),
                 portable_case_trait_sites: &[],
                 portable_case_provenance_anchors: &[],
+                native_anchor_by_key: &std::collections::HashMap::new(),
             },
         )
         .expect_err("a source-only type recipe cannot be persisted");
@@ -3180,6 +3312,7 @@ mod type_recipe_canonicalization_tests {
                 case_provenance_anchors: &std::collections::HashMap::new(),
                 portable_case_trait_sites: &[],
                 portable_case_provenance_anchors: &[],
+                native_anchor_by_key: &std::collections::HashMap::new(),
             },
         )
         .unwrap();

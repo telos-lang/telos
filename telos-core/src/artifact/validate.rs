@@ -560,7 +560,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
         EXECUTABLE_SCHEMA_V17, EXECUTABLE_SCHEMA_V18, EXECUTABLE_SCHEMA_V19, EXECUTABLE_SCHEMA_V20, EXECUTABLE_SCHEMA_V21, EXECUTABLE_SCHEMA_V22,
         EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28,
         EXECUTABLE_SCHEMA_V29, EXECUTABLE_SCHEMA_V30, EXECUTABLE_SCHEMA_V31, EXECUTABLE_SCHEMA_V32, EXECUTABLE_SCHEMA_V33, EXECUTABLE_SCHEMA_V34,
-        EXECUTABLE_SCHEMA_V35, EXECUTABLE_SCHEMA_V36,
+        EXECUTABLE_SCHEMA_V35, EXECUTABLE_SCHEMA_V36, EXECUTABLE_SCHEMA_V37,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -596,7 +596,14 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V34
             | EXECUTABLE_SCHEMA_V35
             | EXECUTABLE_SCHEMA_V36
+            | EXECUTABLE_SCHEMA_V37
     ) {
+        return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
+    }
+    if (image.requires_executable_schema_v37() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V37)
+        || (image.requires_portable_bytecode_abi_v19()
+            && image.compatibility.portable_bytecode_abi < telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V19)
+    {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
     Ok(())
@@ -3597,6 +3604,7 @@ fn validate_instruction_operand(
         | OperandDomainV1::TypeParameterReceiver
         | OperandDomainV1::ReifiedTypeTest
         | OperandDomainV1::RuntimeTestCarrier
+        | OperandDomainV1::RuntimeIntrinsicSite
         | OperandDomainV1::ExactValueType
         | OperandDomainV1::VariantTarget => {
             let Some(index) = unsigned_operand(value).and_then(|value| usize::try_from(value).ok()) else {
@@ -3629,6 +3637,44 @@ fn validate_instruction_operand(
                     ));
                 }
             }
+            if domain == OperandDomainV1::RuntimeIntrinsicSite {
+                let row = &pool.runtime_intrinsics[index];
+                let operation = super::semantic_materialize::runtime_intrinsic_operation(&row.operation);
+                let representation = super::semantic_materialize::runtime_representation_proof(&row.representation);
+                let expected_operands = operation.descriptor().operands;
+                match prototype.code[instruction_index] {
+                    PortableInstructionV1::TryRuntimeIntrinsic { operands, .. } => {
+                        if operands != expected_operands {
+                            return Err(invalid(format!(
+                                "TryRuntimeIntrinsic operand count {operands} mismatches {:?} descriptor (expected {expected_operands})",
+                                operation
+                            )));
+                        }
+                        if representation.is_guaranteed() {
+                            return Err(invalid(
+                                "TryRuntimeIntrinsic cannot reference a Guaranteed runtime-intrinsic site without a normal miss condition"
+                                    .to_owned(),
+                            ));
+                        }
+                    }
+                    PortableInstructionV1::RuntimeIntrinsic { operands, .. } => {
+                        if operands != expected_operands {
+                            return Err(invalid(format!(
+                                "RuntimeIntrinsic operand count {operands} mismatches {:?} descriptor (expected {expected_operands})",
+                                operation
+                            )));
+                        }
+                        if representation.is_guarded() {
+                            return Err(invalid(
+                                "unconditional RuntimeIntrinsic cannot reference a Guarded runtime-intrinsic site".to_owned(),
+                            ));
+                        }
+                    }
+                    _ => {
+                        return Err(invalid("RuntimeIntrinsicSite operand used by non-intrinsic instruction".to_owned()));
+                    }
+                }
+            }
         }
         OperandDomainV1::Component => {
             // This operand is a runtime logical component ordinal, not a
@@ -3642,8 +3688,7 @@ fn validate_instruction_operand(
         | OperandDomainV1::BottomIntrinsic
         | OperandDomainV1::FamilyKind
         | OperandDomainV1::SendKind
-        | OperandDomainV1::RuntimeTypeOperation
-        | OperandDomainV1::RuntimeIntrinsicExecutor => {
+        | OperandDomainV1::RuntimeTypeOperation => {
             if !matches!(value, PortableOperandValueV1::Tag(_)) {
                 return Err(invalid("operand is not a validated portable tag".to_owned()));
             }
@@ -4152,6 +4197,11 @@ fn instruction_stack_transfer(
                 taken: StackDelta { pop: 0, push: 0 },
                 fallthrough: StackDelta { pop: operands, push: 1 },
             })
+        }
+        I::RuntimeIntrinsic { operands, .. } => {
+            let operands = usize::from(operands);
+            require_stack_values(state, prototype, instruction_index, operands)?;
+            Ok(linear(operands, 1))
         }
         I::ArmBilateralCandidate { arity, .. } => {
             let operands = usize::from(arity).checked_add(1).ok_or(ExecutableValidationError::StackDepthOverflow {
@@ -6147,13 +6197,13 @@ fn semantic_operand_table_len(pool: &telos_compiler_artifact::executable::semant
         OperandDomainV1::TypeParameterReceiver => pool.type_parameter_class_receivers.len(),
         OperandDomainV1::ReifiedTypeTest => pool.type_tests.len(),
         OperandDomainV1::RuntimeTestCarrier => pool.runtime_test_carriers.len(),
+        OperandDomainV1::RuntimeIntrinsicSite => pool.runtime_intrinsics.len(),
         OperandDomainV1::ExactValueType => pool.exact_value_types.len(),
         OperandDomainV1::VariantTarget => pool.variant_targets.len(),
         OperandDomainV1::Access
         | OperandDomainV1::Arity
         | OperandDomainV1::BottomIntrinsic
         | OperandDomainV1::RuntimeTypeOperation
-        | OperandDomainV1::RuntimeIntrinsicExecutor
         | OperandDomainV1::Component
         | OperandDomainV1::Constant
         | OperandDomainV1::Count
@@ -6181,7 +6231,7 @@ fn operand_domain_name(domain: OperandDomainV1) -> &'static str {
         OperandDomainV1::AssociatedTarget => "associated-target reference",
         OperandDomainV1::BottomIntrinsic => "bottom-intrinsic operand",
         OperandDomainV1::RuntimeTypeOperation => "runtime type operation operand",
-        OperandDomainV1::RuntimeIntrinsicExecutor => "runtime intrinsic executor operand",
+        OperandDomainV1::RuntimeIntrinsicSite => "runtime intrinsic site reference",
         OperandDomainV1::CallEnvironment => "call-environment reference",
         OperandDomainV1::ClosureTemplateConstant => "closure-template constant",
         OperandDomainV1::Component => "component ordinal",
@@ -6554,6 +6604,7 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
         for (row, recipe) in pool.exact_value_types.iter().enumerate() {
             validate_runtime_type_recipe(pool_index, "exact value type", row, pool, recipe)?;
         }
+        validate_runtime_intrinsic_sites(image, context, pool_index, pool)?;
 
         for (row, environment) in pool.call_environments.iter().enumerate() {
             // Method-level environments of generic trait requirements name the
@@ -7100,6 +7151,188 @@ fn trait_selection_identity_proves_default(invocation: &telos_compiler_artifact:
         }
         PortableTraitSelectionTargetV1::DataComponent { .. } => false,
     }
+}
+
+fn validate_runtime_intrinsic_sites(
+    image: &ExecutableImageV1,
+    context: &ExecutableValidationContext<'_>,
+    pool_index: usize,
+    pool: &PortableSemanticPoolV1,
+) -> Result<(), ExecutableValidationError> {
+    use super::semantic_materialize::{
+        materialize_runtime_intrinsic_callable, runtime_intrinsic_authority, runtime_intrinsic_coverage, runtime_intrinsic_operation,
+        runtime_representation_proof,
+    };
+    use telos_common::runtime_intrinsic::{
+        RuntimeIntrinsicAuthoritySpec, RuntimeIntrinsicOperation, RuntimeRepresentationGuaranteeBasis, RuntimeRepresentationProof,
+    };
+
+    if pool.runtime_intrinsics.is_empty() {
+        return Ok(());
+    }
+    let registry = telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry::canonical();
+    let fail = |row: usize, detail: String| ExecutableValidationError::InvalidSemanticProduct {
+        pool: pool_index,
+        family: "runtime intrinsic site",
+        row,
+        detail,
+    };
+    for (row, site) in pool.runtime_intrinsics.iter().enumerate() {
+        let operation = runtime_intrinsic_operation(&site.operation);
+        let representation = runtime_representation_proof(&site.representation);
+        let authority = runtime_intrinsic_authority(&site.authority);
+        let coverage = runtime_intrinsic_coverage(&site.coverage);
+
+        // Rule 6: stable callable must exist in formal P7 authority.
+        if !context.has_p7_callable(&site.callable) {
+            return Err(ExecutableValidationError::UnknownSemanticIdentity {
+                pool: pool_index,
+                family: "runtime intrinsic callable",
+                row,
+            });
+        }
+        let callable = materialize_runtime_intrinsic_callable(&site.callable).map_err(|detail| fail(row, detail))?;
+
+        // Rule 7 & 9: callable must be an exact canonical callable in the runtime-intrinsic registry.
+        let Some(binding) = registry.binding_for_callable(&callable) else {
+            return Err(fail(
+                row,
+                format!("callable {:?} is not registered in the canonical runtime-intrinsic registry", callable),
+            ));
+        };
+
+        // Rule 1 & 13: operation must match the canonical binding.
+        if binding.operation != operation {
+            return Err(fail(
+                row,
+                format!(
+                    "site operation {:?} disagrees with canonical binding operation {:?}",
+                    operation, binding.operation
+                ),
+            ));
+        }
+
+        // Rule 2: physical fast shape must be legal for the exact callable binding.
+        let shape = representation.shape();
+        if !binding.supports_shape(shape) {
+            return Err(fail(
+                row,
+                format!("shape {:?} is not supported by canonical binding for {:?}", shape, operation),
+            ));
+        }
+
+        // Rule 3 & 4: Guaranteed proof must carry a valid basis independently verified by the binding.
+        if let RuntimeRepresentationProof::Guaranteed { shape: guaranteed_shape, basis } = representation {
+            match basis {
+                RuntimeRepresentationGuaranteeBasis::CanonicalDomain => {
+                    if !binding.proves_canonical_domain(guaranteed_shape) {
+                        return Err(fail(
+                            row,
+                            format!(
+                                "CanonicalDomain guarantee for {:?} rejected: canonical binding domain is {:?}",
+                                guaranteed_shape, binding.domain_representation
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
+
+        // Rule 5, 17, 18: exact (binding, shape, coverage) must resolve to a trusted execution-lane contract.
+        if registry.execution_lane_contract(binding, shape, coverage).is_none() {
+            return Err(fail(
+                row,
+                format!(
+                    "no trusted execution-lane contract exists for ({:?}, {:?}, {:?})",
+                    operation, shape, coverage
+                ),
+            ));
+        }
+
+        // Rule 16: bilateral orientation is valid only for bilateral operations.
+        if site.orientation.is_some() {
+            let bilateral_op = matches!(
+                operation,
+                RuntimeIntrinsicOperation::NumberAdd
+                    | RuntimeIntrinsicOperation::NumberSub
+                    | RuntimeIntrinsicOperation::NumberMul
+                    | RuntimeIntrinsicOperation::NumberLess
+                    | RuntimeIntrinsicOperation::NumberLessEqual
+                    | RuntimeIntrinsicOperation::NumberGreater
+                    | RuntimeIntrinsicOperation::NumberGreaterEqual
+                    | RuntimeIntrinsicOperation::NumberCompare
+            );
+            if !bilateral_op {
+                return Err(fail(
+                    row,
+                    format!("bilateral orientation is not semantically meaningful for {:?}", operation),
+                ));
+            }
+        }
+
+        // Rules 8–14: ExactCallable native anchor validation (exact PrimitiveKey including typed arm).
+        match authority {
+            RuntimeIntrinsicAuthoritySpec::ExactCallable => {
+                let Some(anchor_id) = site.native_anchor else {
+                    return Err(fail(row, "ExactCallable native runtime-intrinsic site is missing native_anchor".to_owned()));
+                };
+                let Some(anchor) = image.native_anchors.get(anchor_id.0 as usize) else {
+                    return Err(fail(
+                        row,
+                        format!("native anchor {} is out of bounds (len {})", anchor_id.0, image.native_anchors.len()),
+                    ));
+                };
+                let Some(catalog_record) = telos_native_surface::NATIVE_SURFACE_CATALOG
+                    .iter()
+                    .find(|record| crate::native::primitive_binding_key(record.surface.key) == anchor.binding_key)
+                else {
+                    return Err(fail(
+                        row,
+                        format!("native anchor '{}' does not match any canonical native primitive", anchor.binding_key),
+                    ));
+                };
+                let anchor_key = catalog_record.surface.key;
+                if binding.native_key != Some(anchor_key) {
+                    return Err(fail(
+                        row,
+                        format!(
+                            "native anchor key {:?} disagrees with canonical binding key {:?}",
+                            anchor_key, binding.native_key
+                        ),
+                    ));
+                }
+                if catalog_record.runtime_intrinsic() != Some(operation) {
+                    return Err(fail(
+                        row,
+                        format!(
+                            "native anchor '{}' maps to {:?}, disagreeing with site operation {:?}",
+                            anchor.binding_key,
+                            catalog_record.runtime_intrinsic(),
+                            operation
+                        ),
+                    ));
+                }
+                // Cross-check anchor owner/side/selector against the stable callable ref.
+                let callable_matches_anchor = matches!(
+                    &site.callable.owner,
+                    StableCallableOwnerRef::Declaration(decl)
+                        if decl == &anchor.owner.declaration
+                            && site.callable.side == anchor.owner.side
+                            && callable.selector.encode() == anchor.signature.selector
+                );
+                if !callable_matches_anchor {
+                    return Err(fail(
+                        row,
+                        format!(
+                            "stable callable {:?} disagrees with native anchor owner {:?} / selector '{}'",
+                            site.callable, anchor.owner, anchor.signature.selector
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 fn validate_runtime_type_recipe(
@@ -8862,6 +9095,7 @@ mod tests {
             family_restriction_specs: vec![],
             type_test_surfaces: Vec::new(),
             variant_constructions: Vec::new(),
+            runtime_intrinsics: Vec::new(),
             provenance: None,
         }];
 
@@ -8920,6 +9154,7 @@ mod tests {
             family_restriction_specs: vec![],
             type_test_surfaces: Vec::new(),
             variant_constructions: Vec::new(),
+            runtime_intrinsics: Vec::new(),
             provenance: None,
         }];
 
@@ -10702,6 +10937,7 @@ class Compare {
             family_restriction_specs: vec![],
             type_test_surfaces: Vec::new(),
             variant_constructions: Vec::new(),
+            runtime_intrinsics: Vec::new(),
             provenance: None,
         }
     }
@@ -11431,6 +11667,402 @@ class Compare {
         assert!(
             validate_prototype_operands(&oob, &context, 1, &oob.prototypes[1]).is_err(),
             "out-of-bounds carrier index must be rejected"
+        );
+    }
+
+    #[test]
+    fn runtime_intrinsic_formal_admission_rejects_all_hostile_mutations_and_round_trips() {
+        use telos_compiler_artifact::executable::compatibility::PortableNativeAnchorV1;
+        use telos_compiler_artifact::executable::constant::{
+            MethodSignatureKindV1, MethodSignatureV1, NativeAnchorId, StableClassRefV1,
+        };
+        use telos_compiler_artifact::executable::image::ExecutableImageLimitsV1;
+        use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
+        use telos_compiler_artifact::executable::semantic::{
+            PortableBilateralOrientationV1, PortableRuntimeIntrinsicAuthorityV1, PortableRuntimeIntrinsicCoverageV1,
+            PortableRuntimeIntrinsicFastShapeV1, PortableRuntimeIntrinsicOperationV1, PortableRuntimeIntrinsicSiteV1,
+            PortableRuntimeRepresentationGuaranteeBasisV1, PortableRuntimeRepresentationProofV1,
+        };
+        use telos_compiler_artifact::executable::{
+            EXECUTABLE_SCHEMA_V36, PORTABLE_BYTECODE_ABI_V18,
+        };
+        use telos_compiler_artifact::ValidationLimits;
+        use telos_common::runtime_intrinsic::RuntimeIntrinsicOperation;
+        use telos_semantic::metadata::stable_identity::to_stable_callable;
+        use telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry;
+        use telos_type_meta::identity::StableCallableOwnerRef;
+        use telos_type_meta::AllocationBudget;
+
+        let registry = RuntimeIntrinsicRegistry::canonical();
+        let (mul_callable_id, mul_binding) = registry
+            .iter_callables()
+            .find(|(_, entry)| entry.operation == RuntimeIntrinsicOperation::NumberMul)
+            .expect("canonical NumberMul binding");
+        let mul_callable = to_stable_callable(mul_callable_id);
+        let mul_key = mul_binding.native_key.expect("NumberMul native key");
+        let mul_binding_key = crate::native::primitive_binding_key(mul_key);
+
+        let StableCallableOwnerRef::Declaration(number_decl) = &mul_callable.owner else {
+            panic!("expected Number declaration owner");
+        };
+
+        // Pick a second distinct canonical primitive key from the catalog to test wrong-anchor & wrong-arm tampering.
+        let other_record = telos_native_surface::NATIVE_SURFACE_CATALOG
+            .iter()
+            .find(|record| record.surface.key != mul_key && record.surface.key.owner == mul_key.owner && record.surface.key.selector == mul_key.selector)
+            .expect("Number::*(_) must have another typed arm (e.g. Float)");
+        let other_arm_key = other_record.surface.key;
+        let unrelated_record = telos_native_surface::NATIVE_SURFACE_CATALOG
+            .iter()
+            .find(|record| record.surface.key.selector != mul_key.selector)
+            .expect("unrelated native primitive");
+
+        let (mut base_image, mut context) = field_method_fixture(&["Example"], false, 0, 1);
+        context.callables.insert(mul_callable.clone());
+        if base_image.semantic_pools.is_empty() {
+            base_image.semantic_pools.push(empty_semantic_pool());
+        }
+        let other_arm_binding_key = crate::native::primitive_binding_key(other_arm_key);
+        let unrelated_binding_key = crate::native::primitive_binding_key(unrelated_record.surface.key);
+        base_image.native_anchors = vec![
+            PortableNativeAnchorV1 {
+                binding_key: mul_binding_key.clone(),
+                owner: StableClassRefV1 {
+                    declaration: number_decl.clone(),
+                    side: mul_callable.side,
+                },
+                signature: MethodSignatureV1 {
+                    selector: "*(_)".into(),
+                    kind: MethodSignatureKindV1::Method { slots: 1 },
+                    positional_arity: 1,
+                    rest: None,
+                },
+                contract_identity: None,
+            },
+            PortableNativeAnchorV1 {
+                binding_key: other_arm_binding_key.clone(),
+                owner: StableClassRefV1 {
+                    declaration: number_decl.clone(),
+                    side: mul_callable.side,
+                },
+                signature: MethodSignatureV1 {
+                    selector: "*(_)".into(),
+                    kind: MethodSignatureKindV1::Method { slots: 1 },
+                    positional_arity: 1,
+                    rest: None,
+                },
+                contract_identity: None,
+            },
+            PortableNativeAnchorV1 {
+                binding_key: unrelated_binding_key.clone(),
+                owner: StableClassRefV1 {
+                    declaration: number_decl.clone(),
+                    side: mul_callable.side,
+                },
+                signature: MethodSignatureV1 {
+                    selector: unrelated_record.surface.key.selector.to_owned(),
+                    kind: MethodSignatureKindV1::Method { slots: 1 },
+                    positional_arity: 1,
+                    rest: None,
+                },
+                contract_identity: None,
+            },
+        ];
+        base_image.native_anchors.sort_by(|a, b| a.binding_key.cmp(&b.binding_key));
+        let mul_anchor_id = NativeAnchorId(
+            base_image
+                .native_anchors
+                .iter()
+                .position(|a| a.binding_key == mul_binding_key)
+                .unwrap() as u32,
+        );
+        let other_arm_anchor_id = NativeAnchorId(
+            base_image
+                .native_anchors
+                .iter()
+                .position(|a| a.binding_key == other_arm_binding_key)
+                .unwrap() as u32,
+        );
+        let unrelated_anchor_id = NativeAnchorId(
+            base_image
+                .native_anchors
+                .iter()
+                .position(|a| a.binding_key == unrelated_binding_key)
+                .unwrap() as u32,
+        );
+        base_image.semantic_pools[0].runtime_intrinsics.push(PortableRuntimeIntrinsicSiteV1 {
+            operation: PortableRuntimeIntrinsicOperationV1::NumberMul,
+            callable: mul_callable.clone(),
+            representation: PortableRuntimeRepresentationProofV1::Guarded {
+                shape: PortableRuntimeIntrinsicFastShapeV1::ImmediateIntImmediateInt,
+            },
+            authority: PortableRuntimeIntrinsicAuthorityV1::ExactCallable,
+            coverage: PortableRuntimeIntrinsicCoverageV1::FastShapeOnly,
+            native_anchor: Some(mul_anchor_id),
+            orientation: Some(PortableBilateralOrientationV1::Direct),
+        });
+        for side in [StableDispatchSide::Instance, StableDispatchSide::Class] {
+            base_image.classes.push(telos_compiler_artifact::executable::module::PortableClassRecipeV2 {
+                class: StableClassRefV1 {
+                    declaration: number_decl.clone(),
+                    side,
+                },
+                allocation: telos_compiler_artifact::executable::module::PortableClassAllocationV1::SourceDeclared,
+                superclass: None,
+                metaclass: None,
+                fields: vec![],
+                field_count: 0,
+                immutable_slots: vec![],
+                native_repr: false,
+                sealed: false,
+                is_abstract: false,
+                is_base: true,
+            });
+        }
+        base_image
+            .classes
+            .sort_by(|a, b| (&a.class.declaration, a.class.side).cmp(&(&b.class.declaration, b.class.side)));
+        base_image.compatibility = telos_compiler_artifact::executable::compatibility::ExecutableCompatibilityV1::current_v37(
+            telos_compiler_artifact::executable::compatibility::CompilationProfileV1::Debug,
+            &base_image.native_anchors,
+            &base_image.primordial_roles,
+        )
+        .expect("V37 compatibility");
+        if base_image.modules.is_empty() {
+            let module = test_module();
+            base_image.modules.push(telos_compiler_artifact::executable::module::PortableModuleV1 {
+                identity: module.clone(),
+                initializer: telos_compiler_artifact::executable::prototype::PrototypeId(0),
+                linked_reads: vec![],
+                source: telos_compiler_artifact::executable::prototype::SourceMapId(0),
+                eager: false,
+            });
+            base_image.bootstrap.deferred_modules.push(module);
+        }
+        // 0: Nil (lhs), 1: Nil (rhs), 2: TryRuntimeIntrinsic(site 0, operands 2, miss +1),
+        // 3: Return (hit: depth 1), 4: Pop (miss: depth 2 -> 1), 5: Return (depth 1)
+        base_image.prototypes[1].max_slots = 4;
+        base_image.prototypes[1].code = vec![
+            I::Nil {},
+            I::Nil {},
+            I::TryRuntimeIntrinsic {
+                site: 0,
+                operands: 2,
+                miss_offset: 1,
+            },
+            I::Return {},
+            I::Pop {},
+            I::Return {},
+        ];
+        for proto in &mut base_image.prototypes {
+            proto.spans = vec![telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 }; proto.code.len()];
+        }
+        if base_image.source_maps.is_empty() {
+            base_image
+                .source_maps
+                .push(telos_compiler_artifact::executable::module::PortableSourceMapV1 {
+                    logical_uri: "test://rif.telos".into(),
+                    module: test_module(),
+                    line_starts: vec![0],
+                    source_span: None,
+                });
+        }
+
+        // Baseline valid V37/ABI V19 image must pass schema, semantic pool, operand, stack, and codec round-trip checks.
+        assert!(base_image.requires_executable_schema_v37());
+        assert!(base_image.requires_portable_bytecode_abi_v19());
+        require_executable_schema(&base_image).expect("V37 schema accepted");
+        validate_semantic_pools(&base_image, &context).expect("valid runtime intrinsic pool accepted");
+        validate_prototype_operands(&base_image, &context, 1, &base_image.prototypes[1]).expect("valid operands accepted");
+        validate_prototype_stack(&base_image, 1, &base_image.prototypes[1], PrototypeActivationRoles::default())
+            .expect("valid stack depths accepted");
+        let encoded = base_image.encode().expect("V37 encode");
+        let decoded = ExecutableImageV1::decode(
+            &encoded,
+            &ValidationLimits::default(),
+            &ExecutableImageLimitsV1::default(),
+            &mut AllocationBudget::new(8 * 1024 * 1024),
+        )
+        .expect("V37 decode");
+        assert_eq!(decoded.semantic_pools[0].runtime_intrinsics.len(), 1);
+
+        // Source-free materialization of decoded semantic pool into a live Chunk must resolve to IntMulI64.
+        let mut vm = crate::vm::VM::new();
+        let materialized = super::super::semantic_materialize::materialize_semantic_pool(
+            &mut vm,
+            &decoded.semantic_pools[0],
+            &[],
+            &decoded.native_anchors,
+        )
+        .expect("source-free semantic pool materialization");
+        let mut chunk = crate::chunk::Chunk::new();
+        chunk.executable_semantics = materialized.0;
+        chunk.materialize_runtime_intrinsics().expect("materialize resolved intrinsic");
+        assert_eq!(chunk.resolved_runtime_intrinsics.len(), 1);
+        assert_eq!(
+            chunk.resolved_runtime_intrinsics[0].executor,
+            crate::vm::runtime_intrinsic::RuntimeIntrinsicExecutor::IntMulI64
+        );
+
+        // --- Hostile Artifact Matrix (ARTIFACT-CONTRACT.md §27) ---
+
+        // 0. Pre-V37 / Pre-ABI-V19 schema downgrade must fail closed.
+        let mut old_schema = base_image.clone();
+        old_schema.compatibility.executable_schema = EXECUTABLE_SCHEMA_V36;
+        old_schema.compatibility.portable_bytecode_abi = PORTABLE_BYTECODE_ABI_V18;
+        assert!(require_executable_schema(&old_schema).is_err(), "V36 must reject RIF sites/opcodes");
+        assert!(old_schema.encode().is_err(), "V36 encode must reject RIF sites/opcodes");
+
+        // 1. Out-of-range site index.
+        let mut bad = base_image.clone();
+        bad.prototypes[1].code[2] = I::TryRuntimeIntrinsic {
+            site: 7,
+            operands: 2,
+            miss_offset: 1,
+        };
+        assert!(validate_prototype_operands(&bad, &context, 1, &bad.prototypes[1]).is_err(), "1: OOB site");
+
+        // 2. Operation / fast-shape mismatch (NumberMul with FloatFloat on Int arm).
+        let mut bad = base_image.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].representation = PortableRuntimeRepresentationProofV1::Guarded {
+            shape: PortableRuntimeIntrinsicFastShapeV1::FloatFloat,
+        };
+        assert!(validate_semantic_pools(&bad, &context).is_err(), "2: op/shape mismatch");
+
+        // 3. Forged Guaranteed { CanonicalDomain } on Int (variable-representation domain!).
+        let mut bad = base_image.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].representation = PortableRuntimeRepresentationProofV1::Guaranteed {
+            shape: PortableRuntimeIntrinsicFastShapeV1::ImmediateIntImmediateInt,
+            basis: PortableRuntimeRepresentationGuaranteeBasisV1::CanonicalDomain,
+        };
+        assert!(validate_semantic_pools(&bad, &context).is_err(), "3: forged CanonicalDomain on Int");
+
+        // 4. Invalid coverage (CompleteSemanticDomain when only FastShapeOnly lane exists).
+        let mut bad = base_image.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].coverage = PortableRuntimeIntrinsicCoverageV1::CompleteSemanticDomain;
+        assert!(validate_semantic_pools(&bad, &context).is_err(), "4: unsupported CompleteSemanticDomain");
+
+        // 5. Nonexistent stable callable (absent from P7 authority).
+        let mut bad = base_image.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].callable.selector = "notRegistered(_)".into();
+        assert!(validate_semantic_pools(&bad, &context).is_err(), "5: nonexistent stable callable");
+
+        // 6. Registered P7 callable that is not in canonical runtime-intrinsic registry.
+        let mut bad = base_image.clone();
+        let mut foreign_callable = mul_callable.clone();
+        foreign_callable.selector = "notAnIntrinsic(_)".into();
+        context.callables.insert(foreign_callable.clone());
+        bad.semantic_pools[0].runtime_intrinsics[0].callable = foreign_callable.clone();
+        assert!(validate_semantic_pools(&bad, &context).is_err(), "6: non-canonical callable");
+        context.callables.remove(&foreign_callable);
+
+        // 7. Callable mapped to a different operation (NumberAdd declared on NumberMul callable).
+        let mut bad = base_image.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].operation = PortableRuntimeIntrinsicOperationV1::NumberAdd;
+        assert!(validate_semantic_pools(&bad, &context).is_err(), "7: operation disagrees with callable");
+
+        // 8. Missing native anchor on ExactCallable native intrinsic.
+        let mut bad = base_image.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].native_anchor = None;
+        assert!(validate_semantic_pools(&bad, &context).is_err(), "8: missing native anchor");
+
+        // 9. Out-of-range native anchor index.
+        let mut bad = base_image.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].native_anchor = Some(NativeAnchorId(99));
+        assert!(validate_semantic_pools(&bad, &context).is_err(), "9: OOB native anchor");
+
+        // 10. Wrong typed arm anchor (same owner+selector, Float arm instead of Int arm).
+        let mut bad = base_image.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].native_anchor = Some(other_arm_anchor_id);
+        assert!(validate_semantic_pools(&bad, &context).is_err(), "10: wrong typed arm anchor");
+
+        // 11. Unrelated native anchor (different selector / no matching op).
+        let mut bad = base_image.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].native_anchor = Some(unrelated_anchor_id);
+        assert!(validate_semantic_pools(&bad, &context).is_err(), "11: unrelated native anchor");
+
+        // 12. Native anchor owner/selector disagrees with callable.
+        let mut bad = base_image.clone();
+        bad.native_anchors[mul_anchor_id.0 as usize].signature.selector = "+(_)".into();
+        assert!(validate_semantic_pools(&bad, &context).is_err(), "12: anchor selector mismatch");
+
+        // 13. Operand count mismatch on TryRuntimeIntrinsic.
+        let mut bad = base_image.clone();
+        bad.prototypes[1].code[2] = I::TryRuntimeIntrinsic {
+            site: 0,
+            operands: 1,
+            miss_offset: 1,
+        };
+        assert!(validate_prototype_operands(&bad, &context, 1, &bad.prototypes[1]).is_err(), "13: operand count mismatch");
+
+        // 14. Invalid miss jump target (out of bounds).
+        let mut bad = base_image.clone();
+        bad.prototypes[1].code[2] = I::TryRuntimeIntrinsic {
+            site: 0,
+            operands: 2,
+            miss_offset: 99,
+        };
+        assert!(
+            validate_prototype_stack(&bad, 1, &bad.prototypes[1], PrototypeActivationRoles::default()).is_err(),
+            "14: invalid miss jump target"
+        );
+
+        // 15. Stack underflow at TryRuntimeIntrinsic (only 1 operand pushed for binary op).
+        let mut bad = base_image.clone();
+        bad.prototypes[1].code = vec![
+            I::Nil {},
+            I::TryRuntimeIntrinsic {
+                site: 0,
+                operands: 2,
+                miss_offset: 1,
+            },
+            I::Return {},
+            I::Return {},
+        ];
+        assert!(
+            validate_prototype_stack(&bad, 1, &bad.prototypes[1], PrototypeActivationRoles::default()).is_err(),
+            "15: stack underflow"
+        );
+
+        // 16. Stack depth mismatch on miss edge (miss edge keeps depth 2, returning without popping or merging wrong depth).
+        let mut bad = base_image.clone();
+        bad.prototypes[1].code = vec![
+            I::Nil {},
+            I::Nil {},
+            I::TryRuntimeIntrinsic {
+                site: 0,
+                operands: 2,
+                miss_offset: 0, // miss merges immediately with hit at ip=3 where depth is 1 vs 2!
+            },
+            I::Return {},
+        ];
+        assert!(
+            validate_prototype_stack(&bad, 1, &bad.prototypes[1], PrototypeActivationRoles::default()).is_err(),
+            "16: hit/miss stack depth conflict"
+        );
+
+        // 17. Unconditional RuntimeIntrinsic referencing a Guarded site.
+        let mut bad = base_image.clone();
+        bad.prototypes[1].code = vec![
+            I::Nil {},
+            I::Nil {},
+            I::RuntimeIntrinsic { site: 0, operands: 2 },
+            I::Return {},
+        ];
+        assert!(
+            validate_prototype_operands(&bad, &context, 1, &bad.prototypes[1]).is_err(),
+            "17: RuntimeIntrinsic on Guarded site"
+        );
+
+        // 18. TryRuntimeIntrinsic referencing a Guaranteed site (must be rejected at operand check too).
+        let mut bad = base_image.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].representation = PortableRuntimeRepresentationProofV1::Guaranteed {
+            shape: PortableRuntimeIntrinsicFastShapeV1::ImmediateIntImmediateInt,
+            basis: PortableRuntimeRepresentationGuaranteeBasisV1::CanonicalDomain,
+        };
+        assert!(
+            validate_prototype_operands(&bad, &context, 1, &bad.prototypes[1]).is_err(),
+            "18: TryRuntimeIntrinsic on Guaranteed site"
         );
     }
 }

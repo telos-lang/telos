@@ -21,10 +21,6 @@ pub enum RuntimeIntrinsicOperation {
     NumberGreater,
     NumberGreaterEqual,
     NumberCompare,
-    // Transitional: removed in PR C when prototype Bytecode::TryRuntimeIntrinsic is replaced
-    NumberFloorDivide,
-    // Transitional: removed in PR C when prototype Bytecode::TryRuntimeIntrinsic is replaced
-    NumberRemainder,
 }
 
 /// Representation-independent stack contract of a runtime intrinsic operation.
@@ -178,19 +174,23 @@ impl RuntimeIntrinsicOperation {
         }
     }
 
+    /// Canonical operation identifier name.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::NumberAdd => "NumberAdd",
+            Self::NumberSub => "NumberSub",
+            Self::NumberMul => "NumberMul",
+            Self::NumberLess => "NumberLess",
+            Self::NumberLessEqual => "NumberLessEqual",
+            Self::NumberGreater => "NumberGreater",
+            Self::NumberGreaterEqual => "NumberGreaterEqual",
+            Self::NumberCompare => "NumberCompare",
+        }
+    }
+
     /// Canonical identifier spelling for metadata emission and diagnostics.
     pub const fn metadata_ident(self) -> Option<&'static str> {
-        match self {
-            Self::NumberAdd => Some("NumberAdd"),
-            Self::NumberSub => Some("NumberSub"),
-            Self::NumberMul => Some("NumberMul"),
-            Self::NumberLess => Some("NumberLess"),
-            Self::NumberLessEqual => Some("NumberLessEqual"),
-            Self::NumberGreater => Some("NumberGreater"),
-            Self::NumberGreaterEqual => Some("NumberGreaterEqual"),
-            Self::NumberCompare => Some("NumberCompare"),
-            Self::NumberFloorDivide | Self::NumberRemainder => None,
-        }
+        Some(self.name())
     }
 
     /// Representation-independent structural stack contract of this operation.
@@ -203,9 +203,7 @@ impl RuntimeIntrinsicOperation {
             | Self::NumberLessEqual
             | Self::NumberGreater
             | Self::NumberGreaterEqual
-            | Self::NumberCompare
-            | Self::NumberFloorDivide
-            | Self::NumberRemainder => RuntimeIntrinsicOperationDescriptor {
+            | Self::NumberCompare => RuntimeIntrinsicOperationDescriptor {
                 operands: 2,
                 result_count: 1,
             },
@@ -291,43 +289,6 @@ impl RuntimeIntrinsicOperation {
             }
             _ => None,
         }
-    }
-}
-
-// Transitional: removed in PR C when prototype Bytecode::TryRuntimeIntrinsic is replaced
-/// Resolved hot-path executor identity combining operation and fast shape.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-#[repr(u8)]
-pub enum RuntimeIntrinsicExecutor {
-    IntMulI64 = 0,
-    IntAddI64 = 1,
-    IntSubI64 = 2,
-    IntLessI64 = 3,
-    IntLessEqualI64 = 4,
-    IntGreaterI64 = 5,
-    IntGreaterEqualI64 = 6,
-    IntFloorDivI64 = 7,
-    IntModI64 = 8,
-}
-
-// Transitional: removed in PR C when prototype Bytecode::TryRuntimeIntrinsic is replaced
-impl RuntimeIntrinsicExecutor {
-    pub const fn operation(self) -> RuntimeIntrinsicOperation {
-        match self {
-            Self::IntMulI64 => RuntimeIntrinsicOperation::NumberMul,
-            Self::IntAddI64 => RuntimeIntrinsicOperation::NumberAdd,
-            Self::IntSubI64 => RuntimeIntrinsicOperation::NumberSub,
-            Self::IntLessI64 => RuntimeIntrinsicOperation::NumberLess,
-            Self::IntLessEqualI64 => RuntimeIntrinsicOperation::NumberLessEqual,
-            Self::IntGreaterI64 => RuntimeIntrinsicOperation::NumberGreater,
-            Self::IntGreaterEqualI64 => RuntimeIntrinsicOperation::NumberGreaterEqual,
-            Self::IntFloorDivI64 => RuntimeIntrinsicOperation::NumberFloorDivide,
-            Self::IntModI64 => RuntimeIntrinsicOperation::NumberRemainder,
-        }
-    }
-
-    pub const fn fast_shape(self) -> RuntimeIntrinsicFastShape {
-        RuntimeIntrinsicFastShape::ImmediateIntImmediateInt
     }
 }
 

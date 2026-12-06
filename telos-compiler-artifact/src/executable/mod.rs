@@ -95,6 +95,8 @@ pub const EXECUTABLE_SCHEMA_V34: u32 = 34;
 pub const EXECUTABLE_SCHEMA_V35: u32 = 35;
 /// Declared structural rest selector domains (no instruction changes).
 pub const EXECUTABLE_SCHEMA_V36: u32 = 36;
+/// Proof-directed runtime-intrinsic semantic pool rows and bytecodes.
+pub const EXECUTABLE_SCHEMA_V37: u32 = 37;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.
@@ -133,6 +135,8 @@ pub const PORTABLE_BYTECODE_ABI_V16: u32 = 16;
 pub const PORTABLE_BYTECODE_ABI_V17: u32 = 17;
 /// Adds authenticated case-local trait requirement dispatch.
 pub const PORTABLE_BYTECODE_ABI_V18: u32 = 18;
+/// Adds proof-directed runtime-intrinsic bytecodes (`TryRuntimeIntrinsic`, `RuntimeIntrinsic`).
+pub const PORTABLE_BYTECODE_ABI_V19: u32 = 19;
 pub const EMITTER_ABI_V1: u32 = 1;
 pub const VM_OPERAND_FRAME_ABI_V1: u32 = 1;
 pub const NATIVE_RUNTIME_ABI_V1: u32 = 1;

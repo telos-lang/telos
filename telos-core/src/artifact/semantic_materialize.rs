@@ -48,8 +48,9 @@ pub(crate) fn materialize_semantic_pool(
     vm: &mut VM,
     source: &portable::PortableSemanticPoolV1,
     local_constants: &[ConstantId],
+    native_anchors: &[telos_compiler_artifact::executable::compatibility::PortableNativeAnchorV1],
 ) -> PhResult<MaterializedSemanticPool> {
-    let mut relocator = SemanticPoolRelocator::new(vm, source, local_constants);
+    let mut relocator = SemanticPoolRelocator::new(vm, source, local_constants, native_anchors);
     let surfaces = source
         .type_test_surfaces
         .iter()
@@ -78,13 +79,14 @@ pub(super) fn materialize_runtime_type_recipe(
     local_constants: &[ConstantId],
     recipe: &portable::PortableRuntimeTypeRecipeV1,
 ) -> PhResult<RuntimeTypeRecipe> {
-    SemanticPoolRelocator::new(vm, source, local_constants).runtime_type_recipe(recipe)
+    SemanticPoolRelocator::new(vm, source, local_constants, &[]).runtime_type_recipe(recipe)
 }
 
 struct SemanticPoolRelocator<'a> {
     vm: &'a mut VM,
     source: &'a portable::PortableSemanticPoolV1,
     local_constants: &'a [ConstantId],
+    native_anchors: &'a [telos_compiler_artifact::executable::compatibility::PortableNativeAnchorV1],
     type_memo: Vec<Option<RuntimeTypeRef>>,
     type_active: Vec<bool>,
     kind_memo: Vec<Option<RuntimeKindRef>>,
@@ -94,11 +96,17 @@ struct SemanticPoolRelocator<'a> {
 }
 
 impl<'a> SemanticPoolRelocator<'a> {
-    fn new(vm: &'a mut VM, source: &'a portable::PortableSemanticPoolV1, local_constants: &'a [ConstantId]) -> Self {
+    fn new(
+        vm: &'a mut VM,
+        source: &'a portable::PortableSemanticPoolV1,
+        local_constants: &'a [ConstantId],
+        native_anchors: &'a [telos_compiler_artifact::executable::compatibility::PortableNativeAnchorV1],
+    ) -> Self {
         Self {
             vm,
             source,
             local_constants,
+            native_anchors,
             type_memo: vec![None; source.type_recipes.len()],
             type_active: vec![false; source.type_recipes.len()],
             kind_memo: vec![None; source.kind_recipes.len()],
@@ -313,6 +321,36 @@ impl<'a> SemanticPoolRelocator<'a> {
         }
         for recipe in &self.source.exact_value_types {
             output.exact_value_types.push(self.runtime_type_recipe(recipe)?);
+        }
+        for row in &self.source.runtime_intrinsics {
+            let callable = materialize_runtime_intrinsic_callable(&row.callable).map_err(internal)?;
+            let native_key = row
+                .native_anchor
+                .map(|anchor_id| {
+                    let anchor = self.native_anchors.get(anchor_id.0 as usize).ok_or_else(|| {
+                        internal(format!("runtime intrinsic native anchor {} is out of bounds", anchor_id.0))
+                    })?;
+                    telos_native_surface::NATIVE_SURFACE_CATALOG
+                        .iter()
+                        .map(|record| record.surface.key)
+                        .find(|key| crate::native::primitive_binding_key(*key) == anchor.binding_key)
+                        .ok_or_else(|| {
+                            internal(format!(
+                                "runtime intrinsic native anchor '{}' does not match any canonical primitive key",
+                                anchor.binding_key
+                            ))
+                        })
+                })
+                .transpose()?;
+            output.runtime_intrinsic_proofs.push(crate::chunk::ExecutableRuntimeIntrinsicProof {
+                operation: runtime_intrinsic_operation(&row.operation),
+                callable,
+                representation: runtime_representation_proof(&row.representation),
+                authority: runtime_intrinsic_authority(&row.authority),
+                coverage: runtime_intrinsic_coverage(&row.coverage),
+                native_key,
+                orientation: row.orientation.as_ref().map(runtime_bilateral_orientation),
+            });
         }
 
         output.type_parameter_class_receivers = self
@@ -1556,7 +1594,7 @@ pub(crate) fn materialize_executable_attribute_section(
     vm: &mut VM,
     attr: &telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1,
 ) -> PhResult<RelocatedExecutableAttributeSection> {
-    let mut relocator = SemanticPoolRelocator::new(vm, &attr.semantic_pool, &[]);
+    let mut relocator = SemanticPoolRelocator::new(vm, &attr.semantic_pool, &[], &[]);
     for row in attr.semantic_pool.data_constructions.clone() {
         let construction = Arc::new(relocator.data_construction(&row)?);
         relocator.data_constructions.push(construction);
@@ -2083,5 +2121,99 @@ impl SemanticPoolRelocator<'_> {
             variants,
             callable_applications,
         })
+    }
+}
+
+pub(super) fn materialize_runtime_intrinsic_callable(
+    callable: &telos_type_meta::identity::StableCallableRef,
+) -> Result<telos_semantic::identity::CallableId, String> {
+    use telos_semantic::identity::{CallableId, CallableOwnerId, split_source_callable_selector};
+    use telos_semantic::metadata::stable_identity::{from_stable_declaration, from_stable_dispatch_side, from_stable_impl, from_stable_variant};
+    let owner = match &callable.owner {
+        telos_type_meta::identity::StableCallableOwnerRef::Declaration(declaration) => {
+            CallableOwnerId::Declaration(from_stable_declaration(declaration)?)
+        }
+        telos_type_meta::identity::StableCallableOwnerRef::Variant(variant) => CallableOwnerId::Variant(from_stable_variant(variant)?),
+        telos_type_meta::identity::StableCallableOwnerRef::Conformance(implementation) => {
+            CallableOwnerId::Conformance(from_stable_impl(implementation)?)
+        }
+    };
+    let (selector_text, local) =
+        split_source_callable_selector(&callable.selector).ok_or_else(|| "stable runtime-intrinsic callable selector has malformed local id".to_owned())?;
+    let selector = telos_common::selector::Selector::try_decode_exact(selector_text)
+        .map_err(|err| format!("stable runtime-intrinsic callable selector is not canonical: {err}"))?;
+    Ok(CallableId::new(owner, selector, from_stable_dispatch_side(callable.side)).with_local(local))
+}
+
+pub(super) fn runtime_intrinsic_operation(
+    operation: &portable::PortableRuntimeIntrinsicOperationV1,
+) -> telos_common::runtime_intrinsic::RuntimeIntrinsicOperation {
+    use telos_common::runtime_intrinsic::RuntimeIntrinsicOperation as Op;
+    match operation {
+        portable::PortableRuntimeIntrinsicOperationV1::NumberAdd => Op::NumberAdd,
+        portable::PortableRuntimeIntrinsicOperationV1::NumberSub => Op::NumberSub,
+        portable::PortableRuntimeIntrinsicOperationV1::NumberMul => Op::NumberMul,
+        portable::PortableRuntimeIntrinsicOperationV1::NumberLess => Op::NumberLess,
+        portable::PortableRuntimeIntrinsicOperationV1::NumberLessEqual => Op::NumberLessEqual,
+        portable::PortableRuntimeIntrinsicOperationV1::NumberGreater => Op::NumberGreater,
+        portable::PortableRuntimeIntrinsicOperationV1::NumberGreaterEqual => Op::NumberGreaterEqual,
+        portable::PortableRuntimeIntrinsicOperationV1::NumberCompare => Op::NumberCompare,
+    }
+}
+
+pub(super) fn runtime_intrinsic_fast_shape(
+    shape: &portable::PortableRuntimeIntrinsicFastShapeV1,
+) -> telos_common::runtime_intrinsic::RuntimeIntrinsicFastShape {
+    use telos_common::runtime_intrinsic::RuntimeIntrinsicFastShape as Shape;
+    match shape {
+        portable::PortableRuntimeIntrinsicFastShapeV1::ImmediateInt => Shape::ImmediateInt,
+        portable::PortableRuntimeIntrinsicFastShapeV1::ImmediateIntImmediateInt => Shape::ImmediateIntImmediateInt,
+        portable::PortableRuntimeIntrinsicFastShapeV1::Float => Shape::Float,
+        portable::PortableRuntimeIntrinsicFastShapeV1::FloatFloat => Shape::FloatFloat,
+    }
+}
+
+pub(super) fn runtime_representation_proof(
+    proof: &portable::PortableRuntimeRepresentationProofV1,
+) -> telos_common::runtime_intrinsic::RuntimeRepresentationProof {
+    use telos_common::runtime_intrinsic::{RuntimeRepresentationGuaranteeBasis as Basis, RuntimeRepresentationProof as Proof};
+    match proof {
+        portable::PortableRuntimeRepresentationProofV1::Guarded { shape } => Proof::Guarded(runtime_intrinsic_fast_shape(shape)),
+        portable::PortableRuntimeRepresentationProofV1::Guaranteed { shape, basis } => Proof::Guaranteed {
+            shape: runtime_intrinsic_fast_shape(shape),
+            basis: match basis {
+                portable::PortableRuntimeRepresentationGuaranteeBasisV1::CanonicalDomain => Basis::CanonicalDomain,
+            },
+        },
+    }
+}
+
+pub(super) fn runtime_intrinsic_authority(
+    authority: &portable::PortableRuntimeIntrinsicAuthorityV1,
+) -> telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec {
+    match authority {
+        portable::PortableRuntimeIntrinsicAuthorityV1::ExactCallable => {
+            telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec::ExactCallable
+        }
+    }
+}
+
+pub(super) fn runtime_intrinsic_coverage(
+    coverage: &portable::PortableRuntimeIntrinsicCoverageV1,
+) -> telos_common::runtime_intrinsic::RuntimeIntrinsicCoverage {
+    use telos_common::runtime_intrinsic::RuntimeIntrinsicCoverage as Cov;
+    match coverage {
+        portable::PortableRuntimeIntrinsicCoverageV1::FastShapeOnly => Cov::FastShapeOnly,
+        portable::PortableRuntimeIntrinsicCoverageV1::CompleteSemanticDomain => Cov::CompleteSemanticDomain,
+    }
+}
+
+pub(super) fn runtime_bilateral_orientation(
+    orientation: &portable::PortableBilateralOrientationV1,
+) -> crate::modules::semantic_lowering::BilateralOrientation {
+    use crate::modules::semantic_lowering::BilateralOrientation as Ori;
+    match orientation {
+        portable::PortableBilateralOrientationV1::Direct => Ori::Direct,
+        portable::PortableBilateralOrientationV1::Reflected => Ori::Reflected,
     }
 }

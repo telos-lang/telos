@@ -500,6 +500,22 @@ impl ExecutableCompatibilityV1 {
         )
     }
 
+    /// Schema 37 adds proof-directed runtime-intrinsic semantic pool rows and
+    /// portable bytecode ABI 19 (`TryRuntimeIntrinsic`, `RuntimeIntrinsic`).
+    pub fn current_v37(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V37,
+            super::PORTABLE_BYTECODE_ABI_V19,
+        )
+    }
+
     /// Schema 35 adds structural rest value roles, not instructions.
     pub fn current_v35(
         compilation_profile: CompilationProfileV1,

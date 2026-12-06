@@ -1,0 +1,641 @@
+//! Compact hot-path execution substrate for admitted runtime intrinsics (`RIF-002`).
+//!
+//! Cold proof metadata (`ExecutableRuntimeIntrinsicProof`) lives in
+//! `ExecutableSemanticPool.runtime_intrinsic_proofs`. Materialization resolves
+//! each admitted proof once into a compact [`ResolvedRuntimeIntrinsic`] stored
+//! in a parallel table on [`Chunk`].
+//!
+//! Successful scalar execution operates directly on the VM operand stack
+//! without `Value::class()`, selector lookup, method lookup, callable/native
+//! activation, `NativeMethodContext`, `InvocationLayout`, `ArgumentView`, or
+//! argument `Vec` construction.
+
+use crate::chunk::{Chunk, ExecutableRuntimeIntrinsicProof};
+use crate::error::{PhResult, RuntimeError};
+use crate::value::Value;
+use crate::vm::VM;
+use telos_common::runtime_intrinsic::{
+    RuntimeIntrinsicCoverage, RuntimeIntrinsicExecutionLaneContract, RuntimeIntrinsicFastShape, RuntimeIntrinsicOperation,
+    RuntimeRepresentationProof,
+};
+
+/// Compact VM-local resolved executor identity (`RIF-D010`, `RIF-D012`).
+///
+/// Executor identities are runtime-local and are never persisted into portable
+/// artifacts.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[repr(u8)]
+pub enum RuntimeIntrinsicExecutor {
+    IntMulI64 = 0,
+}
+
+impl RuntimeIntrinsicExecutor {
+    #[inline]
+    pub const fn operation(self) -> RuntimeIntrinsicOperation {
+        match self {
+            Self::IntMulI64 => RuntimeIntrinsicOperation::NumberMul,
+        }
+    }
+
+    #[inline]
+    pub const fn fast_shape(self) -> RuntimeIntrinsicFastShape {
+        match self {
+            Self::IntMulI64 => RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
+        }
+    }
+
+    #[inline]
+    pub const fn expected_operands(self) -> u8 {
+        self.operation().descriptor().operands
+    }
+
+    #[inline]
+    pub const fn counter_name(self) -> &'static str {
+        self.operation().name()
+    }
+}
+
+/// Runtime-local operand acquisition plan (`RIF-D027`, `RIF-011`).
+///
+/// Baseline materialization always uses [`Self::Stack`].
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum RuntimeIntrinsicInputPlan {
+    Stack,
+}
+
+/// Compact derived behavioral flags (`RIF-D035`, `RIF-D063`).
+///
+/// Always derived from the trusted exact execution-lane contract and validated
+/// representation/coverage proof — never authored by portable artifacts.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub struct RuntimeIntrinsicExecutionFlags(u16);
+
+impl RuntimeIntrinsicExecutionFlags {
+    pub const GUARDED: u16 = 1 << 0;
+    pub const COMPLETE_DOMAIN: u16 = 1 << 1;
+    pub const MAY_ALLOCATE: u16 = 1 << 2;
+    pub const MAY_RAISE: u16 = 1 << 3;
+    pub const MAY_DECLINE: u16 = 1 << 4;
+    pub const MAY_REENTER: u16 = 1 << 5;
+    pub const BRANCH_FUSIBLE: u16 = 1 << 6;
+    pub const INPUT_QUICKENABLE: u16 = 1 << 7;
+    pub const MICRO_RUN_ELIGIBLE: u16 = 1 << 8;
+
+    #[inline]
+    pub const fn from_lane_contract(
+        representation: RuntimeRepresentationProof,
+        coverage: RuntimeIntrinsicCoverage,
+        contract: RuntimeIntrinsicExecutionLaneContract,
+    ) -> Self {
+        let mut bits = 0u16;
+        if representation.is_guarded() {
+            bits |= Self::GUARDED;
+        }
+        if matches!(coverage, RuntimeIntrinsicCoverage::CompleteSemanticDomain) {
+            bits |= Self::COMPLETE_DOMAIN;
+        }
+        if contract.may_allocate {
+            bits |= Self::MAY_ALLOCATE;
+        }
+        if contract.may_raise {
+            bits |= Self::MAY_RAISE;
+        }
+        if contract.may_decline {
+            bits |= Self::MAY_DECLINE;
+        }
+        if contract.may_reenter {
+            bits |= Self::MAY_REENTER;
+        }
+        if contract.supports_branch_fusion {
+            bits |= Self::BRANCH_FUSIBLE;
+        }
+        if contract.supports_input_quickening {
+            bits |= Self::INPUT_QUICKENABLE;
+        }
+        if contract.supports_micro_run {
+            bits |= Self::MICRO_RUN_ELIGIBLE;
+        }
+        Self(bits)
+    }
+
+    #[inline]
+    pub const fn bits(self) -> u16 {
+        self.0
+    }
+
+    #[inline]
+    pub const fn contains(self, flag: u16) -> bool {
+        (self.0 & flag) != 0
+    }
+
+    #[inline]
+    pub const fn is_guarded(self) -> bool {
+        self.contains(Self::GUARDED)
+    }
+
+    #[inline]
+    pub const fn is_complete_domain(self) -> bool {
+        self.contains(Self::COMPLETE_DOMAIN)
+    }
+
+    #[inline]
+    pub const fn may_allocate(self) -> bool {
+        self.contains(Self::MAY_ALLOCATE)
+    }
+}
+
+/// Compact hot-path execution entry materialized from an admitted
+/// [`ExecutableRuntimeIntrinsicProof`] (`RIF-D011`).
+///
+/// Deliberately excludes `CallableId`, `PrimitiveKey`, selector strings,
+/// source spans, and diagnostic metadata.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ResolvedRuntimeIntrinsic {
+    pub executor: RuntimeIntrinsicExecutor,
+    pub input_plan: RuntimeIntrinsicInputPlan,
+    pub flags: RuntimeIntrinsicExecutionFlags,
+}
+
+/// Outcome of one runtime-intrinsic execution attempt.
+///
+/// Canonical kernel errors (numeric limits, allocation failures, etc.) return
+/// `Err(...)` rather than `Miss`; overflow promotion returns `Ok(Hit(...))`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RuntimeIntrinsicOutcome {
+    Hit(Value),
+    Miss,
+}
+
+/// Resolves one validated [`ExecutableRuntimeIntrinsicProof`] into its compact
+/// hot [`ResolvedRuntimeIntrinsic`] using the trusted canonical registry and
+/// exact execution-lane contract.
+pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof) -> Result<ResolvedRuntimeIntrinsic, RuntimeError> {
+    let registry = telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry::canonical();
+    let binding = registry.binding_for_callable(&proof.callable).ok_or_else(|| {
+        RuntimeError::Internal(format!(
+            "runtime intrinsic proof references unregistered callable {:?}",
+            proof.callable
+        ))
+    })?;
+    if binding.operation != proof.operation {
+        return Err(RuntimeError::Internal(format!(
+            "runtime intrinsic proof operation {:?} disagrees with canonical binding {:?}",
+            proof.operation, binding.operation
+        )));
+    }
+    if binding.native_key != proof.native_key {
+        return Err(RuntimeError::Internal(format!(
+            "runtime intrinsic proof native key {:?} disagrees with canonical binding {:?}",
+            proof.native_key, binding.native_key
+        )));
+    }
+    let shape = proof.representation.shape();
+    if let RuntimeRepresentationProof::Guaranteed {
+        shape: guaranteed_shape,
+        basis: telos_common::runtime_intrinsic::RuntimeRepresentationGuaranteeBasis::CanonicalDomain,
+    } = proof.representation
+    {
+        if !binding.proves_canonical_domain(guaranteed_shape) {
+            return Err(RuntimeError::Internal(format!(
+                "runtime intrinsic proof claims CanonicalDomain guarantee for {:?}, but binding domain is {:?}",
+                guaranteed_shape, binding.domain_representation
+            )));
+        }
+    }
+    let contract = registry.execution_lane_contract(binding, shape, proof.coverage).ok_or_else(|| {
+        RuntimeError::Internal(format!(
+            "runtime intrinsic proof has no trusted execution-lane contract for ({:?}, {:?}, {:?})",
+            proof.operation, shape, proof.coverage
+        ))
+    })?;
+    let executor = match (proof.operation, shape, proof.coverage) {
+        (
+            RuntimeIntrinsicOperation::NumberMul,
+            RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
+            RuntimeIntrinsicCoverage::FastShapeOnly,
+        ) => RuntimeIntrinsicExecutor::IntMulI64,
+        _ => {
+            return Err(RuntimeError::Internal(format!(
+                "no runtime intrinsic executor implemented for ({:?}, {:?}, {:?})",
+                proof.operation, shape, proof.coverage
+            )));
+        }
+    };
+    let flags = RuntimeIntrinsicExecutionFlags::from_lane_contract(proof.representation, proof.coverage, contract);
+    Ok(ResolvedRuntimeIntrinsic {
+        executor,
+        input_plan: RuntimeIntrinsicInputPlan::Stack,
+        flags,
+    })
+}
+
+impl VM {
+    /// Out-of-line handler for [`Bytecode::TryRuntimeIntrinsic`].
+    ///
+    /// Keeps the main `run_until_inner` match arm microscopic (`RIF-D013`).
+    #[inline(never)]
+    pub(crate) fn execute_try_runtime_intrinsic(
+        &mut self,
+        chunk: &Chunk,
+        site: u16,
+        operands: u8,
+        miss_offset: i32,
+    ) -> PhResult<()> {
+        let resolved = chunk.resolved_runtime_intrinsic(site).ok_or_else(|| {
+            RuntimeError::Internal(format!(
+                "TryRuntimeIntrinsic site index {site} out of bounds (len {})",
+                chunk.resolved_runtime_intrinsics.len()
+            ))
+        })?;
+        if operands != resolved.executor.expected_operands() {
+            return Err(RuntimeError::Internal(format!(
+                "TryRuntimeIntrinsic operand count {operands} mismatches executor {:?} (expected {})",
+                resolved.executor,
+                resolved.executor.expected_operands()
+            ))
+            .into());
+        }
+        #[cfg(feature = "runtime-counters")]
+        self.runtime_counters
+            .runtime_intrinsic
+            .record_attempt(resolved.executor.counter_name());
+
+        let outcome = self.execute_resolved_stack_intrinsic(resolved, operands)?;
+        match outcome {
+            RuntimeIntrinsicOutcome::Hit(result) => {
+                let len = self.stack.len();
+                let arity = usize::from(operands);
+                self.stack[len - arity] = result;
+                self.stack.truncate(len - arity + 1);
+                #[cfg(feature = "runtime-counters")]
+                {
+                    let op_name = resolved.executor.counter_name();
+                    self.runtime_counters.runtime_intrinsic.record_fast_hit(op_name);
+                    if resolved.flags.may_allocate() && result.is_obj() {
+                        self.runtime_counters.runtime_intrinsic.record_overflow_promotion(op_name);
+                        self.runtime_counters.runtime_intrinsic.record_allocation(op_name);
+                    }
+                }
+            }
+            RuntimeIntrinsicOutcome::Miss => {
+                #[cfg(feature = "runtime-counters")]
+                {
+                    let op_name = resolved.executor.counter_name();
+                    self.runtime_counters
+                        .runtime_intrinsic
+                        .record_representation_miss(op_name);
+                    self.runtime_counters.runtime_intrinsic.record_generic_fallback(op_name);
+                }
+                self.apply_jump_offset(miss_offset);
+            }
+        }
+        Ok(())
+    }
+
+    /// Out-of-line handler for unconditional [`Bytecode::RuntimeIntrinsic`].
+    #[inline(never)]
+    pub(crate) fn execute_runtime_intrinsic(&mut self, chunk: &Chunk, site: u16, operands: u8) -> PhResult<()> {
+        let resolved = chunk.resolved_runtime_intrinsic(site).ok_or_else(|| {
+            RuntimeError::Internal(format!(
+                "RuntimeIntrinsic site index {site} out of bounds (len {})",
+                chunk.resolved_runtime_intrinsics.len()
+            ))
+        })?;
+        if resolved.flags.is_guarded() {
+            return Err(RuntimeError::Internal(format!(
+                "unconditional RuntimeIntrinsic site {site} references guarded executor {:?}",
+                resolved.executor
+            ))
+            .into());
+        }
+        if operands != resolved.executor.expected_operands() {
+            return Err(RuntimeError::Internal(format!(
+                "RuntimeIntrinsic operand count {operands} mismatches executor {:?} (expected {})",
+                resolved.executor,
+                resolved.executor.expected_operands()
+            ))
+            .into());
+        }
+        #[cfg(feature = "runtime-counters")]
+        self.runtime_counters
+            .runtime_intrinsic
+            .record_attempt(resolved.executor.counter_name());
+
+        let outcome = self.execute_resolved_stack_intrinsic(resolved, operands)?;
+        match outcome {
+            RuntimeIntrinsicOutcome::Hit(result) => {
+                let len = self.stack.len();
+                let arity = usize::from(operands);
+                self.stack[len - arity] = result;
+                self.stack.truncate(len - arity + 1);
+                #[cfg(feature = "runtime-counters")]
+                self.runtime_counters
+                    .runtime_intrinsic
+                    .record_fast_hit(resolved.executor.counter_name());
+                Ok(())
+            }
+            RuntimeIntrinsicOutcome::Miss => Err(RuntimeError::Internal(format!(
+                "unconditional RuntimeIntrinsic site {site} ({:?}) encountered invalid runtime representation",
+                resolved.executor
+            ))
+            .into()),
+        }
+    }
+
+    #[inline]
+    fn execute_resolved_stack_intrinsic(
+        &mut self,
+        resolved: ResolvedRuntimeIntrinsic,
+        operands: u8,
+    ) -> PhResult<RuntimeIntrinsicOutcome> {
+        let arity = usize::from(operands);
+        let len = self.stack.len();
+        if len < arity {
+            return Err(RuntimeError::Internal("runtime intrinsic stack underflow".into()).into());
+        }
+        match resolved.input_plan {
+            RuntimeIntrinsicInputPlan::Stack => match resolved.executor {
+                RuntimeIntrinsicExecutor::IntMulI64 => {
+                    let lhs = self.stack[len - 2];
+                    let rhs = self.stack[len - 1];
+                    // Operands stay rooted on `self.stack` across any allocating
+                    // overflow promotion inside `int_mul_i64_kernel`.
+                    if let Some((a, b)) = Value::as_raw_int_pair(lhs, rhs) {
+                        let result = crate::primitive::number::int_mul_i64_kernel(self, a, b)?;
+                        Ok(RuntimeIntrinsicOutcome::Hit(result))
+                    } else {
+                        Ok(RuntimeIntrinsicOutcome::Miss)
+                    }
+                }
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bytecode::Bytecode;
+    use crate::callable::Callable;
+    use crate::chunk::{Chunk, ExecutableRuntimeIntrinsicProof};
+    use crate::frame::CallContext;
+    use crate::heap::{ClosureObject, Object};
+    use crate::modules::semantic_lowering::BilateralOrientation;
+    use crate::parameters::ParameterShape;
+    use crate::error::VmDriveResult;
+    use num_bigint::BigInt;
+    use std::rc::Rc;
+    use telos_common::runtime_intrinsic::{
+        RuntimeIntrinsicAuthoritySpec, RuntimeIntrinsicCoverage, RuntimeIntrinsicFastShape, RuntimeIntrinsicOperation,
+        RuntimeRepresentationProof,
+    };
+    use telos_ast::ast::SourceRange;
+    use telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry;
+
+    fn number_mul_proof() -> ExecutableRuntimeIntrinsicProof {
+        let registry = RuntimeIntrinsicRegistry::canonical();
+        let (callable, binding) = registry
+            .iter_callables()
+            .find(|(_, entry)| entry.operation == RuntimeIntrinsicOperation::NumberMul)
+            .expect("canonical NumberMul binding");
+        ExecutableRuntimeIntrinsicProof {
+            operation: RuntimeIntrinsicOperation::NumberMul,
+            callable: callable.clone(),
+            representation: RuntimeRepresentationProof::Guarded(RuntimeIntrinsicFastShape::ImmediateIntImmediateInt),
+            authority: RuntimeIntrinsicAuthoritySpec::ExactCallable,
+            coverage: RuntimeIntrinsicCoverage::FastShapeOnly,
+            native_key: binding.native_key,
+            orientation: Some(BilateralOrientation::Direct),
+        }
+    }
+
+    fn run_chunk(vm: &mut VM, chunk: Chunk) -> VmDriveResult<Value> {
+        let module = vm.create_module("rif_vm_test", "rif_vm_test");
+        let callable = Rc::new(Callable {
+            chunk,
+            max_slots: 8,
+            num_upvalues: 0,
+            upvalues: Vec::new(),
+            arity: 0,
+            parameter_shape: ParameterShape::closure(0, false),
+            name_sym: vm.interner.intern("rif_test"),
+            local_names: Vec::new(),
+        });
+        let closure = vm.heap.alloc(Object::Closure(Box::new(ClosureObject {
+            callable,
+            module,
+            upvalues: Vec::new(),
+            lexical_class: None,
+            super_anchor: None,
+            foreign_receiver_guard: None,
+            needs_intrinsic_context: false,
+            intrinsic_context: None,
+        })));
+        vm.stack.clear();
+        vm.frames.clear();
+        let frame = vm.new_call_frame(closure, CallContext::Module { module }, 0, 0, None);
+        vm.frames.push(frame);
+        vm.run_until(0)
+    }
+
+    /// Builds a chunk that pushes `lhs`, `rhs`, executes `TryRuntimeIntrinsic { site: 0, operands: 2, miss_offset: 1 }`:
+    /// - On Hit: returns the produced value directly.
+    /// - On Miss: drops `rhs` and `lhs` and returns `miss_marker`.
+    fn build_try_mul_chunk(lhs: Value, rhs: Value, miss_marker: Value) -> Chunk {
+        let mut chunk = Chunk::new();
+        let site = chunk
+            .executable_semantics
+            .add_runtime_intrinsic_proof(number_mul_proof(), SourceRange::default())
+            .expect("site 0");
+        assert_eq!(site, 0);
+        let c_lhs = chunk.add_constant(lhs, SourceRange::default()).expect("c_lhs");
+        let c_rhs = chunk.add_constant(rhs, SourceRange::default()).expect("c_rhs");
+        let c_marker = chunk.add_constant(miss_marker, SourceRange::default()).expect("c_marker");
+        // 0: Constant(lhs)
+        // 1: Constant(rhs)
+        // 2: TryRuntimeIntrinsic { site: 0, operands: 2, miss_offset: 1 } -> hit falls through to 3; miss jumps to 4
+        // 3: Return
+        // 4: Pop (rhs)
+        // 5: Pop (lhs)
+        // 6: Constant(miss_marker)
+        // 7: Return
+        chunk.add_instruction(Bytecode::Constant(c_lhs), SourceRange::default());
+        chunk.add_instruction(Bytecode::Constant(c_rhs), SourceRange::default());
+        chunk.add_instruction(
+            Bytecode::TryRuntimeIntrinsic {
+                site,
+                operands: 2,
+                miss_offset: 1,
+            },
+            SourceRange::default(),
+        );
+        chunk.add_instruction(Bytecode::Return, SourceRange::default());
+        chunk.add_instruction(Bytecode::Pop, SourceRange::default());
+        chunk.add_instruction(Bytecode::Pop, SourceRange::default());
+        chunk.add_instruction(Bytecode::Constant(c_marker), SourceRange::default());
+        chunk.add_instruction(Bytecode::Return, SourceRange::default());
+        chunk.materialize_runtime_intrinsics().expect("materialize");
+        chunk
+    }
+
+    #[test]
+    fn int_mul_fast_hit_executes_without_allocation_and_matches_exact_product() {
+        let mut vm = VM::new();
+        let chunk = build_try_mul_chunk(Value::int(6), Value::int(7), Value::int(-1));
+        let result = run_chunk(&mut vm, chunk).expect("fast hit");
+        assert_eq!(result.as_int(), Some(42));
+
+        // Verify zero heap allocations directly across execute_try_runtime_intrinsic.
+        let mut chunk2 = Chunk::new();
+        chunk2
+            .executable_semantics
+            .add_runtime_intrinsic_proof(number_mul_proof(), SourceRange::default())
+            .unwrap();
+        chunk2.materialize_runtime_intrinsics().unwrap();
+        let before_op = vm.heap.live_count();
+        vm.stack.clear();
+        vm.stack.push(Value::int(-12345));
+        vm.stack.push(Value::int(6789));
+        vm.execute_try_runtime_intrinsic(&chunk2, 0, 2, 1).expect("direct hit");
+        assert_eq!(vm.heap.live_count(), before_op, "small Int multiplication must not allocate");
+        assert_eq!(vm.stack.len(), 1);
+        assert_eq!(vm.stack[0].as_int(), Some(-12345 * 6789));
+    }
+
+    #[test]
+    fn int_mul_overflow_promotes_directly_without_fallback_and_enforces_bit_limit() {
+        let mut vm = VM::new();
+        let chunk = build_try_mul_chunk(Value::int(i64::MAX), Value::int(i64::MAX), Value::int(-1));
+        let result = run_chunk(&mut vm, chunk).expect("overflow promotion should succeed on hit lane");
+        let obj = result.as_obj().expect("overflow result must be promoted LargeInt");
+        let expected = BigInt::from(i64::MAX) * BigInt::from(i64::MAX);
+        assert_eq!(vm.heap.large_int(obj), &expected);
+
+        // Enforcing max_integer_bits = 64 must propagate error directly (NOT jump to miss_offset).
+        vm.numeric_policy.max_integer_bits = Some(64);
+        let chunk_err = build_try_mul_chunk(Value::int(i64::MAX), Value::int(i64::MAX), Value::int(-1));
+        let err = run_chunk(&mut vm, chunk_err).expect_err("bit-limit overflow must raise rather than miss");
+        assert!(
+            format!("{err:?}").contains("bit") || format!("{err:?}").contains("overflow") || format!("{err:?}").contains("limit"),
+            "expected numeric bit-limit error, got {err:?}"
+        );
+    }
+
+    #[test]
+    fn int_mul_miss_preserves_stack_operands_unchanged_for_non_raw_int_values() {
+        let mut vm = VM::new();
+        let large_int = Value::obj(vm.heap.alloc(Object::LargeInt(BigInt::from(1i128 << 80))));
+        let some_int = Value::int(5).wrap_some().expect("wrap Some(Int)");
+        let float_val = Value::float(2.5);
+        let str_val = Value::obj(vm.heap.alloc_string("not-an-int".into()));
+
+        let cases = [
+            ("LargeInt lhs", large_int, Value::int(3)),
+            ("LargeInt rhs", Value::int(3), large_int),
+            ("Some(Int) lhs", some_int, Value::int(3)),
+            ("Some(Int) rhs", Value::int(3), some_int),
+            ("Float lhs", float_val, Value::int(3)),
+            ("Float rhs", Value::int(3), float_val),
+            ("Object lhs", str_val, Value::int(3)),
+        ];
+
+        for (label, lhs, rhs) in cases {
+            let mut chunk = Chunk::new();
+            let site = chunk
+                .executable_semantics
+                .add_runtime_intrinsic_proof(number_mul_proof(), SourceRange::default())
+                .unwrap();
+            chunk.materialize_runtime_intrinsics().unwrap();
+            // Push a dummy frame so apply_jump_offset can advance ip.
+            let module = vm.create_module("rif_miss", "rif_miss");
+            let callable = Rc::new(Callable {
+                chunk: chunk.clone(),
+                max_slots: 4,
+                num_upvalues: 0,
+                upvalues: Vec::new(),
+                arity: 0,
+                parameter_shape: ParameterShape::closure(0, false),
+                name_sym: vm.interner.intern("miss_check"),
+                local_names: Vec::new(),
+            });
+            let closure = vm.heap.alloc(Object::Closure(Box::new(ClosureObject {
+                callable,
+                module,
+                upvalues: Vec::new(),
+                lexical_class: None,
+                super_anchor: None,
+                foreign_receiver_guard: None,
+                needs_intrinsic_context: false,
+                intrinsic_context: None,
+            })));
+            vm.frames.clear();
+            let mut frame = vm.new_call_frame(closure, CallContext::Module { module }, 0, 0, None);
+            frame.ip = 3;
+            vm.frames.push(frame);
+            vm.stack.clear();
+            vm.stack.push(Value::int(999)); // sentinel below operands
+            vm.stack.push(lhs);
+            vm.stack.push(rhs);
+
+            vm.execute_try_runtime_intrinsic(&chunk, site, 2, 11)
+                .expect("miss must succeed and branch");
+            assert_eq!(vm.frames.last().unwrap().ip, 14, "{label}: ip must advance by miss_offset");
+            assert_eq!(
+                vm.stack,
+                vec![Value::int(999), lhs, rhs],
+                "{label}: stack must remain completely unchanged on miss"
+            );
+
+            // End-to-end chunk run must return miss_marker (9999).
+            let end_to_end = build_try_mul_chunk(lhs, rhs, Value::int(9999));
+            let res = run_chunk(&mut vm, end_to_end).expect("end-to-end miss");
+            assert_eq!(res.as_int(), Some(9999), "{label}: must take miss branch");
+        }
+    }
+
+    #[test]
+    fn runtime_intrinsic_rejects_malformed_site_operand_mismatch_and_guarded_unconditional() {
+        let mut vm = VM::new();
+        let mut chunk = Chunk::new();
+        chunk
+            .executable_semantics
+            .add_runtime_intrinsic_proof(number_mul_proof(), SourceRange::default())
+            .unwrap();
+        chunk.materialize_runtime_intrinsics().unwrap();
+        vm.stack.clear();
+        vm.stack.push(Value::int(2));
+        vm.stack.push(Value::int(3));
+
+        // Out-of-bounds site index.
+        assert!(vm.execute_try_runtime_intrinsic(&chunk, 1, 2, 0).is_err());
+        assert!(vm.execute_runtime_intrinsic(&chunk, 1, 2).is_err());
+
+        // Operand count mismatch.
+        assert!(vm.execute_try_runtime_intrinsic(&chunk, 0, 1, 0).is_err());
+
+        // Unconditional RuntimeIntrinsic must reject a Guarded site.
+        assert!(vm.execute_runtime_intrinsic(&chunk, 0, 2).is_err());
+    }
+
+    #[cfg(feature = "runtime-counters")]
+    #[test]
+    fn runtime_counters_record_zero_dispatch_overhead_on_fast_hit() {
+        let mut vm = VM::new();
+        vm.runtime_counters = Default::default();
+        let chunk = build_try_mul_chunk(Value::int(9), Value::int(8), Value::int(-1));
+        let res = run_chunk(&mut vm, chunk).expect("hit");
+        assert_eq!(res.as_int(), Some(72));
+        let op = vm
+            .runtime_counters
+            .runtime_intrinsic
+            .by_operation
+            .get("NumberMul")
+            .expect("NumberMul counter entry");
+        assert_eq!(op.attempts, 1);
+        assert_eq!(op.fast_hits, 1);
+        assert_eq!(op.representation_misses, 0);
+        assert_eq!(op.generic_fallbacks, 0);
+        assert_eq!(op.overflow_promotions, 0);
+        assert_eq!(vm.runtime_counters.frame.native_activations, 0);
+    }
+}
