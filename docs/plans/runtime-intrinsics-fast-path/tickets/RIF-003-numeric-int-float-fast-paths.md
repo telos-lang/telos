@@ -263,9 +263,11 @@ FloatGreaterF64
 FloatGreaterEqualF64
 ```
 
-For guarded sites, validate raw Float tag.
+For baseline sites, validate the raw Float tag through `Guarded(FloatFloat)`.
 
-For `Guaranteed(FloatFloat)`, perform no release-mode representation eligibility check.
+Only **RIF-016** (or an explicitly equivalent durable physical-representation proof) may upgrade a site to `Guaranteed(FloatFloat)`. Do not infer unconditional Float execution ad hoc inside this numeric ticket merely from semantic type spelling.
+
+For a genuinely `Guaranteed(FloatFloat)` site, perform no release-mode representation eligibility check.
 
 ---
 
