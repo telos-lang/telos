@@ -175,7 +175,13 @@ pub(crate) fn runtime_callable_selector(signature: &telos_semantic::signature::C
     if signature.parameters.iter().any(|parameter| parameter.rest != RestMode::None)
         && let telos_common::selector::SelectorBase::Named(name) = &signature.selector.base
     {
-        return encode_rest_selector(name, signature.parameters.iter().map(|parameter| (parameter.external_label.as_deref(), parameter.rest)));
+        return encode_rest_selector(
+            name,
+            signature
+                .parameters
+                .iter()
+                .map(|parameter| (parameter.external_label.as_deref(), parameter.rest)),
+        );
     }
     signature.selector.encode()
 }
@@ -188,7 +194,10 @@ fn runtime_callable_signature(vm: &mut crate::vm::VM, signature: &telos_semantic
     let lab = parameters.iter().position(|p| p.rest == RestMode::Labeled);
     let complete = parameters.iter().position(|p| p.rest == RestMode::Complete);
     let mode = match (pos, lab, complete) {
-        (Some(p), Some(l), None) => Some(RuntimeRestMode::Split { positional_param_index: p as u16, labeled_param_index: l as u16 }),
+        (Some(p), Some(l), None) => Some(RuntimeRestMode::Split {
+            positional_param_index: p as u16,
+            labeled_param_index: l as u16,
+        }),
         (Some(p), None, None) => Some(RuntimeRestMode::Positional { param_index: p as u16 }),
         (None, Some(l), None) => Some(RuntimeRestMode::Labeled { param_index: l as u16 }),
         (None, None, Some(c)) => Some(RuntimeRestMode::Complete { param_index: c as u16 }),
@@ -196,7 +205,11 @@ fn runtime_callable_signature(vm: &mut crate::vm::VM, signature: &telos_semantic
         _ => unreachable!("certified rest signature"),
     };
     if let Some(mode) = mode {
-        let labels = parameters.iter().filter_map(|p| p.external_label.as_deref()).map(|label| vm.interner.intern(label)).collect();
+        let labels = parameters
+            .iter()
+            .filter_map(|p| p.external_label.as_deref())
+            .map(|label| vm.interner.intern(label))
+            .collect();
         result.rest = Some(RestLayout::new(result.positional_arity, labels, mode));
     }
     result
@@ -619,7 +632,8 @@ impl<'vm> Compiler<'vm> {
                 }
                 if let ClassMember::Method(method) = member
                     && method.params.iter().any(telos_ast::ast::ParameterDef::is_rest)
-                    && let Some((first_selector, first_span)) = rest_families.get(&(method.side == telos_ast::ast::MemberSideSyntax::Class, method.name.clone()))
+                    && let Some((first_selector, first_span)) =
+                        rest_families.get(&(method.side == telos_ast::ast::MemberSideSyntax::Class, method.name.clone()))
                     && first_selector != &display
                 {
                     let source = self.source_text();
@@ -636,7 +650,8 @@ impl<'vm> Compiler<'vm> {
                 if let ClassMember::Method(method) = member
                     && method.params.iter().any(telos_ast::ast::ParameterDef::is_rest)
                 {
-                    rest_families.entry((method.side == telos_ast::ast::MemberSideSyntax::Class, method.name.clone()))
+                    rest_families
+                        .entry((method.side == telos_ast::ast::MemberSideSyntax::Class, method.name.clone()))
                         .or_insert_with(|| (display.clone(), member_name_range));
                 }
                 if certified_arm {
@@ -1712,7 +1727,8 @@ impl<'vm> Compiler<'vm> {
                     ))
                 })?;
 
-            let source_signature = self.lowering()
+            let source_signature = self
+                .lowering()
                 .and_then(|lowering| lowering.callable_signatures.get(&alias.source_callable))
                 .cloned()
                 .ok_or_else(|| CompilerError::Message(format!("inherited route alias {:?} has no source signature", alias.source_callable)))?;

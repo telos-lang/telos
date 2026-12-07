@@ -15,8 +15,7 @@ use crate::error::{PhResult, RuntimeError};
 use crate::value::Value;
 use crate::vm::VM;
 use telos_common::runtime_intrinsic::{
-    RuntimeIntrinsicCoverage, RuntimeIntrinsicExecutionLaneContract, RuntimeIntrinsicFastShape, RuntimeIntrinsicOperation,
-    RuntimeRepresentationProof,
+    RuntimeIntrinsicCoverage, RuntimeIntrinsicExecutionLaneContract, RuntimeIntrinsicFastShape, RuntimeIntrinsicOperation, RuntimeRepresentationProof,
 };
 
 /// Compact VM-local resolved executor identity (`RIF-D010`, `RIF-D012`).
@@ -144,11 +143,38 @@ impl RuntimeIntrinsicExecutor {
     #[inline]
     pub const fn fast_shape(self) -> RuntimeIntrinsicFastShape {
         match self {
-            Self::IntMulI64 | Self::IntAddI64 | Self::IntSubI64 | Self::IntLessI64 | Self::IntLessEqualI64 | Self::IntGreaterI64 | Self::IntGreaterEqualI64 | Self::IntCompareI64 | Self::IntFloorDivI64 | Self::IntModI64 => RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
-            Self::FloatMul | Self::FloatAdd | Self::FloatSub | Self::FloatLess | Self::FloatLessEqual | Self::FloatGreater | Self::FloatGreaterEqual | Self::FloatCompare => RuntimeIntrinsicFastShape::FloatFloat,
+            Self::IntMulI64
+            | Self::IntAddI64
+            | Self::IntSubI64
+            | Self::IntLessI64
+            | Self::IntLessEqualI64
+            | Self::IntGreaterI64
+            | Self::IntGreaterEqualI64
+            | Self::IntCompareI64
+            | Self::IntFloorDivI64
+            | Self::IntModI64 => RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
+            Self::FloatMul
+            | Self::FloatAdd
+            | Self::FloatSub
+            | Self::FloatLess
+            | Self::FloatLessEqual
+            | Self::FloatGreater
+            | Self::FloatGreaterEqual
+            | Self::FloatCompare => RuntimeIntrinsicFastShape::FloatFloat,
             Self::FloatIsFinite | Self::FloatIsNaN | Self::FloatIsInfinite | Self::FloatAbs => RuntimeIntrinsicFastShape::Float,
             Self::BoolNot => RuntimeIntrinsicFastShape::Bool,
-            Self::CharCodePoint | Self::CharUtf8Length | Self::CharIsAscii | Self::CharIsAsciiDigit | Self::CharIsAsciiAlphabetic | Self::CharIsAsciiLowercase | Self::CharIsAsciiUppercase | Self::CharIsAsciiAlphanumeric | Self::CharIsAsciiHexDigit | Self::CharIsWhitespace | Self::CharIsControl | Self::CharHash => RuntimeIntrinsicFastShape::Char,
+            Self::CharCodePoint
+            | Self::CharUtf8Length
+            | Self::CharIsAscii
+            | Self::CharIsAsciiDigit
+            | Self::CharIsAsciiAlphabetic
+            | Self::CharIsAsciiLowercase
+            | Self::CharIsAsciiUppercase
+            | Self::CharIsAsciiAlphanumeric
+            | Self::CharIsAsciiHexDigit
+            | Self::CharIsWhitespace
+            | Self::CharIsControl
+            | Self::CharHash => RuntimeIntrinsicFastShape::Char,
             Self::OptionIsSome | Self::OptionIsNone => RuntimeIntrinsicFastShape::OptionCarrier,
             Self::StringByteCount | Self::StringHash => RuntimeIntrinsicFastShape::StringObject,
             Self::StringByteAt | Self::StringIsCharBoundary => RuntimeIntrinsicFastShape::StringObjectImmediateInt,
@@ -197,31 +223,56 @@ pub(crate) enum IntrinsicProducerPlan {
 }
 
 impl IntrinsicProducerPlan {
-    /// Replay the logical producer window on a miss. Local reads use the
-    /// same frame-relative indexing and ordered stack semantics as GetLocal.
-    /// This helper is also the reference implementation for future direct
-    /// acquisition; it deliberately does not skip live execution boundaries.
-    #[allow(dead_code)] // exercised by reference tests until RTO-008 authorizes execution
-    pub(crate) fn reconstruct(self, stack: &mut Vec<Value>, stack_offset: usize, constants: &[Value]) -> Result<(), RuntimeError> {
-        fn local(stack: &[Value], offset: usize, slot: u16) -> Result<Value, RuntimeError> {
-            offset.checked_add(usize::from(slot)).and_then(|index| stack.get(index)).copied()
-                .ok_or_else(|| RuntimeError::Internal(format!("Local variable slot {slot} out of bounds")))
-        }
-        fn constant(constants: &[Value], slot: u16) -> Result<Value, RuntimeError> {
-            constants.get(usize::from(slot)).copied().ok_or_else(|| RuntimeError::Internal("intrinsic constant out of bounds".into()))
-        }
+    #[inline]
+    fn local(stack: &[Value], offset: usize, slot: u16) -> Result<Value, RuntimeError> {
+        offset
+            .checked_add(usize::from(slot))
+            .and_then(|index| stack.get(index))
+            .copied()
+            .ok_or_else(|| RuntimeError::Internal(format!("Local variable slot {slot} out of bounds")))
+    }
+
+    #[inline]
+    fn constant(constants: &[Value], slot: u16) -> Result<Value, RuntimeError> {
+        constants
+            .get(usize::from(slot))
+            .copied()
+            .ok_or_else(|| RuntimeError::Internal("intrinsic constant out of bounds".into()))
+    }
+
+    /// Acquires the logical producer values without physically pushing them.
+    /// This is the RIF-011 hit-path equivalent of executing the adjacent
+    /// GetLocal/Constant producers one by one.
+    #[inline]
+    pub(crate) fn acquire(self, stack: &[Value], stack_offset: usize, constants: &[Value]) -> Result<(Value, Option<Value>), RuntimeError> {
         let first = match self {
-            Self::UnaryLocal(a) | Self::BinaryLocalLocal(a, _) | Self::BinaryLocalConst(a, _) => local(stack, stack_offset, a)?,
-            Self::BinaryConstLocal(a, _) => constant(constants, a)?,
+            Self::UnaryLocal(a) | Self::BinaryLocalLocal(a, _) | Self::BinaryLocalConst(a, _) => Self::local(stack, stack_offset, a)?,
+            Self::BinaryConstLocal(a, _) => Self::constant(constants, a)?,
         };
-        stack.push(first);
         let second = match self {
-            Self::UnaryLocal(_) => return Ok(()),
-            Self::BinaryLocalLocal(_, b) | Self::BinaryConstLocal(_, b) => local(stack, stack_offset, b)?,
-            Self::BinaryLocalConst(_, b) => constant(constants, b)?,
+            Self::UnaryLocal(_) => None,
+            Self::BinaryLocalLocal(_, b) | Self::BinaryConstLocal(_, b) => Some(Self::local(stack, stack_offset, b)?),
+            Self::BinaryLocalConst(_, b) => Some(Self::constant(constants, b)?),
         };
-        stack.push(second);
+        Ok((first, second))
+    }
+
+    /// Reconstructs the exact logical producer stack on a guarded miss.
+    pub(crate) fn reconstruct(self, stack: &mut Vec<Value>, stack_offset: usize, constants: &[Value]) -> Result<(), RuntimeError> {
+        let (first, second) = self.acquire(stack, stack_offset, constants)?;
+        stack.push(first);
+        if let Some(second) = second {
+            stack.push(second);
+        }
         Ok(())
+    }
+
+    #[inline]
+    pub(crate) const fn operands(self) -> u8 {
+        match self {
+            Self::UnaryLocal(_) => 1,
+            Self::BinaryLocalLocal(..) | Self::BinaryLocalConst(..) | Self::BinaryConstLocal(..) => 2,
+        }
     }
 }
 
@@ -237,11 +288,12 @@ pub(crate) struct IntrinsicTransformCandidate {
     pub false_branch_ip: Option<usize>,
 }
 
-/// Shared default-deny policy for physical dispatch elision. RTO-008 must
-/// establish execution-control, reactor/GC and debugger legality before
-/// enabling this hook. Candidate discovery alone cannot grant permission.
-pub(crate) const fn intrinsic_batching_allowed() -> bool {
-    false
+/// One activation-boundary representation check authorizing unchecked
+/// extraction at one or more exact RIF-016 instruction sites.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct RuntimeIntrinsicEntryGuard {
+    pub slot: u16,
+    pub shape: RuntimeIntrinsicFastShape,
 }
 
 impl Chunk {
@@ -249,7 +301,9 @@ impl Chunk {
     /// No code mutation, no portable changes, no per-instruction VM overhead.
     pub(crate) fn intrinsic_transform_candidates(&self) -> Vec<IntrinsicTransformCandidate> {
         use crate::bytecode::Bytecode;
-        if self.resolved_runtime_intrinsics.is_empty() { return Vec::new(); }
+        if self.resolved_runtime_intrinsics.is_empty() {
+            return Vec::new();
+        }
         let cfg = self.control_flow_index();
         let barrier = |ip: usize| cfg.is_independent_entry(ip) || self.has_intrinsic_transform_metadata(ip);
         let target = |ip: usize, offset: i32| -> Option<usize> {
@@ -260,46 +314,197 @@ impl Chunk {
         for (ip, instruction) in self.code.iter().copied().enumerate() {
             let (site, operands, miss_ip) = match instruction {
                 Bytecode::TryRuntimeIntrinsic { site, operands, miss_offset } => {
-                    let Some(miss) = target(ip, miss_offset) else { continue; };
+                    let Some(miss) = target(ip, miss_offset) else {
+                        continue;
+                    };
                     (site, operands, Some(miss))
                 }
                 Bytecode::RuntimeIntrinsic { site, operands } => (site, operands, None),
                 _ => continue,
             };
-            let Some(resolved) = self.resolved_runtime_intrinsic(site) else { continue; };
+            let Some(resolved) = self.resolved_runtime_intrinsic(site) else {
+                continue;
+            };
             if operands != resolved.executor.expected_operands() || self.has_intrinsic_transform_metadata(ip) {
                 continue;
             }
             let input = if resolved.flags.contains(RuntimeIntrinsicExecutionFlags::INPUT_QUICKENABLE) && !barrier(ip) {
                 match operands {
-                    1 if ip >= 1 && !self.has_intrinsic_transform_metadata(ip - 1) => match self.code[ip-1] {
+                    1 if ip >= 1 && !self.has_intrinsic_transform_metadata(ip - 1) => match self.code[ip - 1] {
                         Bytecode::GetLocal(a) => Some(IntrinsicProducerPlan::UnaryLocal(a)),
                         _ => None,
                     },
-                    2 if ip >= 2 && !barrier(ip - 1) && !self.has_intrinsic_transform_metadata(ip - 2) => match (self.code[ip-2], self.code[ip-1]) {
-                        (Bytecode::GetLocal(a), Bytecode::GetLocal(b)) => Some(IntrinsicProducerPlan::BinaryLocalLocal(a,b)),
-                        (Bytecode::GetLocal(a), Bytecode::Constant(b)) if usize::from(b) < self.constants.len() => Some(IntrinsicProducerPlan::BinaryLocalConst(a,b)),
-                        (Bytecode::Constant(a), Bytecode::GetLocal(b)) if usize::from(a) < self.constants.len() => Some(IntrinsicProducerPlan::BinaryConstLocal(a,b)),
+                    2 if ip >= 2 && !barrier(ip - 1) && !self.has_intrinsic_transform_metadata(ip - 2) => match (self.code[ip - 2], self.code[ip - 1]) {
+                        (Bytecode::GetLocal(a), Bytecode::GetLocal(b)) => Some(IntrinsicProducerPlan::BinaryLocalLocal(a, b)),
+                        (Bytecode::GetLocal(a), Bytecode::Constant(b)) if usize::from(b) < self.constants.len() => {
+                            Some(IntrinsicProducerPlan::BinaryLocalConst(a, b))
+                        }
+                        (Bytecode::Constant(a), Bytecode::GetLocal(b)) if usize::from(a) < self.constants.len() => {
+                            Some(IntrinsicProducerPlan::BinaryConstLocal(a, b))
+                        }
                         _ => None,
                     },
                     _ => None,
                 }
-            } else { None };
-            let false_branch_ip = if resolved.flags.contains(RuntimeIntrinsicExecutionFlags::BRANCH_FUSIBLE)
-                && !barrier(ip + 1) {
+            } else {
+                None
+            };
+            // The runtime overlay never rewrites or removes the logical
+            // JumpIfFalse. An independent predecessor may therefore still enter
+            // that branch and execute it normally (notably the guarded cold
+            // fallback rejoin). Branch-local semantic/provenance metadata still
+            // blocks fusion because a RIF hit would physically skip that event.
+            let branch_batch_safe = resolved.flags.contains(RuntimeIntrinsicExecutionFlags::BRANCH_FUSIBLE)
+                && !resolved.flags.contains(RuntimeIntrinsicExecutionFlags::MAY_ALLOCATE)
+                && !resolved.flags.contains(RuntimeIntrinsicExecutionFlags::MAY_RAISE)
+                && !resolved.flags.contains(RuntimeIntrinsicExecutionFlags::MAY_DECLINE)
+                && !resolved.flags.contains(RuntimeIntrinsicExecutionFlags::MAY_REENTER);
+            let false_branch_ip = if branch_batch_safe && !self.has_intrinsic_transform_metadata(ip + 1) {
                 match self.code.get(ip + 1) {
                     Some(Bytecode::JumpIfFalse(offset)) => target(ip + 1, *offset),
                     _ => None,
                 }
-            } else { None };
+            } else {
+                None
+            };
             if input.is_some() || false_branch_ip.is_some() {
                 result.push(IntrinsicTransformCandidate {
                     head_ip: if input.is_some() { ip - usize::from(operands) } else { ip },
-                    intrinsic_ip: ip, site, input, miss_ip, false_branch_ip,
+                    intrinsic_ip: ip,
+                    site,
+                    input,
+                    miss_ip,
+                    false_branch_ip,
                 });
             }
         }
         result
+    }
+
+    /// Materializes per-IP runtime transform plans from validated logical
+    /// bytecode. The plans are deliberately runtime-local and are discarded
+    /// during artifact projection (`RIF-011`/`RIF-012`).
+    pub(crate) fn materialize_intrinsic_transform_plans(&mut self) -> Result<(), RuntimeError> {
+        let plans = self.intrinsic_transform_candidates();
+        if plans.is_empty() {
+            self.intrinsic_transform_plans.clear();
+            self.intrinsic_transform_for_ip.clear();
+            return Ok(());
+        }
+
+        let mut per_ip = vec![u32::MAX; self.code.len()];
+        for (index, plan) in plans.iter().enumerate() {
+            let index = u32::try_from(index).map_err(|_| RuntimeError::Internal("runtime intrinsic transform plan overflow".into()))?;
+            let Some(slot) = per_ip.get_mut(plan.head_ip) else {
+                return Err(RuntimeError::Internal("runtime intrinsic transform head out of bounds".into()));
+            };
+            if *slot != u32::MAX {
+                return Err(RuntimeError::Internal(format!(
+                    "duplicate runtime intrinsic transform head at ip {}",
+                    plan.head_ip
+                )));
+            }
+            *slot = index;
+        }
+        self.intrinsic_transform_plans = plans;
+        self.intrinsic_transform_for_ip = per_ip;
+        Ok(())
+    }
+
+    /// Returns the runtime-only transform plan whose physical execution starts
+    /// at `ip`, if materialization proved one.
+    #[inline]
+    pub(crate) fn intrinsic_transform_plan_at(&self, ip: usize) -> Option<IntrinsicTransformCandidate> {
+        let index = *self.intrinsic_transform_for_ip.get(ip)?;
+        if index == u32::MAX {
+            return None;
+        }
+        self.intrinsic_transform_plans.get(index as usize).copied()
+    }
+
+    /// Derives the first RIF-016 zero-guard provenance slice.
+    ///
+    /// Eligibility is deliberately narrow and mechanically re-checkable after
+    /// source removal: an unconditional unary canonical-domain intrinsic must
+    /// consume the immediately preceding immutable entry-local read. Any local
+    /// write, scratch insertion/removal that can shift the slot, independent
+    /// entry into the intrinsic, or closure creation keeps the site on the
+    /// defensive representation guard.
+    pub(crate) fn materialize_runtime_intrinsic_entry_guards(&mut self, entry_slots: usize) {
+        use crate::bytecode::Bytecode;
+        use telos_common::runtime_intrinsic::RuntimeRepresentationGuaranteeBasis;
+
+        self.runtime_intrinsic_entry_guards.clear();
+        self.runtime_intrinsic_unchecked_shape_for_ip.clear();
+        if entry_slots == 0 || self.code.is_empty() {
+            return;
+        }
+
+        // Captured entry locals require alias-aware mutation proof. Keep the
+        // first zero-guard slice smaller until that proof is shared here.
+        if self.code.iter().any(|opcode| matches!(opcode, Bytecode::Closure(_))) {
+            return;
+        }
+
+        let cfg = self.control_flow_index();
+        let mut per_ip = vec![None; self.code.len()];
+        let mut guards = Vec::new();
+
+        for (ip, instruction) in self.code.iter().copied().enumerate() {
+            let Bytecode::RuntimeIntrinsic { site, operands: 1 } = instruction else {
+                continue;
+            };
+            if cfg.is_independent_entry(ip) || ip == 0 {
+                continue;
+            }
+            let Some(proof) = self.executable_semantics.runtime_intrinsic_proofs.get(usize::from(site)) else {
+                continue;
+            };
+            let RuntimeRepresentationProof::Guaranteed {
+                shape,
+                basis: RuntimeRepresentationGuaranteeBasis::CanonicalDomain,
+            } = proof.representation
+            else {
+                continue;
+            };
+            if !matches!(
+                shape,
+                RuntimeIntrinsicFastShape::Float | RuntimeIntrinsicFastShape::Bool | RuntimeIntrinsicFastShape::Char
+            ) {
+                continue;
+            }
+            let Bytecode::GetLocal(slot) = self.code[ip - 1] else {
+                continue;
+            };
+            if usize::from(slot) >= entry_slots {
+                continue;
+            }
+            let mutable_or_shifted = self.code.iter().any(|opcode| match *opcode {
+                Bytecode::SetLocal(target) => target == slot,
+                Bytecode::ReserveScratchLocal(target) | Bytecode::ReleaseScratchLocal(target) => target <= slot,
+                _ => false,
+            });
+            if mutable_or_shifted {
+                continue;
+            }
+
+            let guard = RuntimeIntrinsicEntryGuard { slot, shape };
+            if !guards.contains(&guard) {
+                guards.push(guard);
+            }
+            per_ip[ip] = Some(shape);
+        }
+
+        if guards.is_empty() {
+            return;
+        }
+        self.runtime_intrinsic_entry_guards = guards;
+        self.runtime_intrinsic_unchecked_shape_for_ip = per_ip;
+    }
+
+    #[inline]
+    pub(crate) fn runtime_intrinsic_unchecked_shape_at(&self, ip: usize) -> Option<RuntimeIntrinsicFastShape> {
+        self.runtime_intrinsic_unchecked_shape_for_ip.get(ip).copied().flatten()
     }
 }
 
@@ -413,29 +618,33 @@ pub enum RuntimeIntrinsicOutcome {
     Miss,
 }
 
+/// Host-Boolean outcome used only by RIF-012 fused predicate consumers.
+/// Keeping this separate prevents the fused path from constructing a Telos
+/// `Value::bool` merely to decode it again for `JumpIfFalse`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum RuntimeIntrinsicPredicateOutcome {
+    Hit(bool),
+    SlowHit(bool),
+    Miss,
+}
+
 /// Resolves one validated [`ExecutableRuntimeIntrinsicProof`] into its compact
 /// hot [`ResolvedRuntimeIntrinsic`] using the trusted canonical registry and
 /// exact execution-lane contract.
 pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof) -> Result<ResolvedRuntimeIntrinsic, RuntimeError> {
     let registry = telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry::canonical();
     let binding = match proof.authority {
-        telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec::ExactCallable => {
-            registry.binding_for_callable(&proof.callable).ok_or_else(|| {
-                RuntimeError::Internal(format!(
-                    "runtime intrinsic proof references unregistered callable {:?}",
-                    proof.callable
-                ))
-            })?
-        }
+        telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec::ExactCallable => registry
+            .binding_for_callable(&proof.callable)
+            .ok_or_else(|| RuntimeError::Internal(format!("runtime intrinsic proof references unregistered callable {:?}", proof.callable)))?,
         telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec::CertifiedWrapper => {
             if !proof.representation.is_guarded() {
-                return Err(RuntimeError::Internal(
-                    "certified-wrapper runtime intrinsic proof must remain guarded".into(),
-                ));
+                return Err(RuntimeError::Internal("certified-wrapper runtime intrinsic proof must remain guarded".into()));
             }
-            let cert = proof.wrapper_certificate.as_ref().ok_or_else(|| {
-                RuntimeError::Internal("certified-wrapper runtime intrinsic proof is missing its wrapper certificate".into())
-            })?;
+            let cert = proof
+                .wrapper_certificate
+                .as_ref()
+                .ok_or_else(|| RuntimeError::Internal("certified-wrapper runtime intrinsic proof is missing its wrapper certificate".into()))?;
             let cert_wrapper = crate::artifact::semantic_materialize::materialize_runtime_intrinsic_callable(&cert.callable)
                 .map_err(|e| RuntimeError::Internal(e.to_string()))?;
             if cert_wrapper != proof.callable {
@@ -490,58 +699,170 @@ pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof)
             RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
             RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain,
         ) => RuntimeIntrinsicExecutor::IntMulI64,
-        (RuntimeIntrinsicOperation::NumberAdd, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain) => RuntimeIntrinsicExecutor::IntAddI64,
-        (RuntimeIntrinsicOperation::NumberSub, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain) => RuntimeIntrinsicExecutor::IntSubI64,
-        (RuntimeIntrinsicOperation::NumberLess, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain) => RuntimeIntrinsicExecutor::IntLessI64,
-        (RuntimeIntrinsicOperation::NumberLessEqual, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain) => RuntimeIntrinsicExecutor::IntLessEqualI64,
-        (RuntimeIntrinsicOperation::NumberGreater, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain) => RuntimeIntrinsicExecutor::IntGreaterI64,
-        (RuntimeIntrinsicOperation::NumberGreaterEqual, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain) => RuntimeIntrinsicExecutor::IntGreaterEqualI64,
-        (RuntimeIntrinsicOperation::NumberCompare, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain) => RuntimeIntrinsicExecutor::IntCompareI64,
-        (RuntimeIntrinsicOperation::NumberMul, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatMul,
-        (RuntimeIntrinsicOperation::NumberAdd, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatAdd,
-        (RuntimeIntrinsicOperation::NumberSub, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatSub,
-        (RuntimeIntrinsicOperation::NumberLess, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatLess,
-        (RuntimeIntrinsicOperation::NumberLessEqual, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatLessEqual,
-        (RuntimeIntrinsicOperation::NumberGreater, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatGreater,
-        (RuntimeIntrinsicOperation::NumberGreaterEqual, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatGreaterEqual,
-        (RuntimeIntrinsicOperation::NumberCompare, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatCompare,
-        (RuntimeIntrinsicOperation::FloatIsFinite, RuntimeIntrinsicFastShape::Float, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatIsFinite,
-        (RuntimeIntrinsicOperation::FloatIsNaN, RuntimeIntrinsicFastShape::Float, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatIsNaN,
-        (RuntimeIntrinsicOperation::FloatIsInfinite, RuntimeIntrinsicFastShape::Float, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatIsInfinite,
+        (
+            RuntimeIntrinsicOperation::NumberAdd,
+            RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
+            RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain,
+        ) => RuntimeIntrinsicExecutor::IntAddI64,
+        (
+            RuntimeIntrinsicOperation::NumberSub,
+            RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
+            RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain,
+        ) => RuntimeIntrinsicExecutor::IntSubI64,
+        (
+            RuntimeIntrinsicOperation::NumberLess,
+            RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
+            RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain,
+        ) => RuntimeIntrinsicExecutor::IntLessI64,
+        (
+            RuntimeIntrinsicOperation::NumberLessEqual,
+            RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
+            RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain,
+        ) => RuntimeIntrinsicExecutor::IntLessEqualI64,
+        (
+            RuntimeIntrinsicOperation::NumberGreater,
+            RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
+            RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain,
+        ) => RuntimeIntrinsicExecutor::IntGreaterI64,
+        (
+            RuntimeIntrinsicOperation::NumberGreaterEqual,
+            RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
+            RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain,
+        ) => RuntimeIntrinsicExecutor::IntGreaterEqualI64,
+        (
+            RuntimeIntrinsicOperation::NumberCompare,
+            RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
+            RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain,
+        ) => RuntimeIntrinsicExecutor::IntCompareI64,
+        (RuntimeIntrinsicOperation::NumberMul, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::FloatMul
+        }
+        (RuntimeIntrinsicOperation::NumberAdd, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::FloatAdd
+        }
+        (RuntimeIntrinsicOperation::NumberSub, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::FloatSub
+        }
+        (RuntimeIntrinsicOperation::NumberLess, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::FloatLess
+        }
+        (RuntimeIntrinsicOperation::NumberLessEqual, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::FloatLessEqual
+        }
+        (RuntimeIntrinsicOperation::NumberGreater, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::FloatGreater
+        }
+        (RuntimeIntrinsicOperation::NumberGreaterEqual, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::FloatGreaterEqual
+        }
+        (RuntimeIntrinsicOperation::NumberCompare, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::FloatCompare
+        }
+        (RuntimeIntrinsicOperation::FloatIsFinite, RuntimeIntrinsicFastShape::Float, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::FloatIsFinite
+        }
+        (RuntimeIntrinsicOperation::FloatIsNaN, RuntimeIntrinsicFastShape::Float, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::FloatIsNaN
+        }
+        (RuntimeIntrinsicOperation::FloatIsInfinite, RuntimeIntrinsicFastShape::Float, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::FloatIsInfinite
+        }
         (RuntimeIntrinsicOperation::FloatAbs, RuntimeIntrinsicFastShape::Float, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatAbs,
         (RuntimeIntrinsicOperation::BoolNot, RuntimeIntrinsicFastShape::Bool, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::BoolNot,
-        (RuntimeIntrinsicOperation::CharCodePoint, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharCodePoint,
-        (RuntimeIntrinsicOperation::CharUtf8Length, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharUtf8Length,
-        (RuntimeIntrinsicOperation::CharIsAscii, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsAscii,
-        (RuntimeIntrinsicOperation::CharIsAsciiDigit, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsAsciiDigit,
-        (RuntimeIntrinsicOperation::CharIsAsciiAlphabetic, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsAsciiAlphabetic,
-        (RuntimeIntrinsicOperation::CharIsAsciiLowercase, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsAsciiLowercase,
-        (RuntimeIntrinsicOperation::CharIsAsciiUppercase, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsAsciiUppercase,
-        (RuntimeIntrinsicOperation::CharIsAsciiAlphanumeric, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsAsciiAlphanumeric,
-        (RuntimeIntrinsicOperation::CharIsAsciiHexDigit, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsAsciiHexDigit,
-        (RuntimeIntrinsicOperation::CharIsWhitespace, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsWhitespace,
-        (RuntimeIntrinsicOperation::CharIsControl, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharIsControl,
+        (RuntimeIntrinsicOperation::CharCodePoint, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::CharCodePoint
+        }
+        (RuntimeIntrinsicOperation::CharUtf8Length, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::CharUtf8Length
+        }
+        (RuntimeIntrinsicOperation::CharIsAscii, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::CharIsAscii
+        }
+        (RuntimeIntrinsicOperation::CharIsAsciiDigit, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::CharIsAsciiDigit
+        }
+        (RuntimeIntrinsicOperation::CharIsAsciiAlphabetic, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::CharIsAsciiAlphabetic
+        }
+        (RuntimeIntrinsicOperation::CharIsAsciiLowercase, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::CharIsAsciiLowercase
+        }
+        (RuntimeIntrinsicOperation::CharIsAsciiUppercase, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::CharIsAsciiUppercase
+        }
+        (RuntimeIntrinsicOperation::CharIsAsciiAlphanumeric, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::CharIsAsciiAlphanumeric
+        }
+        (RuntimeIntrinsicOperation::CharIsAsciiHexDigit, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::CharIsAsciiHexDigit
+        }
+        (RuntimeIntrinsicOperation::CharIsWhitespace, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::CharIsWhitespace
+        }
+        (RuntimeIntrinsicOperation::CharIsControl, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::CharIsControl
+        }
         (RuntimeIntrinsicOperation::CharHash, RuntimeIntrinsicFastShape::Char, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::CharHash,
-        (RuntimeIntrinsicOperation::NumberFloorDiv, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntFloorDivI64,
-        (RuntimeIntrinsicOperation::NumberMod, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntModI64,
-        (RuntimeIntrinsicOperation::OptionIsSome, RuntimeIntrinsicFastShape::OptionCarrier, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::OptionIsSome,
-        (RuntimeIntrinsicOperation::OptionIsNone, RuntimeIntrinsicFastShape::OptionCarrier, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::OptionIsNone,
-        (RuntimeIntrinsicOperation::StringByteCount, RuntimeIntrinsicFastShape::StringObject, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::StringByteCount,
-        (RuntimeIntrinsicOperation::StringHash, RuntimeIntrinsicFastShape::StringObject, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::StringHash,
-        (RuntimeIntrinsicOperation::StringByteAt, RuntimeIntrinsicFastShape::StringObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::StringByteAt,
-        (RuntimeIntrinsicOperation::StringIsCharBoundary, RuntimeIntrinsicFastShape::StringObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::StringIsCharBoundary,
-        (RuntimeIntrinsicOperation::StringRawEquals, RuntimeIntrinsicFastShape::StringObjectStringObject, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::StringRawEquals,
-        (RuntimeIntrinsicOperation::ListLength, RuntimeIntrinsicFastShape::ListObject, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::ListLength,
-        (RuntimeIntrinsicOperation::ArrayLength, RuntimeIntrinsicFastShape::ArrayObject, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::ArrayLength,
-        (RuntimeIntrinsicOperation::VectorLength, RuntimeIntrinsicFastShape::VectorObject, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::VectorLength,
-        (RuntimeIntrinsicOperation::SliceLength, RuntimeIntrinsicFastShape::SliceObject, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::SliceLength,
-        (RuntimeIntrinsicOperation::TupleSize, RuntimeIntrinsicFastShape::TupleValue, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::TupleSize,
-        (RuntimeIntrinsicOperation::BytesSize, RuntimeIntrinsicFastShape::BytesObject, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::BytesSize,
-        (RuntimeIntrinsicOperation::BytesRawAt, RuntimeIntrinsicFastShape::BytesObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::BytesRawAt,
-        (RuntimeIntrinsicOperation::ListRawAt, RuntimeIntrinsicFastShape::ListObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::ListRawAt,
-        (RuntimeIntrinsicOperation::ArrayRawAt, RuntimeIntrinsicFastShape::ArrayObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::ArrayRawAt,
-        (RuntimeIntrinsicOperation::VectorRawAt, RuntimeIntrinsicFastShape::VectorObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::VectorRawAt,
-        (RuntimeIntrinsicOperation::SliceRawAt, RuntimeIntrinsicFastShape::SliceObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::SliceRawAt,
+        (RuntimeIntrinsicOperation::NumberFloorDiv, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::IntFloorDivI64
+        }
+        (RuntimeIntrinsicOperation::NumberMod, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::IntModI64
+        }
+        (RuntimeIntrinsicOperation::OptionIsSome, RuntimeIntrinsicFastShape::OptionCarrier, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::OptionIsSome
+        }
+        (RuntimeIntrinsicOperation::OptionIsNone, RuntimeIntrinsicFastShape::OptionCarrier, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::OptionIsNone
+        }
+        (RuntimeIntrinsicOperation::StringByteCount, RuntimeIntrinsicFastShape::StringObject, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::StringByteCount
+        }
+        (RuntimeIntrinsicOperation::StringHash, RuntimeIntrinsicFastShape::StringObject, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::StringHash
+        }
+        (RuntimeIntrinsicOperation::StringByteAt, RuntimeIntrinsicFastShape::StringObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::StringByteAt
+        }
+        (RuntimeIntrinsicOperation::StringIsCharBoundary, RuntimeIntrinsicFastShape::StringObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::StringIsCharBoundary
+        }
+        (RuntimeIntrinsicOperation::StringRawEquals, RuntimeIntrinsicFastShape::StringObjectStringObject, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::StringRawEquals
+        }
+        (RuntimeIntrinsicOperation::ListLength, RuntimeIntrinsicFastShape::ListObject, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::ListLength
+        }
+        (RuntimeIntrinsicOperation::ArrayLength, RuntimeIntrinsicFastShape::ArrayObject, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::ArrayLength
+        }
+        (RuntimeIntrinsicOperation::VectorLength, RuntimeIntrinsicFastShape::VectorObject, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::VectorLength
+        }
+        (RuntimeIntrinsicOperation::SliceLength, RuntimeIntrinsicFastShape::SliceObject, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::SliceLength
+        }
+        (RuntimeIntrinsicOperation::TupleSize, RuntimeIntrinsicFastShape::TupleValue, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::TupleSize
+        }
+        (RuntimeIntrinsicOperation::BytesSize, RuntimeIntrinsicFastShape::BytesObject, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::BytesSize
+        }
+        (RuntimeIntrinsicOperation::BytesRawAt, RuntimeIntrinsicFastShape::BytesObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::BytesRawAt
+        }
+        (RuntimeIntrinsicOperation::ListRawAt, RuntimeIntrinsicFastShape::ListObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::ListRawAt
+        }
+        (RuntimeIntrinsicOperation::ArrayRawAt, RuntimeIntrinsicFastShape::ArrayObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::ArrayRawAt
+        }
+        (RuntimeIntrinsicOperation::VectorRawAt, RuntimeIntrinsicFastShape::VectorObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::VectorRawAt
+        }
+        (RuntimeIntrinsicOperation::SliceRawAt, RuntimeIntrinsicFastShape::SliceObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::SliceRawAt
+        }
         _ => {
             return Err(RuntimeError::Internal(format!(
                 "no runtime intrinsic executor implemented for ({:?}, {:?}, {:?})",
@@ -550,7 +871,10 @@ pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof)
         }
     };
     let mut flags = RuntimeIntrinsicExecutionFlags::from_lane_contract(proof.representation, proof.coverage, contract);
-    if matches!(proof.authority, telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec::CertifiedWrapper) {
+    if matches!(
+        proof.authority,
+        telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec::CertifiedWrapper
+    ) {
         flags = RuntimeIntrinsicExecutionFlags(flags.bits() | RuntimeIntrinsicExecutionFlags::CERTIFIED_WRAPPER);
     }
     Ok(ResolvedRuntimeIntrinsic {
@@ -561,6 +885,282 @@ pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof)
 }
 
 impl VM {
+    /// Checks the physical carrier requirements that authorize RIF-016
+    /// zero-guard extraction for this activation. The compiler/loader only
+    /// publishes these checks for immutable entry-local producers, so one
+    /// successful activation check remains valid for the frame lifetime.
+    pub(crate) fn validate_runtime_intrinsic_entry_guards(&self, frame: &crate::frame::CallFrame) -> PhResult<()> {
+        let chunk = &self.heap.closure(frame.closure).callable.chunk;
+        for guard in &chunk.runtime_intrinsic_entry_guards {
+            let index = frame
+                .stack_offset
+                .checked_add(usize::from(guard.slot))
+                .ok_or_else(|| RuntimeError::Internal("runtime intrinsic entry-guard slot overflow".into()))?;
+            let value = self
+                .stack
+                .get(index)
+                .copied()
+                .ok_or_else(|| RuntimeError::Internal(format!("runtime intrinsic entry-guard slot {} is absent", guard.slot)))?;
+            let (ok, expected) = match guard.shape {
+                RuntimeIntrinsicFastShape::Float => (value.as_raw_float().is_some(), "Float"),
+                RuntimeIntrinsicFastShape::Bool => (value.as_raw_bool().is_some(), "Bool"),
+                RuntimeIntrinsicFastShape::Char => (value.as_raw_char().is_some(), "Char"),
+                _ => {
+                    return Err(RuntimeError::Internal(format!("unsupported RIF-016 entry-guard shape {:?}", guard.shape)).into());
+                }
+            };
+            if !ok {
+                return Err(RuntimeError::Type {
+                    expected,
+                    found: value.type_name(),
+                }
+                .into());
+            }
+        }
+        Ok(())
+    }
+
+    /// Shared RTO-008 legality contract for physically retiring multiple
+    /// nonallocating/nonreentrant logical bytecodes under one dispatch service
+    /// boundary (`RIF-011`/`RIF-012`).
+    ///
+    /// The current contract is deliberately narrow: the normal dispatch-loop
+    /// safepoint has just run, and batching is legal only when nothing requires
+    /// another exact per-opcode service point inside the short run. Active host
+    /// execution control, GC stress, a pending collection, reactor activity,
+    /// and per-opcode tracing/histogram modes therefore all deny batching.
+    #[inline]
+    pub(crate) fn intrinsic_batching_allowed(&self) -> bool {
+        if cfg!(feature = "vm-trace") || cfg!(feature = "opcode-histogram") {
+            return false;
+        }
+        self.execution_control.is_none() && !self.heap.gc_pending() && !self.heap.gc_stress_enabled() && !self.reactor.has_pending_progress()
+    }
+
+    /// Executes one materialized RIF-011/RIF-012 runtime transform.
+    ///
+    /// RIF-011 may acquire adjacent local/constant producers directly. RIF-012
+    /// may additionally consume an adjacent JumpIfFalse without publishing
+    /// the predicate result to the Telos operand stack. Guarded misses always
+    /// preserve the exact logical stack expected by the existing cold fallback.
+    #[inline(never)]
+    pub(crate) fn execute_intrinsic_transform(&mut self, chunk: &Chunk, plan: IntrinsicTransformCandidate, stack_offset: usize) -> PhResult<Option<usize>> {
+        if !self.intrinsic_batching_allowed() {
+            return Ok(None);
+        }
+        if plan.input.is_none() && plan.false_branch_ip.is_none() {
+            return Ok(None);
+        }
+
+        let resolved = chunk
+            .resolved_runtime_intrinsic(plan.site)
+            .ok_or_else(|| RuntimeError::Internal(format!("runtime intrinsic transform site {} out of bounds", plan.site)))?;
+        if resolved.flags.contains(RuntimeIntrinsicExecutionFlags::MAY_REENTER) {
+            return Ok(None);
+        }
+
+        let operands = resolved.executor.expected_operands();
+        let acquired_directly = plan.input.is_some();
+        let (first, second) = if let Some(input) = plan.input {
+            if input.operands() != operands {
+                return Err(RuntimeError::Internal(format!(
+                    "runtime intrinsic transform operand count {} mismatches executor {:?}",
+                    input.operands(),
+                    resolved.executor
+                ))
+                .into());
+            }
+            input.acquire(&self.stack, stack_offset, &chunk.constants)?
+        } else {
+            let arity = usize::from(operands);
+            let len = self.stack.len();
+            if len < arity || arity == 0 || arity > 2 {
+                return Err(RuntimeError::Internal("runtime intrinsic transform stack underflow or invalid arity".into()).into());
+            }
+            (self.stack[len - arity], (arity == 2).then(|| self.stack[len - 1]))
+        };
+
+        #[cfg(feature = "runtime-counters")]
+        {
+            let op_name = resolved.executor.counter_name();
+            self.runtime_counters.runtime_intrinsic.record_attempt(op_name);
+            if acquired_directly {
+                self.runtime_counters.runtime_intrinsic.record_quickened_site(op_name);
+            }
+        }
+
+        if resolved.flags.is_certified_wrapper() && !self.wrapper_elision_is_legal() {
+            let Some(miss_ip) = plan.miss_ip else {
+                return Err(RuntimeError::Internal("unconditional certified-wrapper transform has no fallback".into()).into());
+            };
+            if acquired_directly {
+                self.stack.push(first);
+                if let Some(second) = second {
+                    self.stack.push(second);
+                }
+            }
+            #[cfg(feature = "runtime-counters")]
+            {
+                let op_name = resolved.executor.counter_name();
+                self.runtime_counters.runtime_intrinsic.record_wrapper_policy_denial(op_name);
+                self.runtime_counters.runtime_intrinsic.record_generic_fallback(op_name);
+            }
+            return Ok(Some(miss_ip));
+        }
+
+        // Ordinary dispatch pre-increments frame.ip before executing an
+        // opcode, and traceback/source attribution therefore reads ip - 1.
+        // Publish the intrinsic's logical post-fetch IP before its semantic
+        // kernel can raise so a quickened error is blamed on the intrinsic
+        // call site rather than the first skipped producer.
+        let logical_after_intrinsic = plan
+            .intrinsic_ip
+            .checked_add(1)
+            .ok_or_else(|| RuntimeError::Internal("runtime intrinsic IP overflow".into()))?;
+        let frame = self
+            .frames
+            .last_mut()
+            .ok_or_else(|| RuntimeError::Internal("runtime intrinsic transform without active frame".into()))?;
+        frame.ip = logical_after_intrinsic;
+
+        let unchecked_shape = chunk.runtime_intrinsic_unchecked_shape_at(plan.intrinsic_ip);
+        #[cfg(feature = "runtime-counters")]
+        if unchecked_shape.is_some() {
+            self.runtime_counters
+                .runtime_intrinsic
+                .record_guaranteed_guard_elision(resolved.executor.counter_name());
+        }
+
+        if let Some(false_target) = plan.false_branch_ip {
+            if !resolved.flags.contains(RuntimeIntrinsicExecutionFlags::BRANCH_FUSIBLE) {
+                return Err(RuntimeError::Internal(format!(
+                    "runtime intrinsic transform {:?} carries an unauthorized branch fusion",
+                    resolved.executor
+                ))
+                .into());
+            }
+            let predicate_outcome = if let Some(shape) = unchecked_shape {
+                RuntimeIntrinsicPredicateOutcome::Hit(self.execute_guaranteed_predicate_unchecked(resolved.executor, shape, first)?)
+            } else {
+                self.execute_resolved_predicate_intrinsic(resolved, first, second)?
+            };
+            match predicate_outcome {
+                RuntimeIntrinsicPredicateOutcome::Hit(predicate) | RuntimeIntrinsicPredicateOutcome::SlowHit(predicate) => {
+                    if plan.miss_ip.is_none() && matches!(predicate_outcome, RuntimeIntrinsicPredicateOutcome::SlowHit(_)) {
+                        return Err(RuntimeError::Internal(format!(
+                            "unconditional runtime intrinsic transform {:?} entered a semantic slow lane",
+                            resolved.executor
+                        ))
+                        .into());
+                    }
+                    #[cfg(feature = "runtime-counters")]
+                    {
+                        let op_name = resolved.executor.counter_name();
+                        if matches!(predicate_outcome, RuntimeIntrinsicPredicateOutcome::SlowHit(_)) {
+                            self.runtime_counters.runtime_intrinsic.record_slow_lane_hit(op_name);
+                        } else {
+                            self.runtime_counters.runtime_intrinsic.record_fast_hit(op_name);
+                        }
+                        self.runtime_counters.runtime_intrinsic.record_branch_fusion(op_name);
+                    }
+                    if !acquired_directly {
+                        let len = self.stack.len();
+                        self.stack.truncate(len - usize::from(operands));
+                    }
+                    let fallthrough = plan
+                        .intrinsic_ip
+                        .checked_add(2)
+                        .ok_or_else(|| RuntimeError::Internal("runtime intrinsic fused branch IP overflow".into()))?;
+                    return Ok(Some(if predicate { fallthrough } else { false_target }));
+                }
+                RuntimeIntrinsicPredicateOutcome::Miss => {
+                    let Some(miss_ip) = plan.miss_ip else {
+                        return Err(RuntimeError::Internal(format!(
+                            "unconditional runtime intrinsic transform {:?} encountered invalid runtime representation",
+                            resolved.executor
+                        ))
+                        .into());
+                    };
+                    if acquired_directly {
+                        self.stack.push(first);
+                        if let Some(second) = second {
+                            self.stack.push(second);
+                        }
+                    }
+                    #[cfg(feature = "runtime-counters")]
+                    {
+                        let op_name = resolved.executor.counter_name();
+                        self.runtime_counters.runtime_intrinsic.record_representation_miss(op_name);
+                        self.runtime_counters.runtime_intrinsic.record_generic_fallback(op_name);
+                    }
+                    return Ok(Some(miss_ip));
+                }
+            }
+        }
+
+        let outcome = if let Some(shape) = unchecked_shape {
+            RuntimeIntrinsicOutcome::Hit(self.execute_guaranteed_unary_value_unchecked(resolved.executor, shape, first)?)
+        } else {
+            self.execute_resolved_value_intrinsic(resolved, first, second)?
+        };
+        match outcome {
+            RuntimeIntrinsicOutcome::Hit(result) | RuntimeIntrinsicOutcome::SlowHit(result) => {
+                if plan.miss_ip.is_none() && matches!(outcome, RuntimeIntrinsicOutcome::SlowHit(_)) {
+                    return Err(RuntimeError::Internal(format!(
+                        "unconditional runtime intrinsic transform {:?} entered a semantic slow lane",
+                        resolved.executor
+                    ))
+                    .into());
+                }
+
+                #[cfg(feature = "runtime-counters")]
+                {
+                    let op_name = resolved.executor.counter_name();
+                    if matches!(outcome, RuntimeIntrinsicOutcome::SlowHit(_)) {
+                        self.runtime_counters.runtime_intrinsic.record_slow_lane_hit(op_name);
+                    } else {
+                        self.runtime_counters.runtime_intrinsic.record_fast_hit(op_name);
+                    }
+                    if resolved.flags.is_certified_wrapper() {
+                        self.runtime_counters.runtime_intrinsic.record_wrapper_elision(op_name);
+                    }
+                    if resolved.flags.may_allocate() && result.is_obj() {
+                        if matches!(outcome, RuntimeIntrinsicOutcome::Hit(_)) {
+                            self.runtime_counters.runtime_intrinsic.record_overflow_promotion(op_name);
+                        }
+                        self.runtime_counters.runtime_intrinsic.record_allocation(op_name);
+                    }
+                }
+
+                debug_assert!(acquired_directly, "non-branch transform must own direct producers");
+                self.stack.push(result);
+                Ok(Some(plan.intrinsic_ip + 1))
+            }
+            RuntimeIntrinsicOutcome::Miss => {
+                let Some(miss_ip) = plan.miss_ip else {
+                    return Err(RuntimeError::Internal(format!(
+                        "unconditional runtime intrinsic transform {:?} encountered invalid runtime representation",
+                        resolved.executor
+                    ))
+                    .into());
+                };
+                if acquired_directly {
+                    self.stack.push(first);
+                    if let Some(second) = second {
+                        self.stack.push(second);
+                    }
+                }
+                #[cfg(feature = "runtime-counters")]
+                {
+                    let op_name = resolved.executor.counter_name();
+                    self.runtime_counters.runtime_intrinsic.record_representation_miss(op_name);
+                    self.runtime_counters.runtime_intrinsic.record_generic_fallback(op_name);
+                }
+                Ok(Some(miss_ip))
+            }
+        }
+    }
+
     /// Conservative wrapper-elision legality policy (`RIF-006`).
     ///
     /// Eliding a certified forwarding wrapper removes its source frame and
@@ -576,13 +1176,7 @@ impl VM {
     ///
     /// Keeps the main `run_until_inner` match arm microscopic (`RIF-D013`).
     #[inline(never)]
-    pub(crate) fn execute_try_runtime_intrinsic(
-        &mut self,
-        chunk: &Chunk,
-        site: u16,
-        operands: u8,
-        miss_offset: i32,
-    ) -> PhResult<()> {
+    pub(crate) fn execute_try_runtime_intrinsic(&mut self, chunk: &Chunk, site: u16, operands: u8, miss_offset: i32) -> PhResult<()> {
         let resolved = chunk.resolved_runtime_intrinsic(site).ok_or_else(|| {
             RuntimeError::Internal(format!(
                 "TryRuntimeIntrinsic site index {site} out of bounds (len {})",
@@ -598,20 +1192,14 @@ impl VM {
             .into());
         }
         #[cfg(feature = "runtime-counters")]
-        self.runtime_counters
-            .runtime_intrinsic
-            .record_attempt(resolved.executor.counter_name());
+        self.runtime_counters.runtime_intrinsic.record_attempt(resolved.executor.counter_name());
 
         if resolved.flags.is_certified_wrapper() && !self.wrapper_elision_is_legal() {
             #[cfg(feature = "runtime-counters")]
             {
                 let op_name = resolved.executor.counter_name();
-                self.runtime_counters
-                    .runtime_intrinsic
-                    .record_wrapper_policy_denial(op_name);
-                self.runtime_counters
-                    .runtime_intrinsic
-                    .record_generic_fallback(op_name);
+                self.runtime_counters.runtime_intrinsic.record_wrapper_policy_denial(op_name);
+                self.runtime_counters.runtime_intrinsic.record_generic_fallback(op_name);
             }
             self.apply_jump_offset(miss_offset);
             return Ok(());
@@ -647,9 +1235,7 @@ impl VM {
                 #[cfg(feature = "runtime-counters")]
                 {
                     let op_name = resolved.executor.counter_name();
-                    self.runtime_counters
-                        .runtime_intrinsic
-                        .record_representation_miss(op_name);
+                    self.runtime_counters.runtime_intrinsic.record_representation_miss(op_name);
                     self.runtime_counters.runtime_intrinsic.record_generic_fallback(op_name);
                 }
                 self.apply_jump_offset(miss_offset);
@@ -658,14 +1244,31 @@ impl VM {
         Ok(())
     }
 
-    /// Out-of-line handler for unconditional [`Bytecode::RuntimeIntrinsic`].
+    /// Checked helper for unconditional `Bytecode::RuntimeIntrinsic`.
     ///
-    /// CanonicalDomain validates the callable domain, not arbitrary producer
-    /// values in source-free bytecode. Until operand provenance is independently
-    /// verified, the physical representation check remains mandatory. A
-    /// mismatch is an invariant failure, never reinterpretation or redispatch.
+    /// Direct unit tests and any caller without exact instruction provenance
+    /// always retain the defensive physical representation check.
     #[inline(never)]
     pub(crate) fn execute_runtime_intrinsic(&mut self, chunk: &Chunk, site: u16, operands: u8) -> PhResult<()> {
+        self.execute_runtime_intrinsic_with_provenance(chunk, None, site, operands)
+    }
+
+    /// Dispatch-loop entry for unconditional runtime intrinsics. The exact
+    /// instruction IP is required before RIF-016 may consume an activation-
+    /// checked entry-local proof and elide the per-hit carrier guard.
+    #[inline(never)]
+    pub(crate) fn execute_runtime_intrinsic_at(&mut self, chunk: &Chunk, instruction_ip: usize, site: u16, operands: u8) -> PhResult<()> {
+        let unchecked_shape = chunk.runtime_intrinsic_unchecked_shape_at(instruction_ip);
+        self.execute_runtime_intrinsic_with_provenance(chunk, unchecked_shape, site, operands)
+    }
+
+    fn execute_runtime_intrinsic_with_provenance(
+        &mut self,
+        chunk: &Chunk,
+        unchecked_shape: Option<RuntimeIntrinsicFastShape>,
+        site: u16,
+        operands: u8,
+    ) -> PhResult<()> {
         let resolved = chunk.resolved_runtime_intrinsic(site).ok_or_else(|| {
             RuntimeError::Internal(format!(
                 "RuntimeIntrinsic site index {site} out of bounds (len {})",
@@ -688,11 +1291,17 @@ impl VM {
             .into());
         }
         #[cfg(feature = "runtime-counters")]
-        self.runtime_counters
-            .runtime_intrinsic
-            .record_attempt(resolved.executor.counter_name());
+        self.runtime_counters.runtime_intrinsic.record_attempt(resolved.executor.counter_name());
 
-        let outcome = self.execute_resolved_stack_intrinsic(resolved, operands)?;
+        let outcome = if let Some(shape) = unchecked_shape {
+            #[cfg(feature = "runtime-counters")]
+            self.runtime_counters
+                .runtime_intrinsic
+                .record_guaranteed_guard_elision(resolved.executor.counter_name());
+            RuntimeIntrinsicOutcome::Hit(self.execute_guaranteed_unary_unchecked(resolved, operands, shape)?)
+        } else {
+            self.execute_resolved_stack_intrinsic(resolved, operands)?
+        };
         match outcome {
             RuntimeIntrinsicOutcome::Hit(result) => {
                 let len = self.stack.len();
@@ -700,9 +1309,7 @@ impl VM {
                 self.stack[len - arity] = result;
                 self.stack.truncate(len - arity + 1);
                 #[cfg(feature = "runtime-counters")]
-                self.runtime_counters
-                    .runtime_intrinsic
-                    .record_fast_hit(resolved.executor.counter_name());
+                self.runtime_counters.runtime_intrinsic.record_fast_hit(resolved.executor.counter_name());
                 Ok(())
             }
             RuntimeIntrinsicOutcome::Miss | RuntimeIntrinsicOutcome::SlowHit(_) => Err(RuntimeError::Internal(format!(
@@ -714,94 +1321,382 @@ impl VM {
     }
 
     #[inline]
-    fn execute_resolved_stack_intrinsic(
+    fn execute_guaranteed_unary_unchecked(&mut self, resolved: ResolvedRuntimeIntrinsic, operands: u8, shape: RuntimeIntrinsicFastShape) -> PhResult<Value> {
+        if operands != 1 || resolved.executor.fast_shape() != shape {
+            return Err(RuntimeError::Internal(format!(
+                "RIF-016 unchecked site shape {:?}/arity {operands} disagrees with executor {:?}",
+                shape, resolved.executor
+            ))
+            .into());
+        }
+        let value = *self
+            .stack
+            .last()
+            .ok_or_else(|| RuntimeError::Internal("RIF-016 unchecked runtime intrinsic stack underflow".into()))?;
+        self.execute_guaranteed_unary_value_unchecked(resolved.executor, shape, value)
+    }
+
+    #[inline]
+    fn execute_guaranteed_unary_value_unchecked(
         &mut self,
-        resolved: ResolvedRuntimeIntrinsic,
-        operands: u8,
-    ) -> PhResult<RuntimeIntrinsicOutcome> {
+        executor: RuntimeIntrinsicExecutor,
+        shape: RuntimeIntrinsicFastShape,
+        value: Value,
+    ) -> PhResult<Value> {
+        let result = match shape {
+            RuntimeIntrinsicFastShape::Float => {
+                let value = value.as_raw_float_unchecked();
+                match executor {
+                    RuntimeIntrinsicExecutor::FloatIsFinite => Value::bool(value.is_finite()),
+                    RuntimeIntrinsicExecutor::FloatIsNaN => Value::bool(value.is_nan()),
+                    RuntimeIntrinsicExecutor::FloatIsInfinite => Value::bool(value.is_infinite()),
+                    RuntimeIntrinsicExecutor::FloatAbs => crate::primitive::float::float_abs_kernel(value),
+                    _ => {
+                        return Err(RuntimeError::Internal(format!("RIF-016 Float entry proof attached to non-unary-Float executor {executor:?}")).into());
+                    }
+                }
+            }
+            RuntimeIntrinsicFastShape::Bool => {
+                let value = value.as_raw_bool_unchecked();
+                match executor {
+                    RuntimeIntrinsicExecutor::BoolNot => Value::bool(!value),
+                    _ => {
+                        return Err(RuntimeError::Internal(format!("RIF-016 Bool entry proof attached to non-Bool executor {executor:?}")).into());
+                    }
+                }
+            }
+            RuntimeIntrinsicFastShape::Char => {
+                let value = value.as_raw_char_unchecked();
+                match executor {
+                    RuntimeIntrinsicExecutor::CharCodePoint => Value::int(value as u32 as i64),
+                    RuntimeIntrinsicExecutor::CharUtf8Length => Value::int(value.len_utf8() as i64),
+                    RuntimeIntrinsicExecutor::CharIsAscii => Value::bool(value.is_ascii()),
+                    RuntimeIntrinsicExecutor::CharIsAsciiDigit => Value::bool(value.is_ascii_digit()),
+                    RuntimeIntrinsicExecutor::CharIsAsciiAlphabetic => Value::bool(value.is_ascii_alphabetic()),
+                    RuntimeIntrinsicExecutor::CharIsAsciiLowercase => Value::bool(value.is_ascii_lowercase()),
+                    RuntimeIntrinsicExecutor::CharIsAsciiUppercase => Value::bool(value.is_ascii_uppercase()),
+                    RuntimeIntrinsicExecutor::CharIsAsciiAlphanumeric => Value::bool(value.is_ascii_alphanumeric()),
+                    RuntimeIntrinsicExecutor::CharIsAsciiHexDigit => Value::bool(value.is_ascii_hexdigit()),
+                    RuntimeIntrinsicExecutor::CharIsWhitespace => Value::bool(value.is_whitespace()),
+                    RuntimeIntrinsicExecutor::CharIsControl => Value::bool(value.is_control()),
+                    RuntimeIntrinsicExecutor::CharHash => Value::int(value as u32 as i64),
+                    _ => {
+                        return Err(RuntimeError::Internal(format!("RIF-016 Char entry proof attached to non-Char executor {executor:?}")).into());
+                    }
+                }
+            }
+            _ => {
+                return Err(RuntimeError::Internal(format!("RIF-016 unchecked extraction does not support shape {shape:?}")).into());
+            }
+        };
+        Ok(result)
+    }
+
+    #[inline]
+    fn execute_guaranteed_predicate_unchecked(&mut self, executor: RuntimeIntrinsicExecutor, shape: RuntimeIntrinsicFastShape, value: Value) -> PhResult<bool> {
+        let result = match shape {
+            RuntimeIntrinsicFastShape::Float => {
+                let value = value.as_raw_float_unchecked();
+                match executor {
+                    RuntimeIntrinsicExecutor::FloatIsFinite => value.is_finite(),
+                    RuntimeIntrinsicExecutor::FloatIsNaN => value.is_nan(),
+                    RuntimeIntrinsicExecutor::FloatIsInfinite => value.is_infinite(),
+                    _ => {
+                        return Err(RuntimeError::Internal(format!("RIF-016 Float branch proof attached to non-predicate executor {executor:?}")).into());
+                    }
+                }
+            }
+            RuntimeIntrinsicFastShape::Bool => {
+                let value = value.as_raw_bool_unchecked();
+                match executor {
+                    RuntimeIntrinsicExecutor::BoolNot => !value,
+                    _ => {
+                        return Err(RuntimeError::Internal(format!("RIF-016 Bool branch proof attached to non-predicate executor {executor:?}")).into());
+                    }
+                }
+            }
+            RuntimeIntrinsicFastShape::Char => {
+                let value = value.as_raw_char_unchecked();
+                match executor {
+                    RuntimeIntrinsicExecutor::CharIsAscii => value.is_ascii(),
+                    RuntimeIntrinsicExecutor::CharIsAsciiDigit => value.is_ascii_digit(),
+                    RuntimeIntrinsicExecutor::CharIsAsciiAlphabetic => value.is_ascii_alphabetic(),
+                    RuntimeIntrinsicExecutor::CharIsAsciiLowercase => value.is_ascii_lowercase(),
+                    RuntimeIntrinsicExecutor::CharIsAsciiUppercase => value.is_ascii_uppercase(),
+                    RuntimeIntrinsicExecutor::CharIsAsciiAlphanumeric => value.is_ascii_alphanumeric(),
+                    RuntimeIntrinsicExecutor::CharIsAsciiHexDigit => value.is_ascii_hexdigit(),
+                    RuntimeIntrinsicExecutor::CharIsWhitespace => value.is_whitespace(),
+                    RuntimeIntrinsicExecutor::CharIsControl => value.is_control(),
+                    _ => {
+                        return Err(RuntimeError::Internal(format!("RIF-016 Char branch proof attached to non-predicate executor {executor:?}")).into());
+                    }
+                }
+            }
+            _ => {
+                return Err(RuntimeError::Internal(format!("RIF-016 unchecked predicate extraction does not support shape {shape:?}")).into());
+            }
+        };
+        Ok(result)
+    }
+
+    #[inline]
+    fn execute_resolved_stack_intrinsic(&mut self, resolved: ResolvedRuntimeIntrinsic, operands: u8) -> PhResult<RuntimeIntrinsicOutcome> {
+        if !matches!(resolved.input_plan, RuntimeIntrinsicInputPlan::Stack) {
+            return Err(RuntimeError::Internal("stack intrinsic referenced a non-stack input plan".into()).into());
+        }
         let arity = usize::from(operands);
         let len = self.stack.len();
-        if len < arity {
-            return Err(RuntimeError::Internal("runtime intrinsic stack underflow".into()).into());
+        if len < arity || arity == 0 || arity > 2 {
+            return Err(RuntimeError::Internal("runtime intrinsic stack underflow or invalid arity".into()).into());
         }
-        match resolved.input_plan {
-            RuntimeIntrinsicInputPlan::Stack => {
-                if resolved.executor.fast_shape() == RuntimeIntrinsicFastShape::Float {
-                    let Some(value) = self.stack[len - 1].as_raw_float() else { return Ok(RuntimeIntrinsicOutcome::Miss); };
-                    let result = match resolved.executor {
-                        RuntimeIntrinsicExecutor::FloatIsFinite => Value::bool(value.is_finite()),
-                        RuntimeIntrinsicExecutor::FloatIsNaN => Value::bool(value.is_nan()),
-                        RuntimeIntrinsicExecutor::FloatIsInfinite => Value::bool(value.is_infinite()),
-                        RuntimeIntrinsicExecutor::FloatAbs => crate::primitive::float::float_abs_kernel(value),
-                        _ => unreachable!("resolved unary Float lane must have unary executor"),
+        let first = self.stack[len - arity];
+        let second = (arity == 2).then(|| self.stack[len - 1]);
+        self.execute_resolved_value_intrinsic(resolved, first, second)
+    }
+
+    /// Shared value-level executor used by ordinary stack execution and
+    /// RIF-011 direct local/constant acquisition. The semantic kernel is
+    /// therefore single-sourced regardless of physical producer plan.
+    #[inline]
+    fn execute_resolved_value_intrinsic(
+        &mut self,
+        resolved: ResolvedRuntimeIntrinsic,
+        first: Value,
+        second: Option<Value>,
+    ) -> PhResult<RuntimeIntrinsicOutcome> {
+        let shape = resolved.executor.fast_shape();
+
+        if shape == RuntimeIntrinsicFastShape::Float {
+            let Some(value) = first.as_raw_float() else {
+                return Ok(RuntimeIntrinsicOutcome::Miss);
+            };
+            let result = match resolved.executor {
+                RuntimeIntrinsicExecutor::FloatIsFinite => Value::bool(value.is_finite()),
+                RuntimeIntrinsicExecutor::FloatIsNaN => Value::bool(value.is_nan()),
+                RuntimeIntrinsicExecutor::FloatIsInfinite => Value::bool(value.is_infinite()),
+                RuntimeIntrinsicExecutor::FloatAbs => crate::primitive::float::float_abs_kernel(value),
+                _ => unreachable!("resolved unary Float lane must have unary executor"),
+            };
+            return Ok(RuntimeIntrinsicOutcome::Hit(result));
+        }
+
+        if shape == RuntimeIntrinsicFastShape::Bool {
+            let Some(value) = first.as_raw_bool() else {
+                return Ok(RuntimeIntrinsicOutcome::Miss);
+            };
+            return Ok(RuntimeIntrinsicOutcome::Hit(Value::bool(!value)));
+        }
+
+        if shape == RuntimeIntrinsicFastShape::Char {
+            let Some(value) = first.as_raw_char() else {
+                return Ok(RuntimeIntrinsicOutcome::Miss);
+            };
+            let result = match resolved.executor {
+                RuntimeIntrinsicExecutor::CharCodePoint => Value::int(value as u32 as i64),
+                RuntimeIntrinsicExecutor::CharUtf8Length => Value::int(value.len_utf8() as i64),
+                RuntimeIntrinsicExecutor::CharIsAscii => Value::bool(value.is_ascii()),
+                RuntimeIntrinsicExecutor::CharIsAsciiDigit => Value::bool(value.is_ascii_digit()),
+                RuntimeIntrinsicExecutor::CharIsAsciiAlphabetic => Value::bool(value.is_ascii_alphabetic()),
+                RuntimeIntrinsicExecutor::CharIsAsciiLowercase => Value::bool(value.is_ascii_lowercase()),
+                RuntimeIntrinsicExecutor::CharIsAsciiUppercase => Value::bool(value.is_ascii_uppercase()),
+                RuntimeIntrinsicExecutor::CharIsAsciiAlphanumeric => Value::bool(value.is_ascii_alphanumeric()),
+                RuntimeIntrinsicExecutor::CharIsAsciiHexDigit => Value::bool(value.is_ascii_hexdigit()),
+                RuntimeIntrinsicExecutor::CharIsWhitespace => Value::bool(value.is_whitespace()),
+                RuntimeIntrinsicExecutor::CharIsControl => Value::bool(value.is_control()),
+                RuntimeIntrinsicExecutor::CharHash => Value::int(value as u32 as i64),
+                _ => unreachable!("resolved Char lane must have Char executor"),
+            };
+            return Ok(RuntimeIntrinsicOutcome::Hit(result));
+        }
+
+        if !matches!(
+            shape,
+            RuntimeIntrinsicFastShape::ImmediateIntImmediateInt | RuntimeIntrinsicFastShape::FloatFloat
+        ) {
+            return self.execute_structural_intrinsic_values(resolved.executor, first, second);
+        }
+
+        let rhs = second.ok_or_else(|| RuntimeError::Internal("binary runtime intrinsic is missing rhs operand".into()))?;
+        if shape == RuntimeIntrinsicFastShape::FloatFloat {
+            let Some((a, b)) = Value::as_raw_float_pair(first, rhs) else {
+                return Ok(RuntimeIntrinsicOutcome::Miss);
+            };
+            let result = match resolved.executor {
+                RuntimeIntrinsicExecutor::FloatMul => Value::float(a * b),
+                RuntimeIntrinsicExecutor::FloatAdd => Value::float(a + b),
+                RuntimeIntrinsicExecutor::FloatSub => Value::float(a - b),
+                RuntimeIntrinsicExecutor::FloatLess => Value::bool(a < b),
+                RuntimeIntrinsicExecutor::FloatLessEqual => Value::bool(a <= b),
+                RuntimeIntrinsicExecutor::FloatGreater => Value::bool(a > b),
+                RuntimeIntrinsicExecutor::FloatGreaterEqual => Value::bool(a >= b),
+                RuntimeIntrinsicExecutor::FloatCompare => crate::primitive::number::ordering_result(self, a.partial_cmp(&b))?,
+                _ => unreachable!("resolved Float lane must have Float executor"),
+            };
+            return Ok(RuntimeIntrinsicOutcome::Hit(result));
+        }
+
+        let Some((a, b)) = Value::as_raw_int_pair(first, rhs) else {
+            return if resolved.flags.is_complete_domain() {
+                self.execute_complete_int_lane(resolved.executor, first, rhs)
+            } else {
+                Ok(RuntimeIntrinsicOutcome::Miss)
+            };
+        };
+        let result = match resolved.executor {
+            RuntimeIntrinsicExecutor::IntMulI64 => crate::primitive::number::int_mul_i64_kernel(self, a, b)?,
+            RuntimeIntrinsicExecutor::IntAddI64 => crate::primitive::number::int_add_i64_kernel(self, a, b)?,
+            RuntimeIntrinsicExecutor::IntSubI64 => crate::primitive::number::int_sub_i64_kernel(self, a, b)?,
+            RuntimeIntrinsicExecutor::IntLessI64 => Value::bool(a < b),
+            RuntimeIntrinsicExecutor::IntLessEqualI64 => Value::bool(a <= b),
+            RuntimeIntrinsicExecutor::IntGreaterI64 => Value::bool(a > b),
+            RuntimeIntrinsicExecutor::IntGreaterEqualI64 => Value::bool(a >= b),
+            RuntimeIntrinsicExecutor::IntCompareI64 => crate::primitive::number::ordering_result(self, Some(a.cmp(&b)))?,
+            RuntimeIntrinsicExecutor::IntFloorDivI64 => crate::primitive::number::int_floor_div_i64_kernel(self, a, b)?,
+            RuntimeIntrinsicExecutor::IntModI64 => crate::primitive::number::int_mod_i64_kernel(self, a, b)?,
+            _ => unreachable!("resolved Int lane must have Int executor"),
+        };
+        Ok(RuntimeIntrinsicOutcome::Hit(result))
+    }
+
+    /// Host-bool predicate executor for RIF-012. This mirrors the canonical
+    /// predicate semantics used by `execute_resolved_value_intrinsic` but never
+    /// constructs or publishes a Telos Bool value.
+    #[inline]
+    fn execute_resolved_predicate_intrinsic(
+        &mut self,
+        resolved: ResolvedRuntimeIntrinsic,
+        first: Value,
+        second: Option<Value>,
+    ) -> PhResult<RuntimeIntrinsicPredicateOutcome> {
+        use RuntimeIntrinsicPredicateOutcome as Outcome;
+
+        let predicate = match resolved.executor {
+            RuntimeIntrinsicExecutor::IntLessI64
+            | RuntimeIntrinsicExecutor::IntLessEqualI64
+            | RuntimeIntrinsicExecutor::IntGreaterI64
+            | RuntimeIntrinsicExecutor::IntGreaterEqualI64 => {
+                let rhs = second.ok_or_else(|| RuntimeError::Internal("binary predicate intrinsic is missing rhs operand".into()))?;
+                if let Some((lhs, rhs)) = Value::as_raw_int_pair(first, rhs) {
+                    let value = match resolved.executor {
+                        RuntimeIntrinsicExecutor::IntLessI64 => lhs < rhs,
+                        RuntimeIntrinsicExecutor::IntLessEqualI64 => lhs <= rhs,
+                        RuntimeIntrinsicExecutor::IntGreaterI64 => lhs > rhs,
+                        RuntimeIntrinsicExecutor::IntGreaterEqualI64 => lhs >= rhs,
+                        _ => unreachable!(),
                     };
-                    return Ok(RuntimeIntrinsicOutcome::Hit(result));
+                    return Ok(Outcome::Hit(value));
                 }
-                if resolved.executor.fast_shape() == RuntimeIntrinsicFastShape::Bool {
-                    let Some(value) = self.stack[len - 1].as_raw_bool() else { return Ok(RuntimeIntrinsicOutcome::Miss); };
-                    return Ok(RuntimeIntrinsicOutcome::Hit(Value::bool(!value)));
+                if !resolved.flags.is_complete_domain() {
+                    return Ok(Outcome::Miss);
                 }
-                if resolved.executor.fast_shape() == RuntimeIntrinsicFastShape::Char {
-                    let Some(value) = self.stack[len - 1].as_raw_char() else { return Ok(RuntimeIntrinsicOutcome::Miss); };
-                    let result = match resolved.executor {
-                        RuntimeIntrinsicExecutor::CharCodePoint => Value::int(value as u32 as i64),
-                        RuntimeIntrinsicExecutor::CharUtf8Length => Value::int(value.len_utf8() as i64),
-                        RuntimeIntrinsicExecutor::CharIsAscii => Value::bool(value.is_ascii()),
-                        RuntimeIntrinsicExecutor::CharIsAsciiDigit => Value::bool(value.is_ascii_digit()),
-                        RuntimeIntrinsicExecutor::CharIsAsciiAlphabetic => Value::bool(value.is_ascii_alphabetic()),
-                        RuntimeIntrinsicExecutor::CharIsAsciiLowercase => Value::bool(value.is_ascii_lowercase()),
-                        RuntimeIntrinsicExecutor::CharIsAsciiUppercase => Value::bool(value.is_ascii_uppercase()),
-                        RuntimeIntrinsicExecutor::CharIsAsciiAlphanumeric => Value::bool(value.is_ascii_alphanumeric()),
-                        RuntimeIntrinsicExecutor::CharIsAsciiHexDigit => Value::bool(value.is_ascii_hexdigit()),
-                        RuntimeIntrinsicExecutor::CharIsWhitespace => Value::bool(value.is_whitespace()),
-                        RuntimeIntrinsicExecutor::CharIsControl => Value::bool(value.is_control()),
-                        RuntimeIntrinsicExecutor::CharHash => Value::int(value as u32 as i64),
-                        _ => unreachable!("resolved Char lane must have Char executor"),
-                    };
-                    return Ok(RuntimeIntrinsicOutcome::Hit(result));
-                }
-                if !matches!(resolved.executor.fast_shape(), RuntimeIntrinsicFastShape::ImmediateIntImmediateInt | RuntimeIntrinsicFastShape::FloatFloat) {
-                    return self.execute_structural_intrinsic(resolved.executor, arity);
-                }
-                let lhs = self.stack[len - 2];
-                let rhs = self.stack[len - 1];
-                if resolved.executor.fast_shape() == RuntimeIntrinsicFastShape::FloatFloat {
-                    let Some((a,b)) = Value::as_raw_float_pair(lhs,rhs) else { return Ok(RuntimeIntrinsicOutcome::Miss); };
-                    let result = match resolved.executor {
-                        RuntimeIntrinsicExecutor::FloatMul => Value::float(a * b),
-                        RuntimeIntrinsicExecutor::FloatAdd => Value::float(a + b),
-                        RuntimeIntrinsicExecutor::FloatSub => Value::float(a - b),
-                        RuntimeIntrinsicExecutor::FloatLess => Value::bool(a < b),
-                        RuntimeIntrinsicExecutor::FloatLessEqual => Value::bool(a <= b),
-                        RuntimeIntrinsicExecutor::FloatGreater => Value::bool(a > b),
-                        RuntimeIntrinsicExecutor::FloatGreaterEqual => Value::bool(a >= b),
-                        RuntimeIntrinsicExecutor::FloatCompare => crate::primitive::number::ordering_result(self, a.partial_cmp(&b))?,
-                        _ => unreachable!("resolved Float lane must have Float executor"),
-                    };
-                    return Ok(RuntimeIntrinsicOutcome::Hit(result));
-                }
-                let Some((a, b)) = Value::as_raw_int_pair(lhs, rhs) else {
-                    return if resolved.flags.is_complete_domain() {
-                        self.execute_complete_int_lane(resolved.executor,lhs,rhs)
-                    } else { Ok(RuntimeIntrinsicOutcome::Miss) };
+                let Some(order) = crate::primitive::number::borrowed_int_compare(self, first, rhs) else {
+                    return Ok(Outcome::Miss);
                 };
-                // Both operands remain rooted throughout allocating overflow promotion.
-                let result = match resolved.executor {
-                    RuntimeIntrinsicExecutor::IntMulI64 => crate::primitive::number::int_mul_i64_kernel(self, a, b)?,
-                    RuntimeIntrinsicExecutor::IntAddI64 => crate::primitive::number::int_add_i64_kernel(self, a, b)?,
-                    RuntimeIntrinsicExecutor::IntSubI64 => crate::primitive::number::int_sub_i64_kernel(self, a, b)?,
-                    RuntimeIntrinsicExecutor::IntLessI64 => Value::bool(a < b),
-                    RuntimeIntrinsicExecutor::IntLessEqualI64 => Value::bool(a <= b),
-                    RuntimeIntrinsicExecutor::IntGreaterI64 => Value::bool(a > b),
-                    RuntimeIntrinsicExecutor::IntGreaterEqualI64 => Value::bool(a >= b),
-                    RuntimeIntrinsicExecutor::IntCompareI64 => crate::primitive::number::ordering_result(self, Some(a.cmp(&b)))?,
-                    RuntimeIntrinsicExecutor::IntFloorDivI64 => crate::primitive::number::int_floor_div_i64_kernel(self,a,b)?,
-                    RuntimeIntrinsicExecutor::IntModI64 => crate::primitive::number::int_mod_i64_kernel(self,a,b)?,
-                    _ => unreachable!("resolved Int lane must have Int executor"),
+                let value = match resolved.executor {
+                    RuntimeIntrinsicExecutor::IntLessI64 => order.is_lt(),
+                    RuntimeIntrinsicExecutor::IntLessEqualI64 => !order.is_gt(),
+                    RuntimeIntrinsicExecutor::IntGreaterI64 => order.is_gt(),
+                    RuntimeIntrinsicExecutor::IntGreaterEqualI64 => !order.is_lt(),
+                    _ => unreachable!(),
                 };
-                Ok(RuntimeIntrinsicOutcome::Hit(result))
+                return Ok(Outcome::SlowHit(value));
             }
-        }
+            RuntimeIntrinsicExecutor::FloatLess
+            | RuntimeIntrinsicExecutor::FloatLessEqual
+            | RuntimeIntrinsicExecutor::FloatGreater
+            | RuntimeIntrinsicExecutor::FloatGreaterEqual => {
+                let rhs = second.ok_or_else(|| RuntimeError::Internal("binary predicate intrinsic is missing rhs operand".into()))?;
+                let Some((lhs, rhs)) = Value::as_raw_float_pair(first, rhs) else {
+                    return Ok(Outcome::Miss);
+                };
+                match resolved.executor {
+                    RuntimeIntrinsicExecutor::FloatLess => lhs < rhs,
+                    RuntimeIntrinsicExecutor::FloatLessEqual => lhs <= rhs,
+                    RuntimeIntrinsicExecutor::FloatGreater => lhs > rhs,
+                    RuntimeIntrinsicExecutor::FloatGreaterEqual => lhs >= rhs,
+                    _ => unreachable!(),
+                }
+            }
+            RuntimeIntrinsicExecutor::FloatIsFinite | RuntimeIntrinsicExecutor::FloatIsNaN | RuntimeIntrinsicExecutor::FloatIsInfinite => {
+                let Some(value) = first.as_raw_float() else {
+                    return Ok(Outcome::Miss);
+                };
+                match resolved.executor {
+                    RuntimeIntrinsicExecutor::FloatIsFinite => value.is_finite(),
+                    RuntimeIntrinsicExecutor::FloatIsNaN => value.is_nan(),
+                    RuntimeIntrinsicExecutor::FloatIsInfinite => value.is_infinite(),
+                    _ => unreachable!(),
+                }
+            }
+            RuntimeIntrinsicExecutor::BoolNot => {
+                let Some(value) = first.as_raw_bool() else {
+                    return Ok(Outcome::Miss);
+                };
+                !value
+            }
+            RuntimeIntrinsicExecutor::CharIsAscii
+            | RuntimeIntrinsicExecutor::CharIsAsciiDigit
+            | RuntimeIntrinsicExecutor::CharIsAsciiAlphabetic
+            | RuntimeIntrinsicExecutor::CharIsAsciiLowercase
+            | RuntimeIntrinsicExecutor::CharIsAsciiUppercase
+            | RuntimeIntrinsicExecutor::CharIsAsciiAlphanumeric
+            | RuntimeIntrinsicExecutor::CharIsAsciiHexDigit
+            | RuntimeIntrinsicExecutor::CharIsWhitespace
+            | RuntimeIntrinsicExecutor::CharIsControl => {
+                let Some(value) = first.as_raw_char() else {
+                    return Ok(Outcome::Miss);
+                };
+                match resolved.executor {
+                    RuntimeIntrinsicExecutor::CharIsAscii => value.is_ascii(),
+                    RuntimeIntrinsicExecutor::CharIsAsciiDigit => value.is_ascii_digit(),
+                    RuntimeIntrinsicExecutor::CharIsAsciiAlphabetic => value.is_ascii_alphabetic(),
+                    RuntimeIntrinsicExecutor::CharIsAsciiLowercase => value.is_ascii_lowercase(),
+                    RuntimeIntrinsicExecutor::CharIsAsciiUppercase => value.is_ascii_uppercase(),
+                    RuntimeIntrinsicExecutor::CharIsAsciiAlphanumeric => value.is_ascii_alphanumeric(),
+                    RuntimeIntrinsicExecutor::CharIsAsciiHexDigit => value.is_ascii_hexdigit(),
+                    RuntimeIntrinsicExecutor::CharIsWhitespace => value.is_whitespace(),
+                    RuntimeIntrinsicExecutor::CharIsControl => value.is_control(),
+                    _ => unreachable!(),
+                }
+            }
+            RuntimeIntrinsicExecutor::OptionIsSome | RuntimeIntrinsicExecutor::OptionIsNone => {
+                let Some(is_some) = crate::primitive::option::option_presence_kernel(self, first) else {
+                    return Ok(Outcome::Miss);
+                };
+                if resolved.executor == RuntimeIntrinsicExecutor::OptionIsSome {
+                    is_some
+                } else {
+                    !is_some
+                }
+            }
+            RuntimeIntrinsicExecutor::StringIsCharBoundary => {
+                let Some(index) = second.and_then(Value::as_int) else {
+                    return Ok(Outcome::Miss);
+                };
+                let Some(string) = first.as_obj().and_then(|id| self.heap.as_string(id)) else {
+                    return Ok(Outcome::Miss);
+                };
+                crate::vm_counter!(self, string.borrowed_reads);
+                usize::try_from(index).ok().is_some_and(|offset| string.as_str().is_char_boundary(offset))
+            }
+            RuntimeIntrinsicExecutor::StringRawEquals => {
+                let Some(rhs) = second else {
+                    return Ok(Outcome::Miss);
+                };
+                if first.as_obj().and_then(|id| self.heap.as_string(id)).is_none() || rhs.as_obj().and_then(|id| self.heap.as_string(id)).is_none() {
+                    return Ok(Outcome::Miss);
+                }
+                first.value_eq(&rhs, &self.heap)
+            }
+            _ => {
+                return Err(RuntimeError::Internal(format!(
+                    "runtime intrinsic {:?} is marked branch-fusible but has no host-bool kernel",
+                    resolved.executor
+                ))
+                .into());
+            }
+        };
+        Ok(Outcome::Hit(predicate))
     }
 
     /// Cold borrowed semantic lane. The original operands stay rooted
@@ -810,7 +1705,7 @@ impl VM {
     #[cold]
     #[inline(never)]
     fn execute_complete_int_lane(&mut self, executor: RuntimeIntrinsicExecutor, lhs: Value, rhs: Value) -> PhResult<RuntimeIntrinsicOutcome> {
-        use crate::primitive::number::{borrowed_int_arithmetic, IntBinaryOp};
+        use crate::primitive::number::{IntBinaryOp, borrowed_int_arithmetic};
         let arithmetic = match executor {
             RuntimeIntrinsicExecutor::IntAddI64 => Some(IntBinaryOp::Add),
             RuntimeIntrinsicExecutor::IntSubI64 => Some(IntBinaryOp::Sub),
@@ -818,12 +1713,12 @@ impl VM {
             _ => None,
         };
         if let Some(operation) = arithmetic {
-            return match borrowed_int_arithmetic(self,lhs,rhs,operation) {
+            return match borrowed_int_arithmetic(self, lhs, rhs, operation) {
                 Some(result) => result.map(RuntimeIntrinsicOutcome::SlowHit),
                 None => Ok(RuntimeIntrinsicOutcome::Miss),
             };
         }
-        let Some(order) = crate::primitive::number::borrowed_int_compare(self,lhs,rhs) else {
+        let Some(order) = crate::primitive::number::borrowed_int_compare(self, lhs, rhs) else {
             return Ok(RuntimeIntrinsicOutcome::Miss);
         };
         let result = match executor {
@@ -831,77 +1726,103 @@ impl VM {
             RuntimeIntrinsicExecutor::IntLessEqualI64 => Value::bool(!order.is_gt()),
             RuntimeIntrinsicExecutor::IntGreaterI64 => Value::bool(order.is_gt()),
             RuntimeIntrinsicExecutor::IntGreaterEqualI64 => Value::bool(!order.is_lt()),
-            RuntimeIntrinsicExecutor::IntCompareI64 => crate::primitive::number::ordering_result(self,Some(order))?,
+            RuntimeIntrinsicExecutor::IntCompareI64 => crate::primitive::number::ordering_result(self, Some(order))?,
             _ => return Err(RuntimeError::Internal("unsupported complete Int comparison lane".into()).into()),
         };
         Ok(RuntimeIntrinsicOutcome::SlowHit(result))
     }
 
     #[inline(never)]
-    fn execute_structural_intrinsic(&mut self, executor: RuntimeIntrinsicExecutor, arity: usize) -> PhResult<RuntimeIntrinsicOutcome> {
-        let len = self.stack.len();
-        let receiver = self.stack[len - arity];
+    fn execute_structural_intrinsic_values(
+        &mut self,
+        executor: RuntimeIntrinsicExecutor,
+        receiver: Value,
+        argument: Option<Value>,
+    ) -> PhResult<RuntimeIntrinsicOutcome> {
         let structural = match executor {
-            RuntimeIntrinsicExecutor::OptionIsSome | RuntimeIntrinsicExecutor::OptionIsNone => {
-                crate::primitive::option::option_presence_kernel(self,receiver).map(|some| Value::bool(if executor == RuntimeIntrinsicExecutor::OptionIsSome { some } else { !some }))
-            },
-            RuntimeIntrinsicExecutor::StringByteCount => crate::primitive::string::string_byte_count_kernel(self,receiver),
-            RuntimeIntrinsicExecutor::StringHash => crate::primitive::string::string_hash_kernel(self,receiver),
-            RuntimeIntrinsicExecutor::ListLength => crate::primitive::list::list_raw_length_kernel(self,receiver),
-            RuntimeIntrinsicExecutor::ArrayLength => crate::primitive::array::array_raw_length_kernel(self,receiver),
-            RuntimeIntrinsicExecutor::VectorLength => crate::primitive::vector::vector_raw_length_kernel(self,receiver),
-            RuntimeIntrinsicExecutor::SliceLength => crate::primitive::slice::slice_raw_length_kernel(self,receiver),
-            RuntimeIntrinsicExecutor::TupleSize => crate::primitive::tuple::tuple_raw_size_kernel(self,receiver),
-            RuntimeIntrinsicExecutor::BytesSize => crate::primitive::bytes::bytes_raw_size_kernel(self,receiver),
+            RuntimeIntrinsicExecutor::OptionIsSome | RuntimeIntrinsicExecutor::OptionIsNone => crate::primitive::option::option_presence_kernel(self, receiver)
+                .map(|some| Value::bool(if executor == RuntimeIntrinsicExecutor::OptionIsSome { some } else { !some })),
+            RuntimeIntrinsicExecutor::StringByteCount => crate::primitive::string::string_byte_count_kernel(self, receiver),
+            RuntimeIntrinsicExecutor::StringHash => crate::primitive::string::string_hash_kernel(self, receiver),
+            RuntimeIntrinsicExecutor::ListLength => crate::primitive::list::list_raw_length_kernel(self, receiver),
+            RuntimeIntrinsicExecutor::ArrayLength => crate::primitive::array::array_raw_length_kernel(self, receiver),
+            RuntimeIntrinsicExecutor::VectorLength => crate::primitive::vector::vector_raw_length_kernel(self, receiver),
+            RuntimeIntrinsicExecutor::SliceLength => crate::primitive::slice::slice_raw_length_kernel(self, receiver),
+            RuntimeIntrinsicExecutor::TupleSize => crate::primitive::tuple::tuple_raw_size_kernel(self, receiver),
+            RuntimeIntrinsicExecutor::BytesSize => crate::primitive::bytes::bytes_raw_size_kernel(self, receiver),
             RuntimeIntrinsicExecutor::BytesRawAt => {
-                let Some(index) = self.stack[len - 1].as_int() else { return Ok(RuntimeIntrinsicOutcome::Miss); };
-                let Some(id) = receiver.as_obj().filter(|id| self.heap.as_bytes(*id).is_some()) else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                let Some(index) = argument.and_then(Value::as_int) else {
+                    return Ok(RuntimeIntrinsicOutcome::Miss);
+                };
+                let Some(id) = receiver.as_obj().filter(|id| self.heap.as_bytes(*id).is_some()) else {
+                    return Ok(RuntimeIntrinsicOutcome::Miss);
+                };
                 Some(crate::primitive::bytes::bytes_raw_at_immediate_kernel(self, id, index))
             }
             RuntimeIntrinsicExecutor::ListRawAt => {
-                let Some(index) = self.stack[len - 1].as_int() else { return Ok(RuntimeIntrinsicOutcome::Miss); };
-                let Some(id) = receiver.as_obj().filter(|id| self.heap.as_list(*id).is_some()) else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                let Some(index) = argument.and_then(Value::as_int) else {
+                    return Ok(RuntimeIntrinsicOutcome::Miss);
+                };
+                let Some(id) = receiver.as_obj().filter(|id| self.heap.as_list(*id).is_some()) else {
+                    return Ok(RuntimeIntrinsicOutcome::Miss);
+                };
                 Some(crate::primitive::list::list_raw_at_immediate_kernel(self, id, index))
             }
             RuntimeIntrinsicExecutor::ArrayRawAt => {
-                let Some(index) = self.stack[len - 1].as_int() else { return Ok(RuntimeIntrinsicOutcome::Miss); };
-                let Some(id) = receiver.as_obj().filter(|id| self.heap.as_array(*id).is_some()) else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                let Some(index) = argument.and_then(Value::as_int) else {
+                    return Ok(RuntimeIntrinsicOutcome::Miss);
+                };
+                let Some(id) = receiver.as_obj().filter(|id| self.heap.as_array(*id).is_some()) else {
+                    return Ok(RuntimeIntrinsicOutcome::Miss);
+                };
                 Some(crate::primitive::array::array_raw_at_immediate_kernel(self, id, index))
             }
             RuntimeIntrinsicExecutor::VectorRawAt => {
-                let Some(index) = self.stack[len - 1].as_int() else { return Ok(RuntimeIntrinsicOutcome::Miss); };
-                let Some(id) = receiver.as_obj().filter(|id| self.heap.as_vector(*id).is_some()) else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                let Some(index) = argument.and_then(Value::as_int) else {
+                    return Ok(RuntimeIntrinsicOutcome::Miss);
+                };
+                let Some(id) = receiver.as_obj().filter(|id| self.heap.as_vector(*id).is_some()) else {
+                    return Ok(RuntimeIntrinsicOutcome::Miss);
+                };
                 Some(crate::primitive::vector::vector_raw_at_immediate_kernel(self, id, index)?)
             }
             RuntimeIntrinsicExecutor::SliceRawAt => {
-                let Some(index) = self.stack[len - 1].as_int() else { return Ok(RuntimeIntrinsicOutcome::Miss); };
-                let Some(id) = receiver.as_obj().filter(|id| self.heap.as_slice(*id).is_some()) else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                let Some(index) = argument.and_then(Value::as_int) else {
+                    return Ok(RuntimeIntrinsicOutcome::Miss);
+                };
+                let Some(id) = receiver.as_obj().filter(|id| self.heap.as_slice(*id).is_some()) else {
+                    return Ok(RuntimeIntrinsicOutcome::Miss);
+                };
                 Some(crate::primitive::slice::slice_raw_at_immediate_kernel(self, id, index)?)
             }
             RuntimeIntrinsicExecutor::StringByteAt | RuntimeIntrinsicExecutor::StringIsCharBoundary => {
-                let Some(index) = self.stack[len-1].as_int() else { return Ok(RuntimeIntrinsicOutcome::Miss); };
-                let Some(string) = receiver.as_obj().and_then(|id| self.heap.as_string(id)) else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                let Some(index) = argument.and_then(Value::as_int) else {
+                    return Ok(RuntimeIntrinsicOutcome::Miss);
+                };
+                let Some(string) = receiver.as_obj().and_then(|id| self.heap.as_string(id)) else {
+                    return Ok(RuntimeIntrinsicOutcome::Miss);
+                };
                 let result = if executor == RuntimeIntrinsicExecutor::StringByteAt {
-                    crate::primitive::string::string_byte_at_index(string.as_str(),usize::try_from(index).ok())
+                    crate::primitive::string::string_byte_at_index(string.as_str(), usize::try_from(index).ok())
                 } else {
-                    crate::primitive::string::string_is_char_boundary_index(string.as_str(),usize::try_from(index).ok())
+                    crate::primitive::string::string_is_char_boundary_index(string.as_str(), usize::try_from(index).ok())
                 };
                 crate::vm_counter!(self, string.borrowed_reads);
                 Some(result)
-            },
+            }
             RuntimeIntrinsicExecutor::StringRawEquals => {
-                let rhs = self.stack[len-1];
-                if receiver.as_obj().and_then(|id| self.heap.as_string(id)).is_none()
-                    || rhs.as_obj().and_then(|id| self.heap.as_string(id)).is_none() {
+                let Some(rhs) = argument else {
+                    return Ok(RuntimeIntrinsicOutcome::Miss);
+                };
+                if receiver.as_obj().and_then(|id| self.heap.as_string(id)).is_none() || rhs.as_obj().and_then(|id| self.heap.as_string(id)).is_none() {
                     return Ok(RuntimeIntrinsicOutcome::Miss);
                 }
-                Some(Value::bool(receiver.value_eq(&rhs,&self.heap)))
-            },
+                Some(Value::bool(receiver.value_eq(&rhs, &self.heap)))
+            }
             _ => return Err(RuntimeError::Internal("unknown structural intrinsic executor".into()).into()),
         };
         Ok(structural.map_or(RuntimeIntrinsicOutcome::Miss, RuntimeIntrinsicOutcome::Hit))
     }
-
 }
 
 #[cfg(test)]
@@ -910,25 +1831,26 @@ mod tests {
     use crate::bytecode::Bytecode;
     use crate::callable::Callable;
     use crate::chunk::{Chunk, ExecutableRuntimeIntrinsicProof};
+    use crate::error::VmDriveResult;
     use crate::frame::CallContext;
     use crate::heap::{ClosureObject, Object};
     use crate::modules::semantic_lowering::BilateralOrientation;
     use crate::parameters::ParameterShape;
-    use crate::error::VmDriveResult;
     use num_bigint::BigInt;
     use std::rc::Rc;
-    use telos_common::runtime_intrinsic::{
-        RuntimeIntrinsicAuthoritySpec, RuntimeIntrinsicCoverage, RuntimeIntrinsicFastShape, RuntimeIntrinsicOperation,
-        RuntimeRepresentationProof,
-    };
     use telos_ast::ast::SourceRange;
+    use telos_common::runtime_intrinsic::{
+        RuntimeIntrinsicAuthoritySpec, RuntimeIntrinsicCoverage, RuntimeIntrinsicFastShape, RuntimeIntrinsicOperation, RuntimeRepresentationProof,
+    };
     use telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry;
 
     #[test]
     fn intrinsic_candidates_preserve_cfg_provenance_and_miss_order() {
         let mut chunk = Chunk::new();
-        let (callable, binding) = RuntimeIntrinsicRegistry::canonical().iter_callables()
-            .find(|(_, binding)| binding.operation == RuntimeIntrinsicOperation::NumberLess).unwrap();
+        let (callable, binding) = RuntimeIntrinsicRegistry::canonical()
+            .iter_callables()
+            .find(|(_, binding)| binding.operation == RuntimeIntrinsicOperation::NumberLess)
+            .unwrap();
         let mut proof = number_mul_proof();
         proof.operation = binding.operation;
         proof.callable = callable.clone();
@@ -937,48 +1859,92 @@ mod tests {
         for instruction in [
             Bytecode::GetLocal(0),
             Bytecode::GetLocal(1),
-            Bytecode::TryRuntimeIntrinsic { site: 0, operands: 2, miss_offset: 2 },
+            Bytecode::TryRuntimeIntrinsic {
+                site: 0,
+                operands: 2,
+                miss_offset: 2,
+            },
             Bytecode::JumpIfFalse(2),
             Bytecode::Return,
             Bytecode::Return,
             Bytecode::Return,
         ] {
-            chunk.add_instruction(instruction,SourceRange::default());
+            chunk.add_instruction(instruction, SourceRange::default());
         }
         chunk.materialize_runtime_intrinsics().unwrap();
         let original = chunk.code.clone();
         let candidates = chunk.intrinsic_transform_candidates();
-        assert_eq!(candidates, vec![IntrinsicTransformCandidate {
-            head_ip: 0, intrinsic_ip: 2, site: 0,
-            input: Some(IntrinsicProducerPlan::BinaryLocalLocal(0,1)),
-            miss_ip: Some(5), false_branch_ip: Some(6),
-        }]);
+        assert_eq!(
+            candidates,
+            vec![IntrinsicTransformCandidate {
+                head_ip: 0,
+                intrinsic_ip: 2,
+                site: 0,
+                input: Some(IntrinsicProducerPlan::BinaryLocalLocal(0, 1)),
+                miss_ip: Some(5),
+                false_branch_ip: Some(6),
+            }]
+        );
         assert_eq!(chunk.code, original);
-        assert!(!intrinsic_batching_allowed());
-        let mut stack = vec![Value::int(99),Value::float(2.5),Value::int(3)];
-        candidates[0].input.unwrap().reconstruct(&mut stack,1,&[]).unwrap();
-        assert_eq!(stack, vec![Value::int(99),Value::float(2.5),Value::int(3),Value::float(2.5),Value::int(3)]);
+        let mut stack = vec![Value::int(99), Value::float(2.5), Value::int(3)];
+        candidates[0].input.unwrap().reconstruct(&mut stack, 1, &[]).unwrap();
+        assert_eq!(stack, vec![Value::int(99), Value::float(2.5), Value::int(3), Value::float(2.5), Value::int(3)]);
         for (plan, expected) in [
             (IntrinsicProducerPlan::UnaryLocal(0), vec![Value::int(11)]),
-            (IntrinsicProducerPlan::BinaryLocalConst(0,0),vec![Value::int(11),Value::int(42)]),
-            (IntrinsicProducerPlan::BinaryConstLocal(0,0),vec![Value::int(42),Value::int(11)]),
+            (IntrinsicProducerPlan::BinaryLocalConst(0, 0), vec![Value::int(11), Value::int(42)]),
+            (IntrinsicProducerPlan::BinaryConstLocal(0, 0), vec![Value::int(42), Value::int(11)]),
         ] {
             let mut stack = vec![Value::int(11)];
-            plan.reconstruct(&mut stack,0,&[Value::int(42)]).unwrap();
-            assert_eq!(&stack[1..],expected.as_slice());
+            plan.reconstruct(&mut stack, 0, &[Value::int(42)]).unwrap();
+            assert_eq!(&stack[1..], expected.as_slice());
         }
-        // Every relative target into an interior defeats that transform.
+        // Producer-interior entries defeat input quickening. The real branch
+        // remains independently executable under the runtime overlay.
         let mut targeted = chunk.clone();
         targeted.code[4] = Bytecode::Jump(-4); // target second producer at 1
-        assert_eq!(targeted.intrinsic_transform_candidates()[0].input,None);
-        targeted.code[4] = Bytecode::Jump(-2); // target consumer at 3
-        assert_eq!(targeted.intrinsic_transform_candidates()[0].false_branch_ip,None);
+        assert_eq!(targeted.intrinsic_transform_candidates()[0].input, None);
+        targeted.code[4] = Bytecode::Jump(-2); // independently enter consumer at 3
+        assert_eq!(
+            targeted.intrinsic_transform_candidates()[0].false_branch_ip,
+            Some(6),
+            "runtime overlay leaves the real branch intact for independent predecessors"
+        );
         targeted.code[4] = Bytecode::Return;
-        targeted.resolved_call_environments.insert(2,0);
+        targeted.resolved_call_environments.insert(2, 0);
         assert!(targeted.intrinsic_transform_candidates().is_empty());
         targeted.resolved_call_environments.clear();
-        targeted.portable_case_trait_sites.push(telos_compiler_artifact::executable::prototype::PortableCaseTraitSiteV1 { instruction:1, operation:0 });
-        assert_eq!(targeted.intrinsic_transform_candidates()[0].input,None);
+        targeted
+            .portable_case_trait_sites
+            .push(telos_compiler_artifact::executable::prototype::PortableCaseTraitSiteV1 { instruction: 1, operation: 0 });
+        assert_eq!(targeted.intrinsic_transform_candidates()[0].input, None);
+    }
+
+    #[test]
+    fn intrinsic_batching_policy_denies_active_execution_control_and_reactor_sources() {
+        use crate::vm::execution_control::{ExecutionBudget, ExecutionCancellation};
+        use std::time::Duration;
+
+        let mut vm = VM::new();
+        vm.force_gc();
+        assert!(vm.intrinsic_batching_allowed(), "ordinary unbounded VM should admit a short batch");
+
+        vm.set_execution_control(ExecutionBudget::default(), ExecutionCancellation::new());
+        assert!(
+            !vm.intrinsic_batching_allowed(),
+            "active execution control requires every logical service point"
+        );
+        vm.clear_execution_control();
+        assert!(vm.intrinsic_batching_allowed());
+
+        let token = vm.reactor.register_timer(crate::heap::ObjRef::from_opaque_u64(7), Duration::from_secs(60));
+        assert!(!vm.intrinsic_batching_allowed(), "active reactor progress requires ordinary service cadence");
+        assert!(vm.reactor.registry.cancel(token));
+        assert!(vm.intrinsic_batching_allowed());
+
+        vm.heap.set_gc_stress_interval_for_test(Some(1));
+        assert!(!vm.intrinsic_batching_allowed(), "GC stress requires every logical dispatch safepoint");
+        vm.heap.set_gc_stress_interval_for_test(None);
+        assert!(vm.intrinsic_batching_allowed());
     }
 
     #[test]
@@ -989,7 +1955,7 @@ mod tests {
         let array = vm.heap.alloc_array(vec![Value::int(3), Value::int(4)]);
         let vector = vm.heap.alloc_vector(vec![Value::int(5)]);
         let slice = vm.heap.alloc_slice_from_range(array, 0, 1).unwrap();
-        let bytes = vm.heap.alloc_bytes(crate::heap::BytesObject::from_vec(vec![1,2,3]));
+        let bytes = vm.heap.alloc_bytes(crate::heap::BytesObject::from_vec(vec![1, 2, 3]));
         let text = vm.heap.alloc_string("aé😀".into());
         let boxed = vm.heap.alloc_option_some(Value::none(), None);
         let cases = [
@@ -1000,9 +1966,9 @@ mod tests {
             (Op::BytesSize, vec![Value::obj(bytes)], Value::int(3)),
             (Op::TupleSize, vec![Value::unit()], Value::int(0)),
             (Op::StringByteCount, vec![Value::obj(text)], Value::int(7)),
-            (Op::StringRawEquals, vec![Value::obj(text),Value::obj(text)], Value::bool(true)),
-            (Op::StringByteAt, vec![Value::obj(text),Value::int(1)], Value::int(195).wrap_some().unwrap()),
-            (Op::StringIsCharBoundary, vec![Value::obj(text),Value::int(2)], Value::bool(false)),
+            (Op::StringRawEquals, vec![Value::obj(text), Value::obj(text)], Value::bool(true)),
+            (Op::StringByteAt, vec![Value::obj(text), Value::int(1)], Value::int(195).wrap_some().unwrap()),
+            (Op::StringIsCharBoundary, vec![Value::obj(text), Value::int(2)], Value::bool(false)),
             (Op::OptionIsSome, vec![Value::obj(boxed)], Value::bool(true)),
             (Op::OptionIsSome, vec![Value::none()], Value::bool(false)),
             (Op::OptionIsNone, vec![Value::int(7).wrap_some().unwrap()], Value::bool(false)),
@@ -1021,8 +1987,10 @@ mod tests {
             (Op::SliceRawAt, vec![Value::obj(slice), Value::int(-1)], Value::int(3)),
         ];
         for (operation, operands, expected) in cases {
-            let (callable,binding) = RuntimeIntrinsicRegistry::canonical().iter_callables()
-                .find(|(_, b)| b.operation == operation).expect("canonical structural binding");
+            let (callable, binding) = RuntimeIntrinsicRegistry::canonical()
+                .iter_callables()
+                .find(|(_, b)| b.operation == operation)
+                .expect("canonical structural binding");
             let mut proof = number_mul_proof();
             proof.operation = operation;
             proof.callable = callable.clone();
@@ -1031,15 +1999,25 @@ mod tests {
             proof.orientation = None;
             let resolved = resolve_runtime_intrinsic(&proof).unwrap();
             vm.stack = operands.clone();
-            assert_eq!(vm.execute_resolved_stack_intrinsic(resolved, operands.len() as u8).unwrap(),RuntimeIntrinsicOutcome::Hit(expected),"{operation:?}");
-            assert_eq!(vm.stack,operands,"kernel must not alter the operand window");
-            vm.stack = vec![Value::int(123);operands.len()];
-            assert_eq!(vm.execute_resolved_stack_intrinsic(resolved,operands.len() as u8).unwrap(),RuntimeIntrinsicOutcome::Miss,"{operation:?}");
+            assert_eq!(
+                vm.execute_resolved_stack_intrinsic(resolved, operands.len() as u8).unwrap(),
+                RuntimeIntrinsicOutcome::Hit(expected),
+                "{operation:?}"
+            );
+            assert_eq!(vm.stack, operands, "kernel must not alter the operand window");
+            vm.stack = vec![Value::int(123); operands.len()];
+            assert_eq!(
+                vm.execute_resolved_stack_intrinsic(resolved, operands.len() as u8).unwrap(),
+                RuntimeIntrinsicOutcome::Miss,
+                "{operation:?}"
+            );
         }
         // VectorRawAt and SliceRawAt raise on out-of-range immediate index and miss on non-Int index.
         for (operation, receiver) in [(Op::VectorRawAt, Value::obj(vector)), (Op::SliceRawAt, Value::obj(slice))] {
-            let (callable, binding) = RuntimeIntrinsicRegistry::canonical().iter_callables()
-                .find(|(_, b)| b.operation == operation).expect("canonical structural binding");
+            let (callable, binding) = RuntimeIntrinsicRegistry::canonical()
+                .iter_callables()
+                .find(|(_, b)| b.operation == operation)
+                .expect("canonical structural binding");
             let mut proof = number_mul_proof();
             proof.operation = operation;
             proof.callable = callable.clone();
@@ -1048,9 +2026,16 @@ mod tests {
             proof.orientation = None;
             let resolved = resolve_runtime_intrinsic(&proof).unwrap();
             vm.stack = vec![receiver, Value::int(9)];
-            assert!(vm.execute_resolved_stack_intrinsic(resolved, 2).is_err(), "{operation:?} out-of-range must raise");
+            assert!(
+                vm.execute_resolved_stack_intrinsic(resolved, 2).is_err(),
+                "{operation:?} out-of-range must raise"
+            );
             vm.stack = vec![receiver, Value::float(0.0)];
-            assert_eq!(vm.execute_resolved_stack_intrinsic(resolved, 2).unwrap(), RuntimeIntrinsicOutcome::Miss, "{operation:?} float index must miss");
+            assert_eq!(
+                vm.execute_resolved_stack_intrinsic(resolved, 2).unwrap(),
+                RuntimeIntrinsicOutcome::Miss,
+                "{operation:?} float index must miss"
+            );
         }
     }
 
@@ -1072,7 +2057,75 @@ mod tests {
         }
     }
 
-    fn run_chunk(vm: &mut VM, chunk: Chunk) -> VmDriveResult<Value> {
+    fn bool_not_proof() -> ExecutableRuntimeIntrinsicProof {
+        let registry = RuntimeIntrinsicRegistry::canonical();
+        let (callable, binding) = registry
+            .iter_callables()
+            .find(|(_, entry)| entry.operation == RuntimeIntrinsicOperation::BoolNot)
+            .expect("canonical BoolNot binding");
+        ExecutableRuntimeIntrinsicProof {
+            operation: RuntimeIntrinsicOperation::BoolNot,
+            callable: callable.clone(),
+            representation: RuntimeRepresentationProof::Guarded(RuntimeIntrinsicFastShape::Bool),
+            authority: RuntimeIntrinsicAuthoritySpec::ExactCallable,
+            coverage: RuntimeIntrinsicCoverage::FastShapeOnly,
+            native_key: binding.native_key,
+            orientation: None,
+            wrapper_certificate: None,
+        }
+    }
+
+    fn guaranteed_bool_not_proof() -> ExecutableRuntimeIntrinsicProof {
+        let mut proof = bool_not_proof();
+        proof.representation = RuntimeRepresentationProof::Guaranteed {
+            shape: RuntimeIntrinsicFastShape::Bool,
+            basis: telos_common::runtime_intrinsic::RuntimeRepresentationGuaranteeBasis::CanonicalDomain,
+        };
+        proof
+    }
+
+    fn number_less_proof() -> ExecutableRuntimeIntrinsicProof {
+        let registry = RuntimeIntrinsicRegistry::canonical();
+        let (callable, binding) = registry
+            .iter_callables()
+            .find(|(_, entry)| {
+                entry.operation == RuntimeIntrinsicOperation::NumberLess
+                    && entry.supported_shapes.contains(&RuntimeIntrinsicFastShape::ImmediateIntImmediateInt)
+            })
+            .expect("canonical NumberLess Int-capable binding");
+        ExecutableRuntimeIntrinsicProof {
+            operation: RuntimeIntrinsicOperation::NumberLess,
+            callable: callable.clone(),
+            representation: RuntimeRepresentationProof::Guarded(RuntimeIntrinsicFastShape::ImmediateIntImmediateInt),
+            authority: RuntimeIntrinsicAuthoritySpec::ExactCallable,
+            coverage: RuntimeIntrinsicCoverage::FastShapeOnly,
+            native_key: binding.native_key,
+            orientation: Some(BilateralOrientation::Direct),
+            wrapper_certificate: None,
+        }
+    }
+
+    fn float_less_proof() -> ExecutableRuntimeIntrinsicProof {
+        let registry = RuntimeIntrinsicRegistry::canonical();
+        let (callable, binding) = registry
+            .iter_callables()
+            .find(|(_, entry)| {
+                entry.operation == RuntimeIntrinsicOperation::NumberLess && entry.supported_shapes.contains(&RuntimeIntrinsicFastShape::FloatFloat)
+            })
+            .expect("canonical NumberLess Float binding");
+        ExecutableRuntimeIntrinsicProof {
+            operation: RuntimeIntrinsicOperation::NumberLess,
+            callable: callable.clone(),
+            representation: RuntimeRepresentationProof::Guarded(RuntimeIntrinsicFastShape::FloatFloat),
+            authority: RuntimeIntrinsicAuthoritySpec::ExactCallable,
+            coverage: RuntimeIntrinsicCoverage::FastShapeOnly,
+            native_key: binding.native_key,
+            orientation: Some(BilateralOrientation::Direct),
+            wrapper_certificate: None,
+        }
+    }
+
+    fn run_chunk_with_locals(vm: &mut VM, chunk: Chunk, locals: &[Value]) -> VmDriveResult<Value> {
         let module = vm.create_module("rif_vm_test", "rif_vm_test");
         let callable = Rc::new(Callable {
             chunk,
@@ -1095,10 +2148,473 @@ mod tests {
             intrinsic_context: None,
         })));
         vm.stack.clear();
+        vm.stack.extend_from_slice(locals);
         vm.frames.clear();
         let frame = vm.new_call_frame(closure, CallContext::Module { module }, 0, 0, None);
         vm.frames.push(frame);
         vm.run_until(0)
+    }
+
+    fn run_chunk(vm: &mut VM, chunk: Chunk) -> VmDriveResult<Value> {
+        run_chunk_with_locals(vm, chunk, &[])
+    }
+
+    fn build_quickened_local_mul_chunk(miss_marker: Value) -> Chunk {
+        let mut chunk = Chunk::new();
+        let site = chunk
+            .executable_semantics
+            .add_runtime_intrinsic_proof(number_mul_proof(), SourceRange::default())
+            .expect("site 0");
+        let marker = chunk.add_constant(miss_marker, SourceRange::default()).expect("marker");
+        for instruction in [
+            Bytecode::GetLocal(0),
+            Bytecode::GetLocal(1),
+            Bytecode::TryRuntimeIntrinsic {
+                site,
+                operands: 2,
+                miss_offset: 1,
+            },
+            Bytecode::Return,
+            Bytecode::Pop,
+            Bytecode::Pop,
+            Bytecode::Constant(marker),
+            Bytecode::Return,
+        ] {
+            chunk.add_instruction(instruction, SourceRange::default());
+        }
+        chunk.materialize_runtime_intrinsics().expect("materialize RIF-011 plan");
+        assert_eq!(
+            chunk.intrinsic_transform_plan_at(0).and_then(|plan| plan.input),
+            Some(IntrinsicProducerPlan::BinaryLocalLocal(0, 1))
+        );
+        chunk
+    }
+
+    fn build_quickened_mixed_mul_chunk(local_first: bool) -> Chunk {
+        let mut chunk = Chunk::new();
+        let site = chunk
+            .executable_semantics
+            .add_runtime_intrinsic_proof(number_mul_proof(), SourceRange::default())
+            .expect("site 0");
+        let constant = chunk
+            .add_constant(Value::int(if local_first { 7 } else { 6 }), SourceRange::default())
+            .expect("constant operand");
+        let marker = chunk.add_constant(Value::int(-1), SourceRange::default()).expect("marker");
+        let producers = if local_first {
+            [Bytecode::GetLocal(0), Bytecode::Constant(constant)]
+        } else {
+            [Bytecode::Constant(constant), Bytecode::GetLocal(0)]
+        };
+        for instruction in [
+            producers[0],
+            producers[1],
+            Bytecode::TryRuntimeIntrinsic {
+                site,
+                operands: 2,
+                miss_offset: 1,
+            },
+            Bytecode::Return,
+            Bytecode::Pop,
+            Bytecode::Pop,
+            Bytecode::Constant(marker),
+            Bytecode::Return,
+        ] {
+            chunk.add_instruction(instruction, SourceRange::default());
+        }
+        chunk.materialize_runtime_intrinsics().expect("materialize mixed RIF-011 plan");
+        let plan = chunk.intrinsic_transform_plan_at(0).expect("mixed producer plan");
+        assert_eq!(
+            plan.input,
+            Some(if local_first {
+                IntrinsicProducerPlan::BinaryLocalConst(0, constant)
+            } else {
+                IntrinsicProducerPlan::BinaryConstLocal(constant, 0)
+            })
+        );
+        chunk
+    }
+
+    fn build_quickened_bool_not_chunk() -> Chunk {
+        let mut chunk = Chunk::new();
+        let site = chunk
+            .executable_semantics
+            .add_runtime_intrinsic_proof(bool_not_proof(), SourceRange::default())
+            .expect("site 0");
+        let marker = chunk.add_constant(Value::bool(false), SourceRange::default()).expect("marker");
+        for instruction in [
+            Bytecode::GetLocal(0),
+            Bytecode::TryRuntimeIntrinsic {
+                site,
+                operands: 1,
+                miss_offset: 1,
+            },
+            Bytecode::Return,
+            Bytecode::Pop,
+            Bytecode::Constant(marker),
+            Bytecode::Return,
+        ] {
+            chunk.add_instruction(instruction, SourceRange::default());
+        }
+        chunk.materialize_runtime_intrinsics().expect("materialize unary RIF-011 plan");
+        assert_eq!(
+            chunk.intrinsic_transform_plan_at(0).and_then(|plan| plan.input),
+            Some(IntrinsicProducerPlan::UnaryLocal(0))
+        );
+        chunk
+    }
+
+    #[test]
+    fn rif_011_all_input_plan_shapes_execute_directly() {
+        let mut vm = VM::new();
+        vm.force_gc();
+
+        let local_const = build_quickened_mixed_mul_chunk(true);
+        assert_eq!(
+            run_chunk_with_locals(&mut vm, local_const, &[Value::int(6)])
+                .expect("local/constant quickening")
+                .as_int(),
+            Some(42)
+        );
+
+        let const_local = build_quickened_mixed_mul_chunk(false);
+        assert_eq!(
+            run_chunk_with_locals(&mut vm, const_local, &[Value::int(7)])
+                .expect("constant/local quickening")
+                .as_int(),
+            Some(42)
+        );
+
+        let unary = build_quickened_bool_not_chunk();
+        assert_eq!(
+            run_chunk_with_locals(&mut vm, unary, &[Value::bool(true)])
+                .expect("unary local quickening")
+                .as_bool(),
+            Some(false)
+        );
+    }
+
+    #[test]
+    fn rif_011_input_quickening_hit_and_miss_preserve_logical_stack_semantics() {
+        let mut vm = VM::new();
+        vm.force_gc();
+
+        let hit = build_quickened_local_mul_chunk(Value::int(-1));
+        assert_eq!(
+            run_chunk_with_locals(&mut vm, hit, &[Value::int(6), Value::int(7)])
+                .expect("quickened hit")
+                .as_int(),
+            Some(42)
+        );
+
+        let miss = build_quickened_local_mul_chunk(Value::int(-1));
+        assert_eq!(
+            run_chunk_with_locals(&mut vm, miss, &[Value::float(6.0), Value::int(7)])
+                .expect("quickened miss fallback")
+                .as_int(),
+            Some(-1)
+        );
+    }
+
+    #[test]
+    fn rif_011_quickened_error_publishes_intrinsic_logical_ip() {
+        let mut vm = VM::new();
+        vm.force_gc();
+        vm.numeric_policy.max_integer_bits = Some(64);
+        let chunk = build_quickened_local_mul_chunk(Value::int(-1));
+        let error = run_chunk_with_locals(&mut vm, chunk, &[Value::int(i64::MAX), Value::int(i64::MAX)])
+            .expect_err("numeric limit must propagate from the quickened intrinsic");
+        assert!(format!("{error:?}").contains("bit") || format!("{error:?}").contains("limit") || format!("{error:?}").contains("overflow"));
+        assert_eq!(
+            vm.frames.last().map(|frame| frame.ip),
+            Some(3),
+            "traceback convention must observe intrinsic_ip + 1"
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "runtime-counters")]
+    fn rif_011_input_quickening_records_physical_execution_and_policy_denial() {
+        use crate::vm::execution_control::{ExecutionBudget, ExecutionCancellation};
+
+        let mut vm = VM::new();
+        vm.force_gc();
+        vm.runtime_counters.reset();
+        let chunk = build_quickened_local_mul_chunk(Value::int(-1));
+        assert_eq!(
+            run_chunk_with_locals(&mut vm, chunk, &[Value::int(6), Value::int(7)])
+                .expect("quickened hit")
+                .as_int(),
+            Some(42)
+        );
+        let op = vm.runtime_counters.runtime_intrinsic.operation("NumberMul").expect("NumberMul counters");
+        assert_eq!(op.quickened_sites, 1);
+        assert_eq!(op.fast_hits, 1);
+        assert_eq!(op.generic_fallbacks, 0);
+        let quickened_dispatch_iterations = vm.runtime_counters.frame.dispatch_iterations;
+
+        vm.runtime_counters.reset();
+        vm.set_execution_control(ExecutionBudget::default(), ExecutionCancellation::new());
+        let chunk = build_quickened_local_mul_chunk(Value::int(-1));
+        assert_eq!(
+            run_chunk_with_locals(&mut vm, chunk, &[Value::int(6), Value::int(7)])
+                .expect("ordinary guarded hit under execution control")
+                .as_int(),
+            Some(42)
+        );
+        vm.clear_execution_control();
+        let op = vm.runtime_counters.runtime_intrinsic.operation("NumberMul").expect("NumberMul counters");
+        assert_eq!(op.quickened_sites, 0);
+        assert_eq!(op.fast_hits, 1);
+        assert_eq!(
+            vm.runtime_counters.frame.dispatch_iterations,
+            quickened_dispatch_iterations + 2,
+            "binary local/local quickening must remove exactly two producer dispatch iterations"
+        );
+    }
+
+    fn build_fused_less_chunk(use_locals: bool) -> Chunk {
+        let mut chunk = Chunk::new();
+        let site = chunk
+            .executable_semantics
+            .add_runtime_intrinsic_proof(number_less_proof(), SourceRange::default())
+            .expect("site 0");
+        let true_value = chunk.add_constant(Value::int(1), SourceRange::default()).expect("true");
+        let false_value = chunk.add_constant(Value::int(0), SourceRange::default()).expect("false");
+        let miss_value = chunk.add_constant(Value::int(-1), SourceRange::default()).expect("miss");
+        let lhs = chunk.add_constant(Value::int(2), SourceRange::default()).expect("lhs");
+        let rhs = chunk.add_constant(Value::int(3), SourceRange::default()).expect("rhs");
+
+        let producers = if use_locals {
+            [Bytecode::GetLocal(0), Bytecode::GetLocal(1)]
+        } else {
+            [Bytecode::Constant(lhs), Bytecode::Constant(rhs)]
+        };
+        for instruction in [
+            producers[0],
+            producers[1],
+            Bytecode::TryRuntimeIntrinsic {
+                site,
+                operands: 2,
+                miss_offset: 5,
+            },
+            Bytecode::JumpIfFalse(2),
+            Bytecode::Constant(true_value),
+            Bytecode::Return,
+            Bytecode::Constant(false_value),
+            Bytecode::Return,
+            Bytecode::Pop,
+            Bytecode::Pop,
+            Bytecode::Constant(miss_value),
+            Bytecode::Return,
+        ] {
+            chunk.add_instruction(instruction, SourceRange::default());
+        }
+        chunk.materialize_runtime_intrinsics().expect("materialize RIF-012 plan");
+
+        let expected_head = if use_locals { 0 } else { 2 };
+        let plan = chunk.intrinsic_transform_plan_at(expected_head).expect("fused predicate plan");
+        assert_eq!(plan.intrinsic_ip, 2);
+        assert_eq!(plan.false_branch_ip, Some(6));
+        assert_eq!(plan.miss_ip, Some(8));
+        assert_eq!(plan.input, use_locals.then_some(IntrinsicProducerPlan::BinaryLocalLocal(0, 1)));
+        chunk
+    }
+
+    fn build_fused_float_less_chunk() -> Chunk {
+        let mut chunk = Chunk::new();
+        let site = chunk
+            .executable_semantics
+            .add_runtime_intrinsic_proof(float_less_proof(), SourceRange::default())
+            .expect("site 0");
+        let true_value = chunk.add_constant(Value::int(1), SourceRange::default()).expect("true");
+        let false_value = chunk.add_constant(Value::int(0), SourceRange::default()).expect("false");
+        let miss_value = chunk.add_constant(Value::int(-1), SourceRange::default()).expect("miss");
+        for instruction in [
+            Bytecode::GetLocal(0),
+            Bytecode::GetLocal(1),
+            Bytecode::TryRuntimeIntrinsic {
+                site,
+                operands: 2,
+                miss_offset: 5,
+            },
+            Bytecode::JumpIfFalse(2),
+            Bytecode::Constant(true_value),
+            Bytecode::Return,
+            Bytecode::Constant(false_value),
+            Bytecode::Return,
+            Bytecode::Pop,
+            Bytecode::Pop,
+            Bytecode::Constant(miss_value),
+            Bytecode::Return,
+        ] {
+            chunk.add_instruction(instruction, SourceRange::default());
+        }
+        chunk.materialize_runtime_intrinsics().expect("materialize Float RIF-012 plan");
+        chunk
+    }
+
+    #[test]
+    fn rif_012_float_branch_fusion_preserves_ieee_predicate_semantics() {
+        let mut vm = VM::new();
+        vm.force_gc();
+        for (lhs, rhs, expected) in [
+            (f64::NAN, 1.0, 0),
+            (-0.0, 0.0, 0),
+            (f64::NEG_INFINITY, f64::INFINITY, 1),
+            (0.0, f64::from_bits(1), 1),
+        ] {
+            let chunk = build_fused_float_less_chunk();
+            assert_eq!(
+                run_chunk_with_locals(&mut vm, chunk, &[Value::float(lhs), Value::float(rhs)])
+                    .expect("fused Float branch")
+                    .as_int(),
+                Some(expected),
+                "lhs={lhs:?}, rhs={rhs:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn rif_012_host_bool_kernels_cover_fusible_catalog_and_large_int_slow_lane() {
+        fn resolved(executor: RuntimeIntrinsicExecutor) -> ResolvedRuntimeIntrinsic {
+            ResolvedRuntimeIntrinsic {
+                executor,
+                input_plan: RuntimeIntrinsicInputPlan::Stack,
+                flags: RuntimeIntrinsicExecutionFlags(RuntimeIntrinsicExecutionFlags::BRANCH_FUSIBLE),
+            }
+        }
+
+        let mut vm = VM::new();
+        vm.force_gc();
+
+        assert_eq!(
+            vm.execute_resolved_predicate_intrinsic(resolved(RuntimeIntrinsicExecutor::BoolNot), Value::bool(true), None)
+                .unwrap(),
+            RuntimeIntrinsicPredicateOutcome::Hit(false)
+        );
+        assert_eq!(
+            vm.execute_resolved_predicate_intrinsic(resolved(RuntimeIntrinsicExecutor::CharIsAsciiAlphabetic), Value::char('A'), None,)
+                .unwrap(),
+            RuntimeIntrinsicPredicateOutcome::Hit(true)
+        );
+        assert_eq!(
+            vm.execute_resolved_predicate_intrinsic(resolved(RuntimeIntrinsicExecutor::FloatIsNaN), Value::float(f64::NAN), None,)
+                .unwrap(),
+            RuntimeIntrinsicPredicateOutcome::Hit(true)
+        );
+
+        let some = Value::obj(vm.heap.alloc_option_some(Value::int(7), None));
+        assert_eq!(
+            vm.execute_resolved_predicate_intrinsic(resolved(RuntimeIntrinsicExecutor::OptionIsSome), some, None)
+                .unwrap(),
+            RuntimeIntrinsicPredicateOutcome::Hit(true)
+        );
+        assert_eq!(
+            vm.execute_resolved_predicate_intrinsic(resolved(RuntimeIntrinsicExecutor::OptionIsNone), Value::none(), None)
+                .unwrap(),
+            RuntimeIntrinsicPredicateOutcome::Hit(true)
+        );
+
+        let left = Value::obj(vm.heap.alloc_string("aé".into()));
+        let equal = Value::obj(vm.heap.alloc_string("aé".into()));
+        assert_eq!(
+            vm.execute_resolved_predicate_intrinsic(resolved(RuntimeIntrinsicExecutor::StringIsCharBoundary), left, Some(Value::int(2)),)
+                .unwrap(),
+            RuntimeIntrinsicPredicateOutcome::Hit(false)
+        );
+        assert_eq!(
+            vm.execute_resolved_predicate_intrinsic(resolved(RuntimeIntrinsicExecutor::StringRawEquals), left, Some(equal))
+                .unwrap(),
+            RuntimeIntrinsicPredicateOutcome::Hit(true)
+        );
+
+        let mut complete = number_less_proof();
+        complete.coverage = RuntimeIntrinsicCoverage::CompleteSemanticDomain;
+        let complete = resolve_runtime_intrinsic(&complete).expect("complete-domain NumberLess");
+        let large = Value::obj(vm.heap.alloc(Object::LargeInt(BigInt::from(1i128 << 80))));
+        let larger = Value::obj(vm.heap.alloc(Object::LargeInt(BigInt::from((1i128 << 80) + 1))));
+        assert_eq!(
+            vm.execute_resolved_predicate_intrinsic(complete, large, Some(larger)).unwrap(),
+            RuntimeIntrinsicPredicateOutcome::SlowHit(true)
+        );
+    }
+
+    #[test]
+    fn rif_012_predicate_branch_fusion_preserves_true_false_and_guarded_miss() {
+        let mut vm = VM::new();
+        vm.force_gc();
+
+        let true_chunk = build_fused_less_chunk(true);
+        assert_eq!(
+            run_chunk_with_locals(&mut vm, true_chunk, &[Value::int(2), Value::int(3)])
+                .expect("fused true branch")
+                .as_int(),
+            Some(1)
+        );
+
+        let false_chunk = build_fused_less_chunk(true);
+        assert_eq!(
+            run_chunk_with_locals(&mut vm, false_chunk, &[Value::int(4), Value::int(3)])
+                .expect("fused false branch")
+                .as_int(),
+            Some(0)
+        );
+
+        let miss_chunk = build_fused_less_chunk(true);
+        assert_eq!(
+            run_chunk_with_locals(&mut vm, miss_chunk, &[Value::float(2.0), Value::int(3)])
+                .expect("fused guarded miss")
+                .as_int(),
+            Some(-1)
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "runtime-counters")]
+    fn rif_012_branch_only_and_composed_plans_record_physical_fusion() {
+        let mut vm = VM::new();
+        vm.force_gc();
+
+        vm.runtime_counters.reset();
+        let composed = build_fused_less_chunk(true);
+        assert_eq!(
+            run_chunk_with_locals(&mut vm, composed, &[Value::int(2), Value::int(3)])
+                .expect("composed fusion")
+                .as_int(),
+            Some(1)
+        );
+        let op = vm.runtime_counters.runtime_intrinsic.operation("NumberLess").expect("NumberLess counters");
+        assert_eq!(op.quickened_sites, 1);
+        assert_eq!(op.branch_fusions, 1);
+        assert_eq!(op.fast_hits, 1);
+
+        vm.runtime_counters.reset();
+        let branch_only = build_fused_less_chunk(false);
+        assert_eq!(run_chunk(&mut vm, branch_only).expect("branch-only fusion").as_int(), Some(1));
+        let op = vm.runtime_counters.runtime_intrinsic.operation("NumberLess").expect("NumberLess counters");
+        assert_eq!(op.quickened_sites, 0);
+        assert_eq!(op.branch_fusions, 1);
+        assert_eq!(op.fast_hits, 1);
+        let fused_branch_dispatch_iterations = vm.runtime_counters.frame.dispatch_iterations;
+
+        use crate::vm::execution_control::{ExecutionBudget, ExecutionCancellation};
+        vm.runtime_counters.reset();
+        vm.set_execution_control(ExecutionBudget::default(), ExecutionCancellation::new());
+        let denied = build_fused_less_chunk(false);
+        assert_eq!(
+            run_chunk(&mut vm, denied).expect("unfused execution under active execution control").as_int(),
+            Some(1)
+        );
+        vm.clear_execution_control();
+        let op = vm.runtime_counters.runtime_intrinsic.operation("NumberLess").expect("NumberLess counters");
+        assert_eq!(op.quickened_sites, 0);
+        assert_eq!(op.branch_fusions, 0);
+        assert_eq!(op.fast_hits, 1);
+        assert_eq!(
+            vm.runtime_counters.frame.dispatch_iterations,
+            fused_branch_dispatch_iterations + 1,
+            "predicate/branch fusion must remove exactly the JumpIfFalse dispatch iteration"
+        );
     }
 
     /// Builds a chunk that pushes `lhs`, `rhs`, executes `TryRuntimeIntrinsic { site: 0, operands: 2, miss_offset: 1 }`:
@@ -1163,7 +2679,11 @@ mod tests {
         vm.stack.push(Value::int(6789));
         crate::vm::intrinsic_test_probe::take();
         vm.execute_try_runtime_intrinsic(&chunk2, 0, 2, 1).expect("direct hit");
-        assert_eq!(crate::vm::intrinsic_test_probe::take(), Default::default(), "immediate hit cannot perform any generic structural work");
+        assert_eq!(
+            crate::vm::intrinsic_test_probe::take(),
+            Default::default(),
+            "immediate hit cannot perform any generic structural work"
+        );
         assert_eq!(vm.heap.live_count(), before_op, "small Int multiplication must not allocate");
         #[cfg(feature = "runtime-counters")]
         assert_eq!(
@@ -1174,41 +2694,187 @@ mod tests {
         assert_eq!(vm.stack[0].as_int(), Some(-12345 * 6789));
     }
 
+    fn build_guaranteed_bool_entry_chunk() -> Chunk {
+        let mut chunk = Chunk::new();
+        let site = chunk
+            .executable_semantics
+            .add_runtime_intrinsic_proof(guaranteed_bool_not_proof(), SourceRange::default())
+            .expect("guaranteed BoolNot site");
+        for instruction in [Bytecode::GetLocal(1), Bytecode::RuntimeIntrinsic { site, operands: 1 }, Bytecode::Return] {
+            chunk.add_instruction(instruction, SourceRange::default());
+        }
+        chunk.materialize_runtime_intrinsics().expect("materialize guaranteed BoolNot");
+        chunk.materialize_runtime_intrinsic_entry_guards(2);
+        chunk
+    }
+
+    #[test]
+    fn rif_016_entry_local_provenance_is_narrow_and_fail_closed() {
+        let good = build_guaranteed_bool_entry_chunk();
+        assert_eq!(
+            good.runtime_intrinsic_entry_guards,
+            vec![RuntimeIntrinsicEntryGuard {
+                slot: 1,
+                shape: RuntimeIntrinsicFastShape::Bool,
+            }]
+        );
+        assert_eq!(good.runtime_intrinsic_unchecked_shape_at(1), Some(RuntimeIntrinsicFastShape::Bool));
+
+        let mut constant = good.clone();
+        let constant_index = constant.add_constant(Value::bool(true), SourceRange::default()).expect("constant");
+        constant.code[0] = Bytecode::Constant(constant_index);
+        constant.materialize_runtime_intrinsic_entry_guards(2);
+        assert!(constant.runtime_intrinsic_entry_guards.is_empty());
+        assert_eq!(constant.runtime_intrinsic_unchecked_shape_at(1), None);
+
+        let mut mutable = good.clone();
+        mutable.code[2] = Bytecode::SetLocal(1);
+        mutable.materialize_runtime_intrinsic_entry_guards(2);
+        assert!(mutable.runtime_intrinsic_entry_guards.is_empty());
+
+        let mut shifted = good.clone();
+        shifted.code[2] = Bytecode::ReserveScratchLocal(1);
+        shifted.materialize_runtime_intrinsic_entry_guards(2);
+        assert!(shifted.runtime_intrinsic_entry_guards.is_empty());
+
+        let mut captured = good.clone();
+        captured.code[2] = Bytecode::Closure(0);
+        captured.materialize_runtime_intrinsic_entry_guards(2);
+        assert!(captured.runtime_intrinsic_entry_guards.is_empty());
+
+        let mut non_entry = good.clone();
+        non_entry.code[0] = Bytecode::GetLocal(2);
+        non_entry.materialize_runtime_intrinsic_entry_guards(2);
+        assert!(non_entry.runtime_intrinsic_entry_guards.is_empty());
+
+        let mut independently_entered = good.clone();
+        independently_entered.code.insert(0, Bytecode::Jump(1));
+        independently_entered.materialize_runtime_intrinsic_entry_guards(2);
+        assert!(independently_entered.runtime_intrinsic_entry_guards.is_empty());
+    }
+
+    #[test]
+    fn rif_016_entry_guard_rejects_wrong_host_carrier_before_frame_execution() {
+        let chunk = build_guaranteed_bool_entry_chunk();
+        let mut vm = VM::new();
+        let module = vm.create_module("rif_016_entry_guard", "<test>");
+        let callable = Rc::new(Callable {
+            chunk,
+            max_slots: 2,
+            num_upvalues: 0,
+            upvalues: Vec::new(),
+            arity: 1,
+            parameter_shape: ParameterShape::closure(1, false),
+            name_sym: vm.interner.intern("rif016"),
+            local_names: Vec::new(),
+        });
+        let closure = vm.heap.alloc(Object::Closure(Box::new(ClosureObject {
+            callable,
+            module,
+            upvalues: Vec::new(),
+            lexical_class: None,
+            super_anchor: None,
+            foreign_receiver_guard: None,
+            needs_intrinsic_context: false,
+            intrinsic_context: None,
+        })));
+
+        vm.stack = vec![Value::obj(module), Value::int(1)];
+        let bad_frame = vm.new_call_frame(closure, CallContext::Module { module }, 0, 0, None);
+        let error = vm.push_frame(bad_frame).expect_err("wrong host carrier must fail at frame entry");
+        assert!(
+            matches!(
+                error,
+                crate::error::PhError::Runtime(RuntimeError::Type {
+                    expected: "Bool",
+                    found: "int"
+                })
+            ),
+            "unexpected RIF-016 entry error: {error:?}"
+        );
+        assert!(vm.frames.is_empty());
+
+        vm.stack = vec![Value::obj(module), Value::bool(true)];
+        let frame = vm.new_call_frame(closure, CallContext::Module { module }, 0, 0, None);
+        vm.push_frame(frame).expect("valid Bool carrier");
+        #[cfg(feature = "runtime-counters")]
+        vm.runtime_counters.reset();
+        let result = vm.run_until(0).expect("execute zero-guard BoolNot");
+        assert_eq!(result.as_bool(), Some(false));
+        #[cfg(feature = "runtime-counters")]
+        {
+            let counts = vm.runtime_counters.runtime_intrinsic.operation("BoolNot").expect("BoolNot counters");
+            assert_eq!(counts.attempts, 1);
+            assert_eq!(counts.fast_hits, 1);
+            assert_eq!(counts.guaranteed_guard_elisions, 1);
+            assert_eq!(counts.representation_misses, 0);
+        }
+    }
+
     #[test]
     fn canonical_domain_unconditional_execution_rejects_wrong_operand_carriers() {
         use telos_common::runtime_intrinsic::RuntimeRepresentationGuaranteeBasis as Basis;
         let mut vm = VM::new();
         for (operation, shape, valid, expected) in [
-            (RuntimeIntrinsicOperation::BoolNot, RuntimeIntrinsicFastShape::Bool, Value::bool(false), Value::bool(true)),
-            (RuntimeIntrinsicOperation::FloatIsFinite, RuntimeIntrinsicFastShape::Float, Value::float(2.5), Value::bool(true)),
-            (RuntimeIntrinsicOperation::CharCodePoint, RuntimeIntrinsicFastShape::Char, Value::char('é'), Value::int(233)),
+            (
+                RuntimeIntrinsicOperation::BoolNot,
+                RuntimeIntrinsicFastShape::Bool,
+                Value::bool(false),
+                Value::bool(true),
+            ),
+            (
+                RuntimeIntrinsicOperation::FloatIsFinite,
+                RuntimeIntrinsicFastShape::Float,
+                Value::float(2.5),
+                Value::bool(true),
+            ),
+            (
+                RuntimeIntrinsicOperation::CharCodePoint,
+                RuntimeIntrinsicFastShape::Char,
+                Value::char('é'),
+                Value::int(233),
+            ),
         ] {
-            let (callable,binding) = RuntimeIntrinsicRegistry::canonical().iter_callables()
-                .find(|(_, b)| b.operation == operation).unwrap();
+            let (callable, binding) = RuntimeIntrinsicRegistry::canonical()
+                .iter_callables()
+                .find(|(_, b)| b.operation == operation)
+                .unwrap();
             let mut proof = number_mul_proof();
             proof.operation = operation;
             proof.callable = callable.clone();
             proof.native_key = binding.native_key;
             proof.orientation = None;
-            proof.representation = RuntimeRepresentationProof::Guaranteed { shape, basis: Basis::CanonicalDomain };
+            proof.representation = RuntimeRepresentationProof::Guaranteed {
+                shape,
+                basis: Basis::CanonicalDomain,
+            };
             let mut chunk = Chunk::new();
-            chunk.executable_semantics.add_runtime_intrinsic_proof(proof.clone(), SourceRange::default()).unwrap();
+            chunk
+                .executable_semantics
+                .add_runtime_intrinsic_proof(proof.clone(), SourceRange::default())
+                .unwrap();
             chunk.materialize_runtime_intrinsics().unwrap();
-            vm.stack = vec![Value::int(777),valid];
-            vm.execute_runtime_intrinsic(&chunk,0,1).unwrap();
-            assert_eq!(vm.stack,vec![Value::int(777),expected]);
-            for outside in [Value::int(9),Value::none(),valid.wrap_some().unwrap()] {
-                vm.stack = vec![Value::int(777),outside];
+            vm.stack = vec![Value::int(777), valid];
+            vm.execute_runtime_intrinsic(&chunk, 0, 1).unwrap();
+            assert_eq!(vm.stack, vec![Value::int(777), expected]);
+            for outside in [Value::int(9), Value::none(), valid.wrap_some().unwrap()] {
+                vm.stack = vec![Value::int(777), outside];
                 let before = vm.stack.clone();
-                let error = vm.execute_runtime_intrinsic(&chunk,0,1).expect_err("domain proof is not operand provenance");
+                let error = vm.execute_runtime_intrinsic(&chunk, 0, 1).expect_err("domain proof is not operand provenance");
                 assert!(format!("{error:?}").contains("invalid runtime representation"));
-                assert_eq!(vm.stack,before);
+                assert_eq!(vm.stack, before);
             }
-            proof.representation = RuntimeRepresentationProof::Guaranteed { shape: RuntimeIntrinsicFastShape::ImmediateInt, basis: Basis::CanonicalDomain };
+            proof.representation = RuntimeRepresentationProof::Guaranteed {
+                shape: RuntimeIntrinsicFastShape::ImmediateInt,
+                basis: Basis::CanonicalDomain,
+            };
             assert!(resolve_runtime_intrinsic(&proof).is_err());
         }
         let mut proof = number_mul_proof();
-        proof.representation = RuntimeRepresentationProof::Guaranteed { shape: RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, basis: Basis::CanonicalDomain };
+        proof.representation = RuntimeRepresentationProof::Guaranteed {
+            shape: RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
+            basis: Basis::CanonicalDomain,
+        };
         assert!(resolve_runtime_intrinsic(&proof).is_err());
     }
 
@@ -1218,75 +2884,86 @@ mod tests {
         use telos_type_meta::int_kernel;
         let mut vm = VM::new();
         let numbers = [
-            BigInt::from(i64::MIN), BigInt::from(-1), BigInt::from(0),
-            BigInt::from(3), BigInt::from(i64::MAX),
-            BigInt::from(i64::MAX) + 1u32, BigInt::from(i64::MIN) - 1u32,
-            BigInt::from(1u32) << 256usize, -(BigInt::from(1u32) << 256usize),
+            BigInt::from(i64::MIN),
+            BigInt::from(-1),
+            BigInt::from(0),
+            BigInt::from(3),
+            BigInt::from(i64::MAX),
+            BigInt::from(i64::MAX) + 1u32,
+            BigInt::from(i64::MIN) - 1u32,
+            BigInt::from(1u32) << 256usize,
+            -(BigInt::from(1u32) << 256usize),
         ];
-        let values: Vec<_> = numbers.iter().map(|n| crate::value::normalize_bigint(n.clone(),&mut vm.heap)).collect();
-        type Kernel = fn(&BigInt,&BigInt,usize) -> Result<BigInt,int_kernel::IntKernelError>;
-        for (operation,kernel) in [(Op::NumberAdd,int_kernel::add as Kernel),(Op::NumberSub,int_kernel::subtract as Kernel),(Op::NumberMul,int_kernel::multiply as Kernel)] {
-            let (callable,binding) = RuntimeIntrinsicRegistry::canonical().iter_callables()
-                .find(|(_, b)| b.operation == operation && b.native_key.is_some_and(|key| key.arm == "Int")).unwrap();
+        let values: Vec<_> = numbers.iter().map(|n| crate::value::normalize_bigint(n.clone(), &mut vm.heap)).collect();
+        type Kernel = fn(&BigInt, &BigInt, usize) -> Result<BigInt, int_kernel::IntKernelError>;
+        for (operation, kernel) in [
+            (Op::NumberAdd, int_kernel::add as Kernel),
+            (Op::NumberSub, int_kernel::subtract as Kernel),
+            (Op::NumberMul, int_kernel::multiply as Kernel),
+        ] {
+            let (callable, binding) = RuntimeIntrinsicRegistry::canonical()
+                .iter_callables()
+                .find(|(_, b)| b.operation == operation && b.native_key.is_some_and(|key| key.arm == "Int"))
+                .unwrap();
             let mut proof = number_mul_proof();
             proof.operation = operation;
             proof.callable = callable.clone();
             proof.native_key = binding.native_key;
             proof.coverage = RuntimeIntrinsicCoverage::CompleteSemanticDomain;
             let mut chunk = Chunk::new();
-            chunk.executable_semantics.add_runtime_intrinsic_proof(proof,SourceRange::default()).unwrap();
+            chunk.executable_semantics.add_runtime_intrinsic_proof(proof, SourceRange::default()).unwrap();
             chunk.materialize_runtime_intrinsics().unwrap();
-            for limit in [64,128,1024] {
+            for limit in [64, 128, 1024] {
                 vm.numeric_policy.max_integer_bits = Some(limit);
-                for (i,&a) in values.iter().enumerate() {
-                    for (j,&b) in values.iter().enumerate() {
+                for (i, &a) in values.iter().enumerate() {
+                    for (j, &b) in values.iter().enumerate() {
                         vm.stack.clear();
-                        vm.stack.extend([Value::int(777),a,b]);
-                        let expected = kernel(&numbers[i],&numbers[j],limit);
+                        vm.stack.extend([Value::int(777), a, b]);
+                        let expected = kernel(&numbers[i], &numbers[j], limit);
                         #[cfg(feature = "runtime-counters")]
                         vm.runtime_counters.reset();
                         #[cfg(feature = "runtime-counters")]
                         let allocs = vm.heap.counters.total_allocations;
-                        let actual = vm.execute_try_runtime_intrinsic(&chunk,0,2,1);
+                        let actual = vm.execute_try_runtime_intrinsic(&chunk, 0, 2, 1);
                         match expected {
                             Ok(expected) => {
                                 actual.unwrap();
-                                assert_eq!(vm.stack.len(),2);
-                                assert_eq!(vm.stack[0],Value::int(777));
+                                assert_eq!(vm.stack.len(), 2);
+                                assert_eq!(vm.stack[0], Value::int(777));
                                 let result = vm.stack[1];
                                 let is_small = num_traits::ToPrimitive::to_i64(&expected);
                                 if let Some(small) = is_small {
-                                    assert_eq!(result,Value::int(small));
+                                    assert_eq!(result, Value::int(small));
                                 } else {
-                                    assert_eq!(vm.heap.as_large_int(result.as_obj().unwrap()),Some(&expected));
+                                    assert_eq!(vm.heap.as_large_int(result.as_obj().unwrap()), Some(&expected));
                                 }
                                 #[cfg(feature = "runtime-counters")]
                                 {
                                     let c = vm.runtime_counters.runtime_intrinsic.operation(operation.name()).unwrap();
                                     let immediate = a.as_int().is_some() && b.as_int().is_some();
-                                    assert_eq!(c.fast_hits,u64::from(immediate));
-                                    assert_eq!(c.slow_lane_hits,u64::from(!immediate));
-                                    assert_eq!(c.generic_fallbacks,0);
-                                    assert_eq!(c.allocations,u64::from(is_small.is_none()));
-                                    assert_eq!(c.overflow_promotions,u64::from(immediate && is_small.is_none()));
-                                    assert_eq!(vm.heap.counters.total_allocations - allocs,u64::from(is_small.is_none()));
+                                    assert_eq!(c.fast_hits, u64::from(immediate));
+                                    assert_eq!(c.slow_lane_hits, u64::from(!immediate));
+                                    assert_eq!(c.generic_fallbacks, 0);
+                                    assert_eq!(c.allocations, u64::from(is_small.is_none()));
+                                    assert_eq!(c.overflow_promotions, u64::from(immediate && is_small.is_none()));
+                                    assert_eq!(vm.heap.counters.total_allocations - allocs, u64::from(is_small.is_none()));
                                 }
                             }
                             Err(int_kernel::IntKernelError::BitLimit) => {
                                 let err = actual.expect_err("semantic lane bit-limit failure must not miss");
-                                assert!(format!("{err:?}").contains("limit") || format!("{err:?}").contains("bit"),"{err:?}");
+                                assert!(format!("{err:?}").contains("limit") || format!("{err:?}").contains("bit"), "{err:?}");
                                 #[cfg(feature = "runtime-counters")]
                                 {
                                     let c = vm.runtime_counters.runtime_intrinsic.operation(operation.name()).unwrap();
-                                    assert_eq!((c.fast_hits,c.slow_lane_hits,c.generic_fallbacks),(0,0,0));
+                                    assert_eq!((c.fast_hits, c.slow_lane_hits, c.generic_fallbacks), (0, 0, 0));
                                 }
                             }
                             Err(other) => panic!("unexpected oracle failure {other:?}"),
                         }
                         // Both heap operand magnitudes must remain unchanged.
-                        for (value,original) in [(a,&numbers[i]),(b,&numbers[j])] {
+                        for (value, original) in [(a, &numbers[i]), (b, &numbers[j])] {
                             if let Some(id) = value.as_obj() {
-                                assert_eq!(vm.heap.as_large_int(id),Some(original));
+                                assert_eq!(vm.heap.as_large_int(id), Some(original));
                             }
                         }
                     }
@@ -1315,14 +2992,22 @@ mod tests {
         ];
         let mut values = vec![];
         for number in &integers {
-            values.push((Value::obj(vm.heap.alloc(Object::LargeInt(number.clone()))),number));
+            values.push((Value::obj(vm.heap.alloc(Object::LargeInt(number.clone()))), number));
             if let Some(small) = num_traits::ToPrimitive::to_i64(number) {
-                values.push((Value::int(small),number));
+                values.push((Value::int(small), number));
             }
         }
-        for operation in [Op::NumberLess, Op::NumberLessEqual, Op::NumberGreater, Op::NumberGreaterEqual, Op::NumberCompare] {
-            let (callable,binding) = RuntimeIntrinsicRegistry::canonical().iter_callables()
-                .find(|(_, b)| b.operation == operation).unwrap();
+        for operation in [
+            Op::NumberLess,
+            Op::NumberLessEqual,
+            Op::NumberGreater,
+            Op::NumberGreaterEqual,
+            Op::NumberCompare,
+        ] {
+            let (callable, binding) = RuntimeIntrinsicRegistry::canonical()
+                .iter_callables()
+                .find(|(_, b)| b.operation == operation)
+                .unwrap();
             let mut proof = number_mul_proof();
             proof.operation = operation;
             proof.callable = callable.clone();
@@ -1330,7 +3015,7 @@ mod tests {
             proof.coverage = RuntimeIntrinsicCoverage::CompleteSemanticDomain;
             proof.orientation = None;
             let mut chunk = Chunk::new();
-            chunk.executable_semantics.add_runtime_intrinsic_proof(proof,SourceRange::default()).unwrap();
+            chunk.executable_semantics.add_runtime_intrinsic_proof(proof, SourceRange::default()).unwrap();
             chunk.materialize_runtime_intrinsics().unwrap();
             let resolved = chunk.resolved_runtime_intrinsic(0).unwrap();
             assert!(resolved.flags.is_guarded() && resolved.flags.is_complete_domain());
@@ -1346,40 +3031,44 @@ mod tests {
                         Op::NumberLessEqual => Value::bool(order != Ordering::Greater),
                         Op::NumberGreater => Value::bool(order == Ordering::Greater),
                         Op::NumberGreaterEqual => Value::bool(order != Ordering::Less),
-                        Op::NumberCompare => crate::primitive::number::ordering_result(&vm,Some(order)).unwrap(),
+                        Op::NumberCompare => crate::primitive::number::ordering_result(&vm, Some(order)).unwrap(),
                         _ => unreachable!(),
                     };
                     vm.stack.clear();
-                    vm.stack.extend([Value::int(777),a,b]);
+                    vm.stack.extend([Value::int(777), a, b]);
                     let live = vm.heap.live_count();
                     #[cfg(feature = "runtime-counters")]
                     let allocs = vm.heap.counters.total_allocations;
                     crate::vm::intrinsic_test_probe::take();
-                    vm.execute_try_runtime_intrinsic(&chunk,0,2,1).unwrap();
-                    assert_eq!(crate::vm::intrinsic_test_probe::take(),Default::default());
-                    assert_eq!(vm.stack.as_slice(), &[Value::int(777),expected],"{operation:?}: {ai} vs {bi}");
-                    assert_eq!(vm.heap.live_count(),live);
+                    vm.execute_try_runtime_intrinsic(&chunk, 0, 2, 1).unwrap();
+                    assert_eq!(crate::vm::intrinsic_test_probe::take(), Default::default());
+                    assert_eq!(vm.stack.as_slice(), &[Value::int(777), expected], "{operation:?}: {ai} vs {bi}");
+                    assert_eq!(vm.heap.live_count(), live);
                     #[cfg(feature = "runtime-counters")]
-                    assert_eq!(vm.heap.counters.total_allocations,allocs);
-                    if a.as_int().is_some() && b.as_int().is_some() { fast += 1; } else { slow += 1; }
+                    assert_eq!(vm.heap.counters.total_allocations, allocs);
+                    if a.as_int().is_some() && b.as_int().is_some() {
+                        fast += 1;
+                    } else {
+                        slow += 1;
+                    }
                 }
             }
             #[cfg(feature = "runtime-counters")]
             {
                 let c = vm.runtime_counters.runtime_intrinsic.operation(operation.name()).unwrap();
-                assert_eq!(c.fast_hits,fast);
-                assert_eq!(c.slow_lane_hits,slow);
-                assert_eq!(c.attempts,fast + slow);
-                assert_eq!(c.generic_fallbacks,0);
-                assert_eq!(c.allocations,0);
+                assert_eq!(c.fast_hits, fast);
+                assert_eq!(c.slow_lane_hits, slow);
+                assert_eq!(c.attempts, fast + slow);
+                assert_eq!(c.generic_fallbacks, 0);
+                assert_eq!(c.allocations, 0);
             }
             // A raw Float and both immediate and heap-backed Some are outside
             // the guarded integer domain. Leave the complete operand window.
             for outside in [Value::float(3.0), Value::int(3).wrap_some().unwrap(), values[0].0.wrap_some().unwrap()] {
-                for operands in [[outside,Value::int(7)],[Value::int(7),outside]] {
+                for operands in [[outside, Value::int(7)], [Value::int(7), outside]] {
                     vm.stack = operands.to_vec();
-                    assert_eq!(vm.execute_resolved_stack_intrinsic(resolved,2).unwrap(),RuntimeIntrinsicOutcome::Miss);
-                    assert_eq!(vm.stack,operands);
+                    assert_eq!(vm.execute_resolved_stack_intrinsic(resolved, 2).unwrap(), RuntimeIntrinsicOutcome::Miss);
+                    assert_eq!(vm.stack, operands);
                 }
             }
         }
@@ -1388,7 +3077,8 @@ mod tests {
     #[test]
     fn int_compare_publishes_exact_immediate_singletons_without_allocation() {
         let mut vm = VM::new();
-        let (callable, binding) = RuntimeIntrinsicRegistry::canonical().iter_callables()
+        let (callable, binding) = RuntimeIntrinsicRegistry::canonical()
+            .iter_callables()
             .find(|(_, entry)| entry.operation == RuntimeIntrinsicOperation::NumberCompare)
             .expect("canonical NumberCompare binding");
         let mut proof = number_mul_proof();
@@ -1398,21 +3088,21 @@ mod tests {
         let mut chunk = Chunk::new();
         chunk.executable_semantics.add_runtime_intrinsic_proof(proof, SourceRange::default()).unwrap();
         chunk.materialize_runtime_intrinsics().unwrap();
-        for (a,b,selector) in [(i64::MIN,i64::MAX,"less"),(-1,-1,"equal"),(i64::MAX,i64::MIN,"greater")] {
+        for (a, b, selector) in [(i64::MIN, i64::MAX, "less"), (-1, -1, "equal"), (i64::MAX, i64::MIN, "greater")] {
             let expected = crate::primitive::number::ordering_value(&mut vm, selector).unwrap();
             assert!(expected.is_adt_singleton());
             vm.stack.clear();
-            vm.stack.extend([Value::int(a),Value::int(b)]);
+            vm.stack.extend([Value::int(a), Value::int(b)]);
             let live = vm.heap.live_count();
             #[cfg(feature = "runtime-counters")]
             let allocs = vm.heap.counters.total_allocations;
             crate::vm::intrinsic_test_probe::take();
-            vm.execute_try_runtime_intrinsic(&chunk,0,2,1).unwrap();
-            assert_eq!(crate::vm::intrinsic_test_probe::take(),Default::default());
+            vm.execute_try_runtime_intrinsic(&chunk, 0, 2, 1).unwrap();
+            assert_eq!(crate::vm::intrinsic_test_probe::take(), Default::default());
             assert_eq!(vm.stack.as_slice(), &[expected]);
-            assert_eq!(vm.heap.live_count(),live);
+            assert_eq!(vm.heap.live_count(), live);
             #[cfg(feature = "runtime-counters")]
-            assert_eq!(vm.heap.counters.total_allocations,allocs);
+            assert_eq!(vm.heap.counters.total_allocations, allocs);
         }
     }
 
@@ -1498,9 +3188,12 @@ mod tests {
             vm.stack.push(rhs);
 
             crate::vm::intrinsic_test_probe::take();
-            vm.execute_try_runtime_intrinsic(&chunk, site, 2, 11)
-                .expect("miss must succeed and branch");
-            assert_eq!(crate::vm::intrinsic_test_probe::take(), Default::default(), "{label}: guard must not consult generic dispatch/class");
+            vm.execute_try_runtime_intrinsic(&chunk, site, 2, 11).expect("miss must succeed and branch");
+            assert_eq!(
+                crate::vm::intrinsic_test_probe::take(),
+                Default::default(),
+                "{label}: guard must not consult generic dispatch/class"
+            );
             assert_eq!(vm.frames.last().unwrap().ip, 14, "{label}: ip must advance by miss_offset");
             assert_eq!(
                 vm.stack,
@@ -1543,27 +3236,47 @@ mod tests {
         // Insert scratch below the captured local, call the new world, then
         // release both slots and rejoin the hot Return.
         for op in [
-            Bytecode::TryRuntimeIntrinsic { site, operands: 2, miss_offset: 1 },
+            Bytecode::TryRuntimeIntrinsic {
+                site,
+                operands: 2,
+                miss_offset: 1,
+            },
             Bytecode::Return,
             Bytecode::ReserveScratchLocal(1),
             Bytecode::ReserveScratchLocal(2),
-            Bytecode::TryInvokeExact { arity: 1, selector, missing_offset: 3 },
+            Bytecode::TryInvokeExact {
+                arity: 1,
+                selector,
+                missing_offset: 3,
+            },
             Bytecode::ReleaseScratchLocal(2),
             Bytecode::ReleaseScratchLocal(1),
             Bytecode::Jump(-7),
             Bytecode::Nil,
             Bytecode::Return,
-        ] { chunk.add_instruction(op, span); }
+        ] {
+            chunk.add_instruction(op, span);
+        }
         chunk.materialize_runtime_intrinsics().unwrap();
         let module = vm.create_module("rif_cold_world", "rif_cold_world");
         let closure = vm.heap.alloc(Object::Closure(Box::new(ClosureObject {
             callable: Rc::new(Callable {
-                chunk, max_slots: 8, num_upvalues: 0, upvalues: Vec::new(), arity: 0,
+                chunk,
+                max_slots: 8,
+                num_upvalues: 0,
+                upvalues: Vec::new(),
+                arity: 0,
                 parameter_shape: ParameterShape::closure(0, false),
-                name_sym: vm.interner.intern("rif_cold_world"), local_names: Vec::new(),
+                name_sym: vm.interner.intern("rif_cold_world"),
+                local_names: Vec::new(),
             }),
-            module, upvalues: Vec::new(), lexical_class: None, super_anchor: None,
-            foreign_receiver_guard: None, needs_intrinsic_context: false, intrinsic_context: None,
+            module,
+            upvalues: Vec::new(),
+            lexical_class: None,
+            super_anchor: None,
+            foreign_receiver_guard: None,
+            needs_intrinsic_context: false,
+            intrinsic_context: None,
         })));
         vm.stack.extend([Value::int(99), Value::int(123), receiver, Value::int(3)]);
         let captured = vm.heap.alloc(Object::Upvalue(Upvalue::Open { fiber: vm.current, slot: 1 }));
@@ -1589,7 +3302,10 @@ mod tests {
         crate::vm::intrinsic_test_probe::take();
         let result = vm.run_until(0).expect("cold miss must invoke current world");
         let work = crate::vm::intrinsic_test_probe::take();
-        assert!(work.class > 0 && work.world_method_lookup > 0 && work.method_object > 0 && work.layout > 0 && work.native_context > 0, "positive cold structural control: {work:?}");
+        assert!(
+            work.class > 0 && work.world_method_lookup > 0 && work.method_object > 0 && work.layout > 0 && work.native_context > 0,
+            "positive cold structural control: {work:?}"
+        );
         assert_eq!(result.as_int(), Some(42));
         assert!(matches!(vm.heap.upvalue(captured), Upvalue::Closed(value) if value.as_int() == Some(321)));
         assert!(vm.open_upvalues.is_empty());
@@ -1640,28 +3356,57 @@ mod tests {
             // Frame offset 1; slot 1 is inserted below an existing capture.
             // Reserve/spill/reload exactly like compiler cold lowering.
             for op in [
-                Bytecode::TryRuntimeIntrinsic { site, operands: 2, miss_offset: 1 }, // 0
-                Bytecode::Return, // 1
+                Bytecode::TryRuntimeIntrinsic {
+                    site,
+                    operands: 2,
+                    miss_offset: 1,
+                }, // 0
+                Bytecode::Return,                 // 1
                 Bytecode::ReserveScratchLocal(1), // 2
                 Bytecode::ReserveScratchLocal(2),
-                Bytecode::SetLocal(2), Bytecode::Pop,
-                Bytecode::SetLocal(1), Bytecode::Pop,
-                Bytecode::GetLocal(1), Bytecode::GetLocal(2),
-                Bytecode::TryInvokeExact { arity: 1, selector: candidate, missing_offset: 3 }, // 10 -> 14
-                Bytecode::ReleaseScratchLocal(2), Bytecode::ReleaseScratchLocal(1),
+                Bytecode::SetLocal(2),
+                Bytecode::Pop,
+                Bytecode::SetLocal(1),
+                Bytecode::Pop,
+                Bytecode::GetLocal(1),
+                Bytecode::GetLocal(2),
+                Bytecode::TryInvokeExact {
+                    arity: 1,
+                    selector: candidate,
+                    missing_offset: 3,
+                }, // 10 -> 14
+                Bytecode::ReleaseScratchLocal(2),
+                Bytecode::ReleaseScratchLocal(1),
                 Bytecode::Jump(-13), // 13 -> 1
-                Bytecode::GetLocal(1), Bytecode::GetLocal(2),
-                Bytecode::RaiseUnsupported { operator: direct, direct, reflected: direct }, // 16
-            ] { chunk.add_instruction(op, span); }
+                Bytecode::GetLocal(1),
+                Bytecode::GetLocal(2),
+                Bytecode::RaiseUnsupported {
+                    operator: direct,
+                    direct,
+                    reflected: direct,
+                }, // 16
+            ] {
+                chunk.add_instruction(op, span);
+            }
             chunk.materialize_runtime_intrinsics().unwrap();
             let closure = vm.heap.alloc(Object::Closure(Box::new(ClosureObject {
                 callable: Rc::new(Callable {
-                    chunk, max_slots: 8, num_upvalues: 0, upvalues: Vec::new(), arity: 0,
+                    chunk,
+                    max_slots: 8,
+                    num_upvalues: 0,
+                    upvalues: Vec::new(),
+                    arity: 0,
                     parameter_shape: ParameterShape::closure(0, false),
-                    name_sym: vm.interner.intern("rif_cold_error"), local_names: Vec::new(),
+                    name_sym: vm.interner.intern("rif_cold_error"),
+                    local_names: Vec::new(),
                 }),
-                module, upvalues: Vec::new(), lexical_class: None, super_anchor: None,
-                foreign_receiver_guard: None, needs_intrinsic_context: false, intrinsic_context: None,
+                module,
+                upvalues: Vec::new(),
+                lexical_class: None,
+                super_anchor: None,
+                foreign_receiver_guard: None,
+                needs_intrinsic_context: false,
+                intrinsic_context: None,
             })));
             vm.stack.extend([Value::int(99), Value::int(123), receiver, Value::int(3)]);
             let captured = vm.heap.alloc(Object::Upvalue(Upvalue::Open { fiber: vm.current, slot: 2 }));
@@ -1751,11 +3496,7 @@ mod tests {
             .expect("BytesSize binding")
             .1;
         let contract = registry
-            .execution_lane_contract(
-                bytes_binding,
-                RuntimeIntrinsicFastShape::BytesObject,
-                RuntimeIntrinsicCoverage::FastShapeOnly,
-            )
+            .execution_lane_contract(bytes_binding, RuntimeIntrinsicFastShape::BytesObject, RuntimeIntrinsicCoverage::FastShapeOnly)
             .expect("BytesSize contract");
         let base_flags = RuntimeIntrinsicExecutionFlags::from_lane_contract(
             RuntimeRepresentationProof::Guarded(RuntimeIntrinsicFastShape::BytesObject),

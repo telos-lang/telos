@@ -119,7 +119,10 @@ System.print(Probe.acceptNoneOrInt("miss"))
     let source_captured = source_output.handle();
     source_vm.set_output(Box::new(source_output));
     source_vm.run_compiled(&source_program).expect("execute source");
-    assert_eq!(source_captured.bytes(), b"true\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\n");
+    assert_eq!(
+        source_captured.bytes(),
+        b"true\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\n"
+    );
 
     let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build package");
     let container = TeloscContainerView::parse(&artifact.bytes, &limits).expect("package container");
@@ -677,7 +680,12 @@ System.print(multiply(3, 100000000000000000000))
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");
     let universe = full_universe(&limits, scratch.path());
-    let project = package(&scratch.path().join("packages"), "rifm6", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+    let project = package(
+        &scratch.path().join("packages"),
+        "rifm6",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into())).expect("compile source");
     let mut source_vm = universe.new_vm().expect("source VM");
     let output = BufferedOutput::new();
@@ -690,14 +698,31 @@ System.print(multiply(3, 100000000000000000000))
     let container = TeloscContainerView::parse(&artifact.bytes, &limits).expect("parse artifact");
     let image = ExecutableImageV1::decode(
         container.require_section(SectionKind::Executable).expect("executable"),
-        &limits, &ExecutableImageLimitsV1::default(), &mut AllocationBudget::new(128 * 1024 * 1024),
-    ).expect("decode executable");
+        &limits,
+        &ExecutableImageLimitsV1::default(),
+        &mut AllocationBudget::new(128 * 1024 * 1024),
+    )
+    .expect("decode executable");
     let sites = image.semantic_pools.iter().flat_map(|pool| &pool.runtime_intrinsics).collect::<Vec<_>>();
     assert_eq!(sites.len(), 1, "one semantic intrinsic proof");
     assert_eq!(sites[0].operation, PortableRuntimeIntrinsicOperationV1::NumberMul);
-    assert_eq!(sites[0].coverage,telos_compiler_artifact::executable::semantic::PortableRuntimeIntrinsicCoverageV1::CompleteSemanticDomain);
-    assert!(sites[0].native_anchor.is_none(), "package must resolve Universe anchor, not own a native anchor");
-    assert_eq!(image.prototypes.iter().flat_map(|proto| &proto.code).filter(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 2, .. })).count(), 1);
+    assert_eq!(
+        sites[0].coverage,
+        telos_compiler_artifact::executable::semantic::PortableRuntimeIntrinsicCoverageV1::CompleteSemanticDomain
+    );
+    assert!(
+        sites[0].native_anchor.is_none(),
+        "package must resolve Universe anchor, not own a native anchor"
+    );
+    assert_eq!(
+        image
+            .prototypes
+            .iter()
+            .flat_map(|proto| &proto.code)
+            .filter(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 2, .. }))
+            .count(),
+        1
+    );
     std::fs::remove_dir_all(project.join("src")).expect("remove source before admission");
     let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load admitted package");
     let mut vm = universe.new_vm().expect("artifact VM");
@@ -747,7 +772,12 @@ System.print(subtract(3, 100000000000000000000))
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");
     let universe = full_universe(&limits, scratch.path());
-    let project = package(&scratch.path().join("packages"), "rifm7", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+    let project = package(
+        &scratch.path().join("packages"),
+        "rifm7",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into())).expect("compile source");
     let mut source_vm = universe.new_vm().expect("source VM");
     let output = BufferedOutput::new();
@@ -760,16 +790,30 @@ System.print(subtract(3, 100000000000000000000))
     let container = TeloscContainerView::parse(&artifact.bytes, &limits).expect("parse artifact");
     let image = ExecutableImageV1::decode(
         container.require_section(SectionKind::Executable).expect("executable"),
-        &limits, &ExecutableImageLimitsV1::default(), &mut AllocationBudget::new(128 * 1024 * 1024),
-    ).expect("decode executable");
+        &limits,
+        &ExecutableImageLimitsV1::default(),
+        &mut AllocationBudget::new(128 * 1024 * 1024),
+    )
+    .expect("decode executable");
     let sites = image.semantic_pools.iter().flat_map(|pool| &pool.runtime_intrinsics).collect::<Vec<_>>();
     assert_eq!(sites.len(), 2, "two semantic intrinsic proofs");
     for operation in [PortableRuntimeIntrinsicOperationV1::NumberAdd, PortableRuntimeIntrinsicOperationV1::NumberSub] {
         let site = sites.iter().find(|site| site.operation == operation).expect("one proof per operation");
         assert!(site.native_anchor.is_none(), "package must resolve Universe anchor, not own a native anchor");
-        assert_eq!(site.coverage,telos_compiler_artifact::executable::semantic::PortableRuntimeIntrinsicCoverageV1::CompleteSemanticDomain);
+        assert_eq!(
+            site.coverage,
+            telos_compiler_artifact::executable::semantic::PortableRuntimeIntrinsicCoverageV1::CompleteSemanticDomain
+        );
     }
-    assert_eq!(image.prototypes.iter().flat_map(|proto| &proto.code).filter(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 2, .. })).count(), 2);
+    assert_eq!(
+        image
+            .prototypes
+            .iter()
+            .flat_map(|proto| &proto.code)
+            .filter(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 2, .. }))
+            .count(),
+        2
+    );
     std::fs::remove_dir_all(project.join("src")).expect("remove source before admission");
     let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load admitted package");
     let mut vm = universe.new_vm().expect("artifact VM");
@@ -780,7 +824,10 @@ System.print(subtract(3, 100000000000000000000))
     vm.runtime_counters.reset();
     loaded.install_into(&mut vm).expect("execute without source");
     assert_eq!(captured.bytes(), source_captured.bytes());
-    assert_eq!(captured.bytes(), b"16\n9223372036854775808\n100000000000000000003\n100000000000000000003\n-2\n-9223372036854775809\n99999999999999999997\n-99999999999999999997\n");
+    assert_eq!(
+        captured.bytes(),
+        b"16\n9223372036854775808\n100000000000000000003\n100000000000000000003\n-2\n-9223372036854775809\n99999999999999999997\n-99999999999999999997\n"
+    );
     #[cfg(feature = "runtime-counters")]
     for counters in [&source_vm.runtime_counters.runtime_intrinsic, &vm.runtime_counters.runtime_intrinsic] {
         for operation in ["NumberAdd", "NumberSub"] {
@@ -829,7 +876,12 @@ System.print(compareInts(7, 100000000000000000000))
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");
     let universe = full_universe(&limits, scratch.path());
-    let project = package(&scratch.path().join("packages"), "rifordering", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+    let project = package(
+        &scratch.path().join("packages"),
+        "rifordering",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into())).expect("compile source");
     let mut source_vm = universe.new_vm().expect("source VM");
     let output = BufferedOutput::new();
@@ -842,15 +894,32 @@ System.print(compareInts(7, 100000000000000000000))
     let container = TeloscContainerView::parse(&artifact.bytes, &limits).expect("parse artifact");
     let image = ExecutableImageV1::decode(
         container.require_section(SectionKind::Executable).expect("executable"),
-        &limits, &ExecutableImageLimitsV1::default(), &mut AllocationBudget::new(128 * 1024 * 1024),
-    ).expect("decode executable");
+        &limits,
+        &ExecutableImageLimitsV1::default(),
+        &mut AllocationBudget::new(128 * 1024 * 1024),
+    )
+    .expect("decode executable");
     let sites = image.semantic_pools.iter().flat_map(|pool| &pool.runtime_intrinsics).collect::<Vec<_>>();
     assert_eq!(sites.len(), 5, "one proof per operation");
-    for operation in [PortableRuntimeIntrinsicOperationV1::NumberLess, PortableRuntimeIntrinsicOperationV1::NumberLessEqual, PortableRuntimeIntrinsicOperationV1::NumberGreater, PortableRuntimeIntrinsicOperationV1::NumberGreaterEqual, PortableRuntimeIntrinsicOperationV1::NumberCompare] {
+    for operation in [
+        PortableRuntimeIntrinsicOperationV1::NumberLess,
+        PortableRuntimeIntrinsicOperationV1::NumberLessEqual,
+        PortableRuntimeIntrinsicOperationV1::NumberGreater,
+        PortableRuntimeIntrinsicOperationV1::NumberGreaterEqual,
+        PortableRuntimeIntrinsicOperationV1::NumberCompare,
+    ] {
         let site = sites.iter().find(|site| site.operation == operation).expect("one proof per operation");
         assert!(site.native_anchor.is_none(), "package must resolve Universe anchor, not own a native anchor");
     }
-    assert_eq!(image.prototypes.iter().flat_map(|proto| &proto.code).filter(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 2, .. })).count(), 5);
+    assert_eq!(
+        image
+            .prototypes
+            .iter()
+            .flat_map(|proto| &proto.code)
+            .filter(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 2, .. }))
+            .count(),
+        5
+    );
     std::fs::remove_dir_all(project.join("src")).expect("remove source before admission");
     let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load admitted package");
     let mut vm = universe.new_vm().expect("artifact VM");
@@ -872,6 +941,106 @@ System.print(compareInts(7, 100000000000000000000))
             assert_eq!(counts.representation_misses, 0);
             assert_eq!(counts.generic_fallbacks, 0);
             assert_eq!(counts.allocations, 0);
+            assert_eq!(
+                counts.quickened_sites, counts.attempts,
+                "{operation} must reconstruct RIF-011 input plans source-free"
+            );
+        }
+    }
+}
+
+/// RIF-012: predicate/branch fusion is reconstructed from admitted logical
+/// bytecode rather than serialized as a new portable instruction.
+#[test]
+fn rif_012_predicate_branch_fusion_survives_source_free_package_loading() {
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_type_meta::allocation::AllocationBudget;
+
+    let source = r#"
+fn choose(_ a: Int, _ b: Int) -> Int {
+  if a < b { return 1 }
+  return 0
+}
+System.print(choose(2, 3))
+System.print(choose(4, 3))
+"#;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "riffusedbranch",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
+
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into())).expect("compile source");
+    let mut source_vm = universe.new_vm().expect("source VM");
+    let output = BufferedOutput::new();
+    let source_captured = output.handle();
+    source_vm.set_output(Box::new(output));
+    #[cfg(feature = "runtime-counters")]
+    source_vm.runtime_counters.reset();
+    source_vm.run_compiled(&program).expect("run source");
+
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build fused-branch package");
+    let container = TeloscContainerView::parse(&artifact.bytes, &limits).expect("parse artifact");
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).expect("executable"),
+        &limits,
+        &ExecutableImageLimitsV1::default(),
+        &mut AllocationBudget::new(128 * 1024 * 1024),
+    )
+    .expect("decode executable");
+    assert!(
+        image.prototypes.iter().any(|prototype| {
+            prototype.code.windows(2).any(|window| {
+                matches!(
+                    window,
+                    [
+                        PortableInstructionV1::TryRuntimeIntrinsic { operands: 2, .. },
+                        PortableInstructionV1::JumpIfFalse { operand0: _ }
+                    ]
+                )
+            })
+        }),
+        "portable artifact must retain logical intrinsic + branch bytecodes"
+    );
+
+    std::fs::remove_dir_all(project.join("src")).expect("remove source before admission");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load admitted package");
+    let mut vm = universe.new_vm().expect("artifact VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    #[cfg(feature = "runtime-counters")]
+    vm.runtime_counters.reset();
+    loaded.install_into(&mut vm).expect("execute without source");
+
+    assert_eq!(captured.bytes(), source_captured.bytes());
+    assert_eq!(captured.bytes(), b"1\n0\n");
+    #[cfg(feature = "runtime-counters")]
+    {
+        let source_counts = source_vm
+            .runtime_counters
+            .runtime_intrinsic
+            .operation("NumberLess")
+            .expect("source NumberLess counters");
+        let artifact_counts = vm
+            .runtime_counters
+            .runtime_intrinsic
+            .operation("NumberLess")
+            .expect("artifact NumberLess counters");
+        for counts in [source_counts, artifact_counts] {
+            assert_eq!(counts.attempts, 2);
+            assert_eq!(counts.fast_hits, 2);
+            assert_eq!(counts.quickened_sites, 2);
+            assert_eq!(counts.branch_fusions, 2);
+            assert_eq!(counts.representation_misses, 0);
+            assert_eq!(counts.generic_fallbacks, 0);
         }
     }
 }
@@ -915,7 +1084,12 @@ System.print(absolute(-2.5))
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");
     let universe = full_universe(&limits, scratch.path());
-    let project = package(&scratch.path().join("packages"), "riffloat", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+    let project = package(
+        &scratch.path().join("packages"),
+        "riffloat",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into())).expect("compile source");
     let mut source_vm = universe.new_vm().expect("source VM");
     let output = BufferedOutput::new();
@@ -928,22 +1102,68 @@ System.print(absolute(-2.5))
     let container = TeloscContainerView::parse(&artifact.bytes, &limits).expect("parse artifact");
     let image = ExecutableImageV1::decode(
         container.require_section(SectionKind::Executable).expect("executable"),
-        &limits, &ExecutableImageLimitsV1::default(), &mut AllocationBudget::new(128 * 1024 * 1024),
-    ).expect("decode executable");
+        &limits,
+        &ExecutableImageLimitsV1::default(),
+        &mut AllocationBudget::new(128 * 1024 * 1024),
+    )
+    .expect("decode executable");
     let sites = image.semantic_pools.iter().flat_map(|pool| &pool.runtime_intrinsics).collect::<Vec<_>>();
     assert_eq!(sites.len(), 12, "one proof per operation");
-    for operation in [PortableRuntimeIntrinsicOperationV1::NumberAdd, PortableRuntimeIntrinsicOperationV1::NumberSub, PortableRuntimeIntrinsicOperationV1::NumberMul, PortableRuntimeIntrinsicOperationV1::NumberLess, PortableRuntimeIntrinsicOperationV1::NumberLessEqual, PortableRuntimeIntrinsicOperationV1::NumberGreater, PortableRuntimeIntrinsicOperationV1::NumberGreaterEqual, PortableRuntimeIntrinsicOperationV1::NumberCompare, PortableRuntimeIntrinsicOperationV1::FloatIsFinite, PortableRuntimeIntrinsicOperationV1::FloatIsNaN, PortableRuntimeIntrinsicOperationV1::FloatIsInfinite, PortableRuntimeIntrinsicOperationV1::FloatAbs] {
+    for operation in [
+        PortableRuntimeIntrinsicOperationV1::NumberAdd,
+        PortableRuntimeIntrinsicOperationV1::NumberSub,
+        PortableRuntimeIntrinsicOperationV1::NumberMul,
+        PortableRuntimeIntrinsicOperationV1::NumberLess,
+        PortableRuntimeIntrinsicOperationV1::NumberLessEqual,
+        PortableRuntimeIntrinsicOperationV1::NumberGreater,
+        PortableRuntimeIntrinsicOperationV1::NumberGreaterEqual,
+        PortableRuntimeIntrinsicOperationV1::NumberCompare,
+        PortableRuntimeIntrinsicOperationV1::FloatIsFinite,
+        PortableRuntimeIntrinsicOperationV1::FloatIsNaN,
+        PortableRuntimeIntrinsicOperationV1::FloatIsInfinite,
+        PortableRuntimeIntrinsicOperationV1::FloatAbs,
+    ] {
         let site = sites.iter().find(|site| site.operation == operation).expect("one proof per operation");
         assert!(site.native_anchor.is_none(), "package must resolve Universe anchor, not own a native anchor");
-        use telos_compiler_artifact::executable::semantic::{PortableRuntimeRepresentationProofV1 as Proof,PortableRuntimeRepresentationGuaranteeBasisV1 as Basis,PortableRuntimeIntrinsicFastShapeV1 as Shape};
-        if matches!(operation,PortableRuntimeIntrinsicOperationV1::FloatIsFinite | PortableRuntimeIntrinsicOperationV1::FloatIsNaN | PortableRuntimeIntrinsicOperationV1::FloatIsInfinite | PortableRuntimeIntrinsicOperationV1::FloatAbs) {
-            assert_eq!(site.representation,Proof::Guaranteed {shape:Shape::Float,basis:Basis::CanonicalDomain});
+        use telos_compiler_artifact::executable::semantic::{
+            PortableRuntimeIntrinsicFastShapeV1 as Shape, PortableRuntimeRepresentationGuaranteeBasisV1 as Basis, PortableRuntimeRepresentationProofV1 as Proof,
+        };
+        if matches!(
+            operation,
+            PortableRuntimeIntrinsicOperationV1::FloatIsFinite
+                | PortableRuntimeIntrinsicOperationV1::FloatIsNaN
+                | PortableRuntimeIntrinsicOperationV1::FloatIsInfinite
+                | PortableRuntimeIntrinsicOperationV1::FloatAbs
+        ) {
+            assert_eq!(
+                site.representation,
+                Proof::Guaranteed {
+                    shape: Shape::Float,
+                    basis: Basis::CanonicalDomain
+                }
+            );
         } else {
-            assert_eq!(site.representation,Proof::Guarded {shape:Shape::FloatFloat});
+            assert_eq!(site.representation, Proof::Guarded { shape: Shape::FloatFloat });
         }
     }
-    assert_eq!(image.prototypes.iter().flat_map(|proto| &proto.code).filter(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 2, .. })).count(), 8);
-    assert_eq!(image.prototypes.iter().flat_map(|proto| &proto.code).filter(|op| matches!(op, PortableInstructionV1::RuntimeIntrinsic { operands: 1, .. })).count(), 4);
+    assert_eq!(
+        image
+            .prototypes
+            .iter()
+            .flat_map(|proto| &proto.code)
+            .filter(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 2, .. }))
+            .count(),
+        8
+    );
+    assert_eq!(
+        image
+            .prototypes
+            .iter()
+            .flat_map(|proto| &proto.code)
+            .filter(|op| matches!(op, PortableInstructionV1::RuntimeIntrinsic { operands: 1, .. }))
+            .count(),
+        4
+    );
     std::fs::remove_dir_all(project.join("src")).expect("remove source before admission");
     let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load admitted package");
     let mut vm = universe.new_vm().expect("artifact VM");
@@ -956,13 +1176,36 @@ System.print(absolute(-2.5))
     assert_eq!(captured.bytes(), source_captured.bytes());
     #[cfg(feature = "runtime-counters")]
     for counters in [&source_vm.runtime_counters.runtime_intrinsic, &vm.runtime_counters.runtime_intrinsic] {
-        for operation in ["NumberAdd", "NumberSub", "NumberMul", "NumberLess", "NumberLessEqual", "NumberGreater", "NumberGreaterEqual", "NumberCompare", "FloatIsFinite", "FloatIsNaN", "FloatIsInfinite", "FloatAbs"] {
+        for operation in [
+            "NumberAdd",
+            "NumberSub",
+            "NumberMul",
+            "NumberLess",
+            "NumberLessEqual",
+            "NumberGreater",
+            "NumberGreaterEqual",
+            "NumberCompare",
+            "FloatIsFinite",
+            "FloatIsNaN",
+            "FloatIsInfinite",
+            "FloatAbs",
+        ] {
             let counts = counters.operation(operation).expect("observed operation");
             assert_eq!(counts.attempts, 1);
             assert_eq!(counts.fast_hits, 1);
             assert_eq!(counts.representation_misses, 0);
             assert_eq!(counts.generic_fallbacks, 0);
             assert_eq!(counts.allocations, 0);
+            assert_eq!(
+                counts.quickened_sites, counts.attempts,
+                "{operation} must reconstruct RIF-011 input plans source-free"
+            );
+            let expected_guard_elisions =
+                u64::from(matches!(operation, "FloatIsFinite" | "FloatIsNaN" | "FloatIsInfinite" | "FloatAbs"));
+            assert_eq!(
+                counts.guaranteed_guard_elisions, expected_guard_elisions,
+                "{operation} RIF-016 checked-entry guard-elision count"
+            );
         }
     }
 }
@@ -974,7 +1217,9 @@ fn canonical_bool_char_intrinsics_survive_source_free_package_loading() {
     use telos_compiler_artifact::container::TeloscContainerView;
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
     use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
-    use telos_compiler_artifact::executable::semantic::{PortableRuntimeRepresentationProofV1 as Proof,PortableRuntimeRepresentationGuaranteeBasisV1 as Basis,PortableRuntimeIntrinsicFastShapeV1 as Shape};
+    use telos_compiler_artifact::executable::semantic::{
+        PortableRuntimeIntrinsicFastShapeV1 as Shape, PortableRuntimeRepresentationGuaranteeBasisV1 as Basis, PortableRuntimeRepresentationProofV1 as Proof,
+    };
     use telos_compiler_artifact::section::SectionKind;
     use telos_type_meta::allocation::AllocationBudget;
     let source = r#"
@@ -1007,8 +1252,13 @@ System.print(hashChar('é'))
 "#;
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
-    let universe = full_universe(&limits,scratch.path());
-    let project = package(&scratch.path().join("packages"),"rifcanonicalunary",&[],&[(".telos","expose .main\n"),("main.telos",source)]);
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "rifcanonicalunary",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into())).unwrap();
     let mut source_vm = universe.new_vm().unwrap();
     let output = BufferedOutput::new();
@@ -1017,16 +1267,43 @@ System.print(hashChar('é'))
     #[cfg(feature = "runtime-counters")]
     source_vm.runtime_counters.reset();
     source_vm.run_compiled(&program).unwrap();
-    let artifact = build_full_package_telosc(&project,&universe,&[],&limits).unwrap();
-    let container = TeloscContainerView::parse(&artifact.bytes,&limits).unwrap();
-    let image = ExecutableImageV1::decode(container.require_section(SectionKind::Executable).unwrap(),&limits,&ExecutableImageLimitsV1::default(),&mut AllocationBudget::new(128 * 1024 * 1024)).unwrap();
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).unwrap();
+    let container = TeloscContainerView::parse(&artifact.bytes, &limits).unwrap();
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).unwrap(),
+        &limits,
+        &ExecutableImageLimitsV1::default(),
+        &mut AllocationBudget::new(128 * 1024 * 1024),
+    )
+    .unwrap();
     let sites: Vec<_> = image.semantic_pools.iter().flat_map(|p| &p.runtime_intrinsics).collect();
-    assert_eq!(sites.len(),13);
-    assert!(sites.iter().all(|s| s.native_anchor.is_none() && matches!(s.representation,Proof::Guaranteed {shape:Shape::Bool | Shape::Char,basis:Basis::CanonicalDomain})));
-    assert_eq!(image.prototypes.iter().flat_map(|p| &p.code).filter(|op| matches!(op,PortableInstructionV1::RuntimeIntrinsic { operands:1,.. })).count(),13);
-    assert!(!image.prototypes.iter().flat_map(|p| &p.code).any(|op| matches!(op,PortableInstructionV1::TryRuntimeIntrinsic { .. })));
+    assert_eq!(sites.len(), 13);
+    assert!(sites.iter().all(|s| s.native_anchor.is_none()
+        && matches!(
+            s.representation,
+            Proof::Guaranteed {
+                shape: Shape::Bool | Shape::Char,
+                basis: Basis::CanonicalDomain
+            }
+        )));
+    assert_eq!(
+        image
+            .prototypes
+            .iter()
+            .flat_map(|p| &p.code)
+            .filter(|op| matches!(op, PortableInstructionV1::RuntimeIntrinsic { operands: 1, .. }))
+            .count(),
+        13
+    );
+    assert!(
+        !image
+            .prototypes
+            .iter()
+            .flat_map(|p| &p.code)
+            .any(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { .. }))
+    );
     std::fs::remove_dir_all(project.join("src")).unwrap();
-    let loaded = load_package_telosc_from_bytes(&artifact.bytes,&universe,&[],&limits).unwrap();
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).unwrap();
     let mut vm = universe.new_vm().unwrap();
     let output = BufferedOutput::new();
     let capture = output.handle();
@@ -1034,11 +1311,15 @@ System.print(hashChar('é'))
     #[cfg(feature = "runtime-counters")]
     vm.runtime_counters.reset();
     loaded.install_into(&mut vm).unwrap();
-    assert_eq!(capture.bytes(),source_capture.bytes());
-    assert_eq!(capture.bytes(),b"true\n233\n4\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\n233\n");
+    assert_eq!(capture.bytes(), source_capture.bytes());
+    assert_eq!(capture.bytes(), b"true\n233\n4\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\n233\n");
     #[cfg(feature = "runtime-counters")]
-    for c in [&source_vm.runtime_counters.runtime_intrinsic,&vm.runtime_counters.runtime_intrinsic] {
-        assert_eq!((c.attempts,c.fast_hits,c.representation_misses,c.generic_fallbacks,c.allocations),(13,13,0,0,0));
+    for c in [&source_vm.runtime_counters.runtime_intrinsic, &vm.runtime_counters.runtime_intrinsic] {
+        assert_eq!(
+            (c.attempts, c.fast_hits, c.representation_misses, c.generic_fallbacks, c.allocations),
+            (13, 13, 0, 0, 0)
+        );
+        assert_eq!(c.guaranteed_guard_elisions, 13, "all Bool/Char CanonicalDomain sites must use checked-entry RIF-016 execution");
     }
 }
 
@@ -1049,7 +1330,9 @@ fn complete_int_comparison_survives_source_free_package_loading() {
     use telos_compiler_artifact::container::TeloscContainerView;
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
     use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
-    use telos_compiler_artifact::executable::semantic::{PortableRuntimeIntrinsicCoverageV1,PortableRuntimeIntrinsicOperationV1,PortableRuntimeRepresentationProofV1};
+    use telos_compiler_artifact::executable::semantic::{
+        PortableRuntimeIntrinsicCoverageV1, PortableRuntimeIntrinsicOperationV1, PortableRuntimeRepresentationProofV1,
+    };
     use telos_compiler_artifact::section::SectionKind;
     use telos_type_meta::allocation::AllocationBudget;
     let source = r#"
@@ -1065,8 +1348,13 @@ System.print(mixed(3,3.5))
 "#;
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
-    let universe = full_universe(&limits,scratch.path());
-    let project = package(&scratch.path().join("packages"),"rifintdomain",&[],&[(".telos","expose .main\n"),("main.telos",source)]);
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "rifintdomain",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into())).unwrap();
     let mut source_vm = universe.new_vm().unwrap();
     let output = BufferedOutput::new();
@@ -1075,20 +1363,37 @@ System.print(mixed(3,3.5))
     #[cfg(feature = "runtime-counters")]
     source_vm.runtime_counters.reset();
     source_vm.run_compiled(&program).unwrap();
-    let artifact = build_full_package_telosc(&project,&universe,&[],&limits).unwrap();
-    let container = TeloscContainerView::parse(&artifact.bytes,&limits).unwrap();
-    let image = ExecutableImageV1::decode(container.require_section(SectionKind::Executable).unwrap(),&limits,&ExecutableImageLimitsV1::default(),&mut AllocationBudget::new(128 * 1024 * 1024)).unwrap();
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).unwrap();
+    let container = TeloscContainerView::parse(&artifact.bytes, &limits).unwrap();
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).unwrap(),
+        &limits,
+        &ExecutableImageLimitsV1::default(),
+        &mut AllocationBudget::new(128 * 1024 * 1024),
+    )
+    .unwrap();
     let sites = image.semantic_pools.iter().flat_map(|p| &p.runtime_intrinsics).collect::<Vec<_>>();
-    assert_eq!(sites.len(),3,"one proof for each selected call");
+    assert_eq!(sites.len(), 3, "one proof for each selected call");
     for site in sites {
-        assert!(matches!(site.operation,PortableRuntimeIntrinsicOperationV1::NumberLess | PortableRuntimeIntrinsicOperationV1::NumberCompare));
-        assert_eq!(site.coverage,PortableRuntimeIntrinsicCoverageV1::CompleteSemanticDomain);
-        assert!(matches!(site.representation,PortableRuntimeRepresentationProofV1::Guarded { .. }));
+        assert!(matches!(
+            site.operation,
+            PortableRuntimeIntrinsicOperationV1::NumberLess | PortableRuntimeIntrinsicOperationV1::NumberCompare
+        ));
+        assert_eq!(site.coverage, PortableRuntimeIntrinsicCoverageV1::CompleteSemanticDomain);
+        assert!(matches!(site.representation, PortableRuntimeRepresentationProofV1::Guarded { .. }));
         assert!(site.native_anchor.is_none());
     }
-    assert_eq!(image.prototypes.iter().flat_map(|p| &p.code).filter(|op| matches!(op,PortableInstructionV1::TryRuntimeIntrinsic { operands: 2, .. })).count(),3);
+    assert_eq!(
+        image
+            .prototypes
+            .iter()
+            .flat_map(|p| &p.code)
+            .filter(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 2, .. }))
+            .count(),
+        3
+    );
     std::fs::remove_dir_all(project.join("src")).unwrap();
-    let loaded = load_package_telosc_from_bytes(&artifact.bytes,&universe,&[],&limits).unwrap();
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).unwrap();
     let mut vm = universe.new_vm().unwrap();
     let output = BufferedOutput::new();
     let captured = output.handle();
@@ -1096,13 +1401,25 @@ System.print(mixed(3,3.5))
     #[cfg(feature = "runtime-counters")]
     vm.runtime_counters.reset();
     loaded.install_into(&mut vm).unwrap();
-    assert_eq!(captured.bytes(),source_capture.bytes());
+    assert_eq!(captured.bytes(), source_capture.bytes());
     #[cfg(feature = "runtime-counters")]
-    for counts in [&source_vm.runtime_counters.runtime_intrinsic,&vm.runtime_counters.runtime_intrinsic] {
+    for counts in [&source_vm.runtime_counters.runtime_intrinsic, &vm.runtime_counters.runtime_intrinsic] {
         let less = counts.operation("NumberLess").unwrap();
-        assert_eq!((less.attempts,less.fast_hits,less.slow_lane_hits,less.generic_fallbacks,less.allocations),(5,1,3,1,0));
+        assert_eq!(
+            (less.attempts, less.fast_hits, less.slow_lane_hits, less.generic_fallbacks, less.allocations),
+            (5, 1, 3, 1, 0)
+        );
         let compare = counts.operation("NumberCompare").unwrap();
-        assert_eq!((compare.attempts,compare.fast_hits,compare.slow_lane_hits,compare.generic_fallbacks,compare.allocations),(1,0,1,0,0));
+        assert_eq!(
+            (
+                compare.attempts,
+                compare.fast_hits,
+                compare.slow_lane_hits,
+                compare.generic_fallbacks,
+                compare.allocations
+            ),
+            (1, 0, 1, 0, 0)
+        );
     }
 }
 
@@ -2050,11 +2367,7 @@ System.print(sizeOf(buf))
     assert_eq!(captured.bytes(), b"0\n5\n4\n");
     #[cfg(feature = "runtime-counters")]
     {
-        let op = vm
-            .runtime_counters
-            .runtime_intrinsic
-            .operation("BytesSize")
-            .expect("BytesSize counters");
+        let op = vm.runtime_counters.runtime_intrinsic.operation("BytesSize").expect("BytesSize counters");
         assert_eq!(op.attempts, 3);
         assert_eq!(op.fast_hits, 3);
         assert_eq!(op.wrapper_elisions, 3);
@@ -2106,8 +2419,14 @@ System.print(checkNone(noneVal))
             .iter()
             .flat_map(|pool| pool.runtime_intrinsics.iter().map(|site| site.operation.clone()))
             .collect();
-        assert!(ops.contains(&PortableRuntimeIntrinsicOperationV1::OptionIsSome), "missing OptionIsSome: {ops:?}");
-        assert!(ops.contains(&PortableRuntimeIntrinsicOperationV1::OptionIsNone), "missing OptionIsNone: {ops:?}");
+        assert!(
+            ops.contains(&PortableRuntimeIntrinsicOperationV1::OptionIsSome),
+            "missing OptionIsSome: {ops:?}"
+        );
+        assert!(
+            ops.contains(&PortableRuntimeIntrinsicOperationV1::OptionIsNone),
+            "missing OptionIsNone: {ops:?}"
+        );
         assert!(
             image
                 .prototypes
@@ -2146,9 +2465,7 @@ System.print(checkNone(noneVal))
 #[test]
 fn rif_005_generic_collection_size_wrappers_survive_source_free_package_loading() {
     use super::modules_package_chain_support::with_edited_executable;
-    use telos_compiler_artifact::executable::semantic::{
-        PortableRuntimeIntrinsicAuthorityV1, PortableRuntimeIntrinsicOperationV1,
-    };
+    use telos_compiler_artifact::executable::semantic::{PortableRuntimeIntrinsicAuthorityV1, PortableRuntimeIntrinsicOperationV1};
 
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");

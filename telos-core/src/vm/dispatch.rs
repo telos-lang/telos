@@ -1123,8 +1123,7 @@ impl VM {
             telos_semantic::route_kernel::LeastArm::Selected(rank) => Ok(RouteSelection::Selected(plan.arms[usize::from(rank)])),
             telos_semantic::route_kernel::LeastArm::Miss(frontier) => Ok(RouteSelection::NoAdmittingArm(RouteMissFrontier {
                 slot: frontier.slot,
-                raw_slot: u16::try_from(raw_slot(frontier.slot))
-                    .map_err(|_| RuntimeError::Internal("route diagnostic argument coordinate overflow".into()))?,
+                raw_slot: u16::try_from(raw_slot(frontier.slot)).map_err(|_| RuntimeError::Internal("route diagnostic argument coordinate overflow".into()))?,
                 actual: self.stack[base + raw_slot(frontier.slot)],
                 viable_ranks: frontier.viable_ranks,
             })),
@@ -1153,15 +1152,15 @@ impl VM {
                 crate::method::RestMode::Positional { param_index }
                 | crate::method::RestMode::Labeled { param_index }
                 | crate::method::RestMode::Complete { param_index } => vec![usize::from(param_index)],
-                crate::method::RestMode::Split { positional_param_index, labeled_param_index } =>
-                    vec![usize::from(positional_param_index), usize::from(labeled_param_index)],
+                crate::method::RestMode::Split {
+                    positional_param_index,
+                    labeled_param_index,
+                } => vec![usize::from(positional_param_index), usize::from(labeled_param_index)],
             };
             let fixed_pos = usize::from(rest.fixed_positionals());
             let fixed_count = fixed_pos + rest.fixed_labels().len();
             let formal_count = fixed_count + capture_slots.len();
-            if capture_slots.iter().any(|&slot| slot >= formal_count)
-                || capture_slots.len() == 2 && capture_slots[0] == capture_slots[1]
-            {
+            if capture_slots.iter().any(|&slot| slot >= formal_count) || capture_slots.len() == 2 && capture_slots[0] == capture_slots[1] {
                 return Err(RuntimeError::Internal("typed rest route capture coordinates are invalid".into()));
             }
             let mut fixed = 0;
@@ -1169,7 +1168,11 @@ impl VM {
                 if capture_slots.contains(&slot) {
                     fixed_raw_slots.push(None);
                 } else {
-                    let raw = if fixed < fixed_pos { fixed } else { layout.structural_positionals() + fixed - fixed_pos };
+                    let raw = if fixed < fixed_pos {
+                        fixed
+                    } else {
+                        layout.structural_positionals() + fixed - fixed_pos
+                    };
                     fixed_raw_slots.push(Some(raw));
                     fixed += 1;
                 }
@@ -1263,9 +1266,9 @@ impl VM {
             let predicate = &runtime.slots.iter().find(|(candidate, _)| *candidate == slot).expect("slot sets validated").1;
             let admits = match predicate {
                 crate::method::RuntimeRoutePredicate::Always => true,
-                crate::method::RuntimeRoutePredicate::NominalAnyOf { first, rest } => std::iter::once(first)
-                    .chain(rest.iter())
-                    .any(|class| crate::typing::membership::value_in_class_ancestry(self, self.stack[base + raw_slot(slot).expect("predicate slot validated")], *class)),
+                crate::method::RuntimeRoutePredicate::NominalAnyOf { first, rest } => std::iter::once(first).chain(rest.iter()).any(|class| {
+                    crate::typing::membership::value_in_class_ancestry(self, self.stack[base + raw_slot(slot).expect("predicate slot validated")], *class)
+                }),
             };
             if admits {
                 telos_semantic::route_kernel::Admission::Admits
@@ -2781,9 +2784,7 @@ impl VM {
             let base_sym = self.interner.intern(&selector_base);
             let family_gateway = match (selector_base.as_str(), kind) {
                 ("call", SignatureKind::Method(_)) => Some(crate::chunk::PreparedFamilyGateway::CallMethod),
-                ("value", SignatureKind::Getter) | ("get", SignatureKind::Method(_)) if arity == 0 => {
-                    Some(crate::chunk::PreparedFamilyGateway::Getter)
-                }
+                ("value", SignatureKind::Getter) | ("get", SignatureKind::Method(_)) if arity == 0 => Some(crate::chunk::PreparedFamilyGateway::Getter),
                 (_, SignatureKind::SubscriptGet(_)) => Some(crate::chunk::PreparedFamilyGateway::SubscriptGet),
                 (_, SignatureKind::SubscriptSet(_)) => Some(crate::chunk::PreparedFamilyGateway::SubscriptSet),
                 _ => None,
@@ -2812,14 +2813,7 @@ impl VM {
         {
             let authority = self.current_caller_authority();
             let view = ArgumentView::from_layout(receiver_idx, layout.clone(), authority.0, authority.1);
-            self.activate_family_with_kind_and_recipe_in_world(
-                view,
-                invocation,
-                source_range,
-                Some(recipe),
-                send_site,
-                &dispatch_world,
-            )?;
+            self.activate_family_with_kind_and_recipe_in_world(view, invocation, source_range, Some(recipe), send_site, &dispatch_world)?;
             return Ok(());
         }
 
@@ -2959,9 +2953,12 @@ impl VM {
         let positional_count = layout.structural_positionals();
         let labels = layout.labels();
         let rest = if matches!(kind, SignatureKind::Method(_)) {
-            dispatch_world.world().lookup_rest_method(&self.heap, receiver_class, base_sym).filter(|binding| {
-                InvocationLayout::validate_signature_shape(&self.heap.method(binding.head()).signature, positional_count, labels, false).is_ok()
-            })
+            dispatch_world
+                .world()
+                .lookup_rest_method(&self.heap, receiver_class, base_sym)
+                .filter(|binding| {
+                    InvocationLayout::validate_signature_shape(&self.heap.method(binding.head()).signature, positional_count, labels, false).is_ok()
+                })
         } else {
             None
         };
@@ -3089,7 +3086,9 @@ impl VM {
                 {
                     return Ok(());
                 }
-                return Err(RuntimeError::NotAllowed("specialized proxy route has no certified source callable binder".into()));
+                return Err(RuntimeError::NotAllowed(
+                    "specialized proxy route has no certified source callable binder".into(),
+                ));
             }
             if matches!(
                 recipe.callable.owner.enclosing_declaration().map(|declaration| &declaration.module.project),
@@ -3176,17 +3175,13 @@ impl VM {
         let mut materialized = Vec::with_capacity(recipe.bindings.len());
         for (parameter, type_recipe) in recipe.bindings.iter().cloned() {
             crate::perf_counter!(telos_observability::PerfCounter::RuntimeTypeRecipeInstantiations, 1);
-            let ty = crate::typing::instantiate_ground_type_recipe(
-                type_recipe,
-                &merged,
-                &mut self.runtime_typing_context,
-                &self.typing_registry,
-            )
-            .ok_or_else(|| {
-                RuntimeError::Internal(format!(
-                    "checked case-call type recipe could not be grounded for parameter {parameter:?}, recipe {type_recipe:?}"
-                ))
-            })?;
+            let ty = crate::typing::instantiate_ground_type_recipe(type_recipe, &merged, &mut self.runtime_typing_context, &self.typing_registry).ok_or_else(
+                || {
+                    RuntimeError::Internal(format!(
+                        "checked case-call type recipe could not be grounded for parameter {parameter:?}, recipe {type_recipe:?}"
+                    ))
+                },
+            )?;
             materialized.push((parameter, ty));
         }
         Ok(self.runtime_type_environments.intern(crate::typing::RuntimeTypeEnvironment::new(materialized)))
@@ -3212,10 +3207,7 @@ impl VM {
         ))
     }
 
-    fn record_active_case_type_environment(
-        &mut self,
-        case_env_id: crate::typing::RuntimeTypeEnvironmentId,
-    ) -> Result<(), RuntimeError> {
+    fn record_active_case_type_environment(&mut self, case_env_id: crate::typing::RuntimeTypeEnvironmentId) -> Result<(), RuntimeError> {
         let Some(current_id) = self.frames.last().map(|frame| frame.case_type_environment) else {
             return Ok(());
         };
@@ -3295,7 +3287,10 @@ impl VM {
         // yield unresolved projections or erased values, so do not cache them.
         let closed = bindings.iter().all(|(_, recipe)| matches!(recipe, crate::typing::RuntimeTypeRecipe::Closed(_)));
         if closed {
-            if let Some(id) = self.runtime_type_environments.closed_binding_recipe(self.typing_registry.binding_recipe_epoch(), bindings) {
+            if let Some(id) = self
+                .runtime_type_environments
+                .closed_binding_recipe(self.typing_registry.binding_recipe_epoch(), bindings)
+            {
                 crate::perf_counter!(telos_observability::PerfCounter::RuntimeBindingRecipeCacheHits, 1);
                 crate::perf_counter!(telos_observability::PerfCounter::RuntimeClosedEnvironmentReuses, 1);
                 return Ok(id);
@@ -3312,20 +3307,20 @@ impl VM {
                 materialized_values.push((parameter, value_ref));
                 continue;
             }
-            let ty =
-                crate::typing::instantiate_type_recipe(type_recipe, parent, &mut self.runtime_typing_context, &self.typing_registry).ok_or_else(|| {
-                    RuntimeError::Internal(format!(
-                        "generic call-entry type recipe could not be instantiated for parameter {parameter:?}, recipe {type_recipe:?}, against parent {:?}",
-                        parent.bindings
-                    ))
-                })?;
+            let ty = crate::typing::instantiate_type_recipe(type_recipe, parent, &mut self.runtime_typing_context, &self.typing_registry).ok_or_else(|| {
+                RuntimeError::Internal(format!(
+                    "generic call-entry type recipe could not be instantiated for parameter {parameter:?}, recipe {type_recipe:?}, against parent {:?}",
+                    parent.bindings
+                ))
+            })?;
             materialized.push((parameter, ty));
         }
         let env = crate::typing::RuntimeTypeEnvironment::new_with_values(materialized, materialized_values)
             .ok_or_else(|| RuntimeError::Internal("generic call-entry bindings alias type and static-value lanes".into()))?;
         let result = self.runtime_type_environments.intern(env);
         if closed {
-            self.runtime_type_environments.cache_closed_binding_recipe(self.typing_registry.binding_recipe_epoch(), bindings, result);
+            self.runtime_type_environments
+                .cache_closed_binding_recipe(self.typing_registry.binding_recipe_epoch(), bindings, result);
         }
         Ok(result)
     }
@@ -3714,6 +3709,11 @@ impl VM {
                 return Ok(self.surface_absence(result));
             }
 
+            // Physical interpreter-loop iterations. Runtime-only RIF plans can retire
+            // multiple logical bytecodes in one iteration; this counter therefore
+            // provides structural evidence for RIF-011/RIF-012 dispatch removal.
+            crate::vm_counter!(self, frame.dispatch_iterations);
+
             // Safepoint (memory-management.md §4): the *only* place collection runs. Here
             // `stack`/`frames` are coherent — no opcode is mid-flight with a value popped
             // into a Rust local. Servicing before reading `frame` is deliberate: a
@@ -3753,6 +3753,17 @@ impl VM {
                     &hoisted.insert((closure_id, callable)).1
                 }
             };
+
+            // RIF-011 runtime-only input quickening. The portable bytecode and
+            // its source/provenance rows stay unchanged; when the shared RTO-008
+            // policy denies batching this falls through to ordinary dispatch.
+            if !callable.chunk.intrinsic_transform_for_ip.is_empty()
+                && let Some(plan) = callable.chunk.intrinsic_transform_plan_at(ip)
+                && let Some(next_ip) = self.execute_intrinsic_transform(&callable.chunk, plan, stack_offset)?
+            {
+                self.frames.last_mut().unwrap().ip = next_ip;
+                continue;
+            }
 
             // Only `code[ip]` is read here. The parallel `spans[ip]` is needed by
             // exactly two arms (`Invoke`, `SuperSend`, which pass it to
@@ -4554,8 +4565,8 @@ impl VM {
                         return Err(RuntimeError::Internal("specialized super send could not find the selected parent initializer".into()).into());
                     } else {
                         crate::vm_counter!(self, send.selector_decode);
-        crate::vm_counter!(self, send.rest_lookup);
-        let (name, slots, kind) = decode_selector(self.resolve_symbol(selector_sym));
+                        crate::vm_counter!(self, send.rest_lookup);
+                        let (name, slots, kind) = decode_selector(self.resolve_symbol(selector_sym));
                         let positional_count = slots.iter().filter(|slot| slot.is_none()).count();
                         let labels = slots
                             .iter()
@@ -4955,11 +4966,17 @@ impl VM {
                 }
                 Bytecode::InvokeCaseTraitRequirement { slot, case_local, variant } => {
                     let semantics = &callable.chunk.executable_semantics;
-                    let expected = self.adt_registry.variant_by_semantic(semantics.variant_target(variant))
+                    let expected = self
+                        .adt_registry
+                        .variant_by_semantic(semantics.variant_target(variant))
                         .ok_or_else(|| RuntimeError::Internal("unknown case witness variant".into()))?;
                     let index = stack_offset + usize::from(case_local);
-                    let case = self.stack.get(index).filter(|_| index + 2 < self.stack.len())
-                        .and_then(|value| value.as_obj()).and_then(|object| self.heap.try_get(object));
+                    let case = self
+                        .stack
+                        .get(index)
+                        .filter(|_| index + 2 < self.stack.len())
+                        .and_then(|value| value.as_obj())
+                        .and_then(|object| self.heap.try_get(object));
                     let Some(crate::heap::Object::AdtCase(case)) = case else {
                         return Err(RuntimeError::Internal("case witness operand is not a live heap case".into()).into());
                     };
@@ -5128,15 +5145,11 @@ impl VM {
                         self.apply_jump_offset(missing_offset);
                     }
                 }
-                Bytecode::TryRuntimeIntrinsic {
-                    site,
-                    operands,
-                    miss_offset,
-                } => {
+                Bytecode::TryRuntimeIntrinsic { site, operands, miss_offset } => {
                     self.execute_try_runtime_intrinsic(&callable.chunk, site, operands, miss_offset)?;
                 }
                 Bytecode::RuntimeIntrinsic { site, operands } => {
-                    self.execute_runtime_intrinsic(&callable.chunk, site, operands)?;
+                    self.execute_runtime_intrinsic_at(&callable.chunk, ip, site, operands)?;
                 }
                 Bytecode::ValidateOrdering { reverse } => {
                     crate::vm_counter!(self, bilateral.validate_ordering);
@@ -5328,27 +5341,27 @@ impl VM {
                         .adt_registry
                         .variant_by_semantic(variant_id)
                         .ok_or_else(|| crate::error::RuntimeError::Internal("unregistered variant".into()))?;
-                    let (constructor_type_environment, conformance_environment) =
-                        if let Some(recipe) = callable.chunk.resolved_call_environment_at(ip).cloned() {
-                            let owner = crate::typing::relation::RuntimeTypes::callable_identity(&self.typing_registry, &recipe.callable);
-                            let expected = telos_semantic::identity::CallableId::variant_constructor(variant_id.clone());
-                            if owner.as_ref() != Some(&expected) || (recipe.conformance_slots.is_empty() && recipe.bindings.is_empty()) {
-                                return Err(RuntimeError::Internal("variant constructor evidence has the wrong owner or no evidence".into()).into());
-                            }
-                            let constructor_type_environment = self.materialize_call_environment(&recipe)?;
-                            let conformance_environment = if recipe.conformance_slots.is_empty() {
-                                crate::typing::RuntimeConformanceEnvironmentId::EMPTY
-                            } else {
-                                let capture = self.capture_dispatch_world();
-                                self.materialize_conformance_environment_in_world(&recipe, &capture)?
-                            };
-                            (constructor_type_environment, conformance_environment)
+                    let (constructor_type_environment, conformance_environment) = if let Some(recipe) = callable.chunk.resolved_call_environment_at(ip).cloned()
+                    {
+                        let owner = crate::typing::relation::RuntimeTypes::callable_identity(&self.typing_registry, &recipe.callable);
+                        let expected = telos_semantic::identity::CallableId::variant_constructor(variant_id.clone());
+                        if owner.as_ref() != Some(&expected) || (recipe.conformance_slots.is_empty() && recipe.bindings.is_empty()) {
+                            return Err(RuntimeError::Internal("variant constructor evidence has the wrong owner or no evidence".into()).into());
+                        }
+                        let constructor_type_environment = self.materialize_call_environment(&recipe)?;
+                        let conformance_environment = if recipe.conformance_slots.is_empty() {
+                            crate::typing::RuntimeConformanceEnvironmentId::EMPTY
                         } else {
-                            (
-                                crate::typing::RuntimeTypeEnvironmentId::EMPTY,
-                                crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
-                            )
+                            let capture = self.capture_dispatch_world();
+                            self.materialize_conformance_environment_in_world(&recipe, &capture)?
                         };
+                        (constructor_type_environment, conformance_environment)
+                    } else {
+                        (
+                            crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+                            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                        )
+                    };
                     let argc = arity as usize;
                     let payload: Vec<Value> = self.stack.drain(self.stack.len() - argc..).collect();
                     let val = self.construct_variant_value_with_evidence(
@@ -5835,9 +5848,10 @@ impl VM {
                             && op.slots[..pos_len]
                                 .iter()
                                 .all(|slot| matches!(slot, telos_common::selector::SelectorSlot::Positional))
-                            && op.slots[pos_len..].iter().zip(labels.iter()).all(|(slot, label)| {
-                                matches!(slot, telos_common::selector::SelectorSlot::Label(name) if name == self.resolve_symbol(*label))
-                            })
+                            && op.slots[pos_len..]
+                                .iter()
+                                .zip(labels.iter())
+                                .all(|(slot, label)| matches!(slot, telos_common::selector::SelectorSlot::Label(name) if name == self.resolve_symbol(*label)))
                     });
                     if !matched {
                         return Err(RuntimeError::AssociatedFamilyNoMatchingCandidate.into());
@@ -6196,15 +6210,14 @@ impl VM {
                         .map(|environment| (environment.get_value(&parameter), environment.get(&parameter)))
                         .unwrap_or((None, None));
                     if let Some(static_value) = static_value {
-                        let value = crate::typing::descriptor_materialize::materialize_runtime_static_value(self, static_value)
-                            .map_err(|error| match error {
+                        let value =
+                            crate::typing::descriptor_materialize::materialize_runtime_static_value(self, static_value).map_err(|error| match error {
                                 crate::typing::descriptor_materialize::MaterializeError::Runtime(error) => error,
                                 error => RuntimeError::Internal(format!("static value materialization failed: {error:?}")),
                             })?;
                         self.stack.push(value);
                     } else {
-                        let runtime_type = runtime_type
-                            .ok_or_else(|| RuntimeError::Internal(format!("no active runtime binding for {parameter:?}")))?;
+                        let runtime_type = runtime_type.ok_or_else(|| RuntimeError::Internal(format!("no active runtime binding for {parameter:?}")))?;
                         let class = crate::typing::inspect::nominal_origin_class(&self.runtime_typing_context, &self.typing_registry, runtime_type)
                             .ok_or_else(|| RuntimeError::Internal(format!("runtime type binding for {parameter:?} has no nominal class object")))?;
                         self.stack.push(crate::value::Value::obj(class));
@@ -7207,7 +7220,7 @@ impl VM {
 
 #[cfg(test)]
 mod tests {
-    use super::{ConditionalInvocation, VM, InvocationLayout};
+    use super::{ConditionalInvocation, InvocationLayout, VM};
     use crate::callable::Callable;
     use crate::chunk::Chunk;
     use crate::compiler::lib::UnitKind;
@@ -7221,13 +7234,18 @@ mod tests {
 
     #[test]
     fn call_entry_closed_recipes_reuse_environments_and_validate_parents() {
-        use crate::typing::{RuntimeOverlayTypeId, RuntimeOverlayTypeNode, RuntimeTypeEnvironment, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
+        use crate::typing::{
+            RuntimeOverlayTypeId, RuntimeOverlayTypeNode, RuntimeTypeEnvironment, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef,
+        };
         use telos_type_meta::generic::{StableTypeParameterOwnerRef, StableTypeParameterRef};
         use telos_type_meta::identity::{StableDeclarationRef, StableModuleRef, StableProjectRef};
 
         let mut vm = VM::new_kernel();
         let module = StableModuleRef {
-            project: StableProjectRef::Builtin { namespace: "test".into(), version: "1".into() },
+            project: StableProjectRef::Builtin {
+                namespace: "test".into(),
+                version: "1".into(),
+            },
             path: Box::new(["recipes".into()]),
         };
         let parameter = StableTypeParameterRef {
@@ -7239,8 +7257,12 @@ mod tests {
         };
         let first_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Special("First".into()));
         let second_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Special("Second".into()));
-        let parent_a = vm.runtime_type_environments.intern(RuntimeTypeEnvironment::new(Vec::new()).with_self_type(Some(first_type)));
-        let parent_b = vm.runtime_type_environments.intern(RuntimeTypeEnvironment::new(Vec::new()).with_self_type(Some(second_type)));
+        let parent_a = vm
+            .runtime_type_environments
+            .intern(RuntimeTypeEnvironment::new(Vec::new()).with_self_type(Some(first_type)));
+        let parent_b = vm
+            .runtime_type_environments
+            .intern(RuntimeTypeEnvironment::new(Vec::new()).with_self_type(Some(second_type)));
         let bindings = [(parameter.clone(), RuntimeTypeRecipe::Closed(first_type))];
 
         #[cfg(feature = "perf-observability")]
@@ -7288,18 +7310,31 @@ mod tests {
         assert!(vm.materialize_type_bindings_against(&missing, parent_a).is_err());
 
         let runtime_module = telos_modules::ModuleId::universe_root();
-        assert_eq!(vm.runtime_type_environments.closed_binding_recipe(vm.typing_registry.binding_recipe_epoch(), &bindings), Some(first));
+        assert_eq!(
+            vm.runtime_type_environments
+                .closed_binding_recipe(vm.typing_registry.binding_recipe_epoch(), &bindings),
+            Some(first)
+        );
         vm.typing_registry.register_module_identity(runtime_module, module);
-        assert_eq!(vm.runtime_type_environments.closed_binding_recipe(vm.typing_registry.binding_recipe_epoch(), &bindings), None);
+        assert_eq!(
+            vm.runtime_type_environments
+                .closed_binding_recipe(vm.typing_registry.binding_recipe_epoch(), &bindings),
+            None
+        );
         assert_eq!(vm.materialize_type_bindings_against(&bindings, parent_a).unwrap(), first);
 
         // The bounded cache can evict without invalidating interned IDs.
         for index in 1..=4096 {
             let mut other = bindings[0].0.clone();
             other.index = index;
-            vm.materialize_type_bindings_against(&[(other, RuntimeTypeRecipe::Closed(first_type))], parent_a).unwrap();
+            vm.materialize_type_bindings_against(&[(other, RuntimeTypeRecipe::Closed(first_type))], parent_a)
+                .unwrap();
         }
-        assert_eq!(vm.runtime_type_environments.closed_binding_recipe(vm.typing_registry.binding_recipe_epoch(), &bindings), None);
+        assert_eq!(
+            vm.runtime_type_environments
+                .closed_binding_recipe(vm.typing_registry.binding_recipe_epoch(), &bindings),
+            None
+        );
         assert_eq!(vm.materialize_type_bindings_against(&bindings, parent_a).unwrap(), first);
 
         // A replacement arena owns no IDs from its predecessor.
@@ -7633,25 +7668,44 @@ mod tests {
         let mode = vm.get_or_intern("mode");
         let extra = vm.get_or_intern("extra");
         let signature = Signature::new_with_arity(
-            selector, SignatureKind::Method(2), 1,
-            Some(RestLayout::new(1, Box::new([mode]), RestMode::Split { positional_param_index: 1, labeled_param_index: 3 })),
+            selector,
+            SignatureKind::Method(2),
+            1,
+            Some(RestLayout::new(
+                1,
+                Box::new([mode]),
+                RestMode::Split {
+                    positional_param_index: 1,
+                    labeled_param_index: 3,
+                },
+            )),
         );
         let narrow_ty = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, narrow);
-        let expected: Arc<[crate::modules::semantic_lowering::RouteExpectedSlotLoweringSpec]> = vec![
-            crate::modules::semantic_lowering::RouteExpectedSlotLoweringSpec {
-                slot: 2, atoms: vec![narrow_ty].into(), subtype_of: vec![vec![0].into()].into(),
-                arm_atoms: vec![vec![0].into(), vec![].into()].into(), arm_always: vec![false, true].into(),
-            }
-        ].into();
+        let expected: Arc<[crate::modules::semantic_lowering::RouteExpectedSlotLoweringSpec]> =
+            vec![crate::modules::semantic_lowering::RouteExpectedSlotLoweringSpec {
+                slot: 2,
+                atoms: vec![narrow_ty].into(),
+                subtype_of: vec![vec![0].into()].into(),
+                arm_atoms: vec![vec![0].into(), vec![].into()].into(),
+                arm_always: vec![false, true].into(),
+            }]
+            .into();
         let make_arm = |vm: &mut VM, rank: u16| {
             let mut method = MethodObject::new_single(signature.clone(), MethodKind::RouteHead);
             let predicate = if rank == 0 {
-                crate::method::RuntimeRoutePredicate::NominalAnyOf { first: narrow, rest: Box::default() }
+                crate::method::RuntimeRoutePredicate::NominalAnyOf {
+                    first: narrow,
+                    rest: Box::default(),
+                }
             } else {
                 crate::method::RuntimeRoutePredicate::Always
             };
             method.route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
-                rank, arm_count: 2, expected_slots: 1, slots: vec![(2, predicate)], expected: Some(expected.clone()),
+                rank,
+                arm_count: 2,
+                expected_slots: 1,
+                slots: vec![(2, predicate)],
+                expected: Some(expected.clone()),
             })));
             vm.heap.alloc(Object::Method(Box::new(method)))
         };
@@ -7675,14 +7729,20 @@ mod tests {
         // Neither the raw slot at formal index 2 nor any rest value may select an arm.
         vm.stack.extend([Value::nil(), wide_value, wide_value, wide_value, narrow_value, wide_value]);
         let invocation = InvocationLayout::ordinary(3, Box::new([mode, extra]));
-        let selected = vm.select_route_arms_with_layout(old.head(), old.route_arms().unwrap(), 5, Some(&invocation)).unwrap();
+        let selected = vm
+            .select_route_arms_with_layout(old.head(), old.route_arms().unwrap(), 5, Some(&invocation))
+            .unwrap();
         assert!(matches!(selected, super::RouteSelection::Selected(arm) if arm == first));
-        let selected = vm.select_route_arms_with_layout(current.head(), current.route_arms().unwrap(), 5, Some(&invocation)).unwrap();
+        let selected = vm
+            .select_route_arms_with_layout(current.head(), current.route_arms().unwrap(), 5, Some(&invocation))
+            .unwrap();
         assert!(matches!(selected, super::RouteSelection::Selected(arm) if arm == replacement));
         vm.stack.truncate(0);
         vm.stack.extend([Value::nil(), narrow_value, wide_value]);
         let empty = InvocationLayout::ordinary(1, Box::new([mode]));
-        assert!(matches!(vm.select_route_arms_with_layout(current.head(), current.route_arms().unwrap(), 2, Some(&empty)).unwrap(), super::RouteSelection::Selected(arm) if arm == second));
+        assert!(
+            matches!(vm.select_route_arms_with_layout(current.head(), current.route_arms().unwrap(), 2, Some(&empty)).unwrap(), super::RouteSelection::Selected(arm) if arm == second)
+        );
         assert!(vm.select_route_arms(current.head(), current.route_arms().unwrap(), 2).is_err());
     }
 

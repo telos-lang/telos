@@ -118,6 +118,13 @@ pub fn project_callable_prototype(
         executable_semantics,
         // Derived runtime dispatch table materialized at load/finalization time; never persisted.
         resolved_runtime_intrinsics: _,
+        // Runtime-only RIF quickening/fusion plans; reconstructed from logical code after admission.
+        intrinsic_transform_plans: _,
+        intrinsic_transform_for_ip: _,
+        // Runtime-only RIF-016 checked-entry authorization; reconstructed from
+        // admitted logical bytecode and callable entry shape.
+        runtime_intrinsic_entry_guards: _,
+        runtime_intrinsic_unchecked_shape_for_ip: _,
     } = chunk;
     for (field, found, expected) in [
         ("constant relocations", relocations.constants.len(), constants.len()),

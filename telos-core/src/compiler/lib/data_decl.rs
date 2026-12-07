@@ -82,16 +82,25 @@ impl<'vm> Compiler<'vm> {
             let supported = |target: &telos_semantic::identity::CallableId| {
                 target.side == telos_semantic::identity::DispatchSide::Instance
                     && self.inherent_impl_specs.get(&spec.owner).into_iter().flatten().any(|implementation| {
-                        !implementation.is_conditional && implementation.members.iter().any(|member| {
-                            &member.callable == target && self.inherent_impl_defs.get(&implementation.id)
-                                .and_then(|source| source.members.get(member.source_member_index))
-                                .and_then(|source| source.behavior())
-                                .is_some_and(|behavior| matches!(behavior, telos_ast::ast::BehaviorMember::Method(method) if method.body.is_executable()))
-                        })
+                        !implementation.is_conditional
+                            && implementation.members.iter().any(|member| {
+                                &member.callable == target
+                                    && self
+                                        .inherent_impl_defs
+                                        .get(&implementation.id)
+                                        .and_then(|source| source.members.get(member.source_member_index))
+                                        .and_then(|source| source.behavior())
+                                        .is_some_and(
+                                            |behavior| matches!(behavior, telos_ast::ast::BehaviorMember::Method(method) if method.body.is_executable()),
+                                        )
+                            })
                     })
             };
-            if !plan.class_wide_mediators().is_empty() || !plan.hidden_slots().is_empty()
-                || plan.chains().any(|(target, chain)| !matches!(&chain.body, ChainBody::Declared) || !supported(target))
+            if !plan.class_wide_mediators().is_empty()
+                || !plan.hidden_slots().is_empty()
+                || plan
+                    .chains()
+                    .any(|(target, chain)| !matches!(&chain.body, ChainBody::Declared) || !supported(target))
             {
                 return Err(CompilerError::AttributePlanConflict {
                     code: "attribute.executable-target-unsupported",

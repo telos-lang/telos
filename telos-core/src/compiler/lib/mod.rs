@@ -676,8 +676,12 @@ impl<'vm> Compiler<'vm> {
         let mut func = self.functions.pop().unwrap();
         let max_slots = func.max_slots;
         func.chunk.fuse_superinstructions()?;
-        func.chunk.prepare_invoke_sites(&mut self.vm.interner).map_err(|e| CompilerError::Message(e.to_string()))?;
+        func.chunk
+            .prepare_invoke_sites(&mut self.vm.interner)
+            .map_err(|e| CompilerError::Message(e.to_string()))?;
         func.chunk.materialize_runtime_intrinsics().map_err(|e| CompilerError::Message(e.to_string()))?;
+        let parameter_shape = crate::parameters::ParameterShape::closure(params.fixed.len(), params.positional_rest.is_some());
+        func.chunk.materialize_runtime_intrinsic_entry_guards(parameter_shape.callable_entry_slots());
         func.chunk.source_id = self.source_id;
         let callable = Rc::new(Callable {
             chunk: func.chunk,
@@ -685,7 +689,7 @@ impl<'vm> Compiler<'vm> {
             num_upvalues: func.upvalues.len(),
             upvalues: func.upvalues,
             arity: params.fixed.len(),
-            parameter_shape: crate::parameters::ParameterShape::closure(params.fixed.len(), params.positional_rest.is_some()),
+            parameter_shape,
             name_sym,
             local_names: func.local_names,
         });
@@ -736,8 +740,12 @@ impl<'vm> Compiler<'vm> {
         let mut func = self.functions.pop().unwrap();
         let max_slots = func.max_slots;
         func.chunk.fuse_superinstructions()?;
-        func.chunk.prepare_invoke_sites(&mut self.vm.interner).map_err(|e| CompilerError::Message(e.to_string()))?;
+        func.chunk
+            .prepare_invoke_sites(&mut self.vm.interner)
+            .map_err(|e| CompilerError::Message(e.to_string()))?;
         func.chunk.materialize_runtime_intrinsics().map_err(|e| CompilerError::Message(e.to_string()))?;
+        let parameter_shape = crate::parameters::ParameterShape::closure(usize::from(setter), false);
+        func.chunk.materialize_runtime_intrinsic_entry_guards(parameter_shape.callable_entry_slots());
         func.chunk.source_id = self.source_id;
         let callable = Rc::new(Callable {
             chunk: func.chunk,
@@ -745,7 +753,7 @@ impl<'vm> Compiler<'vm> {
             num_upvalues: func.upvalues.len(),
             upvalues: func.upvalues,
             arity: usize::from(setter),
-            parameter_shape: crate::parameters::ParameterShape::closure(usize::from(setter), false),
+            parameter_shape,
             name_sym,
             local_names: func.local_names,
         });
@@ -812,8 +820,12 @@ impl<'vm> Compiler<'vm> {
         let name_sym = self.vm.heap.module(self.module).name_sym;
         let mut func = self.functions.pop().unwrap();
         func.chunk.fuse_superinstructions()?;
-        func.chunk.prepare_invoke_sites(&mut self.vm.interner).map_err(|e| CompilerError::Message(e.to_string()))?;
+        func.chunk
+            .prepare_invoke_sites(&mut self.vm.interner)
+            .map_err(|e| CompilerError::Message(e.to_string()))?;
         func.chunk.materialize_runtime_intrinsics().map_err(|e| CompilerError::Message(e.to_string()))?;
+        // Module initializers have no receiver/argument entry window.
+        func.chunk.materialize_runtime_intrinsic_entry_guards(0);
         func.chunk.source_id = self.source_id;
         let callable = Rc::new(Callable {
             chunk: func.chunk,

@@ -79,10 +79,7 @@ impl<'vm> Compiler<'vm> {
                     && match_spec.expression == site.match_expression
             });
             let match_spec = matches.next()?.1;
-            if matches.next().is_some()
-                || match_spec.scrutinee_range != Some(range)
-                || match_spec.scrutinee_binding_read.is_none()
-            {
+            if matches.next().is_some() || match_spec.scrutinee_range != Some(range) || match_spec.scrutinee_binding_read.is_none() {
                 return None;
             }
             Some((site.callable.clone(), match_spec.scrutinee_expression?))
@@ -120,7 +117,12 @@ impl<'vm> Compiler<'vm> {
     pub(crate) fn attach_case_binding_read_if_present(&mut self, range: SourceRange) -> Result<(), CompilerError> {
         let operand_read = self
             .active_case_trait_operand_for_range(range)
-            .filter(|(_, operand)| matches!(&operand.producer, crate::modules::semantic_lowering::CaseTraitOperandProducer::BindingRead { .. }))
+            .filter(|(_, operand)| {
+                matches!(
+                    &operand.producer,
+                    crate::modules::semantic_lowering::CaseTraitOperandProducer::BindingRead { .. }
+                )
+            })
             .map(|(site, operand)| (site.callable, operand.expression));
         let scrutinee_read = self.active_case_scrutinee_binding_read_for_range(range);
         let argument_read = self.active_case_call_argument_read_for_range(range);
@@ -149,22 +151,23 @@ impl<'vm> Compiler<'vm> {
 
     /// Attaches a case operand's checked-call anchor to the exact resolved
     /// invocation instruction emitted for that operand.
-    pub(super) fn attach_case_checked_call_at(
-        &mut self,
-        ip: Option<usize>,
-        range: SourceRange,
-    ) -> Result<(), CompilerError> {
+    pub(super) fn attach_case_checked_call_at(&mut self, ip: Option<usize>, range: SourceRange) -> Result<(), CompilerError> {
         let Some(lowering) = self.lowering() else {
             return Ok(());
         };
         let Some((callable, expression)) = lowering.checked_case_call_site_ranges.get(&range).cloned() else {
             return Ok(());
         };
-        let site = lowering.checked_case_call_sites.get(&(callable.clone(), expression))
+        let site = lowering
+            .checked_case_call_sites
+            .get(&(callable.clone(), expression))
             .filter(|site| site.callable == callable && site.expression == expression && site.range == range)
             .cloned()
             .ok_or_else(|| CompilerError::Message("checked case-call range index names no exact producer".into()))?;
-        let active = self.functions.last().and_then(|function| function.case_witness_scopes.last())
+        let active = self
+            .functions
+            .last()
+            .and_then(|function| function.case_witness_scopes.last())
             .ok_or_else(|| CompilerError::Message("checked case-call producer is outside its matching case scope".into()))?;
         if site.callable != active.callable
             || site.match_expression != active.match_expression
@@ -187,19 +190,25 @@ impl<'vm> Compiler<'vm> {
             return Err(CompilerError::Message("checked case-call producer has no unique exact match owner".into()));
         }
         let Some(ip) = ip else {
-            return Err(CompilerError::Message("checked case-call producer has no unique resolved invocation instruction".into()));
+            return Err(CompilerError::Message(
+                "checked case-call producer has no unique resolved invocation instruction".into(),
+            ));
         };
         let case_local = active.case_local;
         let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
         let Some(Bytecode::InvokeResolvedAssociated { target, .. }) = chunk.code.get(ip) else {
-            return Err(CompilerError::Message("checked case-call producer is not attached to an exact resolved invocation".into()));
+            return Err(CompilerError::Message(
+                "checked case-call producer is not attached to an exact resolved invocation".into(),
+            ));
         };
         let emitted_target = chunk.executable_semantics.associated_target(*target);
         let crate::modules::semantic_lowering::ExecutableInvocationTarget::Behavioral { callable, .. } = emitted_target else {
             return Err(CompilerError::Message("checked case-call transfer targets a non-behavioral invocation".into()));
         };
         if callable != &site.transfer.target {
-            return Err(CompilerError::Message("checked case-call producer target disagrees with the emitted invocation target".into()));
+            return Err(CompilerError::Message(
+                "checked case-call producer target disagrees with the emitted invocation target".into(),
+            ));
         }
         let variant = chunk.executable_semantics.add_variant_target(&site.variant, range)?;
         chunk.register_case_provenance_anchor_at(
@@ -218,19 +227,16 @@ impl<'vm> Compiler<'vm> {
     /// Authenticates the exact initial write of a certified immutable result
     /// binding. This is intentionally called only from named-local pattern
     /// initialization after a fresh slot reservation and `SetLocal`.
-    pub(super) fn attach_case_result_initialization_if_present(
-        &mut self,
-        range: SourceRange,
-        slot: u16,
-        mutable: bool,
-    ) -> Result<(), CompilerError> {
+    pub(super) fn attach_case_result_initialization_if_present(&mut self, range: SourceRange, slot: u16, mutable: bool) -> Result<(), CompilerError> {
         let Some(lowering) = self.lowering() else {
             return Ok(());
         };
         let Some((callable, binding)) = lowering.checked_case_result_initialization_ranges.get(&range).cloned() else {
             return Ok(());
         };
-        let spec = lowering.checked_case_result_initializations.get(&(callable.clone(), binding))
+        let spec = lowering
+            .checked_case_result_initializations
+            .get(&(callable.clone(), binding))
             .filter(|spec| spec.callable == callable && spec.binding == binding && spec.declaration_range == range)
             .cloned()
             .ok_or_else(|| CompilerError::Message("case-result declaration range names no exact binding".into()))?;
@@ -238,7 +244,9 @@ impl<'vm> Compiler<'vm> {
             return Err(CompilerError::Message("case-result initialization cannot target a mutable local".into()));
         }
         let function = self.functions.last().expect("compiler always has an active function");
-        let active = function.case_witness_scopes.last()
+        let active = function
+            .case_witness_scopes
+            .last()
             .ok_or_else(|| CompilerError::Message("case-result initialization is outside its matching case scope".into()))?;
         if spec.callable != active.callable
             || spec.match_expression != active.match_expression
@@ -247,7 +255,9 @@ impl<'vm> Compiler<'vm> {
         {
             return Err(CompilerError::Message("case-result initialization disagrees with its active match arm".into()));
         }
-        let producer = lowering.checked_case_call_sites.get(&(spec.callable.clone(), spec.producer))
+        let producer = lowering
+            .checked_case_call_sites
+            .get(&(spec.callable.clone(), spec.producer))
             .filter(|producer| {
                 producer.callable == spec.callable
                     && producer.expression == spec.producer
@@ -262,10 +272,10 @@ impl<'vm> Compiler<'vm> {
             return Err(CompilerError::Message("case-result producer has no exact source-range index".into()));
         }
         let slot_index = usize::from(slot);
-        if function.num_locals != slot_index + 1
-            || function.locals.get(slot_index).is_none_or(|local| local.is_mutable)
-        {
-            return Err(CompilerError::Message("case-result initialization did not target a fresh immutable local".into()));
+        if function.num_locals != slot_index + 1 || function.locals.get(slot_index).is_none_or(|local| local.is_mutable) {
+            return Err(CompilerError::Message(
+                "case-result initialization did not target a fresh immutable local".into(),
+            ));
         }
         let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
         let Some(ip) = chunk.code.len().checked_sub(1) else {
@@ -275,7 +285,9 @@ impl<'vm> Compiler<'vm> {
             || ip == 0
             || !matches!(chunk.code.get(ip - 1), Some(Bytecode::ReserveScratchLocal(reserved)) if *reserved == slot)
         {
-            return Err(CompilerError::Message("case-result initialization is not the SetLocal of a fresh reserved slot".into()));
+            return Err(CompilerError::Message(
+                "case-result initialization is not the SetLocal of a fresh reserved slot".into(),
+            ));
         }
         chunk.register_case_provenance_anchor_at(
             ip,
@@ -320,9 +332,7 @@ impl<'vm> Compiler<'vm> {
         authority: InvocationAuthority,
         site: crate::modules::semantic_lowering::CallEnvironmentSite,
     ) -> Result<(), CompilerError> {
-        if authority == InvocationAuthority::Ordinary
-            && self.try_emit_runtime_intrinsic_for_selected_call(arity, selector_idx, range, site)?
-        {
+        if authority == InvocationAuthority::Ordinary && self.try_emit_runtime_intrinsic_for_selected_call(arity, selector_idx, range, site)? {
             return Ok(());
         }
         let invoke_ip = self.functions.last().expect("compiler always has an active function").chunk.code.len();
@@ -364,7 +374,10 @@ impl<'vm> Compiler<'vm> {
                         })
                     }
                     Some(crate::modules::semantic_lowering::ProxyCreationHandlerSpec::Forwarded { kind, coordinate }) => {
-                        Some(crate::chunk::ExecutableProxyCreationHandler::Forwarded { kind: *kind, coordinate: coordinate.clone() })
+                        Some(crate::chunk::ExecutableProxyCreationHandler::Forwarded {
+                            kind: *kind,
+                            coordinate: coordinate.clone(),
+                        })
                     }
                     None => None,
                 };

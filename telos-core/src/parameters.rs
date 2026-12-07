@@ -57,6 +57,15 @@ impl ParameterShape {
         }
     }
 
+    /// Number of VM entry slots for an ordinary callable activation: receiver,
+    /// fixed positional/labeled arguments, and one residual-capture slot when
+    /// present. Module initializers are the one exception and have no entry
+    /// receiver; callers handling that owner must use zero explicitly.
+    #[inline]
+    pub fn callable_entry_slots(&self) -> usize {
+        1 + self.fixed_positionals + self.fixed_labels.len() + usize::from(self.rest.is_some())
+    }
+
     /// Shape for a generated closure whose fixed parameters are supplied by
     /// ordinary labeled arguments in declaration order.
     pub fn closure_with_labels(fixed_labels: Vec<Symbol>) -> Self {

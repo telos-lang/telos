@@ -13,12 +13,12 @@ use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use telos_common::range::SourceRange;
+use telos_compiler_artifact::executable::prototype::{PortableCaseProvenanceAnchorV1, PortableCaseTraitSiteV1};
 use telos_semantic::identity::{BindingId, CallableId, DataConstructorId, ExpressionId, VariantFieldId, VariantId};
 use telos_semantic::identity::{DeclarationId, DispatchSide};
 use telos_semantic::types::family::FamilyOperationShape;
 use telos_type_meta::StableTypeParameterRef;
 use telos_type_meta::identity::StableCallableRef;
-use telos_compiler_artifact::executable::prototype::{PortableCaseProvenanceAnchorV1, PortableCaseTraitSiteV1};
 
 /// Native case-trait site metadata, retained with owner-bearing semantic IDs
 /// until capture relocates the operation into its callable-local ordinal.
@@ -591,11 +591,7 @@ impl ExecutableSemanticPool {
 
     /// Inserts or deduplicates an [`ExecutableRuntimeIntrinsicProof`] by exact
     /// full-field equality (`RIF-008 §29`), returning its `u16` site index.
-    pub fn add_runtime_intrinsic_proof(
-        &mut self,
-        proof: ExecutableRuntimeIntrinsicProof,
-        span: SourceRange,
-    ) -> Result<u16, CompilerError> {
+    pub fn add_runtime_intrinsic_proof(&mut self, proof: ExecutableRuntimeIntrinsicProof, span: SourceRange) -> Result<u16, CompilerError> {
         if let Some(existing) = self.runtime_intrinsic_proofs.iter().position(|row| row == &proof) {
             return u16::try_from(existing).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
                 kind: "RuntimeIntrinsicProof",
@@ -1014,6 +1010,18 @@ pub struct Chunk {
     /// Parallel compact resolved runtime-intrinsic table materialized once from
     /// `executable_semantics.runtime_intrinsic_proofs` (`RIF-D011`).
     pub resolved_runtime_intrinsics: Vec<crate::vm::runtime_intrinsic::ResolvedRuntimeIntrinsic>,
+    /// Runtime-only RIF-011/RIF-012 execution plans. These are derived after
+    /// artifact admission from validated logical bytecode and are never serialized.
+    pub(crate) intrinsic_transform_plans: Vec<crate::vm::runtime_intrinsic::IntrinsicTransformCandidate>,
+    /// Per-IP index into `intrinsic_transform_plans`; `u32::MAX` means no plan.
+    /// Kept empty for chunks with no transformable RIF sequence.
+    pub(crate) intrinsic_transform_for_ip: Vec<u32>,
+    /// One-time activation checks authorizing zero-guard RIF-016 execution for
+    /// immutable entry-local producers in this chunk.
+    pub(crate) runtime_intrinsic_entry_guards: Vec<crate::vm::runtime_intrinsic::RuntimeIntrinsicEntryGuard>,
+    /// Per instruction physical shape authorized by the corresponding entry
+    /// guard. `None` means the site must keep its defensive representation check.
+    pub(crate) runtime_intrinsic_unchecked_shape_for_ip: Vec<Option<telos_common::runtime_intrinsic::RuntimeIntrinsicFastShape>>,
 }
 
 impl Default for Chunk {
@@ -1049,6 +1057,10 @@ impl Chunk {
             type_test_surfaces: Vec::new(),
             executable_semantics: ExecutableSemanticPool::new(),
             resolved_runtime_intrinsics: Vec::new(),
+            intrinsic_transform_plans: Vec::new(),
+            intrinsic_transform_for_ip: Vec::new(),
+            runtime_intrinsic_entry_guards: Vec::new(),
+            runtime_intrinsic_unchecked_shape_for_ip: Vec::new(),
         }
     }
 
@@ -1061,15 +1073,13 @@ impl Chunk {
             resolved.push(crate::vm::runtime_intrinsic::resolve_runtime_intrinsic(proof)?);
         }
         self.resolved_runtime_intrinsics = resolved;
+        self.materialize_intrinsic_transform_plans()?;
         Ok(())
     }
 
     /// Checked hot lookup of a materialized runtime-intrinsic site.
     #[inline]
-    pub(crate) fn resolved_runtime_intrinsic(
-        &self,
-        site: u16,
-    ) -> Option<crate::vm::runtime_intrinsic::ResolvedRuntimeIntrinsic> {
+    pub(crate) fn resolved_runtime_intrinsic(&self, site: u16) -> Option<crate::vm::runtime_intrinsic::ResolvedRuntimeIntrinsic> {
         self.resolved_runtime_intrinsics.get(site as usize).copied()
     }
 
@@ -1105,7 +1115,9 @@ impl Chunk {
             return Err(CompilerError::Message(format!("duplicate case-trait site metadata at instruction {ip}")));
         }
         if !matches!(self.code.get(ip), Some(Bytecode::InvokeCaseTraitRequirement { .. })) {
-            return Err(CompilerError::Message(format!("case-trait site metadata does not target a case-trait instruction at {ip}")));
+            return Err(CompilerError::Message(format!(
+                "case-trait site metadata does not target a case-trait instruction at {ip}"
+            )));
         }
         self.case_trait_sites.insert(ip, site);
         Ok(())
@@ -1132,7 +1144,9 @@ impl Chunk {
             }
         };
         if !expected_opcode {
-            return Err(CompilerError::Message(format!("case provenance anchor does not match its producer instruction at {ip}")));
+            return Err(CompilerError::Message(format!(
+                "case provenance anchor does not match its producer instruction at {ip}"
+            )));
         }
         if let CaseProvenanceAnchorKind::CheckedCall { case_local, variant, .. } = anchor.kind {
             self.register_case_checked_call_context_at(ip, CaseCheckedCallContext { case_local, variant })?;
@@ -1222,22 +1236,14 @@ impl Chunk {
     #[inline]
     pub fn invoke_site(&self, ip: usize) -> Option<&ExecutableInvokeSite> {
         let idx = *self.cache_site_for_ip.get(ip)?;
-        if idx == NO_CACHE_SITE {
-            None
-        } else {
-            self.invoke_sites.get(idx as usize)
-        }
+        if idx == NO_CACHE_SITE { None } else { self.invoke_sites.get(idx as usize) }
     }
 
     /// Returns the sparse global-resolution cache slot for `ip`, if `ip` is a global site.
     #[inline]
     pub fn global_cache(&self, ip: usize) -> Option<&Cell<Option<GlobalCache>>> {
         let idx = *self.cache_site_for_ip.get(ip)?;
-        if idx == NO_CACHE_SITE {
-            None
-        } else {
-            self.global_caches.get(idx as usize)
-        }
+        if idx == NO_CACHE_SITE { None } else { self.global_caches.get(idx as usize) }
     }
 
     /// Appends an instruction, keeping `cache_site_for_ip.len() == code.len()`.

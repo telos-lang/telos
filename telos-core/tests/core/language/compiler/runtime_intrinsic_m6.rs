@@ -608,6 +608,7 @@ fn absF(_ a: Float) -> Float { a.abs }
             assert_eq!(counters.fast_hits,counters.attempts);
             assert_eq!(counters.representation_misses,0);
             assert_eq!(counters.allocations,0);
+            assert_eq!(counters.guaranteed_guard_elisions,counters.attempts,"{name} must execute through RIF-016 checked-entry zero-guard path");
             assert_eq!(counters.scratch_reserve_ops,0);
         }
     }
@@ -670,6 +671,7 @@ fn hashChar(_ a: Char) -> Int { a.hash }
             assert_eq!(counts.fast_hits,counts.attempts);
             assert_eq!(counts.generic_fallbacks,0);
             assert_eq!(counts.allocations,0);
+            assert_eq!(counts.guaranteed_guard_elisions,counts.attempts,"{name} must execute through RIF-016 checked-entry zero-guard path");
             assert_eq!(counts.scratch_reserve_ops,0);
             assert_eq!(vm.runtime_counters.frame.native_activations,0);
         }

@@ -106,36 +106,26 @@ impl<'vm> Compiler<'vm> {
         // exact scrutinee BindingRead to its actual GetLocal instruction.
         let scrutinee_anchor_arm = match node.value.as_ref() {
             Expr::Var { range: scrutinee_range, .. }
-                if spec.scrutinee_expression.is_some()
-                    && spec.scrutinee_binding_read.is_some()
-                    && spec.scrutinee_range == Some(*scrutinee_range) =>
+                if spec.scrutinee_expression.is_some() && spec.scrutinee_binding_read.is_some() && spec.scrutinee_range == Some(*scrutinee_range) =>
             {
                 self.lowering().and_then(|lowering| {
                     lowering
                         .case_trait_invocations
                         .values()
-                        .find(|site| {
-                            site.callable == spec.callable
-                                && site.match_expression == spec.expression
-                                && site.match_range == range
-                        })
+                        .find(|site| site.callable == spec.callable && site.match_expression == spec.expression && site.match_range == range)
                         .map(|site| site.arm_index)
                 })
             }
             _ => None,
         };
         if let Some(arm_index) = scrutinee_anchor_arm {
-            self.functions
-                .last_mut()
-                .unwrap()
-                .case_witness_scopes
-                .push(super::state::CaseWitnessScope {
-                    match_range: range,
-                    match_expression: spec.expression,
-                    callable: spec.callable.clone(),
-                    arm_index,
-                    case_local: 0,
-                });
+            self.functions.last_mut().unwrap().case_witness_scopes.push(super::state::CaseWitnessScope {
+                match_range: range,
+                match_expression: spec.expression,
+                callable: spec.callable.clone(),
+                arm_index,
+                case_local: 0,
+            });
             let compiled_scrutinee = self.compile_expr(*node.value);
             self.functions.last_mut().unwrap().case_witness_scopes.pop();
             compiled_scrutinee?;

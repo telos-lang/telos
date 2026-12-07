@@ -122,8 +122,12 @@ fn disassemble_chunk(vm: &mut VM, chunk: &Chunk, indent: usize, visited: &mut Ha
 
     let candidates = chunk.intrinsic_transform_candidates();
     if !candidates.is_empty() {
-        let _ = writeln!(out, "\n{}runtime intrinsic candidates (batching enabled: {}):",
-            indent_str, crate::vm::runtime_intrinsic::intrinsic_batching_allowed());
+        let _ = writeln!(
+            out,
+            "\n{}runtime intrinsic candidates (batching legal now: {}):",
+            indent_str,
+            vm.intrinsic_batching_allowed()
+        );
         for candidate in candidates {
             let _ = writeln!(out, "{}  {:?}", indent_str, candidate);
         }
@@ -227,11 +231,7 @@ fn disassemble_chunk(vm: &mut VM, chunk: &Chunk, indent: usize, visited: &mut Ha
             Bytecode::GetVariantPayload(slot) => {
                 format!("GetVariantPayload(slot={})", slot)
             }
-            Bytecode::TryRuntimeIntrinsic {
-                site,
-                operands,
-                miss_offset,
-            } => {
+            Bytecode::TryRuntimeIntrinsic { site, operands, miss_offset } => {
                 if let Some(proof) = chunk.executable_semantics.runtime_intrinsic_proof(site) {
                     format!(
                         "TryRuntimeIntrinsic(site={site}, op={:?}, representation={:?}, coverage={:?}, operands={operands}, miss={miss_offset:+})",

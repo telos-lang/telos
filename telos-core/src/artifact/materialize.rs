@@ -20,7 +20,7 @@ use telos_compiler_artifact::executable::constant::{
     VisibilityV1,
 };
 use telos_compiler_artifact::executable::module::PortableClassAllocationV1;
-use telos_compiler_artifact::executable::prototype::{ConstantId, PrototypeId, RestKindV1, UpvalueCaptureV1};
+use telos_compiler_artifact::executable::prototype::{ConstantId, PrototypeId, PrototypeOwnerV1, RestKindV1, UpvalueCaptureV1};
 use telos_type_meta::identity::{StableCallableRef, StableDispatchSide};
 
 use super::validate::ValidatedExecutableImage;
@@ -821,7 +821,10 @@ impl<'a> ExecutableMaterializer<'a> {
                                 }
                                 Ok(crate::chunk::ExecutableProxyCreationHandler::Exact {
                                     kind: interception_handler_kind(kind),
-                                    coordinate: crate::modules::semantic_lowering::ProxyHandlerEvidenceCoordinate { wrapper: wrapper.clone(), slot: *evidence_slot },
+                                    coordinate: crate::modules::semantic_lowering::ProxyHandlerEvidenceCoordinate {
+                                        wrapper: wrapper.clone(),
+                                        slot: *evidence_slot,
+                                    },
                                     handler_invocation_slot: *handler_invocation,
                                     site_parameter: super::semantic_materialize::type_parameter(site_parameter)?,
                                     arm_parameter: super::semantic_materialize::type_parameter(arm_parameter)?,
@@ -831,7 +834,10 @@ impl<'a> ExecutableMaterializer<'a> {
                             telos_compiler_artifact::executable::semantic::PortableProxyCreationHandlerV1::ForwardedAt { kind, wrapper, evidence_slot } => {
                                 Ok(crate::chunk::ExecutableProxyCreationHandler::Forwarded {
                                     kind: interception_handler_kind(kind),
-                                    coordinate: crate::modules::semantic_lowering::ProxyHandlerEvidenceCoordinate { wrapper: wrapper.clone(), slot: *evidence_slot },
+                                    coordinate: crate::modules::semantic_lowering::ProxyHandlerEvidenceCoordinate {
+                                        wrapper: wrapper.clone(),
+                                        slot: *evidence_slot,
+                                    },
                                 })
                             }
                             _ => Err(internal("legacy proxy creation has no certified handler evidence coordinate")),
@@ -922,12 +928,7 @@ impl<'a> ExecutableMaterializer<'a> {
             chunk.add_instruction(opcode, span);
         }
         for anchor in &row.case_provenance_anchors {
-            if let telos_compiler_artifact::executable::prototype::PortableCaseAnchorKindV1::CheckedCall {
-                case_local,
-                variant,
-                ..
-            } = anchor.kind
-            {
+            if let telos_compiler_artifact::executable::prototype::PortableCaseAnchorKindV1::CheckedCall { case_local, variant, .. } = anchor.kind {
                 if usize::from(variant) >= chunk.executable_semantics.variant_targets.len() {
                     return Err(internal(format!(
                         "artifact prototype {} checked-call anchor references absent variant target {variant}",
@@ -935,10 +936,7 @@ impl<'a> ExecutableMaterializer<'a> {
                     )));
                 }
                 chunk
-                    .register_case_checked_call_context_at(
-                        anchor.instruction as usize,
-                        crate::chunk::CaseCheckedCallContext { case_local, variant },
-                    )
+                    .register_case_checked_call_context_at(anchor.instruction as usize, crate::chunk::CaseCheckedCallContext { case_local, variant })
                     .map_err(|error| internal(format!("artifact prototype {} invalid checked-call context: {error}", id.0)))?;
             }
         }
@@ -948,6 +946,21 @@ impl<'a> ExecutableMaterializer<'a> {
         chunk.source_id = 0;
         chunk.prepare_invoke_sites(&mut self.vm.interner)?;
         chunk.materialize_runtime_intrinsics()?;
+        let parameter_shape = ParameterShape {
+            fixed_positionals: row.parameters.fixed_positionals as usize,
+            fixed_labels: row.parameters.fixed_labels.iter().map(|label| self.vm.interner.intern(label)).collect(),
+            rest: row.parameters.rest.map(|rest| match rest {
+                RestKindV1::Positional => RestKind::Positional,
+                RestKindV1::Labeled => RestKind::Labeled,
+                RestKindV1::Split => RestKind::Split,
+                RestKindV1::Complete => RestKind::Complete,
+            }),
+        };
+        let entry_slots = match row.owner {
+            PrototypeOwnerV1::ModuleInitializer { .. } => 0,
+            PrototypeOwnerV1::Callable { .. } | PrototypeOwnerV1::Nested { .. } => parameter_shape.callable_entry_slots(),
+        };
+        chunk.materialize_runtime_intrinsic_entry_guards(entry_slots);
         let callable = Rc::new(Callable {
             chunk,
             max_slots: row.max_slots as usize,
@@ -967,16 +980,7 @@ impl<'a> ExecutableMaterializer<'a> {
                 })
                 .collect(),
             arity: row.arity as usize,
-            parameter_shape: ParameterShape {
-                fixed_positionals: row.parameters.fixed_positionals as usize,
-                fixed_labels: row.parameters.fixed_labels.iter().map(|label| self.vm.interner.intern(label)).collect(),
-                rest: row.parameters.rest.map(|rest| match rest {
-                    RestKindV1::Positional => RestKind::Positional,
-                    RestKindV1::Labeled => RestKind::Labeled,
-                    RestKindV1::Split => RestKind::Split,
-                    RestKindV1::Complete => RestKind::Complete,
-                }),
-            },
+            parameter_shape,
             name_sym: self.vm.interner.intern(&row.name),
             local_names: row.local_names.iter().map(|name| self.vm.interner.intern(name)).collect(),
         });

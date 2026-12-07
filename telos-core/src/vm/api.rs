@@ -463,6 +463,7 @@ impl VM {
             }
             .into());
         }
+        self.validate_runtime_intrinsic_entry_guards(&frame)?;
         let armed = self.pending_candidate_probe.filter(|pending| pending.frames_before == self.frames.len());
         self.frames.push(frame);
         if let Some(pending) = armed {
@@ -604,11 +605,21 @@ impl VM {
     #[inline]
     pub(crate) fn check_execution_control(&mut self) -> VmDriveResult<()> {
         crate::vm_counter!(self, safepoint.check_execution_control_entries);
-        let Some(ref mut control) = self.execution_control else {
+        if self.execution_control.is_none() {
             return Ok(());
-        };
+        }
         crate::vm_counter!(self, safepoint.active_execution_control_entries);
-        control.charge_step()?;
+        let mut deadline_clock_read = false;
+        let charge_result = self
+            .execution_control
+            .as_mut()
+            .expect("execution control checked above")
+            .charge_step(&mut deadline_clock_read);
+        if deadline_clock_read {
+            crate::vm_counter!(self, safepoint.deadline_checks);
+        }
+        charge_result?;
+        let control = self.execution_control.as_ref().expect("execution control remains active");
         let limit = control.allocation_limit();
         let baseline = control.allocation_baseline();
         let steps = control.steps();

@@ -3241,38 +3241,76 @@ impl<'vm> Compiler<'vm> {
     /// recognition: the published exact callable is checked against the actual
     /// emission only to prevent attaching a proof to a different send.
     pub(super) fn try_emit_runtime_intrinsic_for_selected_call(
-        &mut self, arity: u8, selector: u16, range: SourceRange,
+        &mut self,
+        arity: u8,
+        selector: u16,
+        range: SourceRange,
         site: crate::modules::semantic_lowering::CallEnvironmentSite,
     ) -> Result<bool, CompilerError> {
         use crate::modules::semantic_lowering::LoweringSiteKind;
-        let Some(lowering) = self.lowering() else { return Ok(false); };
-        let mut matches = lowering.runtime_intrinsics.iter().filter(|(key, _)|
-            key.orientation.is_none() && key.site.kind == LoweringSiteKind::ResolvedInvoke
-            && key.site.range == range && key.site.call_environment_site() == site);
-        let Some((_, spec)) = matches.next() else { return Ok(false); };
+        let Some(lowering) = self.lowering() else {
+            return Ok(false);
+        };
+        let mut matches = lowering.runtime_intrinsics.iter().filter(|(key, _)| {
+            key.orientation.is_none()
+                && key.site.kind == LoweringSiteKind::ResolvedInvoke
+                && key.site.range == range
+                && key.site.call_environment_site() == site
+        });
+        let Some((_, spec)) = matches.next() else {
+            return Ok(false);
+        };
         if matches.next().is_some() || spec.operation.descriptor().operands != arity.checked_add(1).unwrap_or(0) {
             return Ok(false);
         }
         let symbol = self.functions.last().expect("active function").chunk.constants[selector as usize].symbol_value();
-        if !symbol.is_some_and(|symbol| self.vm.resolve_symbol(symbol) == spec.callable.selector.encode()) { return Ok(false); }
+        if !symbol.is_some_and(|symbol| self.vm.resolve_symbol(symbol) == spec.callable.selector.encode()) {
+            return Ok(false);
+        }
         let proof = crate::chunk::ExecutableRuntimeIntrinsicProof {
-            operation: spec.operation, callable: spec.callable.clone(), representation: spec.representation,
-            authority: spec.authority, coverage: spec.coverage, native_key: spec.native_key, orientation: None,
+            operation: spec.operation,
+            callable: spec.callable.clone(),
+            representation: spec.representation,
+            authority: spec.authority,
+            coverage: spec.coverage,
+            native_key: spec.native_key,
+            orientation: None,
             wrapper_certificate: spec.wrapper_certificate.clone(),
         };
-        if crate::vm::runtime_intrinsic::resolve_runtime_intrinsic(&proof).is_err() { return Ok(false); }
+        if crate::vm::runtime_intrinsic::resolve_runtime_intrinsic(&proof).is_err() {
+            return Ok(false);
+        }
         let operands = spec.operation.descriptor().operands;
         let guaranteed = spec.representation.is_guaranteed();
-        let index = self.functions.last_mut().expect("active function").chunk.executable_semantics.add_runtime_intrinsic_proof(proof, range)?;
+        let index = self
+            .functions
+            .last_mut()
+            .expect("active function")
+            .chunk
+            .executable_semantics
+            .add_runtime_intrinsic_proof(proof, range)?;
         if guaranteed {
             self.emit(Bytecode::RuntimeIntrinsic { site: index, operands }, range);
         } else {
             let try_ip = self.chunk_len();
-            self.emit(Bytecode::TryRuntimeIntrinsic { site: index, operands, miss_offset: 0 }, range);
+            self.emit(
+                Bytecode::TryRuntimeIntrinsic {
+                    site: index,
+                    operands,
+                    miss_offset: 0,
+                },
+                range,
+            );
             let continuation_ip = self.chunk_len();
-            self.functions.last_mut().expect("active function").deferred_runtime_intrinsic_fallbacks.push(
-                super::state::DeferredRuntimeIntrinsicFallback {
-                    try_ip, continuation_ip, source_range: range, active_local_depth: 0,
+            self.functions
+                .last_mut()
+                .expect("active function")
+                .deferred_runtime_intrinsic_fallbacks
+                .push(super::state::DeferredRuntimeIntrinsicFallback {
+                    try_ip,
+                    continuation_ip,
+                    source_range: range,
+                    active_local_depth: 0,
                     kind: super::state::DeferredRuntimeIntrinsicFallbackKind::SelectedCall { arity, selector, site },
                 });
         }
@@ -5344,11 +5382,16 @@ let result = forcingMul(6, 7)
         assert!(matches!(&code[..ip], [Bytecode::GetLocal(a), Bytecode::GetLocal(b)] if a != b));
         assert!(!code[..=terminal].iter().any(|op| matches!(
             op,
-            Bytecode::ReserveScratchLocal(_) | Bytecode::ReleaseScratchLocal(_) |
-            Bytecode::SetLocal(_) | Bytecode::Pop | Bytecode::BilateralPreferReflected(_) |
-            Bytecode::TryInvokeExact { .. } | Bytecode::ArmBilateralCandidate { .. } |
-            Bytecode::DisarmBilateralCandidate | Bytecode::RaiseUnsupported { .. } |
-            Bytecode::ValidateOrdering { .. }
+            Bytecode::ReserveScratchLocal(_)
+                | Bytecode::ReleaseScratchLocal(_)
+                | Bytecode::SetLocal(_)
+                | Bytecode::Pop
+                | Bytecode::BilateralPreferReflected(_)
+                | Bytecode::TryInvokeExact { .. }
+                | Bytecode::ArmBilateralCandidate { .. }
+                | Bytecode::DisarmBilateralCandidate
+                | Bytecode::RaiseUnsupported { .. }
+                | Bytecode::ValidateOrdering { .. }
         )));
         let Bytecode::ReserveScratchLocal(left) = code[cold] else {
             panic!("missing cold left scratch");
@@ -5357,9 +5400,19 @@ let result = forcingMul(6, 7)
             panic!("missing cold right scratch");
         };
         assert_eq!(right, left + 1);
-        assert!(matches!(&code[cold + 2..cold + 6], [Bytecode::SetLocal(r), Bytecode::Pop, Bytecode::SetLocal(l), Bytecode::Pop] if *r == right && *l == left), "cold preservation order: {code:?}");
-        assert!(matches!(&code[cold + 6..cold + 8], [Bytecode::GetLocal(l), Bytecode::GetLocal(r)] if *l == left && *r == right), "cold operand reload order: {code:?}");
-        assert!(!code[..=terminal].iter().any(|op| matches!(op, Bytecode::GetLocal(slot) if *slot == left || *slot == right)));
+        assert!(
+            matches!(&code[cold + 2..cold + 6], [Bytecode::SetLocal(r), Bytecode::Pop, Bytecode::SetLocal(l), Bytecode::Pop] if *r == right && *l == left),
+            "cold preservation order: {code:?}"
+        );
+        assert!(
+            matches!(&code[cold + 6..cold + 8], [Bytecode::GetLocal(l), Bytecode::GetLocal(r)] if *l == left && *r == right),
+            "cold operand reload order: {code:?}"
+        );
+        assert!(
+            !code[..=terminal]
+                .iter()
+                .any(|op| matches!(op, Bytecode::GetLocal(slot) if *slot == left || *slot == right))
+        );
         assert!(callable.max_slots > usize::from(right));
         assert!(callable.local_names.iter().all(|name| !vm.resolve_symbol(*name).starts_with("$bilateral")));
         assert!(code[cold..].windows(3).enumerate().any(|(offset, ops)| matches!(ops, [Bytecode::ReleaseScratchLocal(r), Bytecode::ReleaseScratchLocal(l), Bytecode::Jump(delta)] if *r == right && *l == left && (cold + offset + 3) as i64 + i64::from(*delta) == (ip + 1) as i64)));
