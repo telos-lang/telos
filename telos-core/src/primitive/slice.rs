@@ -61,8 +61,23 @@ pub fn slice_raw_length(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
 
 }
 
+#[inline]
+pub(crate) fn slice_raw_at_immediate_kernel(vm: &VM, id: crate::heap::ObjRef, index_val: i64) -> PhResult<Value> {
+    match super::index::normalize_immediate_element_index(index_val, vm.heap.slice(id).len()) {
+        super::index::NormalizedIndex::Valid(index) => vm
+            .heap
+            .slice_element(id, index)
+            .ok_or_else(|| RuntimeError::Internal("normalized Slice index is outside backing storage".into()).into()),
+        super::index::NormalizedIndex::OutOfRange => Err(RuntimeError::Type {
+            expected: "an in-range index",
+            found: "an out-of-range Number",
+        }
+        .into()),
+    }
+}
+
 /// Reads a current backing value through a normalized Slice range.
-#[telos_native_macros::primitive(Slice, "rawAt(_)", types = "(Int) -> Unknown", visibility = internal)]
+#[telos_native_macros::primitive(Slice, "rawAt(_)", types = "(Int) -> Unknown", visibility = internal, effects = pure, runtime_intrinsic = SliceRawAt)]
 pub fn slice_raw_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let id = expect_slice(vm, receiver)?;
     match super::index::normalize_element_index(&vm.heap, &args[0], vm.heap.slice(id).len())? {

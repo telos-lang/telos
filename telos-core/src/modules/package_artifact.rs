@@ -244,9 +244,13 @@ fn project_package_sections(
         entry: image.entry.clone(),
     };
     let source_fingerprint = Fingerprint128(image.source_digest.as_bytes()[..16].try_into().expect("digest prefix is 16 bytes"));
+    let compile_options = ProgramCompilationOptions {
+        certified_wrappers: image.certified_wrappers.clone(),
+        ..ProgramCompilationOptions::default()
+    };
     let compiled = ProgramCompiler::project_analyzed_for_package_image(
         &analyzed,
-        &ProgramCompilationOptions::default(),
+        &compile_options,
         &image.scope,
         *identity_context,
         source_fingerprint,

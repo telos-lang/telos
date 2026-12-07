@@ -76,7 +76,8 @@ impl<'vm> Compiler<'vm> {
     /// site, not to an executable behavioral send or a shared sum descriptor.
     pub(super) fn attach_variant_constructor_evidence(&mut self, ip: usize, range: SourceRange) -> Result<(), CompilerError> {
         let site = crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range);
-        let recipe = self.lowering()
+        let recipe = self
+            .lowering()
             .and_then(|lowering| lowering.call_environment_recipes.get(&site))
             .filter(|recipe| {
                 matches!(recipe.callable.owner, telos_type_meta::identity::StableCallableOwnerRef::Variant(_))
@@ -808,7 +809,9 @@ impl<'vm> Compiler<'vm> {
                 telos_semantic::checker::analysis::CaseTraitOperator::Compare => matches!(&binary_expr.op, BinaryOp::Compare),
             };
             if !operator_matches || spec.left.range != binary_expr.left.range() || spec.right.range != binary_expr.right.range() {
-                return Err(CompilerError::Message("case-trait lowering identities do not match the emitted binary expression".into()));
+                return Err(CompilerError::Message(
+                    "case-trait lowering identities do not match the emitted binary expression".into(),
+                ));
             }
             let match_spec = self
                 .lowering()
@@ -826,7 +829,12 @@ impl<'vm> Compiler<'vm> {
             if match_spec.callable != spec.callable || match_spec.expression != spec.match_expression {
                 return Err(CompilerError::Message("case-trait operation and match have different semantic owners".into()));
             }
-            let case_local = self.functions.last().unwrap().case_witness_scopes.iter()
+            let case_local = self
+                .functions
+                .last()
+                .unwrap()
+                .case_witness_scopes
+                .iter()
                 .find_map(|scope| {
                     (scope.match_range == spec.match_range
                         && scope.match_expression == spec.match_expression
@@ -3207,10 +3215,7 @@ impl<'vm> Compiler<'vm> {
 
     /// Looks up a canonically projected runtime-intrinsic lowering spec for the
     /// bilateral binary operator site at `range` (`RIF-009`).
-    fn runtime_intrinsic_for_bilateral(
-        &self,
-        range: SourceRange,
-    ) -> Option<crate::modules::semantic_lowering::RuntimeIntrinsicLoweringSpec> {
+    fn runtime_intrinsic_for_bilateral(&self, range: SourceRange) -> Option<crate::modules::semantic_lowering::RuntimeIntrinsicLoweringSpec> {
         let (_, spec) = self.lowering()?.runtime_intrinsics.iter().find(|(key, _)| {
             key.site.range == range
                 && key.site.interpolation_site.is_none()
@@ -3226,6 +3231,7 @@ impl<'vm> Compiler<'vm> {
             coverage: spec.coverage,
             native_key: spec.native_key,
             orientation: spec.orientation,
+            wrapper_certificate: spec.wrapper_certificate.clone(),
         };
         crate::vm::runtime_intrinsic::resolve_runtime_intrinsic(&proof).ok()?;
         Some(spec)
@@ -3252,6 +3258,7 @@ impl<'vm> Compiler<'vm> {
         let proof = crate::chunk::ExecutableRuntimeIntrinsicProof {
             operation: spec.operation, callable: spec.callable.clone(), representation: spec.representation,
             authority: spec.authority, coverage: spec.coverage, native_key: spec.native_key, orientation: None,
+            wrapper_certificate: spec.wrapper_certificate.clone(),
         };
         if crate::vm::runtime_intrinsic::resolve_runtime_intrinsic(&proof).is_err() { return Ok(false); }
         let operands = spec.operation.descriptor().operands;
@@ -3308,9 +3315,20 @@ impl<'vm> Compiler<'vm> {
             self.patch_forward_jump_to(fallback.try_ip, cold_start);
             match fallback.kind {
                 super::state::DeferredRuntimeIntrinsicFallbackKind::SelectedCall { arity, selector, site } => {
-                    // Miss preserves the original receiver/argument window.
-                    // This ordinary send ABI needs no scratch or operand reload.
-                    self.emit(Bytecode::Invoke(arity, selector), fallback.source_range);
+                    // Miss preserves the original receiver/argument window and
+                    // any specialized call-environment recipe attached to `site`.
+                    if let Some(recipe) = self.lowering().and_then(|lowering| lowering.call_environment_recipes.get(&site)).cloned() {
+                        let recipe_idx = self
+                            .functions
+                            .last_mut()
+                            .expect("active compiler function")
+                            .chunk
+                            .executable_semantics
+                            .add_call_environment_recipe(recipe, fallback.source_range)?;
+                        self.emit(Bytecode::InvokeSpecialized(arity, selector, recipe_idx), fallback.source_range);
+                    } else {
+                        self.emit(Bytecode::Invoke(arity, selector), fallback.source_range);
+                    }
                     self.attach_send_site_semantics(site);
                     let jump_ip = self.chunk_len();
                     let offset = fallback.continuation_ip as i32 - (jump_ip as i32 + 1);
@@ -3325,9 +3343,9 @@ impl<'vm> Compiler<'vm> {
                     compare,
                 } => {
                     let left_slot = fallback.active_local_depth;
-                    let right_slot = left_slot.checked_add(1).ok_or_else(|| {
-                        CompilerError::Message("deferred runtime-intrinsic bilateral scratch slot overflow".into())
-                    })?;
+                    let right_slot = left_slot
+                        .checked_add(1)
+                        .ok_or_else(|| CompilerError::Message("deferred runtime-intrinsic bilateral scratch slot overflow".into()))?;
                     // On miss, operands remain on the stack in `[..., lhs, rhs]` order.
                     // Insert scratch slots at historical `active_local_depth` (which shifts
                     // `[lhs, rhs]` and any open upvalues above `active_local_depth` safely),
@@ -3395,6 +3413,7 @@ impl<'vm> Compiler<'vm> {
                 coverage: rif_spec.coverage,
                 native_key: rif_spec.native_key,
                 orientation: rif_spec.orientation,
+                wrapper_certificate: rif_spec.wrapper_certificate,
             };
             let operands = rif_spec.operation.descriptor().operands;
             let site = self

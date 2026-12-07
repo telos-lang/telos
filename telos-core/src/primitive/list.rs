@@ -159,7 +159,19 @@ pub fn list_raw_length(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResu
 ///
 /// Returns [`RuntimeError::Type`] if the receiver is not a `List`, or if the
 /// index is not a non-negative integer `Number`.
-#[telos_native_macros::primitive(List, "rawAt(_)", visibility = internal)]
+#[inline]
+pub(crate) fn list_raw_at_immediate_kernel(vm: &VM, id: ObjRef, index_val: i64) -> Value {
+    let len = vm.heap.list(id).len();
+    match super::index::normalize_immediate_element_index(index_val, len) {
+        super::index::NormalizedIndex::Valid(idx) => match vm.heap.list(id).get(idx) {
+            Some(value) => value,
+            None => vm.none_value(),
+        },
+        super::index::NormalizedIndex::OutOfRange => vm.none_value(),
+    }
+}
+
+#[telos_native_macros::primitive(List, "rawAt(_)", visibility = internal, effects = pure, runtime_intrinsic = ListRawAt)]
 pub fn list_raw_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let id: ObjRef = expect_list(vm, receiver)?;
     let len = vm.heap.list(id).len();

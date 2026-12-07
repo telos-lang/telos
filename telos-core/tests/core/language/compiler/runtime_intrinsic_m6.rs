@@ -738,12 +738,9 @@ fn absent(_ a: Option<Int>) -> Bool { a.isNone }
 "#;
     let (mut vm, program) = run_inline(source);
     let lowering = &program.modules[&program.entry].lowering;
-    for op in [Op::StringByteCount, Op::StringHash, Op::StringByteAt, Op::StringIsCharBoundary] {
+    for op in [Op::StringByteCount, Op::StringHash, Op::StringByteAt, Op::StringIsCharBoundary, Op::OptionIsSome, Op::OptionIsNone] {
         assert!(lowering.runtime_intrinsics.values().any(|s| s.operation == op), "missing {op:?}: {:?}", lowering.runtime_intrinsics);
     }
-    // Generic Option owner applications retain their environment until a
-    // specialized-call proof establishes that the environment may be elided.
-    assert!(!lowering.runtime_intrinsics.values().any(|s| matches!(s.operation,Op::OptionIsSome | Op::OptionIsNone)));
     let mut generic = program.clone();
     Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering).runtime_intrinsics.clear();
     let mut baseline = VM::new();
@@ -769,11 +766,180 @@ fn absent(_ a: Option<Int>) -> Bool { a.isNone }
         #[cfg(feature = "runtime-counters")]
         {
             let counts = &vm.runtime_counters.runtime_intrinsic;
-            let expected_attempts = if matches!(name,"present" | "absent") { 0 } else { cases.len() as u64 };
+            let expected_attempts = cases.len() as u64;
             assert_eq!(counts.attempts,expected_attempts,"{name}");
             assert_eq!(counts.fast_hits,counts.attempts);
             assert_eq!(counts.generic_fallbacks,0);
             assert_eq!(counts.allocations,0);
         }
     }
+}
+
+#[test]
+fn rif_006_bytes_size_certified_wrapper_eliminates_frames_and_preserves_fallback() {
+    use telos_common::runtime_intrinsic::{RuntimeIntrinsicAuthoritySpec, RuntimeIntrinsicOperation};
+    use telos_compiler_artifact::ValidationLimits;
+    use telos_core::modules::canonical_artifact::load_universe_telosc_from_bytes;
+    use telos_core::modules::compile::ProgramCompilationOptions;
+    use telos_core::vm::execution_control::{ExecutionBudget, ExecutionCancellation};
+
+    let source = r#"
+fn sizeOf(_ bytes: Bytes) -> Int {
+  bytes.size
+}
+"#;
+    let limits = ValidationLimits::default();
+    let path = std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../artifacts/universe.telosc")));
+    let universe_bytes = std::fs::read(path).expect("read canonical Universe artifact");
+    let universe = load_universe_telosc_from_bytes(&universe_bytes, &limits).expect("load canonical Universe artifact");
+
+    let optimized = universe
+        .compile_user_entry_with_options(EntrySelection::Inline(Arc::from(source)), &ProgramCompilationOptions::default())
+        .expect("compile certified wrapper fixture");
+    let mut disabled_opts = ProgramCompilationOptions::default();
+    disabled_opts.enable_certified_wrapper_intrinsics = false;
+    let disabled = universe
+        .compile_user_entry_with_options(EntrySelection::Inline(Arc::from(source)), &disabled_opts)
+        .expect("compile disabled wrapper control");
+
+    let opt_lowering = &optimized.modules[&optimized.entry].lowering;
+    let wrapper_spec = opt_lowering
+        .runtime_intrinsics
+        .values()
+        .find(|spec| spec.operation == RuntimeIntrinsicOperation::BytesSize)
+        .expect("Bytes.size must lower to a CertifiedWrapper intrinsic");
+    assert_eq!(wrapper_spec.authority, RuntimeIntrinsicAuthoritySpec::CertifiedWrapper);
+    assert!(wrapper_spec.wrapper_certificate.is_some());
+    assert!(wrapper_spec.representation.is_guarded());
+
+    let dis_lowering = &disabled.modules[&disabled.entry].lowering;
+    assert!(
+        !dis_lowering
+            .runtime_intrinsics
+            .values()
+            .any(|spec| spec.operation == RuntimeIntrinsicOperation::BytesSize),
+        "disabled control must not emit BytesSize intrinsic"
+    );
+
+    let mut opt_vm = universe.new_vm().expect("opt VM");
+    opt_vm.run_compiled(&optimized).expect("init opt VM");
+    let mut dis_vm = universe.new_vm().expect("disabled VM");
+    dis_vm.run_compiled(&disabled).expect("init disabled VM");
+
+    let size_of_callable = opt_lowering
+        .detached_methods
+        .values()
+        .find(|s| s.callable.selector.encode() == "sizeOf(_)")
+        .expect("sizeOf(_)")
+        .callable
+        .clone();
+    let dis_size_of_callable = dis_lowering
+        .detached_methods
+        .values()
+        .find(|s| s.callable.selector.encode() == "sizeOf(_)")
+        .expect("disabled sizeOf(_)")
+        .callable
+        .clone();
+
+    // Prepare empty, nonempty, and mutated Bytes on both VMs.
+    let make_cases = |vm: &mut VM| -> Vec<(Value, i64)> {
+        let empty = Value::obj(vm.heap.alloc_bytes(telos_core::heap::BytesObject::from_vec(Vec::new())));
+        let hello = Value::obj(vm.heap.alloc_bytes(telos_core::heap::BytesObject::from_vec(b"hello".to_vec())));
+        let mut mutated_buf = vec![0u8; 4];
+        mutated_buf[0] = 65;
+        let mutated = Value::obj(vm.heap.alloc_bytes(telos_core::heap::BytesObject::from_vec(mutated_buf)));
+        vec![(empty, 0), (hello, 5), (mutated, 4)]
+    };
+
+    let opt_cases = make_cases(&mut opt_vm);
+    let dis_cases = make_cases(&mut dis_vm);
+
+    for ((opt_arg, expected), (dis_arg, _)) in opt_cases.into_iter().zip(dis_cases.into_iter()) {
+        #[cfg(feature = "runtime-counters")]
+        {
+            opt_vm.runtime_counters.reset();
+            dis_vm.runtime_counters.reset();
+        }
+        let actual = opt_vm.invoke_callable(&size_of_callable, None, &[opt_arg]).expect("opt sizeOf");
+        let control = dis_vm.invoke_callable(&dis_size_of_callable, None, &[dis_arg]).expect("dis sizeOf");
+        assert_eq!(actual.as_int(), Some(expected));
+        assert_eq!(actual, control);
+
+        #[cfg(feature = "runtime-counters")]
+        {
+            let rif = &opt_vm.runtime_counters.runtime_intrinsic;
+            assert_eq!(rif.attempts, 1);
+            assert_eq!(rif.fast_hits, 1);
+            assert_eq!(rif.wrapper_elisions, 1);
+            assert_eq!(rif.wrapper_policy_denials, 0);
+            assert_eq!(rif.representation_misses, 0);
+            assert_eq!(rif.generic_fallbacks, 0);
+            assert_eq!(rif.allocations, 0);
+            assert_eq!(rif.scratch_reserve_ops, 0);
+            assert_eq!(rif.scratch_release_ops, 0);
+            // Bytes.size wrapper frame is eliminated (0 nested sends, 0 native activations).
+            assert_eq!(opt_vm.runtime_counters.send.invoke_total, 0);
+            assert_eq!(opt_vm.runtime_counters.frame.native_activations, 0);
+
+            // Control executes Bytes.size wrapper + delegated rawSize (2 sends, 0 wrapper elisions).
+            assert_eq!(dis_vm.runtime_counters.send.invoke_total, 2);
+            assert_eq!(dis_vm.runtime_counters.runtime_intrinsic.wrapper_elisions, 0);
+        }
+    }
+
+    // Policy-denied execution under active ExecutionBudget falls back to public Bytes.size wrapper.
+    let bytes_arg = Value::obj(opt_vm.heap.alloc_bytes(telos_core::heap::BytesObject::from_vec(vec![1, 2, 3, 4, 5, 6])));
+    opt_vm.set_execution_control(
+        ExecutionBudget {
+            max_steps: Some(1000),
+            ..Default::default()
+        },
+        ExecutionCancellation::new(),
+    );
+    #[cfg(feature = "runtime-counters")]
+    opt_vm.runtime_counters.reset();
+    let policy_denied = opt_vm.invoke_callable(&size_of_callable, None, &[bytes_arg]).expect("policy denied fallback");
+    assert_eq!(policy_denied.as_int(), Some(6));
+    #[cfg(feature = "runtime-counters")]
+    {
+        let rif = &opt_vm.runtime_counters.runtime_intrinsic;
+        assert_eq!(rif.attempts, 1);
+        assert_eq!(rif.fast_hits, 0);
+        assert_eq!(rif.wrapper_elisions, 0);
+        assert_eq!(rif.wrapper_policy_denials, 1);
+        assert_eq!(rif.representation_misses, 0);
+        assert_eq!(rif.generic_fallbacks, 1);
+        assert_eq!(opt_vm.runtime_counters.send.invoke_total, 2);
+    }
+    opt_vm.clear_execution_control();
+}
+
+#[test]
+fn rif_005_collection_indexing_source_differential() {
+    let source = r#"
+fn readAll -> Int {
+    let bytes = Bytes.fromString("ABC")
+    let list: List<Int> = [10, 20, 30]
+    let array: Array<Int> = [40, 50, 60]
+    let vec: Vector<Int, 3> = <Int, 3>[70, 80, 90]
+    let slice = array.slice(1..3)
+    let v = vec.at(1).match(some: |x| x, none: || 0)
+    bytes.at(1) + list.at(2) + array.at(0) + v + slice.at(1) + slice[0]
+}
+"#;
+    let (mut vm, program) = run_inline(source);
+
+    let entry_lowering = &program.modules[&program.entry].lowering;
+    let read_all = entry_lowering
+        .detached_methods
+        .values()
+        .find(|s| s.callable.selector.encode() == "readAll")
+        .expect("readAll")
+        .callable
+        .clone();
+
+    let result = vm.invoke_callable(&read_all, None, &[]).expect("readAll");
+    assert_eq!(result.as_int(), Some(66 + 30 + 40 + 80 + 60 + 50));
 }

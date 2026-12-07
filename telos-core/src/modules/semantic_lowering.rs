@@ -126,6 +126,13 @@ pub struct RuntimeIntrinsicSiteKey {
 /// The compiler consumes this fact verbatim; it never re-discovers intrinsic
 /// eligibility from selector spelling or runtime heuristics.
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct CertifiedWrapperLoweringEntry {
+    pub(crate) certificate: telos_compiler_artifact::executable::wrapper::PortableRuntimeIntrinsicWrapperCertificateV1,
+    pub(crate) delegated_callable: CallableId,
+    pub(crate) shape: telos_common::runtime_intrinsic::RuntimeIntrinsicFastShape,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RuntimeIntrinsicLoweringSpec {
     pub operation: telos_common::runtime_intrinsic::RuntimeIntrinsicOperation,
     pub callable: CallableId,
@@ -134,6 +141,7 @@ pub struct RuntimeIntrinsicLoweringSpec {
     pub coverage: telos_common::runtime_intrinsic::RuntimeIntrinsicCoverage,
     pub native_key: Option<telos_native_meta::PrimitiveKey>,
     pub orientation: Option<BilateralOrientation>,
+    pub wrapper_certificate: Option<telos_compiler_artifact::executable::wrapper::PortableRuntimeIntrinsicWrapperCertificateV1>,
 }
 
 impl CallEnvironmentSite {
@@ -3691,6 +3699,33 @@ pub(crate) fn project_module_lowering_with_source_and_analyses(
     source_program: Option<&telos_ast::ast::Program>,
     module_analyses: &[(&telos_semantic::identity::CallableId, &Arc<telos_semantic::checker::CallableAnalysis>)],
 ) -> Result<ModuleLoweringSemantics, ProjectionError> {
+    project_module_lowering_with_source_analyses_and_wrappers(
+        module,
+        snapshot,
+        projects,
+        runtime_type_roots,
+        runtime_data_type_roots,
+        runtime_call_environment_recipes,
+        conditional_call_environment_recipes,
+        source_program,
+        module_analyses,
+        &BTreeMap::new(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
+    module: &ModuleId,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+    runtime_type_roots: &BTreeMap<SourceRange, RuntimeTypeRef>,
+    runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+    runtime_call_environment_recipes: &BTreeMap<CallEnvironmentSite, Arc<RuntimeCallEnvironmentRecipe>>,
+    conditional_call_environment_recipes: &BTreeMap<(CallEnvironmentSite, telos_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>,
+    source_program: Option<&telos_ast::ast::Program>,
+    module_analyses: &[(&telos_semantic::identity::CallableId, &Arc<telos_semantic::checker::CallableAnalysis>)],
+    certified_wrappers: &BTreeMap<CallableId, CertifiedWrapperLoweringEntry>,
+) -> Result<ModuleLoweringSemantics, ProjectionError> {
     #[cfg(feature = "perf-observability")]
     telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::CompilerModulesLowered, 1);
 
@@ -4751,6 +4786,7 @@ pub(crate) fn project_module_lowering_with_source_and_analyses(
         &attribute_publication_chains,
         &proxy_creation_sites,
         &family_restriction_sites,
+        certified_wrappers,
     );
 
     let declaration_reflections = build_declaration_reflections(module, snapshot, runtime_data_type_roots);
@@ -5095,6 +5131,7 @@ fn project_runtime_intrinsics(
     attribute_publication_chains: &BTreeMap<(DeclarationId, CallableId), AttributeExecutableChainLoweringSpec>,
     proxy_creation_sites: &BTreeMap<CallEnvironmentSite, Option<Arc<ProxyCreationSpec>>>,
     family_restriction_sites: &BTreeMap<CallEnvironmentSite, Option<Arc<FamilyRestrictionSpec>>>,
+    certified_wrappers: &BTreeMap<CallableId, CertifiedWrapperLoweringEntry>,
 ) -> BTreeMap<RuntimeIntrinsicSiteKey, RuntimeIntrinsicLoweringSpec> {
     use telos_common::runtime_intrinsic::{
         RuntimeIntrinsicAuthoritySpec, RuntimeIntrinsicCoverage, RuntimeIntrinsicFastShape, RuntimeIntrinsicTotality, RuntimeRepresentationProof,
@@ -5133,63 +5170,97 @@ fn project_runtime_intrinsics(
                     (expression.callable.as_ref(), expression.caller_surface, expression.call_boundary.as_ref())
                 else { continue; };
                 if callable_has_attribute_interception(callable, snapshot, attribute_chains, attribute_publication_chains)
-                    || expression.call_specialization.is_some()
                     || expression.interpolation_site.is_some()
                 { continue; }
                 let call_site = CallEnvironmentSite::for_expression(expression);
-                if runtime_call_environment_recipes.contains_key(&call_site)
-                    || conditional_call_environment_recipes.contains_key(&(call_site, callable.clone()))
+                if conditional_call_environment_recipes.contains_key(&(call_site, callable.clone()))
                     || proxy_creation_sites.contains_key(&call_site)
                     || family_restriction_sites.contains_key(&call_site)
                 { continue; }
-                let Some(binding) = registry.binding_for_callable(callable) else { continue; };
-                let Some(native_key) = binding.native_key else { continue; };
-                let Some(native) = telos_native_surface::NATIVE_SURFACE_CATALOG.find(native_key) else { continue; };
-                if native.visibility() != telos_native_meta::NativeVisibility::Public
-                    && !(universe_authority && native.visibility() == telos_native_meta::NativeVisibility::Internal) { continue; }
+                let has_specialization = expression.call_specialization.is_some() || runtime_call_environment_recipes.contains_key(&call_site);
+                if let Some(binding) = registry.binding_for_callable(callable) {
+                    let Some(native_key) = binding.native_key else { continue; };
+                    let Some(native) = telos_native_surface::NATIVE_SURFACE_CATALOG.find(native_key) else { continue; };
+                    if native.visibility() != telos_native_meta::NativeVisibility::Public
+                        && !(universe_authority && native.visibility() == telos_native_meta::NativeVisibility::Internal) { continue; }
 
-                let shape = if is_canonical_int_operand_type(&snapshot.store, receiver) {
-                    RuntimeIntrinsicFastShape::ImmediateIntImmediateInt
-                } else if is_canonical_float_operand_type(&snapshot.store, receiver) {
-                    if binding.operation.descriptor().operands == 1 { RuntimeIntrinsicFastShape::Float } else { RuntimeIntrinsicFastShape::FloatFloat }
-                } else if is_canonical_bool_operand_type(&snapshot.store, receiver) {
-                    RuntimeIntrinsicFastShape::Bool
-                } else if is_canonical_char_operand_type(&snapshot.store, receiver) {
-                    RuntimeIntrinsicFastShape::Char
-                } else if is_canonical_storage_receiver(&snapshot.store,receiver,native_key.owner) && binding.supported_shapes.len() == 1 {
-                    binding.supported_shapes[0]
-                } else { continue; };
-                let coverage = if registry.execution_lane_contract(binding, shape, RuntimeIntrinsicCoverage::CompleteSemanticDomain).is_some() {
-                    RuntimeIntrinsicCoverage::CompleteSemanticDomain
-                } else { RuntimeIntrinsicCoverage::FastShapeOnly };
-                let Some(contract) = registry.execution_lane_contract(binding, shape, coverage) else { continue; };
-                if !matches!(contract.totality, RuntimeIntrinsicTotality::TotalOnFastShape | RuntimeIntrinsicTotality::TotalOnSemanticDomain) || contract.may_decline
-                    || contract.requires_call_environment || contract.requires_caller_authority || contract.requires_native_context
-                { continue; }
-                // Only the canonical exact unary receiver domain may publish
-                // this guarantee. The selected-call boundary is proven above,
-                // and all interception/environment/authority gates still apply.
-                // A loader can recompute domain legality, but not arbitrary
-                // operand provenance; the unconditional executor therefore
-                // retains a defensive representation check (RIF-016).
-                let representation = if binding.operation.descriptor().operands == 1
-                    && binding.proves_canonical_domain(shape)
-                    && !contract.may_decline && !contract.may_reenter
-                {
-                    RuntimeRepresentationProof::Guaranteed {
-                        shape,
-                        basis: telos_common::runtime_intrinsic::RuntimeRepresentationGuaranteeBasis::CanonicalDomain,
+                    let shape = if is_canonical_int_operand_type(&snapshot.store, receiver) {
+                        RuntimeIntrinsicFastShape::ImmediateIntImmediateInt
+                    } else if is_canonical_float_operand_type(&snapshot.store, receiver) {
+                        if binding.operation.descriptor().operands == 1 { RuntimeIntrinsicFastShape::Float } else { RuntimeIntrinsicFastShape::FloatFloat }
+                    } else if is_canonical_bool_operand_type(&snapshot.store, receiver) {
+                        RuntimeIntrinsicFastShape::Bool
+                    } else if is_canonical_char_operand_type(&snapshot.store, receiver) {
+                        RuntimeIntrinsicFastShape::Char
+                    } else if is_canonical_storage_receiver(&snapshot.store,receiver,native_key.owner) && binding.supported_shapes.len() == 1 {
+                        binding.supported_shapes[0]
+                    } else { continue; };
+                    let coverage = if registry.execution_lane_contract(binding, shape, RuntimeIntrinsicCoverage::CompleteSemanticDomain).is_some() {
+                        RuntimeIntrinsicCoverage::CompleteSemanticDomain
+                    } else { RuntimeIntrinsicCoverage::FastShapeOnly };
+                    let Some(contract) = registry.execution_lane_contract(binding, shape, coverage) else { continue; };
+                    if !matches!(contract.totality, RuntimeIntrinsicTotality::TotalOnFastShape | RuntimeIntrinsicTotality::TotalOnSemanticDomain) || contract.may_decline
+                        || contract.requires_call_environment || contract.requires_caller_authority || contract.requires_native_context
+                    { continue; }
+                    if has_specialization
+                        && !specialization_is_irrelevant_to_lane(snapshot, expression, callable, &contract)
+                    {
+                        continue;
                     }
-                } else {
-                    RuntimeRepresentationProof::Guarded(shape)
-                };
-                let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ResolvedInvoke);
-                runtime_intrinsics.insert(RuntimeIntrinsicSiteKey { site, orientation: None }, RuntimeIntrinsicLoweringSpec {
-                    operation: binding.operation, callable: callable.clone(),
-                    representation,
-                    authority: RuntimeIntrinsicAuthoritySpec::ExactCallable, coverage,
-                    native_key: binding.native_key, orientation: None,
-                });
+                    // Only the canonical exact unary receiver domain may publish
+                    // this guarantee. The selected-call boundary is proven above,
+                    // and all interception/environment/authority gates still apply.
+                    // A loader can recompute domain legality, but not arbitrary
+                    // operand provenance; the unconditional executor therefore
+                    // retains a defensive representation check (RIF-016).
+                    let representation = if binding.operation.descriptor().operands == 1
+                        && binding.proves_canonical_domain(shape)
+                        && !contract.may_decline && !contract.may_reenter
+                    {
+                        RuntimeRepresentationProof::Guaranteed {
+                            shape,
+                            basis: telos_common::runtime_intrinsic::RuntimeRepresentationGuaranteeBasis::CanonicalDomain,
+                        }
+                    } else {
+                        RuntimeRepresentationProof::Guarded(shape)
+                    };
+                    let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ResolvedInvoke);
+                    runtime_intrinsics.insert(RuntimeIntrinsicSiteKey { site, orientation: None }, RuntimeIntrinsicLoweringSpec {
+                        operation: binding.operation, callable: callable.clone(),
+                        representation,
+                        authority: RuntimeIntrinsicAuthoritySpec::ExactCallable, coverage,
+                        native_key: binding.native_key, orientation: None, wrapper_certificate: None,
+                    });
+                } else if let Some(wrapper_entry) = certified_wrappers.get(callable) {
+                    let Some(binding) = registry.binding_for_callable(&wrapper_entry.delegated_callable) else { continue; };
+                    let Some(native_key) = binding.native_key else { continue; };
+                    let shape = wrapper_entry.shape;
+                    if !is_canonical_storage_receiver(&snapshot.store, receiver, native_key.owner)
+                        || !binding.supports_shape(shape)
+                    { continue; }
+                    let coverage = RuntimeIntrinsicCoverage::FastShapeOnly;
+                    let Some(contract) = registry.execution_lane_contract(binding, shape, coverage) else { continue; };
+                    if !matches!(contract.totality, RuntimeIntrinsicTotality::TotalOnFastShape | RuntimeIntrinsicTotality::TotalOnSemanticDomain)
+                        || contract.may_decline || contract.may_raise || contract.may_reenter
+                        || contract.requires_call_environment || contract.requires_caller_authority || contract.requires_native_context
+                    { continue; }
+                    if has_specialization
+                        && !specialization_is_irrelevant_to_lane(snapshot, expression, callable, &contract)
+                    {
+                        continue;
+                    }
+                    let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ResolvedInvoke);
+                    runtime_intrinsics.insert(RuntimeIntrinsicSiteKey { site, orientation: None }, RuntimeIntrinsicLoweringSpec {
+                        operation: binding.operation,
+                        callable: callable.clone(),
+                        representation: RuntimeRepresentationProof::Guarded(shape),
+                        authority: RuntimeIntrinsicAuthoritySpec::CertifiedWrapper,
+                        coverage,
+                        native_key: binding.native_key,
+                        orientation: None,
+                        wrapper_certificate: Some(wrapper_entry.certificate.clone()),
+                    });
+                }
                 continue;
             };
 
@@ -5299,12 +5370,57 @@ fn project_runtime_intrinsics(
                 coverage,
                 native_key: binding.native_key,
                 orientation: Some(orientation),
+                wrapper_certificate: None,
             };
             runtime_intrinsics.insert(key, spec);
         }
     }
 
     runtime_intrinsics
+}
+
+/// Narrow environment-irrelevance proof for specialized calls (`RIF-004`).
+///
+/// Permits eliding an owner-only specialization environment only when the lane
+/// contract explicitly declares `ignores_owner_specialization`, the exact
+/// selected callable is unchanged, no conformance witnesses or callable-owned
+/// generics exist, and every binding belongs to the receiver declaration.
+fn specialization_is_irrelevant_to_lane(
+    snapshot: &SemanticSnapshot,
+    expression: &telos_semantic::checker::analysis::ExpressionAnalysis,
+    callable: &CallableId,
+    contract: &telos_common::runtime_intrinsic::RuntimeIntrinsicExecutionLaneContract,
+) -> bool {
+    if !contract.ignores_owner_specialization
+        || contract.requires_call_environment
+        || contract.requires_caller_authority
+        || contract.requires_native_context
+        || contract.may_reenter
+    {
+        return false;
+    }
+    let Some(specialization) = expression.call_specialization.as_ref() else {
+        return false;
+    };
+    if &specialization.callable != callable || !specialization.conformances.is_empty() {
+        return false;
+    }
+    let Some(signature) = snapshot.callable_signatures.get(callable) else {
+        return false;
+    };
+    if signature.generics.is_some() {
+        return false;
+    }
+    let Some(owner) = callable.try_declaration_owner() else {
+        return false;
+    };
+    specialization
+        .bindings
+        .iter()
+        .all(|(param, _)| {
+            snapshot.store.type_parameter(*param).owner
+                == telos_semantic::types::parameter::TypeParameterOwner::Declaration(owner.clone())
+        })
 }
 
 /// Component count of `Message<TSel, A, R>`: selector, fixed G, arguments.
@@ -12649,7 +12765,7 @@ fn mul_ints(_ a: Int, _ b: Int) -> Int {
             RuntimeRepresentationProof::Guarded(RuntimeIntrinsicFastShape::ImmediateIntImmediateInt)
         );
         assert_eq!(spec.authority, RuntimeIntrinsicAuthoritySpec::ExactCallable);
-        assert_eq!(spec.coverage, RuntimeIntrinsicCoverage::FastShapeOnly);
+        assert_eq!(spec.coverage, RuntimeIntrinsicCoverage::CompleteSemanticDomain);
         assert_eq!(spec.native_key, Some(expected_native_key));
         assert_eq!(spec.orientation, Some(super::BilateralOrientation::Direct));
     }
@@ -12912,7 +13028,7 @@ fn mul_boxed(_ a: Boxed, _ b: Boxed) -> Boxed {
         assert_eq!(s.operation, RuntimeIntrinsicOperation::NumberMul);
         assert_eq!(s.representation, RuntimeRepresentationProof::Guarded(RuntimeIntrinsicFastShape::ImmediateIntImmediateInt));
         assert_eq!(s.authority, RuntimeIntrinsicAuthoritySpec::ExactCallable);
-        assert_eq!(s.coverage, RuntimeIntrinsicCoverage::FastShapeOnly);
+        assert_eq!(s.coverage, RuntimeIntrinsicCoverage::CompleteSemanticDomain);
 
         // 2. Positive reflected-only orientation preserves Reflected in key and spec
         let mut reflected_only = make_valid_plan();
@@ -13090,6 +13206,7 @@ fn mul_boxed(_ a: Boxed, _ b: Boxed) -> Boxed {
                 &source_id,
                 &[(&host_callable, &analysis)],
                 &snapshot,
+                &BTreeMap::new(),
                 &BTreeMap::new(),
                 &BTreeMap::new(),
                 &BTreeMap::new(),

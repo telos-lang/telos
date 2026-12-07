@@ -139,6 +139,7 @@ pub struct OperationIntrinsicCounters {
     pub overflow_promotions: u64,
     pub allocations: u64,
     pub wrapper_elisions: u64,
+    pub wrapper_policy_denials: u64,
     pub branch_fusions: u64,
     pub quickened_sites: u64,
 }
@@ -153,6 +154,7 @@ pub struct RuntimeIntrinsicCounters {
     pub overflow_promotions: u64,
     pub allocations: u64,
     pub wrapper_elisions: u64,
+    pub wrapper_policy_denials: u64,
     pub branch_fusions: u64,
     pub quickened_sites: u64,
     pub scratch_reserve_ops: u64,
@@ -209,6 +211,11 @@ impl RuntimeIntrinsicCounters {
         self.by_operation.entry(operation).or_default().wrapper_elisions += 1;
     }
 
+    pub fn record_wrapper_policy_denial(&mut self, operation: &'static str) {
+        self.wrapper_policy_denials += 1;
+        self.by_operation.entry(operation).or_default().wrapper_policy_denials += 1;
+    }
+
     pub fn record_branch_fusion(&mut self, operation: &'static str) {
         self.branch_fusions += 1;
         self.by_operation.entry(operation).or_default().branch_fusions += 1;
@@ -250,7 +257,7 @@ impl RuntimeCounters {
              string(borrowed={},copied_bytes={},join_clones={}) \
              frame(iters={},push={},ret={},native={},reentry={},unwind={},nlr={},fiber={}) \
              safepoint(exec_ctrl={},refresh_bytes={},gc_safe={},gc_taken={},try_recv={},os_poll={}) \
-             rif(attempts={},fast={},slow={},miss={},fallback={},overflow={},alloc={},wrap_elide={},branch_fuse={},quicken={},scratch_res={},scratch_rel={}) \
+             rif(attempts={},fast={},slow={},miss={},fallback={},overflow={},alloc={},wrap_elide={},wrap_deny={},branch_fuse={},quicken={},scratch_res={},scratch_rel={}) \
              heap(allocs={},bytes={},data={},str={},list={},gc_runs={},gc_ns={}) \
              per_iter(invoke={:.2},decode={:.2},allocs={:.2})",
             self.send.invoke_total,
@@ -314,6 +321,7 @@ impl RuntimeCounters {
             self.runtime_intrinsic.overflow_promotions,
             self.runtime_intrinsic.allocations,
             self.runtime_intrinsic.wrapper_elisions,
+            self.runtime_intrinsic.wrapper_policy_denials,
             self.runtime_intrinsic.branch_fusions,
             self.runtime_intrinsic.quickened_sites,
             self.runtime_intrinsic.scratch_reserve_ops,
@@ -348,6 +356,7 @@ mod tests {
         assert_eq!(counters.runtime_intrinsic.overflow_promotions, 0);
         assert_eq!(counters.runtime_intrinsic.allocations, 0);
         assert_eq!(counters.runtime_intrinsic.wrapper_elisions, 0);
+        assert_eq!(counters.runtime_intrinsic.wrapper_policy_denials, 0);
         assert_eq!(counters.runtime_intrinsic.branch_fusions, 0);
         assert_eq!(counters.runtime_intrinsic.quickened_sites, 0);
         assert_eq!(counters.runtime_intrinsic.scratch_reserve_ops, 0);
@@ -371,6 +380,7 @@ mod tests {
         rif.record_representation_miss("NumberAdd");
         rif.record_generic_fallback("NumberAdd");
         rif.record_wrapper_elision("NumberAdd");
+        rif.record_wrapper_policy_denial("NumberAdd");
         rif.record_branch_fusion("NumberLess");
         rif.record_quickened_site("NumberMul");
         rif.scratch_reserve_ops += 2;
@@ -384,6 +394,7 @@ mod tests {
         assert_eq!(rif.overflow_promotions, 1);
         assert_eq!(rif.allocations, 1);
         assert_eq!(rif.wrapper_elisions, 1);
+        assert_eq!(rif.wrapper_policy_denials, 1);
         assert_eq!(rif.branch_fusions, 1);
         assert_eq!(rif.quickened_sites, 1);
         assert_eq!(rif.scratch_reserve_ops, 2);
@@ -403,6 +414,7 @@ mod tests {
         assert_eq!(add.representation_misses, 1);
         assert_eq!(add.generic_fallbacks, 1);
         assert_eq!(add.wrapper_elisions, 1);
+        assert_eq!(add.wrapper_policy_denials, 1);
 
         let less = rif.operation("NumberLess").expect("NumberLess operation bucket");
         assert_eq!(less.branch_fusions, 1);

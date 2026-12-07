@@ -1109,4 +1109,19 @@ mod tests {
         fn assert_send_sync<T: Send + Sync>() {}
         assert_send_sync::<super::CanonicalUniverseProgram>();
     }
+
+    #[test]
+    fn canonical_universe_lowers_collection_indexing_intrinsics() {
+        use telos_common::runtime_intrinsic::RuntimeIntrinsicOperation as Op;
+        let canonical = canonical_universe_program().expect("canonical Universe compiler product");
+        let ops: Vec<_> = canonical
+            .program()
+            .modules
+            .values()
+            .flat_map(|module| module.lowering.runtime_intrinsics.values().map(|spec| spec.operation))
+            .collect();
+        for expected in [Op::BytesRawAt, Op::ListRawAt, Op::ArrayRawAt, Op::VectorRawAt, Op::SliceRawAt] {
+            assert!(ops.contains(&expected), "missing {expected:?} in canonical Universe lowering");
+        }
+    }
 }

@@ -244,6 +244,20 @@ impl ExecutableImageV1 {
         })
     }
 
+    /// Runtime-intrinsic wrapper certificates and `CertifiedWrapper` authority
+    /// require schema 38 (portable bytecode ABI remains 19).
+    pub fn requires_executable_schema_v38(&self) -> bool {
+        self.semantic_pools.iter().any(|pool| {
+            !pool.runtime_intrinsic_wrapper_certificates.is_empty()
+                || pool.runtime_intrinsics.iter().any(|site| {
+                    matches!(
+                        site.authority,
+                        crate::executable::semantic::PortableRuntimeIntrinsicAuthorityV1::CertifiedWrapper { .. }
+                    )
+                })
+        })
+    }
+
     /// Runtime-intrinsic semantic pool rows and instructions require schema 37
     /// and portable bytecode ABI 19.
     pub fn requires_executable_schema_v37(&self) -> bool {
@@ -545,6 +559,12 @@ impl ExecutableImageV1 {
                 .map(PortableSemanticPoolPreRuntimeIntrinsicsV1::try_from)
                 .collect::<Result<Vec<_>, _>>()?;
             legacy.write(&mut out)?;
+        } else if compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V38 {
+            let legacy = semantic_pools
+                .iter()
+                .map(PortableSemanticPoolPreWrapperCertificatesV1::try_from)
+                .collect::<Result<Vec<_>, _>>()?;
+            legacy.write(&mut out)?;
         } else {
             semantic_pools.write(&mut out)?;
         }
@@ -626,7 +646,9 @@ impl ExecutableImageV1 {
             | super::EXECUTABLE_SCHEMA_V34
             | super::EXECUTABLE_SCHEMA_V35
             | super::EXECUTABLE_SCHEMA_V36 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V18,
-            super::EXECUTABLE_SCHEMA_V37 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V19,
+            super::EXECUTABLE_SCHEMA_V37 | super::EXECUTABLE_SCHEMA_V38 => {
+                self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V19
+            }
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -680,6 +702,11 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V38 && self.requires_executable_schema_v38() {
+            return Err(invalid(
+                "runtime-intrinsic wrapper certificates and CertifiedWrapper authority require executable schema 38",
+            ));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V37 && self.requires_executable_schema_v37() {
             return Err(invalid(
@@ -1507,6 +1534,7 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V35
             | super::EXECUTABLE_SCHEMA_V36
             | super::EXECUTABLE_SCHEMA_V37
+            | super::EXECUTABLE_SCHEMA_V38
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
@@ -1623,6 +1651,11 @@ fn decode_inner(
             .collect()
     } else if schema < super::EXECUTABLE_SCHEMA_V37 {
         read_vec_with_cap::<PortableSemanticPoolPreRuntimeIntrinsicsV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
+            .into_iter()
+            .map(Into::into)
+            .collect()
+    } else if schema < super::EXECUTABLE_SCHEMA_V38 {
+        read_vec_with_cap::<PortableSemanticPoolPreWrapperCertificatesV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
             .into_iter()
             .map(Into::into)
             .collect()
@@ -1978,6 +2011,7 @@ impl PortableSemanticPoolV1 {
             self.family_restriction_specs.len(),
             self.type_test_surfaces.len(),
             self.runtime_intrinsics.len(),
+            self.runtime_intrinsic_wrapper_certificates.len(),
         ]
         .into_iter()
         .try_fold(0usize, usize::checked_add)?;
@@ -2113,6 +2147,22 @@ impl PortableSemanticPoolV1 {
         let kind_len = self.kind_recipes.len();
         let env_len = self.call_environments.len();
         let construction_len = self.data_constructions.len();
+        for (index, cert) in self.runtime_intrinsic_wrapper_certificates.iter().enumerate() {
+            if self.runtime_intrinsic_wrapper_certificates[..index].iter().any(|prior| prior == cert) {
+                return Err(invalid("duplicate runtime-intrinsic wrapper certificate row"));
+            }
+        }
+        for site in &self.runtime_intrinsics {
+            if let crate::executable::semantic::PortableRuntimeIntrinsicAuthorityV1::CertifiedWrapper { certificate } = site.authority
+                && (certificate.0 as usize) >= self.runtime_intrinsic_wrapper_certificates.len()
+            {
+                return Err(invalid(format!(
+                    "runtime-intrinsic wrapper certificate {} out of bounds (len {})",
+                    certificate.0,
+                    self.runtime_intrinsic_wrapper_certificates.len()
+                )));
+            }
+        }
         for recipe in &self.type_recipes {
             match recipe {
                 PortableTypeRecipeV1::Applied { origin, arguments } => {

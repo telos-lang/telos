@@ -72,15 +72,17 @@ pub struct RuntimeIntrinsicWrapperTarget {
     pub shape: RuntimeIntrinsicFastShape,
 }
 
-pub const WRAPPER_SEMANTIC_NORMALIZATION_VERSION: u32 = 2;
+pub const WRAPPER_SEMANTIC_NORMALIZATION_VERSION: u32 = 3;
 
-/// First narrow slice: non-specialized canonical Bytes getter forwarding to
-/// an exact non-raising storage intrinsic. No recognition by wrapper name.
-/// Generic owners need a separate environment-equivalence proof.
+/// Certified receiver-forwarding wrapper target (`RIF-006`).
+/// Accepts non-generic `Bytes.size` and owner-specialization-irrelevant
+/// generic collection/product size getters (`List`, `Array`, `Vector`,
+/// `Slice`, `Tuple`) when the delegated lane explicitly declares
+/// `ignores_owner_specialization`. No recognition by wrapper name.
 pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrapper: &CallableId) -> Option<RuntimeIntrinsicWrapperTarget> {
     use crate::caller_contract::CallBoundaryAnalysis;
     use crate::checker::analysis::AnalysisStatus;
-    use crate::types::parameter::TypeTerm;
+    use crate::types::parameter::{TypeParameterOwner, TypeTerm};
     use telos_common::runtime_intrinsic::RuntimeIntrinsicTotality;
     use telos_common::selector::SelectorKind;
     use telos_native_meta::UniverseKey;
@@ -92,16 +94,32 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
         || signature.generics.is_some()
         || wrapper.selector.kind != SelectorKind::Getter
         || wrapper.side != crate::identity::DispatchSide::Instance
-        || wrapper.try_declaration_owner()? != &universe_declaration(UniverseKey::Bytes)
     {
         return None;
     }
     let owner = wrapper.try_declaration_owner()?;
+    let (expected_owner_key, expected_operation) = [
+        (UniverseKey::Bytes, RuntimeIntrinsicOperation::BytesSize),
+        (UniverseKey::List, RuntimeIntrinsicOperation::ListLength),
+        (UniverseKey::Array, RuntimeIntrinsicOperation::ArrayLength),
+        (UniverseKey::Vector, RuntimeIntrinsicOperation::VectorLength),
+        (UniverseKey::Slice, RuntimeIntrinsicOperation::SliceLength),
+        (UniverseKey::Tuple, RuntimeIntrinsicOperation::TupleSize),
+    ]
+    .into_iter()
+    .find(|(key, _)| *owner == universe_declaration(*key))?;
+    let is_generic_owner = expected_owner_key != UniverseKey::Bytes;
     // The forwarding grammar has a single exact receiver; neither a subclass
     // nor an applied owner may add dispatch or environment obligations.
     let owner_info = snapshot.declarations.get(owner)?;
-    if snapshot.hierarchy.inheritance_policy(owner)?.is_base
-        || owner_info.generic_signature.is_some()
+    if snapshot.hierarchy.inheritance_policy(owner)?.is_base {
+        return None;
+    }
+    if is_generic_owner {
+        if owner_info.generic_signature.is_none() {
+            return None;
+        }
+    } else if owner_info.generic_signature.is_some()
         || owner_info.generic_binder_header.is_some()
         || !matches!(snapshot.store.get(owner_info.form), crate::types::store::TypeData::Nominal { declaration } if declaration == owner)
     {
@@ -161,7 +179,7 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
     let mut receiver = None;
     for expression in analysis.expressions.values() {
         if !matches!(expression.status, AnalysisStatus::Ready)
-            || expression.call_specialization.is_some()
+            || (!is_generic_owner && expression.call_specialization.is_some())
             || expression.checked_case_call_transfer.is_some()
             || expression.conditional_dispatch.is_some()
             || expression.conditional_capability.is_some()
@@ -188,10 +206,22 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
     let (delegated, call) = selected?;
     let receiver = receiver?;
     use crate::types::evidence::EvidenceStatus;
-    if receiver.knowledge.ty() != Some(owner_info.form)
+    let Some(receiver_ty) = receiver.knowledge.ty() else {
+        return None;
+    };
+    let receiver_matches_owner = if is_generic_owner {
+        matches!(
+            snapshot.store.get(receiver_ty),
+            crate::types::store::TypeData::Applied { origin, .. } if *origin == owner_info.form
+        ) || (expected_owner_key == UniverseKey::Tuple
+            && matches!(snapshot.store.get(receiver_ty), crate::types::store::TypeData::Tuple(_)))
+    } else {
+        receiver_ty == owner_info.form
+    };
+    if !receiver_matches_owner
         || receiver.knowledge.status() != Some(EvidenceStatus::Established)
         || receiver.binding_read.is_some()
-        || call.caller_surface.is_some_and(|ty| ty != owner_info.form)
+        || call.caller_surface.is_some_and(|ty| ty != receiver_ty)
     {
         return None;
     }
@@ -216,11 +246,26 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
     let registry = RuntimeIntrinsicRegistry::canonical();
     let binding = *registry.binding_for_callable(delegated)?;
     let key = binding.native_key?;
-    if key.owner != UniverseKey::Bytes
-        || binding.operation != RuntimeIntrinsicOperation::BytesSize
+    if key.owner != expected_owner_key
+        || binding.operation != expected_operation
         || binding.operation.descriptor().operands != 1
         || binding.supported_shapes.len() != 1
     {
+        return None;
+    }
+    if is_generic_owner {
+        let spec = call.call_specialization.as_ref()?;
+        if spec.callable != *delegated
+            || !spec.conformances.is_empty()
+            || spec.bindings.is_empty()
+            || !spec
+                .bindings
+                .iter()
+                .all(|(param, _)| snapshot.store.type_parameter(*param).owner == TypeParameterOwner::Declaration(owner.clone()))
+        {
+            return None;
+        }
+    } else if call.call_specialization.is_some() {
         return None;
     }
     let native = NATIVE_SURFACE_CATALOG.find(key)?;
@@ -264,6 +309,7 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
         || lane.requires_call_environment
         || lane.requires_caller_authority
         || lane.requires_native_context
+        || (is_generic_owner && !lane.ignores_owner_specialization)
     {
         return None;
     }

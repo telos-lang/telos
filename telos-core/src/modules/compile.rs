@@ -3105,13 +3105,47 @@ impl std::fmt::Write for Blake3FmtWriter {
 pub struct ProgramCompilationOptions {
     /// Requested retention profile for the emitted metadata bundle.
     pub metadata_profile: telos_type_meta::header::MetadataProfile,
+    /// Whether certified source-wrapper intrinsics (`RIF-006`) may be emitted
+    /// when authenticated Universe wrapper authority is available.
+    pub enable_certified_wrapper_intrinsics: bool,
+    pub(crate) certified_wrappers: BTreeMap<CallableId, super::semantic_lowering::CertifiedWrapperLoweringEntry>,
 }
 
 impl Default for ProgramCompilationOptions {
     fn default() -> Self {
         Self {
             metadata_profile: telos_type_meta::header::MetadataProfile::RuntimePublic,
+            enable_certified_wrapper_intrinsics: true,
+            certified_wrappers: BTreeMap::new(),
         }
+    }
+}
+
+impl ProgramCompilationOptions {
+    pub(crate) fn with_universe_wrapper_authority(&self, authority: crate::artifact::validate::AuthenticatedWrapperAuthority<'_>) -> Self {
+        let mut updated = self.clone();
+        if !updated.enable_certified_wrapper_intrinsics {
+            return updated;
+        }
+        for (certificate, shape) in authority.certificates() {
+            let Ok(wrapper) = crate::artifact::semantic_materialize::materialize_runtime_intrinsic_callable(&certificate.callable) else {
+                continue;
+            };
+            let Ok(delegated_callable) =
+                crate::artifact::semantic_materialize::materialize_runtime_intrinsic_callable(&certificate.delegated_callable)
+            else {
+                continue;
+            };
+            updated.certified_wrappers.insert(
+                wrapper,
+                super::semantic_lowering::CertifiedWrapperLoweringEntry {
+                    certificate,
+                    delegated_callable,
+                    shape,
+                },
+            );
+        }
+        updated
     }
 }
 
@@ -3130,7 +3164,13 @@ impl ProgramCompiler {
         if analyzed.semantic.has_errors() {
             return Err(ProgramCompileError::Semantic(ProgramSemanticDiagnostics::from_snapshot(&analyzed.semantic)));
         }
-        Self::project_analyzed_with_projection_and_cache(analyzed, &ProgramCompilationOptions::default(), None, Some(cache))
+        let mut options = ProgramCompilationOptions::default();
+        if let Some(universe) = super::universe_artifact_store::configured_universe_artifact()
+            && let Some(exec) = universe.executable()
+        {
+            options = options.with_universe_wrapper_authority(exec.wrapper_authority());
+        }
+        Self::project_analyzed_with_projection_and_cache(analyzed, &options, None, Some(cache))
     }
 
     /// Compiles with an explicit metadata profile while retaining the analysis's
@@ -3138,6 +3178,14 @@ impl ProgramCompiler {
     pub fn compile_analyzed_with_options(analyzed: &AnalyzedProgram, options: &ProgramCompilationOptions) -> Result<CompiledProgram, ProgramCompileError> {
         if analyzed.semantic.has_errors() {
             return Err(ProgramCompileError::Semantic(ProgramSemanticDiagnostics::from_snapshot(&analyzed.semantic)));
+        }
+        if options.enable_certified_wrapper_intrinsics
+            && options.certified_wrappers.is_empty()
+            && let Some(universe) = super::universe_artifact_store::configured_universe_artifact()
+            && let Some(exec) = universe.executable()
+        {
+            let populated = options.with_universe_wrapper_authority(exec.wrapper_authority());
+            return Self::project_analyzed(analyzed, &populated);
         }
         Self::project_analyzed(analyzed, options)
     }
@@ -3148,7 +3196,11 @@ impl ProgramCompiler {
     /// even when semantic diagnostics change. Ordinary user/project compilation
     /// continues to reject semantic errors through [`Self::compile_analyzed`].
     pub(crate) fn compile_analyzed_for_canonical_bootstrap(analyzed: &AnalyzedProgram) -> Result<CompiledProgram, ProgramCompileError> {
-        Self::project_analyzed(analyzed, &ProgramCompilationOptions::default())
+        let options = ProgramCompilationOptions {
+            enable_certified_wrapper_intrinsics: false,
+            ..ProgramCompilationOptions::default()
+        };
+        Self::project_analyzed(analyzed, &options)
     }
 
     fn project_analyzed(analyzed: &AnalyzedProgram, options: &ProgramCompilationOptions) -> Result<CompiledProgram, ProgramCompileError> {
@@ -4523,6 +4575,11 @@ impl ProgramCompiler {
                         let _ = write!(hasher, "|{publication:?}:{recipes:?}");
                     }
                 }
+                let _ = write!(
+                    hasher,
+                    "|wrapper_intrinsics={}:{:?}",
+                    options.enable_certified_wrapper_intrinsics, options.certified_wrappers
+                );
                 Some(*hasher.0.finalize().as_bytes())
             } else {
                 None
@@ -4534,7 +4591,8 @@ impl ProgramCompiler {
                 crate::perf_counter!(telos_observability::PerfCounter::CompilerModulesReused, 1);
                 Arc::clone(cached_lowering)
             } else {
-                let mut lowering = super::semantic_lowering::project_module_lowering_with_source_and_analyses(
+                let empty_wrappers = BTreeMap::new();
+                let mut lowering = super::semantic_lowering::project_module_lowering_with_source_analyses_and_wrappers(
                     id,
                     &analyzed.semantic,
                     &analyzed.project_universe,
@@ -4546,6 +4604,11 @@ impl ProgramCompiler {
                     conditional_call_environment_recipes.get(id).unwrap_or(&BTreeMap::new()),
                     analyzed.sources.get(id).map(|source| source.program.as_ref()),
                     module_analyses,
+                    if options.enable_certified_wrapper_intrinsics {
+                        &options.certified_wrappers
+                    } else {
+                        &empty_wrappers
+                    },
                 )
                 .map_err(|e| ProgramCompileError::Io(format!("lowering projection error in {id}: {e}")))?;
                 if let Some(environments) = runtime_trait_environment_bindings.get(id) {

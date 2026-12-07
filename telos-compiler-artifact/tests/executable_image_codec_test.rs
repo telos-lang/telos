@@ -89,6 +89,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         type_test_surfaces: Vec::new(),
         variant_constructions: Vec::new(),
         runtime_intrinsics: Vec::new(),
+        runtime_intrinsic_wrapper_certificates: Vec::new(),
         provenance: None,
     }
 }
@@ -2098,4 +2099,114 @@ fn schema_37_runtime_intrinsics_round_trip_and_compatibility_gates() {
     let mut budget = AllocationBudget::new(64 * 1024 * 1024);
     let upgraded = ExecutableImageV1::decode(&v36_bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
     assert!(upgraded.semantic_pools[0].runtime_intrinsics.is_empty());
+}
+
+#[test]
+fn runtime_intrinsic_wrapper_certificates_require_v38_and_round_trip() {
+    use telos_compiler_artifact::executable::semantic::{
+        PortableRuntimeIntrinsicAuthorityV1, PortableRuntimeIntrinsicCoverageV1, PortableRuntimeIntrinsicFastShapeV1,
+        PortableRuntimeIntrinsicOperationV1, PortableRuntimeIntrinsicSiteV1, PortableRuntimeRepresentationProofV1,
+        RuntimeIntrinsicWrapperCertificateId,
+    };
+    use telos_compiler_artifact::executable::wrapper::PortableRuntimeIntrinsicWrapperCertificateV1;
+
+    let owner = StableCallableOwnerRef::Declaration(StableDeclarationRef {
+        module: StableModuleRef {
+            project: StableProjectRef::Builtin {
+                namespace: "universe".into(),
+                version: "0.1.0".into(),
+            },
+            path: vec!["collection".into(), "bytes".into()].into_boxed_slice(),
+        },
+        path: vec!["Bytes".into()].into_boxed_slice(),
+    });
+    let wrapper = StableCallableRef {
+        owner: owner.clone(),
+        side: StableDispatchSide::Instance,
+        selector: "size".into(),
+    };
+    let delegated = StableCallableRef {
+        owner,
+        side: StableDispatchSide::Instance,
+        selector: "rawSize".into(),
+    };
+    let cert = PortableRuntimeIntrinsicWrapperCertificateV1 {
+        callable: wrapper.clone(),
+        delegated_callable: delegated,
+        operation: PortableRuntimeIntrinsicOperationV1::BytesSize,
+        body_digest: [0x5a; 32],
+        semantic_normalization_version: 2,
+        compiler_normalization_version: 1,
+    };
+
+    let mut img = image();
+    img.compatibility = ExecutableCompatibilityV1::current_v38(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    img.semantic_pools[0].runtime_intrinsic_wrapper_certificates.push(cert.clone());
+    img.semantic_pools[0].runtime_intrinsics.push(PortableRuntimeIntrinsicSiteV1 {
+        operation: PortableRuntimeIntrinsicOperationV1::BytesSize,
+        callable: wrapper,
+        representation: PortableRuntimeRepresentationProofV1::Guarded {
+            shape: PortableRuntimeIntrinsicFastShapeV1::BytesObject,
+        },
+        authority: PortableRuntimeIntrinsicAuthorityV1::CertifiedWrapper {
+            certificate: RuntimeIntrinsicWrapperCertificateId(0),
+        },
+        coverage: PortableRuntimeIntrinsicCoverageV1::FastShapeOnly,
+        orientation: None,
+        native_anchor: None,
+    });
+    img.prototypes[0].code = vec![
+        PortableInstructionV1::TryRuntimeIntrinsic {
+            site: 0,
+            operands: 1,
+            miss_offset: 1,
+        },
+        PortableInstructionV1::Return {},
+        PortableInstructionV1::Return {},
+    ];
+    img.prototypes[0].spans = vec![SpanV1 { start: 0, end: 1 }; 3];
+    assert!(img.requires_executable_schema_v38());
+
+    // Round-trip under V38 / ABI V19.
+    let bytes = img.encode().unwrap();
+    let mut budget = AllocationBudget::new(64 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, img);
+
+    // Truncated payload must fail decode.
+    let mut trunc_budget = AllocationBudget::new(64 * 1024 * 1024);
+    assert!(
+        ExecutableImageV1::decode(
+            &bytes[..bytes.len() - 1],
+            &ValidationLimits::default(),
+            &ExecutableImageLimitsV1::default(),
+            &mut trunc_budget
+        )
+        .is_err()
+    );
+
+    // Downgrade to V37 with certificate or CertifiedWrapper authority must fail.
+    let mut downgrade = img.clone();
+    downgrade.compatibility = ExecutableCompatibilityV1::current_v37(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    assert!(downgrade.encode().unwrap_err().to_string().contains("schema 38"));
+
+    // Out-of-bounds certificate index must fail structural validation.
+    let mut bad_idx = img.clone();
+    bad_idx.semantic_pools[0].runtime_intrinsics[0].authority = PortableRuntimeIntrinsicAuthorityV1::CertifiedWrapper {
+        certificate: RuntimeIntrinsicWrapperCertificateId(1),
+    };
+    assert!(bad_idx.validate_structure(&ExecutableImageLimitsV1::default()).is_err());
+
+    // Duplicate certificate row must fail structural validation.
+    let mut dup = img.clone();
+    dup.semantic_pools[0].runtime_intrinsic_wrapper_certificates.push(cert);
+    assert!(dup.validate_structure(&ExecutableImageLimitsV1::default()).is_err());
+
+    // Legacy V37 image upgrades cleanly with empty wrapper certificates.
+    let mut v37_image = image();
+    v37_image.compatibility = ExecutableCompatibilityV1::current_v37(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let v37_bytes = v37_image.encode().unwrap();
+    let mut v37_budget = AllocationBudget::new(64 * 1024 * 1024);
+    let upgraded = ExecutableImageV1::decode(&v37_bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut v37_budget).unwrap();
+    assert!(upgraded.semantic_pools[0].runtime_intrinsic_wrapper_certificates.is_empty());
 }

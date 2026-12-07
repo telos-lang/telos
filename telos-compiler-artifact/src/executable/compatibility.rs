@@ -516,6 +516,22 @@ impl ExecutableCompatibilityV1 {
         )
     }
 
+    /// Schema 38 adds typed runtime-intrinsic wrapper certificates and
+    /// `CertifiedWrapper` authority without changing portable bytecode ABI 19.
+    pub fn current_v38(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V38,
+            super::PORTABLE_BYTECODE_ABI_V19,
+        )
+    }
+
     /// Schema 35 adds structural rest value roles, not instructions.
     pub fn current_v35(
         compilation_profile: CompilationProfileV1,

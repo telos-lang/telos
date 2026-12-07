@@ -115,7 +115,19 @@ pub fn bytes_raw_size(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResul
 ///
 /// Returns [`RuntimeError::Type`] if the receiver is not a `Bytes` or the
 /// index is not a non-negative integer `Number`.
-#[telos_native_macros::primitive(Bytes, "rawAt(_)", visibility = internal)]
+#[inline]
+pub(crate) fn bytes_raw_at_immediate_kernel(vm: &VM, id: ObjRef, index_val: i64) -> Value {
+    let len = vm.heap.bytes(id).len();
+    match super::index::normalize_immediate_element_index(index_val, len) {
+        super::index::NormalizedIndex::Valid(idx) => match vm.heap.bytes(id).get(idx) {
+            Some(octet) => Value::int(octet as i64),
+            None => vm.none_value(),
+        },
+        super::index::NormalizedIndex::OutOfRange => vm.none_value(),
+    }
+}
+
+#[telos_native_macros::primitive(Bytes, "rawAt(_)", visibility = internal, effects = pure, runtime_intrinsic = BytesRawAt)]
 pub fn bytes_raw_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let id: ObjRef = expect_bytes(vm, receiver)?;
     let len = vm.heap.bytes(id).len();

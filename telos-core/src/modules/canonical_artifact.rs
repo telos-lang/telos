@@ -330,7 +330,22 @@ impl LoadedUniverseArtifact {
     }
 
     pub fn compile_user_entry_with_options(&self, entry: EntrySelection, options: &ProgramCompilationOptions) -> Result<CompiledProgram, ProgramCompileError> {
-        ProgramCompiler::compile_entry_selection_with_options_image_and_availability(entry, self.formal_image.clone(), Arc::clone(&self.availability), options)
+        let populated;
+        let effective_options = if options.enable_certified_wrapper_intrinsics
+            && options.certified_wrappers.is_empty()
+            && let Some(exec) = self.executable()
+        {
+            populated = options.with_universe_wrapper_authority(exec.wrapper_authority());
+            &populated
+        } else {
+            options
+        };
+        ProgramCompiler::compile_entry_selection_with_options_image_and_availability(
+            entry,
+            self.formal_image.clone(),
+            Arc::clone(&self.availability),
+            effective_options,
+        )
     }
 }
 

@@ -267,6 +267,13 @@ impl ValidatedExecutableImage {
         &self.static_getters
     }
 
+    /// Authenticated Universe wrapper-evidence capability (`RIF-006`).
+    ///
+    /// Constructible only from a validated Universe [`ValidatedExecutableImage`].
+    pub(crate) fn wrapper_authority(&self) -> AuthenticatedWrapperAuthority<'_> {
+        AuthenticatedWrapperAuthority(&self.wrapper_evidence)
+    }
+
     /// RIF-006 evidence is derived during Universe validation, never from
     /// a package claim. Querying it does not authorize frame elision.
     #[allow(dead_code)] // consumer lands with complete wrapper site admission
@@ -312,6 +319,29 @@ impl ValidatedExecutableImage {
         }
         self.attributes = attributes;
         Ok(self)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct AuthenticatedWrapperAuthority<'a>(&'a BTreeMap<StableCallableRef, wrapper::WrapperBodyEvidence>);
+
+impl<'a> AuthenticatedWrapperAuthority<'a> {
+    pub(crate) fn verify(
+        &self,
+        claim: &telos_compiler_artifact::executable::wrapper::PortableRuntimeIntrinsicWrapperCertificateV1,
+    ) -> Option<&'a wrapper::WrapperBodyEvidence> {
+        self.0
+            .get(&claim.callable)
+            .filter(|evidence| evidence.matches_certificate(claim))
+    }
+
+    pub(crate) fn certificates(
+        &self,
+    ) -> impl Iterator<Item = (telos_compiler_artifact::executable::wrapper::PortableRuntimeIntrinsicWrapperCertificateV1, telos_common::runtime_intrinsic::RuntimeIntrinsicFastShape)> + '_
+    {
+        self.0
+            .values()
+            .map(|evidence| (evidence.certificate(), evidence.shape))
     }
 }
 
@@ -577,7 +607,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
         EXECUTABLE_SCHEMA_V17, EXECUTABLE_SCHEMA_V18, EXECUTABLE_SCHEMA_V19, EXECUTABLE_SCHEMA_V20, EXECUTABLE_SCHEMA_V21, EXECUTABLE_SCHEMA_V22,
         EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28,
         EXECUTABLE_SCHEMA_V29, EXECUTABLE_SCHEMA_V30, EXECUTABLE_SCHEMA_V31, EXECUTABLE_SCHEMA_V32, EXECUTABLE_SCHEMA_V33, EXECUTABLE_SCHEMA_V34,
-        EXECUTABLE_SCHEMA_V35, EXECUTABLE_SCHEMA_V36, EXECUTABLE_SCHEMA_V37,
+        EXECUTABLE_SCHEMA_V35, EXECUTABLE_SCHEMA_V36, EXECUTABLE_SCHEMA_V37, EXECUTABLE_SCHEMA_V38,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -614,10 +644,12 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V35
             | EXECUTABLE_SCHEMA_V36
             | EXECUTABLE_SCHEMA_V37
+            | EXECUTABLE_SCHEMA_V38
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
-    if (image.requires_executable_schema_v37() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V37)
+    if (image.requires_executable_schema_v38() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V38)
+        || (image.requires_executable_schema_v37() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V37)
         || (image.requires_portable_bytecode_abi_v19()
             && image.compatibility.portable_bytecode_abi < telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V19)
     {
@@ -683,6 +715,7 @@ pub(crate) fn validate_package_executable_image_with_proof_snapshot(
     snapshot: &telos_semantic::SemanticSnapshot,
     proof_snapshot: &telos_semantic::SemanticSnapshot,
     limits: &ExecutableImageLimitsV1,
+    wrapper_authority: Option<AuthenticatedWrapperAuthority<'_>>,
 ) -> Result<ValidatedExecutableImage, ExecutableValidationError> {
     image.validate_structure(limits)?;
     require_executable_schema(&image)?;
@@ -724,7 +757,7 @@ pub(crate) fn validate_package_executable_image_with_proof_snapshot(
     validate_package_trait_invocations(&image)?;
     validate_proxy_handler_coordinates(&image, proof_snapshot)?;
     validate_case_trait_sites(&image, snapshot)?;
-    validate_package_runtime_intrinsics(&image, prefixes, proof_snapshot)?;
+    validate_package_runtime_intrinsics(&image, prefixes, proof_snapshot, wrapper_authority)?;
     if image.requires_executable_schema_v16() || image.requires_executable_schema_v18() || image.requires_executable_schema_v33() {
         let mut context = ExecutableValidationContext {
             snapshot: Some(snapshot),
@@ -769,7 +802,7 @@ pub(crate) fn validate_package_executable_image(
     snapshot: &telos_semantic::SemanticSnapshot,
     limits: &ExecutableImageLimitsV1,
 ) -> Result<ValidatedExecutableImage, ExecutableValidationError> {
-    validate_package_executable_image_with_proof_snapshot(image, scope, prefixes, admitted_conformance, snapshot, snapshot, limits)
+    validate_package_executable_image_with_proof_snapshot(image, scope, prefixes, admitted_conformance, snapshot, snapshot, limits, None)
 }
 
 fn validate_package_trait_invocations(image: &ExecutableImageV1) -> Result<(), ExecutableValidationError> {
@@ -7353,6 +7386,12 @@ fn validate_runtime_intrinsic_sites(
                     ));
                 }
             }
+            RuntimeIntrinsicAuthoritySpec::CertifiedWrapper => {
+                return Err(fail(
+                    row,
+                    "Universe-owned CertifiedWrapper runtime-intrinsic sites are not yet supported".to_owned(),
+                ));
+            }
         }
     }
     Ok(())
@@ -7368,6 +7407,7 @@ fn validate_package_runtime_intrinsics(
     image: &ExecutableImageV1,
     prefixes: &[&ExecutableImageV1],
     proof_snapshot: &telos_semantic::SemanticSnapshot,
+    wrapper_authority: Option<AuthenticatedWrapperAuthority<'_>>,
 ) -> Result<(), ExecutableValidationError> {
     use super::semantic_materialize::{
         materialize_runtime_intrinsic_callable, runtime_intrinsic_authority, runtime_intrinsic_coverage, runtime_intrinsic_operation,
@@ -7376,9 +7416,13 @@ fn validate_package_runtime_intrinsics(
     use telos_common::runtime_intrinsic::{
         RuntimeIntrinsicAuthoritySpec, RuntimeIntrinsicOperation, RuntimeRepresentationGuaranteeBasis, RuntimeRepresentationProof,
     };
+    use telos_compiler_artifact::executable::semantic::PortableRuntimeIntrinsicAuthorityV1;
     use telos_type_meta::identity::StableCallableOwnerRef;
 
-    let has_any_sites = image.semantic_pools.iter().any(|pool| !pool.runtime_intrinsics.is_empty());
+    let has_any_sites = image
+        .semantic_pools
+        .iter()
+        .any(|pool| !pool.runtime_intrinsics.is_empty() || !pool.runtime_intrinsic_wrapper_certificates.is_empty());
     let has_any_instrs = image.prototypes.iter().any(|prototype| {
         prototype.code.iter().any(|instruction| {
             matches!(
@@ -7399,6 +7443,24 @@ fn validate_package_runtime_intrinsics(
             row,
             detail,
         };
+        for (cert_row, cert) in pool.runtime_intrinsic_wrapper_certificates.iter().enumerate() {
+            let Some(auth) = wrapper_authority else {
+                return Err(ExecutableValidationError::InvalidSemanticProduct {
+                    pool: pool_index,
+                    family: "runtime intrinsic wrapper certificate",
+                    row: cert_row,
+                    detail: "package wrapper certificate requires authenticated Universe wrapper authority".to_owned(),
+                });
+            };
+            if auth.verify(cert).is_none() {
+                return Err(ExecutableValidationError::InvalidSemanticProduct {
+                    pool: pool_index,
+                    family: "runtime intrinsic wrapper certificate",
+                    row: cert_row,
+                    detail: "wrapper certificate failed authenticated Universe verification".to_owned(),
+                });
+            }
+        }
         for (row, site) in pool.runtime_intrinsics.iter().enumerate() {
             let operation = runtime_intrinsic_operation(&site.operation);
             let representation = runtime_representation_proof(&site.representation);
@@ -7406,20 +7468,89 @@ fn validate_package_runtime_intrinsics(
             let coverage = runtime_intrinsic_coverage(&site.coverage);
 
             let callable = materialize_runtime_intrinsic_callable(&site.callable).map_err(|detail| fail(row, detail))?;
-            let in_p7_authority =
-                proof_snapshot.callable_signatures.get(&callable).is_some() || registry.binding_for_callable(&callable).is_some();
-            if !in_p7_authority {
-                return Err(ExecutableValidationError::UnknownSemanticIdentity {
-                    pool: pool_index,
-                    family: "runtime intrinsic callable",
-                    row,
-                });
-            }
-            let Some(binding) = registry.binding_for_callable(&callable) else {
-                return Err(fail(
-                    row,
-                    format!("callable {:?} is not registered in the canonical runtime-intrinsic registry", callable),
-                ));
+            let (binding, cert_evidence) = match (&site.authority, authority) {
+                (PortableRuntimeIntrinsicAuthorityV1::ExactCallable, RuntimeIntrinsicAuthoritySpec::ExactCallable) => {
+                    let in_p7_authority =
+                        proof_snapshot.callable_signatures.get(&callable).is_some() || registry.binding_for_callable(&callable).is_some();
+                    if !in_p7_authority {
+                        return Err(ExecutableValidationError::UnknownSemanticIdentity {
+                            pool: pool_index,
+                            family: "runtime intrinsic callable",
+                            row,
+                        });
+                    }
+                    let Some(binding) = registry.binding_for_callable(&callable) else {
+                        return Err(fail(
+                            row,
+                            format!("callable {:?} is not registered in the canonical runtime-intrinsic registry", callable),
+                        ));
+                    };
+                    (binding, None)
+                }
+                (
+                    PortableRuntimeIntrinsicAuthorityV1::CertifiedWrapper { certificate },
+                    RuntimeIntrinsicAuthoritySpec::CertifiedWrapper,
+                ) => {
+                    let Some(cert) = pool.runtime_intrinsic_wrapper_certificates.get(certificate.0 as usize) else {
+                        return Err(fail(
+                            row,
+                            format!("wrapper certificate {} is out of bounds", certificate.0),
+                        ));
+                    };
+                    if cert.callable != site.callable {
+                        return Err(fail(
+                            row,
+                            "CertifiedWrapper site callable disagrees with certificate wrapper callable".to_owned(),
+                        ));
+                    }
+                    if runtime_intrinsic_operation(&cert.operation) != operation {
+                        return Err(fail(
+                            row,
+                            "CertifiedWrapper site operation disagrees with certificate operation".to_owned(),
+                        ));
+                    }
+                    let Some(auth) = wrapper_authority else {
+                        return Err(fail(
+                            row,
+                            "CertifiedWrapper site requires authenticated Universe wrapper authority".to_owned(),
+                        ));
+                    };
+                    let Some(evidence) = auth.verify(cert) else {
+                        return Err(fail(
+                            row,
+                            "CertifiedWrapper certificate failed authenticated Universe verification".to_owned(),
+                        ));
+                    };
+                    if !representation.is_guarded() {
+                        return Err(fail(
+                            row,
+                            "CertifiedWrapper site must use a Guarded representation proof".to_owned(),
+                        ));
+                    }
+                    if representation.shape() != evidence.shape {
+                        return Err(fail(
+                            row,
+                            format!(
+                                "CertifiedWrapper shape {:?} disagrees with verified wrapper shape {:?}",
+                                representation.shape(),
+                                evidence.shape
+                            ),
+                        ));
+                    }
+                    let delegated =
+                        materialize_runtime_intrinsic_callable(&cert.delegated_callable).map_err(|detail| fail(row, detail))?;
+                    let Some(binding) = registry.binding_for_callable(&delegated) else {
+                        return Err(fail(
+                            row,
+                            format!(
+                                "CertifiedWrapper delegated callable {:?} is not registered in the canonical runtime-intrinsic registry",
+                                delegated
+                            ),
+                        ));
+                    };
+                    (binding, Some((evidence, delegated)))
+                }
+                _ => unreachable!("authority enum conversion must stay consistent"),
             };
             if binding.operation != operation {
                 return Err(fail(
@@ -7549,6 +7680,67 @@ fn validate_package_runtime_intrinsics(
                         ));
                     }
                 }
+                RuntimeIntrinsicAuthoritySpec::CertifiedWrapper => {
+                    if site.native_anchor.is_some() {
+                        return Err(fail(
+                            row,
+                            "package runtime-intrinsic site must not carry an image-local native_anchor".to_owned(),
+                        ));
+                    }
+                    let (evidence, delegated) = cert_evidence.expect("CertifiedWrapper evidence verified above");
+                    let Some(expected_key) = binding.native_key else {
+                        return Err(fail(
+                            row,
+                            format!("canonical binding for {:?} has no native PrimitiveKey", operation),
+                        ));
+                    };
+                    let Some(catalog_record) = telos_native_surface::NATIVE_SURFACE_CATALOG
+                        .iter()
+                        .find(|record| record.surface.key == expected_key)
+                    else {
+                        return Err(fail(
+                            row,
+                            format!("canonical native key {:?} is absent from NATIVE_SURFACE_CATALOG", expected_key),
+                        ));
+                    };
+                    if catalog_record.runtime_intrinsic() != Some(operation) {
+                        return Err(fail(
+                            row,
+                            format!(
+                                "native catalog record {:?} maps to {:?}, disagreeing with {:?}",
+                                expected_key,
+                                catalog_record.runtime_intrinsic(),
+                                operation
+                            ),
+                        ));
+                    }
+                    let expected_binding_key = crate::native::primitive_binding_key(expected_key);
+                    let prefix_anchor = prefixes.first().and_then(|universe| {
+                        universe.native_anchors.iter().find(|anchor| anchor.binding_key == expected_binding_key)
+                    });
+                    let Some(anchor) = prefix_anchor else {
+                        return Err(fail(
+                            row,
+                            format!("Universe prefix is missing native anchor '{}'", expected_binding_key),
+                        ));
+                    };
+                    let delegated_matches_anchor = matches!(
+                        &evidence.delegated.owner,
+                        StableCallableOwnerRef::Declaration(decl)
+                            if decl == &anchor.owner.declaration
+                                && evidence.delegated.side == anchor.owner.side
+                                && delegated.selector.encode() == anchor.signature.selector
+                    );
+                    if !delegated_matches_anchor {
+                        return Err(fail(
+                            row,
+                            format!(
+                                "certified delegated callable {:?} disagrees with Universe native anchor owner {:?} / selector '{}'",
+                                evidence.delegated, anchor.owner, anchor.signature.selector
+                            ),
+                        ));
+                    }
+                }
             }
         }
     }
@@ -7605,6 +7797,11 @@ fn validate_package_runtime_intrinsics(
                     if representation.is_guarded() {
                         return Err(invalid(
                             "unconditional RuntimeIntrinsic cannot reference a Guarded runtime-intrinsic site".to_owned(),
+                        ));
+                    }
+                    if matches!(row.authority, PortableRuntimeIntrinsicAuthorityV1::CertifiedWrapper { .. }) {
+                        return Err(invalid(
+                            "unconditional RuntimeIntrinsic cannot reference a CertifiedWrapper runtime-intrinsic site".to_owned(),
                         ));
                     }
                 }
@@ -9376,6 +9573,7 @@ mod tests {
             type_test_surfaces: Vec::new(),
             variant_constructions: Vec::new(),
             runtime_intrinsics: Vec::new(),
+            runtime_intrinsic_wrapper_certificates: Vec::new(),
             provenance: None,
         }];
 
@@ -9435,6 +9633,7 @@ mod tests {
             type_test_surfaces: Vec::new(),
             variant_constructions: Vec::new(),
             runtime_intrinsics: Vec::new(),
+            runtime_intrinsic_wrapper_certificates: Vec::new(),
             provenance: None,
         }];
 
@@ -11218,6 +11417,7 @@ class Compare {
             type_test_surfaces: Vec::new(),
             variant_constructions: Vec::new(),
             runtime_intrinsics: Vec::new(),
+            runtime_intrinsic_wrapper_certificates: Vec::new(),
             provenance: None,
         }
     }
@@ -12444,8 +12644,8 @@ class Compare {
         assert_eq!(evidence.wrapper, to_stable_callable(&callable));
         assert_eq!(evidence.delegated, to_stable_callable(&target.delegated));
         assert_eq!(evidence.operation, RuntimeIntrinsicOperation::BytesSize);
-        assert_eq!(evidence.semantic_normalization_version, 2);
-        assert_eq!(evidence.compiler_normalization_version, 1);
+        assert_eq!(evidence.semantic_normalization_version, 3);
+        assert_eq!(evidence.compiler_normalization_version, 2);
         assert_ne!(evidence.body_digest, telos_compiler_artifact::digest::ArtifactDigest::ZERO);
         let certificate = evidence.certificate();
         assert!(validated.verify_wrapper_certificate(&certificate));
@@ -12470,10 +12670,17 @@ class Compare {
             telos_native_meta::UniverseKey::Array,
             telos_native_meta::UniverseKey::Vector,
             telos_native_meta::UniverseKey::Slice,
-            telos_native_meta::UniverseKey::Tuple,
         ] {
-            assert!(runtime_intrinsic_wrapper_target(snapshot, &getter(key)).is_none(), "generic owner {key:?}");
+            assert!(runtime_intrinsic_wrapper_target(snapshot, &getter(key)).is_some(), "generic owner {key:?}");
+            assert!(
+                validated.wrapper_body_evidence(&getter(key)).is_some(),
+                "generic owner {key:?} must derive validated body evidence"
+            );
         }
+        assert!(
+            runtime_intrinsic_wrapper_target(snapshot, &getter(telos_native_meta::UniverseKey::Tuple)).is_none(),
+            "Tuple impl-owned size wrapper remains deferred"
+        );
         let stable = to_stable_callable(&callable);
         let (body, method_constant) = activations
             .iter()
@@ -12514,11 +12721,11 @@ class Compare {
             )
             .unwrap()
         };
-        assert_eq!(digest(2, 1, &evidence.delegated, "BytesSize"), evidence.body_digest);
-        assert_ne!(digest(1, 1, &evidence.delegated, "BytesSize"), evidence.body_digest);
+        assert_eq!(digest(3, 2, &evidence.delegated, "BytesSize"), evidence.body_digest);
         assert_ne!(digest(2, 2, &evidence.delegated, "BytesSize"), evidence.body_digest);
-        assert_ne!(digest(2, 1, &evidence.wrapper, "BytesSize"), evidence.body_digest);
-        assert_ne!(digest(2, 1, &evidence.delegated, "ListLength"), evidence.body_digest);
+        assert_ne!(digest(3, 1, &evidence.delegated, "BytesSize"), evidence.body_digest);
+        assert_ne!(digest(3, 2, &evidence.wrapper, "BytesSize"), evidence.body_digest);
+        assert_ne!(digest(3, 2, &evidence.delegated, "ListLength"), evidence.body_digest);
 
         // Diagnostic/source movement and constant-pool index relocation do
         // not change semantic body identity.
@@ -12683,18 +12890,18 @@ class Compare {
         pkg_image.prototypes.push(proto);
 
         assert!(
-            validate_package_runtime_intrinsics(&pkg_image, &prefixes, &snapshot).is_ok(),
+            validate_package_runtime_intrinsics(&pkg_image, &prefixes, &snapshot, None).is_ok(),
             "baseline valid package site must admit cleanly"
         );
 
         // The Universe anchor must be present; a package prefix cannot replace it.
-        assert!(validate_package_runtime_intrinsics(&pkg_image, &[], &snapshot).is_err());
+        assert!(validate_package_runtime_intrinsics(&pkg_image, &[], &snapshot, None).is_err());
         let empty_universe = empty_image();
-        assert!(validate_package_runtime_intrinsics(&pkg_image, &[&empty_universe], &snapshot).is_err());
-        assert!(validate_package_runtime_intrinsics(&pkg_image, &[&empty_universe, &universe_prefix], &snapshot).is_err());
+        assert!(validate_package_runtime_intrinsics(&pkg_image, &[&empty_universe], &snapshot, None).is_err());
+        assert!(validate_package_runtime_intrinsics(&pkg_image, &[&empty_universe, &universe_prefix], &snapshot, None).is_err());
         let mut wrong_anchor = universe_prefix.clone();
         wrong_anchor.native_anchors[0].signature.selector = "+(_)".into();
-        assert!(validate_package_runtime_intrinsics(&pkg_image, &[&wrong_anchor], &snapshot).is_err());
+        assert!(validate_package_runtime_intrinsics(&pkg_image, &[&wrong_anchor], &snapshot, None).is_err());
 
         // Canonical unary domain is a valid proof, but it cannot be
         // forged for a Number-owned typed arm or another physical shape.
@@ -12706,7 +12913,7 @@ class Compare {
                 basis: Basis::CanonicalDomain,
             };
         forged_int.prototypes[0].code = vec![I::Nil {},I::Nil {},I::RuntimeIntrinsic {site:0,operands:2},I::Return {}];
-        assert!(validate_package_runtime_intrinsics(&forged_int,&prefixes,&snapshot).is_err());
+        assert!(validate_package_runtime_intrinsics(&forged_int,&prefixes,&snapshot,None).is_err());
 
         let (finite_callable,finite_binding) = registry.iter_callables()
             .find(|(_, b)| b.operation == RuntimeIntrinsicOperation::FloatIsFinite).unwrap();
@@ -12727,19 +12934,19 @@ class Compare {
         // A synthetic Nil producer illustrates the limit of this metadata
         // validator. The live unconditional handler MUST still reject it.
         finite.prototypes[0].code = vec![I::Nil {},I::RuntimeIntrinsic {site:0,operands:1},I::Return {}];
-        assert!(validate_package_runtime_intrinsics(&finite,&[&finite_prefix],&snapshot).is_ok());
+        assert!(validate_package_runtime_intrinsics(&finite,&[&finite_prefix],&snapshot,None).is_ok());
         let mut bad = finite.clone();
         bad.semantic_pools[0].runtime_intrinsics[0].representation = PortableRuntimeRepresentationProofV1::Guaranteed {shape:PortableRuntimeIntrinsicFastShapeV1::Bool,basis:Basis::CanonicalDomain};
-        assert!(validate_package_runtime_intrinsics(&bad,&[&finite_prefix],&snapshot).is_err());
+        assert!(validate_package_runtime_intrinsics(&bad,&[&finite_prefix],&snapshot,None).is_err());
         let mut bad = finite.clone();
         bad.prototypes[0].code = vec![I::Nil {},I::TryRuntimeIntrinsic {site:0,operands:1,miss_offset:0},I::Return {}];
-        assert!(validate_package_runtime_intrinsics(&bad,&[&finite_prefix],&snapshot).is_err());
+        assert!(validate_package_runtime_intrinsics(&bad,&[&finite_prefix],&snapshot,None).is_err());
 
         // 1. Package site must not carry an image-local native_anchor.
         let mut bad_anchor = pkg_image.clone();
         bad_anchor.semantic_pools[0].runtime_intrinsics[0].native_anchor = Some(NativeAnchorId(0));
         assert!(
-            validate_package_runtime_intrinsics(&bad_anchor, &prefixes, &snapshot).is_err(),
+            validate_package_runtime_intrinsics(&bad_anchor, &prefixes, &snapshot, None).is_err(),
             "package site with non-None native_anchor must be rejected"
         );
 
@@ -12747,7 +12954,7 @@ class Compare {
         let mut bad_callable = pkg_image.clone();
         bad_callable.semantic_pools[0].runtime_intrinsics[0].callable.selector = "notCanonical(_)".into();
         assert!(
-            validate_package_runtime_intrinsics(&bad_callable, &prefixes, &snapshot).is_err(),
+            validate_package_runtime_intrinsics(&bad_callable, &prefixes, &snapshot, None).is_err(),
             "package site with non-canonical callable must be rejected"
         );
 
@@ -12778,7 +12985,7 @@ class Compare {
         site.representation = PortableRuntimeRepresentationProofV1::Guarded {
             shape: PortableRuntimeIntrinsicFastShapeV1::ListObject,
         };
-        let err = validate_package_runtime_intrinsics(&internal_package, &[&internal_prefix], &snapshot)
+        let err = validate_package_runtime_intrinsics(&internal_package, &[&internal_prefix], &snapshot, None)
             .expect_err("a package cannot obtain internal authority from a canonical anchor");
         assert!(format!("{err:?}").contains("non-public native access"), "{err:?}");
 
@@ -12790,8 +12997,181 @@ class Compare {
             miss_offset: 1,
         };
         assert!(
-            validate_package_runtime_intrinsics(&bad_operands, &prefixes, &snapshot).is_err(),
+            validate_package_runtime_intrinsics(&bad_operands, &prefixes, &snapshot, None).is_err(),
             "package prototype with wrong operand count must be rejected"
+        );
+    }
+
+    #[test]
+    fn certified_wrapper_formal_admission_rejects_all_hostile_mutations() {
+        use telos_compiler_artifact::ValidationLimits;
+        use telos_compiler_artifact::executable::compatibility::{ExecutableCompatibilityV1, PortableNativeAnchorV1};
+        use telos_compiler_artifact::executable::constant::NativeAnchorId;
+        use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
+        use telos_compiler_artifact::executable::semantic::{
+            PortableRuntimeIntrinsicAuthorityV1, PortableRuntimeIntrinsicCoverageV1, PortableRuntimeIntrinsicFastShapeV1,
+            PortableRuntimeIntrinsicOperationV1, PortableRuntimeIntrinsicSiteV1, PortableRuntimeRepresentationProofV1,
+            RuntimeIntrinsicWrapperCertificateId,
+        };
+
+        let limits = ValidationLimits::default();
+        let path = std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../artifacts/universe.telosc")));
+        let universe_bytes = std::fs::read(path).expect("read canonical Universe artifact");
+        let universe = crate::modules::canonical_artifact::load_universe_telosc_from_bytes(&universe_bytes, &limits)
+            .expect("load canonical Universe artifact");
+        let validated_universe = universe.executable().expect("Universe executable");
+        let auth = validated_universe.wrapper_authority();
+        let (cert, shape) = auth
+            .certificates()
+            .find(|(_, shape)| *shape == telos_common::runtime_intrinsic::RuntimeIntrinsicFastShape::BytesObject)
+            .expect("canonical Universe must have Bytes.size wrapper certificate");
+
+        let registry = telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry::canonical();
+        let delegated_callable = crate::artifact::semantic_materialize::materialize_runtime_intrinsic_callable(&cert.delegated_callable)
+            .expect("delegated callable");
+        let delegated_binding = registry.binding_for_callable(&delegated_callable).expect("delegated binding");
+        let expected_binding_key = crate::native::primitive_binding_key(delegated_binding.native_key.unwrap());
+
+        let mut pkg_image = empty_image();
+        pkg_image.compatibility = ExecutableCompatibilityV1::current_v38(CompilationProfileV1::Debug, &[], &[]).unwrap();
+        pkg_image.semantic_pools.push(empty_semantic_pool());
+        pkg_image.semantic_pools[0].runtime_intrinsic_wrapper_certificates.push(cert.clone());
+        pkg_image.semantic_pools[0].runtime_intrinsics.push(PortableRuntimeIntrinsicSiteV1 {
+            operation: PortableRuntimeIntrinsicOperationV1::BytesSize,
+            callable: cert.callable.clone(),
+            representation: PortableRuntimeRepresentationProofV1::Guarded {
+                shape: PortableRuntimeIntrinsicFastShapeV1::BytesObject,
+            },
+            authority: PortableRuntimeIntrinsicAuthorityV1::CertifiedWrapper {
+                certificate: RuntimeIntrinsicWrapperCertificateId(0),
+            },
+            coverage: PortableRuntimeIntrinsicCoverageV1::FastShapeOnly,
+            orientation: None,
+            native_anchor: None,
+        });
+        let mut proto = probe_prototype(vec![
+            I::Nil {},
+            I::TryRuntimeIntrinsic {
+                site: 0,
+                operands: 1,
+                miss_offset: 1,
+            },
+            I::Return {},
+            I::Return {},
+        ]);
+        proto.max_slots = 2;
+        pkg_image.prototypes.push(proto);
+
+        let snapshot = universe.formal_image.snapshot();
+        let prefixes = [validated_universe.image()];
+
+        // Baseline valid CertifiedWrapper admits cleanly.
+        assert!(
+            validate_package_runtime_intrinsics(&pkg_image, &prefixes, snapshot, Some(auth)).is_ok(),
+            "baseline valid CertifiedWrapper site must admit cleanly"
+        );
+
+        // 1. Missing authenticated Universe authority must reject.
+        assert!(validate_package_runtime_intrinsics(&pkg_image, &prefixes, snapshot, None).is_err());
+
+        // 2. Body digest changed -> reject.
+        let mut bad = pkg_image.clone();
+        bad.semantic_pools[0].runtime_intrinsic_wrapper_certificates[0].body_digest[0] ^= 0xff;
+        assert!(validate_package_runtime_intrinsics(&bad, &prefixes, snapshot, Some(auth)).is_err());
+
+        // 3. Semantic normalization version changed -> reject.
+        let mut bad = pkg_image.clone();
+        bad.semantic_pools[0].runtime_intrinsic_wrapper_certificates[0].semantic_normalization_version += 1;
+        assert!(validate_package_runtime_intrinsics(&bad, &prefixes, snapshot, Some(auth)).is_err());
+
+        // 4. Compiler normalization version changed -> reject.
+        let mut bad = pkg_image.clone();
+        bad.semantic_pools[0].runtime_intrinsic_wrapper_certificates[0].compiler_normalization_version += 1;
+        assert!(validate_package_runtime_intrinsics(&bad, &prefixes, snapshot, Some(auth)).is_err());
+
+        // 5. Delegated callable replaced -> reject.
+        let mut bad = pkg_image.clone();
+        bad.semantic_pools[0].runtime_intrinsic_wrapper_certificates[0].delegated_callable.selector = "evil".into();
+        assert!(validate_package_runtime_intrinsics(&bad, &prefixes, snapshot, Some(auth)).is_err());
+
+        // 6. Wrapper callable replaced -> reject.
+        let mut bad = pkg_image.clone();
+        bad.semantic_pools[0].runtime_intrinsic_wrapper_certificates[0].callable.selector = "otherSize".into();
+        assert!(validate_package_runtime_intrinsics(&bad, &prefixes, snapshot, Some(auth)).is_err());
+
+        // 7. Site callable differs from certificate callable -> reject.
+        let mut bad = pkg_image.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].callable.selector = "otherSize".into();
+        assert!(validate_package_runtime_intrinsics(&bad, &prefixes, snapshot, Some(auth)).is_err());
+
+        // 8. Operation changed -> reject.
+        let mut bad = pkg_image.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].operation = PortableRuntimeIntrinsicOperationV1::ListLength;
+        assert!(validate_package_runtime_intrinsics(&bad, &prefixes, snapshot, Some(auth)).is_err());
+
+        // 9. Fast shape changed -> reject.
+        let mut bad = pkg_image.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].representation = PortableRuntimeRepresentationProofV1::Guarded {
+            shape: PortableRuntimeIntrinsicFastShapeV1::ListObject,
+        };
+        assert!(validate_package_runtime_intrinsics(&bad, &prefixes, snapshot, Some(auth)).is_err());
+
+        // 10. Unsupported coverage -> reject.
+        let mut bad = pkg_image.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].coverage = PortableRuntimeIntrinsicCoverageV1::CompleteSemanticDomain;
+        assert!(validate_package_runtime_intrinsics(&bad, &prefixes, snapshot, Some(auth)).is_err());
+
+        // 11. Out-of-bounds certificate index -> reject.
+        let mut bad = pkg_image.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].authority = PortableRuntimeIntrinsicAuthorityV1::CertifiedWrapper {
+            certificate: RuntimeIntrinsicWrapperCertificateId(1),
+        };
+        assert!(validate_package_runtime_intrinsics(&bad, &prefixes, snapshot, Some(auth)).is_err());
+
+        // 12. Package-supplied native_anchor on CertifiedWrapper -> reject.
+        let mut bad = pkg_image.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].native_anchor = Some(NativeAnchorId(0));
+        assert!(validate_package_runtime_intrinsics(&bad, &prefixes, snapshot, Some(auth)).is_err());
+
+        // 13. Guaranteed representation / unconditional RuntimeIntrinsic -> reject.
+        let mut bad = pkg_image.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].representation = PortableRuntimeRepresentationProofV1::Guaranteed {
+            shape: PortableRuntimeIntrinsicFastShapeV1::BytesObject,
+            basis: telos_compiler_artifact::executable::semantic::PortableRuntimeRepresentationGuaranteeBasisV1::CanonicalDomain,
+        };
+        bad.prototypes[0].code[1] = I::RuntimeIntrinsic { site: 0, operands: 1 };
+        assert!(validate_package_runtime_intrinsics(&bad, &prefixes, snapshot, Some(auth)).is_err());
+
+        // 14. Operand count modified -> reject.
+        let mut bad = pkg_image.clone();
+        bad.prototypes[0].code[1] = I::TryRuntimeIntrinsic {
+            site: 0,
+            operands: 2,
+            miss_offset: 1,
+        };
+        assert!(validate_package_runtime_intrinsics(&bad, &prefixes, snapshot, Some(auth)).is_err());
+
+        // 15. Reusing certificate to authorize direct ExactCallable on internal Bytes.rawSize -> reject.
+        let mut bad = pkg_image.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].callable = cert.delegated_callable.clone();
+        bad.semantic_pools[0].runtime_intrinsics[0].authority = PortableRuntimeIntrinsicAuthorityV1::ExactCallable;
+        assert!(validate_package_runtime_intrinsics(&bad, &prefixes, snapshot, Some(auth)).is_err());
+
+        // 16. Missing or stale Universe native anchor for delegated callable -> reject.
+        let mut stale_universe = validated_universe.image().clone();
+        stale_universe
+            .native_anchors
+            .retain(|anchor: &PortableNativeAnchorV1| anchor.binding_key != expected_binding_key);
+        assert!(validate_package_runtime_intrinsics(&pkg_image, &[&stale_universe], snapshot, Some(auth)).is_err());
+
+        // 17. Wrapper or delegate removed from Universe authority (e.g. intercepted) -> reject.
+        let mut revoked_universe = validated_universe.clone();
+        revoked_universe.wrapper_evidence.remove(&cert.callable);
+        assert!(
+            validate_package_runtime_intrinsics(&pkg_image, &prefixes, snapshot, Some(revoked_universe.wrapper_authority())).is_err(),
+            "revoked wrapper must lose CertifiedWrapper admission"
         );
     }
 }

@@ -355,6 +355,11 @@ pub const fn runtime_intrinsic_shape_spec(
     const SLICEOBJECT: &[Shape] = &[Shape::SliceObject];
     const TUPLEVALUE: &[Shape] = &[Shape::TupleValue];
     const BYTESOBJECT: &[Shape] = &[Shape::BytesObject];
+    const BYTESOBJECTIMMEDIATEINT: &[Shape] = &[Shape::BytesObjectImmediateInt];
+    const LISTOBJECTIMMEDIATEINT: &[Shape] = &[Shape::ListObjectImmediateInt];
+    const ARRAYOBJECTIMMEDIATEINT: &[Shape] = &[Shape::ArrayObjectImmediateInt];
+    const VECTOROBJECTIMMEDIATEINT: &[Shape] = &[Shape::VectorObjectImmediateInt];
+    const SLICEOBJECTIMMEDIATEINT: &[Shape] = &[Shape::SliceObjectImmediateInt];
     const NUMERIC_BOTH: &[Shape] = &[Shape::ImmediateIntImmediateInt, Shape::FloatFloat];
 
     match (operation, key.owner, key.side) {
@@ -368,6 +373,11 @@ pub const fn runtime_intrinsic_shape_spec(
         (Op::SliceLength, UniverseKey::Slice, NativeDispatch::Instance) if key.arm.is_empty() => Some((SLICEOBJECT, Dom::Variable)),
         (Op::TupleSize, UniverseKey::Tuple, NativeDispatch::Instance) if key.arm.is_empty() => Some((TUPLEVALUE, Dom::Variable)),
         (Op::BytesSize, UniverseKey::Bytes, NativeDispatch::Instance) if key.arm.is_empty() => Some((BYTESOBJECT, Dom::Variable)),
+        (Op::BytesRawAt, UniverseKey::Bytes, NativeDispatch::Instance) if key.arm.is_empty() => Some((BYTESOBJECTIMMEDIATEINT, Dom::Variable)),
+        (Op::ListRawAt, UniverseKey::List, NativeDispatch::Instance) if key.arm.is_empty() => Some((LISTOBJECTIMMEDIATEINT, Dom::Variable)),
+        (Op::ArrayRawAt, UniverseKey::Array, NativeDispatch::Instance) if key.arm.is_empty() => Some((ARRAYOBJECTIMMEDIATEINT, Dom::Variable)),
+        (Op::VectorRawAt, UniverseKey::Vector, NativeDispatch::Instance) if key.arm.is_empty() => Some((VECTOROBJECTIMMEDIATEINT, Dom::Variable)),
+        (Op::SliceRawAt, UniverseKey::Slice, NativeDispatch::Instance) if key.arm.is_empty() => Some((SLICEOBJECTIMMEDIATEINT, Dom::Variable)),
         (Op::NumberFloorDiv | Op::NumberMod, UniverseKey::Number, NativeDispatch::Instance) if str_eq(key.arm, "Int") => Some((INT_INT, Dom::Variable)),
         (Op::BoolNot, UniverseKey::Bool, NativeDispatch::Instance) if key.arm.is_empty() => Some((BOOL, Dom::Canonical(Shape::Bool))),
         (Op::CharCodePoint | Op::CharUtf8Length | Op::CharIsAscii | Op::CharIsAsciiDigit | Op::CharIsAsciiAlphabetic | Op::CharIsAsciiLowercase | Op::CharIsAsciiUppercase | Op::CharIsAsciiAlphanumeric | Op::CharIsAsciiHexDigit | Op::CharIsWhitespace | Op::CharIsControl | Op::CharHash, UniverseKey::Char, NativeDispatch::Instance) if key.arm.is_empty() => Some((CHAR, Dom::Canonical(Shape::Char))),
@@ -539,6 +549,11 @@ pub fn validate_runtime_intrinsic_expectations(records: &[NativeSurfaceRecord]) 
                         "runtime_intrinsic {:?} Float arm on {:?} has incompatible return type {:?}",
                         operation, key, record.returns()
                     ));
+                }
+            }
+            Op::BytesRawAt | Op::ListRawAt | Op::ArrayRawAt | Op::VectorRawAt | Op::SliceRawAt => {
+                if !matches!(record.returns(), TypeExprSpec::Unknown | TypeExprSpec::Universe(UniverseKey::Int)) {
+                    failures.push(format!("runtime_intrinsic {:?} has unexpected return type {:?}", operation, record.returns()));
                 }
             }
         }

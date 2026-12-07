@@ -321,11 +321,82 @@ pub(crate) fn project_semantic_pool(
     }
     let intrinsic_registry = telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry::canonical();
     for (index, proof) in source.runtime_intrinsic_proofs.iter().enumerate() {
-        let Some(binding) = intrinsic_registry.binding_for_callable(&proof.callable) else {
-            return fail(
-                "runtime_intrinsics",
-                format!("runtime intrinsic site {index} references unregistered callable {:?}", proof.callable),
-            );
+        let (binding, authority, native_anchor) = match proof.authority {
+            telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec::ExactCallable => {
+                let Some(binding) = intrinsic_registry.binding_for_callable(&proof.callable) else {
+                    return fail(
+                        "runtime_intrinsics",
+                        format!("runtime intrinsic site {index} references unregistered callable {:?}", proof.callable),
+                    );
+                };
+                let Some(key) = proof.native_key else {
+                    return fail(
+                        "runtime_intrinsics",
+                        format!("exact-callable runtime intrinsic site {index} is missing its native PrimitiveKey"),
+                    );
+                };
+                let native_anchor = if native_anchor_by_key.is_empty() {
+                    // Package executable images do not carry a local `native_anchors` table
+                    // (Universe owns all native anchors). Admission verifies the exact
+                    // `callable` against P7 authority, `RuntimeIntrinsicRegistry`,
+                    // `NATIVE_SURFACE_CATALOG`, and the Universe prefix anchors.
+                    None
+                } else {
+                    let Some(&anchor_id) = native_anchor_by_key.get(&key) else {
+                        return fail(
+                            "runtime_intrinsics",
+                            format!("runtime intrinsic site {index} native key {key:?} has no captured NativeAnchorId"),
+                        );
+                    };
+                    Some(anchor_id)
+                };
+                (binding, PortableRuntimeIntrinsicAuthorityV1::ExactCallable, native_anchor)
+            }
+            telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec::CertifiedWrapper => {
+                let Some(cert) = &proof.wrapper_certificate else {
+                    return fail(
+                        "runtime_intrinsics",
+                        format!("certified-wrapper runtime intrinsic site {index} is missing its wrapper certificate"),
+                    );
+                };
+                if cert.callable != to_stable_callable(&proof.callable) {
+                    return fail(
+                        "runtime_intrinsics",
+                        format!("certified-wrapper runtime intrinsic site {index} callable disagrees with certificate"),
+                    );
+                }
+                let delegated = match super::semantic_materialize::materialize_runtime_intrinsic_callable(&cert.delegated_callable) {
+                    Ok(callable) => callable,
+                    Err(detail) => return fail("runtime_intrinsics", detail),
+                };
+                let Some(binding) = intrinsic_registry.binding_for_callable(&delegated) else {
+                    return fail(
+                        "runtime_intrinsics",
+                        format!("certified-wrapper runtime intrinsic site {index} delegated callable {:?} is unregistered", delegated),
+                    );
+                };
+                let cert_idx = if let Some(pos) = project
+                    .output
+                    .runtime_intrinsic_wrapper_certificates
+                    .iter()
+                    .position(|existing| existing == cert)
+                {
+                    pos
+                } else {
+                    let pos = project.output.runtime_intrinsic_wrapper_certificates.len();
+                    project.output.runtime_intrinsic_wrapper_certificates.push(cert.clone());
+                    pos
+                };
+                let Ok(cert_u32) = u32::try_from(cert_idx) else {
+                    return fail("runtime_intrinsics", "wrapper certificate index exceeds u32".to_owned());
+                };
+                let cert_id = telos_compiler_artifact::executable::semantic::RuntimeIntrinsicWrapperCertificateId(cert_u32);
+                (
+                    binding,
+                    PortableRuntimeIntrinsicAuthorityV1::CertifiedWrapper { certificate: cert_id },
+                    None,
+                )
+            }
         };
         if binding.operation != proof.operation {
             return fail(
@@ -345,36 +416,11 @@ pub(crate) fn project_semantic_pool(
                 ),
             );
         }
-        let native_anchor = match proof.authority {
-            telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec::ExactCallable => {
-                let Some(key) = proof.native_key else {
-                    return fail(
-                        "runtime_intrinsics",
-                        format!("exact-callable runtime intrinsic site {index} is missing its native PrimitiveKey"),
-                    );
-                };
-                if native_anchor_by_key.is_empty() {
-                    // Package executable images do not carry a local `native_anchors` table
-                    // (Universe owns all native anchors). Admission verifies the exact
-                    // `callable` against P7 authority, `RuntimeIntrinsicRegistry`,
-                    // `NATIVE_SURFACE_CATALOG`, and the Universe prefix anchors.
-                    None
-                } else {
-                    let Some(&anchor_id) = native_anchor_by_key.get(&key) else {
-                        return fail(
-                            "runtime_intrinsics",
-                            format!("runtime intrinsic site {index} native key {key:?} has no captured NativeAnchorId"),
-                        );
-                    };
-                    Some(anchor_id)
-                }
-            }
-        };
         project.output.runtime_intrinsics.push(PortableRuntimeIntrinsicSiteV1 {
             operation: portable_runtime_intrinsic_operation(proof.operation),
             callable: to_stable_callable(&proof.callable),
             representation: portable_runtime_representation_proof(proof.representation),
-            authority: portable_runtime_intrinsic_authority(proof.authority),
+            authority,
             coverage: portable_runtime_intrinsic_coverage(proof.coverage),
             orientation: proof.orientation.map(portable_bilateral_orientation),
             native_anchor,
@@ -2610,6 +2656,7 @@ fn empty_pool() -> PortableSemanticPoolV1 {
         type_test_surfaces: Vec::new(),
         variant_constructions: Vec::new(),
         runtime_intrinsics: Vec::new(),
+        runtime_intrinsic_wrapper_certificates: Vec::new(),
         provenance: None,
     }
 }
@@ -2659,6 +2706,11 @@ pub(super) fn portable_runtime_intrinsic_operation(
         Op::SliceLength => PortableRuntimeIntrinsicOperationV1::SliceLength,
         Op::TupleSize => PortableRuntimeIntrinsicOperationV1::TupleSize,
         Op::BytesSize => PortableRuntimeIntrinsicOperationV1::BytesSize,
+        Op::BytesRawAt => PortableRuntimeIntrinsicOperationV1::BytesRawAt,
+        Op::ListRawAt => PortableRuntimeIntrinsicOperationV1::ListRawAt,
+        Op::ArrayRawAt => PortableRuntimeIntrinsicOperationV1::ArrayRawAt,
+        Op::VectorRawAt => PortableRuntimeIntrinsicOperationV1::VectorRawAt,
+        Op::SliceRawAt => PortableRuntimeIntrinsicOperationV1::SliceRawAt,
     }
 }
 
@@ -2683,6 +2735,11 @@ fn portable_runtime_intrinsic_fast_shape(
         Shape::SliceObject => PortableRuntimeIntrinsicFastShapeV1::SliceObject,
         Shape::TupleValue => PortableRuntimeIntrinsicFastShapeV1::TupleValue,
         Shape::BytesObject => PortableRuntimeIntrinsicFastShapeV1::BytesObject,
+        Shape::BytesObjectImmediateInt => PortableRuntimeIntrinsicFastShapeV1::BytesObjectImmediateInt,
+        Shape::ListObjectImmediateInt => PortableRuntimeIntrinsicFastShapeV1::ListObjectImmediateInt,
+        Shape::ArrayObjectImmediateInt => PortableRuntimeIntrinsicFastShapeV1::ArrayObjectImmediateInt,
+        Shape::VectorObjectImmediateInt => PortableRuntimeIntrinsicFastShapeV1::VectorObjectImmediateInt,
+        Shape::SliceObjectImmediateInt => PortableRuntimeIntrinsicFastShapeV1::SliceObjectImmediateInt,
     }
 }
 
@@ -2703,12 +2760,14 @@ fn portable_runtime_representation_proof(
     }
 }
 
+#[allow(dead_code)]
 fn portable_runtime_intrinsic_authority(
     authority: telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec,
 ) -> PortableRuntimeIntrinsicAuthorityV1 {
     use telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec as Auth;
     match authority {
         Auth::ExactCallable => PortableRuntimeIntrinsicAuthorityV1::ExactCallable,
+        Auth::CertifiedWrapper => unreachable!("CertifiedWrapper authority requires its certificate id"),
     }
 }
 

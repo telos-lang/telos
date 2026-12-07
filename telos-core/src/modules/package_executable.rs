@@ -385,13 +385,16 @@ pub(crate) fn analyze_package_from_resolved_graph(
 /// Both manifest-driven and resolved-graph builds use the lowering inputs
 /// already projected from the package image's semantic generation.
 fn freeze_full_package(
-    image: PackageCompilerImage,
+    mut image: PackageCompilerImage,
     prefix: AdmittedPackageSet,
     universe: &LoadedUniverseArtifact,
     limits: &ValidationLimits,
     options: &PackageBuildOptions,
     target_role: Option<&telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2>,
 ) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
+    if let Some(exec) = universe.executable() {
+        image.set_certified_wrappers(exec.wrapper_authority());
+    }
     let (compiler, compiled) = build_package_telosc_with_options_target_and_compiled(&image, limits, options, target_role)?;
 
     let compiled = &compiled;
@@ -450,6 +453,7 @@ fn freeze_full_package(
             decoded, &expected, &prefixes, &admitted, &image.snapshot,
             &image.snapshot,
             &executable_limits,
+            universe.executable().map(ValidatedExecutableImage::wrapper_authority),
         )
             .and_then(|validated| {
                 validated.with_attributes(
@@ -930,6 +934,7 @@ fn admit_package_set_with_target(
                         snapshot,
                         &proof_snapshot,
                         &ExecutableImageLimitsV1::default(),
+                        Some(root.wrapper_authority()),
                     )
                     .and_then(|validated| {
                         validated.with_attributes(

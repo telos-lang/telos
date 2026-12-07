@@ -49,6 +49,12 @@ pub(crate) fn normalize_element_index(heap: &Heap, value: &Value, len: usize) ->
         .into());
     };
 
+    Ok(normalize_immediate_element_index(index_val, len))
+}
+
+/// Normalizes an immediate `i64` coordinate against sequence length `len`.
+#[inline]
+pub(crate) fn normalize_immediate_element_index(index_val: i64, len: usize) -> NormalizedIndex {
     let len_i = len as i64;
     let normalized = if index_val >= 0 {
         index_val
@@ -58,8 +64,8 @@ pub(crate) fn normalize_element_index(heap: &Heap, value: &Value, len: usize) ->
     };
 
     if normalized >= 0 && normalized < len_i {
-        Ok(NormalizedIndex::Valid(normalized as usize))
+        NormalizedIndex::Valid(normalized as usize)
     } else {
-        Ok(NormalizedIndex::OutOfRange)
+        NormalizedIndex::OutOfRange
     }
 }

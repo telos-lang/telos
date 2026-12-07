@@ -511,6 +511,7 @@ pub struct ExecutableRuntimeIntrinsicProof {
     pub coverage: telos_common::runtime_intrinsic::RuntimeIntrinsicCoverage,
     pub native_key: Option<telos_native_meta::PrimitiveKey>,
     pub orientation: Option<crate::modules::semantic_lowering::BilateralOrientation>,
+    pub wrapper_certificate: Option<telos_compiler_artifact::executable::wrapper::PortableRuntimeIntrinsicWrapperCertificateV1>,
 }
 
 /// Typed executable semantic side table stored directly on Chunk.

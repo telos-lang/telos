@@ -10,7 +10,7 @@ use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_compiler_artifact::executable::constant::{MethodBodyV1, MethodSignatureKindV1, VisibilityV1};
 use telos_semantic::runtime_intrinsic::{RuntimeIntrinsicWrapperTarget, WRAPPER_SEMANTIC_NORMALIZATION_VERSION, runtime_intrinsic_wrapper_target};
 
-const WRAPPER_COMPILER_NORMALIZATION_VERSION: u32 = 1;
+const WRAPPER_COMPILER_NORMALIZATION_VERSION: u32 = 2;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct WrapperBodyEvidence {
@@ -56,12 +56,25 @@ pub(super) fn collect_wrapper_body_evidence(
     snapshot: &telos_semantic::SemanticSnapshot,
     activations: &[Option<PrototypeActivationProvenance>],
 ) -> BTreeMap<StableCallableRef, WrapperBodyEvidence> {
-    let owner = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Bytes);
+    let owners: Vec<_> = [
+        telos_native_meta::UniverseKey::Bytes,
+        telos_native_meta::UniverseKey::List,
+        telos_native_meta::UniverseKey::Array,
+        telos_native_meta::UniverseKey::Vector,
+        telos_native_meta::UniverseKey::Slice,
+        telos_native_meta::UniverseKey::Tuple,
+    ]
+    .into_iter()
+    .map(telos_semantic::core_surface::universe_declaration)
+    .collect();
     snapshot
         .callable_signatures
         .iter()
         .filter_map(|(callable, _)| {
-            if callable.try_declaration_owner() != Some(&owner) {
+            if !callable
+                .try_declaration_owner()
+                .is_some_and(|decl| owners.contains(decl))
+            {
                 return None;
             }
             let evidence = derive_wrapper_body_evidence(image, snapshot, activations, None, callable)?;
@@ -181,27 +194,65 @@ fn normalize_forwarding_body(
     {
         return None;
     }
-    let [
-        I::GetSelf {},
-        I::Invoke {
-            operand0: 0,
-            operand1: selector,
-        },
-        I::Return {},
-    ] = proto.code.as_slice()
-    else {
+    let lane = telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry::canonical().execution_lane_contract(
+        &target.binding,
+        target.shape,
+        telos_common::runtime_intrinsic::RuntimeIntrinsicCoverage::FastShapeOnly,
+    )?;
+    let pool = image.semantic_pools.get(proto.semantics.0 as usize)?;
+    if !pool.runtime_intrinsics.is_empty() {
         return None;
+    }
+    let selector = match proto.code.as_slice() {
+        [
+            I::GetSelf {},
+            I::Invoke {
+                operand0: 0,
+                operand1: selector,
+            },
+            I::Return {},
+        ] if !lane.ignores_owner_specialization => {
+            if !pool.call_environments.is_empty() {
+                return None;
+            }
+            *selector
+        }
+        [
+            I::GetSelf {},
+            I::InvokeSpecialized {
+                operand0: 0,
+                operand1: selector,
+                operand2: env_id,
+            },
+            I::Return {},
+        ] if lane.ignores_owner_specialization => {
+            if *env_id != 0 || pool.call_environments.len() != 1 {
+                return None;
+            }
+            let env = &pool.call_environments[0];
+            if env.callable != delegated
+                || !env.conformance_slots.is_empty()
+                || env.bindings.is_empty()
+                || !env.bindings.iter().all(|binding| {
+                    matches!(
+                        &binding.parameter.owner,
+                        telos_compiler_artifact::executable::semantic::PortableTypeParameterOwnerV1::Declaration { owner: param_owner }
+                            if param_owner == owner
+                    )
+                })
+            {
+                return None;
+            }
+            *selector
+        }
+        _ => return None,
     };
-    let ConstantRecipeV1::Symbol { text } = image.constants.get(proto.constants.get(usize::from(*selector))?.0 as usize)? else {
+    let ConstantRecipeV1::Symbol { text } = image.constants.get(proto.constants.get(usize::from(selector))?.0 as usize)? else {
         return None;
     };
     // A spelling comparison only cross-checks the already selected exact
     // semantic callable; it never determines the intrinsic operation.
     if text != &target.delegated.selector.encode() {
-        return None;
-    }
-    let pool = image.semantic_pools.get(proto.semantics.0 as usize)?;
-    if !pool.call_environments.is_empty() || !pool.runtime_intrinsics.is_empty() {
         return None;
     }
 

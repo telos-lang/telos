@@ -74,6 +74,11 @@ pub enum RuntimeIntrinsicExecutor {
     SliceLength,
     TupleSize,
     BytesSize,
+    BytesRawAt,
+    ListRawAt,
+    ArrayRawAt,
+    VectorRawAt,
+    SliceRawAt,
 }
 
 impl RuntimeIntrinsicExecutor {
@@ -128,6 +133,11 @@ impl RuntimeIntrinsicExecutor {
             Self::SliceLength => RuntimeIntrinsicOperation::SliceLength,
             Self::TupleSize => RuntimeIntrinsicOperation::TupleSize,
             Self::BytesSize => RuntimeIntrinsicOperation::BytesSize,
+            Self::BytesRawAt => RuntimeIntrinsicOperation::BytesRawAt,
+            Self::ListRawAt => RuntimeIntrinsicOperation::ListRawAt,
+            Self::ArrayRawAt => RuntimeIntrinsicOperation::ArrayRawAt,
+            Self::VectorRawAt => RuntimeIntrinsicOperation::VectorRawAt,
+            Self::SliceRawAt => RuntimeIntrinsicOperation::SliceRawAt,
         }
     }
 
@@ -149,6 +159,11 @@ impl RuntimeIntrinsicExecutor {
             Self::SliceLength => RuntimeIntrinsicFastShape::SliceObject,
             Self::TupleSize => RuntimeIntrinsicFastShape::TupleValue,
             Self::BytesSize => RuntimeIntrinsicFastShape::BytesObject,
+            Self::BytesRawAt => RuntimeIntrinsicFastShape::BytesObjectImmediateInt,
+            Self::ListRawAt => RuntimeIntrinsicFastShape::ListObjectImmediateInt,
+            Self::ArrayRawAt => RuntimeIntrinsicFastShape::ArrayObjectImmediateInt,
+            Self::VectorRawAt => RuntimeIntrinsicFastShape::VectorObjectImmediateInt,
+            Self::SliceRawAt => RuntimeIntrinsicFastShape::SliceObjectImmediateInt,
         }
     }
 
@@ -305,6 +320,7 @@ impl RuntimeIntrinsicExecutionFlags {
     pub const BRANCH_FUSIBLE: u16 = 1 << 6;
     pub const INPUT_QUICKENABLE: u16 = 1 << 7;
     pub const MICRO_RUN_ELIGIBLE: u16 = 1 << 8;
+    pub const CERTIFIED_WRAPPER: u16 = 1 << 9;
 
     #[inline]
     pub const fn from_lane_contract(
@@ -367,6 +383,11 @@ impl RuntimeIntrinsicExecutionFlags {
     pub const fn may_allocate(self) -> bool {
         self.contains(Self::MAY_ALLOCATE)
     }
+
+    #[inline]
+    pub const fn is_certified_wrapper(self) -> bool {
+        self.contains(Self::CERTIFIED_WRAPPER)
+    }
 }
 
 /// Compact hot-path execution entry materialized from an admitted
@@ -397,12 +418,41 @@ pub enum RuntimeIntrinsicOutcome {
 /// exact execution-lane contract.
 pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof) -> Result<ResolvedRuntimeIntrinsic, RuntimeError> {
     let registry = telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry::canonical();
-    let binding = registry.binding_for_callable(&proof.callable).ok_or_else(|| {
-        RuntimeError::Internal(format!(
-            "runtime intrinsic proof references unregistered callable {:?}",
-            proof.callable
-        ))
-    })?;
+    let binding = match proof.authority {
+        telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec::ExactCallable => {
+            registry.binding_for_callable(&proof.callable).ok_or_else(|| {
+                RuntimeError::Internal(format!(
+                    "runtime intrinsic proof references unregistered callable {:?}",
+                    proof.callable
+                ))
+            })?
+        }
+        telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec::CertifiedWrapper => {
+            if !proof.representation.is_guarded() {
+                return Err(RuntimeError::Internal(
+                    "certified-wrapper runtime intrinsic proof must remain guarded".into(),
+                ));
+            }
+            let cert = proof.wrapper_certificate.as_ref().ok_or_else(|| {
+                RuntimeError::Internal("certified-wrapper runtime intrinsic proof is missing its wrapper certificate".into())
+            })?;
+            let cert_wrapper = crate::artifact::semantic_materialize::materialize_runtime_intrinsic_callable(&cert.callable)
+                .map_err(|e| RuntimeError::Internal(e.to_string()))?;
+            if cert_wrapper != proof.callable {
+                return Err(RuntimeError::Internal(
+                    "certified-wrapper runtime intrinsic proof callable disagrees with certificate".into(),
+                ));
+            }
+            let delegated = crate::artifact::semantic_materialize::materialize_runtime_intrinsic_callable(&cert.delegated_callable)
+                .map_err(|e| RuntimeError::Internal(e.to_string()))?;
+            registry.binding_for_callable(&delegated).ok_or_else(|| {
+                RuntimeError::Internal(format!(
+                    "certified-wrapper runtime intrinsic proof delegated callable {:?} is unregistered",
+                    delegated
+                ))
+            })?
+        }
+    };
     if binding.operation != proof.operation {
         return Err(RuntimeError::Internal(format!(
             "runtime intrinsic proof operation {:?} disagrees with canonical binding {:?}",
@@ -487,6 +537,11 @@ pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof)
         (RuntimeIntrinsicOperation::SliceLength, RuntimeIntrinsicFastShape::SliceObject, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::SliceLength,
         (RuntimeIntrinsicOperation::TupleSize, RuntimeIntrinsicFastShape::TupleValue, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::TupleSize,
         (RuntimeIntrinsicOperation::BytesSize, RuntimeIntrinsicFastShape::BytesObject, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::BytesSize,
+        (RuntimeIntrinsicOperation::BytesRawAt, RuntimeIntrinsicFastShape::BytesObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::BytesRawAt,
+        (RuntimeIntrinsicOperation::ListRawAt, RuntimeIntrinsicFastShape::ListObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::ListRawAt,
+        (RuntimeIntrinsicOperation::ArrayRawAt, RuntimeIntrinsicFastShape::ArrayObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::ArrayRawAt,
+        (RuntimeIntrinsicOperation::VectorRawAt, RuntimeIntrinsicFastShape::VectorObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::VectorRawAt,
+        (RuntimeIntrinsicOperation::SliceRawAt, RuntimeIntrinsicFastShape::SliceObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::SliceRawAt,
         _ => {
             return Err(RuntimeError::Internal(format!(
                 "no runtime intrinsic executor implemented for ({:?}, {:?}, {:?})",
@@ -494,7 +549,10 @@ pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof)
             )));
         }
     };
-    let flags = RuntimeIntrinsicExecutionFlags::from_lane_contract(proof.representation, proof.coverage, contract);
+    let mut flags = RuntimeIntrinsicExecutionFlags::from_lane_contract(proof.representation, proof.coverage, contract);
+    if matches!(proof.authority, telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec::CertifiedWrapper) {
+        flags = RuntimeIntrinsicExecutionFlags(flags.bits() | RuntimeIntrinsicExecutionFlags::CERTIFIED_WRAPPER);
+    }
     Ok(ResolvedRuntimeIntrinsic {
         executor,
         input_plan: RuntimeIntrinsicInputPlan::Stack,
@@ -503,6 +561,17 @@ pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof)
 }
 
 impl VM {
+    /// Conservative wrapper-elision legality policy (`RIF-006`).
+    ///
+    /// Eliding a certified forwarding wrapper removes its source frame and
+    /// instruction-level execution-control safepoints. Deny elision whenever
+    /// cooperative execution control (step budget, allocation budget, deadline,
+    /// or cancellation) is active so ordinary wrapper boundaries remain exact.
+    #[inline]
+    pub(crate) fn wrapper_elision_is_legal(&self) -> bool {
+        self.execution_control.is_none()
+    }
+
     /// Out-of-line handler for [`Bytecode::TryRuntimeIntrinsic`].
     ///
     /// Keeps the main `run_until_inner` match arm microscopic (`RIF-D013`).
@@ -533,6 +602,21 @@ impl VM {
             .runtime_intrinsic
             .record_attempt(resolved.executor.counter_name());
 
+        if resolved.flags.is_certified_wrapper() && !self.wrapper_elision_is_legal() {
+            #[cfg(feature = "runtime-counters")]
+            {
+                let op_name = resolved.executor.counter_name();
+                self.runtime_counters
+                    .runtime_intrinsic
+                    .record_wrapper_policy_denial(op_name);
+                self.runtime_counters
+                    .runtime_intrinsic
+                    .record_generic_fallback(op_name);
+            }
+            self.apply_jump_offset(miss_offset);
+            return Ok(());
+        }
+
         let outcome = self.execute_resolved_stack_intrinsic(resolved, operands)?;
         match outcome {
             RuntimeIntrinsicOutcome::Hit(result) | RuntimeIntrinsicOutcome::SlowHit(result) => {
@@ -547,6 +631,9 @@ impl VM {
                         self.runtime_counters.runtime_intrinsic.record_slow_lane_hit(op_name);
                     } else {
                         self.runtime_counters.runtime_intrinsic.record_fast_hit(op_name);
+                    }
+                    if resolved.flags.is_certified_wrapper() {
+                        self.runtime_counters.runtime_intrinsic.record_wrapper_elision(op_name);
                     }
                     if resolved.flags.may_allocate() && result.is_obj() {
                         if matches!(outcome, RuntimeIntrinsicOutcome::Hit(_)) {
@@ -585,9 +672,9 @@ impl VM {
                 chunk.resolved_runtime_intrinsics.len()
             ))
         })?;
-        if resolved.flags.is_guarded() {
+        if resolved.flags.is_guarded() || resolved.flags.is_certified_wrapper() {
             return Err(RuntimeError::Internal(format!(
-                "unconditional RuntimeIntrinsic site {site} references guarded executor {:?}",
+                "unconditional RuntimeIntrinsic site {site} references guarded or wrapper-elision executor {:?}",
                 resolved.executor
             ))
             .into());
@@ -766,6 +853,31 @@ impl VM {
             RuntimeIntrinsicExecutor::SliceLength => crate::primitive::slice::slice_raw_length_kernel(self,receiver),
             RuntimeIntrinsicExecutor::TupleSize => crate::primitive::tuple::tuple_raw_size_kernel(self,receiver),
             RuntimeIntrinsicExecutor::BytesSize => crate::primitive::bytes::bytes_raw_size_kernel(self,receiver),
+            RuntimeIntrinsicExecutor::BytesRawAt => {
+                let Some(index) = self.stack[len - 1].as_int() else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                let Some(id) = receiver.as_obj().filter(|id| self.heap.as_bytes(*id).is_some()) else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                Some(crate::primitive::bytes::bytes_raw_at_immediate_kernel(self, id, index))
+            }
+            RuntimeIntrinsicExecutor::ListRawAt => {
+                let Some(index) = self.stack[len - 1].as_int() else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                let Some(id) = receiver.as_obj().filter(|id| self.heap.as_list(*id).is_some()) else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                Some(crate::primitive::list::list_raw_at_immediate_kernel(self, id, index))
+            }
+            RuntimeIntrinsicExecutor::ArrayRawAt => {
+                let Some(index) = self.stack[len - 1].as_int() else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                let Some(id) = receiver.as_obj().filter(|id| self.heap.as_array(*id).is_some()) else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                Some(crate::primitive::array::array_raw_at_immediate_kernel(self, id, index))
+            }
+            RuntimeIntrinsicExecutor::VectorRawAt => {
+                let Some(index) = self.stack[len - 1].as_int() else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                let Some(id) = receiver.as_obj().filter(|id| self.heap.as_vector(*id).is_some()) else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                Some(crate::primitive::vector::vector_raw_at_immediate_kernel(self, id, index)?)
+            }
+            RuntimeIntrinsicExecutor::SliceRawAt => {
+                let Some(index) = self.stack[len - 1].as_int() else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                let Some(id) = receiver.as_obj().filter(|id| self.heap.as_slice(*id).is_some()) else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                Some(crate::primitive::slice::slice_raw_at_immediate_kernel(self, id, index)?)
+            }
             RuntimeIntrinsicExecutor::StringByteAt | RuntimeIntrinsicExecutor::StringIsCharBoundary => {
                 let Some(index) = self.stack[len-1].as_int() else { return Ok(RuntimeIntrinsicOutcome::Miss); };
                 let Some(string) = receiver.as_obj().and_then(|id| self.heap.as_string(id)) else { return Ok(RuntimeIntrinsicOutcome::Miss); };
@@ -894,6 +1006,19 @@ mod tests {
             (Op::OptionIsSome, vec![Value::obj(boxed)], Value::bool(true)),
             (Op::OptionIsSome, vec![Value::none()], Value::bool(false)),
             (Op::OptionIsNone, vec![Value::int(7).wrap_some().unwrap()], Value::bool(false)),
+            (Op::BytesRawAt, vec![Value::obj(bytes), Value::int(1)], Value::int(2)),
+            (Op::BytesRawAt, vec![Value::obj(bytes), Value::int(-1)], Value::int(3)),
+            (Op::BytesRawAt, vec![Value::obj(bytes), Value::int(9)], vm.none_value()),
+            (Op::ListRawAt, vec![Value::obj(list), Value::int(0)], Value::int(1)),
+            (Op::ListRawAt, vec![Value::obj(list), Value::int(-1)], Value::int(2)),
+            (Op::ListRawAt, vec![Value::obj(list), Value::int(9)], vm.none_value()),
+            (Op::ArrayRawAt, vec![Value::obj(array), Value::int(1)], Value::int(4)),
+            (Op::ArrayRawAt, vec![Value::obj(array), Value::int(-2)], Value::int(3)),
+            (Op::ArrayRawAt, vec![Value::obj(array), Value::int(9)], vm.none_value()),
+            (Op::VectorRawAt, vec![Value::obj(vector), Value::int(0)], Value::int(5)),
+            (Op::VectorRawAt, vec![Value::obj(vector), Value::int(-1)], Value::int(5)),
+            (Op::SliceRawAt, vec![Value::obj(slice), Value::int(0)], Value::int(3)),
+            (Op::SliceRawAt, vec![Value::obj(slice), Value::int(-1)], Value::int(3)),
         ];
         for (operation, operands, expected) in cases {
             let (callable,binding) = RuntimeIntrinsicRegistry::canonical().iter_callables()
@@ -911,6 +1036,22 @@ mod tests {
             vm.stack = vec![Value::int(123);operands.len()];
             assert_eq!(vm.execute_resolved_stack_intrinsic(resolved,operands.len() as u8).unwrap(),RuntimeIntrinsicOutcome::Miss,"{operation:?}");
         }
+        // VectorRawAt and SliceRawAt raise on out-of-range immediate index and miss on non-Int index.
+        for (operation, receiver) in [(Op::VectorRawAt, Value::obj(vector)), (Op::SliceRawAt, Value::obj(slice))] {
+            let (callable, binding) = RuntimeIntrinsicRegistry::canonical().iter_callables()
+                .find(|(_, b)| b.operation == operation).expect("canonical structural binding");
+            let mut proof = number_mul_proof();
+            proof.operation = operation;
+            proof.callable = callable.clone();
+            proof.native_key = binding.native_key;
+            proof.representation = RuntimeRepresentationProof::Guarded(binding.supported_shapes[0]);
+            proof.orientation = None;
+            let resolved = resolve_runtime_intrinsic(&proof).unwrap();
+            vm.stack = vec![receiver, Value::int(9)];
+            assert!(vm.execute_resolved_stack_intrinsic(resolved, 2).is_err(), "{operation:?} out-of-range must raise");
+            vm.stack = vec![receiver, Value::float(0.0)];
+            assert_eq!(vm.execute_resolved_stack_intrinsic(resolved, 2).unwrap(), RuntimeIntrinsicOutcome::Miss, "{operation:?} float index must miss");
+        }
     }
 
     fn number_mul_proof() -> ExecutableRuntimeIntrinsicProof {
@@ -927,6 +1068,7 @@ mod tests {
             coverage: RuntimeIntrinsicCoverage::FastShapeOnly,
             native_key: binding.native_key,
             orientation: Some(BilateralOrientation::Direct),
+            wrapper_certificate: None,
         }
     }
 
@@ -1590,5 +1732,101 @@ mod tests {
         assert_eq!(op.generic_fallbacks, 0);
         assert_eq!(op.overflow_promotions, 0);
         assert_eq!(vm.runtime_counters.frame.native_activations, 0);
+    }
+
+    #[cfg(feature = "runtime-counters")]
+    #[test]
+    fn wrapper_elision_policy_denies_active_execution_control_without_representation_miss() {
+        use crate::vm::execution_control::{ExecutionBudget, ExecutionCancellation};
+
+        let mut vm = VM::new();
+        let bytes = vm.heap.alloc_bytes(crate::heap::BytesObject::from_vec(vec![10, 20, 30]));
+        let bytes_val = Value::obj(bytes);
+
+        let mut chunk = Chunk::new();
+        let registry = RuntimeIntrinsicRegistry::canonical();
+        let bytes_binding = registry
+            .iter_callables()
+            .find(|(_, entry)| entry.operation == RuntimeIntrinsicOperation::BytesSize)
+            .expect("BytesSize binding")
+            .1;
+        let contract = registry
+            .execution_lane_contract(
+                bytes_binding,
+                RuntimeIntrinsicFastShape::BytesObject,
+                RuntimeIntrinsicCoverage::FastShapeOnly,
+            )
+            .expect("BytesSize contract");
+        let base_flags = RuntimeIntrinsicExecutionFlags::from_lane_contract(
+            RuntimeRepresentationProof::Guarded(RuntimeIntrinsicFastShape::BytesObject),
+            RuntimeIntrinsicCoverage::FastShapeOnly,
+            contract,
+        );
+        let wrapper_flags = RuntimeIntrinsicExecutionFlags(base_flags.bits() | RuntimeIntrinsicExecutionFlags::CERTIFIED_WRAPPER);
+        chunk.resolved_runtime_intrinsics.push(ResolvedRuntimeIntrinsic {
+            executor: RuntimeIntrinsicExecutor::BytesSize,
+            input_plan: RuntimeIntrinsicInputPlan::Stack,
+            flags: wrapper_flags,
+        });
+        chunk.constants = vec![bytes_val, Value::int(99)];
+        chunk.code = vec![
+            Bytecode::Constant(0),
+            Bytecode::TryRuntimeIntrinsic {
+                site: 0,
+                operands: 1,
+                miss_offset: 1,
+            },
+            Bytecode::Return,
+            Bytecode::Return,
+        ];
+
+        // 1. Without execution control, wrapper elision succeeds and records wrapper_elisions.
+        vm.runtime_counters = Default::default();
+        let res = run_chunk(&mut vm, chunk.clone()).expect("hit");
+        assert_eq!(res.as_int(), Some(3));
+        let op = vm.runtime_counters.runtime_intrinsic.operation("BytesSize").expect("BytesSize");
+        assert_eq!(op.attempts, 1);
+        assert_eq!(op.fast_hits, 1);
+        assert_eq!(op.wrapper_elisions, 1);
+        assert_eq!(op.wrapper_policy_denials, 0);
+        assert_eq!(op.representation_misses, 0);
+        assert_eq!(op.generic_fallbacks, 0);
+
+        // 2. With active execution control, wrapper elision is denied and falls back without counting a representation miss.
+        vm.set_execution_control(
+            ExecutionBudget {
+                max_steps: Some(100),
+                ..Default::default()
+            },
+            ExecutionCancellation::new(),
+        );
+        vm.runtime_counters = Default::default();
+        let fallback_res = run_chunk(&mut vm, chunk.clone()).expect("miss fallback");
+        assert_eq!(fallback_res, bytes_val, "miss must leave original operand intact on stack");
+        let op = vm.runtime_counters.runtime_intrinsic.operation("BytesSize").expect("BytesSize");
+        assert_eq!(op.attempts, 1);
+        assert_eq!(op.fast_hits, 0);
+        assert_eq!(op.wrapper_elisions, 0);
+        assert_eq!(op.wrapper_policy_denials, 1);
+        assert_eq!(op.representation_misses, 0);
+        assert_eq!(op.generic_fallbacks, 1);
+
+        // 3. With execution control cleared and wrong carrier, counts representation_misses (not policy denial).
+        vm.clear_execution_control();
+        vm.runtime_counters = Default::default();
+        let mut wrong_chunk = chunk.clone();
+        wrong_chunk.code[0] = Bytecode::Constant(1);
+        let wrong_carrier = Value::int(99);
+        let miss_res = run_chunk(&mut vm, wrong_chunk).expect("wrong carrier miss");
+        assert_eq!(miss_res, wrong_carrier);
+        let op = vm.runtime_counters.runtime_intrinsic.operation("BytesSize").expect("BytesSize");
+        assert_eq!(op.attempts, 1);
+        assert_eq!(op.wrapper_policy_denials, 0);
+        assert_eq!(op.representation_misses, 1);
+        assert_eq!(op.generic_fallbacks, 1);
+
+        // 4. Unconditional RuntimeIntrinsic must reject CERTIFIED_WRAPPER.
+        vm.stack = vec![bytes_val];
+        assert!(vm.execute_runtime_intrinsic(&chunk, 0, 1).is_err());
     }
 }

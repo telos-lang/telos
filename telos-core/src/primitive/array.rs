@@ -21,9 +21,21 @@ pub fn array_raw_length(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
 
 }
 
+#[inline]
+pub(crate) fn array_raw_at_immediate_kernel(vm: &VM, id: ObjRef, index_val: i64) -> Value {
+    let len = vm.heap.array(id).len();
+    match super::index::normalize_immediate_element_index(index_val, len) {
+        super::index::NormalizedIndex::Valid(idx) => match vm.heap.array(id).get(idx) {
+            Some(value) => value,
+            None => vm.none_value(),
+        },
+        super::index::NormalizedIndex::OutOfRange => vm.none_value(),
+    }
+}
+
 /// Signature: `Array::rawAt(_)` — raw indexed read.
 /// Returns None on out of range.
-#[telos_native_macros::primitive(Array, "rawAt(_)", visibility = internal)]
+#[telos_native_macros::primitive(Array, "rawAt(_)", visibility = internal, effects = pure, runtime_intrinsic = ArrayRawAt)]
 pub fn array_raw_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let id: ObjRef = expect_array(vm, receiver)?;
     let len = vm.heap.array(id).len();

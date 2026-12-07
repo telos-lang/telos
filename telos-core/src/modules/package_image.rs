@@ -56,6 +56,7 @@ pub struct PackageCompilerImage {
     pub(crate) incremental_graph: Arc<telos_semantic::incremental::IncrementalQueryGraphV1>,
     pub(crate) identity_external_projects: Vec<StableProjectRef>,
     base_header: Arc<TeloscHeaderV2>,
+    pub(crate) certified_wrappers: BTreeMap<telos_semantic::identity::CallableId, super::semantic_lowering::CertifiedWrapperLoweringEntry>,
     /// Keeps the composed external artifact authorities alive with this image.
     _base: Arc<ComposedArtifactSemanticBase>,
     availability: Arc<telos_modules::AvailabilityContract>,
@@ -129,13 +130,36 @@ impl PackageCompilerImage {
         let base =
             StagedTeloscCompilerWire::compose_artifact_semantic_base(Vec::new(), Arc::clone(&universe.formal_image), &resolver, limits, &mut allocations)
                 .map_err(|error| PackageCompilerImageError::ArtifactBase(error.to_string()))?;
-        Self::capture_from_base(
+        let mut image = Self::capture_from_base(
             project_root.as_ref(),
             Arc::new(base),
             Arc::new(universe.header().clone()),
             Arc::clone(universe.availability()),
             limits,
-        )
+        )?;
+        if let Some(exec) = universe.executable() {
+            image.set_certified_wrappers(exec.wrapper_authority());
+        }
+        Ok(image)
+    }
+
+    pub(crate) fn set_certified_wrappers(&mut self, authority: crate::artifact::validate::AuthenticatedWrapperAuthority<'_>) {
+        self.certified_wrappers.clear();
+        for (certificate, shape) in authority.certificates() {
+            if let (Ok(wrapper), Ok(delegated_callable)) = (
+                crate::artifact::semantic_materialize::materialize_runtime_intrinsic_callable(&certificate.callable),
+                crate::artifact::semantic_materialize::materialize_runtime_intrinsic_callable(&certificate.delegated_callable),
+            ) {
+                self.certified_wrappers.insert(
+                    wrapper,
+                    super::semantic_lowering::CertifiedWrapperLoweringEntry {
+                        certificate,
+                        delegated_callable,
+                        shape,
+                    },
+                );
+            }
+        }
     }
 
     pub(crate) fn capture_from_base(
@@ -459,6 +483,7 @@ impl PackageCompilerImage {
                 incremental_graph,
                 identity_external_projects,
                 base_header,
+                certified_wrappers: BTreeMap::new(),
                 _base: base,
                 availability,
             },

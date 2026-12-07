@@ -1968,3 +1968,319 @@ System.print(ep(12))
     loaded.install_into(&mut vm).expect("execute generalized Families");
     assert_eq!(captured.bytes(), b"10\n42\n7\n15\n10\n22\n");
 }
+
+#[test]
+fn rif_006_bytes_size_certified_wrapper_survives_source_free_package_loading() {
+    use super::modules_package_chain_support::with_edited_executable;
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    use telos_compiler_artifact::executable::semantic::PortableRuntimeIntrinsicAuthorityV1;
+
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "wrapperbytes",
+        &[],
+        &[
+            (
+                ".telos",
+                "expose .main
+",
+            ),
+            (
+                "main.telos",
+                r#"
+fn sizeOf(_ bytes: Bytes) -> Int {
+  bytes.size
+}
+let empty = Bytes.fromString("")
+let hello = Bytes.fromString("hello")
+let mut buf = Bytes.fromString("abcd")
+buf.set(0, 65)
+System.print(sizeOf(empty))
+System.print(sizeOf(hello))
+System.print(sizeOf(buf))
+"#,
+            ),
+        ],
+    );
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish wrapperbytes");
+
+    let tampered_digest = with_edited_executable(&artifact.bytes, &limits, |image| {
+        let mut saw_certified_wrapper = false;
+        for pool in &mut image.semantic_pools {
+            if pool
+                .runtime_intrinsics
+                .iter()
+                .any(|site| matches!(site.authority, PortableRuntimeIntrinsicAuthorityV1::CertifiedWrapper { .. }))
+            {
+                saw_certified_wrapper = true;
+            }
+            for cert in &mut pool.runtime_intrinsic_wrapper_certificates {
+                cert.body_digest[0] ^= 0xff;
+            }
+        }
+        assert!(saw_certified_wrapper, "package must emit CertifiedWrapper site");
+        assert!(
+            image
+                .prototypes
+                .iter()
+                .flat_map(|prototype| &prototype.code)
+                .any(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 1, .. })),
+            "package must emit TryRuntimeIntrinsic"
+        );
+    });
+
+    remove_package_source(&project);
+
+    let err = load_package_telosc_from_bytes(&tampered_digest, &universe, &[], &limits)
+        .err()
+        .expect("tampered wrapper certificate digest must fail source-free admission");
+    assert!(err.to_string().contains("wrapper certificate"), "{err}");
+
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load wrapperbytes source-free");
+    let mut vm = universe.new_vm().expect("source-free VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    #[cfg(feature = "runtime-counters")]
+    vm.runtime_counters.reset();
+    loaded.install_into(&mut vm).expect("execute wrapperbytes source-free");
+    assert_eq!(captured.bytes(), b"0\n5\n4\n");
+    #[cfg(feature = "runtime-counters")]
+    {
+        let op = vm
+            .runtime_counters
+            .runtime_intrinsic
+            .operation("BytesSize")
+            .expect("BytesSize counters");
+        assert_eq!(op.attempts, 3);
+        assert_eq!(op.fast_hits, 3);
+        assert_eq!(op.wrapper_elisions, 3);
+        assert_eq!(op.wrapper_policy_denials, 0);
+        assert_eq!(op.representation_misses, 0);
+        assert_eq!(op.generic_fallbacks, 0);
+        assert_eq!(op.allocations, 0);
+    }
+}
+
+#[test]
+fn rif_004_option_presence_survives_source_free_package_loading() {
+    use super::modules_package_chain_support::with_edited_executable;
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    use telos_compiler_artifact::executable::semantic::PortableRuntimeIntrinsicOperationV1;
+
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "optionpresence",
+        &[],
+        &[
+            (
+                ".telos",
+                "expose .main
+",
+            ),
+            (
+                "main.telos",
+                r#"
+fn checkSome(_ a: Option<Int>) -> Bool { a.isSome }
+fn checkNone(_ a: Option<Int>) -> Bool { a.isNone }
+let someVal: Option<Int> = Some(7)
+let noneVal: Option<Int> = None
+System.print(checkSome(someVal))
+System.print(checkSome(noneVal))
+System.print(checkNone(someVal))
+System.print(checkNone(noneVal))
+"#,
+            ),
+        ],
+    );
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish optionpresence");
+    let _ = with_edited_executable(&artifact.bytes, &limits, |image| {
+        let ops: Vec<_> = image
+            .semantic_pools
+            .iter()
+            .flat_map(|pool| pool.runtime_intrinsics.iter().map(|site| site.operation.clone()))
+            .collect();
+        assert!(ops.contains(&PortableRuntimeIntrinsicOperationV1::OptionIsSome), "missing OptionIsSome: {ops:?}");
+        assert!(ops.contains(&PortableRuntimeIntrinsicOperationV1::OptionIsNone), "missing OptionIsNone: {ops:?}");
+        assert!(
+            image
+                .prototypes
+                .iter()
+                .flat_map(|prototype| &prototype.code)
+                .any(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 1, .. })),
+            "package must emit TryRuntimeIntrinsic for Option presence"
+        );
+    });
+
+    remove_package_source(&project);
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load optionpresence source-free");
+    let mut vm = universe.new_vm().expect("source-free VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    #[cfg(feature = "runtime-counters")]
+    vm.runtime_counters.reset();
+    loaded.install_into(&mut vm).expect("execute optionpresence source-free");
+    assert_eq!(captured.bytes(), b"true\nfalse\nfalse\ntrue\n");
+    #[cfg(feature = "runtime-counters")]
+    {
+        let some_op = vm.runtime_counters.runtime_intrinsic.operation("OptionIsSome").expect("OptionIsSome");
+        let none_op = vm.runtime_counters.runtime_intrinsic.operation("OptionIsNone").expect("OptionIsNone");
+        assert_eq!(some_op.attempts, 2);
+        assert_eq!(some_op.fast_hits, 2);
+        assert_eq!(some_op.generic_fallbacks, 0);
+        assert_eq!(some_op.allocations, 0);
+        assert_eq!(none_op.attempts, 2);
+        assert_eq!(none_op.fast_hits, 2);
+        assert_eq!(none_op.generic_fallbacks, 0);
+        assert_eq!(none_op.allocations, 0);
+    }
+}
+
+#[test]
+fn rif_005_generic_collection_size_wrappers_survive_source_free_package_loading() {
+    use super::modules_package_chain_support::with_edited_executable;
+    use telos_compiler_artifact::executable::semantic::{
+        PortableRuntimeIntrinsicAuthorityV1, PortableRuntimeIntrinsicOperationV1,
+    };
+
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "genericwrappers",
+        &[],
+        &[
+            (
+                ".telos",
+                "expose .main
+",
+            ),
+            (
+                "main.telos",
+                r#"
+fn listLen(_ xs: List<Int>) -> Int { xs.size }
+fn arrayLen(_ xs: Array<String>) -> Int { xs.size }
+fn sliceLen(_ xs: Slice<Int>) -> Int { xs.size }
+fn vecLen(_ xs: Vector<Int, 4>) -> Int { xs.size }
+let xs: Array<Int> = [10, 20, 30]
+let list: List<Int> = [1, 2]
+let slice = xs.slice(1..3)
+let vec: Vector<Int, 4> = <Int, 4>[1, 2, 3, 4]
+System.print(listLen(list))
+System.print(arrayLen(["a", "b", "c", "d"]))
+System.print(sliceLen(slice))
+System.print(vecLen(vec))
+"#,
+            ),
+        ],
+    );
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish genericwrappers");
+    let tampered = with_edited_executable(&artifact.bytes, &limits, |image| {
+        let ops: Vec<_> = image
+            .semantic_pools
+            .iter()
+            .flat_map(|pool| {
+                pool.runtime_intrinsics
+                    .iter()
+                    .filter(|site| matches!(site.authority, PortableRuntimeIntrinsicAuthorityV1::CertifiedWrapper { .. }))
+                    .map(|site| site.operation.clone())
+            })
+            .collect();
+        for expected in [
+            PortableRuntimeIntrinsicOperationV1::ListLength,
+            PortableRuntimeIntrinsicOperationV1::ArrayLength,
+            PortableRuntimeIntrinsicOperationV1::SliceLength,
+            PortableRuntimeIntrinsicOperationV1::VectorLength,
+        ] {
+            assert!(ops.contains(&expected), "missing CertifiedWrapper {expected:?}: {ops:?}");
+        }
+        for pool in &mut image.semantic_pools {
+            for cert in &mut pool.runtime_intrinsic_wrapper_certificates {
+                cert.body_digest[0] ^= 0xff;
+            }
+        }
+    });
+
+    remove_package_source(&project);
+    let err = load_package_telosc_from_bytes(&tampered, &universe, &[], &limits)
+        .err()
+        .expect("tampered generic wrapper certificate must fail closed");
+    assert!(err.to_string().contains("wrapper certificate"), "{err}");
+
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load genericwrappers source-free");
+    let mut vm = universe.new_vm().expect("source-free VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    #[cfg(feature = "runtime-counters")]
+    vm.runtime_counters.reset();
+    loaded.install_into(&mut vm).expect("execute genericwrappers source-free");
+    assert_eq!(captured.bytes(), b"2\n4\n2\n4\n");
+    #[cfg(feature = "runtime-counters")]
+    {
+        for op_name in ["ListLength", "ArrayLength", "SliceLength", "VectorLength"] {
+            let op = vm
+                .runtime_counters
+                .runtime_intrinsic
+                .operation(op_name)
+                .unwrap_or_else(|| panic!("missing {op_name} counters"));
+            assert_eq!(op.attempts, 1, "{op_name}");
+            assert_eq!(op.fast_hits, 1, "{op_name}");
+            assert_eq!(op.wrapper_elisions, 1, "{op_name}");
+            assert_eq!(op.generic_fallbacks, 0, "{op_name}");
+            assert_eq!(op.allocations, 0, "{op_name}");
+        }
+    }
+}
+
+#[test]
+fn rif_005_collection_indexing_intrinsics_survive_source_free_execution() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "genericindexers",
+        &[],
+        &[
+            (
+                ".telos",
+                "expose .main
+",
+            ),
+            (
+                "main.telos",
+                r#"
+let bytes = Bytes.fromString("ABC")
+let list: List<Int> = [10, 20, 30]
+let array: Array<Int> = [40, 50, 60]
+let vec: Vector<Int, 3> = <Int, 3>[70, 80, 90]
+let slice = array.slice(1..3)
+System.print(bytes.at(1))
+System.print(list.at(2))
+System.print(array.at(0))
+System.print(vec.at(1))
+System.print(slice.at(1))
+System.print(slice[0])
+"#,
+            ),
+        ],
+    );
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish genericindexers");
+    remove_package_source(&project);
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load genericindexers source-free");
+    let mut vm = universe.new_vm().expect("source-free VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute genericindexers source-free");
+    assert_eq!(captured.bytes(), b"66\n30\n40\nSome(80)\n60\n50\n");
+}

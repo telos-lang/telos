@@ -98,6 +98,8 @@ pub const EXECUTABLE_SCHEMA_V35: u32 = 35;
 pub const EXECUTABLE_SCHEMA_V36: u32 = 36;
 /// Proof-directed runtime-intrinsic semantic pool rows and bytecodes.
 pub const EXECUTABLE_SCHEMA_V37: u32 = 37;
+/// Proof-directed runtime-intrinsic wrapper certificates and `CertifiedWrapper` authority.
+pub const EXECUTABLE_SCHEMA_V38: u32 = 38;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.
