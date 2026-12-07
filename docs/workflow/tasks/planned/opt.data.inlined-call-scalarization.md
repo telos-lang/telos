@@ -59,7 +59,7 @@ The loop should not need:
 
 - `Money` heap allocation;
 - `DiscountPolicy` heap allocation;
-- `FamilyObject` allocation for `apply` when rank 7 applies;
+- `FamilyObject` allocation for `apply` when `opt.call.virtual-callable-capability` applies;
 - `GetDataComponent` for values already represented as leaves;
 - repeated exact method dispatch for tiny inlined bodies.
 
@@ -72,13 +72,15 @@ Required foundations:
 - `opt.call.exact-inline`;
 - existing LANG005 virtual product optimizer.
 
-Strongly preferred before full acceptance:
+Required for the full Ecom acceptance target:
 
 - `opt.call.virtual-callable-capability` for the Ecom `&policy.apply(_)` boundary;
+- `opt.data.mutable-local-scalarization` so the reassigned `total: Money` accumulator can remain leaf-resident across loop iterations;
 - `opt.data.alias-propagation` so callee/caller aliases do not rematerialize;
-- `opt.data.lazy-materialization` so isolated opaque uses do not poison the whole region.
+- `opt.data.lazy-materialization` so isolated opaque uses do not poison the whole region;
+- `opt.data.cfg-product-joins` for reusable same-shape branch/result joins where a dedicated inline-only join is insufficient.
 
-Rank 10 may start with a stable direct-call slice before every rank 7–9 extension is complete, but the **post-rank-10 re-profile gate** should evaluate the integrated wave.
+A stable direct-call slice may start before every representation extension is complete, but this ticket must not claim the canonical pricing-loop structural target until mutable-product reassignment is supported. The **post-wave re-profile gate after rank 13** evaluates the integrated region.
 
 ## Current architectural gap
 
@@ -86,7 +88,7 @@ LANG005 currently plans virtual products inside one compiled body.
 
 Active products are represented by `ActiveVirtualProduct` and leaf frame slots. Direct projections can load leaves, while a whole local read calls `emit_virtual_materialization`.
 
-Rank 6 can inline a callee body, but simply splicing ordinary value-oriented code is insufficient:
+`opt.call.exact-inline` can inline a callee body, but simply splicing ordinary value-oriented code is insufficient:
 
 - receiver and product arguments may already be virtual in the caller;
 - ordinary callee parameter lowering expects a universal `Value`;
@@ -174,7 +176,7 @@ enum ProductResultSummary {
 }
 ```
 
-These summaries are optimizer products, not semantic authority. Shapes/identities inside them must come from rank 4 facts/LANG005 lowering.
+These summaries are optimizer products, not semantic authority. Shapes/identities inside them must come from `opt.proof.optimization-facts`/LANG005 lowering.
 
 ## Receiver propagation
 
@@ -225,7 +227,7 @@ Flatten according to `VirtualShapePlan` subject to the existing leaf budget/cost
 
 ### Opaque use inside callee
 
-Delegate to rank 9: materialize at the opaque use, not at call entry.
+Delegate to `opt.data.lazy-materialization`: materialize at the opaque use, not at call entry.
 
 ## Callee local products
 
@@ -352,9 +354,9 @@ Never inspect raw Data storage words on the fallback bridge when represented com
 Nested calls are classified independently.
 
 - exact tiny call -> may recursively inline within depth/code budget;
-- selected non-inlined call -> rank 5;
-- dynamic/opaque call receiving product -> rank 9 materialization boundary;
-- callable capability acquisition -> rank 7;
+- selected non-inlined call -> `opt.call.selected-activation`;
+- dynamic/opaque call receiving product -> `opt.data.lazy-materialization` boundary;
+- callable capability acquisition -> `opt.call.virtual-callable-capability`;
 - constructor/projection -> normal LANG005 product machinery.
 
 Do not make one unsupported nested call force every surrounding product to materialize at inline entry.
@@ -459,7 +461,7 @@ Allocation identity is never part of Data semantics.
 
 ### Phase A — define inline value environment
 
-Extend rank 6 with representation-aware receiver/parameter bindings.
+Extend `opt.call.exact-inline` with representation-aware receiver/parameter bindings.
 
 First support a virtual receiver with projection-only callee use.
 
@@ -483,17 +485,17 @@ Support receiver/argument forwarding with no materialization.
 
 Support same-shape branch returns, including `DiscountPolicy.apply`.
 
-### Phase F — rank 7 integration
+### Phase F — virtual-callable integration
 
 Inline invocation through a virtual exact live Family when authority/guard permits.
 
 ### Phase G — lazy opaque boundaries
 
-Use rank 9 for nested opaque calls instead of materializing at inline entry.
+Use `opt.data.lazy-materialization` for nested opaque calls instead of materializing at inline entry.
 
 ### Phase H — guarded fallback bridge
 
-On guard miss, use rank 5/live Family fallback and decompose exact materialized results into virtual leaves when the caller continuation wants virtual representation.
+On guard miss, use `opt.call.selected-activation`/live Family fallback and decompose exact materialized results into virtual leaves when the caller continuation wants virtual representation.
 
 ### Phase I — liveness/slot reuse
 
@@ -501,7 +503,7 @@ Reduce caller frame growth caused by inlined leaf/result regions.
 
 ### Phase J — mandatory Ecom re-profile
 
-Stop implementation sequencing after the integrated first wave and remeasure before starting residual ranks 12–17.
+Stop implementation sequencing after this integrated first wave and remeasure before starting residual representation/ABI work.
 
 ## Required Ecom fixtures
 
@@ -600,7 +602,7 @@ loop-time Money DataObject alloc    = 0
 loop-time Money GetDataComponent    = 0
 Money.plus invoke                   = 0
 DiscountPolicy.apply invoke         = 0 on inline hit
-apply Family allocation             = 0 when rank 7 applies
+apply Family allocation             = 0 when virtual-callable capability applies
 arithmetic                          = scalar/RIF operations
 ```
 
