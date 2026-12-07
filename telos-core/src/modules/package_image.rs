@@ -78,6 +78,24 @@ pub(crate) struct ResolvedPackageRoot {
     pub(crate) source_root: std::path::PathBuf,
 }
 
+/// What a package capture must retain once semantic validation has passed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PackageCaptureMode {
+    /// Validate only: no documentation, incremental graph, or retained image.
+    CheckOnly,
+    /// Retain the complete compiler image for lowering, freezing, or resume.
+    CompilerImage,
+}
+
+impl PackageCaptureMode {
+    fn semantic_product_request(self) -> telos_semantic::request::SemanticProductRequest {
+        match self {
+            Self::CheckOnly => telos_semantic::request::SemanticProductRequest::check_minimal(),
+            Self::CompilerImage => telos_semantic::request::SemanticProductRequest::canonical_compiler_image(),
+        }
+    }
+}
+
 /// Seed for constructing a package's semantic workspace session.
 pub(crate) enum PackageSemanticSessionSeed<'a> {
     Cold,
@@ -218,14 +236,7 @@ impl PackageCompilerImage {
         availability: Arc<telos_modules::AvailabilityContract>,
         limits: &ValidationLimits,
     ) -> Result<Self, PackageCompilerImageError> {
-        let (image, _) = Self::capture_from_resolved_root_with_seed(
-            root,
-            base,
-            base_header,
-            availability,
-            limits,
-            PackageSemanticSessionSeed::Cold,
-        )?;
+        let (image, _) = Self::capture_from_resolved_root_with_seed(root, base, base_header, availability, limits, PackageSemanticSessionSeed::Cold)?;
         Ok(image)
     }
 
@@ -237,6 +248,48 @@ impl PackageCompilerImage {
         limits: &ValidationLimits,
         session_seed: PackageSemanticSessionSeed<'_>,
     ) -> Result<(Self, PackageIncrementalCaptureStats), PackageCompilerImageError> {
+        let (image, stats) =
+            Self::capture_resolved_root_in_mode(root, base, base_header, availability, limits, session_seed, PackageCaptureMode::CompilerImage)?;
+        let image = image.ok_or_else(|| PackageCompilerImageError::SemanticImage("compiler-image capture produced no image".into()))?;
+        Ok((image, stats))
+    }
+
+    /// Semantically validates a resolved package root for `CheckOnly`.
+    ///
+    /// Runs the same discovery, linking, analysis, query-terminal and
+    /// owned-error rejection as [`Self::capture_from_resolved_root`], but
+    /// requests only the check-required semantic products and never builds
+    /// package documentation, the portable incremental graph, or an image.
+    pub(crate) fn check_resolved_root(
+        root: ResolvedPackageRoot,
+        base: Arc<ComposedArtifactSemanticBase>,
+        base_header: Arc<TeloscHeaderV2>,
+        availability: Arc<telos_modules::AvailabilityContract>,
+        limits: &ValidationLimits,
+    ) -> Result<(), PackageCompilerImageError> {
+        Self::capture_resolved_root_in_mode(
+            root,
+            base,
+            base_header,
+            availability,
+            limits,
+            PackageSemanticSessionSeed::Cold,
+            PackageCaptureMode::CheckOnly,
+        )
+        .map(|_| ())
+    }
+
+    /// Shared capture body. Returns `None` only for [`PackageCaptureMode::CheckOnly`].
+    fn capture_resolved_root_in_mode(
+        root: ResolvedPackageRoot,
+        base: Arc<ComposedArtifactSemanticBase>,
+        base_header: Arc<TeloscHeaderV2>,
+        availability: Arc<telos_modules::AvailabilityContract>,
+        limits: &ValidationLimits,
+        session_seed: PackageSemanticSessionSeed<'_>,
+        mode: PackageCaptureMode,
+    ) -> Result<(Option<Self>, PackageIncrementalCaptureStats), PackageCompilerImageError> {
+        let product_request = mode.semantic_product_request();
         let ResolvedPackageRoot {
             projects: project_universe,
             project,
@@ -258,14 +311,20 @@ impl PackageCompilerImage {
         let mut pending = vec![entry.clone(), ModuleId::resolved(project, ModulePath::root())];
         pending.sort_unstable();
         pending.dedup();
-        let discovered = super::compile::discover_reachable_dependencies(
-            &mut module_resolver,
-            projects.as_ref(),
-            BTreeMap::new(),
-            BTreeMap::new(),
-            BTreeMap::new(),
-            pending,
-            None,
+        let discovered = crate::perf_span_result!(
+            telos_observability::PerfPhase::SourceDiscovery,
+            || {
+                super::compile::discover_reachable_dependencies(
+                    &mut module_resolver,
+                    projects.as_ref(),
+                    BTreeMap::new(),
+                    BTreeMap::new(),
+                    BTreeMap::new(),
+                    pending,
+                    None,
+                )
+            },
+            |_| telos_observability::PerfOutcome::OtherFailure,
         )?;
         let runtime_modules = discovered.interfaces.keys().cloned().collect::<BTreeSet<_>>();
         if runtime_modules.is_empty()
@@ -290,9 +349,15 @@ impl PackageCompilerImage {
         let mut capture_stats = PackageIncrementalCaptureStats::default();
         let (mut semantic_session, prior_queries_for_stats) = match session_seed {
             PackageSemanticSessionSeed::Cold => (
-                base.semantic_session(telos_semantic::identity::WorkspaceId::from_raw(1))
-                    .map_err(|error| PackageCompilerImageError::SemanticImage(error.to_string()))?
-                    .with_product_request(telos_semantic::request::SemanticProductRequest::canonical_compiler_image()),
+                crate::perf_span_result!(
+                    telos_observability::PerfPhase::SemanticSessionInit,
+                    || {
+                        base.semantic_session(telos_semantic::identity::WorkspaceId::from_raw(1))
+                            .map_err(|error| PackageCompilerImageError::SemanticImage(error.to_string()))
+                    },
+                    |_| telos_observability::PerfOutcome::OtherFailure,
+                )?
+                .with_product_request(product_request),
                 None,
             ),
             PackageSemanticSessionSeed::Resumed {
@@ -325,7 +390,7 @@ impl PackageCompilerImage {
                     &deleted_modules,
                 ) {
                     Ok(mut session) => {
-                        session = session.with_product_request(telos_semantic::request::SemanticProductRequest::canonical_compiler_image());
+                        session = session.with_product_request(product_request);
                         if let Some(previous) = incremental_graph {
                             session.db_mut().begin_incremental_revision(Arc::new(previous.clone()));
                         }
@@ -334,23 +399,35 @@ impl PackageCompilerImage {
                     Err(rejected) => {
                         capture_stats.warm_start_rejection = Some(rejected.to_string());
                         (
-                            base.semantic_session(telos_semantic::identity::WorkspaceId::from_raw(1))
-                                .map_err(|error| PackageCompilerImageError::SemanticImage(error.to_string()))?
-                                .with_product_request(telos_semantic::request::SemanticProductRequest::canonical_compiler_image()),
+                            crate::perf_span_result!(
+                                telos_observability::PerfPhase::SemanticSessionInit,
+                                || {
+                                    base.semantic_session(telos_semantic::identity::WorkspaceId::from_raw(1))
+                                        .map_err(|error| PackageCompilerImageError::SemanticImage(error.to_string()))
+                                },
+                                |_| telos_observability::PerfOutcome::OtherFailure,
+                            )?
+                            .with_product_request(product_request),
                             None,
                         )
                     }
                 }
             }
         };
-        let (linked, snapshot) = link_analyze_finalize_for_package_image(
-            &linker,
-            entry.clone(),
-            &discovered.resolved,
-            &discovered.sources,
-            &runtime_modules,
-            &mut semantic_session,
-            &availability,
+        let (linked, snapshot) = crate::perf_span_result!(
+            telos_observability::PerfPhase::Compilation,
+            || {
+                link_analyze_finalize_for_package_image(
+                    &linker,
+                    entry.clone(),
+                    &discovered.resolved,
+                    &discovered.sources,
+                    &runtime_modules,
+                    &mut semantic_session,
+                    &availability,
+                )
+            },
+            |_| telos_observability::PerfOutcome::OtherFailure,
         )?;
 
         let source_digest = package_source_digest(project, discovered.sources.iter().map(|(module, source)| (module, source.text.as_ref())));
@@ -410,39 +487,42 @@ impl PackageCompilerImage {
             .collect::<BTreeMap<_, _>>();
         let world_fingerprint = u64::from_le_bytes(source_digest.as_bytes()[..8].try_into().expect("digest prefix is 8 bytes"));
         let world = CanonicalSemanticWorldId::for_source_world(world_fingerprint, Arc::new(world_sources));
-        let queries = Arc::new(
-            CanonicalSemanticQueryImage::freeze_scoped(semantic_session.db(), world, &snapshot, &modules, &scope, base.query_catalogue().as_ref())
-                .map_err(|error| PackageCompilerImageError::SemanticImage(error.to_string()))?,
-        );
+        let queries = Arc::new(crate::perf_span_result!(
+            telos_observability::PerfPhase::PackageQueryFreeze,
+            || {
+                CanonicalSemanticQueryImage::freeze_scoped(semantic_session.db(), world, &snapshot, &modules, &scope, base.query_catalogue().as_ref())
+                    .map_err(|error| PackageCompilerImageError::SemanticImage(error.to_string()))
+            },
+            |_| telos_observability::PerfOutcome::OtherFailure,
+        )?);
         reject_owned_query_terminals(&queries)?;
-        let dependency_fingerprints = Arc::new(
-            aggregate_dependency_fingerprints_scoped(semantic_session.db(), &snapshot, &queries, &scope, base.query_catalogue().as_ref())
-                .map_err(|error| PackageCompilerImageError::SemanticImage(error.to_string()))?,
-        );
+        let dependency_fingerprints = Arc::new(crate::perf_span_result!(
+            telos_observability::PerfPhase::PackageDependencyFingerprints,
+            || {
+                aggregate_dependency_fingerprints_scoped(semantic_session.db(), &snapshot, &queries, &scope, base.query_catalogue().as_ref())
+                    .map_err(|error| PackageCompilerImageError::SemanticImage(error.to_string()))
+            },
+            |_| telos_observability::PerfOutcome::OtherFailure,
+        )?);
 
         reject_owned_errors(&snapshot, &scope)?;
+        if mode == PackageCaptureMode::CheckOnly {
+            return Ok((None, capture_stats));
+        }
         let sources = discovered.sources.clone();
-        let documentation = Arc::new(telos_semantic::documentation::DocumentationIndex::build_from_sources(
-            sources.iter().filter(|(module, _)| scope.owns_module(module)),
-            snapshot.source_index(),
-            snapshot.callable_signatures(),
-        ));
-        let incremental_graph = Arc::new(telos_semantic::incremental::capture_incremental_graph(
-            semantic_session.db(),
-            projects.as_ref(),
-            [0; 32],
-        ));
+        let documentation = Arc::new(crate::perf_span!(telos_observability::PerfPhase::PackageDocumentation, || {
+            telos_semantic::documentation::DocumentationIndex::build_from_sources(
+                sources.iter().filter(|(module, _)| scope.owns_module(module)),
+                snapshot.source_index(),
+                snapshot.callable_signatures(),
+            )
+        },));
+        let incremental_graph = Arc::new(crate::perf_span!(telos_observability::PerfPhase::PackageIncrementalGraph, || {
+            telos_semantic::incremental::capture_incremental_graph(semantic_session.db(), projects.as_ref(), [0; 32])
+        },));
         if let Some(prior_queries) = prior_queries_for_stats {
-            let recomputed = semantic_session
-                .db()
-                .revision_recomputed_keys()
-                .cloned()
-                .collect::<BTreeSet<_>>();
-            let revalidated = semantic_session
-                .db()
-                .revision_revalidated_keys()
-                .cloned()
-                .collect::<BTreeSet<_>>();
+            let recomputed = semantic_session.db().revision_recomputed_keys().cloned().collect::<BTreeSet<_>>();
+            let revalidated = semantic_session.db().revision_revalidated_keys().cloned().collect::<BTreeSet<_>>();
             let current = queries.entries().map(|(key, _)| key.clone()).collect::<BTreeSet<_>>();
             capture_stats.queries_recomputed = query_kind_counts(recomputed.iter());
             capture_stats.queries_revalidated = query_kind_counts(revalidated.iter());
@@ -452,12 +532,7 @@ impl PackageCompilerImage {
                     .map(|(key, _)| key)
                     .filter(|key| current.contains(*key) && !recomputed.contains(*key) && !revalidated.contains(*key)),
             );
-            capture_stats.queries_retired = query_kind_counts(
-                prior_queries
-                    .entries()
-                    .map(|(key, _)| key)
-                    .filter(|key| !current.contains(*key)),
-            );
+            capture_stats.queries_retired = query_kind_counts(prior_queries.entries().map(|(key, _)| key).filter(|key| !current.contains(*key)));
             capture_stats.provider_invocations = semantic_session.db().metrics().provider_invocations();
             capture_stats.provider_wall_time_ns = semantic_session.db().metrics().provider_wall_time_ns();
             capture_stats.time_before_reuse_ns = semantic_session.db().metrics().time_before_reuse_ns();
@@ -465,7 +540,7 @@ impl PackageCompilerImage {
         }
 
         Ok((
-            Self {
+            Some(Self {
                 project,
                 identity,
                 scope,
@@ -486,7 +561,7 @@ impl PackageCompilerImage {
                 certified_wrappers: BTreeMap::new(),
                 _base: base,
                 availability,
-            },
+            }),
             capture_stats,
         ))
     }

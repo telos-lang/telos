@@ -160,15 +160,18 @@ pub(crate) struct ResolvedPackageGraph {
     pub(crate) test_target_role: Option<telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2>,
 }
 
-/// Admits the graph's dependency artifacts and captures the root package's
-/// compiler image over them, reading source only for the root.
-fn capture_resolved_graph(
+/// Admits the graph's dependency artifacts and registers the root project.
+fn admit_and_register_root(
     graph: &ResolvedPackageGraph,
     universe: &LoadedUniverseArtifact,
     limits: &ValidationLimits,
-) -> Result<(PackageCompilerImage, AdmittedPackageSet), TeloscArtifactError> {
+) -> Result<(AdmittedPackageSet, super::package_image::ResolvedPackageRoot), TeloscArtifactError> {
     let dep_refs = graph.dependency_artifacts.as_slices();
-    let prefix = admit_package_set(&dep_refs, universe, limits)?;
+    let prefix = crate::perf_span_result!(
+        telos_observability::PerfPhase::PackageDependencyAdmission,
+        || admit_package_set(&dep_refs, universe, limits),
+        |_| telos_observability::PerfOutcome::OtherFailure,
+    )?;
     let root_spec = graph
         .specs
         .get(graph.root)
@@ -182,7 +185,8 @@ fn capture_resolved_graph(
     let mut projects = prefix.base.projects().as_ref().clone();
     let ids = projects.register_resolved_project_graph(&graph.specs).map_err(TeloscArtifactError::Project)?;
     let project = ids[graph.root];
-    let image = PackageCompilerImage::capture_from_resolved_root(
+    Ok((
+        prefix,
         super::package_image::ResolvedPackageRoot {
             projects,
             project,
@@ -191,12 +195,31 @@ fn capture_resolved_graph(
             entry_path,
             source_root,
         },
-        Arc::clone(&prefix.base),
-        Arc::new(universe.header().clone()),
-        Arc::clone(universe.availability()),
-        limits,
-    )
-    .map_err(TeloscArtifactError::PackageCompilerImage)?;
+    ))
+}
+
+/// Admits the graph's dependency artifacts and captures the root package's
+/// compiler image over them, reading source only for the root.
+fn capture_resolved_graph(
+    graph: &ResolvedPackageGraph,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+) -> Result<(PackageCompilerImage, AdmittedPackageSet), TeloscArtifactError> {
+    let (prefix, root) = admit_and_register_root(graph, universe, limits)?;
+    let image = crate::perf_span_result!(
+        telos_observability::PerfPhase::PackageCapture,
+        || {
+            PackageCompilerImage::capture_from_resolved_root(
+                root,
+                Arc::clone(&prefix.base),
+                Arc::new(universe.header().clone()),
+                Arc::clone(universe.availability()),
+                limits,
+            )
+            .map_err(TeloscArtifactError::PackageCompilerImage)
+        },
+        |_| telos_observability::PerfOutcome::OtherFailure,
+    )?;
     Ok((image, prefix))
 }
 
@@ -365,7 +388,21 @@ pub(crate) fn check_package_from_resolved_graph(
     universe: &LoadedUniverseArtifact,
     limits: &ValidationLimits,
 ) -> Result<(), TeloscArtifactError> {
-    capture_resolved_graph(&graph, universe, limits).map(|_| ())
+    let (admitted, root) = admit_and_register_root(&graph, universe, limits)?;
+    crate::perf_span_result!(
+        telos_observability::PerfPhase::PackageCapture,
+        || {
+            PackageCompilerImage::check_resolved_root(
+                root,
+                Arc::clone(&admitted.base),
+                Arc::new(universe.header().clone()),
+                Arc::clone(universe.availability()),
+                limits,
+            )
+            .map_err(TeloscArtifactError::PackageCompilerImage)
+        },
+        |_| telos_observability::PerfOutcome::OtherFailure,
+    )
 }
 
 /// Captures and returns the validated `PackageCompilerImage` for a resolved
@@ -450,18 +487,22 @@ fn freeze_full_package(
             vec![project],
         );
         crate::artifact::validate::validate_package_executable_image_with_proof_snapshot(
-            decoded, &expected, &prefixes, &admitted, &image.snapshot,
+            decoded,
+            &expected,
+            &prefixes,
+            &admitted,
+            &image.snapshot,
             &image.snapshot,
             &executable_limits,
             universe.executable().map(ValidatedExecutableImage::wrapper_authority),
         )
-            .and_then(|validated| {
-                validated.with_attributes(
-                    captured_executable.attributes.as_ref().cloned().map(Arc::new),
-                    Some(&image.snapshot.attribute_publications),
-                )
-            })
-            .map_err(|error| TeloscArtifactError::GeneratedExecutableValidation(error.into()))?;
+        .and_then(|validated| {
+            validated.with_attributes(
+                captured_executable.attributes.as_ref().cloned().map(Arc::new),
+                Some(&image.snapshot.attribute_publications),
+            )
+        })
+        .map_err(|error| TeloscArtifactError::GeneratedExecutableValidation(error.into()))?;
     }
 
     let view = TeloscContainerView::parse(&compiler.bytes, limits)?;
@@ -753,7 +794,13 @@ fn admit_package_set_with_target(
     blobs: &[&[u8]],
     universe: &LoadedUniverseArtifact,
     limits: &ValidationLimits,
-) -> Result<(AdmittedPackageSet, Option<(StableProjectRef, ResolvedProjectId, telos_compiler_artifact::header::TeloscCapabilities)>), TeloscArtifactError> {
+) -> Result<
+    (
+        AdmittedPackageSet,
+        Option<(StableProjectRef, ResolvedProjectId, telos_compiler_artifact::header::TeloscCapabilities)>,
+    ),
+    TeloscArtifactError,
+> {
     struct Claim {
         identity: StableProjectRef,
         project: ResolvedProjectId,
@@ -919,9 +966,7 @@ fn admit_package_set_with_target(
                             break;
                         }
                     }
-                    telos_semantic::ExternalSemanticSessionSeed::compose_artifact_prefix_snapshot(
-                        &generation.snapshot, &proof_generations,
-                    )
+                    telos_semantic::ExternalSemanticSessionSeed::compose_artifact_prefix_snapshot(&generation.snapshot, &proof_generations)
                 } else {
                     Arc::clone(&generation.snapshot)
                 };
@@ -1167,7 +1212,9 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
     let mut owners = std::collections::HashMap::new();
     let mut generations = Vec::with_capacity(generation_index + 1);
     for upstream in &base.generations()[..=generation_index] {
-        upstream.queries.reader(&upstream.world, &generation.snapshot.store, &generation.snapshot.static_values)
+        upstream
+            .queries
+            .reader(&upstream.world, &generation.snapshot.store, &generation.snapshot.static_values)
             .map_err(|error| crate::error::RuntimeError::Internal(format!("artifact receiver authority lineage: {error}")))?;
         generations.push(Arc::clone(&upstream.snapshot));
         for module in upstream.modules.interfaces().keys() {
@@ -1178,12 +1225,14 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
         }
     }
     vm.materialize_program(&program)?;
-    vm.typing_registry.publish_artifact_receiver_authority(crate::typing::registry::ArtifactReceiverAuthority {
-        anchor: Arc::clone(&generation.snapshot),
-        owners,
-        generations: generations.into_boxed_slice(),
-        composed: Arc::new(std::sync::OnceLock::new()),
-    }).map_err(|error| crate::error::RuntimeError::Internal(error.into()))?;
+    vm.typing_registry
+        .publish_artifact_receiver_authority(crate::typing::registry::ArtifactReceiverAuthority {
+            anchor: Arc::clone(&generation.snapshot),
+            owners,
+            generations: generations.into_boxed_slice(),
+            composed: Arc::new(std::sync::OnceLock::new()),
+        })
+        .map_err(|error| crate::error::RuntimeError::Internal(error.into()))?;
     crate::artifact::materialize::install_package_executable(vm, executable)?;
     for (id, compiled_mod) in &program.modules {
         vm.materialize_module_function_routes_for_module(id, &compiled_mod.interface)?;
@@ -1426,13 +1475,7 @@ impl LoadedPackageArtifact {
             .filter(|package| package.project != self.project)
             .cloned()
             .collect::<Vec<_>>();
-        Ok(Some((
-            AdmittedPackageSet {
-                base: prefix_base,
-                packages,
-            },
-            dep_projects.as_ref().clone(),
-        )))
+        Ok(Some((AdmittedPackageSet { base: prefix_base, packages }, dep_projects.as_ref().clone())))
     }
 
     /// Explicit execution capability declared by the loaded artifact.

@@ -81,6 +81,21 @@ impl SemanticProductRequest {
         }
     }
 
+    /// Products required only to decide whether a package is semantically valid.
+    ///
+    /// Publishes formal semantic results and diagnostics but no source
+    /// navigation index, formal projection, presentation text, advisory
+    /// dataflow, or canonical static programs. Nothing compiled from the
+    /// resulting snapshot can be lowered or serialized.
+    pub const fn check_minimal() -> Self {
+        Self {
+            source_semantics: SourceSemanticLevel::None,
+            presentation: PresentationLevel::None,
+            advisory: AdvisoryLevel::None,
+            canonical_static_programs: false,
+        }
+    }
+
     /// Explicit canonical compiler-image product request.
     ///
     /// Excludes editor-only presentation text and advisory dataflow while
@@ -105,6 +120,15 @@ impl Default for SemanticProductRequest {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn check_minimal_requests_no_optional_products() {
+        let minimal = SemanticProductRequest::check_minimal();
+        assert_eq!(minimal.source_semantics, SourceSemanticLevel::None);
+        assert_eq!(minimal.presentation, PresentationLevel::None);
+        assert_eq!(minimal.advisory, AdvisoryLevel::None);
+        assert!(!minimal.canonical_static_programs);
+    }
 
     #[test]
     fn default_request_preserves_full_tooling_compatibility() {
