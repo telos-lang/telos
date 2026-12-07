@@ -671,7 +671,18 @@ fn ig_evidence_graph_is_advisory_and_artifact_neutral() {
         .unwrap();
     let temp = tempfile::tempdir().unwrap();
     let (pkg_root, state_dir, projection) = setup_test_package(temp.path());
-    let request = request_for(&pkg_root, &state_dir, &projection);
+    let request = BuildRequest {
+        package_root: &pkg_root,
+        package_name: "my_package".into(),
+        package_namespace: None,
+        package_version: "0.1.0".into(),
+        profile: "debug".into(),
+        state_dir: &state_dir,
+        projection: Some(&projection),
+        dependencies: &[],
+        force_cold: false,
+        producer_override: None,
+    };
     let with_graph = builder
         .build_with_incremental_compiler(&request, |req, staging, _| -> Result<_, String> {
             Ok(CompiledArtifact {
@@ -747,4 +758,74 @@ fn ig_evidence_graph_is_advisory_and_artifact_neutral() {
         })
         .unwrap();
     assert_eq!(after_missing.disposition, Disposition::Incremental);
+}
+
+#[test]
+fn semantic_freshness_probe_respects_producer_families_and_admission() {
+    let temp = tempfile::tempdir().unwrap();
+    let (pkg_root, state_dir, projection) = setup_test_package(temp.path());
+    let builder = IncrementalBuilder::new();
+    let request = BuildRequest {
+        package_root: &pkg_root,
+        package_name: "my_package".into(),
+        package_namespace: None,
+        package_version: "0.1.0".into(),
+        profile: "debug".into(),
+        state_dir: &state_dir,
+        projection: Some(&projection),
+        dependencies: &[],
+        force_cold: false,
+        producer_override: None,
+    };
+
+    // No prior state -> miss.
+    assert!(!builder.probe_semantic_freshness(&request, |_, _| Ok(())).unwrap());
+
+    // Build initial artifact.
+    let report = builder.build_with_compiler(&request, dummy_compiler).unwrap();
+    assert_eq!(report.disposition, Disposition::Cold(ColdCause::NoState));
+
+    // Exact match -> hit.
+    assert!(builder.probe_semantic_freshness(&request, |_, _| Ok(())).unwrap());
+
+    // Admission failure -> miss (fail closed).
+    assert!(!builder.probe_semantic_freshness(&request, |_, _| Err("rejected".into())).unwrap());
+
+    // Lowering or container producer change -> still a semantic hit when admitted.
+    let mut lowering_changed = telos_producer_fingerprint::PRODUCER;
+    lowering_changed.lowering.0[0] ^= 0xFF;
+    lowering_changed.container.0[0] ^= 0xFF;
+    let mut lowering_req = request.clone();
+    lowering_req.producer_override = Some(lowering_changed);
+    assert!(builder.probe_semantic_freshness(&lowering_req, |_, _| Ok(())).unwrap());
+
+    // Frontend, semantic, or shared producer change -> miss.
+    for mutate in [0usize, 1, 2] {
+        let mut fps = telos_producer_fingerprint::PRODUCER;
+        match mutate {
+            0 => fps.frontend.0[0] ^= 0xFF,
+            1 => fps.semantic.0[0] ^= 0xFF,
+            _ => fps.shared.0[0] ^= 0xFF,
+        }
+        let mut bad_req = request.clone();
+        bad_req.producer_override = Some(fps);
+        assert!(!builder.probe_semantic_freshness(&bad_req, |_, _| Ok(())).unwrap());
+    }
+
+    // Source edit -> miss; revert -> hit.
+    let orig = fs::read_to_string(pkg_root.join("main.telos")).unwrap();
+    fs::write(
+        pkg_root.join("main.telos"),
+        "class Main { static changed() {} }
+",
+    )
+    .unwrap();
+    assert!(!builder.probe_semantic_freshness(&request, |_, _| Ok(())).unwrap());
+    fs::write(pkg_root.join("main.telos"), orig).unwrap();
+    assert!(builder.probe_semantic_freshness(&request, |_, _| Ok(())).unwrap());
+
+    // Corrupt prior object -> miss.
+    let state = PackageStateDir::open(&state_dir).unwrap();
+    fs::write(state.object_path(&report.artifact_digest), b"corrupt").unwrap();
+    assert!(!builder.probe_semantic_freshness(&request, |_, _| Ok(())).unwrap());
 }

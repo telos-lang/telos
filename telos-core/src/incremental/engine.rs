@@ -351,6 +351,73 @@ impl IncrementalBuilder {
         )
     }
 
+    /// Probes whether a prior validated package artifact in `request.state_dir`
+    /// proves semantic freshness for `request` without building or mutating
+    /// compiler state.
+    ///
+    /// Semantic freshness requires matching package identity, profile,
+    /// `frontend`/`semantic`/`shared` producer fingerprints, source module
+    /// digests, exact dependency/Universe/configuration digests, an intact
+    /// content-addressed prior object, and independent admission via
+    /// `validate_cached`. Lowering- or container-only producer changes remain
+    /// valid semantic hits when the prior object still admits.
+    pub fn probe_semantic_freshness<V>(&self, request: &BuildRequest<'_>, validate_cached: V) -> Result<bool, BuildError<()>>
+    where
+        V: FnOnce(&GenerationManifest, &[u8]) -> Result<(), String>,
+    {
+        if request.force_cold || !request.state_dir.exists() {
+            return Ok(false);
+        }
+        let state = PackageStateDir::open(request.state_dir)?;
+        let _lock = state.lock()?;
+        let Some(previous_generation_id) = state.read_current(&request.profile) else {
+            return Ok(false);
+        };
+        let Some(prev) = state.read_manifest(&previous_generation_id).ok().filter(|manifest| {
+            manifest.build_key == previous_generation_id
+                && manifest.package_name == request.package_name
+                && manifest.package_namespace == request.package_namespace
+                && manifest.package_version == request.package_version
+                && manifest.profile == request.profile
+        }) else {
+            return Ok(false);
+        };
+        let producer_fps = request.producer_fingerprints();
+        if prev.producer_fingerprints.frontend != producer_fps.frontend
+            || prev.producer_fingerprints.semantic != producer_fps.semantic
+            || prev.producer_fingerprints.shared != producer_fps.shared
+        {
+            return Ok(false);
+        }
+        let (_, module_fingerprints, _) = self.scan_and_hash_sources(request, &state)?;
+        if prev.module_fingerprints != module_fingerprints {
+            return Ok(false);
+        }
+        let mut old_dependencies = prev
+            .dependencies
+            .iter()
+            .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
+            .collect::<Vec<_>>();
+        let mut new_dependencies = request
+            .dependencies
+            .iter()
+            .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
+            .collect::<Vec<_>>();
+        old_dependencies.sort();
+        new_dependencies.sort();
+        if old_dependencies != new_dependencies {
+            return Ok(false);
+        }
+        let Some(bytes) = fs::read(state.object_path(&prev.artifact_digest))
+            .ok()
+            .filter(|bytes| ArtifactDigest::digest(bytes) == prev.artifact_digest)
+        else {
+            return Ok(false);
+        };
+        crate::perf_counter!(telos_observability::PerfCounter::PriorObjectReadCount, 1);
+        Ok(validate_cached(&prev, &bytes).is_ok())
+    }
+
     fn build_inner<P, F, V, W, E>(
         &self,
         request: &BuildRequest<'_>,
@@ -483,9 +550,7 @@ impl IncrementalBuilder {
                             if is_exact_fresh {
                                 // Ensure output projection is synchronized using already-read &bytes (no duplicate read!)
                                 if let Some(proj_path) = request.projection {
-                                    if !proj_path.exists()
-                                        || fs::read(proj_path).ok().map(|b| ArtifactDigest::digest(&b)) != Some(prev.artifact_digest)
-                                    {
+                                    if !proj_path.exists() || fs::read(proj_path).ok().map(|b| ArtifactDigest::digest(&b)) != Some(prev.artifact_digest) {
                                         write_projection(proj_path, &bytes)?;
                                     }
                                 }

@@ -101,61 +101,13 @@ pub fn build_package_artifact_incremental(
     // These values contain stable package identities and aliases, never plan
     // indexes, artifact locations or source-root host paths. Producer changes
     // invalidate this private configuration encoding automatically.
-    let mut configuration = ArtifactHasher::new_domain("telos:package-configuration:v1");
-    configuration.write(
-        format!(
-            "{:?}",
-            (
-                resolved.normalized_graph(),
-                &resolved.toolchain,
-                &resolved.configuration,
-                &resolved.request.target.target,
-                &resolved.request.target.entry,
-                &source.entry,
-                options.documentation,
-            )
-        )
-        .as_bytes(),
-    );
-    let configuration = configuration.finalize();
-    let target = ArtifactDigest::digest(
-        format!(
-            "{:?}",
-            (
-                &resolved.request.target.target,
-                &resolved.request.target.entry,
-                &source.entry,
-                options.documentation,
-            )
-        )
-        .as_bytes(),
-    );
-    let mut dependencies = vec![
-        ResolvedDependencyArtifact {
-            name: "@universe".into(),
-            artifact_digest: universe.artifact_digest(),
-            interface_digest: universe.header().interface_digest,
-        },
-        ResolvedDependencyArtifact {
-            name: "@configuration".into(),
-            artifact_digest: configuration,
-            interface_digest: configuration,
-        },
-    ];
-    let artifact_nodes = resolved.projects.iter().filter(|node| matches!(node.input, ProjectInputAuthority::Artifact(_)));
-    for (node, dep) in artifact_nodes.zip(graph.dependency_artifacts.iter()) {
-        dependencies.push(ResolvedDependencyArtifact {
-            name: format!("{}@{}", node.package.name, node.package.version),
-            artifact_digest: dep.artifact_digest(),
-            interface_digest: dep.interface_digest(),
-        });
-    }
+    let (profile, dependencies) = package_incremental_inputs(plan, &graph, universe, options, source);
     let request = BuildRequest {
         package_root: &source.source_root,
         package_name: root.package.name.clone(),
         package_namespace: Some(root.package.namespace.to_string()),
         package_version: root.package.version.clone(),
-        profile: format!("{:?}-{target}", resolved.configuration.compile_mode).to_lowercase(),
+        profile,
         state_dir,
         projection: Some(destination),
         dependencies: &dependencies,
@@ -290,8 +242,8 @@ pub fn build_package_artifact_incremental(
                 return Err("cached testing framework artifact has no trusted compiler receipt".into());
             }
             let dep_slices = dep_set.as_slices();
-            let loaded = crate::modules::package_executable::load_package_telosc_from_slices(bytes, universe, &dep_slices, limits)
-                .map_err(|error| error.to_string())?;
+            let loaded =
+                crate::modules::package_executable::load_package_telosc_from_slices(bytes, universe, &dep_slices, limits).map_err(|error| error.to_string())?;
             if !loaded.is_executable() {
                 return Err("prior package lacks executable products".into());
             }
@@ -410,10 +362,137 @@ pub fn emit_executable(
 ///
 /// Fails closed on any mismatch between the plan and the objects it names, and
 /// with the package's diagnostics when it does not analyze cleanly.
+fn package_incremental_inputs(
+    plan: &ValidatedBuildPlan,
+    graph: &crate::modules::package_executable::ResolvedPackageGraph,
+    universe: &LoadedUniverseArtifact,
+    options: &PackageBuildOptions,
+    source: &super::plan::ResolvedSourceAuthority,
+) -> (String, Vec<crate::incremental::ResolvedDependencyArtifact>) {
+    use crate::incremental::ResolvedDependencyArtifact;
+    use telos_compiler_artifact::digest::{ArtifactDigest, ArtifactHasher};
+
+    let resolved = plan.plan();
+    let mut configuration = ArtifactHasher::new_domain("telos:package-configuration:v1");
+    configuration.write(
+        format!(
+            "{:?}",
+            (
+                resolved.normalized_graph(),
+                &resolved.toolchain,
+                &resolved.configuration,
+                &resolved.request.target.target,
+                &resolved.request.target.entry,
+                &source.entry,
+                options.documentation,
+            )
+        )
+        .as_bytes(),
+    );
+    let configuration = configuration.finalize();
+    let target = ArtifactDigest::digest(
+        format!(
+            "{:?}",
+            (
+                &resolved.request.target.target,
+                &resolved.request.target.entry,
+                &source.entry,
+                options.documentation,
+            )
+        )
+        .as_bytes(),
+    );
+    let mut dependencies = vec![
+        ResolvedDependencyArtifact {
+            name: "@universe".into(),
+            artifact_digest: universe.artifact_digest(),
+            interface_digest: universe.header().interface_digest,
+        },
+        ResolvedDependencyArtifact {
+            name: "@configuration".into(),
+            artifact_digest: configuration,
+            interface_digest: configuration,
+        },
+    ];
+    let artifact_nodes = resolved.projects.iter().filter(|node| matches!(node.input, ProjectInputAuthority::Artifact(_)));
+    for (node, dep) in artifact_nodes.zip(graph.dependency_artifacts.iter()) {
+        dependencies.push(ResolvedDependencyArtifact {
+            name: format!("{}@{}", node.package.name, node.package.version),
+            artifact_digest: dep.artifact_digest(),
+            interface_digest: dep.interface_digest(),
+        });
+    }
+    let profile = format!("{:?}-{target}", resolved.configuration.compile_mode).to_lowercase();
+    (profile, dependencies)
+}
+
 pub fn check_package(plan: &ValidatedBuildPlan, universe: &LoadedUniverseArtifact, limits: &ValidationLimits) -> Result<(), PlanExecutionError> {
-    let graph = realize_graph(plan, universe, limits)?;
-    check_package_from_resolved_graph(graph, universe, limits)?;
-    Ok(())
+    crate::perf_span_result!(
+        telos_observability::PerfPhase::PackageCheck,
+        || {
+            let graph = crate::perf_span_result!(
+                telos_observability::PerfPhase::PackageGraphRealization,
+                || realize_graph(plan, universe, limits),
+                |_| telos_observability::PerfOutcome::OtherFailure,
+            )?;
+            check_package_from_resolved_graph(graph, universe, limits)?;
+            Ok(())
+        },
+        |_| telos_observability::PerfOutcome::OtherFailure,
+    )
+}
+
+/// Semantically checks the plan's root package, returning early without root
+/// semantic capture when a prior validated package artifact in `state_dir`
+/// proves exact semantic freshness.
+pub fn check_package_with_state(
+    plan: &ValidatedBuildPlan,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+    state_dir: &Path,
+) -> Result<(), PlanExecutionError> {
+    crate::perf_span_result!(
+        telos_observability::PerfPhase::PackageCheck,
+        || {
+            let graph = crate::perf_span_result!(
+                telos_observability::PerfPhase::PackageGraphRealization,
+                || realize_graph(plan, universe, limits),
+                |_| telos_observability::PerfOutcome::OtherFailure,
+            )?;
+            let resolved = plan.plan();
+            if let Some(root) = resolved.project(resolved.root)
+                && let ProjectInputAuthority::Source(source) = &root.input
+                && crate::modules::testing_framework_authority::framework_for_source(&root.package.name, root.package.namespace.as_str(), &source.source_root)
+                    .is_none()
+            {
+                let options = PackageBuildOptions::default();
+                let (profile, dependencies) = package_incremental_inputs(plan, &graph, universe, &options, source);
+                let request = crate::incremental::BuildRequest {
+                    package_root: &source.source_root,
+                    package_name: root.package.name.clone(),
+                    package_namespace: Some(root.package.namespace.to_string()),
+                    package_version: root.package.version.clone(),
+                    profile,
+                    state_dir,
+                    projection: None,
+                    dependencies: &dependencies,
+                    force_cold: false,
+                    producer_override: None,
+                };
+                let dep_slices = graph.dependency_artifacts.as_slices();
+                if let Ok(true) = crate::incremental::IncrementalBuilder.probe_semantic_freshness(&request, |_, bytes| {
+                    crate::modules::package_executable::load_package_telosc_from_slices(bytes, universe, &dep_slices, limits)
+                        .map(|_| ())
+                        .map_err(|error| error.to_string())
+                }) {
+                    return Ok(());
+                }
+            }
+            check_package_from_resolved_graph(graph, universe, limits)?;
+            Ok(())
+        },
+        |_| telos_observability::PerfOutcome::OtherFailure,
+    )
 }
 
 /// Semantically analyzes the plan's root package and returns its retained

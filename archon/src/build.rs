@@ -19,8 +19,8 @@ use telos_core::modules::{PackageBuildOptions, PackageCompilerImage, PackageDocu
 use telos_core::toolchain::{
     BuildAction, BuildRequest, DependencyKind, OutputRequest, PackageOrigin, PlanExecutionError, PlanProjectId, PlanValidationError, ProjectInputAuthority,
     ResolvedArtifactAuthority, ResolvedBuildPlan, ResolvedCompilationConfiguration, ResolvedDependencyEdge, ResolvedPackageIdentity, ResolvedProjectNode,
-    ResolvedSourceAuthority, SelectedTarget, UniverseAuthority, ValidatedBuildPlan, analyze_package, build_package_artifact_incremental, check_package,
-    document_package,
+    ResolvedSourceAuthority, SelectedTarget, UniverseAuthority, ValidatedBuildPlan, analyze_package, build_package_artifact_incremental,
+    check_package_with_state, document_package,
 };
 use telos_modules::ModuleComponent;
 use thiserror::Error;
@@ -540,7 +540,8 @@ impl<'a> Builder<'a> {
         };
         if request.action == BuildAction::Check {
             let plan = ValidatedBuildPlan::new(self.unit_test_plan(BuildAction::Check, &request.target, OutputRequest::CheckOnly))?;
-            check_package(&plan, &self.toolchain.universe, &self.toolchain.limits).map_err(compile)?;
+            let state = package_state_dir(&self.graph.nodes[root], &self.output_dir);
+            check_package_with_state(&plan, &self.toolchain.universe, &self.toolchain.limits, &state).map_err(compile)?;
             return Ok(RootOutcome {
                 artifact: None,
                 dependency_artifacts: Vec::new(),
@@ -602,7 +603,8 @@ impl<'a> Builder<'a> {
         };
         if request.action == BuildAction::Check {
             let plan = ValidatedBuildPlan::new(self.overlay_plan(BuildAction::Check, &request.target, OutputRequest::CheckOnly)?)?;
-            check_package(&plan, &self.toolchain.universe, &self.toolchain.limits).map_err(compile)?;
+            let state = node.root_dir.join(".telos");
+            check_package_with_state(&plan, &self.toolchain.universe, &self.toolchain.limits, &state).map_err(compile)?;
             return Ok(RootOutcome {
                 artifact: None,
                 dependency_artifacts: Vec::new(),
@@ -656,7 +658,8 @@ impl<'a> Builder<'a> {
         let artifact = match request.action {
             BuildAction::Check => {
                 let plan = ValidatedBuildPlan::new(self.plan(root, BuildAction::Check, &request.target, OutputRequest::CheckOnly, PackageOrigin::Workspace))?;
-                check_package(&plan, &self.toolchain.universe, &self.toolchain.limits).map_err(|error| BuildError::Compile {
+                let state = package_state_dir(&self.graph.nodes[root], &self.output_dir);
+                check_package_with_state(&plan, &self.toolchain.universe, &self.toolchain.limits, &state).map_err(|error| BuildError::Compile {
                     package,
                     error: Box::new(error),
                 })?;
