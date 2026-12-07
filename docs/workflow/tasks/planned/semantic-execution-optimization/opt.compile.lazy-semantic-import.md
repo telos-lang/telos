@@ -49,6 +49,70 @@ Preserve normative semantic authority, dependency completeness, deterministic ca
 
 No weaker artifact trust model, no arbitrary skipping of required validation, no assumption that every import currently decodes all declarations.
 
+## Detailed implementation contract
+
+### Establish whether materialization is the bottleneck
+
+This is deliberately a measure-first ticket. PackageCompilerImage already carries shared Arc-backed modules, linked program, snapshot, canonical query image, dependency fingerprints and external authority ([package_image.rs](../../../../../telos-core/src/modules/package_image.rs#L27-L59)). SCN-015/016 landed authenticated admission reuse and shared dependency artifact bytes. Neither fact proves that a particular unreferenced semantic family is eagerly reconstructed in current builds, nor that laziness would beat admission overhead.
+
+Trace the current loaded package/Universe path before designing any format. The existing artifact import modules separate callable, conformance, witness, projection, type and query products; reuse their owning validation and relocation behavior.
+
+### Patch A — stage-by-stage loader census
+
+| Stage | Required attribution |
+|---|---|
+| Read/map backing | Bytes read/mapped, shared backing reuse |
+| Authenticate/admit | Header/schema/digest/closure checks, mandatory full validation |
+| Decode | Sections and records decoded, allocations and bytes |
+| Relocate | Stable-to-local identities, type/row/value references |
+| Materialize | Canonical semantic tables and query products created |
+| Demand | Actual products referenced by checking and lowering |
+| Runtime/executable | Independent required executable admission work |
+
+Measure phase wall/CPU and RSS; distinguish bytes mapped from bytes touched and actual decoded objects. Compare dependency-heavy clean checks, no-op process builds and source-free execution. If required admission dominates, lazy materialization may not improve wall time even when it lowers allocations; retain a measured deferral.
+
+### Patch B — choose a certifiable family
+
+Start with an immutable structural semantic family whose stable identity and dependencies can be located in an already authenticated artifact. Do not assume the current schema has suitable section offsets/indexes; inspect reader and manifest contracts. If new indexed sections are required, document schema/producer compatibility, versioning and invalidation before implementing. Do not add a second package loader.
+
+```rust
+struct AdmittedSemanticBacking {
+    identity: ArtifactIdentity,
+    producer: ProducerIdentity,
+    bytes: SharedAuthenticatedBytes,
+    // Validated existing or explicitly versioned index.
+}
+enum ProductSlot<T> {
+    Unmaterialized(ValidatedLocation),
+    Materializing,
+    Ready(T),
+    Rejected(AdmissionFailure),
+}
+```
+
+Conceptual state only: reuse existing import/cache types. A validated location is not itself a validated semantic value; the transition to Ready runs all required record, relocation and dependency checks. Prevent duplicate work with existing acquisition synchronization or a single-flight mechanism if actual concurrency requires it. A recursion cycle is handled by the owning semantic product contract, not by returning a partial object.
+
+### Patch C — mandatory validation and negative authority
+
+Authentication and mandatory structural/cross-reference validation must remain complete even when a value is unreferenced. Separate required scanning from optional allocation/reconstruction, and explicitly state what is validated at admission versus at materialization under the existing format rules. Do not postpone malformed unreferenced content rejection if admission currently requires it. Candidate indexes must expose complete relevant contributions and empty/fallback buckets; demand cannot mean overlooking an unmaterialized matching impl.
+
+Keep admitted immutable backing alive for all outstanding product references. Stable identity relocation and type store overlay ownership must preserve shared canonical IDs. Materialization must obey caller allocation/recursion/step limits; cancellation does not publish a Ready slot. Handle stale/missing dependencies, invalid index offsets, overlapping/duplicate records and cross-reference anomalies through existing artifact errors. No hidden source reads in source-denied operation.
+
+### Patch D — qualification and adoption
+
+| Fixture | Required observation |
+|---|---|
+| Dependency with many unused exports | Optional materialization follows referenced subset |
+| Repeated demand for same product | Reuse admitted typed value without repeated decode |
+| Referenced transitive products | All dependencies available, no partial publication |
+| Malformed unreferenced record | Same mandatory admission disposition |
+| Corrupt index or stable-ID reference | Fail closed; no unsafe partial import |
+| Matching impl in unused declaration set | Complete candidate discovery and negative authority |
+| Source-free dependency | Identical output without source fallback |
+| First-use latency | No unacceptable deferred latency or repeated IO |
+
+Hold referenced subset fixed, increase unreferenced exports geometrically, and report mandatory admission separately from optional materialization, peak/retained RSS and time-to-first-use. Compare full cold compile and repeated requests; measure the index and lazy slot overhead. Expand family by family only where net benefit is demonstrated. If the existing architecture already materializes on demand, or the mandatory validation floor eliminates benefit, close the investigation as deferred-with-evidence without unnecessary format changes.
+
 ## Verification and acceptance
 
 - [ ] Fixed referenced product subset with increasing unreferenced exports: report mandatory admission separately from optional materialization; certified optional decode/materialization scales with demand.

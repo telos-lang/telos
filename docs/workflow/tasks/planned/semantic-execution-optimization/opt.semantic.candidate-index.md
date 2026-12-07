@@ -48,6 +48,71 @@ Preserve normative semantic authority, dependency completeness, deterministic ca
 
 No global negative cache, no first-match selection, no duplicate ConformanceIndex authority; do not force nominal indexing for unsupported heads.
 
+## Detailed implementation contract
+
+### Current lookup and mutation architecture
+
+ConformanceIndex stores canonical contributions in ParentMap with optional immutable parent. query_exact filters every lookup-eligible contribution by trait identity and arity before matching target and trait arguments; query_target scans them before collecting referenced impl parameters. remove_source scans to discover impl IDs, then remove scans again. TraitDispatchIndex already has receiver-family/selector/side buckets, but resolve_trait_evidenced_candidates enumerates all trait surfaces, matches requirements and scans the receiver bucket inside each matching trait. This duplicates discovery and is independent of the actual proof solver cost.
+
+The target is not to precompute every possible conformance. It is to bound enumeration to a complete conservative candidate superset and keep the current matcher/proof authority.
+
+### Patch A — exact query index and conservative classifier
+
+```rust
+enum HeadClass {
+    Nominal(DeclarationId),
+    Structural(StructuralFamily),
+    Generic,
+    Fallback,
+}
+struct ConformanceSecondaryIndex {
+    by_trait: Map<TraitArityKey, Bucket>,
+    by_target: Map<HeadClass, Bucket>,
+    by_trait_target: Map<(TraitArityKey, HeadClass), Bucket>,
+    by_impl: Map<ImplId, Bucket>,
+    by_module: Map<ModuleId, Bucket>,
+}
+```
+
+Use actual canonical IDs and matcher semantics, not spelling, TypeId allocation order or a lossy shape hash. Nominal/applied family indexing is initially easiest; ensure sum-root/case matching, structural types, generic binders, projection and higher-kinded cases remain discoverable via applicable fallback buckets. An unknown query head must visit a conservative larger set. Separate target-only lookup from exact trait lookup. Deduplicate contribution IDs across buckets while preserving reference deterministic order.
+
+Build indexes from canonical contribution storage at creation/admission and update them atomically on insert/retire/replacement. A canonical parent remains read-only; local overlays cannot mutate or shadow frozen contributions outside the current contract. Use source ownership indexes for removal, avoiding full scans on local changes. Measure index build and update cost separately.
+
+### Patch B — trait requirement selector index
+
+Index requirement identity by selector and dispatch side, with per-trait lookup as needed. The owning trait surface remains authoritative for signature, inheritance, visibility and requirement selection. Resolve explicit contributions by joining relevant receiver/selector buckets to matching requirement IDs; enumerate each relevant bucket once. For derived rules, discover all applicable trait/rule combinations from the same indexed requirement set. Preserve multiply inherited requirement expansion and trait-default handling.
+
+```text
+requested (receiver, selector, side)
+  -> matching requirement IDs
+  -> applicable explicit / generic / derived / fallback buckets
+  -> canonical head matching and trait-ref specialization
+  -> deduplicated goal set
+  -> existing proof and normative selection
+```
+
+Do not replace generic conformance proof resolution with a selected bucket entry. A bucket enumerates possible contributions; it does not certify applicability.
+
+### Patch C — dependency authority / SCN-004
+
+| Observation | Why required |
+|---|---|
+| Exact trait/head bucket, even empty | Matching impl introduction changes answer |
+| Generic/blanket and structural buckets | Broad new impl may apply |
+| Fallback buckets | Unclassified potential matches |
+| Derived rules | Proof may be synthesized without explicit head |
+| Trait requirement surface and selector index | Added/removed/inherited requirements change discovery |
+| Visibility/import and guards | Candidate membership/applicability may change |
+| Selected signature/witness proof products | Result payload authority |
+
+Define deterministic bucket fingerprints from stable identities and selection-relevant product dependencies; avoid whole-program fingerprints for certified exact families. Use existing QueryKind/TraitDispatchBucket products and SCN-004's owning schema where applicable; extend only through a documented authority decision. Empty bucket identity must be a stable queryable product so addition invalidates prior misses. A fallback global observation is safe but remains a measured conservative limitation; no persistent proof certification until all searched families have complete observations.
+
+### Patch D — differential and mutation fixtures
+
+Compare full candidate sets before proof, exact bindings/trait applications after matching, normative found/ambiguous/terminal outcomes and dependency observations. Retain old enumeration only in tests/reference mode. Test unrelated and matching additions, blanket addition to previously empty query, guard/signature edit, import/visibility change, source removal/readdition, frozen parent plus overlay, structural and unresolved head, derived and inherited candidates, same selector on unrelated traits.
+
+Measure exact and target-only lookups independently at fixed applicable candidate count while unrelated implementation population and trait surface population grow. Record candidate scans, head matches, substitutions, proof attempts, bucket reads, index update time and retained bytes. Include cold initial build and small edit invalidation. Completion of search acceleration is distinct from completion of SCN-004 persistence authority; record each gate separately.
+
 ## Verification and acceptance
 
 - [ ] Old/new candidate-set, ordering, ambiguity and coherence parity across exact/generic/conditional/derived/inherited/structural and unresolved forms; explicit matching and unrelated additions/removals.

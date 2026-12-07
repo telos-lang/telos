@@ -49,6 +49,61 @@ Preserve normative semantic authority, dependency completeness, deterministic ca
 
 No wholesale map conversion, no rollback by mutating old readers, no replacement of existing incremental invalidation engine.
 
+## Detailed implementation contract
+
+### Distinguish copies from handles
+
+A clone in session.rs can be an inexpensive Arc handle, a persistent map root, a sharded container with local copy-on-write, or a complete entry/deep payload copy. Do not optimize by grep count. The existing [QueryScheduler](../../../../../telos-semantic/src/db/scheduler.rs) is small and exposes enqueue/pop/clear; db/mod.rs snapshots it conditionally through scheduler_mut. The presence of a clone does not show that production one-body edits exercise it. SCN-024 owns the retained-session floor and SCN-013 the scheduler-specific census/journal.
+
+### Patch A — per-root attribution sheet
+
+Populate at implementation HEAD with concrete type, clone cost, frequency, ownership, mutated fraction and reader lifetime.
+
+| Root family | Starting source seam | Likely candidate strategy (verify) |
+|---|---|---|
+| Type/static store | session.rs update entry | Preserve frozen backing/overlay; avoid global relocation |
+| Declaration structure/signature fingerprints | session.rs update and signature comparison | Changed module shard or per-key delta |
+| Alias source/reverse/contract | session.rs alias handling | Per-key edge update |
+| Generic header dependencies/reverse | session.rs header publication | Local edge delta |
+| Resolved imports | session.rs import products | Changed module replacement |
+| Lifecycle fields and diagnostics | session.rs publication | Retire/replace affected entries |
+| Query scheduler | db/mod.rs scheduler_mut | Journal only if production hotspot |
+
+Record separate timings for snapshot acquisition, transaction entry, diff computation, provider execution, publication/freeze and old snapshot retirement. Track entries traversed/copied and allocated bytes per root; distinguish shared handle clone from deep copy. Existing canonical products and dependency graph must remain authoritative.
+
+### Patch B — local mutation and retirement
+
+```rust
+struct RevisionChangeSet {
+    changed_modules: ModuleSet,
+    changed_declarations: DeclarationSet,
+    changed_callables: CallableSet,
+    changed_buckets: BucketSet,
+    retired_products: QueryKeySet,
+}
+```
+
+Reuse the existing contribution delta rather than introducing another change detector. For each product family define insertion, replacement, deletion, readdition, no-op and rollback. Reverse dependency edges must be removed when their source changes or retires. Diagnostic replacement is scoped to its owning product/module; stale errors from deleted declarations cannot survive. Compute fingerprints from actual changed authority rather than comparing entire maps if the change set is complete.
+
+Prefer a per-key journal for dense mutable state with short transactions, immutable shared shards for large published module data, and existing persistent maps where read/update tradeoffs justify them. A previous snapshot may outlive the update; it must never observe speculative writes.
+
+### Patch C — conditional scheduler journal
+
+First trace actual scheduler_mut callers and transaction frequency. If exercised materially, restrict mutable access to journal-aware operations. Inverse operations restore membership, ordering and any dedup state; clear requires a bounded ownership strategy rather than accidentally recording full history for every enqueue. Nested/failed transactions must restore the exact previous logical queue and dependency graph. If scheduler snapshots are immaterial, document the evidence under SCN-013 and focus on dominant roots instead.
+
+### Patch D — publication and lifetime verification
+
+| Scenario | Required invariant |
+|---|---|
+| Old reader held over successful edit | Old semantic products unchanged |
+| Cancellation/failure after each mutation stage | No partially published root; rollback restores graph and diagnostics |
+| Delete then readd module | No stale reverse edges or duplicate authority |
+| Signature edit / body-only edit | Correct dependent invalidation, unaffected providers not run |
+| Repeat edit/revert with history retained | Predictable retained memory, no orphaned generations |
+| Cold rebuild after edit | Equivalent canonical output |
+
+Use fixed one-body edits over increasing workspace sizes; report copy/scan counts for optimized roots and unrelated workspace size, including source diff and mandatory validation separately. Use a second matrix with fixed workspace but increasing retained revision history. Track old reader lifetime, peak RSS, retained bytes after drop, and ordinary lookup overhead. A successful local root migration is not complete SCN-024 if another dominant global floor remains; name and rank residual roots.
+
 ## Verification and acceptance
 
 - [ ] Fixed one-body change with growing unrelated modules: optimized root has no full-entry scan/copy, recorded provider counts and copied entries stay local.

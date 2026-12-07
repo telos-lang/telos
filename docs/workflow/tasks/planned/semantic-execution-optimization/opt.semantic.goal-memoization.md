@@ -48,6 +48,77 @@ Preserve normative semantic authority, dependency completeness, deterministic ca
 
 No process-global pair-only cache, no storing operational terminals as false, no broad canonical solver rewrite before evidence.
 
+## Detailed implementation contract
+
+### Existing cache and authority risks
+
+The current bounded cache is intentionally more conservative than a general process-wide relation table. Preserve its cycle eligibility and dependency capture. The context constructs authority from store ID, variance epoch, wrapper address and a hash of assumptions; the generic-evidence path may own/copy evidence before lookup. These are opportunities to reduce preparation cost, not evidence of an existing observed wrong answer. A pointer can be reused after a wrapper's lifetime, and a hash is not proof of structural equality; neither may become the sole widened-cache authority.
+
+### Patch A — quantify and optimize the existing hit path
+
+Instrument relation requests by kind, exact authority and outcome, recursive memo hits versus scoped hits, key preparation time, dependency replay, cache admission/eviction, assumption materialization and memory. A cheap identity relation should not pay for expensive cache preparation unnecessarily, provided control and dependency semantics permit the bypass. Replace contains_key/get with a single lookup where the actual code and borrow contract permit it. Avoid copying dependency payload repeatedly; use immutable shared handles or interned sets where measured, with exact replay into the caller.
+
+### Patch B — exact environment identity
+
+```rust
+struct GoalAuthority {
+    store: TypeStoreIdentity,
+    hierarchy: HierarchyRevision,
+    variance: VarianceEpoch,
+    environment: GenericEnvironmentId,
+}
+struct ClosedRelationKey {
+    authority: GoalAuthority,
+    relation: RelationKind,
+    left: TypeId,
+    right: TypeId,
+}
+```
+
+Intern immutable environment data under exact equality, potentially with parent-plus-delta composition. Include all assumptions, rigid scopes, branch proof sets and local constraints that the relation can observe. A closed goal must be certified free of local/rigid/projection dependence, or have a narrower correct authority. Identity of a frozen parent and local overlay must prevent confusing different TypeId namespaces. In-process IDs are not stable artifact keys.
+
+### Patch C — revision-scoped certified reuse
+
+| Result | Initial disposition |
+|---|---|
+| Definitive cycle-free proof | Admit with dependency set |
+| Definitive refutation | Admit only with complete negative authority |
+| Unresolved/blocked/dynamic | Recompute or defer; not false |
+| Ambiguous | Defer unless completeness and result payload separately certified |
+| Provisional recursive result | Do not independently admit |
+| Cancelled/budget/internal | Never cache as semantic conclusion |
+
+Every cache hit checks current authority, cancellation and resource rules, replays observed dependencies, and returns the correct proof/refutation payload. A recursion depth or remaining grant can influence eligibility; preserve hard limits and existing operational control rather than manufacture a terminal from cached logical false. Bound cache entries and retained bytes; use an eviction policy with measured hit benefit. Revision retirement must release obsolete entries unless they are safely shared immutable products.
+
+Start with assumption-independent closed nominal relations and pure structural cases. Extend to receiver projection and conformance only after candidate-index authority includes empty, blanket, fallback and derived buckets. Do not share inference-local variable IDs between callables.
+
+### Patch D — canonical generic goals (conditional milestone)
+
+Only after duplicate-goal measurements justify it, canonicalize ordinary inference variables by first occurrence in a structurally canonical predicate plus environment. A response contains certainty, canonical substitutions, residual constraints, evidence and observed dependencies. Instantiate the response into the current caller's solver under a transaction; check kinds, scope/universe/escape restrictions, and existing obligations. Two equivalent variable-numberings must share a key without sharing actual local IDs.
+
+```text
+goal(?v17, ?v21) -> canonical goal(^0, ^1)
+cached response: ^0 <: Bound, ^1 = Concrete
+instantiate -> constraints on caller-local variables only
+```
+
+Rows, packs, static values, higher-kinded forms, rigid/existential variables and GADT branch refinements require separately certified encodings. Leave them on existing paths until their response and scope semantics are complete. Do not equate canonicalization with normalization of every projection.
+
+### Verification and cost model
+
+| Mutation / condition | Required cache behavior |
+|---|---|
+| Same closed goal in two callables | Reuse within exact revision |
+| Different assumptions with equal hash | No conflation |
+| Reused wrapper address | No stale authority hit |
+| Variance, hierarchy or header edit | Invalidated appropriately |
+| New matching or blanket conformance | Invalidate negative proof |
+| Recursive provisional proof | No independent definitive hit |
+| Same goal with different local variable IDs | Correct caller-local constraint relocation |
+| Cancellation at hit | Operational terminal honored |
+
+Report key preparation plus lookup plus dependency replay versus recomputation; retained cache bytes and hit distributions by relation kind; cold, repeated-callable and revision edit cases. If canonicalization costs exceed savings for a family, retain simpler closed reuse. Closure may be staged by certified family, but the ledger must name unsupported canonical forms and outstanding authority gates.
+
 ## Verification and acceptance
 
 - [ ] Cold/cache parity with hierarchy/variance/assumption/visibility changes, identical-looking local variables, collision tests, depth limits, cycles and cancellation.

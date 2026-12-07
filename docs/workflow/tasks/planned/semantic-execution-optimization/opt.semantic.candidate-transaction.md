@@ -46,6 +46,70 @@ Preserve normative semantic authority, dependency completeness, deterministic ca
 
 No speculative semantic publication, no rollback of resource expenditure, no requirement to remove winner replay before complete publication parity.
 
+## Detailed implementation contract
+
+### Why coordinator-level transactions are needed
+
+The current coordinator owns a type inference session plus an Rc<RefCell<RecordRowSolver<InferenceTerm>>>; the session uses a Weak link to that row solver. Its fork explicitly detaches both. A type-only snapshot would therefore not preserve speculation isolation. The [row solver](../../../../../telos-semantic/src/types/row_solver.rs#L218-L285) already has RowSolverRollback, begin/commit/rollback_transaction and nested merge behavior. It journals substitutions, allocation lengths and lacks additions. Those methods are private and operation-scoped; assess how to compose them with a coordinator checkpoint rather than assume a public nested checkpoint API exists.
+
+The confirmed contextual variant caller obtains inherited expression identities and rejects only definitive diagnostics without a blocked/terminal condition. This is broader than solving a single type relation. The first transaction slice must preserve the existing CheckingContext isolation; it replaces inherited solver copying, not every context clone.
+
+### Patch A — mutation inventory and isolation model
+
+| Owner | State requiring disposition |
+|---|---|
+| Type inference | Slots, parent/representative links, support, bounds, substitutions, watchers, frames and counters |
+| Constraint work | Stable constraints, required premises, residual obligations, lexically proven constraints, active constraint index |
+| Scheduling | Dirty constraint/edge membership and queues, dirty term/bound sets, queued/pending row equations |
+| Row inference | Next var, allocation list, substitutions, lacks vector and index, nested rollback |
+| Coordinator | Row variable frame ownership, row parameter bindings, type-to-row weak link |
+| Checker context | Local facts, staged call products, deferred static definitions, diagnostics, proof dependencies |
+| Shared authority | Store interning, dependency observation, cancellation, budget and operational terminals |
+
+For every mutation identify whether it is append/truncate, overwrite/restore, insert/remove, queue push/pop or derived reconstruction. Test that the full solver state after rollback equals its pre-checkpoint state modulo explicitly monotonic canonical allocations and consumed resources. Do not compare only substitutions.
+
+### Patch B — coordinated checkpoint protocol
+
+```rust
+struct Checkpoint {
+    owner: InferenceContextId,
+    generation: SolverGeneration,
+    type_undo_offset: usize,
+    row_undo_offset: usize,
+    allocations: AllocationWatermarks,
+}
+enum SpeculationExit<T> {
+    Result(T),
+    Terminal(AnalysisControlTerminal),
+}
+```
+
+Checkpoints are stack-disciplined. A nested commit folds its undo history into its parent so outer rollback restores the original state; the outermost successful commit discards undo records. Rollback applies inverse operations in reverse order before truncating IDs whose references they might contain. Reuse a coordinator-scoped RAII guard or equivalent guaranteed cleanup across early returns; the design must respect RefCell borrowing and avoid reentrant mutable borrows. Rollback itself cannot consume a fresh semantic budget or fail partway.
+
+Union-find path compression mutates state even on reads. Either journal every compressed parent or temporarily use rollback-friendly noncompressing lookup with union-by-rank/size. Keep existing support/provenance merge semantics; do not choose representatives by arbitrary HashMap order.
+
+### Patch C — resource and publication partition
+
+A rejected candidate's constraints, row changes, diagnostics, expression facts and staged publication do not survive. Observed search dependencies remain according to the existing caller contract, including negative dependencies needed to invalidate a selection. A cancellation or exhausted shared budget remains terminal and cannot disappear after rollback. Canonical interning may remain monotonic only for values that do not contain retired inference-local IDs; verify term conversion/materialization paths rather than assume all TypeId values are safe.
+
+Initially retain the existing live winner check. To avoid it later requires a certified result with complete publication, not merely a vector of constraints. A solver delta is replayable only against the same checkpoint generation, frame context, expected types, dependencies and flow facts. For stale or incomplete deltas, recheck through the current authoritative path.
+
+### Patch D — adoption and scaling
+
+Start with the known contextual-variant caller, using the existing detached fork as a reference. Compare candidate result, inherited solver before/after, terminal, dependency set and diagnostics; then measure copied entries versus journal entries. Do not generalize to flow probes or ordinary calls until their mutation/publication boundary is independently verified. Work that merely clones smaller objects but still copies all inherited slots is partial.
+
+| Failure fixture | Required behavior |
+|---|---|
+| Outer snapshot, inner commit, outer rollback | Original type and row state restored |
+| Merge representatives and compress parents | No stale parent or watcher |
+| Row extension plus lacks conflict | Lacks index and variable IDs restored |
+| Rejected candidate then valid candidate | Second starts at identical logical state |
+| Candidate introduces contextual diagnostics | No leaked rejected diagnostics |
+| Cancellation at each mutation boundary | Shared terminal preserved; solver restored |
+| Candidate order permutation | Same normative ambiguity/selection |
+
+Measure fixed mutations with inherited solver size N = 16, 128, 1024 and a realistic upper range. Count total context clones separately from coordinator clones. Target proportional journal work; report nested depth, journal peak, retained capacity and rollback CPU. Qualification must demonstrate a production caller benefit, not only a synthetic rollback microbenchmark.
+
 ## Verification and acceptance
 
 - [ ] Nested checkpoint, merge, row lacks, failed-then-successful probe, ambiguity, reordered candidates, cancellation at mutation boundaries and frame lifetime tests agree with fork reference.

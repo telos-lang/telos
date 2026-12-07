@@ -46,6 +46,78 @@ Preserve normative semantic authority, dependency completeness, deterministic ca
 
 Do not replace TypeStore, introduce eager global summary scans, or merge checked/unchecked cache semantics.
 
+## Detailed implementation contract
+
+### Existing rewrite behavior and opportunity
+
+The current checked and unchecked substitution paths memoize within an application; they already have a leaf fast path and preserve identity when a reconstructed form is unchanged. This avoids some interning but does not avoid entering an unaffected nonleaf subtree or cloning its payload. A generic signature can contain many closed nested types even when only one type parameter is replaced. The target is a zero-traversal identity decision before the structural clone, not a second type normalization pass.
+
+Receiver specialization is a related repeated computation but has a different authority boundary: it walks the nominal hierarchy, binds owner parameters, builds a path and retains original receiver for Self. A pure rewrite summary alone cannot justify caching hierarchy-dependent specialization.
+
+### Patch A — free-dependency classification
+
+Build an exhaustive match against the live canonical type algebra. For every variant document free parameter domain, whether a binder shadows identities, and whether a checked operation can fail even without substitution overlap.
+
+| Form family | Required analysis |
+|---|---|
+| Closed primitives/nominals | Confirm no rewrite-sensitive payload |
+| Parameter/static argument | Distinguish type and value bindings |
+| Applied form | Union origin and argument dependencies |
+| Record row | Field types and tail parameter; row binder/lacks semantics |
+| Tuple/pack/mapped pack | All lanes, expansion source, mapped binder scope |
+| Callable/type lambda | Free dependencies excluding bound parameters; scoped terms |
+| Projection/static application | Subject, arguments and any external normalization authority |
+| Unknown/new form | Conservative Unknown until certified |
+
+A summary can be a compact tagged closed/single/small-set/general/unknown representation. Use immutable canonical identities and lazily compute or maintain summaries at interning where cost justifies it. A Bloom-style approximate summary is acceptable only as a negative test with no false negatives; positive overlap can fall back. Do not infer closed from an incomplete visitor.
+
+### Patch B — early exit and reusable sessions
+
+```rust
+fn apply_certified(ty: TypeId, subst: &Substitution, cx: &mut RewriteContext)
+    -> Result<TypeId, RewriteError>
+{
+    if cx.can_skip_checked_work(ty)
+        && cx.dependencies(ty).proven_disjoint(subst.domain())
+    {
+        return Ok(ty);
+    }
+    cx.rewrite_existing(ty, subst)
+}
+```
+
+The checked-path predicate is essential: empty overlap does not necessarily imply that validation/normalization obligations can be skipped. Verify checked and unchecked semantics independently and preserve exact errors. A summary lookup must be cheaper than the traversal it avoids. Start with closed/disjoint applied subtrees, then extend by type family. Reuse memo across signature parameter/result roots with the same immutable substitution and arena, not across unrelated binder contexts. Store checked failures only if their identity and authority are complete; initially prefer successful pure rewrites.
+
+### Patch C — receiver specialization reuse
+
+Use an exact key over receiver TypeId, target owner, hierarchy/store and generic-header authority. Preserve full ReceiverSpecialization environment and path if consumers require it; a compact memo may store a shared immutable environment/path and avoid reconstructing the same result. Track hierarchy reads for dependency replay; no unqualified cache for TargetNotReachable in mutable worlds.
+
+Verify these current behaviors explicitly:
+
+- Unsaturated nominal/class-object forms synthesize symbolic owner parameters, including row-kind parameters.
+- Original receiver identity binds Self, even when owner is inherited.
+- Only the canonical Universe Any implicit-root case is permitted; same-spelling declarations do not acquire root behavior.
+- Invalid explicit generic superclass template and inheritance cycles are not recovered as implicit Any.
+- Resource terminal/cancellation never become a cached specialization failure.
+
+### Patch D — ownership and instrumentation
+
+Coordinate the environment identity with goal-memoization. A pure substitution memo can be narrow and revision-local; projection normalization and specialization require additional observed authority. Do not create a second canonical TypeStore or persist local TypeId cache keys.
+
+Measure summary computations and bytes, closed/disjoint fast hits, overlap/unknown fallbacks, visited nodes and cloned TypeData payloads, rewrite allocations, memo hit rate and receiver path length. Include construction and lookup cost on small simple types.
+
+| Scaling / parity fixture | Required observation |
+|---|---|
+| Deep closed subtree beside T | No traversal of closed subtree after summary |
+| Nonempty unrelated substitution | Identity and no affected node visits |
+| Scoped shadowed parameter | No accidental substitution into binder |
+| Row/static/pack/projection | Equivalent checked/unchecked results or fallback |
+| Invalid checked input | Same error; fast path cannot hide validation |
+| Repeated inherited generic receiver | Certified reuse, correct Self/path |
+| Header/hierarchy edit | Recompute under new authority |
+
+Record which forms are certified rather than marking the entire type algebra optimized based on an ordinary nominal test.
+
 ## Verification and acceptance
 
 - [ ] Differential substitution across all type forms including scoped binders, static arguments, rows/packs and checked errors; unknown summaries use reference path.
