@@ -224,7 +224,7 @@ Do not read an uninitialized cache slot.
 
 ### Product-valued phi/join
 
-Out of initial scope unless all incoming paths refer to the same virtual storage and cache state can be proven.
+Out of initial scope here unless all incoming paths refer to the same virtual storage and cache state can be proven. General same-shape leaf joins are owned by `opt.data.cfg-product-joins`; this ticket should preserve compatible cache/materialization state across those joins when that later ticket lands.
 
 ## Loop semantics
 
@@ -256,7 +256,7 @@ Implementation options include:
 - conservative loop peeling;
 - dedicated compiler-internal lazy cache operation.
 
-Choose the smallest mechanism justified by rank 3 telemetry. The ticket should not add a new bytecode unless existing control-flow/local operations make the hot reused path too expensive.
+Choose the smallest mechanism justified by `opt.data.materialization-attribution` telemetry. The ticket should not add a new bytecode unless existing control-flow/local operations make the hot reused path too expensive.
 
 ### Construction and use at same loop depth
 
@@ -393,7 +393,7 @@ Do not add a cache slot for a one-leaf product with one one-shot whole use and n
 
 ### Phase A — attribution gate
 
-Use rank 3 to identify:
+Use `opt.data.materialization-attribution` to identify:
 
 - `MultipleWholeValueUses` dynamic importance;
 - `RepeatedLoopWholeUse` importance;
@@ -419,7 +419,7 @@ Use dedicated cache slot while preserving leaves.
 
 ### Phase F — alias sharing
 
-Attach cache to rank 8 root storage.
+Attach cache to `opt.data.alias-propagation` root storage.
 
 ### Phase G — branch-aware planning
 
@@ -500,14 +500,13 @@ For a loop-reuse slice, repeated materialization count should fall from O(iterat
 - general escape analysis;
 - general LICM;
 - arbitrary object allocation sinking;
-- mutable products;
-- identity-bearing classes;
-- universal SSA/phi construction;
+- mutable identity-bearing products/classes; reassigned transparent-product bindings are owned by `opt.data.mutable-local-scalarization`;
+- universal SSA/phi construction; same-shape product joins are owned by `opt.data.cfg-product-joins`;
 - unboxed interprocedural ABI;
 - compact Data representation.
 
 ## Start/finish gate
 
-Start only if rank 3 shows whole-value policy is materially blocking useful virtualization, or rank 10 needs the mechanism for inline regions.
+Start only if `opt.data.materialization-attribution` shows whole-value policy is materially blocking useful virtualization, or `opt.data.inlined-call-scalarization` needs the mechanism for inline regions.
 
 The first closure point is straight-line delayed/cached materialization with exact type/GC parity. Branch/loop sophistication should be added only when telemetry proves it pays.
