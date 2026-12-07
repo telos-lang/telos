@@ -210,6 +210,39 @@ pub enum PerfPhase {
     SemanticUpdateCallableBodiesInitialMain,
     #[serde(rename = "semantic.callable_signature_snapshot")]
     SemanticCallableSignatureSnapshot,
+    #[serde(rename = "semantic.callable_signature_snapshot.drop")]
+    SemanticCallableSignatureSnapshotDrop,
+    #[serde(rename = "semantic.body_session.revalidation")]
+    SemanticBodySessionRevalidation,
+    #[serde(rename = "semantic.body_session.witness_revalidation")]
+    SemanticBodySessionWitnessRevalidation,
+    #[serde(rename = "semantic.body_session.validation_publication")]
+    SemanticBodySessionValidationPublication,
+    #[serde(rename = "semantic.body_session.effective_signature_publication")]
+    SemanticBodySessionEffectiveSignaturePublication,
+    #[serde(rename = "semantic.body_session.field_lifecycle")]
+    SemanticBodySessionFieldLifecycle,
+    #[serde(rename = "semantic.body_session.conformance_settlement")]
+    SemanticBodySessionConformanceSettlement,
+    #[serde(rename = "semantic.body_session.generic_barrier")]
+    SemanticBodySessionGenericBarrier,
+    #[serde(rename = "semantic.body_session.witness_plans")]
+    SemanticBodySessionWitnessPlans,
+
+    #[serde(rename = "callable_body.request")]
+    CallableBodyRequest,
+    #[serde(rename = "callable_body.checker")]
+    CallableBodyChecker,
+    #[serde(rename = "callable_body.post_checker")]
+    CallableBodyPostChecker,
+    #[serde(rename = "callable_body.contract_currentness")]
+    CallableBodyContractCurrentness,
+    #[serde(rename = "callable_body.dependency_replay.query")]
+    CallableBodyQueryDependencyReplay,
+    #[serde(rename = "callable_body.dependency_replay.session")]
+    CallableBodySessionDependencyReplay,
+    #[serde(rename = "callable_body.wake_roots")]
+    CallableBodyWakeRoots,
     #[serde(rename = "callable_body.preparation")]
     CallableBodyPreparation,
     #[serde(rename = "callable_body.reuse_validation")]

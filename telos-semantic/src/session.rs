@@ -9618,6 +9618,8 @@ impl SemanticWorkspaceSession {
         #[cfg(feature = "perf-observability")]
         let perf_initial_setup =
             telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateCallableBodiesInitialSetup);
+        #[cfg(feature = "perf-observability")]
+        let perf_initial_setup_installed = perf_initial_setup.child_context().install_current_thread();
 
         let mut callable_analyses = previous_snapshot.as_ref().map_or_else(HashMap::new, |snapshot| {
             snapshot
@@ -9770,10 +9772,14 @@ impl SemanticWorkspaceSession {
         )?;
 
         #[cfg(feature = "perf-observability")]
+        drop(perf_initial_setup_installed);
+        #[cfg(feature = "perf-observability")]
         perf_initial_setup.finish(telos_observability::PerfOutcome::Success);
         #[cfg(feature = "perf-observability")]
         let perf_initial_first_pass =
             telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateCallableBodiesInitialFirstPass);
+        #[cfg(feature = "perf-observability")]
+        let perf_initial_first_pass_installed = perf_initial_first_pass.child_context().install_current_thread();
 
         // Trait defaults are checked once against the complete abstract
         // contract. They receive the trait header directly instead of
@@ -10600,23 +10606,7 @@ impl SemanticWorkspaceSession {
                 {
                     continue;
                 }
-                let module_fn_signature_snapshot = {
-                    #[cfg(feature = "perf-observability")]
-                    let _sig_snap_span = {
-                        let perf = telos_observability::PerfContext::current_thread();
-                        if perf.is_enabled() {
-                            perf.record_counter(telos_observability::PerfCounter::CallableSignatureSnapshots, 1);
-                            perf.record_counter(
-                                telos_observability::PerfCounter::CallableSignatureSnapshotEntries,
-                                callable_signatures.len() as u64,
-                            );
-                            Some(perf.span(telos_observability::PerfPhase::SemanticCallableSignatureSnapshot))
-                        } else {
-                            None
-                        }
-                    };
-                    callable_signatures.clone()
-                };
+                let module_fn_signature_snapshot = measured_callable_signature_snapshot(&callable_signatures, "module_first_pass");
                 let module_fn_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
                     trait_dispatch: &trait_dispatch_index,
                     conformance_index: &conformance_index,
@@ -10691,10 +10681,14 @@ impl SemanticWorkspaceSession {
         }
 
         #[cfg(feature = "perf-observability")]
+        drop(perf_initial_first_pass_installed);
+        #[cfg(feature = "perf-observability")]
         perf_initial_first_pass.finish(telos_observability::PerfOutcome::Success);
         #[cfg(feature = "perf-observability")]
         let perf_initial_convergence =
             telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateCallableBodiesInitialConvergence);
+        #[cfg(feature = "perf-observability")]
+        let perf_initial_convergence_installed = perf_initial_convergence.child_context().install_current_thread();
 
         // Propagate actual published product transitions, not executions. A
         // changed body never manufactures a changed callable signature root.
@@ -10752,10 +10746,27 @@ impl SemanticWorkspaceSession {
             }
             downstream_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
             #[cfg(feature = "perf-observability")]
+            {
+                let perf = telos_observability::PerfContext::current_thread();
+                if perf.collects_details() {
+                    perf.record_counter(telos_observability::PerfCounter::CallableBodyInitialConvergenceRounds, 1);
+                }
+            }
+            #[cfg(feature = "perf-observability")]
             telos_observability::PerfContext::current_thread().record_counter(
                 telos_observability::PerfCounter::SemanticCallableBodyDownstreamPassQueries,
                 downstream_body_work.len() as u64,
             );
+            #[cfg(feature = "perf-observability")]
+            {
+                let perf = telos_observability::PerfContext::current_thread();
+                if perf.collects_details() {
+                    perf.record_counter(
+                        telos_observability::PerfCounter::CallableBodyInitialConvergenceAdmissions,
+                        downstream_body_work.len() as u64,
+                    );
+                }
+            }
             semantic_work_modules.extend(downstream_body_work.iter().map(|callable| callable.module().clone()));
             let mut deferred_downstream = BTreeSet::new();
             for callable in downstream_body_work {
@@ -10763,23 +10774,7 @@ impl SemanticWorkspaceSession {
                 let Some(unit) = retained_sources.get(callable.module()).cloned() else {
                     continue;
                 };
-                let callable_signature_snapshot = {
-                    #[cfg(feature = "perf-observability")]
-                    let _sig_snap_span = {
-                        let perf = telos_observability::PerfContext::current_thread();
-                        if perf.is_enabled() {
-                            perf.record_counter(telos_observability::PerfCounter::CallableSignatureSnapshots, 1);
-                            perf.record_counter(
-                                telos_observability::PerfCounter::CallableSignatureSnapshotEntries,
-                                callable_signatures.len() as u64,
-                            );
-                            Some(perf.span(telos_observability::PerfPhase::SemanticCallableSignatureSnapshot))
-                        } else {
-                            None
-                        }
-                    };
-                    callable_signatures.clone()
-                };
+                let callable_signature_snapshot = measured_callable_signature_snapshot(&callable_signatures, "initial_downstream");
                 let downstream_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
                     trait_dispatch: &trait_dispatch_index,
                     conformance_index: &conformance_index,
@@ -11023,6 +11018,13 @@ impl SemanticWorkspaceSession {
                 return Err(QueryOutcome::Cancelled);
             }
             convergence_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
+            #[cfg(feature = "perf-observability")]
+            {
+                let perf = telos_observability::PerfContext::current_thread();
+                if perf.collects_details() {
+                    perf.record_counter(telos_observability::PerfCounter::CallableBodyInitialConvergenceRounds, 1);
+                }
+            }
             let frontier_before = convergence_work.clone();
             let progress_before = ConvergenceProgress::capture(&self.db);
             let mut made_progress = false;
@@ -11122,6 +11124,16 @@ impl SemanticWorkspaceSession {
                             .is_some_and(|unit| source_body_for_callable(callable, callable_definitions.get(callable), unit).is_some())
                 })
                 .collect::<BTreeSet<_>>();
+            #[cfg(feature = "perf-observability")]
+            {
+                let perf = telos_observability::PerfContext::current_thread();
+                if perf.collects_details() {
+                    perf.record_counter(
+                        telos_observability::PerfCounter::CallableBodyInitialConvergenceAdmissions,
+                        body_work.len() as u64,
+                    );
+                }
+            }
             let mut deferred_bodies = BTreeSet::new();
             for callable in &body_work {
                 if !convergence_work.parked_body_can_retry(&self.db, callable, &conformance_index, &derived_conformance_rules, &conformance_witness_plans) {
@@ -11133,23 +11145,7 @@ impl SemanticWorkspaceSession {
                 let Some(unit) = retained_sources.get(callable.module()) else {
                     continue;
                 };
-                let reanalysis_signature_snapshot = {
-                    #[cfg(feature = "perf-observability")]
-                    let _sig_snap_span = {
-                        let perf = telos_observability::PerfContext::current_thread();
-                        if perf.is_enabled() {
-                            perf.record_counter(telos_observability::PerfCounter::CallableSignatureSnapshots, 1);
-                            perf.record_counter(
-                                telos_observability::PerfCounter::CallableSignatureSnapshotEntries,
-                                callable_signatures.len() as u64,
-                            );
-                            Some(perf.span(telos_observability::PerfPhase::SemanticCallableSignatureSnapshot))
-                        } else {
-                            None
-                        }
-                    };
-                    callable_signatures.clone()
-                };
+                let reanalysis_signature_snapshot = measured_callable_signature_snapshot(&callable_signatures, "settled_reanalysis");
                 let reanalysis_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
                     trait_dispatch: &trait_dispatch_index,
                     conformance_index: &conformance_index,
@@ -11338,10 +11334,14 @@ impl SemanticWorkspaceSession {
         };
 
         #[cfg(feature = "perf-observability")]
+        drop(perf_initial_convergence_installed);
+        #[cfg(feature = "perf-observability")]
         perf_initial_convergence.finish(telos_observability::PerfOutcome::Success);
         #[cfg(feature = "perf-observability")]
         let perf_initial_main =
             telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateCallableBodiesInitialMain);
+        #[cfg(feature = "perf-observability")]
+        let perf_initial_main_installed = perf_initial_main.child_context().install_current_thread();
 
         let revision_changed_set: HashSet<QueryKey> = self.db.revision_product_changes().iter().map(|change| change.key.clone()).collect();
         let main_work_modules: BTreeSet<ModuleId> = semantic_work_modules
@@ -11426,6 +11426,8 @@ impl SemanticWorkspaceSession {
             callable_analyses.insert(callable_id, Arc::new(analysis));
         }
 
+        #[cfg(feature = "perf-observability")]
+        drop(perf_initial_main_installed);
         #[cfg(feature = "perf-observability")]
         perf_initial_main.finish(telos_observability::PerfOutcome::Success);
         #[cfg(feature = "perf-observability")]
@@ -11671,23 +11673,7 @@ impl SemanticWorkspaceSession {
                 let was_current = self.db.is_current(&body_key);
                 // A previous body may have published a newer callable contract.
                 // Capture the signature view for this provider, not the entire pass.
-                let module_body_signature_snapshot = {
-                    #[cfg(feature = "perf-observability")]
-                    let _sig_snap_span = {
-                        let perf = telos_observability::PerfContext::current_thread();
-                        if perf.is_enabled() {
-                            perf.record_counter(telos_observability::PerfCounter::CallableSignatureSnapshots, 1);
-                            perf.record_counter(
-                                telos_observability::PerfCounter::CallableSignatureSnapshotEntries,
-                                callable_signatures.len() as u64,
-                            );
-                            Some(perf.span(telos_observability::PerfPhase::SemanticCallableSignatureSnapshot))
-                        } else {
-                            None
-                        }
-                    };
-                    callable_signatures.clone()
-                };
+                let module_body_signature_snapshot = measured_callable_signature_snapshot(&callable_signatures, "module_value_pass");
                 let module_body_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
                     trait_dispatch: &trait_dispatch_index,
                     conformance_index: &conformance_index,
@@ -18940,6 +18926,52 @@ struct DownstreamCallableBodyState<'a> {
     cancel: &'a CancellationToken,
 }
 
+// Detailed session attribution. Nested query spans inherit the measured owner.
+// Result classification reflects the real semantic terminal state.
+macro_rules! measured_body_session_result {
+    ($phase:ident, $body:block) => {{
+        #[cfg(feature = "perf-observability")]
+        let result = {
+            use telos_observability::{PerfContext, PerfOutcome, PerfPhase};
+            let perf = PerfContext::current_thread();
+            if perf.collects_details() {
+                perf.with_span_result(
+                    PerfPhase::$phase,
+                    |_| $body,
+                    |error| match error {
+                        QueryOutcome::Cancelled => PerfOutcome::Cancelled,
+                        QueryOutcome::BudgetExceeded(_) => PerfOutcome::BudgetExceeded,
+                        QueryOutcome::Blocked(_) => PerfOutcome::Blocked,
+                        _ => PerfOutcome::OtherFailure,
+                    },
+                )
+            } else {
+                (|| $body)()
+            }
+        };
+        #[cfg(not(feature = "perf-observability"))]
+        let result = (|| $body)();
+        result
+    }};
+}
+
+macro_rules! measured_body_session_value {
+    ($phase:ident, $body:block) => {{
+        #[cfg(feature = "perf-observability")]
+        let result = {
+            let perf = telos_observability::PerfContext::current_thread();
+            if perf.collects_details() {
+                perf.with_span(telos_observability::PerfPhase::$phase, |_| $body)
+            } else {
+                (|| $body)()
+            }
+        };
+        #[cfg(not(feature = "perf-observability"))]
+        let result = (|| $body)();
+        result
+    }};
+}
+
 /// Publish lifecycle proofs only when every source initializer of an owner
 /// has a current, complete analysis. Replayed constructors can settle after
 /// pass 1, so callers must refresh their input facts in the same convergence
@@ -18951,34 +18983,36 @@ fn refresh_settled_instance_field_lifecycle(
     constructors: &crate::signature::ConstructorInitializationTable,
     analyses: &HashMap<CallableId, Arc<crate::checker::CallableAnalysis>>,
 ) -> BTreeSet<DeclarationId> {
-    use crate::signature::ConstructorOrigin;
-    let mut paths = BTreeMap::<DeclarationId, Vec<_>>::new();
-    for (factory, path) in constructors.iter_local() {
-        paths.entry(factory.declaration_owner().clone()).or_default().push(path);
-    }
-    let mut changed = BTreeSet::new();
-    for (owner, paths) in paths {
-        // Generated paths have separate construction authority. Do not infer
-        // source-body facts for an owner with mixed/generated construction.
-        if paths.iter().any(|path| path.origin != ConstructorOrigin::SourceInitializer) {
-            continue;
+    measured_body_session_value!(SemanticBodySessionFieldLifecycle, {
+        use crate::signature::ConstructorOrigin;
+        let mut paths = BTreeMap::<DeclarationId, Vec<_>>::new();
+        for (factory, path) in constructors.iter_local() {
+            paths.entry(factory.declaration_owner().clone()).or_default().push(path);
         }
-        let ready = paths
-            .iter()
-            .map(|path| {
-                let analysis = analyses.get(&path.initializer)?;
-                (analysis.status.is_complete() && db.is_current(&QueryKey::CallableBody(path.initializer.clone()))).then_some(analysis.as_ref())
-            })
-            .collect::<Option<Vec<_>>>();
-        let finalized = crate::checker::field_lifecycle::finalize_instance_field_lifecycle(defaults, &owner, ready.unwrap_or_default());
-        for (field, fact) in finalized.fields {
-            if lifecycle.fields.get(&field) != Some(&fact) {
-                changed.insert(owner.clone());
-                lifecycle.insert(field, fact);
+        let mut changed = BTreeSet::new();
+        for (owner, paths) in paths {
+            // Generated paths have separate construction authority. Do not infer
+            // source-body facts for an owner with mixed/generated construction.
+            if paths.iter().any(|path| path.origin != ConstructorOrigin::SourceInitializer) {
+                continue;
+            }
+            let ready = paths
+                .iter()
+                .map(|path| {
+                    let analysis = analyses.get(&path.initializer)?;
+                    (analysis.status.is_complete() && db.is_current(&QueryKey::CallableBody(path.initializer.clone()))).then_some(analysis.as_ref())
+                })
+                .collect::<Option<Vec<_>>>();
+            let finalized = crate::checker::field_lifecycle::finalize_instance_field_lifecycle(defaults, &owner, ready.unwrap_or_default());
+            for (field, fact) in finalized.fields {
+                if lifecycle.fields.get(&field) != Some(&fact) {
+                    changed.insert(owner.clone());
+                    lifecycle.insert(field, fact);
+                }
             }
         }
-    }
-    changed
+        changed
+    })
 }
 
 fn revalidate_downstream_callable_body(
@@ -18989,166 +19023,168 @@ fn revalidate_downstream_callable_body(
     default_field_lifecycle: &crate::checker::field_lifecycle::FieldLifecycleTable,
     state: DownstreamCallableBodyState<'_>,
 ) -> Result<(), QueryOutcome<()>> {
-    if callable.conformance_owner().is_some() {
-        let Some(view) = formal_inputs.conformance_semantics else {
-            return Err(QueryOutcome::Failed(format!("missing conformance checking context for {callable:?}")));
-        };
-        return revalidate_conformance_witness_body(
-            db,
-            callable,
-            unit,
-            formal_inputs,
-            ConformanceWitnessSources {
-                conformance_index: view.conformance_index,
-                derived_rules: view.derived_conformance_rules,
-                trait_surfaces: view.trait_surfaces,
-            },
-            state,
-        );
-    }
-    let DownstreamCallableBodyState {
-        tentative_reads,
-        definitions,
-        store,
-        hierarchy,
-        dispatch,
-        callable_signatures,
-        callable_analyses,
-        callable_dispositions,
-        budget,
-        cancel,
-    } = state;
-    // Constructor entry flow must always start from source field defaults,
-    // even when a later session pass rechecks the body after constructor
-    // lifecycle has been published. Other callables consume that finalized
-    // lifecycle as their field-read knowledge.
-    let mut body_formal_inputs = *formal_inputs;
-    let trait_surface = callable
-        .try_declaration_owner()
-        .and_then(|owner| formal_inputs.conformance_semantics.and_then(|view| view.trait_surfaces.get(owner)))
-        .map(Arc::as_ref);
-    let trait_member = trait_surface.and_then(|surface| {
-        surface
-            .iter()
-            .find_map(|(_, member)| (member.callable == *callable && member.default_present).then_some(member))
-    });
-    if trait_surface.is_some() {
-        if trait_member.is_none() {
-            return Ok(());
-        }
-        body_formal_inputs.field_signatures = None;
-        body_formal_inputs.field_lifecycle = None;
-    }
-    if callable_signatures.get_for_body(callable).is_some_and(|signature| signature.is_constructor()) {
-        body_formal_inputs.field_lifecycle = Some(default_field_lifecycle);
-    }
-    // Only the reconciled admission table may refresh a retained definition.
-    // The body itself and the DB's old Ready row are not admission evidence.
-    let definition = definitions.get(callable).cloned().map(Arc::new);
-    if let Some(definition) = &definition {
-        ready_or_error(query_callable_definition(db, store, definition.clone()))?;
-    }
-    let Some((body, body_range)) = source_body_for_callable(callable, definition.as_deref(), unit) else {
-        return Ok(());
-    };
-    let body_context = definition.as_ref().and_then(|definition| definition.inherent_body_context.clone());
-    let mut type_parameters = HashMap::new();
-    let owner_signature = body_context
-        .as_ref()
-        .and_then(|context| context.generic_signature.as_ref())
-        .or_else(|| formal_inputs.declarations.generic_signature(callable.declaration_owner()));
-    if let Some(signature) = owner_signature {
-        for &parameter in signature.parameters.iter() {
-            let name = store.type_parameter(parameter).name.to_string();
-            type_parameters.insert(name, type_level_binding_for_parameter(store, parameter));
-        }
-    }
-    let scoped_resolver = crate::types::annotation::ScopedTypeResolver {
-        parent: formal_inputs.base_resolver,
-        type_parameters,
-    };
-    let key = QueryKey::CallableBody(callable.clone());
-    refresh_cached_body_dependencies(db, &key, &body_formal_inputs, store)?;
-    let signature_id = trait_member
-        .map(|member| member.callable.clone())
-        .or_else(|| crate::db::query::declaration_signature_id_for_body(db, callable, unit, formal_inputs.constructor_initializations))
-        .ok_or_else(|| QueryOutcome::Failed(format!("current callable body {callable:?} has no declaration signature identity")))?;
-    let canonical_signature = trait_member
-        .map(|member| member.signature.clone())
-        .or_else(|| callable_signatures.get(&signature_id).cloned())
-        .ok_or_else(|| QueryOutcome::Failed(format!("current callable body {callable:?} has no canonical signature {signature_id:?}")))?;
-    let body_signature = body_context
-        .as_ref()
-        .map(|context| {
-            context
-                .signature_for_body(store, formal_inputs.declarations, canonical_signature.clone())
-                .expect("validated covering substitution must materialize its accepted callable signature")
-        })
-        .unwrap_or(canonical_signature);
-    let body_contract = body_signature.declaration_contract();
-    let query = CallableBodyQuery {
-        callable: callable.clone(),
-        body: match body {
-            crate::checker::body::CallableBodyContent::Block(statements) => statements,
-            crate::checker::body::CallableBodyContent::Expression(_) => &[],
-        },
-        body_range,
-        declared_contract: Some((&signature_id, &body_contract)),
-        owner_generic_signature: trait_surface
-            .and_then(|surface| surface.generic_signature.as_ref())
-            .or_else(|| body_context.as_ref().and_then(|context| context.generic_signature.as_ref())),
-        receiver_value_override: body_context.as_ref().and_then(|context| context.runtime_receiver_override(callable.side)),
-        instance_self_override: body_context.as_ref().map(|context| context.instance_self_override()),
-        trait_surface,
-        store,
-        hierarchy,
-        resolver: if trait_surface.is_some() {
-            formal_inputs.base_resolver
-        } else {
-            &scoped_resolver
-        },
-        declarations: formal_inputs.declarations,
-        dispatch,
-        module: callable.module().clone(),
-        budget,
-        cancel,
-        formal_inputs: Some(&body_formal_inputs),
-    };
-    let outcome = if let Some(tentative) = tentative_reads {
-        let expression = match body {
-            crate::checker::body::CallableBodyContent::Block(_) => None,
-            crate::checker::body::CallableBodyContent::Expression(expression) => Some(expression),
-        };
-        crate::db::query::query_callable_body_for_settlement(db, query, expression, tentative)
-    } else {
-        match body {
-            crate::checker::body::CallableBodyContent::Block(_) => query_callable_body_with_formal_inputs(db, query),
-            crate::checker::body::CallableBodyContent::Expression(expression) => crate::db::query_callable_expression_body(db, query, expression),
-        }
-    };
-    match outcome {
-        QueryOutcome::Ready(analysis) => {
-            // A disposition records whether this revision recomputed the body at
-            // all. A later pass that revisits a body already recomputed this
-            // revision must not demote it to reuse.
-            let recomputed = callable_dispositions.get(callable) == Some(&CallableRevisionDisposition::Recomputed) || db.recomputed_this_revision(&key);
-            callable_dispositions.insert(
-                callable.clone(),
-                if recomputed {
-                    CallableRevisionDisposition::Recomputed
-                } else {
-                    CallableRevisionDisposition::Reused
+    measured_body_session_result!(SemanticBodySessionRevalidation, {
+        if callable.conformance_owner().is_some() {
+            let Some(view) = formal_inputs.conformance_semantics else {
+                return Err(QueryOutcome::Failed(format!("missing conformance checking context for {callable:?}")));
+            };
+            return revalidate_conformance_witness_body(
+                db,
+                callable,
+                unit,
+                formal_inputs,
+                ConformanceWitnessSources {
+                    conformance_index: view.conformance_index,
+                    derived_rules: view.derived_conformance_rules,
+                    trait_surfaces: view.trait_surfaces,
                 },
+                state,
             );
-            publish_callable_body_validation(db, store, callable_signatures, dispatch, &analysis)?;
-            callable_analyses.insert(callable.clone(), analysis);
-            Ok(())
         }
-        QueryOutcome::Cancelled => Err(QueryOutcome::Cancelled),
-        QueryOutcome::BudgetExceeded(report) => Err(QueryOutcome::BudgetExceeded(report)),
-        QueryOutcome::Blocked(reason) => Err(QueryOutcome::Blocked(reason)),
-        QueryOutcome::Failed(error) => Err(QueryOutcome::Failed(error)),
-    }
+        let DownstreamCallableBodyState {
+            tentative_reads,
+            definitions,
+            store,
+            hierarchy,
+            dispatch,
+            callable_signatures,
+            callable_analyses,
+            callable_dispositions,
+            budget,
+            cancel,
+        } = state;
+        // Constructor entry flow must always start from source field defaults,
+        // even when a later session pass rechecks the body after constructor
+        // lifecycle has been published. Other callables consume that finalized
+        // lifecycle as their field-read knowledge.
+        let mut body_formal_inputs = *formal_inputs;
+        let trait_surface = callable
+            .try_declaration_owner()
+            .and_then(|owner| formal_inputs.conformance_semantics.and_then(|view| view.trait_surfaces.get(owner)))
+            .map(Arc::as_ref);
+        let trait_member = trait_surface.and_then(|surface| {
+            surface
+                .iter()
+                .find_map(|(_, member)| (member.callable == *callable && member.default_present).then_some(member))
+        });
+        if trait_surface.is_some() {
+            if trait_member.is_none() {
+                return Ok(());
+            }
+            body_formal_inputs.field_signatures = None;
+            body_formal_inputs.field_lifecycle = None;
+        }
+        if callable_signatures.get_for_body(callable).is_some_and(|signature| signature.is_constructor()) {
+            body_formal_inputs.field_lifecycle = Some(default_field_lifecycle);
+        }
+        // Only the reconciled admission table may refresh a retained definition.
+        // The body itself and the DB's old Ready row are not admission evidence.
+        let definition = definitions.get(callable).cloned().map(Arc::new);
+        if let Some(definition) = &definition {
+            ready_or_error(query_callable_definition(db, store, definition.clone()))?;
+        }
+        let Some((body, body_range)) = source_body_for_callable(callable, definition.as_deref(), unit) else {
+            return Ok(());
+        };
+        let body_context = definition.as_ref().and_then(|definition| definition.inherent_body_context.clone());
+        let mut type_parameters = HashMap::new();
+        let owner_signature = body_context
+            .as_ref()
+            .and_then(|context| context.generic_signature.as_ref())
+            .or_else(|| formal_inputs.declarations.generic_signature(callable.declaration_owner()));
+        if let Some(signature) = owner_signature {
+            for &parameter in signature.parameters.iter() {
+                let name = store.type_parameter(parameter).name.to_string();
+                type_parameters.insert(name, type_level_binding_for_parameter(store, parameter));
+            }
+        }
+        let scoped_resolver = crate::types::annotation::ScopedTypeResolver {
+            parent: formal_inputs.base_resolver,
+            type_parameters,
+        };
+        let key = QueryKey::CallableBody(callable.clone());
+        refresh_cached_body_dependencies(db, &key, &body_formal_inputs, store)?;
+        let signature_id = trait_member
+            .map(|member| member.callable.clone())
+            .or_else(|| crate::db::query::declaration_signature_id_for_body(db, callable, unit, formal_inputs.constructor_initializations))
+            .ok_or_else(|| QueryOutcome::Failed(format!("current callable body {callable:?} has no declaration signature identity")))?;
+        let canonical_signature = trait_member
+            .map(|member| member.signature.clone())
+            .or_else(|| callable_signatures.get(&signature_id).cloned())
+            .ok_or_else(|| QueryOutcome::Failed(format!("current callable body {callable:?} has no canonical signature {signature_id:?}")))?;
+        let body_signature = body_context
+            .as_ref()
+            .map(|context| {
+                context
+                    .signature_for_body(store, formal_inputs.declarations, canonical_signature.clone())
+                    .expect("validated covering substitution must materialize its accepted callable signature")
+            })
+            .unwrap_or(canonical_signature);
+        let body_contract = body_signature.declaration_contract();
+        let query = CallableBodyQuery {
+            callable: callable.clone(),
+            body: match body {
+                crate::checker::body::CallableBodyContent::Block(statements) => statements,
+                crate::checker::body::CallableBodyContent::Expression(_) => &[],
+            },
+            body_range,
+            declared_contract: Some((&signature_id, &body_contract)),
+            owner_generic_signature: trait_surface
+                .and_then(|surface| surface.generic_signature.as_ref())
+                .or_else(|| body_context.as_ref().and_then(|context| context.generic_signature.as_ref())),
+            receiver_value_override: body_context.as_ref().and_then(|context| context.runtime_receiver_override(callable.side)),
+            instance_self_override: body_context.as_ref().map(|context| context.instance_self_override()),
+            trait_surface,
+            store,
+            hierarchy,
+            resolver: if trait_surface.is_some() {
+                formal_inputs.base_resolver
+            } else {
+                &scoped_resolver
+            },
+            declarations: formal_inputs.declarations,
+            dispatch,
+            module: callable.module().clone(),
+            budget,
+            cancel,
+            formal_inputs: Some(&body_formal_inputs),
+        };
+        let outcome = if let Some(tentative) = tentative_reads {
+            let expression = match body {
+                crate::checker::body::CallableBodyContent::Block(_) => None,
+                crate::checker::body::CallableBodyContent::Expression(expression) => Some(expression),
+            };
+            crate::db::query::query_callable_body_for_settlement(db, query, expression, tentative)
+        } else {
+            match body {
+                crate::checker::body::CallableBodyContent::Block(_) => query_callable_body_with_formal_inputs(db, query),
+                crate::checker::body::CallableBodyContent::Expression(expression) => crate::db::query_callable_expression_body(db, query, expression),
+            }
+        };
+        match outcome {
+            QueryOutcome::Ready(analysis) => {
+                // A disposition records whether this revision recomputed the body at
+                // all. A later pass that revisits a body already recomputed this
+                // revision must not demote it to reuse.
+                let recomputed = callable_dispositions.get(callable) == Some(&CallableRevisionDisposition::Recomputed) || db.recomputed_this_revision(&key);
+                callable_dispositions.insert(
+                    callable.clone(),
+                    if recomputed {
+                        CallableRevisionDisposition::Recomputed
+                    } else {
+                        CallableRevisionDisposition::Reused
+                    },
+                );
+                publish_callable_body_validation(db, store, callable_signatures, dispatch, &analysis)?;
+                callable_analyses.insert(callable.clone(), analysis);
+                Ok(())
+            }
+            QueryOutcome::Cancelled => Err(QueryOutcome::Cancelled),
+            QueryOutcome::BudgetExceeded(report) => Err(QueryOutcome::BudgetExceeded(report)),
+            QueryOutcome::Blocked(reason) => Err(QueryOutcome::Blocked(reason)),
+            QueryOutcome::Failed(error) => Err(QueryOutcome::Failed(error)),
+        }
+    })
 }
 
 /// Canonical conformance tables that own the checking context of a witness body.
@@ -19171,118 +19207,120 @@ fn revalidate_conformance_witness_body(
     sources: ConformanceWitnessSources<'_>,
     state: DownstreamCallableBodyState<'_>,
 ) -> Result<(), QueryOutcome<()>> {
-    let DownstreamCallableBodyState {
-        tentative_reads: _,
-        definitions,
-        store,
-        hierarchy,
-        dispatch,
-        callable_signatures,
-        callable_analyses,
-        callable_dispositions,
-        budget,
-        cancel,
-    } = state;
-    let crate::identity::CallableOwnerId::Conformance(impl_id) = &callable.owner else {
-        return Ok(());
-    };
-    let Some(Statement::Impl(impl_def)) = unit.program.statements.get(impl_id.local.0 as usize) else {
-        return Ok(());
-    };
-    if !matches!(impl_def.kind, telos_ast::ast::ImplKind::Conformance { .. }) {
-        return Ok(());
-    }
-    let (generic_signature, target_head, trait_declaration) = if let Some(contribution) = sources
-        .conformance_index
-        .iter()
-        .find_map(|(_, contribution)| (&contribution.impl_id == impl_id).then_some(contribution))
-    {
-        if !contribution.is_lookup_eligible() {
+    measured_body_session_result!(SemanticBodySessionWitnessRevalidation, {
+        let DownstreamCallableBodyState {
+            tentative_reads: _,
+            definitions,
+            store,
+            hierarchy,
+            dispatch,
+            callable_signatures,
+            callable_analyses,
+            callable_dispositions,
+            budget,
+            cancel,
+        } = state;
+        let crate::identity::CallableOwnerId::Conformance(impl_id) = &callable.owner else {
+            return Ok(());
+        };
+        let Some(Statement::Impl(impl_def)) = unit.program.statements.get(impl_id.local.0 as usize) else {
+            return Ok(());
+        };
+        if !matches!(impl_def.kind, telos_ast::ast::ImplKind::Conformance { .. }) {
             return Ok(());
         }
-        (
-            contribution.generic_signature.as_ref(),
-            contribution.target_head,
-            &contribution.trait_ref.declaration,
-        )
-    } else if let Some(rule) = sources.derived_rules.iter().find(|rule| &rule.impl_id == impl_id) {
-        (Some(&rule.generic_signature), rule.target_template, &rule.trait_ref.declaration)
-    } else {
-        return Ok(());
-    };
-    let Some(_trait_surface) = sources.trait_surfaces.get(trait_declaration) else {
-        return Ok(());
-    };
-    let Some(signature) = callable_signatures.get(callable).cloned() else {
-        return Ok(());
-    };
-    let Some(definition) = definitions.get(callable) else {
-        return Ok(());
-    };
-    let Some((body, body_range)) = source_body_for_callable(callable, Some(definition), unit) else {
-        return Ok(());
-    };
-    ready_or_error(query_callable_definition(db, store, Arc::new(definition.clone())))?;
-    let mut type_parameters = HashMap::new();
-    if let Some(generic_signature) = generic_signature {
-        for &parameter in generic_signature.parameters.iter() {
-            let name = store.type_parameter(parameter).name.to_string();
-            type_parameters.insert(name, type_level_binding_for_parameter(store, parameter));
+        let (generic_signature, target_head, trait_declaration) = if let Some(contribution) = sources
+            .conformance_index
+            .iter()
+            .find_map(|(_, contribution)| (&contribution.impl_id == impl_id).then_some(contribution))
+        {
+            if !contribution.is_lookup_eligible() {
+                return Ok(());
+            }
+            (
+                contribution.generic_signature.as_ref(),
+                contribution.target_head,
+                &contribution.trait_ref.declaration,
+            )
+        } else if let Some(rule) = sources.derived_rules.iter().find(|rule| &rule.impl_id == impl_id) {
+            (Some(&rule.generic_signature), rule.target_template, &rule.trait_ref.declaration)
+        } else {
+            return Ok(());
+        };
+        let Some(_trait_surface) = sources.trait_surfaces.get(trait_declaration) else {
+            return Ok(());
+        };
+        let Some(signature) = callable_signatures.get(callable).cloned() else {
+            return Ok(());
+        };
+        let Some(definition) = definitions.get(callable) else {
+            return Ok(());
+        };
+        let Some((body, body_range)) = source_body_for_callable(callable, Some(definition), unit) else {
+            return Ok(());
+        };
+        ready_or_error(query_callable_definition(db, store, Arc::new(definition.clone())))?;
+        let mut type_parameters = HashMap::new();
+        if let Some(generic_signature) = generic_signature {
+            for &parameter in generic_signature.parameters.iter() {
+                let name = store.type_parameter(parameter).name.to_string();
+                type_parameters.insert(name, type_level_binding_for_parameter(store, parameter));
+            }
         }
-    }
-    let scoped_resolver = crate::types::annotation::ScopedTypeResolver {
-        parent: formal_inputs.base_resolver,
-        type_parameters,
-    };
-    let key = QueryKey::CallableBody(callable.clone());
-    refresh_cached_body_dependencies(db, &key, formal_inputs, store)?;
-    let declaration_contract = signature.declaration_contract();
-    let query = CallableBodyQuery {
-        callable: callable.clone(),
-        body: match body {
-            crate::checker::body::CallableBodyContent::Block(statements) => statements,
-            crate::checker::body::CallableBodyContent::Expression(_) => &[],
-        },
-        body_range,
-        declared_contract: Some((&signature.callable, &declaration_contract)),
-        owner_generic_signature: generic_signature,
-        receiver_value_override: Some(target_head),
-        instance_self_override: Some(target_head),
-        trait_surface: None,
-        store,
-        hierarchy,
-        resolver: &scoped_resolver,
-        declarations: formal_inputs.declarations,
-        dispatch,
-        module: callable.module().clone(),
-        budget,
-        cancel,
-        formal_inputs: Some(formal_inputs),
-    };
-    let outcome = match body {
-        crate::checker::body::CallableBodyContent::Block(_) => query_callable_body_with_formal_inputs(db, query),
-        crate::checker::body::CallableBodyContent::Expression(expression) => crate::db::query_callable_expression_body(db, query, expression),
-    };
-    match outcome {
-        QueryOutcome::Ready(analysis) => {
-            let recomputed = callable_dispositions.get(callable) == Some(&CallableRevisionDisposition::Recomputed) || db.recomputed_this_revision(&key);
-            callable_dispositions.insert(
-                callable.clone(),
-                if recomputed {
-                    CallableRevisionDisposition::Recomputed
-                } else {
-                    CallableRevisionDisposition::Reused
-                },
-            );
-            publish_callable_body_validation(db, store, callable_signatures, dispatch, &analysis)?;
-            callable_analyses.insert(callable.clone(), analysis);
-            Ok(())
+        let scoped_resolver = crate::types::annotation::ScopedTypeResolver {
+            parent: formal_inputs.base_resolver,
+            type_parameters,
+        };
+        let key = QueryKey::CallableBody(callable.clone());
+        refresh_cached_body_dependencies(db, &key, formal_inputs, store)?;
+        let declaration_contract = signature.declaration_contract();
+        let query = CallableBodyQuery {
+            callable: callable.clone(),
+            body: match body {
+                crate::checker::body::CallableBodyContent::Block(statements) => statements,
+                crate::checker::body::CallableBodyContent::Expression(_) => &[],
+            },
+            body_range,
+            declared_contract: Some((&signature.callable, &declaration_contract)),
+            owner_generic_signature: generic_signature,
+            receiver_value_override: Some(target_head),
+            instance_self_override: Some(target_head),
+            trait_surface: None,
+            store,
+            hierarchy,
+            resolver: &scoped_resolver,
+            declarations: formal_inputs.declarations,
+            dispatch,
+            module: callable.module().clone(),
+            budget,
+            cancel,
+            formal_inputs: Some(formal_inputs),
+        };
+        let outcome = match body {
+            crate::checker::body::CallableBodyContent::Block(_) => query_callable_body_with_formal_inputs(db, query),
+            crate::checker::body::CallableBodyContent::Expression(expression) => crate::db::query_callable_expression_body(db, query, expression),
+        };
+        match outcome {
+            QueryOutcome::Ready(analysis) => {
+                let recomputed = callable_dispositions.get(callable) == Some(&CallableRevisionDisposition::Recomputed) || db.recomputed_this_revision(&key);
+                callable_dispositions.insert(
+                    callable.clone(),
+                    if recomputed {
+                        CallableRevisionDisposition::Recomputed
+                    } else {
+                        CallableRevisionDisposition::Reused
+                    },
+                );
+                publish_callable_body_validation(db, store, callable_signatures, dispatch, &analysis)?;
+                callable_analyses.insert(callable.clone(), analysis);
+                Ok(())
+            }
+            QueryOutcome::Cancelled => Err(QueryOutcome::Cancelled),
+            QueryOutcome::BudgetExceeded(report) => Err(QueryOutcome::BudgetExceeded(report)),
+            QueryOutcome::Blocked(reason) => Err(QueryOutcome::Blocked(reason)),
+            QueryOutcome::Failed(error) => Err(QueryOutcome::Failed(error)),
         }
-        QueryOutcome::Cancelled => Err(QueryOutcome::Cancelled),
-        QueryOutcome::BudgetExceeded(report) => Err(QueryOutcome::BudgetExceeded(report)),
-        QueryOutcome::Blocked(reason) => Err(QueryOutcome::Blocked(reason)),
-        QueryOutcome::Failed(error) => Err(QueryOutcome::Failed(error)),
-    }
+    })
 }
 
 fn ready_or_error<T>(outcome: QueryOutcome<T>) -> Result<(), QueryOutcome<()>> {
@@ -19306,25 +19344,27 @@ fn publish_callable_body_validation(
     dispatch: &mut SurfaceDispatchResolver,
     analysis: &crate::checker::analysis::CallableAnalysis,
 ) -> Result<(), QueryOutcome<()>> {
-    let Some(signature) = signatures.get(&analysis.callable) else {
-        // Synthetic initializer bodies and recovery-only bodies need not have
-        // a separate effective signature under their body identity.
-        return Ok(());
-    };
-    if signature.return_validation == analysis.return_validation {
-        // The signature and analysis can be retained while the dispatch
-        // surface has been reconstructed from source-formal evidence.
-        // Repair the projection without republishing the signature.
-        dispatch.update_callable_return_type(&signature.callable, signature.published_return_knowledge());
-        return Ok(());
-    }
-    let callable = signature.callable.clone();
-    let inferred_return = signature.inferred_return.clone();
-    let published = publish_effective_callable_state(db, store, signatures, &callable, analysis.return_validation, inferred_return)?;
-    // The dispatch resolver rejects conformance-local witnesses and typed
-    // arm rows; this can only refresh the callable's own eligible projection.
-    dispatch.update_callable_return_type(&callable, published.published_return_knowledge());
-    Ok(())
+    measured_body_session_result!(SemanticBodySessionValidationPublication, {
+        let Some(signature) = signatures.get(&analysis.callable) else {
+            // Synthetic initializer bodies and recovery-only bodies need not have
+            // a separate effective signature under their body identity.
+            return Ok(());
+        };
+        if signature.return_validation == analysis.return_validation {
+            // The signature and analysis can be retained while the dispatch
+            // surface has been reconstructed from source-formal evidence.
+            // Repair the projection without republishing the signature.
+            dispatch.update_callable_return_type(&signature.callable, signature.published_return_knowledge());
+            return Ok(());
+        }
+        let callable = signature.callable.clone();
+        let inferred_return = signature.inferred_return.clone();
+        let published = publish_effective_callable_state(db, store, signatures, &callable, analysis.return_validation, inferred_return)?;
+        // The dispatch resolver rejects conformance-local witnesses and typed
+        // arm rows; this can only refresh the callable's own eligible projection.
+        dispatch.update_callable_return_type(&callable, published.published_return_knowledge());
+        Ok(())
+    })
 }
 
 fn publish_effective_callable_state(
@@ -19335,35 +19375,100 @@ fn publish_effective_callable_state(
     return_validation: ReturnContractValidation,
     inferred_return: Option<crate::types::evidence::TypeKnowledge>,
 ) -> Result<Arc<CallableSemanticSignature>, QueryOutcome<()>> {
-    // The DB owns semantic state; the session table owns current source provenance.
-    let retained_provenance = if callable.is_module_function() {
-        signatures.get(callable).map(|signature| {
-            (
-                signature.source.clone(),
-                signature.parameters.iter().map(|parameter| parameter.source.clone()).collect::<Vec<_>>(),
-            )
-        })
-    } else {
-        None
-    };
-    match crate::db::query::query_callable_effective_signature(db, store, callable, return_validation, inferred_return) {
-        QueryOutcome::Ready(signature) => {
-            let mut projected = (*signature).clone();
-            if let Some((source, parameter_sources)) = retained_provenance {
-                projected.source = source;
-                for (parameter, source) in projected.parameters.iter_mut().zip(parameter_sources) {
-                    parameter.source = source;
+    measured_body_session_result!(SemanticBodySessionEffectiveSignaturePublication, {
+        // The DB owns semantic state; the session table owns current source provenance.
+        let retained_provenance = if callable.is_module_function() {
+            signatures.get(callable).map(|signature| {
+                (
+                    signature.source.clone(),
+                    signature.parameters.iter().map(|parameter| parameter.source.clone()).collect::<Vec<_>>(),
+                )
+            })
+        } else {
+            None
+        };
+        match crate::db::query::query_callable_effective_signature(db, store, callable, return_validation, inferred_return) {
+            QueryOutcome::Ready(signature) => {
+                let mut projected = (*signature).clone();
+                if let Some((source, parameter_sources)) = retained_provenance {
+                    projected.source = source;
+                    for (parameter, source) in projected.parameters.iter_mut().zip(parameter_sources) {
+                        parameter.source = source;
+                    }
                 }
+                let projected = Arc::new(projected);
+                signatures.insert((*projected).clone());
+                Ok(projected)
             }
-            let projected = Arc::new(projected);
-            signatures.insert((*projected).clone());
-            Ok(projected)
+            QueryOutcome::Cancelled => Err(QueryOutcome::Cancelled),
+            QueryOutcome::BudgetExceeded(report) => Err(QueryOutcome::BudgetExceeded(report)),
+            QueryOutcome::Blocked(reason) => Err(QueryOutcome::Blocked(reason)),
+            QueryOutcome::Failed(error) => Err(QueryOutcome::Failed(error)),
         }
-        QueryOutcome::Cancelled => Err(QueryOutcome::Cancelled),
-        QueryOutcome::BudgetExceeded(report) => Err(QueryOutcome::BudgetExceeded(report)),
-        QueryOutcome::Blocked(reason) => Err(QueryOutcome::Blocked(reason)),
-        QueryOutcome::Failed(error) => Err(QueryOutcome::Failed(error)),
+    })
+}
+
+// Preserve the exact per-body snapshot lifetime while separately measuring
+// construction and destruction. Only detailed recording adds tags or spans.
+#[cfg(feature = "perf-observability")]
+struct MeasuredCallableSignatureSnapshot {
+    table: Option<CallableSignatureTable>,
+    site: &'static str,
+}
+
+#[cfg(feature = "perf-observability")]
+impl std::ops::Deref for MeasuredCallableSignatureSnapshot {
+    type Target = CallableSignatureTable;
+    fn deref(&self) -> &Self::Target {
+        self.table.as_ref().expect("live callable signature snapshot")
     }
+}
+
+#[cfg(feature = "perf-observability")]
+impl Drop for MeasuredCallableSignatureSnapshot {
+    fn drop(&mut self) {
+        let perf = telos_observability::PerfContext::current_thread();
+        if perf.collects_details() {
+            use telos_observability::{PerfOutcome, PerfPhase};
+            let mut span = perf.span(PerfPhase::SemanticCallableSignatureSnapshotDrop);
+            span.tag("site", self.site);
+            drop(self.table.take());
+            span.finish(PerfOutcome::Success);
+        } else {
+            drop(self.table.take());
+        }
+    }
+}
+
+#[cfg(feature = "perf-observability")]
+fn measured_callable_signature_snapshot(signatures: &CallableSignatureTable, site: &'static str) -> MeasuredCallableSignatureSnapshot {
+    let perf = telos_observability::PerfContext::current_thread();
+    let table = if perf.collects_details() {
+        use telos_observability::{PerfCounter, PerfOutcome, PerfPhase};
+        let visible = signatures.len();
+        let local = signatures.local_len();
+        let owned = signatures.owned_len();
+        perf.record_counter(PerfCounter::CallableSignatureSnapshots, 1);
+        perf.record_counter(PerfCounter::CallableSignatureSnapshotEntries, visible as u64);
+        perf.record_counter(PerfCounter::CallableSignatureSnapshotLocalEntries, local as u64);
+        perf.record_counter(PerfCounter::CallableSignatureSnapshotOwnedEntries, owned as u64);
+        let mut span = perf.span(PerfPhase::SemanticCallableSignatureSnapshot);
+        span.tag("site", site);
+        span.tag("visible_entries", visible.to_string());
+        span.tag("local_entries", local.to_string());
+        span.tag("owned_entries", owned.to_string());
+        let table = signatures.clone();
+        span.finish(PerfOutcome::Success);
+        table
+    } else {
+        signatures.clone()
+    };
+    MeasuredCallableSignatureSnapshot { table: Some(table), site }
+}
+
+#[cfg(not(feature = "perf-observability"))]
+fn measured_callable_signature_snapshot(signatures: &CallableSignatureTable, _site: &'static str) -> CallableSignatureTable {
+    signatures.clone()
 }
 
 fn refresh_cached_body_dependencies(
@@ -19372,14 +19477,37 @@ fn refresh_cached_body_dependencies(
     formal_inputs: &FormalQueryInputs<'_>,
     store: &mut TypeStore,
 ) -> Result<(), QueryOutcome<()>> {
-    ready_or_error(crate::db::query::try_revalidate_cached_formal_semantic_dependencies(
-        db,
-        body_key,
-        formal_inputs,
-        store,
-        None,
-        None,
-    ))
+    #[cfg(feature = "perf-observability")]
+    let span = {
+        let perf = telos_observability::PerfContext::current_thread();
+        if perf.collects_details() {
+            perf.record_counter(
+                telos_observability::PerfCounter::CallableBodySessionDependencyReplayEdges,
+                db.index().dependencies_of(body_key).map_or(0, |edges| edges.len()) as u64,
+            );
+            Some(perf.span(telos_observability::PerfPhase::CallableBodySessionDependencyReplay))
+        } else {
+            None
+        }
+    };
+    #[cfg(feature = "perf-observability")]
+    let installed = span.as_ref().map(|span| span.child_context().install_current_thread());
+    let outcome = crate::db::query::try_revalidate_cached_formal_semantic_dependencies(db, body_key, formal_inputs, store, None, None);
+    #[cfg(feature = "perf-observability")]
+    {
+        drop(installed);
+        if let Some(span) = span {
+            use telos_observability::PerfOutcome;
+            span.finish(match &outcome {
+                QueryOutcome::Ready(_) => PerfOutcome::Success,
+                QueryOutcome::Cancelled => PerfOutcome::Cancelled,
+                QueryOutcome::BudgetExceeded(_) => PerfOutcome::BudgetExceeded,
+                QueryOutcome::Blocked(_) => PerfOutcome::Blocked,
+                QueryOutcome::Failed(_) => PerfOutcome::OtherFailure,
+            });
+        }
+    }
+    ready_or_error(outcome)
 }
 
 fn witness_specialization_terminal(error: crate::types::specialization::ReceiverSpecializationFailure, context: &str) -> crate::impls::ConformanceCompleteness {
@@ -19471,80 +19599,85 @@ fn settle_generic_conformance_barrier(
     cancel: &CancellationToken,
     change_cursor: &mut usize,
 ) -> Result<BTreeSet<QueryKey>, QueryOutcome<()>> {
-    let mut changed = BTreeSet::new();
-    let mut barrier_budget = budget;
-    barrier_budget.begin_scc_round();
-    loop {
-        if cancel.is_cancelled() {
-            return Err(QueryOutcome::Cancelled);
-        }
-        work.absorb_db_frontier(db, change_cursor);
-        let roots = std::mem::take(&mut work.generic_proofs);
-        if roots.is_empty() {
-            break;
-        }
-        barrier_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
-        let roots_before = roots.clone();
-        let progress_before = ConvergenceProgress::capture(db);
-        let mut made_progress = false;
-        let mut deferred_proofs = BTreeSet::new();
+    measured_body_session_result!(SemanticBodySessionGenericBarrier, {
+        let mut changed = BTreeSet::new();
+        let mut barrier_budget = budget;
+        barrier_budget.begin_scc_round();
+        loop {
+            if cancel.is_cancelled() {
+                return Err(QueryOutcome::Cancelled);
+            }
+            work.absorb_db_frontier(db, change_cursor);
+            let roots = std::mem::take(&mut work.generic_proofs);
+            if roots.is_empty() {
+                break;
+            }
+            barrier_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
+            let roots_before = roots.clone();
+            let progress_before = ConvergenceProgress::capture(db);
+            let mut made_progress = false;
+            let mut deferred_proofs = BTreeSet::new();
 
-        for conformance_key in roots {
-            if !work.proof_can_retry(&conformance_key, db, view) {
-                deferred_proofs.insert(conformance_key);
-                continue;
-            }
-            let query_key = QueryKey::GenericConformance(conformance_key.clone());
-            let previous = db.ready_product_fingerprint(&query_key);
-            let was_current = db.is_current(&query_key);
-            match crate::db::query::refresh_generic_conformance_root_for_settlement(
-                db,
-                &conformance_key,
-                view,
-                declarations,
-                hierarchy,
-                store,
-                &mut barrier_budget,
-                cancel,
-            ) {
-                QueryOutcome::Ready(()) => {
-                    made_progress |= work.suspended_recursive.remove(&query_key);
-                    made_progress |= !was_current && db.is_current(&query_key);
-                }
-                QueryOutcome::Blocked(BlockReason::RecursiveFixpoint) => {
-                    made_progress |= work.suspended_recursive.insert(query_key.clone());
-                }
-                QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner)) if matches!(owner.as_ref(), QueryKey::ConformanceDispatch(_)) => {
-                    let QueryKey::ConformanceDispatch(head) = *owner else { unreachable!() };
-                    work.defer_proof_on_owner(conformance_key, head, db, view);
-                }
-                QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
+            for conformance_key in roots {
+                if !work.proof_can_retry(&conformance_key, db, view) {
                     deferred_proofs.insert(conformance_key);
+                    continue;
                 }
-                QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-                QueryOutcome::BudgetExceeded(report) => {
-                    return Err(QueryOutcome::BudgetExceeded(report));
+                let query_key = QueryKey::GenericConformance(conformance_key.clone());
+                let previous = db.ready_product_fingerprint(&query_key);
+                let was_current = db.is_current(&query_key);
+                match crate::db::query::refresh_generic_conformance_root_for_settlement(
+                    db,
+                    &conformance_key,
+                    view,
+                    declarations,
+                    hierarchy,
+                    store,
+                    &mut barrier_budget,
+                    cancel,
+                ) {
+                    QueryOutcome::Ready(()) => {
+                        made_progress |= work.suspended_recursive.remove(&query_key);
+                        made_progress |= !was_current && db.is_current(&query_key);
+                    }
+                    QueryOutcome::Blocked(BlockReason::RecursiveFixpoint) => {
+                        made_progress |= work.suspended_recursive.insert(query_key.clone());
+                    }
+                    QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner)) if matches!(owner.as_ref(), QueryKey::ConformanceDispatch(_)) => {
+                        let QueryKey::ConformanceDispatch(head) = *owner else { unreachable!() };
+                        work.defer_proof_on_owner(conformance_key, head, db, view);
+                    }
+                    QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
+                        deferred_proofs.insert(conformance_key);
+                    }
+                    QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                    QueryOutcome::BudgetExceeded(report) => {
+                        return Err(QueryOutcome::BudgetExceeded(report));
+                    }
+                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                    QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
                 }
-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
-                QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                if previous != db.ready_product_fingerprint(&query_key) {
+                    changed.insert(query_key);
+                }
             }
-            if previous != db.ready_product_fingerprint(&query_key) {
-                changed.insert(query_key);
+            // Fold exact transitions and dirty candidates back into the frontier
+            // before deciding whether the deferred proofs have a reason to retry.
+            work.generic_proofs.extend(deferred_proofs);
+            work.absorb_db_frontier(db, change_cursor);
+            if work.generic_proofs.is_empty()
+                || (!made_progress
+                    && !progress_before.changed(db)
+                    && !work.has_retryable_deferred_proof(db, view)
+                    && work.generic_proofs.is_subset(&roots_before))
+            {
+                // Preserve blocked work for the unified settlement phase, where
+                // the other provider domains can restore its prerequisites.
+                break;
             }
         }
-        // Fold exact transitions and dirty candidates back into the frontier
-        // before deciding whether the deferred proofs have a reason to retry.
-        work.generic_proofs.extend(deferred_proofs);
-        work.absorb_db_frontier(db, change_cursor);
-        if work.generic_proofs.is_empty()
-            || (!made_progress && !progress_before.changed(db) && !work.has_retryable_deferred_proof(db, view) && work.generic_proofs.is_subset(&roots_before))
-        {
-            // Preserve blocked work for the unified settlement phase, where
-            // the other provider domains can restore its prerequisites.
-            break;
-        }
-    }
-    Ok(changed)
+        Ok(changed)
+    })
 }
 
 #[derive(Default)]
@@ -19580,55 +19713,26 @@ fn settle_conformance_heads_and_routes(
     trait_surfaces: &TraitSurfaceTable,
     diagnostic_work_modules: &mut BTreeSet<ModuleId>,
 ) -> Result<ConformanceSettlementOutcome, QueryOutcome<()>> {
-    let mut outcome = ConformanceSettlementOutcome::default();
+    measured_body_session_result!(SemanticBodySessionConformanceSettlement, {
+        let mut outcome = ConformanceSettlementOutcome::default();
 
-    // Route providers own candidate selection/absence. Recompute the exact
-    // retained route before any plan that consumed it.
-    let route_work = std::mem::take(&mut convergence_work.witness_routes);
-    let mut deferred_routes = BTreeSet::new();
-    for route in route_work {
-        let route_key = QueryKey::EffectiveWitnessRoute(route.clone());
-        let was_current = db.is_current(&route_key);
-        if !conformance_index.get(&route.head).is_some_and(|contribution| contribution.is_lookup_eligible()) {
-            outcome.made_progress |= db.retire_query(&route_key) > 0;
-            continue;
-        }
-        match crate::db::query::query_effective_witness_route(db, store, hierarchy, dispatch, conformance_index, trait_surfaces, route.clone()) {
-            QueryOutcome::Ready(_) => {
-                outcome.made_progress |= !was_current && db.is_current(&route_key);
+        // Route providers own candidate selection/absence. Recompute the exact
+        // retained route before any plan that consumed it.
+        let route_work = std::mem::take(&mut convergence_work.witness_routes);
+        let mut deferred_routes = BTreeSet::new();
+        for route in route_work {
+            let route_key = QueryKey::EffectiveWitnessRoute(route.clone());
+            let was_current = db.is_current(&route_key);
+            if !conformance_index.get(&route.head).is_some_and(|contribution| contribution.is_lookup_eligible()) {
+                outcome.made_progress |= db.retire_query(&route_key) > 0;
+                continue;
             }
-            QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
-                deferred_routes.insert(route);
-            }
-            QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-            QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
-            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
-            QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
-        }
-    }
-    convergence_work.witness_routes.extend(deferred_routes);
-
-    // ConformanceDispatch has two provider owners: an admitted source head or a
-    // guarded derived rule. Source admission is never rerun merely because a
-    // consumed semantic product changed.
-    let head_work = std::mem::take(&mut convergence_work.conformance_heads);
-    let mut source_heads = BTreeSet::new();
-    let mut deferred_heads = BTreeSet::new();
-    for head in head_work {
-        if conformance_index.get(&head).is_some() {
-            source_heads.insert(head);
-            continue;
-        }
-        convergence_work.deferred_plan_owners.remove(&head);
-        if let Some(rule) = derived_conformance_rules.iter().find(|rule| rule.head_id == head) {
-            let head_key = QueryKey::ConformanceDispatch(head.clone());
-            let was_current = db.is_current(&head_key);
-            match crate::db::query::refresh_guarded_conformance_root(db, &rule.head_id, rule.fingerprint) {
-                QueryOutcome::Ready(()) => {
-                    outcome.made_progress |= !was_current && db.is_current(&head_key);
+            match crate::db::query::query_effective_witness_route(db, store, hierarchy, dispatch, conformance_index, trait_surfaces, route.clone()) {
+                QueryOutcome::Ready(_) => {
+                    outcome.made_progress |= !was_current && db.is_current(&route_key);
                 }
                 QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
-                    deferred_heads.insert(head);
+                    deferred_routes.insert(route);
                 }
                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
@@ -19636,40 +19740,72 @@ fn settle_conformance_heads_and_routes(
                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
             }
         }
-    }
-    if !source_heads.is_empty() {
-        conformance_work.plan_reconsiderations.extend(source_heads.iter().cloned());
-        let noncurrent_heads = source_heads
-            .iter()
-            .filter(|head| !db.is_current(&QueryKey::ConformanceDispatch((*head).clone())))
-            .cloned()
-            .collect::<BTreeSet<_>>();
-        let pass = publish_conformance_witness_plans(
-            convergence_work,
-            db,
-            store,
-            hierarchy,
-            dispatch,
-            declarations,
-            conformance_index,
-            &source_heads,
-            callable_signatures,
-            conformance_witness_plans,
-            conformance_witness_bodies,
-            conformance_witness_visibilities,
-            conformance_invalid_witnesses,
-            conformance_invalid_members,
-            conformance_associated_type_plans,
-            data_semantics,
-            trait_surfaces,
-        )?;
-        outcome.made_progress |= !pass.changed.is_empty() || noncurrent_heads.iter().any(|head| db.is_current(&QueryKey::ConformanceDispatch(head.clone())));
-        diagnostic_work_modules.extend(pass.changed.iter().map(|head| head.source_impl.module.clone()));
-        deferred_heads.extend(pass.deferred);
-    }
-    convergence_work.conformance_heads.extend(deferred_heads);
+        convergence_work.witness_routes.extend(deferred_routes);
 
-    Ok(outcome)
+        // ConformanceDispatch has two provider owners: an admitted source head or a
+        // guarded derived rule. Source admission is never rerun merely because a
+        // consumed semantic product changed.
+        let head_work = std::mem::take(&mut convergence_work.conformance_heads);
+        let mut source_heads = BTreeSet::new();
+        let mut deferred_heads = BTreeSet::new();
+        for head in head_work {
+            if conformance_index.get(&head).is_some() {
+                source_heads.insert(head);
+                continue;
+            }
+            convergence_work.deferred_plan_owners.remove(&head);
+            if let Some(rule) = derived_conformance_rules.iter().find(|rule| rule.head_id == head) {
+                let head_key = QueryKey::ConformanceDispatch(head.clone());
+                let was_current = db.is_current(&head_key);
+                match crate::db::query::refresh_guarded_conformance_root(db, &rule.head_id, rule.fingerprint) {
+                    QueryOutcome::Ready(()) => {
+                        outcome.made_progress |= !was_current && db.is_current(&head_key);
+                    }
+                    QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
+                        deferred_heads.insert(head);
+                    }
+                    QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                    QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                    QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                }
+            }
+        }
+        if !source_heads.is_empty() {
+            conformance_work.plan_reconsiderations.extend(source_heads.iter().cloned());
+            let noncurrent_heads = source_heads
+                .iter()
+                .filter(|head| !db.is_current(&QueryKey::ConformanceDispatch((*head).clone())))
+                .cloned()
+                .collect::<BTreeSet<_>>();
+            let pass = publish_conformance_witness_plans(
+                convergence_work,
+                db,
+                store,
+                hierarchy,
+                dispatch,
+                declarations,
+                conformance_index,
+                &source_heads,
+                callable_signatures,
+                conformance_witness_plans,
+                conformance_witness_bodies,
+                conformance_witness_visibilities,
+                conformance_invalid_witnesses,
+                conformance_invalid_members,
+                conformance_associated_type_plans,
+                data_semantics,
+                trait_surfaces,
+            )?;
+            outcome.made_progress |=
+                !pass.changed.is_empty() || noncurrent_heads.iter().any(|head| db.is_current(&QueryKey::ConformanceDispatch(head.clone())));
+            diagnostic_work_modules.extend(pass.changed.iter().map(|head| head.source_impl.module.clone()));
+            deferred_heads.extend(pass.deferred);
+        }
+        convergence_work.conformance_heads.extend(deferred_heads);
+
+        Ok(outcome)
+    })
 }
 
 /// Builds the diagnostic owned by one settled or provisional conformance
@@ -19725,543 +19861,549 @@ fn publish_conformance_witness_plans(
     data_semantics: &DataSemanticTable,
     trait_surfaces: &TraitSurfaceTable,
 ) -> Result<ConformancePlanPassResult, QueryOutcome<()>> {
-    let mut result = ConformancePlanPassResult::default();
-    let trace = std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some();
-    for (head_id, contribution) in conformance_index.iter() {
-        if !reconsider_heads.contains(head_id) {
-            continue;
-        }
-        if !contribution.is_lookup_eligible() {
-            convergence_work.deferred_plan_owners.remove(head_id);
-            continue;
-        }
-        if !convergence_work.plan_can_retry(head_id, db, store, callable_signatures, trait_surfaces) {
-            result.deferred.insert(head_id.clone());
-            continue;
-        }
-        let Some(surface) = trait_surfaces.get(&contribution.trait_ref.declaration) else {
-            continue;
-        };
-        let trace_blocked = |stage: &str, key: &QueryKey, db: &SemanticDb| {
-            if trace {
-                eprintln!(
-                    "conformance plan deferred: {head_id:?}; stage={stage}; owner={key:?}; current={:?}; retained={:?}",
-                    db.dependency_fingerprint(key),
-                    db.ready_product_fingerprint(key),
-                );
-                if let Some(edges) = db.index().dependencies_of(key) {
-                    for edge in edges {
-                        let current = db.dependency_fingerprint(&edge.dependency);
-                        if current != Some(edge.observed_fingerprint) {
-                            eprintln!(
-                                "  stale prerequisite: {:?}; observed={:?}; current={current:?}",
-                                edge.dependency, edge.observed_fingerprint,
-                            );
+    measured_body_session_result!(SemanticBodySessionWitnessPlans, {
+        let mut result = ConformancePlanPassResult::default();
+        let trace = std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some();
+        for (head_id, contribution) in conformance_index.iter() {
+            if !reconsider_heads.contains(head_id) {
+                continue;
+            }
+            if !contribution.is_lookup_eligible() {
+                convergence_work.deferred_plan_owners.remove(head_id);
+                continue;
+            }
+            if !convergence_work.plan_can_retry(head_id, db, store, callable_signatures, trait_surfaces) {
+                result.deferred.insert(head_id.clone());
+                continue;
+            }
+            let Some(surface) = trait_surfaces.get(&contribution.trait_ref.declaration) else {
+                continue;
+            };
+            let trace_blocked = |stage: &str, key: &QueryKey, db: &SemanticDb| {
+                if trace {
+                    eprintln!(
+                        "conformance plan deferred: {head_id:?}; stage={stage}; owner={key:?}; current={:?}; retained={:?}",
+                        db.dependency_fingerprint(key),
+                        db.ready_product_fingerprint(key),
+                    );
+                    if let Some(edges) = db.index().dependencies_of(key) {
+                        for edge in edges {
+                            let current = db.dependency_fingerprint(&edge.dependency);
+                            if current != Some(edge.observed_fingerprint) {
+                                eprintln!(
+                                    "  stale prerequisite: {:?}; observed={:?}; current={current:?}",
+                                    edge.dependency, edge.observed_fingerprint,
+                                );
+                            }
                         }
                     }
                 }
-            }
-        };
-        let mut tentative_inputs = BTreeMap::new();
-        let plan_outcome: Result<Arc<crate::impls::ConformanceWitnessPlan>, QueryOutcome<()>> = (|| {
-            let surface_key = QueryKey::TraitSurface(contribution.trait_ref.declaration.clone());
-            tentative_inputs
-                .entry(surface_key.clone())
-                .or_insert_with(|| DeferredPlanOwner::capture_db(db, surface_key));
-            let mut requirement_views = crate::impls::instantiate_conformance_requirements(
-                store,
-                Some(declarations),
-                surface,
-                &contribution.trait_ref,
-                contribution.target_head,
-                &HashMap::new(),
-            );
-            if let Some(associated_type_plan) = conformance_associated_type_plans.get(head_id) {
-                crate::impls::normalize_source_requirement_views(
+            };
+            let mut tentative_inputs = BTreeMap::new();
+            let plan_outcome: Result<Arc<crate::impls::ConformanceWitnessPlan>, QueryOutcome<()>> = (|| {
+                let surface_key = QueryKey::TraitSurface(contribution.trait_ref.declaration.clone());
+                tentative_inputs
+                    .entry(surface_key.clone())
+                    .or_insert_with(|| DeferredPlanOwner::capture_db(db, surface_key));
+                let mut requirement_views = crate::impls::instantiate_conformance_requirements(
                     store,
+                    Some(declarations),
+                    surface,
                     &contribution.trait_ref,
                     contribution.target_head,
-                    associated_type_plan,
-                    &mut requirement_views,
+                    &HashMap::new(),
                 );
-            }
-            // Route identity is now an exact query product, including absence.
-            // Definitions/signatures below are compatibility dependencies only;
-            // they no longer stand in for the candidate-set lookup itself.
-            let mut observed_routes = BTreeMap::new();
-            let mut observed_definitions = BTreeSet::new();
-            let mut inherent_candidates = BTreeMap::new();
-            let mut inherent_mismatches = BTreeMap::new();
-            let mut deferred_inherent_candidates = BTreeMap::new();
-            let mut data_candidates = BTreeMap::new();
-            let mut terminal_candidates = BTreeMap::new();
-            for (requirement, _member) in surface.iter() {
-                let route_id = crate::db::key::EffectiveWitnessRouteKey {
-                    head: head_id.clone(),
-                    requirement: requirement.clone(),
-                };
-                let route_key = QueryKey::EffectiveWitnessRoute(route_id.clone());
-                match crate::db::query::query_effective_witness_route(db, store, hierarchy, dispatch, conformance_index, trait_surfaces, route_id) {
-                    QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
-                        return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(route_key))));
-                    }
-                    other => {
-                        ready_or_error(other)?;
-                    }
+                if let Some(associated_type_plan) = conformance_associated_type_plans.get(head_id) {
+                    crate::impls::normalize_source_requirement_views(
+                        store,
+                        &contribution.trait_ref,
+                        contribution.target_head,
+                        associated_type_plan,
+                        &mut requirement_views,
+                    );
                 }
-                let route_observation = match db.observe_dependency(&route_key) {
-                    Ok(observation) => observation,
-                    Err(_) => {
-                        trace_blocked("route observation", &route_key, db);
-                        return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(route_key))));
+                // Route identity is now an exact query product, including absence.
+                // Definitions/signatures below are compatibility dependencies only;
+                // they no longer stand in for the candidate-set lookup itself.
+                let mut observed_routes = BTreeMap::new();
+                let mut observed_definitions = BTreeSet::new();
+                let mut inherent_candidates = BTreeMap::new();
+                let mut inherent_mismatches = BTreeMap::new();
+                let mut deferred_inherent_candidates = BTreeMap::new();
+                let mut data_candidates = BTreeMap::new();
+                let mut terminal_candidates = BTreeMap::new();
+                for (requirement, _member) in surface.iter() {
+                    let route_id = crate::db::key::EffectiveWitnessRouteKey {
+                        head: head_id.clone(),
+                        requirement: requirement.clone(),
+                    };
+                    let route_key = QueryKey::EffectiveWitnessRoute(route_id.clone());
+                    match crate::db::query::query_effective_witness_route(db, store, hierarchy, dispatch, conformance_index, trait_surfaces, route_id) {
+                        QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
+                            return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(route_key))));
+                        }
+                        other => {
+                            ready_or_error(other)?;
+                        }
                     }
-                };
-                observed_routes.insert(route_key.clone(), route_observation);
-                tentative_inputs
-                    .entry(route_key.clone())
-                    .or_insert_with(|| DeferredPlanOwner::capture_db(db, route_key.clone()));
-                let Some(route_product) = db.product(&route_key).and_then(|product| product.as_effective_witness_route()) else {
-                    trace_blocked("route product", &route_key, db);
-                    return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(route_key))));
-                };
+                    let route_observation = match db.observe_dependency(&route_key) {
+                        Ok(observation) => observation,
+                        Err(_) => {
+                            trace_blocked("route observation", &route_key, db);
+                            return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(route_key))));
+                        }
+                    };
+                    observed_routes.insert(route_key.clone(), route_observation);
+                    tentative_inputs
+                        .entry(route_key.clone())
+                        .or_insert_with(|| DeferredPlanOwner::capture_db(db, route_key.clone()));
+                    let Some(route_product) = db.product(&route_key).and_then(|product| product.as_effective_witness_route()) else {
+                        trace_blocked("route product", &route_key, db);
+                        return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(route_key))));
+                    };
 
-                match &route_product.fact {
-                    crate::impls::EffectiveWitnessRouteFact::Candidate(route_candidate) => {
-                        let Some(signature) = callable_signatures
-                            .get(&route_candidate.callable)
-                            .map(|signature| signature.declaration_contract().to_initial_effective_signature())
-                        else {
-                            trace_blocked(
-                                "candidate signature absent from session",
-                                &QueryKey::CallableDeclarationContract(route_candidate.callable.clone()),
-                                db,
-                            );
-                            return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(
-                                QueryKey::CallableDeclarationContract(route_candidate.callable.clone()),
-                            ))));
-                        };
-                        let candidate = route_candidate.with_signature(signature);
-                        let Some(required) = requirement_views.get(requirement) else { continue };
-                        // A typed route offers each of its arms as a witness: the
-                        // requirement is satisfied by the first declared arm whose
-                        // own contract covers it. Sibling contributions to one
-                        // entry are exactly the route's arms.
-                        let mut arms = vec![candidate.clone()];
-                        if candidate.callable.local.is_primary() && candidate.conditional_impl.is_none() {
-                            let mut local = 1u32;
-                            while let Some(signature) = callable_signatures.get(&candidate.callable.with_local(crate::identity::CallableLocalId(local))) {
-                                arms.push(crate::impls::EffectiveInherentWitness {
-                                    callable: candidate.callable.with_local(crate::identity::CallableLocalId(local)),
-                                    signature: signature.declaration_contract().to_initial_effective_signature(),
-                                    ..candidate.clone()
-                                });
-                                local += 1;
-                            }
-                        }
-                        let mut selected = None;
-                        let mut first_failure = None;
-                        for arm in arms {
-                            observed_definitions.insert(arm.callable.clone());
-                            let key = QueryKey::CallableDeclarationContract(arm.callable.clone());
-                            tentative_inputs.entry(key.clone()).or_insert_with(|| DeferredPlanOwner::capture_db(db, key));
-                            let outcome =
-                                crate::impls::specialize_witness_signature(store, hierarchy, contribution.target_head, &arm.owner, arm.signature.clone()).map(
-                                    |signature| {
-                                        // A conditional impl's own parameters bind
-                                        // through its applicability, not the owner.
-                                        let signature = match arm.applicability.as_ref() {
-                                            Some(applicability) => crate::impls::materialize_signature_in(store, &applicability.environment, signature),
-                                            None => signature,
-                                        };
-                                        crate::impls::check_witness_compatibility_with_visibility(store, hierarchy, required, &signature, arm.visibility)
-                                    },
+                    match &route_product.fact {
+                        crate::impls::EffectiveWitnessRouteFact::Candidate(route_candidate) => {
+                            let Some(signature) = callable_signatures
+                                .get(&route_candidate.callable)
+                                .map(|signature| signature.declaration_contract().to_initial_effective_signature())
+                            else {
+                                trace_blocked(
+                                    "candidate signature absent from session",
+                                    &QueryKey::CallableDeclarationContract(route_candidate.callable.clone()),
+                                    db,
                                 );
-                            if matches!(outcome, Ok(crate::impls::WitnessCompatibility::Compatible(_))) {
-                                selected = Some(arm);
-                                break;
-                            }
-                            first_failure.get_or_insert(outcome);
-                        }
-                        if let Some(arm) = selected {
-                            inherent_candidates.insert(requirement.clone(), arm);
-                            continue;
-                        }
-                        match first_failure {
-                            Some(Err(error)) => {
-                                let state = witness_specialization_terminal(error, "inherent witness specialization failed");
-                                terminal_candidates
-                                    .entry(requirement.clone())
-                                    .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
-                                    .or_insert(state);
-                            }
-                            Some(Ok(compatibility)) => {
-                                if let crate::impls::WitnessCompatibility::Incompatible(mismatch) = &compatibility {
-                                    inherent_mismatches.insert(requirement.clone(), mismatch.reason.clone());
+                                return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(
+                                    QueryKey::CallableDeclarationContract(route_candidate.callable.clone()),
+                                ))));
+                            };
+                            let candidate = route_candidate.with_signature(signature);
+                            let Some(required) = requirement_views.get(requirement) else { continue };
+                            // A typed route offers each of its arms as a witness: the
+                            // requirement is satisfied by the first declared arm whose
+                            // own contract covers it. Sibling contributions to one
+                            // entry are exactly the route's arms.
+                            let mut arms = vec![candidate.clone()];
+                            if candidate.callable.local.is_primary() && candidate.conditional_impl.is_none() {
+                                let mut local = 1u32;
+                                while let Some(signature) = callable_signatures.get(&candidate.callable.with_local(crate::identity::CallableLocalId(local))) {
+                                    arms.push(crate::impls::EffectiveInherentWitness {
+                                        callable: candidate.callable.with_local(crate::identity::CallableLocalId(local)),
+                                        signature: signature.declaration_contract().to_initial_effective_signature(),
+                                        ..candidate.clone()
+                                    });
+                                    local += 1;
                                 }
-                                if let Some(state) = crate::impls::witness_compatibility_terminal_state(&compatibility) {
+                            }
+                            let mut selected = None;
+                            let mut first_failure = None;
+                            for arm in arms {
+                                observed_definitions.insert(arm.callable.clone());
+                                let key = QueryKey::CallableDeclarationContract(arm.callable.clone());
+                                tentative_inputs.entry(key.clone()).or_insert_with(|| DeferredPlanOwner::capture_db(db, key));
+                                let outcome =
+                                    crate::impls::specialize_witness_signature(store, hierarchy, contribution.target_head, &arm.owner, arm.signature.clone())
+                                        .map(|signature| {
+                                            // A conditional impl's own parameters bind
+                                            // through its applicability, not the owner.
+                                            let signature = match arm.applicability.as_ref() {
+                                                Some(applicability) => crate::impls::materialize_signature_in(store, &applicability.environment, signature),
+                                                None => signature,
+                                            };
+                                            crate::impls::check_witness_compatibility_with_visibility(store, hierarchy, required, &signature, arm.visibility)
+                                        });
+                                if matches!(outcome, Ok(crate::impls::WitnessCompatibility::Compatible(_))) {
+                                    selected = Some(arm);
+                                    break;
+                                }
+                                first_failure.get_or_insert(outcome);
+                            }
+                            if let Some(arm) = selected {
+                                inherent_candidates.insert(requirement.clone(), arm);
+                                continue;
+                            }
+                            match first_failure {
+                                Some(Err(error)) => {
+                                    let state = witness_specialization_terminal(error, "inherent witness specialization failed");
                                     terminal_candidates
                                         .entry(requirement.clone())
                                         .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
                                         .or_insert(state);
                                 }
+                                Some(Ok(compatibility)) => {
+                                    if let crate::impls::WitnessCompatibility::Incompatible(mismatch) = &compatibility {
+                                        inherent_mismatches.insert(requirement.clone(), mismatch.reason.clone());
+                                    }
+                                    if let Some(state) = crate::impls::witness_compatibility_terminal_state(&compatibility) {
+                                        terminal_candidates
+                                            .entry(requirement.clone())
+                                            .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
+                                            .or_insert(state);
+                                    }
+                                }
+                                None => {}
                             }
-                            None => {}
                         }
-                    }
-                    crate::impls::EffectiveWitnessRouteFact::Deferred {
-                        candidate: route_candidate,
-                        state,
-                    } => {
-                        let Some(signature) = callable_signatures
-                            .get(&route_candidate.callable)
-                            .map(|signature| signature.declaration_contract().to_initial_effective_signature())
-                        else {
-                            trace_blocked(
-                                "candidate signature absent from session",
-                                &QueryKey::CallableDeclarationContract(route_candidate.callable.clone()),
-                                db,
-                            );
-                            return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(
-                                QueryKey::CallableDeclarationContract(route_candidate.callable.clone()),
-                            ))));
-                        };
-                        let candidate = route_candidate.with_signature(signature);
-                        observed_definitions.insert(candidate.callable.clone());
-                        let key = QueryKey::CallableDeclarationContract(candidate.callable.clone());
-                        tentative_inputs.entry(key.clone()).or_insert_with(|| DeferredPlanOwner::capture_db(db, key));
-                        let Some(required) = requirement_views.get(requirement) else { continue };
-                        let candidate_signature = match crate::impls::specialize_witness_signature(
-                            store,
-                            hierarchy,
-                            contribution.target_head,
-                            &candidate.owner,
-                            candidate.signature.clone(),
-                        ) {
-                            Ok(signature) => signature,
-                            Err(error) => {
-                                let terminal = witness_specialization_terminal(error, "deferred inherent witness specialization failed");
-                                terminal_candidates
-                                    .entry(requirement.clone())
-                                    .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, terminal.clone()))
-                                    .or_insert(terminal);
-                                continue;
-                            }
-                        };
-                        let compatibility =
-                            crate::impls::check_witness_compatibility_with_visibility(store, hierarchy, required, &candidate_signature, candidate.visibility);
-                        match compatibility {
-                            crate::impls::WitnessCompatibility::Compatible(_) => {
-                                deferred_inherent_candidates.insert(requirement.clone(), (candidate, state.clone()));
-                            }
-                            crate::impls::WitnessCompatibility::Incompatible(mismatch) => {
-                                inherent_mismatches.insert(requirement.clone(), mismatch.reason);
-                            }
-                            other => {
-                                if let Some(terminal) = crate::impls::witness_compatibility_terminal_state(&other) {
+                        crate::impls::EffectiveWitnessRouteFact::Deferred {
+                            candidate: route_candidate,
+                            state,
+                        } => {
+                            let Some(signature) = callable_signatures
+                                .get(&route_candidate.callable)
+                                .map(|signature| signature.declaration_contract().to_initial_effective_signature())
+                            else {
+                                trace_blocked(
+                                    "candidate signature absent from session",
+                                    &QueryKey::CallableDeclarationContract(route_candidate.callable.clone()),
+                                    db,
+                                );
+                                return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(
+                                    QueryKey::CallableDeclarationContract(route_candidate.callable.clone()),
+                                ))));
+                            };
+                            let candidate = route_candidate.with_signature(signature);
+                            observed_definitions.insert(candidate.callable.clone());
+                            let key = QueryKey::CallableDeclarationContract(candidate.callable.clone());
+                            tentative_inputs.entry(key.clone()).or_insert_with(|| DeferredPlanOwner::capture_db(db, key));
+                            let Some(required) = requirement_views.get(requirement) else { continue };
+                            let candidate_signature = match crate::impls::specialize_witness_signature(
+                                store,
+                                hierarchy,
+                                contribution.target_head,
+                                &candidate.owner,
+                                candidate.signature.clone(),
+                            ) {
+                                Ok(signature) => signature,
+                                Err(error) => {
+                                    let terminal = witness_specialization_terminal(error, "deferred inherent witness specialization failed");
                                     terminal_candidates
                                         .entry(requirement.clone())
                                         .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, terminal.clone()))
                                         .or_insert(terminal);
+                                    continue;
+                                }
+                            };
+                            let compatibility = crate::impls::check_witness_compatibility_with_visibility(
+                                store,
+                                hierarchy,
+                                required,
+                                &candidate_signature,
+                                candidate.visibility,
+                            );
+                            match compatibility {
+                                crate::impls::WitnessCompatibility::Compatible(_) => {
+                                    deferred_inherent_candidates.insert(requirement.clone(), (candidate, state.clone()));
+                                }
+                                crate::impls::WitnessCompatibility::Incompatible(mismatch) => {
+                                    inherent_mismatches.insert(requirement.clone(), mismatch.reason);
+                                }
+                                other => {
+                                    if let Some(terminal) = crate::impls::witness_compatibility_terminal_state(&other) {
+                                        terminal_candidates
+                                            .entry(requirement.clone())
+                                            .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, terminal.clone()))
+                                            .or_insert(terminal);
+                                    }
                                 }
                             }
                         }
-                    }
-                    crate::impls::EffectiveWitnessRouteFact::Terminal(state) => {
-                        terminal_candidates
-                            .entry(requirement.clone())
-                            .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
-                            .or_insert_with(|| state.clone());
-                    }
-                    crate::impls::EffectiveWitnessRouteFact::NotFound => {}
-                }
-                if requirement.side == DispatchSide::Instance
-                    && matches!(requirement.selector.kind, telos_common::selector::SelectorKind::Getter)
-                    && let Some(info) = data_semantics.get(contribution.target.declaration())
-                    && let Some(component) = info.find_component(&requirement.selector.encode())
-                    && let Some(component_type) = component.declared_type.canonical_type()
-                {
-                    let specialized_component_type =
-                        crate::impls::specialize_conformance_target_type(store, declarations, contribution.target_head, &HashMap::new(), component_type);
-                    if requirement_views.get(requirement).is_some_and(|required| {
-                        let compatibility = crate::impls::check_data_component_compatibility(store, hierarchy, required, specialized_component_type);
-                        if let Some(state) = crate::impls::witness_compatibility_terminal_state(&compatibility) {
+                        crate::impls::EffectiveWitnessRouteFact::Terminal(state) => {
                             terminal_candidates
                                 .entry(requirement.clone())
                                 .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
-                                .or_insert(state);
-                            false
-                        } else {
-                            matches!(compatibility, crate::impls::WitnessCompatibility::Compatible(_))
+                                .or_insert_with(|| state.clone());
                         }
-                    }) {
-                        data_candidates.insert(requirement.clone(), (component.id.clone(), specialized_component_type));
+                        crate::impls::EffectiveWitnessRouteFact::NotFound => {}
                     }
-                }
-            }
-            // Explicit witness compatibility is evaluated independently of
-            // inherent lookup, including when an explicit declaration loses.
-            for (requirement, _) in surface.iter() {
-                if let Some(signature) = callable_signatures.get_conformance_witness(&contribution.impl_id, requirement.side, &requirement.selector) {
-                    observed_definitions.insert(signature.callable.clone());
-                }
-            }
-            let invalid_requirements = conformance_invalid_witnesses.get(head_id).cloned().unwrap_or_default();
-            let mut plan = crate::impls::build_conformance_witness_plan(
-                contribution,
-                store,
-                declarations,
-                hierarchy,
-                surface,
-                callable_signatures,
-                conformance_witness_bodies,
-                conformance_witness_visibilities,
-                &invalid_requirements,
-                conformance_invalid_members.contains(head_id),
-                &inherent_candidates,
-                &inherent_mismatches,
-                &deferred_inherent_candidates,
-                &data_candidates,
-                &terminal_candidates,
-                conformance_associated_type_plans
-                    .get(head_id)
-                    .cloned()
-                    .unwrap_or_else(|| crate::impls::ConformanceAssociatedTypePlan::empty(head_id.source_impl.clone(), store)),
-                conformance_index,
-                trait_surfaces,
-                conformance_associated_type_plans,
-            );
-            if let Some(diagnostic) = incomplete_conformance_diagnostic(contribution, &plan) {
-                let mut diagnostics = plan.diagnostics.to_vec();
-                diagnostics.push(diagnostic);
-                plan.diagnostics = diagnostics.into_boxed_slice();
-            }
-            let plan_key = QueryKey::ConformanceDispatch(head_id.clone());
-            let mut dependencies = Vec::new();
-            let trait_surface_key = QueryKey::TraitSurface(contribution.trait_ref.declaration.clone());
-            ready_or_error(crate::db::query::query_bootstrap_trait_surface(db, surface.clone(), store))?;
-            let Some(surface_fingerprint) = db.ready_product_fingerprint(&trait_surface_key) else {
-                return Err(QueryOutcome::Failed(format!(
-                    "trait surface {:?} was not published before conformance plan {head_id:?}",
-                    contribution.trait_ref.declaration
-                )));
-            };
-            dependencies.push(crate::db::DependencyEdge {
-                dependent: plan_key.clone(),
-                dependency: trait_surface_key,
-                observed_fingerprint: surface_fingerprint,
-            });
-            // Required behavior contracts are declaration authority. Do not make
-            // the plan observe trait-member effective signatures merely because a
-            // body may later refine their result knowledge.
-            let mut seen_contracts = BTreeSet::new();
-            for (_, member) in surface.iter() {
-                if !seen_contracts.insert(member.callable.clone()) {
-                    continue;
-                }
-                // Inherited requirement views are specialized to the child
-                // trait application. They are not the declaration contract
-                // of the original callable identity.
-                let Some(declared_member) = trait_surfaces
-                    .get(&member.requirement.owner)
-                    .and_then(|owner_surface| owner_surface.get(&member.requirement))
-                else {
-                    trace_blocked("requirement owner surface", &QueryKey::TraitSurface(member.requirement.owner.clone()), db);
-                    if trace {
-                        eprintln!("  missing requirement: {:?}", member.requirement);
-                    }
-                    return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(QueryKey::TraitSurface(
-                        member.requirement.owner.clone(),
-                    )))));
-                };
-                let owner_key = QueryKey::TraitSurface(member.requirement.owner.clone());
-                tentative_inputs
-                    .entry(owner_key.clone())
-                    .or_insert_with(|| DeferredPlanOwner::capture_db(db, owner_key));
-                let contract = Arc::new(declared_member.signature.declaration_contract());
-                let contract_key = QueryKey::CallableDeclarationContract(member.callable.clone());
-                let expected = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store);
-                // Observe matching typed authority rather than requesting a
-                // bootstrap input identity from a source/canonical product.
-                if !(db.validate_ready(&contract_key) && db.dependency_fingerprint(&contract_key) == Some(expected)) {
-                    if let Err(outcome) = ready_or_error(crate::db::query::query_bootstrap_callable_declaration_contract(db, store, contract)) {
-                        trace_blocked("requirement declaration contract", &contract_key, db);
-                        if trace {
-                            eprintln!("  expected contract fingerprint={expected:?}");
-                        }
-                        return Err(match outcome {
-                            QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
-                                QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)))
+                    if requirement.side == DispatchSide::Instance
+                        && matches!(requirement.selector.kind, telos_common::selector::SelectorKind::Getter)
+                        && let Some(info) = data_semantics.get(contribution.target.declaration())
+                        && let Some(component) = info.find_component(&requirement.selector.encode())
+                        && let Some(component_type) = component.declared_type.canonical_type()
+                    {
+                        let specialized_component_type =
+                            crate::impls::specialize_conformance_target_type(store, declarations, contribution.target_head, &HashMap::new(), component_type);
+                        if requirement_views.get(requirement).is_some_and(|required| {
+                            let compatibility = crate::impls::check_data_component_compatibility(store, hierarchy, required, specialized_component_type);
+                            if let Some(state) = crate::impls::witness_compatibility_terminal_state(&compatibility) {
+                                terminal_candidates
+                                    .entry(requirement.clone())
+                                    .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
+                                    .or_insert(state);
+                                false
+                            } else {
+                                matches!(compatibility, crate::impls::WitnessCompatibility::Compatible(_))
                             }
-                            other => other,
-                        });
+                        }) {
+                            data_candidates.insert(requirement.clone(), (component.id.clone(), specialized_component_type));
+                        }
                     }
                 }
-                let Some(observed_fingerprint) = db.dependency_fingerprint(&contract_key) else {
-                    trace_blocked("requirement contract observation", &contract_key, db);
-                    return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key))));
+                // Explicit witness compatibility is evaluated independently of
+                // inherent lookup, including when an explicit declaration loses.
+                for (requirement, _) in surface.iter() {
+                    if let Some(signature) = callable_signatures.get_conformance_witness(&contribution.impl_id, requirement.side, &requirement.selector) {
+                        observed_definitions.insert(signature.callable.clone());
+                    }
+                }
+                let invalid_requirements = conformance_invalid_witnesses.get(head_id).cloned().unwrap_or_default();
+                let mut plan = crate::impls::build_conformance_witness_plan(
+                    contribution,
+                    store,
+                    declarations,
+                    hierarchy,
+                    surface,
+                    callable_signatures,
+                    conformance_witness_bodies,
+                    conformance_witness_visibilities,
+                    &invalid_requirements,
+                    conformance_invalid_members.contains(head_id),
+                    &inherent_candidates,
+                    &inherent_mismatches,
+                    &deferred_inherent_candidates,
+                    &data_candidates,
+                    &terminal_candidates,
+                    conformance_associated_type_plans
+                        .get(head_id)
+                        .cloned()
+                        .unwrap_or_else(|| crate::impls::ConformanceAssociatedTypePlan::empty(head_id.source_impl.clone(), store)),
+                    conformance_index,
+                    trait_surfaces,
+                    conformance_associated_type_plans,
+                );
+                if let Some(diagnostic) = incomplete_conformance_diagnostic(contribution, &plan) {
+                    let mut diagnostics = plan.diagnostics.to_vec();
+                    diagnostics.push(diagnostic);
+                    plan.diagnostics = diagnostics.into_boxed_slice();
+                }
+                let plan_key = QueryKey::ConformanceDispatch(head_id.clone());
+                let mut dependencies = Vec::new();
+                let trait_surface_key = QueryKey::TraitSurface(contribution.trait_ref.declaration.clone());
+                ready_or_error(crate::db::query::query_bootstrap_trait_surface(db, surface.clone(), store))?;
+                let Some(surface_fingerprint) = db.ready_product_fingerprint(&trait_surface_key) else {
+                    return Err(QueryOutcome::Failed(format!(
+                        "trait surface {:?} was not published before conformance plan {head_id:?}",
+                        contribution.trait_ref.declaration
+                    )));
                 };
                 dependencies.push(crate::db::DependencyEdge {
                     dependent: plan_key.clone(),
-                    dependency: contract_key,
-                    observed_fingerprint,
+                    dependency: trait_surface_key,
+                    observed_fingerprint: surface_fingerprint,
                 });
-            }
-
-            // Exact route products carry candidate selection and absence. This is
-            // what makes a negative route becoming present invalidate only plans
-            // that consumed that exact lookup.
-            for (route_key, observation) in observed_routes {
-                debug_assert_eq!(route_key, observation.dependency);
-                dependencies.push(crate::db::DependencyEdge {
-                    dependent: plan_key.clone(),
-                    dependency: observation.dependency,
-                    observed_fingerprint: observation.observed_fingerprint,
-                });
-            }
-            // Observe admission and the declaration contracts actually consumed
-            // by compatibility, not body certification in effective signatures.
-            for callable in observed_definitions {
-                let definition_key = QueryKey::CallableDefinition(callable.clone());
-                if db.dependency_fingerprint(&definition_key).is_none() && db.product(&definition_key).is_some() {
-                    db.validate_ready(&definition_key);
-                }
-                if let Some(observed_fingerprint) = db.dependency_fingerprint(&definition_key) {
-                    dependencies.push(crate::db::DependencyEdge {
-                        dependent: plan_key.clone(),
-                        dependency: definition_key,
-                        observed_fingerprint,
-                    });
-                }
-
-                let Some(signature) = callable_signatures.get(&callable) else {
-                    trace_blocked(
-                        "candidate contract absent from session",
-                        &QueryKey::CallableDeclarationContract(callable.clone()),
-                        db,
-                    );
-                    return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(
-                        QueryKey::CallableDeclarationContract(callable),
-                    ))));
-                };
-                let contract = Arc::new(signature.declaration_contract());
-                let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
-                let expected = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store);
-                if !(db.validate_ready(&contract_key) && db.dependency_fingerprint(&contract_key) == Some(expected)) {
-                    if let Err(outcome) = ready_or_error(crate::db::query::query_bootstrap_callable_declaration_contract(db, store, contract)) {
-                        trace_blocked("candidate declaration contract", &contract_key, db);
-                        if trace {
-                            eprintln!("  expected contract fingerprint={expected:?}");
-                        }
-                        return Err(match outcome {
-                            QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
-                                QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)))
-                            }
-                            other => other,
-                        });
+                // Required behavior contracts are declaration authority. Do not make
+                // the plan observe trait-member effective signatures merely because a
+                // body may later refine their result knowledge.
+                let mut seen_contracts = BTreeSet::new();
+                for (_, member) in surface.iter() {
+                    if !seen_contracts.insert(member.callable.clone()) {
+                        continue;
                     }
-                }
-                let Some(observed_fingerprint) = db.dependency_fingerprint(&contract_key) else {
-                    trace_blocked("candidate contract observation", &contract_key, db);
-                    return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key))));
-                };
-                if seen_contracts.insert(callable) {
+                    // Inherited requirement views are specialized to the child
+                    // trait application. They are not the declaration contract
+                    // of the original callable identity.
+                    let Some(declared_member) = trait_surfaces
+                        .get(&member.requirement.owner)
+                        .and_then(|owner_surface| owner_surface.get(&member.requirement))
+                    else {
+                        trace_blocked("requirement owner surface", &QueryKey::TraitSurface(member.requirement.owner.clone()), db);
+                        if trace {
+                            eprintln!("  missing requirement: {:?}", member.requirement);
+                        }
+                        return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(QueryKey::TraitSurface(
+                            member.requirement.owner.clone(),
+                        )))));
+                    };
+                    let owner_key = QueryKey::TraitSurface(member.requirement.owner.clone());
+                    tentative_inputs
+                        .entry(owner_key.clone())
+                        .or_insert_with(|| DeferredPlanOwner::capture_db(db, owner_key));
+                    let contract = Arc::new(declared_member.signature.declaration_contract());
+                    let contract_key = QueryKey::CallableDeclarationContract(member.callable.clone());
+                    let expected = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store);
+                    // Observe matching typed authority rather than requesting a
+                    // bootstrap input identity from a source/canonical product.
+                    if !(db.validate_ready(&contract_key) && db.dependency_fingerprint(&contract_key) == Some(expected)) {
+                        if let Err(outcome) = ready_or_error(crate::db::query::query_bootstrap_callable_declaration_contract(db, store, contract)) {
+                            trace_blocked("requirement declaration contract", &contract_key, db);
+                            if trace {
+                                eprintln!("  expected contract fingerprint={expected:?}");
+                            }
+                            return Err(match outcome {
+                                QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
+                                    QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)))
+                                }
+                                other => other,
+                            });
+                        }
+                    }
+                    let Some(observed_fingerprint) = db.dependency_fingerprint(&contract_key) else {
+                        trace_blocked("requirement contract observation", &contract_key, db);
+                        return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key))));
+                    };
                     dependencies.push(crate::db::DependencyEdge {
                         dependent: plan_key.clone(),
                         dependency: contract_key,
                         observed_fingerprint,
                     });
                 }
-            }
-            let mut plan_identity_hasher = StableHasher::new();
-            head_id.hash(&mut plan_identity_hasher);
-            let input_fingerprint = crate::db::InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(plan_identity_hasher.finish128()));
-            // A plan can be reconsidered repeatedly while callable results
-            // settle. Reuse its current row only when both the published
-            // semantics and the dependency observations are identical.
-            dependencies.sort_by(|left, right| left.dependency.cmp(&right.dependency));
-            let same_observations = db.index().dependencies_of(&plan_key).is_some_and(|old| old == dependencies.as_slice());
-            let plan = Arc::new(plan);
-            let same_typed_product = db
-                .product(&plan_key)
-                .and_then(|product| product.as_conformance_dispatch())
-                .is_some_and(|current| current.as_ref() == plan.as_ref());
-            if db.ready_product_fingerprint(&plan_key) != Some(plan.fingerprint)
-                || !same_observations
-                || !db.validate_reuse(&plan_key, input_fingerprint)
-                || !same_typed_product
-            {
-                let observations = dependencies.iter().map(|edge| crate::db::SemanticObservation {
-                    dependency: edge.dependency.clone(),
-                    observed_fingerprint: edge.observed_fingerprint,
-                });
-                match db.publish_observed_product_ready(
-                    plan_key,
-                    db.revision(),
-                    input_fingerprint,
-                    plan.fingerprint,
-                    crate::db::SemanticProduct::ConformanceDispatch(plan.clone()),
-                    observations,
-                ) {
-                    Ok(()) => {}
-                    Err(error @ (crate::db::LivePublicationError::StaleObservation { .. } | crate::db::LivePublicationError::StaleRevision { .. })) => {
-                        if trace {
-                            eprintln!("conformance plan deferred: {head_id:?}; stage=final publication; error={error:?}");
-                        }
-                        return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
-                    }
-                    Err(error) => return Err(QueryOutcome::Failed(format!("failed to publish conformance plan {head_id:?}: {error}"))),
+
+                // Exact route products carry candidate selection and absence. This is
+                // what makes a negative route becoming present invalidate only plans
+                // that consumed that exact lookup.
+                for (route_key, observation) in observed_routes {
+                    debug_assert_eq!(route_key, observation.dependency);
+                    dependencies.push(crate::db::DependencyEdge {
+                        dependent: plan_key.clone(),
+                        dependency: observation.dependency,
+                        observed_fingerprint: observation.observed_fingerprint,
+                    });
                 }
-            }
-            Ok(plan)
-        })();
-        match plan_outcome {
-            Ok(plan) => {
-                let replacement = match conformance_witness_plans.get(head_id) {
-                    Some(previous) if previous.as_ref() == plan.as_ref() => previous.clone(),
-                    Some(previous) => {
-                        if previous.fingerprint != plan.fingerprint {
+                // Observe admission and the declaration contracts actually consumed
+                // by compatibility, not body certification in effective signatures.
+                for callable in observed_definitions {
+                    let definition_key = QueryKey::CallableDefinition(callable.clone());
+                    if db.dependency_fingerprint(&definition_key).is_none() && db.product(&definition_key).is_some() {
+                        db.validate_ready(&definition_key);
+                    }
+                    if let Some(observed_fingerprint) = db.dependency_fingerprint(&definition_key) {
+                        dependencies.push(crate::db::DependencyEdge {
+                            dependent: plan_key.clone(),
+                            dependency: definition_key,
+                            observed_fingerprint,
+                        });
+                    }
+
+                    let Some(signature) = callable_signatures.get(&callable) else {
+                        trace_blocked(
+                            "candidate contract absent from session",
+                            &QueryKey::CallableDeclarationContract(callable.clone()),
+                            db,
+                        );
+                        return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(
+                            QueryKey::CallableDeclarationContract(callable),
+                        ))));
+                    };
+                    let contract = Arc::new(signature.declaration_contract());
+                    let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+                    let expected = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store);
+                    if !(db.validate_ready(&contract_key) && db.dependency_fingerprint(&contract_key) == Some(expected)) {
+                        if let Err(outcome) = ready_or_error(crate::db::query::query_bootstrap_callable_declaration_contract(db, store, contract)) {
+                            trace_blocked("candidate declaration contract", &contract_key, db);
+                            if trace {
+                                eprintln!("  expected contract fingerprint={expected:?}");
+                            }
+                            return Err(match outcome {
+                                QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
+                                    QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)))
+                                }
+                                other => other,
+                            });
+                        }
+                    }
+                    let Some(observed_fingerprint) = db.dependency_fingerprint(&contract_key) else {
+                        trace_blocked("candidate contract observation", &contract_key, db);
+                        return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key))));
+                    };
+                    if seen_contracts.insert(callable) {
+                        dependencies.push(crate::db::DependencyEdge {
+                            dependent: plan_key.clone(),
+                            dependency: contract_key,
+                            observed_fingerprint,
+                        });
+                    }
+                }
+                let mut plan_identity_hasher = StableHasher::new();
+                head_id.hash(&mut plan_identity_hasher);
+                let input_fingerprint = crate::db::InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(plan_identity_hasher.finish128()));
+                // A plan can be reconsidered repeatedly while callable results
+                // settle. Reuse its current row only when both the published
+                // semantics and the dependency observations are identical.
+                dependencies.sort_by(|left, right| left.dependency.cmp(&right.dependency));
+                let same_observations = db.index().dependencies_of(&plan_key).is_some_and(|old| old == dependencies.as_slice());
+                let plan = Arc::new(plan);
+                let same_typed_product = db
+                    .product(&plan_key)
+                    .and_then(|product| product.as_conformance_dispatch())
+                    .is_some_and(|current| current.as_ref() == plan.as_ref());
+                if db.ready_product_fingerprint(&plan_key) != Some(plan.fingerprint)
+                    || !same_observations
+                    || !db.validate_reuse(&plan_key, input_fingerprint)
+                    || !same_typed_product
+                {
+                    let observations = dependencies.iter().map(|edge| crate::db::SemanticObservation {
+                        dependency: edge.dependency.clone(),
+                        observed_fingerprint: edge.observed_fingerprint,
+                    });
+                    match db.publish_observed_product_ready(
+                        plan_key,
+                        db.revision(),
+                        input_fingerprint,
+                        plan.fingerprint,
+                        crate::db::SemanticProduct::ConformanceDispatch(plan.clone()),
+                        observations,
+                    ) {
+                        Ok(()) => {}
+                        Err(error @ (crate::db::LivePublicationError::StaleObservation { .. } | crate::db::LivePublicationError::StaleRevision { .. })) => {
+                            if trace {
+                                eprintln!("conformance plan deferred: {head_id:?}; stage=final publication; error={error:?}");
+                            }
+                            return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
+                        }
+                        Err(error) => return Err(QueryOutcome::Failed(format!("failed to publish conformance plan {head_id:?}: {error}"))),
+                    }
+                }
+                Ok(plan)
+            })();
+            match plan_outcome {
+                Ok(plan) => {
+                    let replacement = match conformance_witness_plans.get(head_id) {
+                        Some(previous) if previous.as_ref() == plan.as_ref() => previous.clone(),
+                        Some(previous) => {
+                            if previous.fingerprint != plan.fingerprint {
+                                result.changed.insert(head_id.clone());
+                            }
+                            plan
+                        }
+                        None => {
                             result.changed.insert(head_id.clone());
+                            plan
                         }
-                        plan
-                    }
-                    None => {
-                        result.changed.insert(head_id.clone());
-                        plan
-                    }
-                };
-                conformance_witness_plans.insert(head_id.clone(), replacement);
-            }
-            Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner))) => {
-                let blocker = DeferredPlanOwner::capture(db, *owner, store, callable_signatures, trait_surfaces);
-                if trace {
-                    eprintln!("conformance plan parked: {head_id:?}; owner={blocker:?}");
+                    };
+                    conformance_witness_plans.insert(head_id.clone(), replacement);
                 }
-                // A blocker is captured at the point of failure; tentative inputs
-                // retain their earlier observation, not a later replacement.
-                tentative_inputs.remove(&blocker.key);
-                // These projection tables are immutable during a plan attempt.
-                // Hash them only when parking a plan, not for every successful
-                // witness selection (especially inherited trait surfaces).
-                let tentative_inputs = tentative_inputs
-                    .into_values()
-                    .map(|mut input| {
-                        input.capture_projection(store, callable_signatures, trait_surfaces);
-                        input
-                    })
-                    .collect();
-                convergence_work.defer_plan_on_owner(head_id.clone(), blocker, tentative_inputs);
-                result.deferred.insert(head_id.clone());
-            }
-            Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
-                if trace {
-                    eprintln!("conformance plan remains deferred: {head_id:?}");
+                Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner))) => {
+                    let blocker = DeferredPlanOwner::capture(db, *owner, store, callable_signatures, trait_surfaces);
+                    if trace {
+                        eprintln!("conformance plan parked: {head_id:?}; owner={blocker:?}");
+                    }
+                    // A blocker is captured at the point of failure; tentative inputs
+                    // retain their earlier observation, not a later replacement.
+                    tentative_inputs.remove(&blocker.key);
+                    // These projection tables are immutable during a plan attempt.
+                    // Hash them only when parking a plan, not for every successful
+                    // witness selection (especially inherited trait surfaces).
+                    let tentative_inputs = tentative_inputs
+                        .into_values()
+                        .map(|mut input| {
+                            input.capture_projection(store, callable_signatures, trait_surfaces);
+                            input
+                        })
+                        .collect();
+                    convergence_work.defer_plan_on_owner(head_id.clone(), blocker, tentative_inputs);
+                    result.deferred.insert(head_id.clone());
                 }
-                result.deferred.insert(head_id.clone());
+                Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency)) => {
+                    if trace {
+                        eprintln!("conformance plan remains deferred: {head_id:?}");
+                    }
+                    result.deferred.insert(head_id.clone());
+                }
+                Err(other) => return Err(other),
             }
-            Err(other) => return Err(other),
         }
-    }
-    Ok(result)
+        Ok(result)
+    })
 }
 
 #[cfg(test)]

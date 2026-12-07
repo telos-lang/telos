@@ -333,3 +333,153 @@ fn symbolic_module_import_retains_its_canonical_symbol_and_linked_slot() {
         "symbolic import authority must preserve the canonical remote symbol and executable import slot"
     );
 }
+
+/// Run actual body requests (including non-ready terminal paths) under all
+/// recorder modes; instrumentation must not change product authority.
+#[cfg(feature = "perf-observability")]
+#[test]
+fn callable_body_observability_preserves_lifecycle_and_mode() {
+    use telos_common::{range::SourceRange, selector::Selector};
+    use telos_observability::{ObservabilityLevel, PerfCounter, PerfOutcome, PerfPhase, PerfRecorder, PerfRunMetadata};
+    use telos_semantic::db::{CallableBodyQuery, CancellationToken, QueryBudget, QueryOutcome, SemanticDb, query_signatureless_callable_body};
+    use telos_semantic::declarations::DeclarationTypeTable;
+    use telos_semantic::dispatch::SurfaceDispatchResolver;
+    use telos_semantic::identity::{CallableId, DispatchSide};
+    use telos_semantic::types::{annotation::SimpleTypeResolver, relation::MapTypeHierarchy, store::TypeStore};
+
+    for level in [ObservabilityLevel::Off, ObservabilityLevel::Summary, ObservabilityLevel::Detailed] {
+        let recorder = PerfRecorder::new(PerfRunMetadata::new("body-lifecycle-regression", level));
+        let _installed = recorder.context().install_current_thread();
+        let mut db = SemanticDb::new();
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let resolver = SimpleTypeResolver::new();
+        let declarations = DeclarationTypeTable::new();
+        let dispatch = SurfaceDispatchResolver::new();
+        let module = ModuleId::universe_root();
+        let make_id = |name: &str| {
+            CallableId::new(
+                DeclarationId::new(module.clone(), name.into()),
+                Selector::getter("value").unwrap(),
+                DispatchSide::Instance,
+            )
+        };
+        let body = telos_ast::parse_source("1", 0).expect("body parses");
+        let cancel = CancellationToken::new();
+        let cancelled = CancellationToken::new();
+        cancelled.cancel();
+        let mut run = |db: &mut SemanticDb, callable, budget, cancel: &CancellationToken| {
+            query_signatureless_callable_body(
+                db,
+                CallableBodyQuery {
+                    callable,
+                    body: &body.statements,
+                    body_range: SourceRange { start: 0, end: 1 },
+                    declared_contract: None,
+                    owner_generic_signature: None,
+                    receiver_value_override: None,
+                    instance_self_override: None,
+                    trait_surface: None,
+                    store: &mut store,
+                    hierarchy: &hierarchy,
+                    resolver: &resolver,
+                    declarations: &declarations,
+                    dispatch: &dispatch,
+                    module: module.clone(),
+                    budget,
+                    cancel,
+                    formal_inputs: None,
+                },
+            )
+        };
+        let id = make_id("Ready");
+        let first = run(&mut db, id.clone(), QueryBudget::default(), &cancel);
+        let second = run(&mut db, id.clone(), QueryBudget::default(), &cancel);
+        match (&first, &second) {
+            (QueryOutcome::Ready(a), QueryOutcome::Ready(b)) => assert!(Arc::ptr_eq(a, b)),
+            _ => panic!("successful recompute and direct reuse required"),
+        }
+        db.begin_revision();
+        let third = run(&mut db, id, QueryBudget::default(), &cancel);
+        match (&first, &third) {
+            (QueryOutcome::Ready(a), QueryOutcome::Ready(b)) => assert!(Arc::ptr_eq(a, b)),
+            _ => panic!("revision revalidation must retain the product"),
+        }
+        assert!(matches!(
+            run(&mut db, make_id("Cancelled"), QueryBudget::default(), &cancelled),
+            QueryOutcome::Cancelled
+        ));
+        assert!(matches!(
+            run(&mut db, make_id("Budgeted"), QueryBudget::new(0), &cancel),
+            QueryOutcome::BudgetExceeded(_)
+        ));
+
+        let report = recorder.report();
+        let requests: Vec<_> = report.spans.iter().filter(|s| s.phase == PerfPhase::CallableBodyRequest).collect();
+        if level != ObservabilityLevel::Detailed {
+            assert!(requests.is_empty(), "hot-path spans must be detailed-only");
+            assert!(!report.counters.contains_key(&PerfCounter::CallableBodyRequests));
+            if level == ObservabilityLevel::Off {
+                assert!(report.spans.is_empty());
+                assert!(report.counters.is_empty());
+            }
+            continue;
+        }
+        assert_eq!(requests.len(), 5);
+        assert_eq!(report.counters.get(&PerfCounter::CallableBodyRequests), Some(&5));
+        for (request, expected, lifecycle) in requests
+            .iter()
+            .zip([
+                (PerfOutcome::Success, "recompute"),
+                (PerfOutcome::Success, "direct_reuse"),
+                (PerfOutcome::Success, "revalidated_reuse"),
+                (PerfOutcome::Cancelled, "recompute"),
+                (PerfOutcome::BudgetExceeded, "recompute"),
+            ])
+            .map(|(s, (o, l))| (s, o, l))
+        {
+            assert_eq!(request.outcome, expected);
+            assert_eq!(request.tags.get("lifecycle").map(String::as_str), Some(lifecycle));
+            for child in report.spans.iter().filter(|s| s.parent_id == Some(request.id)) {
+                assert!(child.start_offset_ns >= request.start_offset_ns);
+                assert!(child.start_offset_ns + child.duration_ns <= request.start_offset_ns + request.duration_ns);
+            }
+        }
+        assert_eq!(report.spans.iter().filter(|s| s.phase == PerfPhase::CallableBodyChecker).count(), 3);
+        assert_eq!(report.counters.get(&PerfCounter::CallableBodyRecomputed), Some(&1));
+        assert_eq!(report.counters.get(&PerfCounter::CallableBodyDirectReuse), Some(&1));
+        assert_eq!(report.counters.get(&PerfCounter::CallableBodyRevalidatedReuse), Some(&1));
+        assert_eq!(report.counters.get(&PerfCounter::CallableBodyCancelled), Some(&1));
+        assert_eq!(report.counters.get(&PerfCounter::CallableBodyBudgetExceeded), Some(&1));
+    }
+}
+
+#[cfg(feature = "perf-observability")]
+#[test]
+fn callable_body_observability_relocation_retains_semantic_authority() {
+    use telos_observability::{ObservabilityLevel, PerfOutcome, PerfPhase, PerfRecorder, PerfRunMetadata};
+    let module = module_id();
+    let mut session = SemanticWorkspaceSession::new();
+    let before = session
+        .update(request_input_with_source(module.clone(), "class Box { value() -> Int { return 1 } }\n", 1))
+        .expect("initial source");
+    let old = before
+        .snapshot
+        .callable_analyses
+        .values()
+        .find(|a| a.callable.module() == &module)
+        .expect("local body");
+    let recorder = PerfRecorder::new(PerfRunMetadata::new("body-relocation-regression", ObservabilityLevel::Detailed));
+    let _guard = recorder.context().install_current_thread();
+    let after = session
+        .update(request_input_with_source(module.clone(), "\n\nclass Box { value() -> Int { return 1 } }\n", 2))
+        .expect("relocated source");
+    let new = after.snapshot.callable_analyses.get(&old.callable).expect("retained body");
+    assert_eq!(old.dependency_fingerprint, new.dependency_fingerprint);
+    assert_ne!(old.body_range, new.body_range);
+    assert_eq!(after.stats.callables_recomputed, 0);
+    let report = recorder.report();
+    assert!(report.spans.iter().any(|span| span.phase == PerfPhase::CallableBodyRequest
+        && span.outcome == PerfOutcome::Success
+        && span.tags.get("lifecycle").is_some_and(|kind| kind == "relocated_reuse")));
+}

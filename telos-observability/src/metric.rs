@@ -334,4 +334,11 @@ pub enum PerfCounter {
     CallableBodyDeclarationContractObservations,
     CallableSignatureSnapshots,
     CallableSignatureSnapshotEntries,
+    CallableSignatureSnapshotLocalEntries,
+    CallableSignatureSnapshotOwnedEntries,
+    CallableBodyFingerprintCalls,
+    CallableBodyInitialConvergenceRounds,
+    CallableBodyInitialConvergenceAdmissions,
+    CallableBodyQueryDependencyReplayEdges,
+    CallableBodySessionDependencyReplayEdges,
 }

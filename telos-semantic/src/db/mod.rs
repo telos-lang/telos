@@ -268,9 +268,10 @@ impl SemanticDb {
         for (key, entry) in queries.entries() {
             self.index_query_key(key);
             let immutable = self.canonical.as_ref();
-            self.index.replace_dependencies_with_leaves(key.clone(), entry.dependencies.iter().cloned(), |dep| {
-                queries.entry(dep).is_none() && immutable.is_some_and(|image| image.dependency_fingerprint(dep).is_some())
-            });
+            self.index
+                .replace_dependencies_with_leaves(key.clone(), entry.dependencies.iter().cloned(), |dep| {
+                    queries.entry(dep).is_none() && immutable.is_some_and(|image| image.dependency_fingerprint(dep).is_some())
+                });
             self.query_states.insert(
                 key.clone(),
                 QueryState::Ready {
@@ -604,6 +605,14 @@ impl SemanticDb {
         let roots = self.product_changes[*cursor..].iter().map(|change| &change.key).collect::<BTreeSet<_>>();
         *cursor = self.product_changes.len();
         let mut consumers = BTreeSet::new();
+        #[cfg(feature = "perf-observability")]
+        let mut wake_span = {
+            let perf = telos_observability::PerfContext::current_thread();
+            perf.collects_details()
+                .then(|| perf.span(telos_observability::PerfPhase::CallableBodyWakeRoots))
+        };
+        #[cfg(feature = "perf-observability")]
+        let mut wake_counts = std::collections::BTreeMap::<crate::db::key::QueryKind, u64>::new();
         for root in roots {
             let current = self.ready_product_fingerprint(root);
             for dependent in self.index.dependents_of(root).into_iter().flatten() {
@@ -612,9 +621,20 @@ impl SemanticDb {
                     .dependencies_of(dependent)
                     .is_some_and(|edges| edges.iter().any(|edge| &edge.dependency == root && Some(edge.observed_fingerprint) != current))
                 {
+                    #[cfg(feature = "perf-observability")]
+                    if wake_span.is_some() && matches!(dependent, QueryKey::CallableBody(_)) {
+                        *wake_counts.entry(root.kind()).or_default() += 1;
+                    }
                     consumers.insert(dependent.clone());
                 }
             }
+        }
+        #[cfg(feature = "perf-observability")]
+        if let Some(mut span) = wake_span.take() {
+            for (kind, count) in wake_counts {
+                span.tag(kind.as_str(), count.to_string());
+            }
+            span.finish(telos_observability::PerfOutcome::Success);
         }
         consumers
     }

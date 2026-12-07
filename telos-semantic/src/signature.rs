@@ -1060,6 +1060,12 @@ impl<T: CallableTableEntry> CallableIndexedTable<T> {
         self.parent.as_ref()
     }
 
+    /// Owned map entries copied by Clone; frozen and parent entries are Arc-shared.
+    #[cfg(feature = "perf-observability")]
+    pub(crate) fn owned_len(&self) -> usize {
+        self.by_id.len()
+    }
+
     pub fn local_len(&self) -> usize {
         self.by_id.len() + self.frozen.as_ref().map_or(0, |frozen| frozen.entries.len())
     }
