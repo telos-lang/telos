@@ -28,6 +28,58 @@ impl ObservabilityLevel {
 pub enum PerfPhase {
     #[serde(rename = "compilation")]
     Compilation,
+    #[serde(rename = "archon.command")]
+    ArchonCommand,
+    #[serde(rename = "archon.project_discovery")]
+    ArchonProjectDiscovery,
+    #[serde(rename = "archon.dependency_resolution")]
+    ArchonDependencyResolution,
+    #[serde(rename = "archon.toolchain_load.total")]
+    ArchonToolchainLoad,
+    #[serde(rename = "archon.toolchain_load.definition")]
+    ArchonToolchainDefinition,
+    #[serde(rename = "archon.toolchain_load.universe_digest")]
+    ArchonUniverseDigest,
+    #[serde(rename = "archon.toolchain_load.universe")]
+    ArchonUniverseLoad,
+    #[serde(rename = "archon.workspace.realization")]
+    ArchonWorkspaceRealization,
+    #[serde(rename = "archon.workspace.dependency_build")]
+    ArchonDependencyBuild,
+    #[serde(rename = "archon.root_action")]
+    ArchonRootAction,
+    #[serde(rename = "package.graph_realization")]
+    PackageGraphRealization,
+    #[serde(rename = "package.check")]
+    PackageCheck,
+    #[serde(rename = "package.dependency_admission")]
+    PackageDependencyAdmission,
+    #[serde(rename = "package.capture.total")]
+    PackageCapture,
+    #[serde(rename = "package.identity")]
+    PackageIdentity,
+    #[serde(rename = "package.query_freeze")]
+    PackageQueryFreeze,
+    #[serde(rename = "package.dependency_fingerprints")]
+    PackageDependencyFingerprints,
+    #[serde(rename = "package.documentation")]
+    PackageDocumentation,
+    #[serde(rename = "package.incremental_graph")]
+    PackageIncrementalGraph,
+    #[serde(rename = "package.executable_finalize")]
+    PackageExecutableFinalize,
+    #[serde(rename = "incremental_graph.canonicalization")]
+    IncrementalGraphCanonicalization,
+    #[serde(rename = "universe_artifact.file_read")]
+    UniverseArtifactFileRead,
+    #[serde(rename = "universe_artifact.container_validation")]
+    UniverseArtifactContainerValidation,
+    #[serde(rename = "universe_artifact.section_validation")]
+    UniverseArtifactSectionValidation,
+    #[serde(rename = "universe_artifact.relocation")]
+    UniverseArtifactRelocation,
+    #[serde(rename = "universe_artifact.publication")]
+    UniverseArtifactPublication,
     #[serde(rename = "source_discovery")]
     SourceDiscovery,
     #[serde(rename = "source_load")]
@@ -148,6 +200,28 @@ pub enum PerfPhase {
     SemanticUpdateTypeMembers,
     #[serde(rename = "semantic.update.callable_bodies.initial")]
     SemanticUpdateCallableBodiesInitial,
+    #[serde(rename = "semantic.update.callable_bodies.initial.setup")]
+    SemanticUpdateCallableBodiesInitialSetup,
+    #[serde(rename = "semantic.update.callable_bodies.initial.first_pass")]
+    SemanticUpdateCallableBodiesInitialFirstPass,
+    #[serde(rename = "semantic.update.callable_bodies.initial.convergence")]
+    SemanticUpdateCallableBodiesInitialConvergence,
+    #[serde(rename = "semantic.update.callable_bodies.initial.main")]
+    SemanticUpdateCallableBodiesInitialMain,
+    #[serde(rename = "semantic.callable_signature_snapshot")]
+    SemanticCallableSignatureSnapshot,
+    #[serde(rename = "callable_body.preparation")]
+    CallableBodyPreparation,
+    #[serde(rename = "callable_body.reuse_validation")]
+    CallableBodyReuseValidation,
+    #[serde(rename = "callable_body.relocation")]
+    CallableBodyRelocation,
+    #[serde(rename = "callable_body.recompute_lifecycle")]
+    CallableBodyRecomputeLifecycle,
+    #[serde(rename = "callable_body.fingerprint")]
+    CallableBodyFingerprint,
+    #[serde(rename = "callable_body.declaration_contract")]
+    CallableBodyDeclarationContract,
     #[serde(rename = "semantic.update.callable_bodies.downstream")]
     SemanticUpdateCallableBodiesDownstream,
     #[serde(rename = "semantic.update.callable_bodies.cycle")]
@@ -158,6 +232,12 @@ pub enum PerfPhase {
     SemanticUpdateCallableBodiesFinalRevalidation,
     #[serde(rename = "semantic.update.module_bodies")]
     SemanticUpdateModuleBodies,
+    #[serde(rename = "semantic.update.module_bindings")]
+    SemanticUpdateModuleBindings,
+    #[serde(rename = "semantic.update.module_initializers")]
+    SemanticUpdateModuleInitializers,
+    #[serde(rename = "semantic.update.module_publication_prep")]
+    SemanticUpdateModulePublicationPrep,
     #[serde(rename = "semantic.update.static_definitions")]
     SemanticUpdateStaticDefinitions,
     #[serde(rename = "semantic.update.static_constants")]

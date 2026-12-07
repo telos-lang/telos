@@ -9611,6 +9611,13 @@ impl SemanticWorkspaceSession {
 
         #[cfg(feature = "perf-observability")]
         let perf_callable_bodies = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateCallableBodiesInitial);
+        #[cfg(feature = "perf-observability")]
+        let perf_callable_bodies_context = perf_callable_bodies.child_context();
+        #[cfg(feature = "perf-observability")]
+        let perf_callable_bodies_installed = perf_callable_bodies_context.install_current_thread();
+        #[cfg(feature = "perf-observability")]
+        let perf_initial_setup =
+            telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateCallableBodiesInitialSetup);
 
         let mut callable_analyses = previous_snapshot.as_ref().map_or_else(HashMap::new, |snapshot| {
             snapshot
@@ -9761,6 +9768,12 @@ impl SemanticWorkspaceSession {
             cancel,
             &mut convergence_change_cursor,
         )?;
+
+        #[cfg(feature = "perf-observability")]
+        perf_initial_setup.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_initial_first_pass =
+            telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateCallableBodiesInitialFirstPass);
 
         // Trait defaults are checked once against the complete abstract
         // contract. They receive the trait header directly instead of
@@ -10587,7 +10600,23 @@ impl SemanticWorkspaceSession {
                 {
                     continue;
                 }
-                let module_fn_signature_snapshot = callable_signatures.clone();
+                let module_fn_signature_snapshot = {
+                    #[cfg(feature = "perf-observability")]
+                    let _sig_snap_span = {
+                        let perf = telos_observability::PerfContext::current_thread();
+                        if perf.is_enabled() {
+                            perf.record_counter(telos_observability::PerfCounter::CallableSignatureSnapshots, 1);
+                            perf.record_counter(
+                                telos_observability::PerfCounter::CallableSignatureSnapshotEntries,
+                                callable_signatures.len() as u64,
+                            );
+                            Some(perf.span(telos_observability::PerfPhase::SemanticCallableSignatureSnapshot))
+                        } else {
+                            None
+                        }
+                    };
+                    callable_signatures.clone()
+                };
                 let module_fn_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
                     trait_dispatch: &trait_dispatch_index,
                     conformance_index: &conformance_index,
@@ -10661,6 +10690,12 @@ impl SemanticWorkspaceSession {
             }
         }
 
+        #[cfg(feature = "perf-observability")]
+        perf_initial_first_pass.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_initial_convergence =
+            telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateCallableBodiesInitialConvergence);
+
         // Propagate actual published product transitions, not executions. A
         // changed body never manufactures a changed callable signature root.
         // Iterate until consumers stop
@@ -10728,7 +10763,23 @@ impl SemanticWorkspaceSession {
                 let Some(unit) = retained_sources.get(callable.module()).cloned() else {
                     continue;
                 };
-                let callable_signature_snapshot = callable_signatures.clone();
+                let callable_signature_snapshot = {
+                    #[cfg(feature = "perf-observability")]
+                    let _sig_snap_span = {
+                        let perf = telos_observability::PerfContext::current_thread();
+                        if perf.is_enabled() {
+                            perf.record_counter(telos_observability::PerfCounter::CallableSignatureSnapshots, 1);
+                            perf.record_counter(
+                                telos_observability::PerfCounter::CallableSignatureSnapshotEntries,
+                                callable_signatures.len() as u64,
+                            );
+                            Some(perf.span(telos_observability::PerfPhase::SemanticCallableSignatureSnapshot))
+                        } else {
+                            None
+                        }
+                    };
+                    callable_signatures.clone()
+                };
                 let downstream_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
                     trait_dispatch: &trait_dispatch_index,
                     conformance_index: &conformance_index,
@@ -11082,7 +11133,23 @@ impl SemanticWorkspaceSession {
                 let Some(unit) = retained_sources.get(callable.module()) else {
                     continue;
                 };
-                let reanalysis_signature_snapshot = callable_signatures.clone();
+                let reanalysis_signature_snapshot = {
+                    #[cfg(feature = "perf-observability")]
+                    let _sig_snap_span = {
+                        let perf = telos_observability::PerfContext::current_thread();
+                        if perf.is_enabled() {
+                            perf.record_counter(telos_observability::PerfCounter::CallableSignatureSnapshots, 1);
+                            perf.record_counter(
+                                telos_observability::PerfCounter::CallableSignatureSnapshotEntries,
+                                callable_signatures.len() as u64,
+                            );
+                            Some(perf.span(telos_observability::PerfPhase::SemanticCallableSignatureSnapshot))
+                        } else {
+                            None
+                        }
+                    };
+                    callable_signatures.clone()
+                };
                 let reanalysis_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
                     trait_dispatch: &trait_dispatch_index,
                     conformance_index: &conformance_index,
@@ -11270,6 +11337,12 @@ impl SemanticWorkspaceSession {
             callable_signatures: Some(&callable_signatures),
         };
 
+        #[cfg(feature = "perf-observability")]
+        perf_initial_convergence.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_initial_main =
+            telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateCallableBodiesInitialMain);
+
         let revision_changed_set: HashSet<QueryKey> = self.db.revision_product_changes().iter().map(|change| change.key.clone()).collect();
         let main_work_modules: BTreeSet<ModuleId> = semantic_work_modules
             .iter()
@@ -11353,6 +11426,10 @@ impl SemanticWorkspaceSession {
             callable_analyses.insert(callable_id, Arc::new(analysis));
         }
 
+        #[cfg(feature = "perf-observability")]
+        perf_initial_main.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        drop(perf_callable_bodies_installed);
         #[cfg(feature = "perf-observability")]
         perf_callable_bodies.finish(telos_observability::PerfOutcome::Success);
         #[cfg(feature = "perf-observability")]
@@ -11594,7 +11671,23 @@ impl SemanticWorkspaceSession {
                 let was_current = self.db.is_current(&body_key);
                 // A previous body may have published a newer callable contract.
                 // Capture the signature view for this provider, not the entire pass.
-                let module_body_signature_snapshot = callable_signatures.clone();
+                let module_body_signature_snapshot = {
+                    #[cfg(feature = "perf-observability")]
+                    let _sig_snap_span = {
+                        let perf = telos_observability::PerfContext::current_thread();
+                        if perf.is_enabled() {
+                            perf.record_counter(telos_observability::PerfCounter::CallableSignatureSnapshots, 1);
+                            perf.record_counter(
+                                telos_observability::PerfCounter::CallableSignatureSnapshotEntries,
+                                callable_signatures.len() as u64,
+                            );
+                            Some(perf.span(telos_observability::PerfPhase::SemanticCallableSignatureSnapshot))
+                        } else {
+                            None
+                        }
+                    };
+                    callable_signatures.clone()
+                };
                 let module_body_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
                     trait_dispatch: &trait_dispatch_index,
                     conformance_index: &conformance_index,

@@ -447,7 +447,15 @@ fn superclass_source<'a>(unit: &'a ParsedModuleUnit, class_def: &ClassDef) -> Op
 fn validate_reuse_timed(db: &mut SemanticDb, key: &QueryKey, input_fingerprint: InputFingerprint, start: Instant) -> bool {
     let elapsed = start.elapsed().as_nanos() as u64;
     db.record_time_before_reuse(key.kind(), elapsed);
-    db.validate_reuse(key, input_fingerprint)
+    #[cfg(feature = "perf-observability")]
+    let reuse_span = matches!(key, QueryKey::CallableBody(_))
+        .then(|| telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::CallableBodyReuseValidation));
+    let reused = db.validate_reuse(key, input_fingerprint);
+    #[cfg(feature = "perf-observability")]
+    if let Some(span) = reuse_span {
+        span.finish(telos_observability::PerfOutcome::Success);
+    }
+    reused
 }
 
 fn publish_current_product(
@@ -6327,6 +6335,73 @@ fn query_callable_body_with_requirement(
     expression_body: Option<&telos_ast::ast::Expr>,
     tentative: Option<&mut Option<TentativeBodyReads>>,
 ) -> QueryOutcome<Arc<CallableAnalysis>> {
+    #[cfg(feature = "perf-observability")]
+    let perf = telos_observability::PerfContext::current_thread();
+    #[cfg(feature = "perf-observability")]
+    let perf_enabled = perf.is_enabled();
+    #[cfg(feature = "perf-observability")]
+    if perf_enabled {
+        perf.record_counter(telos_observability::PerfCounter::CallableBodyRequests, 1);
+    }
+    #[cfg(feature = "perf-observability")]
+    let mut prep_span = perf_enabled.then(|| perf.span(telos_observability::PerfPhase::CallableBodyPreparation));
+    #[cfg(feature = "perf-observability")]
+    let mut lifecycle_kind = CallableBodyLifecycleKind::Other;
+
+    let outcome = query_callable_body_with_requirement_inner(
+        db,
+        query,
+        signature_requirement,
+        expression_body,
+        tentative,
+        #[cfg(feature = "perf-observability")]
+        &mut prep_span,
+        #[cfg(feature = "perf-observability")]
+        &mut lifecycle_kind,
+    );
+
+    #[cfg(feature = "perf-observability")]
+    if let Some(span) = prep_span.take() {
+        span.finish(telos_observability::PerfOutcome::Success);
+    }
+    #[cfg(feature = "perf-observability")]
+    if perf_enabled {
+        let counter = match &outcome {
+            QueryOutcome::Ready(_) => match lifecycle_kind {
+                CallableBodyLifecycleKind::DirectReuse => telos_observability::PerfCounter::CallableBodyDirectReuse,
+                CallableBodyLifecycleKind::RevalidatedReuse => telos_observability::PerfCounter::CallableBodyRevalidatedReuse,
+                CallableBodyLifecycleKind::RelocatedReuse => telos_observability::PerfCounter::CallableBodyRelocatedReuse,
+                CallableBodyLifecycleKind::Recomputed | CallableBodyLifecycleKind::Other => telos_observability::PerfCounter::CallableBodyRecomputed,
+            },
+            QueryOutcome::Blocked(_) => telos_observability::PerfCounter::CallableBodyBlocked,
+            QueryOutcome::BudgetExceeded(_) => telos_observability::PerfCounter::CallableBodyBudgetExceeded,
+            QueryOutcome::Cancelled => telos_observability::PerfCounter::CallableBodyCancelled,
+            QueryOutcome::Failed(_) => telos_observability::PerfCounter::CallableBodyFailed,
+        };
+        perf.record_counter(counter, 1);
+    }
+    outcome
+}
+
+#[cfg(feature = "perf-observability")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum CallableBodyLifecycleKind {
+    DirectReuse,
+    RevalidatedReuse,
+    RelocatedReuse,
+    Recomputed,
+    Other,
+}
+
+fn query_callable_body_with_requirement_inner(
+    db: &mut SemanticDb,
+    query: CallableBodyQuery<'_>,
+    signature_requirement: CallableBodyDeclarationRequirement,
+    expression_body: Option<&telos_ast::ast::Expr>,
+    tentative: Option<&mut Option<TentativeBodyReads>>,
+    #[cfg(feature = "perf-observability")] prep_span: &mut Option<telos_observability::PerfSpanGuard>,
+    #[cfg(feature = "perf-observability")] lifecycle_kind: &mut CallableBodyLifecycleKind,
+) -> QueryOutcome<Arc<CallableAnalysis>> {
     let query_start = Instant::now();
     let CallableBodyQuery {
         callable,
@@ -6379,7 +6454,22 @@ fn query_callable_body_with_requirement(
                 let Some(contract_id) = declaration_signature_id_for_body(db, &callable, &unit, inputs.constructor_initializations) else {
                     return query_failure(db, key.clone(), format!("missing declaration contract identity for body {callable:?}"));
                 };
-                match ensure_callable_declaration_contract_with_inputs(db, &contract_id, inputs, store) {
+                #[cfg(feature = "perf-observability")]
+                let contract_span = {
+                    let perf = telos_observability::PerfContext::current_thread();
+                    if perf.is_enabled() {
+                        perf.record_counter(telos_observability::PerfCounter::CallableBodyDeclarationContractAcquisitions, 1);
+                        Some(perf.span(telos_observability::PerfPhase::CallableBodyDeclarationContract))
+                    } else {
+                        None
+                    }
+                };
+                let contract_outcome = ensure_callable_declaration_contract_with_inputs(db, &contract_id, inputs, store);
+                #[cfg(feature = "perf-observability")]
+                if let Some(span) = contract_span {
+                    span.finish(telos_observability::PerfOutcome::Success);
+                }
+                match contract_outcome {
                     QueryOutcome::Ready(contract) => Some((contract_id, contract)),
                     QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
                     QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report.clone()),
@@ -6417,11 +6507,25 @@ fn query_callable_body_with_requirement(
         match declared_contract.as_ref() {
             Some((contract_id, _)) => {
                 let semantic_dependency = crate::checker::analysis::SemanticDependency::CallableDeclarationContract(contract_id.clone());
+                #[cfg(feature = "perf-observability")]
+                let contract_curr_span = {
+                    let perf = telos_observability::PerfContext::current_thread();
+                    if perf.is_enabled() {
+                        perf.record_counter(telos_observability::PerfCounter::CallableBodyDeclarationContractCurrentnessChecks, 1);
+                        Some(perf.span(telos_observability::PerfPhase::CallableBodyDeclarationContract))
+                    } else {
+                        None
+                    }
+                };
                 let outcome = if let Some(inputs) = formal_inputs {
                     ensure_formal_semantic_dependency_current(db, &semantic_dependency, inputs, store, Some(&mut budget), Some(cancel))
                 } else {
                     ensure_semantic_dependency_current(db, &semantic_dependency, None, declarations, None, None, Some(store), resolver)
                 };
+                #[cfg(feature = "perf-observability")]
+                if let Some(span) = contract_curr_span {
+                    span.finish(telos_observability::PerfOutcome::Success);
+                }
                 match outcome {
                     QueryOutcome::Ready(()) => {}
                     QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
@@ -6430,6 +6534,13 @@ fn query_callable_body_with_requirement(
                     QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
                 }
                 let dependency = semantic_dependency_query_key(&semantic_dependency);
+                #[cfg(feature = "perf-observability")]
+                {
+                    let perf = telos_observability::PerfContext::current_thread();
+                    if perf.is_enabled() {
+                        perf.record_counter(telos_observability::PerfCounter::CallableBodyDeclarationContractObservations, 1);
+                    }
+                }
                 match db.observe_dependency(&dependency) {
                     Ok(observation) => Some(observation),
                     Err(_) => return QueryOutcome::Blocked(BlockReason::SuppressedDependency),
@@ -6472,7 +6583,24 @@ fn query_callable_body_with_requirement(
         )
     };
     let input_fingerprint = match formal_inputs {
-        Some(inputs) => formal_input_at(inputs, body_range, None),
+        Some(inputs) => {
+            #[cfg(feature = "perf-observability")]
+            let fp_span = {
+                let perf = telos_observability::PerfContext::current_thread();
+                if perf.is_enabled() {
+                    perf.record_counter(telos_observability::PerfCounter::CallableBodyFingerprintInitialCalls, 1);
+                    Some(perf.span(telos_observability::PerfPhase::CallableBodyFingerprint))
+                } else {
+                    None
+                }
+            };
+            let fp = formal_input_at(inputs, body_range, None);
+            #[cfg(feature = "perf-observability")]
+            if let Some(span) = fp_span {
+                span.finish(telos_observability::PerfOutcome::Success);
+            }
+            fp
+        }
         None => {
             let base = crate::db::fingerprint::callable_body_input_fingerprint_with_owner_generics(&callable, body, body_range, store, owner_generic_signature);
             if let Some(contract) = declared_contract_for_fingerprint {
@@ -6488,9 +6616,24 @@ fn query_callable_body_with_requirement(
 
     // Provisional requests may reuse the final module-environment product.
     // Relocation must test the same context modes at the retained anchor.
-    let refined_input_fingerprint = formal_inputs
-        .filter(|inputs| inputs.module_values.is_none())
-        .map(|inputs| formal_input_at(inputs, body_range, None));
+    let refined_input_fingerprint = formal_inputs.filter(|inputs| inputs.module_values.is_none()).map(|inputs| {
+        #[cfg(feature = "perf-observability")]
+        let fp_span = {
+            let perf = telos_observability::PerfContext::current_thread();
+            if perf.is_enabled() {
+                perf.record_counter(telos_observability::PerfCounter::CallableBodyFingerprintRefinedCalls, 1);
+                Some(perf.span(telos_observability::PerfPhase::CallableBodyFingerprint))
+            } else {
+                None
+            }
+        };
+        let fp = formal_input_at(inputs, body_range, None);
+        #[cfg(feature = "perf-observability")]
+        if let Some(span) = fp_span {
+            span.finish(telos_observability::PerfOutcome::Success);
+        }
+        fp
+    });
     let current_source = formal_inputs
         .and_then(|inputs| inputs.sources.get(callable.module()))
         .and_then(|unit| unit.text.get(body_range.start..body_range.end));
@@ -6534,6 +6677,16 @@ fn query_callable_body_with_requirement(
         && let Some(cached) = db.product(&key).and_then(|product| product.as_callable_body()).cloned()
         && (cached.body_range != body_range || previous_source != source)
     {
+        #[cfg(feature = "perf-observability")]
+        let reloc_span = {
+            let perf = telos_observability::PerfContext::current_thread();
+            if perf.is_enabled() {
+                perf.record_counter(telos_observability::PerfCounter::CallableBodyFingerprintRelocationCalls, 1);
+                Some(perf.span(telos_observability::PerfPhase::CallableBodyRelocation))
+            } else {
+                None
+            }
+        };
         let retained_anchor = cached.body_range;
         let refined = inputs.module_values.is_none().then(|| {
             (
@@ -6564,18 +6717,53 @@ fn query_callable_body_with_requirement(
             if published {
                 db.record_time_before_reuse(key.kind(), query_start.elapsed().as_nanos() as u64);
                 db.metrics().record_hit();
+                #[cfg(feature = "perf-observability")]
+                {
+                    if let Some(span) = reloc_span {
+                        span.finish(telos_observability::PerfOutcome::Success);
+                    }
+                    if let Some(span) = prep_span.take() {
+                        span.finish(telos_observability::PerfOutcome::Success);
+                    }
+                    *lifecycle_kind = CallableBodyLifecycleKind::RelocatedReuse;
+                }
                 return QueryOutcome::Ready(refreshed);
             }
+        }
+        #[cfg(feature = "perf-observability")]
+        if let Some(span) = reloc_span {
+            span.finish(telos_observability::PerfOutcome::Success);
         }
     }
 
     // 1. Check if already computed and ready for the same callable input and dependency products.
+    #[cfg(feature = "perf-observability")]
+    if let Some(span) = prep_span.take() {
+        span.finish(telos_observability::PerfOutcome::Success);
+    }
+    #[cfg(feature = "perf-observability")]
+    let was_current_before_reuse = db.is_current(&key);
     if retained_definition_observation == current_definition_observation && validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_body()) {
             db.metrics().record_hit();
+            #[cfg(feature = "perf-observability")]
+            {
+                *lifecycle_kind = if was_current_before_reuse {
+                    CallableBodyLifecycleKind::DirectReuse
+                } else {
+                    CallableBodyLifecycleKind::RevalidatedReuse
+                };
+            }
             return QueryOutcome::Ready(product.clone());
         }
     }
+    #[cfg(feature = "perf-observability")]
+    let _recompute_lifecycle_span = {
+        *lifecycle_kind = CallableBodyLifecycleKind::Recomputed;
+        let perf = telos_observability::PerfContext::current_thread();
+        perf.is_enabled()
+            .then(|| perf.span(telos_observability::PerfPhase::CallableBodyRecomputeLifecycle))
+    };
 
     // A ready product with a different input, or a non-ready state from an
     // earlier attempt, cannot remain current while this generation recomputes

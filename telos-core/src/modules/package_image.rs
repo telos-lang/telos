@@ -506,6 +506,13 @@ impl PackageCompilerImage {
         )?);
 
         reject_owned_errors(&snapshot, &scope)?;
+        #[cfg(feature = "perf-observability")]
+        let collect_execution_metrics = telos_observability::PerfContext::current_thread().is_enabled() || prior_queries_for_stats.is_some();
+        #[cfg(not(feature = "perf-observability"))]
+        let collect_execution_metrics = prior_queries_for_stats.is_some();
+        if collect_execution_metrics {
+            capture_semantic_execution_metrics(semantic_session.db(), &mut capture_stats);
+        }
         if mode == PackageCaptureMode::CheckOnly {
             return Ok((None, capture_stats));
         }
@@ -521,22 +528,7 @@ impl PackageCompilerImage {
             telos_semantic::incremental::capture_incremental_graph(semantic_session.db(), projects.as_ref(), [0; 32])
         },));
         if let Some(prior_queries) = prior_queries_for_stats {
-            let recomputed = semantic_session.db().revision_recomputed_keys().cloned().collect::<BTreeSet<_>>();
-            let revalidated = semantic_session.db().revision_revalidated_keys().cloned().collect::<BTreeSet<_>>();
-            let current = queries.entries().map(|(key, _)| key.clone()).collect::<BTreeSet<_>>();
-            capture_stats.queries_recomputed = query_kind_counts(recomputed.iter());
-            capture_stats.queries_revalidated = query_kind_counts(revalidated.iter());
-            capture_stats.queries_reused = query_kind_counts(
-                prior_queries
-                    .entries()
-                    .map(|(key, _)| key)
-                    .filter(|key| current.contains(*key) && !recomputed.contains(*key) && !revalidated.contains(*key)),
-            );
-            capture_stats.queries_retired = query_kind_counts(prior_queries.entries().map(|(key, _)| key).filter(|key| !current.contains(*key)));
-            capture_stats.provider_invocations = semantic_session.db().metrics().provider_invocations();
-            capture_stats.provider_wall_time_ns = semantic_session.db().metrics().provider_wall_time_ns();
-            capture_stats.time_before_reuse_ns = semantic_session.db().metrics().time_before_reuse_ns();
-            capture_stats.invalidation_reasons = semantic_session.db().metrics().invalidation_reason_counts();
+            capture_semantic_revision_statistics(semantic_session.db(), &queries, prior_queries, &mut capture_stats);
         }
 
         Ok((
@@ -727,4 +719,32 @@ pub enum PackageCompilerImageError {
     /// Canonical semantic query or fingerprint publication failed.
     #[error("package semantic image error: {0}")]
     SemanticImage(String),
+}
+
+fn capture_semantic_execution_metrics(db: &telos_semantic::db::SemanticDb, capture_stats: &mut PackageIncrementalCaptureStats) {
+    let metrics = db.metrics();
+    capture_stats.provider_invocations = metrics.provider_invocations();
+    capture_stats.provider_wall_time_ns = metrics.provider_wall_time_ns();
+    capture_stats.time_before_reuse_ns = metrics.time_before_reuse_ns();
+    capture_stats.invalidation_reasons = metrics.invalidation_reason_counts();
+}
+
+fn capture_semantic_revision_statistics(
+    db: &telos_semantic::db::SemanticDb,
+    queries: &CanonicalSemanticQueryImage,
+    prior_queries: &CanonicalSemanticQueryImage,
+    capture_stats: &mut PackageIncrementalCaptureStats,
+) {
+    let recomputed = db.revision_recomputed_keys().cloned().collect::<BTreeSet<_>>();
+    let revalidated = db.revision_revalidated_keys().cloned().collect::<BTreeSet<_>>();
+    let current = queries.entries().map(|(key, _)| key.clone()).collect::<BTreeSet<_>>();
+    capture_stats.queries_recomputed = query_kind_counts(recomputed.iter());
+    capture_stats.queries_revalidated = query_kind_counts(revalidated.iter());
+    capture_stats.queries_reused = query_kind_counts(
+        prior_queries
+            .entries()
+            .map(|(key, _)| key)
+            .filter(|key| current.contains(*key) && !recomputed.contains(*key) && !revalidated.contains(*key)),
+    );
+    capture_stats.queries_retired = query_kind_counts(prior_queries.entries().map(|(key, _)| key).filter(|key| !current.contains(*key)));
 }
