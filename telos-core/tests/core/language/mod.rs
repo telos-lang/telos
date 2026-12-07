@@ -36,6 +36,8 @@ mod compiler_lowering;
 mod compiler_lowering_scenarios;
 #[path = "compiler/runtime_intrinsic_m6.rs"]
 mod compiler_runtime_intrinsic_m6;
+#[path = "compiler/runtime_intrinsic_entry_domain.rs"]
+mod compiler_runtime_intrinsic_entry_domain;
 
 #[path = "abstract_classes.rs"]
 mod abstract_classes;

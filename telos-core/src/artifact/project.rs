@@ -121,7 +121,7 @@ pub fn project_callable_prototype(
         // Runtime-only RIF quickening/fusion plans; reconstructed from logical code after admission.
         intrinsic_transform_plans: _,
         intrinsic_transform_for_ip: _,
-        // Runtime-only RIF-016 checked-entry authorization; reconstructed from
+        // Runtime-only opt.proof.guaranteed-representation-proofs checked-entry authorization; reconstructed from
         // admitted logical bytecode and callable entry shape.
         runtime_intrinsic_entry_guards: _,
         runtime_intrinsic_unchecked_shape_for_ip: _,

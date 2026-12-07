@@ -496,7 +496,7 @@ impl ExecutableInterceptionHandlerSpec {
     }
 }
 
-/// Cold executable proof metadata for one admitted runtime-intrinsic site (`RIF-002`).
+/// Cold executable proof metadata for one admitted runtime-intrinsic site (`opt.bytecode.bytecode-and-vm-execution`).
 ///
 /// Retained in [`ExecutableSemanticPool::runtime_intrinsic_proofs`] for
 /// disassembly, diagnostics, and portable artifact capture. Hot VM execution
@@ -590,7 +590,7 @@ impl ExecutableSemanticPool {
     }
 
     /// Inserts or deduplicates an [`ExecutableRuntimeIntrinsicProof`] by exact
-    /// full-field equality (`RIF-008 §29`), returning its `u16` site index.
+    /// full-field equality (`opt.artifact.artifact-validation-and-parity §29`), returning its `u16` site index.
     pub fn add_runtime_intrinsic_proof(&mut self, proof: ExecutableRuntimeIntrinsicProof, span: SourceRange) -> Result<u16, CompilerError> {
         if let Some(existing) = self.runtime_intrinsic_proofs.iter().position(|row| row == &proof) {
             return u16::try_from(existing).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
@@ -921,7 +921,7 @@ pub struct ExecutableInvokeSite {
     pub cache: Cell<Option<InlineCache>>,
 }
 
-/// Conservative post-emission control-flow index for a [`Chunk`] (`RIF-015`).
+/// Conservative post-emission control-flow index for a [`Chunk`] (`opt.bytecode.cfg-transform-safety`).
 ///
 /// Post-emission transformations that physically skip or fuse logical
 /// instructions must consult [`Self::is_independent_entry`] before treating an
@@ -1010,13 +1010,13 @@ pub struct Chunk {
     /// Parallel compact resolved runtime-intrinsic table materialized once from
     /// `executable_semantics.runtime_intrinsic_proofs` (`RIF-D011`).
     pub resolved_runtime_intrinsics: Vec<crate::vm::runtime_intrinsic::ResolvedRuntimeIntrinsic>,
-    /// Runtime-only RIF-011/RIF-012 execution plans. These are derived after
+    /// Runtime-only opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion execution plans. These are derived after
     /// artifact admission from validated logical bytecode and are never serialized.
     pub(crate) intrinsic_transform_plans: Vec<crate::vm::runtime_intrinsic::IntrinsicTransformCandidate>,
     /// Per-IP index into `intrinsic_transform_plans`; `u32::MAX` means no plan.
     /// Kept empty for chunks with no transformable RIF sequence.
     pub(crate) intrinsic_transform_for_ip: Vec<u32>,
-    /// One-time activation checks authorizing zero-guard RIF-016 execution for
+    /// One-time activation checks authorizing zero-guard opt.proof.guaranteed-representation-proofs execution for
     /// immutable entry-local producers in this chunk.
     pub(crate) runtime_intrinsic_entry_guards: Vec<crate::vm::runtime_intrinsic::RuntimeIntrinsicEntryGuard>,
     /// Per instruction physical shape authorized by the corresponding entry
@@ -1031,6 +1031,18 @@ impl Default for Chunk {
 }
 
 impl Chunk {
+    /// Returns the number of materialized opt.proof.guaranteed-representation-proofs checked-entry guards.
+    #[doc(hidden)]
+    pub fn runtime_intrinsic_entry_guard_count(&self) -> usize {
+        self.runtime_intrinsic_entry_guards.len()
+    }
+
+    /// Returns the number of instruction sites authorized for unchecked opt.proof.guaranteed-representation-proofs extraction.
+    #[doc(hidden)]
+    pub fn runtime_intrinsic_unchecked_site_count(&self) -> usize {
+        self.runtime_intrinsic_unchecked_shape_for_ip.iter().filter(|shape| shape.is_some()).count()
+    }
+
     /// Constructs a new, empty chunk.
     pub fn new() -> Self {
         Self {
@@ -1495,7 +1507,7 @@ impl Chunk {
     }
 
     /// Builds the conservative post-emission control-flow index for this chunk
-    /// (`RIF-015`).
+    /// (`opt.bytecode.cfg-transform-safety`).
     pub(crate) fn control_flow_index(&self) -> ChunkControlFlowIndex {
         ChunkControlFlowIndex {
             branch_targets: self.branch_targets(),

@@ -960,7 +960,9 @@ impl<'a> ExecutableMaterializer<'a> {
             PrototypeOwnerV1::ModuleInitializer { .. } => 0,
             PrototypeOwnerV1::Callable { .. } | PrototypeOwnerV1::Nested { .. } => parameter_shape.callable_entry_slots(),
         };
-        chunk.materialize_runtime_intrinsic_entry_guards(entry_slots);
+        // opt.proof.guaranteed-representation-proofs (slice b): checked-entry zero-guards require portable entry-slot domain
+        // evidence; pass `&[]` until that certificate exists.
+        chunk.materialize_runtime_intrinsic_entry_guards(entry_slots, &[]);
         let callable = Rc::new(Callable {
             chunk,
             max_slots: row.max_slots as usize,

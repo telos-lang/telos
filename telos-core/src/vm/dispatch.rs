@@ -3711,7 +3711,7 @@ impl VM {
 
             // Physical interpreter-loop iterations. Runtime-only RIF plans can retire
             // multiple logical bytecodes in one iteration; this counter therefore
-            // provides structural evidence for RIF-011/RIF-012 dispatch removal.
+            // provides structural evidence for opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion dispatch removal.
             crate::vm_counter!(self, frame.dispatch_iterations);
 
             // Safepoint (memory-management.md §4): the *only* place collection runs. Here
@@ -3754,7 +3754,7 @@ impl VM {
                 }
             };
 
-            // RIF-011 runtime-only input quickening. The portable bytecode and
+            // opt.bytecode.runtime-input-quickening runtime-only input quickening. The portable bytecode and
             // its source/provenance rows stay unchanged; when the shared RTO-008
             // policy denies batching this falls through to ordinary dispatch.
             if !callable.chunk.intrinsic_transform_for_ip.is_empty()

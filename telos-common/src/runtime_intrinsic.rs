@@ -1,4 +1,4 @@
-//! Shared VM-independent runtime-intrinsic vocabulary (RIF-001).
+//! Shared VM-independent runtime-intrinsic vocabulary (opt.proof.runtime-intrinsic-identity-and-proof).
 //!
 //! This module defines canonical semantic operation identities, physical fast
 //! representation shapes, representation proofs, authority/coverage contracts,

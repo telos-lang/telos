@@ -162,6 +162,9 @@ pub struct RuntimeIntrinsicCounters {
     pub branch_fusions: u64,
     pub quickened_sites: u64,
     pub guaranteed_guard_elisions: u64,
+    pub rif_entry_guard_checks: u64,
+    pub rif_entry_guard_failures: u64,
+    pub rif_entry_guard_authorized_sites: u64,
     pub scratch_reserve_ops: u64,
     pub scratch_release_ops: u64,
     pub by_operation: BTreeMap<&'static str, OperationIntrinsicCounters>,
@@ -234,6 +237,18 @@ impl RuntimeIntrinsicCounters {
     pub fn record_guaranteed_guard_elision(&mut self, operation: &'static str) {
         self.guaranteed_guard_elisions += 1;
         self.by_operation.entry(operation).or_default().guaranteed_guard_elisions += 1;
+    }
+
+    pub fn record_rif_entry_guard_check(&mut self) {
+        self.rif_entry_guard_checks += 1;
+    }
+
+    pub fn record_rif_entry_guard_failure(&mut self) {
+        self.rif_entry_guard_failures += 1;
+    }
+
+    pub fn record_rif_entry_guard_authorized_sites(&mut self, count: u64) {
+        self.rif_entry_guard_authorized_sites += count;
     }
 }
 
@@ -376,6 +391,9 @@ mod tests {
         assert_eq!(counters.runtime_intrinsic.branch_fusions, 0);
         assert_eq!(counters.runtime_intrinsic.quickened_sites, 0);
         assert_eq!(counters.runtime_intrinsic.guaranteed_guard_elisions, 0);
+        assert_eq!(counters.runtime_intrinsic.rif_entry_guard_checks, 0);
+        assert_eq!(counters.runtime_intrinsic.rif_entry_guard_failures, 0);
+        assert_eq!(counters.runtime_intrinsic.rif_entry_guard_authorized_sites, 0);
         assert_eq!(counters.runtime_intrinsic.scratch_reserve_ops, 0);
         assert_eq!(counters.runtime_intrinsic.scratch_release_ops, 0);
         assert!(counters.runtime_intrinsic.by_operation.is_empty());

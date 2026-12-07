@@ -1,4 +1,4 @@
-//! RIF-006: normalized receiver-forwarding executable body evidence.
+//! opt.runtime.source-wrapper-intrinsics: normalized receiver-forwarding executable body evidence.
 //!
 //! A body digest is not an elision authorization. The first slice reconstructs
 //! the semantic target and executable body from an already admitted Universe.

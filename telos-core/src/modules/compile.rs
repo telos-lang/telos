@@ -3105,7 +3105,7 @@ impl std::fmt::Write for Blake3FmtWriter {
 pub struct ProgramCompilationOptions {
     /// Requested retention profile for the emitted metadata bundle.
     pub metadata_profile: telos_type_meta::header::MetadataProfile,
-    /// Whether certified source-wrapper intrinsics (`RIF-006`) may be emitted
+    /// Whether certified source-wrapper intrinsics (`opt.runtime.source-wrapper-intrinsics`) may be emitted
     /// when authenticated Universe wrapper authority is available.
     pub enable_certified_wrapper_intrinsics: bool,
     pub(crate) certified_wrappers: BTreeMap<CallableId, super::semantic_lowering::CertifiedWrapperLoweringEntry>,

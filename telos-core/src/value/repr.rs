@@ -452,7 +452,7 @@ impl Value {
     }
 
     /// Combined raw representation guard for a pair of unwrapped immediate `Int`
-    /// values (`RIF-002`). Rejects `Some(Int)`, `LargeInt` (`Obj`), `Existential`,
+    /// values (`opt.bytecode.bytecode-and-vm-execution`). Rejects `Some(Int)`, `LargeInt` (`Obj`), `Existential`,
     /// and every other tag with one combined metadata test and zero `Value::class()`
     /// calls.
     #[allow(dead_code)]
@@ -466,7 +466,7 @@ impl Value {
     }
 
     /// Combined raw representation guard for a pair of unwrapped immediate
-    /// `Float` values (`RIF-002`). Rejects `Some(Float)`, `Existential`, and all
+    /// `Float` values (`opt.bytecode.bytecode-and-vm-execution`). Rejects `Some(Float)`, `Existential`, and all
     /// non-`Float` tags with one combined metadata test and zero `Value::class()`
     /// calls.
     #[allow(dead_code)]
@@ -516,7 +516,7 @@ impl Value {
     }
 
     /// Unchecked raw `Int` extraction for formally admitted `Guaranteed`
-    /// runtime-intrinsic sites (`RIF-016`).
+    /// runtime-intrinsic sites (`opt.proof.guaranteed-representation-proofs`).
     #[allow(dead_code)]
     #[inline]
     pub(crate) fn as_raw_int_unchecked(self) -> i64 {
@@ -528,7 +528,7 @@ impl Value {
     }
 
     /// Unchecked raw `Float` extraction for formally admitted `Guaranteed`
-    /// runtime-intrinsic sites (`RIF-016`).
+    /// runtime-intrinsic sites (`opt.proof.guaranteed-representation-proofs`).
     #[allow(dead_code)]
     #[inline]
     pub(crate) fn as_raw_float_unchecked(self) -> f64 {
@@ -540,7 +540,7 @@ impl Value {
     }
 
     /// Unchecked raw `Bool` extraction for formally admitted `Guaranteed`
-    /// runtime-intrinsic sites (`RIF-016`).
+    /// runtime-intrinsic sites (`opt.proof.guaranteed-representation-proofs`).
     #[allow(dead_code)]
     #[inline]
     pub(crate) fn as_raw_bool_unchecked(self) -> bool {
@@ -552,7 +552,7 @@ impl Value {
     }
 
     /// Unchecked raw `Char` extraction for formally admitted `Guaranteed`
-    /// runtime-intrinsic sites (`RIF-016`).
+    /// runtime-intrinsic sites (`opt.proof.guaranteed-representation-proofs`).
     #[allow(dead_code)]
     #[inline]
     pub(crate) fn as_raw_char_unchecked(self) -> char {

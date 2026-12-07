@@ -1027,7 +1027,7 @@ pub enum Bytecode {
     /// The operand indexes the executable semantic pool's type-parameter
     /// receivers, shared with [`Bytecode::LoadTypeParameterClass`].
     LoadCallKeySelector(u16),
-    /// Conditional proof-directed runtime-intrinsic attempt (`RIF-002`).
+    /// Conditional proof-directed runtime-intrinsic attempt (`opt.bytecode.bytecode-and-vm-execution`).
     ///
     /// `site` indexes `ExecutableSemanticPool.runtime_intrinsic_proofs` and
     /// `Chunk.resolved_runtime_intrinsics`. On hit, consumes `operands`, pushes
@@ -1039,7 +1039,7 @@ pub enum Bytecode {
         operands: u8,
         miss_offset: i32,
     },
-    /// Unconditional proof-directed runtime-intrinsic execution (`RIF-002`).
+    /// Unconditional proof-directed runtime-intrinsic execution (`opt.bytecode.bytecode-and-vm-execution`).
     ///
     /// Admitted only for guaranteed/no-miss sites. Consumes `operands`, pushes
     /// the single result, and falls through.
@@ -1233,7 +1233,7 @@ impl Bytecode {
 
     /// Returns this instruction's relative control-transfer offset (in
     /// instructions, relative to the advanced `ip = b + 1`), if and only if
-    /// this opcode can branch to a relative target (`RIF-015`).
+    /// this opcode can branch to a relative target (`opt.bytecode.cfg-transform-safety`).
     ///
     /// The `match` is deliberately exhaustive with no catch-all arm so adding
     /// a new [`Bytecode`] variant forces an explicit control-flow decision at

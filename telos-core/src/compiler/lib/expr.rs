@@ -3214,7 +3214,7 @@ impl<'vm> Compiler<'vm> {
     }
 
     /// Looks up a canonically projected runtime-intrinsic lowering spec for the
-    /// bilateral binary operator site at `range` (`RIF-009`).
+    /// bilateral binary operator site at `range` (`opt.bytecode.scratch-free-hot-lowering`).
     fn runtime_intrinsic_for_bilateral(&self, range: SourceRange) -> Option<crate::modules::semantic_lowering::RuntimeIntrinsicLoweringSpec> {
         let (_, spec) = self.lowering()?.runtime_intrinsics.iter().find(|(key, _)| {
             key.site.range == range
@@ -3339,7 +3339,7 @@ impl<'vm> Compiler<'vm> {
 
     /// Flushes all deferred cold runtime-intrinsic fallback stubs after the
     /// function's terminal `Return` and before `max_slots` capture /
-    /// superinstruction fusion / runtime-intrinsic materialization (`RIF-009`).
+    /// superinstruction fusion / runtime-intrinsic materialization (`opt.bytecode.scratch-free-hot-lowering`).
     pub(super) fn flush_deferred_runtime_intrinsic_fallbacks(&mut self) -> Result<(), CompilerError> {
         let fallbacks = std::mem::take(
             &mut self
@@ -3433,7 +3433,7 @@ impl<'vm> Compiler<'vm> {
             .and_then(|lowering| lowering.bilateral_plans.get(&range))
             .map_or((true, true), |plan| (plan.direct.is_executable(), plan.reflected.is_executable()));
 
-        // RIF-009: When semantic lowering certifies a runtime intrinsic for this
+        // opt.bytecode.scratch-free-hot-lowering: When semantic lowering certifies a runtime intrinsic for this
         // bilateral site, evaluate `left` and `right` stack-resident with ZERO
         // scratch local reservations on the hot path, emit `TryRuntimeIntrinsic`
         // (or unconditional `RuntimeIntrinsic` if `Guaranteed`), and defer the

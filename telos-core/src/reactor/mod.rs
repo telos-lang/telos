@@ -226,7 +226,7 @@ impl Reactor {
 
     #[inline]
     fn has_cadenced_ingress_sources(&self) -> bool {
-        self.registry.has_active_source(ReactorSource::Timer) || self.registry.has_active_source(ReactorSource::Pollable)
+        self.registry.has_active_source(ReactorSource::Pollable)
     }
 
     #[inline]
@@ -273,8 +273,9 @@ impl Reactor {
 
     /// Polls cross-thread completion ingress and descriptor readiness from a VM
     /// safepoint. Worker-only workloads perform one cheap atomic signal check and
-    /// never probe the channel or OS poller while idle. Pollable/timer sources
-    /// drive a bounded nonblocking poll cadence.
+    /// never probe the channel or OS poller while idle. Pollable sources drive
+    /// a bounded nonblocking OS poll cadence; timers are serviced at
+    /// scheduler/idle completion-delivery boundaries (`drain_completions`).
     pub fn poll_ingress_safepoint(&mut self, max_batch: usize) {
         let _ = self.poll_ingress_safepoint_counted(max_batch);
     }
@@ -553,6 +554,27 @@ mod tests {
         assert!(!reactor.pending_poll_events.is_empty());
 
         let events = reactor.drain_completions(1);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].target, target);
+    }
+
+    #[test]
+    fn timer_only_safepoint_avoids_cadence_and_delivers_at_scheduler_boundary() {
+        let mut reactor = Reactor::new(1);
+        let target = ObjRef::from_opaque_u64(46);
+        let _token = reactor.register_timer(target, Duration::from_millis(1));
+        std::thread::sleep(Duration::from_millis(5));
+
+        for _ in 0..(REACTOR_POLL_SAFEPOINT_CADENCE * 4) {
+            let (signal_checks, probes, os_polls, countdown_polls, drained) = reactor.poll_ingress_safepoint_counted(1);
+            assert_eq!(signal_checks, 1);
+            assert_eq!(probes, 0);
+            assert_eq!(os_polls, 0);
+            assert_eq!(countdown_polls, 0);
+            assert_eq!(drained, 0);
+        }
+
+        let events = reactor.drain_completions(8);
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].target, target);
     }

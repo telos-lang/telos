@@ -1,4 +1,4 @@
-//! Canonical semantic runtime-intrinsic registry (RIF-001).
+//! Canonical semantic runtime-intrinsic registry (opt.proof.runtime-intrinsic-identity-and-proof).
 //!
 //! Maps exact canonical [`CallableId`] and [`PrimitiveKey`] identities to
 //! [`RuntimeIntrinsicBinding`] descriptors derived strictly from the trusted
@@ -58,7 +58,7 @@ pub fn execution_lane_contract(
     binding.operation.lane_contract(shape, coverage)
 }
 
-/// Semantic half of a receiver-forwarding wrapper proof (RIF-006).
+/// Semantic half of a receiver-forwarding wrapper proof (opt.runtime.source-wrapper-intrinsics).
 ///
 /// This is deliberately not intrinsic authority. The compiler must still prove
 /// the executable body, installed method identity, boundary/traceback behavior,
@@ -74,7 +74,7 @@ pub struct RuntimeIntrinsicWrapperTarget {
 
 pub const WRAPPER_SEMANTIC_NORMALIZATION_VERSION: u32 = 3;
 
-/// Certified receiver-forwarding wrapper target (`RIF-006`).
+/// Certified receiver-forwarding wrapper target (`opt.runtime.source-wrapper-intrinsics`).
 /// Accepts non-generic `Bytes.size` and owner-specialization-irrelevant
 /// generic collection/product size getters (`List`, `Array`, `Vector`,
 /// `Slice`, `Tuple`) when the delegated lane explicitly declares

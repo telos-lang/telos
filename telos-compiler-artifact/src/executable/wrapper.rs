@@ -1,4 +1,4 @@
-//! Stable encoding for the first RIF-006 forwarding-getter body evidence.
+//! Stable encoding for the first opt.runtime.source-wrapper-intrinsics forwarding-getter body evidence.
 //! This is a digest helper, not a portable certificate row or authority grant.
 
 use super::{compatibility::PortableNativeAnchorV1, constant::MethodRecipeV1, semantic::PortableRuntimeIntrinsicOperationV1};

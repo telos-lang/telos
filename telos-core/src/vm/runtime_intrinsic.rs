@@ -1,4 +1,4 @@
-//! Compact hot-path execution substrate for admitted runtime intrinsics (`RIF-002`).
+//! Compact hot-path execution substrate for admitted runtime intrinsics (`opt.bytecode.bytecode-and-vm-execution`).
 //!
 //! Cold proof metadata (`ExecutableRuntimeIntrinsicProof`) lives in
 //! `ExecutableSemanticPool.runtime_intrinsic_proofs`. Materialization resolves
@@ -204,7 +204,7 @@ impl RuntimeIntrinsicExecutor {
     }
 }
 
-/// Runtime-local operand acquisition plan (`RIF-D027`, `RIF-011`).
+/// Runtime-local operand acquisition plan (`RIF-D027`, `opt.bytecode.runtime-input-quickening`).
 ///
 /// Baseline materialization always uses [`Self::Stack`].
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -241,7 +241,7 @@ impl IntrinsicProducerPlan {
     }
 
     /// Acquires the logical producer values without physically pushing them.
-    /// This is the RIF-011 hit-path equivalent of executing the adjacent
+    /// This is the opt.bytecode.runtime-input-quickening hit-path equivalent of executing the adjacent
     /// GetLocal/Constant producers one by one.
     #[inline]
     pub(crate) fn acquire(self, stack: &[Value], stack_offset: usize, constants: &[Value]) -> Result<(Value, Option<Value>), RuntimeError> {
@@ -289,7 +289,7 @@ pub(crate) struct IntrinsicTransformCandidate {
 }
 
 /// One activation-boundary representation check authorizing unchecked
-/// extraction at one or more exact RIF-016 instruction sites.
+/// extraction at one or more exact opt.proof.guaranteed-representation-proofs instruction sites.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct RuntimeIntrinsicEntryGuard {
     pub slot: u16,
@@ -383,7 +383,7 @@ impl Chunk {
 
     /// Materializes per-IP runtime transform plans from validated logical
     /// bytecode. The plans are deliberately runtime-local and are discarded
-    /// during artifact projection (`RIF-011`/`RIF-012`).
+    /// during artifact projection (`opt.bytecode.runtime-input-quickening`/`opt.bytecode.predicate-branch-fusion`).
     pub(crate) fn materialize_intrinsic_transform_plans(&mut self) -> Result<(), RuntimeError> {
         let plans = self.intrinsic_transform_candidates();
         if plans.is_empty() {
@@ -422,7 +422,7 @@ impl Chunk {
         self.intrinsic_transform_plans.get(index as usize).copied()
     }
 
-    /// Derives the first RIF-016 zero-guard provenance slice.
+    /// Derives the first opt.proof.guaranteed-representation-proofs zero-guard provenance slice.
     ///
     /// Eligibility is deliberately narrow and mechanically re-checkable after
     /// source removal: an unconditional unary canonical-domain intrinsic must
@@ -430,25 +430,45 @@ impl Chunk {
     /// write, scratch insertion/removal that can shift the slot, independent
     /// entry into the intrinsic, or closure creation keeps the site on the
     /// defensive representation guard.
-    pub(crate) fn materialize_runtime_intrinsic_entry_guards(&mut self, entry_slots: usize) {
+    /// Materializes checked-entry opt.proof.guaranteed-representation-proofs zero-guards for unary sites whose
+    /// operand is an immutable entry local whose declared entry-slot domain
+    /// independently matches the site's `Guaranteed(CanonicalDomain)` shape.
+    pub(crate) fn materialize_runtime_intrinsic_entry_guards(
+        &mut self,
+        entry_slots: usize,
+        entry_domain_evidence: &[Option<RuntimeIntrinsicFastShape>],
+    ) {
         use crate::bytecode::Bytecode;
         use telos_common::runtime_intrinsic::RuntimeRepresentationGuaranteeBasis;
 
         self.runtime_intrinsic_entry_guards.clear();
         self.runtime_intrinsic_unchecked_shape_for_ip.clear();
-        if entry_slots == 0 || self.code.is_empty() {
+        if entry_slots == 0 || entry_domain_evidence.is_empty() || self.code.is_empty() {
             return;
         }
 
-        // Captured entry locals require alias-aware mutation proof. Keep the
-        // first zero-guard slice smaller until that proof is shared here.
-        if self.code.iter().any(|opcode| matches!(opcode, Bytecode::Closure(_))) {
-            return;
+        // Single prepass: captured entry locals require alias-aware mutation
+        // proof (keep zero-guard off when any Closure is present), and collect
+        // mutated locals + minimum scratch-shift slot in O(N).
+        let mut mutated_slots = std::collections::HashSet::new();
+        let mut min_scratch_shift_slot: Option<u16> = None;
+        for opcode in &self.code {
+            match *opcode {
+                Bytecode::Closure(_) => return,
+                Bytecode::SetLocal(target) => {
+                    mutated_slots.insert(target);
+                }
+                Bytecode::ReserveScratchLocal(target) | Bytecode::ReleaseScratchLocal(target) => {
+                    min_scratch_shift_slot = Some(min_scratch_shift_slot.map_or(target, |prev| prev.min(target)));
+                }
+                _ => {}
+            }
         }
 
         let cfg = self.control_flow_index();
         let mut per_ip = vec![None; self.code.len()];
         let mut guards = Vec::new();
+        let mut seen_guards = std::collections::HashSet::new();
 
         for (ip, instruction) in self.code.iter().copied().enumerate() {
             let Bytecode::RuntimeIntrinsic { site, operands: 1 } = instruction else {
@@ -479,17 +499,18 @@ impl Chunk {
             if usize::from(slot) >= entry_slots {
                 continue;
             }
-            let mutable_or_shifted = self.code.iter().any(|opcode| match *opcode {
-                Bytecode::SetLocal(target) => target == slot,
-                Bytecode::ReserveScratchLocal(target) | Bytecode::ReleaseScratchLocal(target) => target <= slot,
-                _ => false,
-            });
-            if mutable_or_shifted {
+            let Some(Some(declared_shape)) = entry_domain_evidence.get(usize::from(slot)).copied() else {
+                continue;
+            };
+            if declared_shape != shape {
+                continue;
+            }
+            if mutated_slots.contains(&slot) || min_scratch_shift_slot.is_some_and(|min_slot| min_slot <= slot) {
                 continue;
             }
 
             let guard = RuntimeIntrinsicEntryGuard { slot, shape };
-            if !guards.contains(&guard) {
+            if seen_guards.insert((slot, shape)) {
                 guards.push(guard);
             }
             per_ip[ip] = Some(shape);
@@ -618,7 +639,7 @@ pub enum RuntimeIntrinsicOutcome {
     Miss,
 }
 
-/// Host-Boolean outcome used only by RIF-012 fused predicate consumers.
+/// Host-Boolean outcome used only by opt.bytecode.predicate-branch-fusion fused predicate consumers.
 /// Keeping this separate prevents the fused path from constructing a Telos
 /// `Value::bool` merely to decode it again for `JumpIfFalse`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -885,13 +906,25 @@ pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof)
 }
 
 impl VM {
-    /// Checks the physical carrier requirements that authorize RIF-016
+    /// Checks the physical carrier requirements that authorize opt.proof.guaranteed-representation-proofs
     /// zero-guard extraction for this activation. The compiler/loader only
     /// publishes these checks for immutable entry-local producers, so one
     /// successful activation check remains valid for the frame lifetime.
-    pub(crate) fn validate_runtime_intrinsic_entry_guards(&self, frame: &crate::frame::CallFrame) -> PhResult<()> {
-        let chunk = &self.heap.closure(frame.closure).callable.chunk;
-        for guard in &chunk.runtime_intrinsic_entry_guards {
+    pub(crate) fn validate_runtime_intrinsic_entry_guards(&mut self, frame: &crate::frame::CallFrame) -> PhResult<()> {
+        let closure = self.heap.closure(frame.closure);
+        let guard_count = closure.callable.chunk.runtime_intrinsic_entry_guards.len();
+        if guard_count == 0 {
+            return Ok(());
+        }
+        #[cfg(feature = "runtime-counters")]
+        {
+            let authorized = closure.callable.chunk.runtime_intrinsic_unchecked_site_count() as u64;
+            self.runtime_counters.runtime_intrinsic.record_rif_entry_guard_authorized_sites(authorized);
+        }
+        for guard_index in 0..guard_count {
+            let guard = self.heap.closure(frame.closure).callable.chunk.runtime_intrinsic_entry_guards[guard_index];
+            #[cfg(feature = "runtime-counters")]
+            self.runtime_counters.runtime_intrinsic.record_rif_entry_guard_check();
             let index = frame
                 .stack_offset
                 .checked_add(usize::from(guard.slot))
@@ -906,10 +939,12 @@ impl VM {
                 RuntimeIntrinsicFastShape::Bool => (value.as_raw_bool().is_some(), "Bool"),
                 RuntimeIntrinsicFastShape::Char => (value.as_raw_char().is_some(), "Char"),
                 _ => {
-                    return Err(RuntimeError::Internal(format!("unsupported RIF-016 entry-guard shape {:?}", guard.shape)).into());
+                    return Err(RuntimeError::Internal(format!("unsupported opt.proof.guaranteed-representation-proofs entry-guard shape {:?}", guard.shape)).into());
                 }
             };
             if !ok {
+                #[cfg(feature = "runtime-counters")]
+                self.runtime_counters.runtime_intrinsic.record_rif_entry_guard_failure();
                 return Err(RuntimeError::Type {
                     expected,
                     found: value.type_name(),
@@ -922,7 +957,7 @@ impl VM {
 
     /// Shared RTO-008 legality contract for physically retiring multiple
     /// nonallocating/nonreentrant logical bytecodes under one dispatch service
-    /// boundary (`RIF-011`/`RIF-012`).
+    /// boundary (`opt.bytecode.runtime-input-quickening`/`opt.bytecode.predicate-branch-fusion`).
     ///
     /// The current contract is deliberately narrow: the normal dispatch-loop
     /// safepoint has just run, and batching is legal only when nothing requires
@@ -937,9 +972,9 @@ impl VM {
         self.execution_control.is_none() && !self.heap.gc_pending() && !self.heap.gc_stress_enabled() && !self.reactor.has_pending_progress()
     }
 
-    /// Executes one materialized RIF-011/RIF-012 runtime transform.
+    /// Executes one materialized opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion runtime transform.
     ///
-    /// RIF-011 may acquire adjacent local/constant producers directly. RIF-012
+    /// opt.bytecode.runtime-input-quickening may acquire adjacent local/constant producers directly. opt.bytecode.predicate-branch-fusion
     /// may additionally consume an adjacent JumpIfFalse without publishing
     /// the predicate result to the Telos operand stack. Guarded misses always
     /// preserve the exact logical stack expected by the existing cold fallback.
@@ -1161,7 +1196,7 @@ impl VM {
         }
     }
 
-    /// Conservative wrapper-elision legality policy (`RIF-006`).
+    /// Conservative wrapper-elision legality policy (`opt.runtime.source-wrapper-intrinsics`).
     ///
     /// Eliding a certified forwarding wrapper removes its source frame and
     /// instruction-level execution-control safepoints. Deny elision whenever
@@ -1254,7 +1289,7 @@ impl VM {
     }
 
     /// Dispatch-loop entry for unconditional runtime intrinsics. The exact
-    /// instruction IP is required before RIF-016 may consume an activation-
+    /// instruction IP is required before opt.proof.guaranteed-representation-proofs may consume an activation-
     /// checked entry-local proof and elide the per-hit carrier guard.
     #[inline(never)]
     pub(crate) fn execute_runtime_intrinsic_at(&mut self, chunk: &Chunk, instruction_ip: usize, site: u16, operands: u8) -> PhResult<()> {
@@ -1324,7 +1359,7 @@ impl VM {
     fn execute_guaranteed_unary_unchecked(&mut self, resolved: ResolvedRuntimeIntrinsic, operands: u8, shape: RuntimeIntrinsicFastShape) -> PhResult<Value> {
         if operands != 1 || resolved.executor.fast_shape() != shape {
             return Err(RuntimeError::Internal(format!(
-                "RIF-016 unchecked site shape {:?}/arity {operands} disagrees with executor {:?}",
+                "opt.proof.guaranteed-representation-proofs unchecked site shape {:?}/arity {operands} disagrees with executor {:?}",
                 shape, resolved.executor
             ))
             .into());
@@ -1332,7 +1367,7 @@ impl VM {
         let value = *self
             .stack
             .last()
-            .ok_or_else(|| RuntimeError::Internal("RIF-016 unchecked runtime intrinsic stack underflow".into()))?;
+            .ok_or_else(|| RuntimeError::Internal("opt.proof.guaranteed-representation-proofs unchecked runtime intrinsic stack underflow".into()))?;
         self.execute_guaranteed_unary_value_unchecked(resolved.executor, shape, value)
     }
 
@@ -1352,7 +1387,7 @@ impl VM {
                     RuntimeIntrinsicExecutor::FloatIsInfinite => Value::bool(value.is_infinite()),
                     RuntimeIntrinsicExecutor::FloatAbs => crate::primitive::float::float_abs_kernel(value),
                     _ => {
-                        return Err(RuntimeError::Internal(format!("RIF-016 Float entry proof attached to non-unary-Float executor {executor:?}")).into());
+                        return Err(RuntimeError::Internal(format!("opt.proof.guaranteed-representation-proofs Float entry proof attached to non-unary-Float executor {executor:?}")).into());
                     }
                 }
             }
@@ -1361,7 +1396,7 @@ impl VM {
                 match executor {
                     RuntimeIntrinsicExecutor::BoolNot => Value::bool(!value),
                     _ => {
-                        return Err(RuntimeError::Internal(format!("RIF-016 Bool entry proof attached to non-Bool executor {executor:?}")).into());
+                        return Err(RuntimeError::Internal(format!("opt.proof.guaranteed-representation-proofs Bool entry proof attached to non-Bool executor {executor:?}")).into());
                     }
                 }
             }
@@ -1381,12 +1416,12 @@ impl VM {
                     RuntimeIntrinsicExecutor::CharIsControl => Value::bool(value.is_control()),
                     RuntimeIntrinsicExecutor::CharHash => Value::int(value as u32 as i64),
                     _ => {
-                        return Err(RuntimeError::Internal(format!("RIF-016 Char entry proof attached to non-Char executor {executor:?}")).into());
+                        return Err(RuntimeError::Internal(format!("opt.proof.guaranteed-representation-proofs Char entry proof attached to non-Char executor {executor:?}")).into());
                     }
                 }
             }
             _ => {
-                return Err(RuntimeError::Internal(format!("RIF-016 unchecked extraction does not support shape {shape:?}")).into());
+                return Err(RuntimeError::Internal(format!("opt.proof.guaranteed-representation-proofs unchecked extraction does not support shape {shape:?}")).into());
             }
         };
         Ok(result)
@@ -1402,7 +1437,7 @@ impl VM {
                     RuntimeIntrinsicExecutor::FloatIsNaN => value.is_nan(),
                     RuntimeIntrinsicExecutor::FloatIsInfinite => value.is_infinite(),
                     _ => {
-                        return Err(RuntimeError::Internal(format!("RIF-016 Float branch proof attached to non-predicate executor {executor:?}")).into());
+                        return Err(RuntimeError::Internal(format!("opt.proof.guaranteed-representation-proofs Float branch proof attached to non-predicate executor {executor:?}")).into());
                     }
                 }
             }
@@ -1411,7 +1446,7 @@ impl VM {
                 match executor {
                     RuntimeIntrinsicExecutor::BoolNot => !value,
                     _ => {
-                        return Err(RuntimeError::Internal(format!("RIF-016 Bool branch proof attached to non-predicate executor {executor:?}")).into());
+                        return Err(RuntimeError::Internal(format!("opt.proof.guaranteed-representation-proofs Bool branch proof attached to non-predicate executor {executor:?}")).into());
                     }
                 }
             }
@@ -1428,12 +1463,12 @@ impl VM {
                     RuntimeIntrinsicExecutor::CharIsWhitespace => value.is_whitespace(),
                     RuntimeIntrinsicExecutor::CharIsControl => value.is_control(),
                     _ => {
-                        return Err(RuntimeError::Internal(format!("RIF-016 Char branch proof attached to non-predicate executor {executor:?}")).into());
+                        return Err(RuntimeError::Internal(format!("opt.proof.guaranteed-representation-proofs Char branch proof attached to non-predicate executor {executor:?}")).into());
                     }
                 }
             }
             _ => {
-                return Err(RuntimeError::Internal(format!("RIF-016 unchecked predicate extraction does not support shape {shape:?}")).into());
+                return Err(RuntimeError::Internal(format!("opt.proof.guaranteed-representation-proofs unchecked predicate extraction does not support shape {shape:?}")).into());
             }
         };
         Ok(result)
@@ -1455,7 +1490,7 @@ impl VM {
     }
 
     /// Shared value-level executor used by ordinary stack execution and
-    /// RIF-011 direct local/constant acquisition. The semantic kernel is
+    /// opt.bytecode.runtime-input-quickening direct local/constant acquisition. The semantic kernel is
     /// therefore single-sourced regardless of physical producer plan.
     #[inline]
     fn execute_resolved_value_intrinsic(
@@ -1558,7 +1593,7 @@ impl VM {
         Ok(RuntimeIntrinsicOutcome::Hit(result))
     }
 
-    /// Host-bool predicate executor for RIF-012. This mirrors the canonical
+    /// Host-bool predicate executor for opt.bytecode.predicate-branch-fusion. This mirrors the canonical
     /// predicate semantics used by `execute_resolved_value_intrinsic` but never
     /// constructs or publishes a Telos Bool value.
     #[inline]
@@ -2182,7 +2217,7 @@ mod tests {
         ] {
             chunk.add_instruction(instruction, SourceRange::default());
         }
-        chunk.materialize_runtime_intrinsics().expect("materialize RIF-011 plan");
+        chunk.materialize_runtime_intrinsics().expect("materialize opt.bytecode.runtime-input-quickening plan");
         assert_eq!(
             chunk.intrinsic_transform_plan_at(0).and_then(|plan| plan.input),
             Some(IntrinsicProducerPlan::BinaryLocalLocal(0, 1))
@@ -2221,7 +2256,7 @@ mod tests {
         ] {
             chunk.add_instruction(instruction, SourceRange::default());
         }
-        chunk.materialize_runtime_intrinsics().expect("materialize mixed RIF-011 plan");
+        chunk.materialize_runtime_intrinsics().expect("materialize mixed opt.bytecode.runtime-input-quickening plan");
         let plan = chunk.intrinsic_transform_plan_at(0).expect("mixed producer plan");
         assert_eq!(
             plan.input,
@@ -2255,7 +2290,7 @@ mod tests {
         ] {
             chunk.add_instruction(instruction, SourceRange::default());
         }
-        chunk.materialize_runtime_intrinsics().expect("materialize unary RIF-011 plan");
+        chunk.materialize_runtime_intrinsics().expect("materialize unary opt.bytecode.runtime-input-quickening plan");
         assert_eq!(
             chunk.intrinsic_transform_plan_at(0).and_then(|plan| plan.input),
             Some(IntrinsicProducerPlan::UnaryLocal(0))
@@ -2264,7 +2299,7 @@ mod tests {
     }
 
     #[test]
-    fn rif_011_all_input_plan_shapes_execute_directly() {
+    fn input_quickening_all_input_plan_shapes_execute_directly() {
         let mut vm = VM::new();
         vm.force_gc();
 
@@ -2294,7 +2329,7 @@ mod tests {
     }
 
     #[test]
-    fn rif_011_input_quickening_hit_and_miss_preserve_logical_stack_semantics() {
+    fn input_quickening_input_quickening_hit_and_miss_preserve_logical_stack_semantics() {
         let mut vm = VM::new();
         vm.force_gc();
 
@@ -2316,7 +2351,7 @@ mod tests {
     }
 
     #[test]
-    fn rif_011_quickened_error_publishes_intrinsic_logical_ip() {
+    fn input_quickening_quickened_error_publishes_intrinsic_logical_ip() {
         let mut vm = VM::new();
         vm.force_gc();
         vm.numeric_policy.max_integer_bits = Some(64);
@@ -2333,7 +2368,7 @@ mod tests {
 
     #[test]
     #[cfg(feature = "runtime-counters")]
-    fn rif_011_input_quickening_records_physical_execution_and_policy_denial() {
+    fn input_quickening_input_quickening_records_physical_execution_and_policy_denial() {
         use crate::vm::execution_control::{ExecutionBudget, ExecutionCancellation};
 
         let mut vm = VM::new();
@@ -2409,7 +2444,7 @@ mod tests {
         ] {
             chunk.add_instruction(instruction, SourceRange::default());
         }
-        chunk.materialize_runtime_intrinsics().expect("materialize RIF-012 plan");
+        chunk.materialize_runtime_intrinsics().expect("materialize opt.bytecode.predicate-branch-fusion plan");
 
         let expected_head = if use_locals { 0 } else { 2 };
         let plan = chunk.intrinsic_transform_plan_at(expected_head).expect("fused predicate plan");
@@ -2449,12 +2484,12 @@ mod tests {
         ] {
             chunk.add_instruction(instruction, SourceRange::default());
         }
-        chunk.materialize_runtime_intrinsics().expect("materialize Float RIF-012 plan");
+        chunk.materialize_runtime_intrinsics().expect("materialize Float opt.bytecode.predicate-branch-fusion plan");
         chunk
     }
 
     #[test]
-    fn rif_012_float_branch_fusion_preserves_ieee_predicate_semantics() {
+    fn predicate_branch_fusion_float_branch_fusion_preserves_ieee_predicate_semantics() {
         let mut vm = VM::new();
         vm.force_gc();
         for (lhs, rhs, expected) in [
@@ -2475,7 +2510,7 @@ mod tests {
     }
 
     #[test]
-    fn rif_012_host_bool_kernels_cover_fusible_catalog_and_large_int_slow_lane() {
+    fn predicate_branch_fusion_host_bool_kernels_cover_fusible_catalog_and_large_int_slow_lane() {
         fn resolved(executor: RuntimeIntrinsicExecutor) -> ResolvedRuntimeIntrinsic {
             ResolvedRuntimeIntrinsic {
                 executor,
@@ -2540,7 +2575,7 @@ mod tests {
     }
 
     #[test]
-    fn rif_012_predicate_branch_fusion_preserves_true_false_and_guarded_miss() {
+    fn predicate_branch_fusion_predicate_branch_fusion_preserves_true_false_and_guarded_miss() {
         let mut vm = VM::new();
         vm.force_gc();
 
@@ -2571,7 +2606,7 @@ mod tests {
 
     #[test]
     #[cfg(feature = "runtime-counters")]
-    fn rif_012_branch_only_and_composed_plans_record_physical_fusion() {
+    fn predicate_branch_fusion_branch_only_and_composed_plans_record_physical_fusion() {
         let mut vm = VM::new();
         vm.force_gc();
 
@@ -2704,12 +2739,13 @@ mod tests {
             chunk.add_instruction(instruction, SourceRange::default());
         }
         chunk.materialize_runtime_intrinsics().expect("materialize guaranteed BoolNot");
-        chunk.materialize_runtime_intrinsic_entry_guards(2);
+        chunk.materialize_runtime_intrinsic_entry_guards(2, &[None, Some(RuntimeIntrinsicFastShape::Bool)]);
         chunk
     }
 
     #[test]
-    fn rif_016_entry_local_provenance_is_narrow_and_fail_closed() {
+    fn entry_domain_local_provenance_is_narrow_and_fail_closed() {
+        let bool_evidence = [None, Some(RuntimeIntrinsicFastShape::Bool)];
         let good = build_guaranteed_bool_entry_chunk();
         assert_eq!(
             good.runtime_intrinsic_entry_guards,
@@ -2720,44 +2756,64 @@ mod tests {
         );
         assert_eq!(good.runtime_intrinsic_unchecked_shape_at(1), Some(RuntimeIntrinsicFastShape::Bool));
 
+        let mut no_evidence = good.clone();
+        no_evidence.materialize_runtime_intrinsic_entry_guards(2, &[]);
+        assert!(no_evidence.runtime_intrinsic_entry_guards.is_empty());
+        assert_eq!(no_evidence.runtime_intrinsic_unchecked_shape_at(1), None);
+
+        let mut dynamic_slot = good.clone();
+        dynamic_slot.materialize_runtime_intrinsic_entry_guards(2, &[None, None]);
+        assert!(dynamic_slot.runtime_intrinsic_entry_guards.is_empty());
+        assert_eq!(dynamic_slot.runtime_intrinsic_unchecked_shape_at(1), None);
+
+        let mut mismatched_shape = good.clone();
+        mismatched_shape.materialize_runtime_intrinsic_entry_guards(2, &[None, Some(RuntimeIntrinsicFastShape::Float)]);
+        assert!(mismatched_shape.runtime_intrinsic_entry_guards.is_empty());
+        assert_eq!(mismatched_shape.runtime_intrinsic_unchecked_shape_at(1), None);
+
+        let mut wrong_slot_evidence = good.clone();
+        wrong_slot_evidence.materialize_runtime_intrinsic_entry_guards(2, &[Some(RuntimeIntrinsicFastShape::Bool), None]);
+        assert!(wrong_slot_evidence.runtime_intrinsic_entry_guards.is_empty());
+        assert_eq!(wrong_slot_evidence.runtime_intrinsic_unchecked_shape_at(1), None);
+
         let mut constant = good.clone();
         let constant_index = constant.add_constant(Value::bool(true), SourceRange::default()).expect("constant");
         constant.code[0] = Bytecode::Constant(constant_index);
-        constant.materialize_runtime_intrinsic_entry_guards(2);
+        constant.materialize_runtime_intrinsic_entry_guards(2, &bool_evidence);
         assert!(constant.runtime_intrinsic_entry_guards.is_empty());
         assert_eq!(constant.runtime_intrinsic_unchecked_shape_at(1), None);
 
         let mut mutable = good.clone();
         mutable.code[2] = Bytecode::SetLocal(1);
-        mutable.materialize_runtime_intrinsic_entry_guards(2);
+        mutable.materialize_runtime_intrinsic_entry_guards(2, &bool_evidence);
         assert!(mutable.runtime_intrinsic_entry_guards.is_empty());
 
         let mut shifted = good.clone();
         shifted.code[2] = Bytecode::ReserveScratchLocal(1);
-        shifted.materialize_runtime_intrinsic_entry_guards(2);
+        shifted.materialize_runtime_intrinsic_entry_guards(2, &bool_evidence);
         assert!(shifted.runtime_intrinsic_entry_guards.is_empty());
 
         let mut captured = good.clone();
         captured.code[2] = Bytecode::Closure(0);
-        captured.materialize_runtime_intrinsic_entry_guards(2);
+        captured.materialize_runtime_intrinsic_entry_guards(2, &bool_evidence);
         assert!(captured.runtime_intrinsic_entry_guards.is_empty());
 
         let mut non_entry = good.clone();
         non_entry.code[0] = Bytecode::GetLocal(2);
-        non_entry.materialize_runtime_intrinsic_entry_guards(2);
+        non_entry.materialize_runtime_intrinsic_entry_guards(2, &bool_evidence);
         assert!(non_entry.runtime_intrinsic_entry_guards.is_empty());
 
         let mut independently_entered = good.clone();
         independently_entered.code.insert(0, Bytecode::Jump(1));
-        independently_entered.materialize_runtime_intrinsic_entry_guards(2);
+        independently_entered.materialize_runtime_intrinsic_entry_guards(2, &bool_evidence);
         assert!(independently_entered.runtime_intrinsic_entry_guards.is_empty());
     }
 
     #[test]
-    fn rif_016_entry_guard_rejects_wrong_host_carrier_before_frame_execution() {
+    fn entry_domain_guard_rejects_wrong_host_carrier_before_frame_execution() {
         let chunk = build_guaranteed_bool_entry_chunk();
         let mut vm = VM::new();
-        let module = vm.create_module("rif_016_entry_guard", "<test>");
+        let module = vm.create_module("entry_domain_guard", "<test>");
         let callable = Rc::new(Callable {
             chunk,
             max_slots: 2,
@@ -2765,7 +2821,7 @@ mod tests {
             upvalues: Vec::new(),
             arity: 1,
             parameter_shape: ParameterShape::closure(1, false),
-            name_sym: vm.interner.intern("rif016"),
+            name_sym: vm.interner.intern("entry_domain"),
             local_names: Vec::new(),
         });
         let closure = vm.heap.alloc(Object::Closure(Box::new(ClosureObject {
@@ -2790,7 +2846,7 @@ mod tests {
                     found: "int"
                 })
             ),
-            "unexpected RIF-016 entry error: {error:?}"
+            "unexpected opt.proof.guaranteed-representation-proofs entry error: {error:?}"
         );
         assert!(vm.frames.is_empty());
 
@@ -2809,6 +2865,66 @@ mod tests {
             assert_eq!(counts.guaranteed_guard_elisions, 1);
             assert_eq!(counts.representation_misses, 0);
         }
+    }
+
+    #[test]
+    fn entry_domain_guard_guest_call_unwind_restores_caller_stack_and_frames() {
+        use crate::modules::compile::{EntrySelection, ProgramCompiler};
+        use std::sync::Arc;
+
+        let source = r#"
+fn runHarness(_ f: Dynamic) -> Int {
+  let sentinel = 42
+  let mut caught = false
+  try {
+    f(1, 2, 3)
+  } on Error err {
+    caught = true
+  }
+  if caught { sentinel } else { 0 }
+}
+"#;
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile T3 harness");
+        let mut vm = VM::new();
+        vm.run_compiled(&program).expect("run T3 harness setup");
+
+        let module = vm.module_registry.get(&program.entry).expect("entry module info").object;
+        let chunk = build_guaranteed_bool_entry_chunk();
+        let callable = Rc::new(Callable {
+            chunk,
+            max_slots: 3,
+            num_upvalues: 0,
+            upvalues: Vec::new(),
+            arity: 1,
+            parameter_shape: ParameterShape::closure(1, true),
+            name_sym: vm.interner.intern("guarded_rest"),
+            local_names: Vec::new(),
+        });
+        let guarded_closure = vm.heap.alloc(Object::Closure(Box::new(ClosureObject {
+            callable,
+            module,
+            upvalues: Vec::new(),
+            lexical_class: None,
+            super_anchor: None,
+            foreign_receiver_guard: None,
+            needs_intrinsic_context: false,
+            intrinsic_context: None,
+        })));
+
+        let run_callable = program.modules[&program.entry]
+            .lowering
+            .detached_methods
+            .values()
+            .find(|spec| spec.callable.selector.encode() == "runHarness(_)")
+            .expect("runHarness callable")
+            .callable
+            .clone();
+        let result = vm
+            .invoke_callable(&run_callable, None, &[Value::obj(guarded_closure)])
+            .expect("guest catch must recover from opt.proof.guaranteed-representation-proofs entry-guard TypeError");
+        assert_eq!(result.as_int(), Some(42));
+        assert!(vm.frames.is_empty(), "all frames must be unwound after send completes");
+        assert!(vm.stack.is_empty(), "caller stack must be clean after send completes");
     }
 
     #[test]

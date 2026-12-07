@@ -1,4 +1,4 @@
-//! M6 Forcing Gate verification tests for `RIF-009` (`NumberMul`).
+//! M6 Forcing Gate verification tests for `opt.bytecode.scratch-free-hot-lowering` (`NumberMul`).
 //!
 //! Covers:
 //! - operand side-effect evaluation-once parity on fast hit, `i64` overflow promotion,
@@ -608,7 +608,7 @@ fn absF(_ a: Float) -> Float { a.abs }
             assert_eq!(counters.fast_hits,counters.attempts);
             assert_eq!(counters.representation_misses,0);
             assert_eq!(counters.allocations,0);
-            assert_eq!(counters.guaranteed_guard_elisions,counters.attempts,"{name} must execute through RIF-016 checked-entry zero-guard path");
+            assert_eq!(counters.guaranteed_guard_elisions,counters.attempts,"{name} must execute through opt.proof.guaranteed-representation-proofs checked-entry zero-guard path");
             assert_eq!(counters.scratch_reserve_ops,0);
         }
     }
@@ -671,7 +671,7 @@ fn hashChar(_ a: Char) -> Int { a.hash }
             assert_eq!(counts.fast_hits,counts.attempts);
             assert_eq!(counts.generic_fallbacks,0);
             assert_eq!(counts.allocations,0);
-            assert_eq!(counts.guaranteed_guard_elisions,counts.attempts,"{name} must execute through RIF-016 checked-entry zero-guard path");
+            assert_eq!(counts.guaranteed_guard_elisions,counts.attempts,"{name} must execute through opt.proof.guaranteed-representation-proofs checked-entry zero-guard path");
             assert_eq!(counts.scratch_reserve_ops,0);
             assert_eq!(vm.runtime_counters.frame.native_activations,0);
         }
@@ -778,7 +778,7 @@ fn absent(_ a: Option<Int>) -> Bool { a.isNone }
 }
 
 #[test]
-fn rif_006_bytes_size_certified_wrapper_eliminates_frames_and_preserves_fallback() {
+fn source_wrapper_bytes_size_certified_wrapper_eliminates_frames_and_preserves_fallback() {
     use telos_common::runtime_intrinsic::{RuntimeIntrinsicAuthoritySpec, RuntimeIntrinsicOperation};
     use telos_compiler_artifact::ValidationLimits;
     use telos_core::modules::canonical_artifact::load_universe_telosc_from_bytes;
@@ -919,7 +919,7 @@ fn sizeOf(_ bytes: Bytes) -> Int {
 }
 
 #[test]
-fn rif_005_collection_indexing_source_differential() {
+fn structural_collection_collection_indexing_source_differential() {
     let source = r#"
 fn readAll -> Int {
     let bytes = Bytes.fromString("ABC")

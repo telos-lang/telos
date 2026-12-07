@@ -89,13 +89,13 @@ pub(crate) struct FunctionState {
     pub(super) case_witness_scopes: Vec<CaseWitnessScope>,
     pub(super) product_plan: super::product_opt::ProductFunctionPlan,
     /// Deferred cold fallback stubs for guarded `TryRuntimeIntrinsic` sites,
-    /// flushed after the terminal `Return` before callable finalization (`RIF-009`).
+    /// flushed after the terminal `Return` before callable finalization (`opt.bytecode.scratch-free-hot-lowering`).
     pub(super) deferred_runtime_intrinsic_fallbacks: Vec<DeferredRuntimeIntrinsicFallback>,
 }
 
 /// Deferred cold fallback emitted after a callable's terminal `Return` when a
 /// guarded [`crate::bytecode::Bytecode::TryRuntimeIntrinsic`] misses at runtime
-/// (`RIF-009`, `RIF-010`).
+/// (`opt.bytecode.scratch-free-hot-lowering`, `opt.call.selected-call-intrinsic-lowering`).
 pub(super) struct DeferredRuntimeIntrinsicFallback {
     pub(super) try_ip: usize,
     pub(super) continuation_ip: usize,

@@ -121,7 +121,7 @@ pub struct RuntimeIntrinsicSiteKey {
 }
 
 /// Compiler-facing semantic lowering specification for one runtime-intrinsic
-/// site (RIF-001).
+/// site (opt.proof.runtime-intrinsic-identity-and-proof).
 ///
 /// The compiler consumes this fact verbatim; it never re-discovers intrinsic
 /// eligibility from selector spelling or runtime heuristics.
@@ -2107,7 +2107,7 @@ pub struct ModuleLoweringSemantics {
     /// candidate viability, preference, or result rules.
     pub bilateral_plans: BTreeMap<SourceRange, Arc<telos_semantic::bilateral::BilateralDispatchPlan>>,
     /// Semantically proven runtime-intrinsic lowering specifications keyed by
-    /// rich lowering site and optional bilateral orientation (RIF-001).
+    /// rich lowering site and optional bilateral orientation (opt.proof.runtime-intrinsic-identity-and-proof).
     pub runtime_intrinsics: BTreeMap<RuntimeIntrinsicSiteKey, RuntimeIntrinsicLoweringSpec>,
     /// Read safety classifications for binding reads published by static flow analysis.
     pub binding_read_safeties: BTreeMap<SourceRange, telos_semantic::checker::flow::BindingReadSafety>,
@@ -5114,7 +5114,7 @@ fn callable_has_attribute_interception(
 }
 
 /// Projects guarded runtime-intrinsic proofs from canonical selected-call
-/// evidence and `BilateralDispatchPlan` facts (RIF-001, RIF-010).
+/// evidence and `BilateralDispatchPlan` facts (opt.proof.runtime-intrinsic-identity-and-proof, opt.call.selected-call-intrinsic-lowering).
 ///
 /// Authority flows exclusively through exact `CallableId` lookup in
 /// [`telos_semantic::RuntimeIntrinsicRegistry::canonical`]. Selector spelling
@@ -5212,7 +5212,7 @@ fn project_runtime_intrinsics(
                     // and all interception/environment/authority gates still apply.
                     // A loader can recompute domain legality, but not arbitrary
                     // operand provenance; the unconditional executor therefore
-                    // retains a defensive representation check (RIF-016).
+                    // retains a defensive representation check (opt.proof.guaranteed-representation-proofs).
                     let representation = if binding.operation.descriptor().operands == 1
                         && binding.proves_canonical_domain(shape)
                         && !contract.may_decline && !contract.may_reenter
@@ -5379,7 +5379,7 @@ fn project_runtime_intrinsics(
     runtime_intrinsics
 }
 
-/// Narrow environment-irrelevance proof for specialized calls (`RIF-004`).
+/// Narrow environment-irrelevance proof for specialized calls (`opt.runtime.immediate-value-fast-paths`).
 ///
 /// Permits eliding an owner-only specialization environment only when the lane
 /// contract explicitly declares `ignores_owner_specialization`, the exact

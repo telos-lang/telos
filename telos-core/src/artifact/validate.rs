@@ -267,14 +267,14 @@ impl ValidatedExecutableImage {
         &self.static_getters
     }
 
-    /// Authenticated Universe wrapper-evidence capability (`RIF-006`).
+    /// Authenticated Universe wrapper-evidence capability (`opt.runtime.source-wrapper-intrinsics`).
     ///
     /// Constructible only from a validated Universe [`ValidatedExecutableImage`].
     pub(crate) fn wrapper_authority(&self) -> AuthenticatedWrapperAuthority<'_> {
         AuthenticatedWrapperAuthority(&self.wrapper_evidence)
     }
 
-    /// RIF-006 evidence is derived during Universe validation, never from
+    /// opt.runtime.source-wrapper-intrinsics evidence is derived during Universe validation, never from
     /// a package claim. Querying it does not authorize frame elision.
     #[allow(dead_code)] // consumer lands with complete wrapper site admission
     fn wrapper_body_evidence(&self, callable: &telos_semantic::identity::CallableId) -> Option<&wrapper::WrapperBodyEvidence> {
@@ -7398,7 +7398,7 @@ fn validate_runtime_intrinsic_sites(
 }
 
 /// Validates runtime-intrinsic semantic pool rows and instruction operands on a
-/// package executable image (`RIF-008`). Package executables do not own Universe
+/// package executable image (`opt.artifact.artifact-validation-and-parity`). Package executables do not own Universe
 /// `native_anchors`; instead, every `ExactCallable` site must leave
 /// `native_anchor` absent and agree with P7 callable authority in
 /// `proof_snapshot`, `RuntimeIntrinsicRegistry::canonical()`,

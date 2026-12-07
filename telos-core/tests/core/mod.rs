@@ -54,6 +54,8 @@ mod modules_package_info;
 mod modules_parity;
 #[path = "modules/parse_package.rs"]
 mod modules_parse_package;
+#[path = "modules/entry_domain_hostile_artifact.rs"]
+mod modules_entry_domain_hostile_artifact;
 #[path = "modules/plan_parity.rs"]
 mod modules_plan_parity;
 #[path = "modules/project_reflection.rs"]

@@ -681,7 +681,10 @@ impl<'vm> Compiler<'vm> {
             .map_err(|e| CompilerError::Message(e.to_string()))?;
         func.chunk.materialize_runtime_intrinsics().map_err(|e| CompilerError::Message(e.to_string()))?;
         let parameter_shape = crate::parameters::ParameterShape::closure(params.fixed.len(), params.positional_rest.is_some());
-        func.chunk.materialize_runtime_intrinsic_entry_guards(parameter_shape.callable_entry_slots());
+        // opt.proof.guaranteed-representation-proofs (slice b): checked-entry zero-guards require portable entry-slot domain
+        // evidence; pass `&[]` until that certificate exists.
+        func.chunk
+            .materialize_runtime_intrinsic_entry_guards(parameter_shape.callable_entry_slots(), &[]);
         func.chunk.source_id = self.source_id;
         let callable = Rc::new(Callable {
             chunk: func.chunk,
@@ -745,7 +748,10 @@ impl<'vm> Compiler<'vm> {
             .map_err(|e| CompilerError::Message(e.to_string()))?;
         func.chunk.materialize_runtime_intrinsics().map_err(|e| CompilerError::Message(e.to_string()))?;
         let parameter_shape = crate::parameters::ParameterShape::closure(usize::from(setter), false);
-        func.chunk.materialize_runtime_intrinsic_entry_guards(parameter_shape.callable_entry_slots());
+        // opt.proof.guaranteed-representation-proofs (slice b): checked-entry zero-guards require portable entry-slot domain
+        // evidence; pass `&[]` until that certificate exists.
+        func.chunk
+            .materialize_runtime_intrinsic_entry_guards(parameter_shape.callable_entry_slots(), &[]);
         func.chunk.source_id = self.source_id;
         let callable = Rc::new(Callable {
             chunk: func.chunk,
@@ -825,7 +831,7 @@ impl<'vm> Compiler<'vm> {
             .map_err(|e| CompilerError::Message(e.to_string()))?;
         func.chunk.materialize_runtime_intrinsics().map_err(|e| CompilerError::Message(e.to_string()))?;
         // Module initializers have no receiver/argument entry window.
-        func.chunk.materialize_runtime_intrinsic_entry_guards(0);
+        func.chunk.materialize_runtime_intrinsic_entry_guards(0, &[]);
         func.chunk.source_id = self.source_id;
         let callable = Rc::new(Callable {
             chunk: func.chunk,

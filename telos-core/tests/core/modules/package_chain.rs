@@ -659,7 +659,7 @@ if left.trace != 12 { unreachable() }
     );
 }
 
-/// RIF-008: the admitted package really contains the guarded NumberMul site,
+/// opt.artifact.artifact-validation-and-parity: the admitted package really contains the guarded NumberMul site,
 /// and its deferred miss survives source removal, not just generic dispatch.
 #[test]
 fn m6_number_mul_intrinsic_survives_source_free_package_loading() {
@@ -747,7 +747,7 @@ System.print(multiply(3, 100000000000000000000))
     }
 }
 
-/// RIF-008: both new arithmetic arms survive package serialization and admission.
+/// opt.artifact.artifact-validation-and-parity: both new arithmetic arms survive package serialization and admission.
 #[test]
 fn m7_add_sub_intrinsics_survive_source_free_package_loading() {
     use telos_compiler_artifact::container::TeloscContainerView;
@@ -843,7 +843,7 @@ System.print(subtract(3, 100000000000000000000))
     }
 }
 
-/// RIF-008: selected predicates and Ordering singleton results survive source-free admission.
+/// opt.artifact.artifact-validation-and-parity: selected predicates and Ordering singleton results survive source-free admission.
 #[test]
 fn m7_predicates_and_ordering_survive_source_free_package_loading() {
     use telos_compiler_artifact::container::TeloscContainerView;
@@ -943,16 +943,16 @@ System.print(compareInts(7, 100000000000000000000))
             assert_eq!(counts.allocations, 0);
             assert_eq!(
                 counts.quickened_sites, counts.attempts,
-                "{operation} must reconstruct RIF-011 input plans source-free"
+                "{operation} must reconstruct opt.bytecode.runtime-input-quickening input plans source-free"
             );
         }
     }
 }
 
-/// RIF-012: predicate/branch fusion is reconstructed from admitted logical
+/// opt.bytecode.predicate-branch-fusion: predicate/branch fusion is reconstructed from admitted logical
 /// bytecode rather than serialized as a new portable instruction.
 #[test]
-fn rif_012_predicate_branch_fusion_survives_source_free_package_loading() {
+fn predicate_branch_fusion_predicate_branch_fusion_survives_source_free_package_loading() {
     use telos_compiler_artifact::container::TeloscContainerView;
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
     use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
@@ -1045,7 +1045,7 @@ System.print(choose(4, 3))
     }
 }
 
-/// RIF-008: guarded Float arithmetic, comparisons and unary getters survive source-free admission.
+/// opt.artifact.artifact-validation-and-parity: guarded Float arithmetic, comparisons and unary getters survive source-free admission.
 #[test]
 fn m8_float_intrinsics_survive_source_free_package_loading() {
     use telos_compiler_artifact::container::TeloscContainerView;
@@ -1198,19 +1198,19 @@ System.print(absolute(-2.5))
             assert_eq!(counts.allocations, 0);
             assert_eq!(
                 counts.quickened_sites, counts.attempts,
-                "{operation} must reconstruct RIF-011 input plans source-free"
+                "{operation} must reconstruct opt.bytecode.runtime-input-quickening input plans source-free"
             );
             let expected_guard_elisions =
                 u64::from(matches!(operation, "FloatIsFinite" | "FloatIsNaN" | "FloatIsInfinite" | "FloatAbs"));
             assert_eq!(
                 counts.guaranteed_guard_elisions, expected_guard_elisions,
-                "{operation} RIF-016 checked-entry guard-elision count"
+                "{operation} opt.proof.guaranteed-representation-proofs checked-entry guard-elision count"
             );
         }
     }
 }
 
-/// RIF-016: all Bool/Char canonical unary operations preserve the
+/// opt.proof.guaranteed-representation-proofs: all Bool/Char canonical unary operations preserve the
 /// CanonicalDomain basis across package emission and source removal.
 #[test]
 fn canonical_bool_char_intrinsics_survive_source_free_package_loading() {
@@ -1319,7 +1319,7 @@ System.print(hashChar('é'))
             (c.attempts, c.fast_hits, c.representation_misses, c.generic_fallbacks, c.allocations),
             (13, 13, 0, 0, 0)
         );
-        assert_eq!(c.guaranteed_guard_elisions, 13, "all Bool/Char CanonicalDomain sites must use checked-entry RIF-016 execution");
+        assert_eq!(c.guaranteed_guard_elisions, 13, "all Bool/Char CanonicalDomain sites must use checked-entry opt.proof.guaranteed-representation-proofs execution");
     }
 }
 
@@ -2287,7 +2287,7 @@ System.print(ep(12))
 }
 
 #[test]
-fn rif_006_bytes_size_certified_wrapper_survives_source_free_package_loading() {
+fn source_wrapper_bytes_size_certified_wrapper_survives_source_free_package_loading() {
     use super::modules_package_chain_support::with_edited_executable;
     use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
     use telos_compiler_artifact::executable::semantic::PortableRuntimeIntrinsicAuthorityV1;
@@ -2379,7 +2379,7 @@ System.print(sizeOf(buf))
 }
 
 #[test]
-fn rif_004_option_presence_survives_source_free_package_loading() {
+fn option_presence_option_presence_survives_source_free_package_loading() {
     use super::modules_package_chain_support::with_edited_executable;
     use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
     use telos_compiler_artifact::executable::semantic::PortableRuntimeIntrinsicOperationV1;
@@ -2463,7 +2463,7 @@ System.print(checkNone(noneVal))
 }
 
 #[test]
-fn rif_005_generic_collection_size_wrappers_survive_source_free_package_loading() {
+fn structural_collection_generic_collection_size_wrappers_survive_source_free_package_loading() {
     use super::modules_package_chain_support::with_edited_executable;
     use telos_compiler_artifact::executable::semantic::{PortableRuntimeIntrinsicAuthorityV1, PortableRuntimeIntrinsicOperationV1};
 
@@ -2559,7 +2559,7 @@ System.print(vecLen(vec))
 }
 
 #[test]
-fn rif_005_collection_indexing_intrinsics_survive_source_free_execution() {
+fn structural_collection_collection_indexing_intrinsics_survive_source_free_execution() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");
     let universe = full_universe(&limits, scratch.path());
