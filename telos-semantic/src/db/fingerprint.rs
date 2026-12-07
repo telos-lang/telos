@@ -2738,7 +2738,6 @@ pub struct CallableBodyFormalInputFingerprint<'a> {
     pub instance_self_override: Option<TypeId>,
     pub trait_surface: Option<&'a crate::traits::TraitSurface>,
     pub conformance_semantics: Option<&'a crate::trait_dispatch::ConformanceSemanticView<'a>>,
-    pub has_module_value_environment: bool,
 }
 
 pub fn callable_body_input_fingerprint_with_formal_inputs(
@@ -2788,7 +2787,6 @@ pub(crate) fn callable_body_input_fingerprint_with_source(
         instance_self_override,
         trait_surface,
         conformance_semantics,
-        has_module_value_environment,
     } = inputs;
     let mut hasher = StableHasher::new();
     let base = callable_body_input_fingerprint_with_owner_generics(callable, body, body_range, store, owner_generic_signature);
@@ -2807,11 +2805,7 @@ pub(crate) fn callable_body_input_fingerprint_with_source(
         (crate::identity::CallableOwnerId::Conformance(impl_id), Some(view)) => Some((impl_id, view)),
         _ => None,
     };
-    let has_body_relative_contract = declared_contract.is_some()
-        || instance_self_override.is_some()
-        || trait_surface.is_some()
-        || has_module_value_environment
-        || conformance_source.is_some();
+    let has_body_relative_contract = declared_contract.is_some() || instance_self_override.is_some() || trait_surface.is_some() || conformance_source.is_some();
     let has_lifecycle_inputs = lifecycle.is_some_and(|lifecycle| {
         lifecycle
             .fields
@@ -2824,7 +2818,6 @@ pub(crate) fn callable_body_input_fingerprint_with_source(
     if has_body_relative_contract {
         1u8.hash(&mut hasher);
     }
-    has_module_value_environment.hash(&mut hasher);
     if let Some(contract) = declared_contract {
         1u8.hash(&mut hasher);
         callable_declaration_contract_product_fingerprint(contract, store).hash(&mut hasher);

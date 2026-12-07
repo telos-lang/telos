@@ -2273,6 +2273,8 @@ impl SemanticWorkspaceSession {
             return Err(QueryOutcome::Cancelled);
         }
 
+        #[cfg(feature = "perf-observability")]
+        let perf_inputs = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateInputs);
         let imported_static_constants = immutable_static_constant_authority(&self.db, self.external_seed.as_deref());
 
         self.db.begin_revision();
@@ -2318,7 +2320,11 @@ impl SemanticWorkspaceSession {
         let delta_changed_modules = module_delta.as_ref().map_or_else(BTreeSet::new, |delta| delta.changed_modules.clone());
         let delta_identity_changes = module_delta.as_ref().map_or_else(BTreeSet::new, |delta| delta.identity_changes.clone());
         let delta_removed_modules = module_delta.as_ref().map_or_else(BTreeSet::new, |delta| delta.removed_modules.clone());
+        #[cfg(feature = "perf-observability")]
+        perf_inputs.finish(telos_observability::PerfOutcome::Success);
 
+        #[cfg(feature = "perf-observability")]
+        let perf_structural = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateStructuralShards);
         let mut semantic_structure_shards = BTreeMap::new();
         let mut structural_recomputed_modules = BTreeSet::new();
         let mut structural_reused_modules = BTreeSet::new();
@@ -2364,6 +2370,10 @@ impl SemanticWorkspaceSession {
                 .map(|(module, shard)| (module.clone(), shard.module_functions.clone()))
                 .collect::<BTreeMap<_, _>>(),
         );
+        #[cfg(feature = "perf-observability")]
+        perf_structural.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_invalidation = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateInvalidation);
         let mut exact_route_roots = BTreeSet::new();
         if let Some(previous) = previous_snapshot.as_ref() {
             let mut provenance_roots = BTreeSet::new();
@@ -2539,6 +2549,11 @@ impl SemanticWorkspaceSession {
             .iter()
             .map(|(module, shard)| (module.clone(), shard.source.clone()))
             .collect::<BTreeMap<_, _>>();
+
+        #[cfg(feature = "perf-observability")]
+        perf_invalidation.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_dependency_graphs = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateDependencyGraphs);
 
         // Publish source identity and binding phase before any type-bearing
         // declaration work. The catalog deliberately contains no checker state
@@ -3613,6 +3628,11 @@ impl SemanticWorkspaceSession {
                 && previous.semantic_graph.module_projection() == input.linked.graphs.semantics
         });
 
+        #[cfg(feature = "perf-observability")]
+        perf_dependency_graphs.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_declarations = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateDeclarations);
+
         // 2. Predeclare Every Source Declaration
         let mut declarations = self.base_declarations.clone();
         if let Some(previous) = previous_snapshot.as_ref() {
@@ -4513,6 +4533,11 @@ impl SemanticWorkspaceSession {
                 }
             }
         }
+        #[cfg(feature = "perf-observability")]
+        perf_declarations.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_generic_headers = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateGenericHeaders);
+
         let mut signature_graph = BTreeMap::<TypeSignatureDependencyNode, BTreeSet<TypeSignatureDependencyNode>>::new();
         let mut signature_ranges = BTreeMap::<TypeSignatureDependencyNode, (ModuleId, SourceRange)>::new();
         let mut generic_header_sources = BTreeMap::<DeclarationId, (ModuleId, SourceRange)>::new();
@@ -5959,6 +5984,11 @@ impl SemanticWorkspaceSession {
         // Trait surfaces are semantic contract products, not declaration
         // surfaces. Publish every member signature before any body-analysis
         // work so defaults cannot influence the contract shape they consume.
+        #[cfg(feature = "perf-observability")]
+        perf_generic_headers.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_surfaces = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateDeclarationSurfaces);
+
         let mut trait_surfaces = previous_snapshot
             .as_ref()
             .map(|snapshot| {
@@ -6422,6 +6452,11 @@ impl SemanticWorkspaceSession {
         }
 
         // 6. Materialize compatibility dispatch/signature tables from DB-owned formal products.
+        #[cfg(feature = "perf-observability")]
+        perf_surfaces.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_signatures = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateCallableSignatures);
+
         let mut dispatch = previous_snapshot.as_ref().map_or_else(
             || self.base_dispatch.clone(),
             |snapshot| {
@@ -7784,6 +7819,11 @@ impl SemanticWorkspaceSession {
         let mut inherent_contributions_by_module: BTreeMap<ModuleId, Vec<crate::impls::InherentImplContribution>> = BTreeMap::new();
         let mut inherent_callable_record_key_projections: HashMap<(crate::identity::ImplId, usize), crate::static_key::ProjectedRecordKeySet<'_>> =
             HashMap::new();
+        #[cfg(feature = "perf-observability")]
+        perf_signatures.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_conformances = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateConformances);
+
         let mut conformance_index = previous_snapshot
             .as_ref()
             .map(|snapshot| {
@@ -9535,6 +9575,43 @@ impl SemanticWorkspaceSession {
             table
         };
         let mut field_lifecycle = default_field_lifecycle.clone();
+        #[cfg(feature = "perf-observability")]
+        perf_conformances.finish(telos_observability::PerfOutcome::Success);
+        // Establish preliminary module-value authority before ordinary body
+        // analysis so bodies can resolve module values and record exact
+        // `ModuleStaticBindings` dependencies on their first pass.
+        let mut module_static_bindings = immutable_module_static_bindings(&self.db, self.external_seed.as_deref());
+        for (module_id, catalog) in &module_static_binding_catalogs {
+            if immutable_modules.contains(module_id) {
+                continue;
+            }
+            let preliminary = if !formal_work_modules.contains(module_id)
+                && let Some(previous) = previous_snapshot.as_ref().and_then(|snap| snap.module_static_bindings.get(module_id))
+            {
+                Arc::clone(previous)
+            } else {
+                let mut index = crate::module_bindings::ModuleStaticBindingIndex::from_catalog(catalog);
+                for (local_name, fact) in imported_module_binding_facts(&input, module_id, &module_static_bindings) {
+                    if fact.symbol.module != *module_id {
+                        // Prefer already-published immutable/retained facts for imports.
+                        index.upsert_imported_binding(&local_name, fact);
+                    }
+                }
+                Arc::new(index)
+            };
+            let bindings = match crate::db::query::query_module_static_bindings(&mut self.db, preliminary, &self.store) {
+                QueryOutcome::Ready(product) => product,
+                QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+            };
+            module_static_bindings.insert(module_id.clone(), bindings);
+        }
+
+        #[cfg(feature = "perf-observability")]
+        let perf_callable_bodies = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateCallableBodiesInitial);
+
         let mut callable_analyses = previous_snapshot.as_ref().map_or_else(HashMap::new, |snapshot| {
             snapshot
                 .callable_analyses
@@ -9744,7 +9821,9 @@ impl SemanticWorkspaceSession {
                         associated_families: Some(&associated_surfaces_table),
                         type_member_declarations: Some(&type_member_declarations_table),
                         conformance_semantics: Some(&conformance_semantics),
-                        module_values: None,
+                        module_values: Some(crate::module_bindings::ModuleValueEnvironment {
+                            bindings: &module_static_bindings,
+                        }),
                         semantic_linked: input.semantic_linked.as_deref(),
                     };
                     let declared_contract = surface_member.signature.declaration_contract();
@@ -9904,7 +9983,9 @@ impl SemanticWorkspaceSession {
                                     associated_families: Some(&associated_surfaces_table),
                                     type_member_declarations: Some(&type_member_declarations_table),
                                     conformance_semantics: Some(&conformance_semantics),
-                                    module_values: None,
+                                    module_values: Some(crate::module_bindings::ModuleValueEnvironment {
+                                        bindings: &module_static_bindings,
+                                    }),
                                     semantic_linked: input.semantic_linked.as_deref(),
                                 };
 
@@ -10099,7 +10180,9 @@ impl SemanticWorkspaceSession {
                                     associated_families: Some(&associated_surfaces_table),
                                     type_member_declarations: Some(&type_member_declarations_table),
                                     conformance_semantics: Some(&conformance_semantics),
-                                    module_values: None,
+                                    module_values: Some(crate::module_bindings::ModuleValueEnvironment {
+                                        bindings: &module_static_bindings,
+                                    }),
                                     semantic_linked: input.semantic_linked.as_deref(),
                                 };
                                 // Worklist membership requests canonical evaluation, not eviction.
@@ -10364,7 +10447,9 @@ impl SemanticWorkspaceSession {
                                     associated_families: Some(&associated_surfaces_table),
                                     type_member_declarations: Some(&type_member_declarations_table),
                                     conformance_semantics: Some(&conformance_semantics),
-                                    module_values: None,
+                                    module_values: Some(crate::module_bindings::ModuleValueEnvironment {
+                                        bindings: &module_static_bindings,
+                                    }),
                                     semantic_linked: input.semantic_linked.as_deref(),
                                 };
 
@@ -10472,6 +10557,110 @@ impl SemanticWorkspaceSession {
             }
         }
 
+        // Analyze top-level module functions in the initial body pass alongside
+        // declaration bodies so they settle in initial convergence and do not
+        // force a wholesale late downstream pass.
+        for (module, shard) in &self.semantic_structure_shards {
+            if !formal_work_modules.contains(module) {
+                continue;
+            }
+            let Some(unit) = retained_sources.get(module) else {
+                continue;
+            };
+            for statement in &shard.source.program.statements {
+                let Statement::Function(function) = statement else {
+                    continue;
+                };
+                let Some(callable) = crate::module_functions::callable_id_for_function_in(module.clone(), &shard.source.program.statements, function) else {
+                    continue;
+                };
+                if !function.behavior.body().is_executable()
+                    || !shard
+                        .module_functions
+                        .by_selector(&callable.selector)
+                        .is_some_and(|route| route.callable().is_some_and(|entry| entry.same_entry(&callable)))
+                {
+                    continue;
+                }
+                if callable_signatures.get_for_body(&callable).is_none()
+                    || source_body_for_callable(&callable, callable_definitions.get(&callable), unit).is_none()
+                {
+                    continue;
+                }
+                let module_fn_signature_snapshot = callable_signatures.clone();
+                let module_fn_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
+                    trait_dispatch: &trait_dispatch_index,
+                    conformance_index: &conformance_index,
+                    witness_plans: &conformance_witness_plans,
+                    trait_surfaces: &trait_surfaces,
+                    derived_conformance_rules: &derived_conformance_rules,
+                    callable_signatures: Some(&module_fn_signature_snapshot),
+                };
+                let module_fn_inputs = FormalQueryInputs {
+                    module_behaviors: Some(module_behaviors.as_ref()),
+                    static_values: &self.static_values,
+                    imported_static_constants: imported_static_constants.as_deref(),
+                    sources: &retained_sources,
+                    source_resolution_input,
+                    linked_component_product,
+                    linked: &input.linked,
+                    topology: semantic_topology.as_ref(),
+                    import_products: &input.import_products,
+                    hierarchy: &hierarchy,
+                    base_resolver: &resolver,
+                    declarations: &declarations,
+                    type_aliases: &type_aliases,
+                    field_signatures: Some(&field_signatures),
+                    field_lifecycle: Some(&field_lifecycle),
+                    constructor_initializations: Some(&constructor_initializations),
+                    callable_signatures: Some(&module_fn_signature_snapshot),
+                    data_semantics: Some(&data_semantics),
+                    enum_semantics: Some(&enum_semantics),
+                    associated_families: Some(&associated_surfaces_table),
+                    type_member_declarations: Some(&type_member_declarations_table),
+                    conformance_semantics: Some(&module_fn_conformance_semantics),
+                    module_values: Some(crate::module_bindings::ModuleValueEnvironment {
+                        bindings: &module_static_bindings,
+                    }),
+                    semantic_linked: input.semantic_linked.as_deref(),
+                };
+                match revalidate_downstream_callable_body(
+                    &mut self.db,
+                    &callable,
+                    unit,
+                    &module_fn_inputs,
+                    &default_field_lifecycle,
+                    DownstreamCallableBodyState {
+                        tentative_reads: None,
+                        definitions: &callable_definitions,
+                        store: Arc::make_mut(&mut self.store),
+                        hierarchy: &hierarchy,
+                        dispatch: &mut dispatch,
+                        callable_signatures: &mut callable_signatures,
+                        callable_analyses: &mut callable_analyses,
+                        callable_dispositions: &mut callable_dispositions,
+                        budget,
+                        cancel,
+                    },
+                ) {
+                    Ok(()) => {}
+                    Err(QueryOutcome::Blocked(reason)) if is_replayable_body_block(&reason) => {
+                        convergence_work.record_body_block(
+                            &callable,
+                            reason,
+                            &self.db,
+                            &conformance_index,
+                            &derived_conformance_rules,
+                            &conformance_witness_plans,
+                        );
+                        deferred_pass1_bodies.insert(callable.clone());
+                        convergence_work.callable_bodies.insert(callable);
+                    }
+                    Err(other) => return Err(other),
+                }
+            }
+        }
+
         // Propagate actual published product transitions, not executions. A
         // changed body never manufactures a changed callable signature root.
         // Iterate until consumers stop
@@ -10527,6 +10716,11 @@ impl SemanticWorkspaceSession {
                 break;
             }
             downstream_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
+            #[cfg(feature = "perf-observability")]
+            telos_observability::PerfContext::current_thread().record_counter(
+                telos_observability::PerfCounter::SemanticCallableBodyDownstreamPassQueries,
+                downstream_body_work.len() as u64,
+            );
             semantic_work_modules.extend(downstream_body_work.iter().map(|callable| callable.module().clone()));
             let mut deferred_downstream = BTreeSet::new();
             for callable in downstream_body_work {
@@ -10567,7 +10761,9 @@ impl SemanticWorkspaceSession {
                     associated_families: Some(&associated_surfaces_table),
                     type_member_declarations: Some(&type_member_declarations_table),
                     conformance_semantics: Some(&downstream_conformance_semantics),
-                    module_values: None,
+                    module_values: Some(crate::module_bindings::ModuleValueEnvironment {
+                        bindings: &module_static_bindings,
+                    }),
                     semantic_linked: input.semantic_linked.as_deref(),
                 };
                 // A dependency candidate is not proof that its retained body is red.
@@ -10918,7 +11114,9 @@ impl SemanticWorkspaceSession {
                     associated_families: Some(&associated_surfaces_table),
                     type_member_declarations: Some(&type_member_declarations_table),
                     conformance_semantics: Some(&reanalysis_conformance_semantics),
-                    module_values: None,
+                    module_values: Some(crate::module_bindings::ModuleValueEnvironment {
+                        bindings: &module_static_bindings,
+                    }),
                     semantic_linked: input.semantic_linked.as_deref(),
                 };
                 // Frontier membership is only a dependency candidate. Before the
@@ -11155,9 +11353,22 @@ impl SemanticWorkspaceSession {
             callable_analyses.insert(callable_id, Arc::new(analysis));
         }
 
+        #[cfg(feature = "perf-observability")]
+        perf_callable_bodies.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_module_bodies = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateModuleBodies);
+        #[cfg(feature = "perf-observability")]
+        let perf_module_bodies_context = perf_module_bodies.child_context();
+        #[cfg(feature = "perf-observability")]
+        let perf_module_bodies_installed = perf_module_bodies_context.install_current_thread();
+        #[cfg(feature = "perf-observability")]
+        let perf_module_bindings = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateModuleBindings);
+
         // The first ordinary pass establishes local module binding facts. Seed
         // a second pass from those canonical facts so imported values retain
         // their exact structural type and denotation during normal checking.
+        // Refine module_static_bindings from `<main>` analyses; only modules
+        // whose product fingerprint changes will wake dependent bodies.
         let mut module_static_bindings = immutable_module_static_bindings(&self.db, self.external_seed.as_deref());
         for (module_id, shard) in &self.semantic_structure_shards {
             let module_decl = DeclarationId::new(module_id.clone(), "<main>".into());
@@ -11194,6 +11405,12 @@ impl SemanticWorkspaceSession {
             };
             module_static_bindings.insert(module_id, bindings);
         }
+
+        #[cfg(feature = "perf-observability")]
+        perf_module_bindings.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_module_initializers =
+            telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateModuleInitializers);
 
         // Check in value-import order and republish each module's binding
         // facts as soon as it is checked, so a binding derived from an import
@@ -11278,6 +11495,12 @@ impl SemanticWorkspaceSession {
             callable_analyses.insert(callable_id, Arc::new(analysis));
         }
 
+        #[cfg(feature = "perf-observability")]
+        perf_module_initializers.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_downstream_bodies =
+            telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateCallableBodiesDownstream);
+
         // The top-level checker pass above publishes canonical checked module
         // bindings. Revalidate declaration bodies against that same value
         // environment so selective and qualified imports share one semantic
@@ -11301,27 +11524,16 @@ impl SemanticWorkspaceSession {
                 }
             }
         }
-        // A current, unchanged analysis retained from the previous completed
-        // snapshot already participated in module-value refinement. Its exact
-        // module binding edges were checked before this point; a changed
-        // publication revoked its current validation. Do not request the
-        // provider again merely to rediscover that refined body.
+        module_body_callables.retain(|callable| !is_module_initializer_callable(callable));
+        // Ordinary bodies already ran with preliminary `module_values` in the
+        // initial pass. Only bodies whose observed `ModuleStaticBindings` (or
+        // other dependencies) became stale during module-binding refinement, or
+        // bodies that were not yet finalized in `self.db`, need downstream work.
         let mut participating_bodies = module_body_callables
             .iter()
-            .filter(|callable| {
-                let key = QueryKey::CallableBody((*callable).clone());
-                self.db.is_current(&key)
-                    && !self.db.recomputed_this_revision(&key)
-                    && !self.db.has_stale_dependency_edge(&key)
-                    && previous_snapshot.as_ref().is_some_and(|previous| {
-                        previous.callable_analyses.get(*callable).is_some_and(|old| old.status.is_complete()) && callable_analyses.contains_key(*callable)
-                    })
-            })
+            .filter(|callable| self.db.is_current(&QueryKey::CallableBody((*callable).clone())))
             .cloned()
             .collect::<BTreeSet<_>>();
-        // New, recomputed, provisional, or invalidated bodies must still see
-        // the complete value environment. Retained participants also remain
-        // eligible for later same-revision invalidation.
         let mut module_body_budget = budget;
         module_body_budget.begin_scc_round();
         let mut first_module_body_pass = true;
@@ -11371,6 +11583,11 @@ impl SemanticWorkspaceSession {
             }
             module_body_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
             first_module_body_pass = false;
+            #[cfg(feature = "perf-observability")]
+            telos_observability::PerfContext::current_thread().record_counter(
+                telos_observability::PerfCounter::SemanticCallableBodyModulePassQueries,
+                pass_callables.len() as u64,
+            );
             for callable in pass_callables {
                 convergence_work.deferred_body_owners.remove(&callable);
                 let body_key = QueryKey::CallableBody(callable.clone());
@@ -11595,6 +11812,8 @@ impl SemanticWorkspaceSession {
                 return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
             }
         }
+        #[cfg(feature = "perf-observability")]
+        perf_downstream_bodies.finish(telos_observability::PerfOutcome::Success);
         let conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
             trait_dispatch: &trait_dispatch_index,
             conformance_index: &conformance_index,
@@ -11603,6 +11822,9 @@ impl SemanticWorkspaceSession {
             derived_conformance_rules: &derived_conformance_rules,
             callable_signatures: Some(&callable_signatures),
         };
+
+        #[cfg(feature = "perf-observability")]
+        let perf_diagnostics = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateDiagnostics);
 
         // Body diagnostics are published from the final analyses, once per
         // rebuilt module. Intermediate conformance-plan and body refreshes
@@ -11657,6 +11879,12 @@ impl SemanticWorkspaceSession {
                 }
             }
         }
+
+        #[cfg(feature = "perf-observability")]
+        perf_diagnostics.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_publication_prep =
+            telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateModulePublicationPrep);
 
         // 8. Freeze and Publish Immutable Snapshot
         let mut diagnostics_map: BTreeMap<ModuleId, Vec<SemanticDiagnostic>> = BTreeMap::new();
@@ -11725,6 +11953,15 @@ impl SemanticWorkspaceSession {
             }
             Arc::new(rev)
         });
+
+        #[cfg(feature = "perf-observability")]
+        perf_publication_prep.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        drop(perf_module_bodies_installed);
+        #[cfg(feature = "perf-observability")]
+        perf_module_bodies.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_source_index = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateSourceIndex);
 
         let module_products = Arc::new(crate::snapshot::ModuleQueryProducts::new(crate::snapshot::ModuleQueryProductsInputs {
             universe: input.linked.universe.clone(),
@@ -11807,6 +12044,11 @@ impl SemanticWorkspaceSession {
                 }
             }
         }
+        #[cfg(feature = "perf-observability")]
+        perf_source_index.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_advisory = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateAdvisory);
+
         let advisory = if self.product_request.advisory == AdvisoryLevel::Full {
             let mut advisory = build_advisory_workspace(AdvisoryWorkspaceInputs {
                 sources: &retained_sources,
@@ -11893,6 +12135,11 @@ impl SemanticWorkspaceSession {
                     .try_declaration_owner()
                     .is_none_or(|owner| owner.name.as_ref() == "<main>" || current_declarations.contains(owner))
         });
+        #[cfg(feature = "perf-observability")]
+        perf_advisory.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_formal = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateFormalProjection);
+
         let previous_formal = self.last_snapshot.as_ref().map(|s| s.formal_projection.as_ref());
         let mut formal_projection = previous_formal.cloned().unwrap_or_default();
         if previous_formal.is_none() {
@@ -12078,6 +12325,11 @@ impl SemanticWorkspaceSession {
             module_values: None,
             semantic_linked: input.semantic_linked.as_deref(),
         };
+        #[cfg(feature = "perf-observability")]
+        perf_formal.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_static = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateStaticDefinitions);
+
         let static_definitions = static_definitions_table
             .iter()
             .filter(|(id, _)| current_modules.contains(&id.module))
@@ -12338,10 +12590,16 @@ impl SemanticWorkspaceSession {
         });
         // Privileged attribute configuration reduces through these same
         // programs, so any runtime attribute construction requires them.
-        let attribute_sites_by_module: BTreeMap<_, _> = retained_sources.iter().map(|(module, parsed)| {
-            let contributions = inherent_contributions_by_module.get(module).map(Vec::as_slice).unwrap_or(&[]);
-            (module.clone(), crate::attribute_analysis::collect_supported_attribute_argument_sites_with_inherent(module, &parsed.program, contributions))
-        }).collect();
+        let attribute_sites_by_module: BTreeMap<_, _> = retained_sources
+            .iter()
+            .map(|(module, parsed)| {
+                let contributions = inherent_contributions_by_module.get(module).map(Vec::as_slice).unwrap_or(&[]);
+                (
+                    module.clone(),
+                    crate::attribute_analysis::collect_supported_attribute_argument_sites_with_inherent(module, &parsed.program, contributions),
+                )
+            })
+            .collect();
         let declares_attribute_construction = attribute_sites_by_module.values().flatten().any(|site| site.id.is_construction());
         // Attribute libraries commonly define privileged hooks without using
         // an attribute in their own sources.  Those hooks are still static
@@ -13398,7 +13656,10 @@ impl SemanticWorkspaceSession {
             }
             let range = product.analysis.body_range;
             let module_id = id.module().clone();
-            let Some(site) = attribute_sites_by_module.get(&module_id).and_then(|sites| sites.iter().find(|site| &site.id == id)) else {
+            let Some(site) = attribute_sites_by_module
+                .get(&module_id)
+                .and_then(|sites| sites.iter().find(|site| &site.id == id))
+            else {
                 continue;
             };
             let mut diagnostics = Vec::new();
@@ -13881,6 +14142,11 @@ impl SemanticWorkspaceSession {
                 semantic_diagnostic_contributions.insert(module_id.clone(), Arc::from(semantic_diagnostics.into_boxed_slice()));
             }
         }
+        #[cfg(feature = "perf-observability")]
+        perf_static.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_snapshot = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticSnapshotPublication);
+
         let diagnostics_map = diagnostics_map
             .into_iter()
             .map(|(module, diagnostics)| (module, Arc::from(diagnostics.into_boxed_slice())))
@@ -14008,11 +14274,9 @@ impl SemanticWorkspaceSession {
         let mut snapshot_roots_replaced = 0usize;
         let mut snapshot_full_map_materializations = 0usize;
         let documentation_index = if self.product_request.presentation == PresentationLevel::Full {
-            if let Some(prev) = previous_snapshot.filter(|prev| {
-                changed_modules.is_empty()
-                    && removed_modules.is_empty()
-                    && Arc::ptr_eq(&prev.source_index, &snapshot_obj.source_index)
-            }) {
+            if let Some(prev) = previous_snapshot
+                .filter(|prev| changed_modules.is_empty() && removed_modules.is_empty() && Arc::ptr_eq(&prev.source_index, &snapshot_obj.source_index))
+            {
                 snapshot_roots_retained += 1;
                 Arc::clone(&prev.documentation)
             } else {
@@ -14045,27 +14309,20 @@ impl SemanticWorkspaceSession {
         snapshot_obj = snapshot_obj.with_module_static_bindings(Arc::new(module_static_bindings));
         snapshot_obj = snapshot_obj.with_trait_headers(Arc::new(trait_headers));
         snapshot_obj = snapshot_obj.with_trait_surfaces(Arc::new(trait_surfaces));
-        let (semantic_structure_shards_arc, module_function_tables_arc) = if let Some(prev) =
-            previous_snapshot.filter(|_| changed_modules.is_empty() && removed_modules.is_empty())
-        {
-            snapshot_roots_retained += 2;
-            (
-                Arc::clone(&prev.semantic_structure_shards),
-                Arc::clone(&prev.module_function_tables),
-            )
-        } else {
-            snapshot_roots_replaced += 2;
-            snapshot_full_map_materializations += 2;
-            let module_function_tables = self
-                .semantic_structure_shards
-                .iter()
-                .map(|(module, shard)| (module.clone(), shard.module_functions.clone()))
-                .collect();
-            (
-                Arc::new(self.semantic_structure_shards.clone()),
-                Arc::new(module_function_tables),
-            )
-        };
+        let (semantic_structure_shards_arc, module_function_tables_arc) =
+            if let Some(prev) = previous_snapshot.filter(|_| changed_modules.is_empty() && removed_modules.is_empty()) {
+                snapshot_roots_retained += 2;
+                (Arc::clone(&prev.semantic_structure_shards), Arc::clone(&prev.module_function_tables))
+            } else {
+                snapshot_roots_replaced += 2;
+                snapshot_full_map_materializations += 2;
+                let module_function_tables = self
+                    .semantic_structure_shards
+                    .iter()
+                    .map(|(module, shard)| (module.clone(), shard.module_functions.clone()))
+                    .collect();
+                (Arc::new(self.semantic_structure_shards.clone()), Arc::new(module_function_tables))
+            };
         snapshot_obj = snapshot_obj.with_semantic_structure_shards(semantic_structure_shards_arc);
         snapshot_obj = snapshot_obj.with_module_function_tables(module_function_tables_arc);
         let module_routes_arc = if let Some(prev) = previous_snapshot.filter(|_| changed_modules.is_empty() && removed_modules.is_empty()) {
@@ -14278,6 +14535,11 @@ impl SemanticWorkspaceSession {
             }
         }
 
+        #[cfg(feature = "perf-observability")]
+        perf_snapshot.finish(telos_observability::PerfOutcome::Success);
+        #[cfg(feature = "perf-observability")]
+        let perf_effects = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateEffects);
+
         let mut diagnostics_changed = if previous_snapshot.is_none() {
             current_modules.clone()
         } else {
@@ -14416,6 +14678,8 @@ impl SemanticWorkspaceSession {
         self.sources = input.sources.clone();
         self.source_fingerprints = new_fingerprints;
         self.requested_deep_modules = None;
+        #[cfg(feature = "perf-observability")]
+        perf_effects.finish(telos_observability::PerfOutcome::Success);
 
         Ok(SemanticWorkspaceUpdate {
             snapshot,

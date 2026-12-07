@@ -1145,3 +1145,98 @@ fn find_application<'a>(
         .expect("family application expression");
     callable.family_applications.get(&expression.id).expect("family application resolution")
 }
+
+#[test]
+fn module_value_staging_executes_nonreaders_once_and_revalidates_only_readers() {
+    let math = incremental_module_id("math");
+    let client = incremental_module_id("client");
+    let nonreader_source = r#"
+import .math as math
+from .math import value as imported_value
+class Client {
+  Self.unused() -> Int { 1 }
+  Self.shadowed() -> Int { let math = 2; math }
+}
+"#;
+    let mut nonreader_session = SemanticWorkspaceSession::new();
+    nonreader_session
+        .update(module_value_input(&math, "let value = 1\nexport value\n", &client, nonreader_source, 1))
+        .expect("cold nonreader update");
+    assert_eq!(
+        nonreader_session
+            .db()
+            .metrics()
+            .provider_invocations()
+            .get(&telos_semantic::db::QueryKind::CallableBody)
+            .copied()
+            .unwrap_or(0),
+        2,
+        "cold update must execute each nonreader body exactly once (no blanket late second pass)"
+    );
+
+    nonreader_session
+        .update(module_value_input(&math, "let value = \"hello\"\nexport value\n", &client, nonreader_source, 2))
+        .expect("warm nonreader update after module value type change");
+    assert_eq!(
+        nonreader_session
+            .db()
+            .metrics()
+            .provider_invocations()
+            .get(&telos_semantic::db::QueryKind::CallableBody)
+            .copied()
+            .unwrap_or(0),
+        2,
+        "changing an unused module value must not re-execute nonreader bodies"
+    );
+
+    let mixed_source = r#"
+import .math as math
+from .math import value as imported_value
+class Client {
+  Self.used() -> Int { math.value }
+  Self.selective() -> Int { imported_value }
+  Self.unused() -> Int { 1 }
+  Self.shadowed() -> Int { let math = 2; math }
+}
+"#;
+    let mut session = SemanticWorkspaceSession::new();
+    let v1 = session
+        .update(module_value_input(&math, "let value = 1\nexport value\n", &client, mixed_source, 1))
+        .expect("cold mixed update");
+    assert!(
+        v1.snapshot.diagnostics.get(&client).is_none_or(|diags| diags.is_empty()),
+        "valid Int binding must produce no client diagnostics: {:?}",
+        v1.snapshot.diagnostics.get(&client)
+    );
+
+    let v2 = session
+        .update(module_value_input(&math, "let value = \"hello\"\nexport value\n", &client, mixed_source, 2))
+        .expect("warm mixed update with String binding");
+    assert!(
+        !v2.snapshot.diagnostics.get(&client).is_none_or(|diags| diags.is_empty()),
+        "changing math.value to String must produce client diagnostics for readers"
+    );
+    let callable = |name: &str| {
+        QueryKey::CallableBody(CallableId::new(
+            DeclarationId::new(client.clone(), "Client".into()),
+            telos_common::selector::Selector::method(name, []).expect("method selector"),
+            DispatchSide::Class,
+        ))
+    };
+    let recomputed: std::collections::BTreeSet<_> = session.db().revision_recomputed_keys().cloned().collect();
+    assert!(recomputed.contains(&callable("used")));
+    assert!(recomputed.contains(&callable("selective")));
+    assert!(!recomputed.contains(&callable("unused")));
+    assert!(!recomputed.contains(&callable("shadowed")));
+
+    let v3 = session
+        .update(module_value_input(&math, "let value = 1\nexport value\n", &client, mixed_source, 3))
+        .expect("revert mixed update back to Int");
+    assert!(
+        v3.snapshot.diagnostics.get(&client).is_none_or(|diags| diags.is_empty()),
+        "reverting math.value to Int must clear client diagnostics"
+    );
+    let recomputed_revert: std::collections::BTreeSet<_> = session.db().revision_recomputed_keys().cloned().collect();
+    assert!(!recomputed_revert.contains(&callable("unused")));
+    assert!(!recomputed_revert.contains(&callable("shadowed")));
+}

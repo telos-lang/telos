@@ -6049,7 +6049,6 @@ pub fn query_attribute_argument(
             instance_self_override,
             trait_surface,
             conformance_semantics: inputs.conformance_semantics,
-            has_module_value_environment: inputs.module_values.is_some(),
         },
     );
     let mut input_hasher = StableHasher::new();
@@ -6451,7 +6450,7 @@ fn query_callable_body_with_requirement(
     };
 
     let declared_contract_for_fingerprint = declared_contract.as_ref().map(|(_, contract)| contract.as_ref());
-    let formal_input_at = |inputs: &FormalQueryInputs<'_>, anchor: SourceRange, has_module_value_environment: bool, retained_source: Option<&str>| {
+    let formal_input_at = |inputs: &FormalQueryInputs<'_>, anchor: SourceRange, retained_source: Option<&str>| {
         crate::db::fingerprint::callable_body_input_fingerprint_with_source(
             &callable,
             body,
@@ -6468,13 +6467,12 @@ fn query_callable_body_with_requirement(
                 instance_self_override,
                 trait_surface,
                 conformance_semantics: inputs.conformance_semantics,
-                has_module_value_environment,
             },
             retained_source,
         )
     };
     let input_fingerprint = match formal_inputs {
-        Some(inputs) => formal_input_at(inputs, body_range, inputs.module_values.is_some(), None),
+        Some(inputs) => formal_input_at(inputs, body_range, None),
         None => {
             let base = crate::db::fingerprint::callable_body_input_fingerprint_with_owner_generics(&callable, body, body_range, store, owner_generic_signature);
             if let Some(contract) = declared_contract_for_fingerprint {
@@ -6492,7 +6490,7 @@ fn query_callable_body_with_requirement(
     // Relocation must test the same context modes at the retained anchor.
     let refined_input_fingerprint = formal_inputs
         .filter(|inputs| inputs.module_values.is_none())
-        .map(|inputs| formal_input_at(inputs, body_range, true, None));
+        .map(|inputs| formal_input_at(inputs, body_range, None));
     let current_source = formal_inputs
         .and_then(|inputs| inputs.sources.get(callable.module()))
         .and_then(|unit| unit.text.get(body_range.start..body_range.end));
@@ -6539,13 +6537,13 @@ fn query_callable_body_with_requirement(
         let retained_anchor = cached.body_range;
         let refined = inputs.module_values.is_none().then(|| {
             (
-                complete_input(formal_input_at(inputs, retained_anchor, true, Some(previous_source))),
-                complete_input(formal_input_at(inputs, body_range, true, None)),
+                complete_input(formal_input_at(inputs, retained_anchor, Some(previous_source))),
+                complete_input(formal_input_at(inputs, body_range, None)),
             )
         });
         let ordinary = (
-            complete_input(formal_input_at(inputs, retained_anchor, inputs.module_values.is_some(), Some(previous_source))),
-            complete_input(formal_input_at(inputs, body_range, inputs.module_values.is_some(), None)),
+            complete_input(formal_input_at(inputs, retained_anchor, Some(previous_source))),
+            complete_input(formal_input_at(inputs, body_range, None)),
         );
         let (previous_input, current_input) = refined.filter(|(previous, _)| db.is_reusable(&key, *previous)).unwrap_or(ordinary);
         if db.is_reusable(&key, previous_input)

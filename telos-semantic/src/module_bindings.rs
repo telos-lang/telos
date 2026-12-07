@@ -453,6 +453,16 @@ impl ModuleStaticBindingIndex {
         }
     }
 
+    /// Inserts or replaces an imported binding fact under its local source name.
+    pub(crate) fn upsert_imported_binding(&mut self, local_name: &str, fact: ModuleBindingFact) {
+        let symbol = fact.symbol.clone();
+        self.bindings.insert(symbol.clone(), fact);
+        let local_name: Box<str> = local_name.into();
+        if !self.visible_names.contains_key(&local_name) {
+            self.visible_names.insert(local_name, symbol);
+        }
+    }
+
     pub fn module(&self) -> &ModuleId {
         &self.module
     }
