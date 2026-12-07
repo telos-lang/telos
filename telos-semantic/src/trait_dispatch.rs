@@ -540,19 +540,13 @@ pub fn resolve_trait_evidenced_candidates(
     // and guarded-rule consequents contribute only possible canonical trait
     // goals; neither is treated as evidence until the generic proof authority
     // resolves that goal below.
-    for (trait_declaration, surface) in trait_surfaces.iter() {
-        let requirements = surface
-            .iter()
-            .filter(|(_, member)| member.requirement.selector == *selector && member.requirement.side == side)
-            .map(|(requirement, _)| requirement.clone())
-            .collect::<Vec<_>>();
-        if requirements.is_empty() {
-            continue;
-        }
-
+    for (trait_declaration, requirements) in trait_surfaces.requirements_for_selector(selector, side) {
+        #[cfg(feature = "perf-observability")]
+        telos_observability::PerfContext::current_thread()
+            .record_counter(telos_observability::PerfCounter::TraitSurfacesExamined, 1);
         if let Some(target_family) = target_family.as_ref() {
             for contribution in index.candidates_for(target_family, selector, side) {
-                if contribution.trait_declaration != *trait_declaration {
+                if contribution.trait_declaration != trait_declaration {
                     continue;
                 }
                 let Some(source) = conformance_index.get(&contribution.head_id) else {
@@ -581,7 +575,7 @@ pub fn resolve_trait_evidenced_candidates(
             }
         }
 
-        for rule in derived_rules.rules_for_trait(trait_declaration) {
+        for rule in derived_rules.rules_for_trait(&trait_declaration) {
             let mut substitution = crate::types::substitution::TypeSubstitution::new();
             substitution.bind(rule.target_parameter, receiver);
             let trait_ref = crate::generic_evidence::substitute_trait_ref(&rule.trait_ref, &substitution, store);
@@ -936,5 +930,195 @@ mod tests {
         retain_terminal(&mut terminal, TraitDispatchResolution::Unknown(UnknownReason::NoTypeEvidence));
         retain_terminal(&mut terminal, TraitDispatchResolution::InternalFailure("broken evidence product".into()));
         assert!(matches!(terminal, Some(TraitDispatchResolution::InternalFailure(_))));
+    }
+
+    #[test]
+    fn trait_selector_index_scales_independent_of_unrelated_traits() {
+        use crate::declaration_type::DeclaredTypeFact;
+        use crate::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide};
+        use crate::signature::{CallableSemanticSignature, ReturnContractValidation, StaticCallContract};
+        use crate::surface::MemberVisibility;
+        use crate::traits::{TraitRequirementId, TraitRequirementOrigin, TraitSurface, TraitSurfaceMember, TraitSurfaceTable};
+        use crate::types::id::KindId;
+        use crate::types::relation::MapTypeHierarchy;
+        use crate::types::store::{TypeData, TypeStore};
+        use telos_common::modifier::ImplementationKind;
+        use telos_common::selector::Selector;
+        use telos_native_meta::{EffectSpec, NativeLifecycleSpec, RaisesSpec, ReturnFlowSpec};
+
+        fn measure_with_unrelated(unrelated: usize) -> u64 {
+            let module = ModuleId::resolved(ResolvedProjectId::from_raw(88), ModulePath::root());
+            let mut store = TypeStore::new();
+            let int = store.intern_with_kind(
+                TypeData::Nominal {
+                    declaration: DeclarationId::new(module.clone(), "Int".into()),
+                },
+                KindId::TYPE,
+            );
+            let mut surfaces = TraitSurfaceTable::new();
+            let target_sel = Selector::method("targetMethod", []).unwrap();
+            let other_sel = Selector::method("unrelatedMethod", []).unwrap();
+            let span = crate::diagnostic::SemanticSourceSpan::new(module.clone(), telos_common::range::SourceRange::new(0, 0));
+
+            let make_member = |decl: &DeclarationId, sel: &Selector| -> (TraitRequirementId, TraitSurfaceMember) {
+                let req = TraitRequirementId::new(decl.clone(), sel.clone(), DispatchSide::Instance);
+                let owner = CallableOwnerId::Declaration(decl.clone());
+                let callable = CallableId::new(owner, sel.clone(), DispatchSide::Instance);
+                let member = TraitSurfaceMember {
+                    requirement: req.clone(),
+                    callable: callable.clone(),
+                    signature: CallableSemanticSignature {
+                        callable,
+                        owner: decl.clone(),
+                        side: DispatchSide::Instance,
+                        selector: sel.clone(),
+                        generics: None,
+                        parameters: Box::new([]),
+                        declared_return: DeclaredTypeFact::known(
+                            crate::types::parameter::TypeTerm::Canonical(int),
+                            crate::declaration_type::DeclaredTypeBasis::SourceAnnotation,
+                        ),
+                        return_validation: ReturnContractValidation::Unchecked,
+                        inferred_return: None,
+                        source: None,
+                        implementation: ImplementationKind::Telos,
+                        native_id: None,
+                        effects: EffectSpec::Unknown,
+                        raises: RaisesSpec::Unknown,
+                        flow: ReturnFlowSpec::Value,
+                        lifecycle: NativeLifecycleSpec::UNKNOWN,
+                        static_call_contract: StaticCallContract::RuntimeOrdinary,
+                        is_final: false,
+                        is_intrinsic: false,
+                    },
+                    visibility: MemberVisibility::Public,
+                    source: span.clone(),
+                    source_member_index: 0,
+                    default_present: false,
+                    default_source: None,
+                    origin: TraitRequirementOrigin::Declared,
+                };
+                (req, member)
+            };
+
+            for i in 0..unrelated {
+                let decl = DeclarationId::new(module.clone(), format!("UnrelatedTrait{i}").into());
+                let mut surface = TraitSurface::new(decl.clone(), None);
+                let (req, member) = make_member(&decl, &other_sel);
+                surface.members.insert(req, member);
+                surfaces.insert(std::sync::Arc::new(surface));
+            }
+            let match_decl = DeclarationId::new(module.clone(), "MatchingTrait".into());
+            let mut match_surface = TraitSurface::new(match_decl.clone(), None);
+            let (match_req, match_member) = make_member(&match_decl, &target_sel);
+            match_surface.members.insert(match_req, match_member);
+            surfaces.insert(std::sync::Arc::new(match_surface));
+
+            let index = super::TraitDispatchIndex::default();
+            let conformance = crate::impls::ConformanceIndex::new();
+            let plans = crate::impls::ConformanceWitnessPlans::default();
+            let rules = crate::derived_conformance::DerivedConformanceRuleIndex::default();
+            let decls = crate::DeclarationTypeTable::new();
+            let hierarchy = MapTypeHierarchy::new();
+
+            #[cfg(feature = "perf-observability")]
+            let recorder = telos_observability::PerfRecorder::new(telos_observability::PerfRunMetadata::new(
+                "trait_selector_index_test",
+                telos_observability::ObservabilityLevel::Summary,
+            ));
+            #[cfg(feature = "perf-observability")]
+            let _guard = recorder.context().install_current_thread();
+
+            let res = super::resolve_trait_evidenced_candidates(
+                &index,
+                &conformance,
+                &plans,
+                &surfaces,
+                &rules,
+                None,
+                &decls,
+                &mut store,
+                &hierarchy,
+                int,
+                &target_sel,
+                DispatchSide::Instance,
+            );
+            assert!(matches!(res, TraitDispatchResolution::Missing));
+
+            #[cfg(feature = "perf-observability")]
+            {
+                return recorder
+                    .report()
+                    .counters
+                    .get(&telos_observability::PerfCounter::TraitSurfacesExamined)
+                    .copied()
+                    .unwrap_or(0);
+            }
+            #[cfg(not(feature = "perf-observability"))]
+            0
+        }
+
+        let examined_10 = measure_with_unrelated(10);
+        let examined_1000 = measure_with_unrelated(1000);
+        assert_eq!(examined_10, examined_1000, "unrelated traits must not be examined");
+        #[cfg(feature = "perf-observability")]
+        assert_eq!(examined_1000, 1, "expected exactly 1 matching trait surface examined");
+    }
+
+    #[test]
+    fn trait_dispatch_bucket_fingerprint_distinguishes_empty_and_populated_buckets() {
+        use crate::identity::{DeclarationId, DispatchSide, ImplLocalId};
+        use telos_common::selector::Selector;
+
+        let module = ModuleId::resolved(ResolvedProjectId::from_raw(89), ModulePath::root());
+        let target = DeclarationId::new(module.clone(), "Target".into());
+        let other = DeclarationId::new(module.clone(), "Other".into());
+        let sel = Selector::method("run", []).unwrap();
+
+        let empty_index = super::TraitDispatchIndex::default();
+        let key_target = super::TraitDispatchBucketKey {
+            target_family: super::TraitDispatchTargetFamily::Declaration(target.clone()),
+            selector: sel.clone(),
+            side: DispatchSide::Instance,
+        };
+        let key_other = super::TraitDispatchBucketKey {
+            target_family: super::TraitDispatchTargetFamily::Declaration(other),
+            selector: sel.clone(),
+            side: DispatchSide::Instance,
+        };
+        assert_ne!(
+            empty_index.bucket_fingerprint(&key_target),
+            empty_index.bucket_fingerprint(&key_other),
+            "empty buckets for distinct keys must have distinct fingerprints"
+        );
+
+        let contrib = super::TraitDispatchContribution {
+            head_id: crate::identity::ConformanceHeadId::new(ImplId::new(module.clone(), ImplLocalId(0)), 0),
+            trait_declaration: DeclarationId::new(module.clone(), "Runnable".into()),
+            target_family: super::TraitDispatchTargetFamily::Declaration(target),
+            selector: sel.clone(),
+            side: DispatchSide::Instance,
+            requirement: crate::traits::TraitRequirementId::new(
+                DeclarationId::new(module, "Runnable".into()),
+                sel,
+                DispatchSide::Instance,
+            ),
+        };
+        let mut ordered = crate::ordered_map::OrderedMap::default();
+        ordered.insert(key_target.clone(), vec![contrib].into_boxed_slice());
+        let populated = super::TraitDispatchIndex {
+            buckets: ordered,
+            fingerprint: empty_index.fingerprint(),
+        };
+        assert_ne!(
+            empty_index.bucket_fingerprint(&key_target),
+            populated.bucket_fingerprint(&key_target),
+            "adding a matching candidate must change the bucket fingerprint"
+        );
+        assert_eq!(
+            empty_index.bucket_fingerprint(&key_other),
+            populated.bucket_fingerprint(&key_other),
+            "unrelated empty bucket fingerprint must remain unchanged"
+        );
     }
 }

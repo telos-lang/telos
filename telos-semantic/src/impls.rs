@@ -3525,11 +3525,148 @@ fn specialize_inherent_applicability(
     }
 }
 
+#[derive(Clone, Debug, Default)]
+struct ConformanceSecondary {
+    by_trait: BTreeMap<(DeclarationId, usize), BTreeSet<ConformanceHeadId>>,
+    by_trait_target: BTreeMap<((DeclarationId, usize), ConformanceTarget), BTreeSet<ConformanceHeadId>>,
+    by_target: BTreeMap<ConformanceTarget, BTreeSet<ConformanceHeadId>>,
+    by_impl: BTreeMap<ImplId, BTreeSet<ConformanceHeadId>>,
+    by_module: BTreeMap<crate::identity::ModuleId, BTreeSet<ImplId>>,
+}
+
+impl ConformanceSecondary {
+    fn insert(&mut self, contribution: &ConformanceContribution) {
+        let head_id = &contribution.head_id;
+        let trait_key = (contribution.trait_ref.declaration.clone(), contribution.trait_ref.arguments.len());
+        self.by_trait.entry(trait_key.clone()).or_default().insert(head_id.clone());
+        self.by_trait_target
+            .entry((trait_key, contribution.target.clone()))
+            .or_default()
+            .insert(head_id.clone());
+        self.by_target.entry(contribution.target.clone()).or_default().insert(head_id.clone());
+        self.by_impl.entry(contribution.impl_id.clone()).or_default().insert(head_id.clone());
+        self.by_module
+            .entry(head_id.source_impl.module.clone())
+            .or_default()
+            .insert(contribution.impl_id.clone());
+    }
+
+    fn remove_contribution(&mut self, contribution: &ConformanceContribution) {
+        let head_id = &contribution.head_id;
+        let trait_key = (contribution.trait_ref.declaration.clone(), contribution.trait_ref.arguments.len());
+        if let Some(bucket) = self.by_trait.get_mut(&trait_key) {
+            bucket.remove(head_id);
+            if bucket.is_empty() {
+                self.by_trait.remove(&trait_key);
+            }
+        }
+        let tt_key = (trait_key, contribution.target.clone());
+        if let Some(bucket) = self.by_trait_target.get_mut(&tt_key) {
+            bucket.remove(head_id);
+            if bucket.is_empty() {
+                self.by_trait_target.remove(&tt_key);
+            }
+        }
+        if let Some(bucket) = self.by_target.get_mut(&contribution.target) {
+            bucket.remove(head_id);
+            if bucket.is_empty() {
+                self.by_target.remove(&contribution.target);
+            }
+        }
+        if let Some(bucket) = self.by_impl.get_mut(&contribution.impl_id) {
+            bucket.remove(head_id);
+            if bucket.is_empty() {
+                self.by_impl.remove(&contribution.impl_id);
+                if let Some(mod_impls) = self.by_module.get_mut(&head_id.source_impl.module) {
+                    mod_impls.remove(&contribution.impl_id);
+                    if mod_impls.is_empty() {
+                        self.by_module.remove(&head_id.source_impl.module);
+                    }
+                }
+            }
+        }
+    }
+
+    fn collect_exact_layer<'a>(
+        &'a self,
+        trait_key: &(DeclarationId, usize),
+        targets: Option<&[ConformanceTarget]>,
+        out: &mut Vec<&'a ConformanceHeadId>,
+    ) {
+        #[cfg(feature = "perf-observability")]
+        telos_observability::PerfContext::current_thread()
+            .record_counter(telos_observability::PerfCounter::ConformanceBucketReads, 1);
+        match targets {
+            None => {
+                if let Some(bucket) = self.by_trait.get(trait_key) {
+                    out.extend(bucket.iter());
+                }
+            }
+            Some([single]) => {
+                if let Some(bucket) = self.by_trait_target.get(&(trait_key.clone(), single.clone())) {
+                    out.extend(bucket.iter());
+                }
+            }
+            Some(many) => {
+                let mut merged = BTreeSet::new();
+                for target in many {
+                    if let Some(bucket) = self.by_trait_target.get(&(trait_key.clone(), target.clone())) {
+                        merged.extend(bucket.iter());
+                    }
+                }
+                out.extend(merged);
+            }
+        }
+    }
+
+    fn collect_target_layer<'a>(&'a self, targets: &[ConformanceTarget], out: &mut Vec<&'a ConformanceHeadId>) {
+        #[cfg(feature = "perf-observability")]
+        telos_observability::PerfContext::current_thread()
+            .record_counter(telos_observability::PerfCounter::ConformanceBucketReads, 1);
+        if let [single] = targets {
+            if let Some(bucket) = self.by_target.get(single) {
+                out.extend(bucket.iter());
+            }
+        } else {
+            let mut merged = BTreeSet::new();
+            for target in targets {
+                if let Some(bucket) = self.by_target.get(target) {
+                    merged.extend(bucket.iter());
+                }
+            }
+            out.extend(merged);
+        }
+    }
+}
+
+fn classify_conformance_query_targets(store: &TypeStore, target: TypeId) -> Option<Vec<ConformanceTarget>> {
+    match store.get(target) {
+        TypeData::ExactCase { variant, enum_type } => {
+            let mut targets = vec![ConformanceTarget::ExactEnumCase(store.variant_identity(*variant).clone())];
+            if let Some(decl) = store.nominal_origin_declaration(*enum_type) {
+                targets.push(ConformanceTarget::Declaration(decl.clone()));
+            }
+            Some(targets)
+        }
+        _ => {
+            if let Some(decl) = store.nominal_origin_declaration(target) {
+                Some(vec![ConformanceTarget::Declaration(decl.clone())])
+            } else if let Some(family) = structural_behavior_family(store, target) {
+                Some(vec![ConformanceTarget::Declaration(family.declaration())])
+            } else {
+                None
+            }
+        }
+    }
+}
+
 /// Workspace-level source index for explicit conformance heads.
 #[derive(Clone, Debug, Default)]
 pub struct ConformanceIndex {
     parent: Option<Arc<Self>>,
     contributions: crate::parent_map::ParentMap<ConformanceHeadId, ConformanceContribution>,
+    frozen_index: ConformanceSecondary,
+    local_index: ConformanceSecondary,
 }
 
 impl ConformanceIndex {
@@ -3543,6 +3680,8 @@ impl ConformanceIndex {
         Self {
             parent: Some(parent),
             contributions: crate::parent_map::ParentMap::default(),
+            frozen_index: ConformanceSecondary::default(),
+            local_index: ConformanceSecondary::default(),
         }
     }
 
@@ -3550,9 +3689,15 @@ impl ConformanceIndex {
         entries: Vec<(ConformanceHeadId, ConformanceContribution)>,
         allocations: &mut AllocationBudget,
     ) -> Result<Self, crate::parent_map::FrozenParentMapError> {
+        let mut frozen_index = ConformanceSecondary::default();
+        for (_, contribution) in &entries {
+            frozen_index.insert(contribution);
+        }
         Ok(Self {
             parent: None,
             contributions: crate::parent_map::ParentMap::from_frozen_entries_with_allocation_budget(entries, allocations)?,
+            frozen_index,
+            local_index: ConformanceSecondary::default(),
         })
     }
 
@@ -3561,26 +3706,28 @@ impl ConformanceIndex {
             !self.parent.as_ref().is_some_and(|parent| parent.get(&contribution.head_id).is_some()),
             "cannot overwrite a canonical conformance head"
         );
+        if let Some(previous) = self.contributions.get(&contribution.head_id).cloned() {
+            self.local_index.remove_contribution(&previous);
+        }
+        self.local_index.insert(&contribution);
         self.contributions.insert(contribution.head_id.clone(), contribution);
     }
 
     pub fn remove(&mut self, impl_id: &ImplId) {
-        let heads = self
-            .iter()
-            .filter(|(head_id, _)| &head_id.source_impl == impl_id)
-            .map(|(head_id, _)| head_id.clone())
-            .collect::<Vec<_>>();
+        let Some(heads) = self.local_index.by_impl.get(impl_id).cloned() else {
+            return;
+        };
         for head_id in heads {
-            self.contributions.remove(&head_id);
+            if let Some(removed) = self.contributions.remove(&head_id) {
+                self.local_index.remove_contribution(&removed);
+            }
         }
     }
 
     pub fn remove_source(&mut self, module: &crate::identity::ModuleId) {
-        let implementations = self
-            .iter()
-            .filter(|(head_id, _)| &head_id.source_impl.module == module)
-            .map(|(head_id, _)| head_id.source_impl.clone())
-            .collect::<BTreeSet<_>>();
+        let Some(implementations) = self.local_index.by_module.get(module).cloned() else {
+            return;
+        };
         for impl_id in implementations {
             self.remove(&impl_id);
         }
@@ -3620,12 +3767,73 @@ impl ConformanceIndex {
             .unwrap_or_default()
     }
 
+    fn collect_exact_candidates(&self, trait_key: &(DeclarationId, usize), targets: Option<&[ConformanceTarget]>) -> Vec<&ConformanceContribution> {
+        let mut head_ids = Vec::new();
+        if let Some(parent) = &self.parent {
+            parent.frozen_index.collect_exact_layer(trait_key, targets, &mut head_ids);
+            let parent_frozen_end = head_ids.len();
+            parent.local_index.collect_exact_layer(trait_key, targets, &mut head_ids);
+            let mut result = Vec::with_capacity(head_ids.len());
+            for id in &head_ids[..parent_frozen_end] {
+                if let Some(c) = parent.contributions.get(id) {
+                    result.push(c);
+                }
+            }
+            for id in &head_ids[parent_frozen_end..] {
+                if let Some(c) = parent.contributions.get(id) {
+                    result.push(c);
+                }
+            }
+            let mut local_ids = Vec::new();
+            self.frozen_index.collect_exact_layer(trait_key, targets, &mut local_ids);
+            self.local_index.collect_exact_layer(trait_key, targets, &mut local_ids);
+            for id in local_ids {
+                if let Some(c) = self.contributions.get(id) {
+                    result.push(c);
+                }
+            }
+            return result;
+        }
+        self.frozen_index.collect_exact_layer(trait_key, targets, &mut head_ids);
+        self.local_index.collect_exact_layer(trait_key, targets, &mut head_ids);
+        head_ids.into_iter().filter_map(|id| self.contributions.get(id)).collect()
+    }
+
+    fn collect_target_candidates(&self, targets: &[ConformanceTarget]) -> Vec<&ConformanceContribution> {
+        let mut result = Vec::new();
+        if let Some(parent) = &self.parent {
+            let mut parent_ids = Vec::new();
+            parent.frozen_index.collect_target_layer(targets, &mut parent_ids);
+            parent.local_index.collect_target_layer(targets, &mut parent_ids);
+            for id in parent_ids {
+                if let Some(c) = parent.contributions.get(id) {
+                    result.push(c);
+                }
+            }
+        }
+        let mut local_ids = Vec::new();
+        self.frozen_index.collect_target_layer(targets, &mut local_ids);
+        self.local_index.collect_target_layer(targets, &mut local_ids);
+        for id in local_ids {
+            if let Some(c) = self.contributions.get(id) {
+                result.push(c);
+            }
+        }
+        result
+    }
+
     /// Returns every eligible source head matching the exact target and trait
     /// reference. Coherence is a separate query and must reject multiple
     /// matches rather than choosing by insertion or source order.
     pub fn query_exact(&self, store: &mut TypeStore, target: TypeId, trait_ref: &TraitRef) -> Vec<ConformanceHeadMatch> {
+        let trait_key = (trait_ref.declaration.clone(), trait_ref.arguments.len());
+        let target_classes = classify_conformance_query_targets(store, target);
+        let candidates = self.collect_exact_candidates(&trait_key, target_classes.as_deref());
         let mut matches = Vec::new();
-        for (_, contribution) in self.iter().filter(|(_, contribution)| contribution.is_lookup_eligible()) {
+        for contribution in candidates.into_iter().filter(|contribution| contribution.is_lookup_eligible()) {
+            #[cfg(feature = "perf-observability")]
+            telos_observability::PerfContext::current_thread()
+                .record_counter(telos_observability::PerfCounter::ConformanceContributionsExamined, 1);
             if contribution.trait_ref.declaration != trait_ref.declaration || contribution.trait_ref.arguments.len() != trait_ref.arguments.len() {
                 continue;
             }
@@ -3671,13 +3879,69 @@ impl ConformanceIndex {
         matches
     }
 
+    #[cfg(test)]
+    pub(crate) fn query_exact_reference(&self, store: &mut TypeStore, target: TypeId, trait_ref: &TraitRef) -> Vec<ConformanceHeadMatch> {
+        let mut matches = Vec::new();
+        for (_, contribution) in self.iter().filter(|(_, contribution)| contribution.is_lookup_eligible()) {
+            if contribution.trait_ref.declaration != trait_ref.declaration || contribution.trait_ref.arguments.len() != trait_ref.arguments.len() {
+                continue;
+            }
+            let mut bindings = HashMap::new();
+            if !match_impl_domain_head(store, contribution.target_head, target, &contribution.impl_id, &mut bindings) {
+                continue;
+            }
+            if contribution
+                .trait_ref
+                .arguments
+                .iter()
+                .zip(trait_ref.arguments.iter())
+                .all(|(&head, &actual)| match_impl_domain_head(store, head, actual, &contribution.impl_id, &mut bindings))
+            {
+                let substitution = bindings.iter().fold(TypeSubstitution::new(), |mut substitution, (&parameter, &ty)| {
+                    substitution.bind_classified_term(store, parameter, ty);
+                    substitution
+                });
+                let Ok(arguments) = contribution
+                    .trait_ref
+                    .arguments
+                    .iter()
+                    .map(|&argument| {
+                        let applied = substitution.try_apply(store, argument)?;
+                        Ok(collapse_idempotent_behavioral_surface(store, applied))
+                    })
+                    .collect::<Result<Vec<_>, crate::types::substitution::TypeSubstitutionError>>()
+                else {
+                    continue;
+                };
+                let exact_trait_ref = TraitRef::new(trait_ref.declaration.clone(), arguments.into_boxed_slice());
+                let head_match = ConformanceHeadMatch {
+                    head_id: contribution.head_id.clone(),
+                    impl_id: contribution.impl_id.clone(),
+                    exact_target: target,
+                    exact_trait_ref,
+                    impl_bindings: bindings,
+                };
+                matches.push(head_match);
+            }
+        }
+        matches
+    }
+
     /// Returns eligible conformance heads whose target pattern matches an
     /// exact target, with every trait argument fully determined by that
     /// target. This is used when a derived conformance must inspect the
     /// concrete trait applications carried by source heads.
     pub(crate) fn query_target(&self, store: &mut TypeStore, target: TypeId) -> Vec<ConformanceHeadMatch> {
+        let target_classes = classify_conformance_query_targets(store, target);
+        let candidates: Vec<&ConformanceContribution> = match target_classes.as_deref() {
+            Some(classes) => self.collect_target_candidates(classes),
+            None => self.iter().map(|(_, c)| c).collect(),
+        };
         let mut matches = Vec::new();
-        for (_, contribution) in self.iter().filter(|(_, contribution)| contribution.is_lookup_eligible()) {
+        for contribution in candidates.into_iter().filter(|contribution| contribution.is_lookup_eligible()) {
+            #[cfg(feature = "perf-observability")]
+            telos_observability::PerfContext::current_thread()
+                .record_counter(telos_observability::PerfCounter::ConformanceContributionsExamined, 1);
             let mut bindings = HashMap::new();
             if !match_impl_domain_head(store, contribution.target_head, target, &contribution.impl_id, &mut bindings) {
                 continue;
@@ -8312,5 +8576,107 @@ mod completeness_tests {
         let mut state = Some(ConformanceCompleteness::Unknown(UnknownReason::NoTypeEvidence));
         super::retain_stronger_terminal_state(&mut state, ConformanceCompleteness::Blocked(BlockReason::RecursiveFixpoint));
         assert!(matches!(state, Some(ConformanceCompleteness::Blocked(_))));
+    }
+
+    #[test]
+    fn conformance_index_differential_and_scaling_parity() {
+        use super::{ConformanceContribution, ConformanceHeadId, ConformanceIndex, ConformanceTarget, TraitRef};
+        use crate::identity::{DeclarationId, ImplId, ImplLocalId};
+        use crate::types::id::KindId;
+        use crate::types::store::{TypeData, TypeStore};
+        use telos_modules::identity::{ModuleId, ModulePath, ResolvedProjectId};
+
+        fn make_contrib(
+            store: &mut TypeStore,
+            module: &ModuleId,
+            local: u32,
+            trait_name: &str,
+            target_name: &str,
+            eligible: bool,
+        ) -> ConformanceContribution {
+            let impl_id = ImplId::new(module.clone(), ImplLocalId(local));
+            let trait_decl = DeclarationId::new(module.clone(), trait_name.into());
+            let target_decl = DeclarationId::new(module.clone(), target_name.into());
+            let target_head = store.intern_with_kind(TypeData::Nominal { declaration: target_decl.clone() }, KindId::TYPE);
+            let trait_ref = TraitRef::new(trait_decl, *Box::new([]));
+            let head_id = ConformanceHeadId::new(impl_id.clone(), 0);
+            ConformanceContribution {
+                head_id,
+                impl_id,
+                source_module: module.clone(),
+                trait_ref,
+                target: ConformanceTarget::Declaration(target_decl),
+                target_head,
+                generic_signature: None,
+                authorized: true,
+                eligible,
+                source: crate::diagnostic::SemanticSourceSpan::new(module.clone(), telos_common::range::SourceRange::new(0, 0)),
+                diagnostics: Box::new([]),
+            }
+        }
+
+        fn measure_with_unrelated(unrelated: usize) -> u64 {
+            let mut store = TypeStore::new();
+            let mod_a = ModuleId::resolved(ResolvedProjectId::from_raw(1), ModulePath::root());
+            let mod_b = ModuleId::resolved(ResolvedProjectId::from_raw(2), ModulePath::root());
+
+            let mut parent = ConformanceIndex::new();
+            parent.insert(make_contrib(&mut store, &mod_a, 0, "Show", "Int", true));
+            parent.insert(make_contrib(&mut store, &mod_a, 1, "Show", "Int", false));
+            let mut index = ConformanceIndex::with_parent(std::sync::Arc::new(parent));
+
+            for i in 0..unrelated {
+                index.insert(make_contrib(
+                    &mut store,
+                    &mod_b,
+                    i as u32 + 10,
+                    &format!("OtherTrait{i}"),
+                    &format!("OtherType{i}"),
+                    true,
+                ));
+            }
+            let extra_mod = ModuleId::resolved(ResolvedProjectId::from_raw(3), ModulePath::root());
+            index.insert(make_contrib(&mut store, &extra_mod, 1, "Show", "Int", true));
+            index.remove_source(&extra_mod);
+
+            let target_decl = DeclarationId::new(mod_a.clone(), "Int".into());
+            let target = store.intern_with_kind(TypeData::Nominal { declaration: target_decl }, KindId::TYPE);
+            let trait_ref = TraitRef::new(DeclarationId::new(mod_a, "Show".into()), *Box::new([]));
+
+            let ref_matches = index.query_exact_reference(&mut store, target, &trait_ref);
+
+            #[cfg(feature = "perf-observability")]
+            let recorder = telos_observability::PerfRecorder::new(telos_observability::PerfRunMetadata::new(
+                "conformance_index_test",
+                telos_observability::ObservabilityLevel::Summary,
+            ));
+            #[cfg(feature = "perf-observability")]
+            let _guard = recorder.context().install_current_thread();
+
+            let idx_matches = index.query_exact(&mut store, target, &trait_ref);
+            assert_eq!(idx_matches, ref_matches, "indexed query_exact must match reference scan");
+            assert_eq!(idx_matches.len(), 1);
+
+            let ref_target = index.query_target(&mut store, target);
+            assert_eq!(ref_target.len(), 1);
+
+            #[cfg(feature = "perf-observability")]
+            {
+                return recorder
+                    .report()
+                    .counters
+                    .get(&telos_observability::PerfCounter::ConformanceContributionsExamined)
+                    .copied()
+                    .unwrap_or(0);
+            }
+            #[cfg(not(feature = "perf-observability"))]
+            0
+        }
+
+        let examined_10 = measure_with_unrelated(10);
+        let examined_1000 = measure_with_unrelated(1000);
+        assert_eq!(examined_10, examined_1000, "unrelated impls must not be examined");
+        #[cfg(feature = "perf-observability")]
+        assert!(examined_1000 <= 2, "expected O(1) examined contributions, got {examined_1000}");
     }
 }

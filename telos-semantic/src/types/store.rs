@@ -663,6 +663,13 @@ impl<'a> std::borrow::Borrow<dyn TypeParameterSemanticLookup + 'a> for TypeParam
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum FreeTypeDeps {
+    Closed,
+    Params(Arc<[TypeParameterId]>),
+    Unknown,
+}
+
 #[derive(Clone, Debug)]
 pub struct TypeStore {
     id: TypeStoreId,
@@ -694,6 +701,7 @@ pub struct TypeStore {
     never_id: TypeId,
     unit_id: TypeId,
     any_id: TypeId,
+    free_type_deps_cache: std::collections::HashMap<TypeId, FreeTypeDeps>,
     /// The paired static-value store (P2 AD-2, amended): value arguments and `exact(v)`
     /// refer to values interned here, so a type and the values it mentions share one owner.
     values: StaticValueStore,
@@ -882,6 +890,7 @@ impl TypeStore {
             never_id: TypeId::DUMMY,
             unit_id: TypeId::DUMMY,
             any_id: TypeId::DUMMY,
+            free_type_deps_cache: std::collections::HashMap::new(),
             values: StaticValueStore::new(),
             variance_epoch: 0,
             #[cfg(feature = "perf-observability")]
@@ -965,6 +974,7 @@ impl TypeStore {
             never_id: prefix.never_id,
             unit_id: prefix.unit_id,
             any_id: prefix.any_id,
+            free_type_deps_cache: std::collections::HashMap::new(),
             values: prefix.values.clone(),
             frozen: Some(prefix),
             variance_epoch: 0,
@@ -3883,6 +3893,139 @@ impl TypeStore {
             TypeData::ExactCase { enum_type, .. } => self.nominal_origin_declaration(*enum_type),
             _ => None,
         }
+    }
+
+    pub(crate) fn free_type_deps(&mut self, ty: TypeId) -> FreeTypeDeps {
+        if let Some(cached) = self.free_type_deps_cache.get(&ty) {
+            return cached.clone();
+        }
+        #[cfg(feature = "perf-observability")]
+        telos_observability::PerfContext::current_thread()
+            .record_counter(telos_observability::PerfCounter::TypeSubstitutionSummaryComputations, 1);
+
+        let computed = match self.get(ty).clone() {
+            TypeData::Parameter(param_id) => FreeTypeDeps::Params(Arc::from([param_id])),
+            TypeData::ConstInt(_)
+            | TypeData::Exact(_)
+            | TypeData::SelfType(_)
+            | TypeData::Never
+            | TypeData::Unit
+            | TypeData::Any
+            | TypeData::Nominal { .. }
+            | TypeData::StaticDomainForm { .. }
+            | TypeData::ClassObject { .. }
+            | TypeData::TypeForm(_)
+            | TypeData::BoundType(_) => FreeTypeDeps::Closed,
+            TypeData::ExactCase { enum_type, .. } => self.free_type_deps(enum_type),
+            TypeData::Union(members) | TypeData::Intersection(members) => {
+                let mut params = Vec::new();
+                let mut unknown = false;
+                for member in members.iter().copied() {
+                    match self.free_type_deps(member) {
+                        FreeTypeDeps::Closed => {}
+                        FreeTypeDeps::Params(p) => params.extend(p.iter().copied()),
+                        FreeTypeDeps::Unknown => {
+                            unknown = true;
+                            break;
+                        }
+                    }
+                }
+                if unknown {
+                    FreeTypeDeps::Unknown
+                } else if params.is_empty() {
+                    FreeTypeDeps::Closed
+                } else {
+                    params.sort_unstable();
+                    params.dedup();
+                    FreeTypeDeps::Params(params.into())
+                }
+            }
+            TypeData::Applied { origin, arguments } => {
+                let mut params = Vec::new();
+                let mut unknown = false;
+                match self.free_type_deps(origin) {
+                    FreeTypeDeps::Closed => {}
+                    FreeTypeDeps::Params(p) => params.extend(p.iter().copied()),
+                    FreeTypeDeps::Unknown => unknown = true,
+                }
+                if !unknown {
+                    for arg in arguments.iter() {
+                        match arg {
+                            StaticArgument::Term(t) => match self.free_type_deps(*t) {
+                                FreeTypeDeps::Closed => {}
+                                FreeTypeDeps::Params(p) => params.extend(p.iter().copied()),
+                                FreeTypeDeps::Unknown => {
+                                    unknown = true;
+                                    break;
+                                }
+                            },
+                            StaticArgument::DynamicType | StaticArgument::Value(_) => {}
+                            StaticArgument::RecordRow(_) => {
+                                unknown = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if unknown {
+                    FreeTypeDeps::Unknown
+                } else if params.is_empty() {
+                    FreeTypeDeps::Closed
+                } else {
+                    params.sort_unstable();
+                    params.dedup();
+                    FreeTypeDeps::Params(params.into())
+                }
+            }
+            TypeData::Tuple(tuple) => {
+                let mut params = Vec::new();
+                let mut unknown = false;
+                for elem in tuple.elements.iter() {
+                    match self.free_type_deps(elem.ty) {
+                        FreeTypeDeps::Closed => {}
+                        FreeTypeDeps::Params(p) => params.extend(p.iter().copied()),
+                        FreeTypeDeps::Unknown => {
+                            unknown = true;
+                            break;
+                        }
+                    }
+                }
+                if !unknown {
+                    match tuple.positional_remainder {
+                        AnonymousTupleRemainder::None => {}
+                        AnonymousTupleRemainder::Typed(t) => match self.free_type_deps(t) {
+                            FreeTypeDeps::Closed => {}
+                            FreeTypeDeps::Params(p) => params.extend(p.iter().copied()),
+                            FreeTypeDeps::Unknown => unknown = true,
+                        },
+                        _ => unknown = true,
+                    }
+                }
+                if !unknown {
+                    match tuple.labeled_remainder {
+                        AnonymousTupleRemainder::None => {}
+                        AnonymousTupleRemainder::Typed(t) => match self.free_type_deps(t) {
+                            FreeTypeDeps::Closed => {}
+                            FreeTypeDeps::Params(p) => params.extend(p.iter().copied()),
+                            FreeTypeDeps::Unknown => unknown = true,
+                        },
+                        _ => unknown = true,
+                    }
+                }
+                if unknown {
+                    FreeTypeDeps::Unknown
+                } else if params.is_empty() {
+                    FreeTypeDeps::Closed
+                } else {
+                    params.sort_unstable();
+                    params.dedup();
+                    FreeTypeDeps::Params(params.into())
+                }
+            }
+            _ => FreeTypeDeps::Unknown,
+        };
+        self.free_type_deps_cache.insert(ty, computed.clone());
+        computed
     }
 
     /// Decomposes a nominal or applied nominal type into `(declaration, type_arguments)`.

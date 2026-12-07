@@ -914,12 +914,42 @@ pub(crate) fn check_member_existential_formation(
     }
 }
 
+type SelectorRequirementBucket = BTreeMap<(Selector, DispatchSide), BTreeMap<DeclarationId, Vec<TraitRequirementId>>>;
+
+fn index_trait_surface(index: &mut SelectorRequirementBucket, surface: &TraitSurface) {
+    for (requirement_id, member) in surface.iter() {
+        index
+            .entry((member.requirement.selector.clone(), member.requirement.side))
+            .or_default()
+            .entry(surface.declaration.clone())
+            .or_default()
+            .push(requirement_id.clone());
+    }
+}
+
+fn unindex_trait_declaration(index: &mut SelectorRequirementBucket, declaration: &DeclarationId) {
+    index.retain(|_, by_trait| {
+        by_trait.remove(declaration);
+        !by_trait.is_empty()
+    });
+}
+
 /// Snapshot-owned trait surfaces keyed by canonical declaration identity.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub struct TraitSurfaceTable {
     parent: Option<Arc<Self>>,
     entries: ParentMap<DeclarationId, Arc<TraitSurface>>,
+    frozen_selector_index: SelectorRequirementBucket,
+    local_selector_index: SelectorRequirementBucket,
 }
+
+impl PartialEq for TraitSurfaceTable {
+    fn eq(&self, other: &Self) -> bool {
+        self.parent == other.parent && self.entries == other.entries
+    }
+}
+
+impl Eq for TraitSurfaceTable {}
 
 /// Returns the supertrait applications implied by one exact trait reference.
 ///
@@ -998,8 +1028,13 @@ impl TraitSurfaceTable {
         entries: Vec<(DeclarationId, Arc<TraitSurface>)>,
         allocations: &mut telos_type_meta::allocation::AllocationBudget,
     ) -> Result<Self, FrozenParentMapError> {
+        let mut frozen_selector_index = SelectorRequirementBucket::new();
+        for (_, surface) in &entries {
+            index_trait_surface(&mut frozen_selector_index, surface);
+        }
         Ok(Self {
             entries: ParentMap::from_frozen_entries_with_allocation_budget(entries, allocations)?,
+            frozen_selector_index,
             ..Self::default()
         })
     }
@@ -1034,6 +1069,10 @@ impl TraitSurfaceTable {
             !self.parent.as_ref().is_some_and(|parent| parent.contains(&surface.declaration)),
             "cannot overwrite a canonical trait surface"
         );
+        if self.entries.get(&surface.declaration).is_some() {
+            unindex_trait_declaration(&mut self.local_selector_index, &surface.declaration);
+        }
+        index_trait_surface(&mut self.local_selector_index, &surface);
         self.entries.insert(surface.declaration.clone(), surface);
     }
 
@@ -1049,6 +1088,29 @@ impl TraitSurfaceTable {
 
     pub fn remove_module(&mut self, module: &ModuleId) {
         self.entries.retain(|declaration, _| &declaration.module != module);
+        self.local_selector_index.retain(|_, by_trait| {
+            by_trait.retain(|declaration, _| &declaration.module != module);
+            !by_trait.is_empty()
+        });
+    }
+
+    pub(crate) fn requirements_for_selector(&self, selector: &Selector, side: DispatchSide) -> Vec<(DeclarationId, Vec<TraitRequirementId>)> {
+        let mut out = Vec::new();
+        if let Some(parent) = &self.parent {
+            out.extend(parent.requirements_for_selector(selector, side));
+        }
+        let key = (selector.clone(), side);
+        if let Some(by_trait) = self.frozen_selector_index.get(&key) {
+            for (decl, reqs) in by_trait {
+                out.push((decl.clone(), reqs.clone()));
+            }
+        }
+        if let Some(by_trait) = self.local_selector_index.get(&key) {
+            for (decl, reqs) in by_trait {
+                out.push((decl.clone(), reqs.clone()));
+            }
+        }
+        out
     }
 
     pub fn iter(&self) -> Box<dyn Iterator<Item = (&DeclarationId, &Arc<TraitSurface>)> + '_> {

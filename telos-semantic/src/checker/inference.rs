@@ -372,6 +372,9 @@ pub struct RequiredInferencePremise {
     pub explanation: Option<ExplanationId>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct EdgeId(u32);
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct InferenceSubtypeEdge {
     sub: InferVarId,
@@ -724,7 +727,10 @@ pub struct InferenceSession {
     in_dirty_queue: Vec<bool>,
     dirty_var_terms: BTreeSet<InferVarId>,
     dirty_bound_vars: BTreeSet<InferVarId>,
-    subtype_edges_dirty: bool,
+    edges_out: HashMap<InferVarId, Vec<EdgeId>>,
+    edges_in: HashMap<InferVarId, Vec<EdgeId>>,
+    edge_pairs: HashSet<(InferVarId, InferVarId)>,
+    dirty_edges: BTreeSet<EdgeId>,
 }
 
 impl Default for InferenceSession {
@@ -750,7 +756,10 @@ impl Default for InferenceSession {
             in_dirty_queue: Vec::new(),
             dirty_var_terms: BTreeSet::new(),
             dirty_bound_vars: BTreeSet::new(),
-            subtype_edges_dirty: false,
+            edges_out: HashMap::new(),
+            edges_in: HashMap::new(),
+            edge_pairs: HashSet::new(),
+            dirty_edges: BTreeSet::new(),
         }
     }
 }
@@ -1017,10 +1026,59 @@ impl InferenceSession {
         self.enqueue_constraint(index);
     }
 
+    fn enqueue_edge(&mut self, edge_id: EdgeId) {
+        if self.dirty_edges.insert(edge_id) {
+            #[cfg(feature = "perf-observability")]
+            telos_observability::PerfContext::current_thread()
+                .record_counter(telos_observability::PerfCounter::InferenceEdgeQueuePushes, 1);
+        } else {
+            #[cfg(feature = "perf-observability")]
+            telos_observability::PerfContext::current_thread()
+                .record_counter(telos_observability::PerfCounter::InferenceEdgeDedupSkips, 1);
+        }
+    }
+
+    fn enqueue_outgoing_edges(&mut self, rep: InferVarId) {
+        if let Some(list) = self.edges_out.get(&rep) {
+            for &edge_id in list {
+                if self.dirty_edges.insert(edge_id) {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread()
+                        .record_counter(telos_observability::PerfCounter::InferenceEdgeQueuePushes, 1);
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread()
+                        .record_counter(telos_observability::PerfCounter::InferenceEdgeDedupSkips, 1);
+                }
+            }
+        }
+    }
+
+    fn enqueue_incoming_edges(&mut self, rep: InferVarId) {
+        if let Some(list) = self.edges_in.get(&rep) {
+            for &edge_id in list {
+                if self.dirty_edges.insert(edge_id) {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread()
+                        .record_counter(telos_observability::PerfCounter::InferenceEdgeQueuePushes, 1);
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread()
+                        .record_counter(telos_observability::PerfCounter::InferenceEdgeDedupSkips, 1);
+                }
+            }
+        }
+    }
+
+    fn enqueue_incident_edges(&mut self, rep: InferVarId) {
+        self.enqueue_outgoing_edges(rep);
+        self.enqueue_incoming_edges(rep);
+    }
+
     fn wake_variable(&mut self, var: InferVarId) {
         let rep = self.find_var(var);
         self.dirty_bound_vars.insert(rep);
-        self.subtype_edges_dirty = true;
+        self.enqueue_incident_edges(rep);
         if let Some(watchers) = self.slot(rep).map(|slot| slot.watchers.clone()) {
             for idx in watchers {
                 let was_queued = self.in_dirty_queue.get(idx as usize).copied().unwrap_or(false);
@@ -2934,8 +2992,7 @@ impl InferenceSession {
                 }
             }
 
-            if self.subtype_edges_dirty {
-                self.subtype_edges_dirty = false;
+            if !self.dirty_edges.is_empty() {
                 let effect = self.propagate_subtype_edges(store, hierarchy, control)?;
                 changed |= effect.is_changed();
             }
@@ -3105,7 +3162,7 @@ impl InferenceSession {
                 && self.dirty_constraints.is_empty()
                 && self.dirty_var_terms.is_empty()
                 && self.dirty_bound_vars.is_empty()
-                && !self.subtype_edges_dirty
+                && self.dirty_edges.is_empty()
             {
                 break;
             }
@@ -3659,6 +3716,86 @@ impl InferenceSession {
         hierarchy: &dyn TypeHierarchy,
         control: &CheckerControl,
     ) -> Result<SolveEffect, Box<InferenceOutcome>> {
+        let dirty = std::mem::take(&mut self.dirty_edges);
+        let mut changed = false;
+        for edge_id in dirty {
+            if control.is_cancelled() {
+                return Err(Box::new(InferenceOutcome::Cancelled));
+            }
+            if let Err(report) = control.charge_step() {
+                return Err(Box::new(InferenceOutcome::BudgetExceeded(report)));
+            }
+            let edge = self.subtype_edges[edge_id.0 as usize];
+            let sub = self.find_var(edge.sub);
+            let sup = self.find_var(edge.sup);
+            if sub == sup {
+                continue;
+            }
+            #[cfg(feature = "perf-observability")]
+            telos_observability::PerfContext::current_thread()
+                .record_counter(telos_observability::PerfCounter::InferenceEdgeEvaluations, 1);
+
+            let sub_ty = self.slot(sub).and_then(|slot| slot.substitution);
+            let sup_ty = self.slot(sup).and_then(|slot| slot.substitution);
+            match (sub_ty, sup_ty) {
+                (Some(sub_ty), Some(sup_ty)) => {
+                    if !Self::check_subtype_with_control(store, hierarchy, sub_ty, sup_ty, control)? {
+                        let failure = InferenceFailureReason::StructuralMismatch {
+                            left: Box::new(InferenceTerm::Var(sub)),
+                            right: Box::new(InferenceTerm::Var(sup)),
+                        };
+                        return Err(Box::new(self.failure_outcome(failure, None, None)));
+                    }
+                }
+                (Some(sub_ty), None) => {
+                    let added = self.add_lower_bound(sup, sub_ty);
+                    changed |= added;
+                    if added {
+                        self.propagate_variable_evidence(sub, sup);
+                    }
+                }
+                (None, Some(sup_ty)) => {
+                    changed |= self.add_upper_bound(sub, sup_ty);
+                }
+                (None, None) => {
+                    let lower_count = self.slot(sub).map_or(0, |slot| slot.lower_bounds.len());
+                    for i in 0..lower_count {
+                        let Some(lower) = self.slot(sub).and_then(|slot| slot.lower_bounds.get(i).copied()) else {
+                            break;
+                        };
+                        #[cfg(feature = "perf-observability")]
+                        telos_observability::PerfContext::current_thread()
+                            .record_counter(telos_observability::PerfCounter::InferenceBoundElementsCopied, 1);
+                        let added = self.add_lower_bound(sup, lower);
+                        changed |= added;
+                        if added {
+                            self.propagate_variable_evidence(sub, sup);
+                        }
+                    }
+                    let upper_count = self.slot(sup).map_or(0, |slot| slot.upper_bounds.len());
+                    for i in 0..upper_count {
+                        let Some(upper) = self.slot(sup).and_then(|slot| slot.upper_bounds.get(i).copied()) else {
+                            break;
+                        };
+                        #[cfg(feature = "perf-observability")]
+                        telos_observability::PerfContext::current_thread()
+                            .record_counter(telos_observability::PerfCounter::InferenceBoundElementsCopied, 1);
+                        changed |= self.add_upper_bound(sub, upper);
+                    }
+                }
+            }
+        }
+        Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
+    }
+
+    #[cfg(test)]
+    #[allow(clippy::result_large_err)]
+    fn propagate_subtype_edges_reference(
+        &mut self,
+        store: &mut TypeStore,
+        hierarchy: &dyn TypeHierarchy,
+        control: &CheckerControl,
+    ) -> Result<SolveEffect, Box<InferenceOutcome>> {
         let edges = self.subtype_edges.clone();
         let mut changed = false;
         for edge in edges {
@@ -3725,7 +3862,7 @@ impl InferenceSession {
         } else {
             slot.lower_bounds.push(ty);
             self.dirty_bound_vars.insert(representative);
-            self.subtype_edges_dirty = true;
+            self.enqueue_outgoing_edges(representative);
             true
         }
     }
@@ -3740,7 +3877,7 @@ impl InferenceSession {
         } else {
             slot.upper_bounds.push(ty);
             self.dirty_bound_vars.insert(representative);
-            self.subtype_edges_dirty = true;
+            self.enqueue_incoming_edges(representative);
             true
         }
     }
@@ -4736,6 +4873,38 @@ impl InferenceSession {
                 if let Some(support) = support {
                     self.record_variable_support(rep2, support);
                 }
+                if let Some(out1) = self.edges_out.remove(&rep1) {
+                    for edge_id in out1 {
+                        let edge = self.subtype_edges[edge_id.0 as usize];
+                        let s = self.find_var(edge.sub);
+                        let p = self.find_var(edge.sup);
+                        self.edge_pairs.remove(&(rep1, p));
+                        if s != p {
+                            self.edge_pairs.insert((s, p));
+                            let list = self.edges_out.entry(rep2).or_default();
+                            if !list.contains(&edge_id) {
+                                list.push(edge_id);
+                            }
+                            self.enqueue_edge(edge_id);
+                        }
+                    }
+                }
+                if let Some(in1) = self.edges_in.remove(&rep1) {
+                    for edge_id in in1 {
+                        let edge = self.subtype_edges[edge_id.0 as usize];
+                        let s = self.find_var(edge.sub);
+                        let p = self.find_var(edge.sup);
+                        self.edge_pairs.remove(&(s, rep1));
+                        if s != p {
+                            self.edge_pairs.insert((s, p));
+                            let list = self.edges_in.entry(rep2).or_default();
+                            if !list.contains(&edge_id) {
+                                list.push(edge_id);
+                            }
+                            self.enqueue_edge(edge_id);
+                        }
+                    }
+                }
                 self.wake_variable(rep2);
                 Ok(SolveEffect::Changed)
             }
@@ -5422,15 +5591,15 @@ impl InferenceSession {
                 if let Some(sup_ty) = self.slot(sup_rep).and_then(|slot| slot.substitution) {
                     return self.subtype_terms(sub, &InferenceTerm::Canonical(sup_ty), store, hier, control);
                 }
-                if self
-                    .subtype_edges
-                    .iter()
-                    .any(|edge| self.find_var(edge.sub) == sub_rep && self.find_var(edge.sup) == sup_rep)
-                {
+                if self.edge_pairs.contains(&(sub_rep, sup_rep)) {
                     Ok(SolveEffect::Unchanged)
                 } else {
+                    let edge_id = EdgeId(self.subtype_edges.len() as u32);
                     self.subtype_edges.push(InferenceSubtypeEdge { sub: sub_rep, sup: sup_rep });
-                    self.subtype_edges_dirty = true;
+                    self.edge_pairs.insert((sub_rep, sup_rep));
+                    self.edges_out.entry(sub_rep).or_default().push(edge_id);
+                    self.edges_in.entry(sup_rep).or_default().push(edge_id);
+                    self.enqueue_edge(edge_id);
                     Ok(SolveEffect::Changed)
                 }
             }
@@ -7178,6 +7347,170 @@ mod tests {
                 return_type: Box::new(InferenceTerm::Var(result)),
             })
         );
+    }
+
+    fn assert_quiescence_against_reference(
+        session: &InferenceSession,
+        store: &mut TypeStore,
+        hierarchy: &dyn crate::types::relation::TypeHierarchy,
+    ) {
+        let mut check = session.clone();
+        let token = crate::types::outcome::CancellationToken::new();
+        let control = CheckerControl::new(crate::types::outcome::QueryBudget::default(), &token);
+        let effect = check
+            .propagate_subtype_edges_reference(store, hierarchy, &control)
+            .expect("quiescence reference scan must not fail after clean solve");
+        assert_eq!(effect, super::SolveEffect::Unchanged, "reference scan found missed edge work");
+    }
+
+    #[test]
+    fn edge_worklist_quiescence_oracle_and_differential_parity() {
+        use crate::types::fits::NoHierarchy;
+        use crate::types::outcome::{CancellationToken, QueryBudget};
+        let mut store = TypeStore::new();
+        let hierarchy = NoHierarchy;
+        let int = store.intern_with_kind(
+            crate::types::store::TypeData::Nominal {
+                declaration: crate::identity::DeclarationId::new(crate::identity::ModuleId::universe_root(), "Int".into()),
+            },
+            KindId::TYPE,
+        );
+        let token = CancellationToken::new();
+        let control = CheckerControl::new(QueryBudget::default(), &token);
+
+        // Diamond + cycle + duplicate + alias merge after edge creation.
+        let mut session = InferenceSession::default();
+        let frame = session.root_frame();
+        let a = session.fresh_variable_in_frame(frame, KindId::TYPE);
+        let b = session.fresh_variable_in_frame(frame, KindId::TYPE);
+        let c = session.fresh_variable_in_frame(frame, KindId::TYPE);
+        let d = session.fresh_variable_in_frame(frame, KindId::TYPE);
+        let e = session.fresh_variable_in_frame(frame, KindId::TYPE);
+
+        session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(a), InferenceTerm::Var(b)), ConstraintOrigin::Explicit, None);
+        session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(a), InferenceTerm::Var(c)), ConstraintOrigin::Explicit, None);
+        session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(b), InferenceTerm::Var(d)), ConstraintOrigin::Explicit, None);
+        session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(c), InferenceTerm::Var(d)), ConstraintOrigin::Explicit, None);
+        // Duplicate + cycle
+        session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(a), InferenceTerm::Var(b)), ConstraintOrigin::Explicit, None);
+        session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(d), InferenceTerm::Var(a)), ConstraintOrigin::Explicit, None);
+        // Self-edge
+        session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(e), InferenceTerm::Var(e)), ConstraintOrigin::Explicit, None);
+
+        let outcome = session.propagate_with_control(&mut store, &hierarchy, &control);
+        assert!(outcome.is_ok(), "initial propagate succeeds: {outcome:?}");
+        assert_quiescence_against_reference(&session, &mut store, &hierarchy);
+
+        // Now merge b and e, and add a lower bound to a.
+        session.add_constraint(InferenceRelation::Equivalent(InferenceTerm::Var(b), InferenceTerm::Var(e)), ConstraintOrigin::Explicit, None);
+        session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Canonical(int), InferenceTerm::Var(a)), ConstraintOrigin::Explicit, None);
+        let outcome = session.solve_with_control(&mut store, &hierarchy, &control);
+        assert!(matches!(outcome, InferenceOutcome::Solved(_)), "post-merge solve succeeds: {outcome:?}");
+        assert_quiescence_against_reference(&session, &mut store, &hierarchy);
+
+        for v in [a, b, c, d, e] {
+            let rep = session.find_var(v);
+            assert!(
+                session.slot(rep).is_some_and(|s| s.lower_bounds.contains(&int) || s.substitution == Some(int)),
+                "transitive lower bound must reach all cycle/diamond members"
+            );
+        }
+    }
+
+    #[test]
+    fn edge_worklist_disconnected_components_do_not_revisit_unrelated_edges() {
+        use crate::types::fits::NoHierarchy;
+        use crate::types::outcome::{CancellationToken, QueryBudget};
+        fn run_with_components(n: usize) -> u64 {
+            let mut store = TypeStore::new();
+            let hierarchy = NoHierarchy;
+            let int = store.intern_with_kind(
+                crate::types::store::TypeData::Nominal {
+                    declaration: crate::identity::DeclarationId::new(crate::identity::ModuleId::universe_root(), "Int".into()),
+                },
+                KindId::TYPE,
+            );
+            let token = CancellationToken::new();
+            let control = CheckerControl::new(QueryBudget::default(), &token);
+            let mut session = InferenceSession::default();
+            let frame = session.root_frame();
+            let mut heads = Vec::with_capacity(n);
+            for _ in 0..n {
+                let v0 = session.fresh_variable_in_frame(frame, KindId::TYPE);
+                let v1 = session.fresh_variable_in_frame(frame, KindId::TYPE);
+                let v2 = session.fresh_variable_in_frame(frame, KindId::TYPE);
+                session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(v0), InferenceTerm::Var(v1)), ConstraintOrigin::Explicit, None);
+                session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(v1), InferenceTerm::Var(v2)), ConstraintOrigin::Explicit, None);
+                heads.push((v0, v2));
+            }
+            let init_outcome = session.propagate_with_control(&mut store, &hierarchy, &control);
+            assert!(init_outcome.is_ok());
+
+            #[cfg(feature = "perf-observability")]
+            let recorder = telos_observability::PerfRecorder::new(telos_observability::PerfRunMetadata::new(
+                "edge_worklist_test",
+                telos_observability::ObservabilityLevel::Summary,
+            ));
+            #[cfg(feature = "perf-observability")]
+            let _guard = recorder.context().install_current_thread();
+
+            session.add_constraint(
+                InferenceRelation::Subtype(InferenceTerm::Canonical(int), InferenceTerm::Var(heads[0].0)),
+                ConstraintOrigin::Explicit,
+                None,
+            );
+            let delta_outcome = session.propagate_with_control(&mut store, &hierarchy, &control);
+            assert!(delta_outcome.is_ok());
+            assert_quiescence_against_reference(&session, &mut store, &hierarchy);
+            let rep2 = session.find_var(heads[0].1);
+            assert!(session.slot(rep2).is_some_and(|s| s.lower_bounds.contains(&int) || s.substitution == Some(int)));
+
+            #[cfg(feature = "perf-observability")]
+            {
+                return recorder
+                    .report()
+                    .counters
+                    .get(&telos_observability::PerfCounter::InferenceEdgeEvaluations)
+                    .copied()
+                    .unwrap_or(0);
+            }
+            #[cfg(not(feature = "perf-observability"))]
+            0
+        }
+
+        let evals_1 = run_with_components(1);
+        let evals_64 = run_with_components(64);
+        assert_eq!(evals_1, evals_64, "unrelated components must not be revisited (1 vs 64)");
+        #[cfg(feature = "perf-observability")]
+        assert!(evals_64 <= 4, "expected O(1) edge evaluations for 2-edge component, got {evals_64}");
+    }
+
+    #[test]
+    fn edge_worklist_cancellation_and_budget_parity() {
+        use crate::types::fits::NoHierarchy;
+        use crate::types::outcome::{CancellationToken, QueryBudget};
+        let mut store = TypeStore::new();
+        let hierarchy = NoHierarchy;
+        let mut session = InferenceSession::default();
+        let frame = session.root_frame();
+        let a = session.fresh_variable_in_frame(frame, KindId::TYPE);
+        let b = session.fresh_variable_in_frame(frame, KindId::TYPE);
+        session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(a), InferenceTerm::Var(b)), ConstraintOrigin::Explicit, None);
+
+        let token = CancellationToken::new();
+        token.cancel();
+        let cancel_control = CheckerControl::new(QueryBudget::default(), &token);
+        let outcome = session.solve_with_control(&mut store, &hierarchy, &cancel_control);
+        assert!(matches!(outcome, InferenceOutcome::Cancelled));
+
+        let tiny_budget = QueryBudget {
+            max_steps: 1,
+            ..QueryBudget::default()
+        };
+        let ok_token = CancellationToken::new();
+        let budget_control = CheckerControl::new(tiny_budget, &ok_token);
+        let outcome = session.solve_with_control(&mut store, &hierarchy, &budget_control);
+        assert!(matches!(outcome, InferenceOutcome::BudgetExceeded(_)));
     }
 }
 

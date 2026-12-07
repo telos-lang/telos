@@ -629,6 +629,22 @@ impl TypeSubstitution {
             _ => {}
         }
 
+        let free_deps = store.free_type_deps(ty);
+        let is_disjoint = match &free_deps {
+            super::store::FreeTypeDeps::Closed => true,
+            super::store::FreeTypeDeps::Params(params) => params
+                .iter()
+                .all(|param| !self.bindings.contains_key(param) && !self.value_bindings.contains_key(param)),
+            super::store::FreeTypeDeps::Unknown => false,
+        };
+        if is_disjoint {
+            #[cfg(feature = "perf-observability")]
+            telos_observability::PerfContext::current_thread()
+                .record_counter(telos_observability::PerfCounter::TypeSubstitutionSummaryHits, 1);
+            memo.types.insert(ty, ty);
+            return ty;
+        }
+
         let result = match store.get(ty).clone() {
             TypeData::Applied { origin, arguments } => {
                 let subst_origin = self.apply_with_arena_memo(store, arena, origin, memo);
@@ -1730,5 +1746,79 @@ mod analysis_map_tests {
             assert!(matches!(error, super::AnalysisMapBuildError::Allocation(_)));
         }
         assert_eq!(parent.requested(), before, "failed uncommitted child leaves parent ledger unchanged");
+    }
+
+    #[test]
+    fn closed_and_disjoint_subtree_skips_traversal_after_summary() {
+        fn build_and_measure(depth: usize) -> (u64, u64) {
+            let mut store = TypeStore::new();
+            let module = telos_modules::identity::ModuleId::universe_root();
+            let decl = crate::identity::DeclarationId::new(module.clone(), "Box".into());
+            let box_kind = store.arrow_kind(vec![KindId::TYPE].into_boxed_slice(), KindId::TYPE);
+            let box_form = store.nominal_form(decl, box_kind);
+            let int = store.nominal(crate::identity::DeclarationId::new(module.clone(), "Int".into()));
+            let string = store.nominal(crate::identity::DeclarationId::new(module.clone(), "String".into()));
+
+            let mut closed_tree = int;
+            for _ in 0..depth {
+                closed_tree = store.apply_type_form(box_form, &[closed_tree]).expect("box type");
+            }
+            let owner = TypeParameterOwner::Declaration(crate::identity::DeclarationId::new(module, "Owner".into()));
+            let t_param = store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "T", KindId::TYPE));
+            let u_param = store.intern_type_parameter(TypeParameterData::new(owner, 1, "U", KindId::TYPE));
+            let t_ty = store.intern_with_kind(TypeData::Parameter(t_param), KindId::TYPE);
+            let u_ty = store.intern_with_kind(TypeData::Parameter(u_param), KindId::TYPE);
+            let u_tree = store.apply_type_form(box_form, &[u_ty]).expect("box u");
+            let root = store.tuple(Box::new([
+                crate::types::store::TupleTypeElement { label: None, ty: closed_tree },
+                crate::types::store::TupleTypeElement { label: None, ty: u_tree },
+                crate::types::store::TupleTypeElement { label: None, ty: t_ty },
+            ]));
+
+            // Warm the summary once, then measure a second substitution with T -> String.
+            let mut warm_subst = TypeSubstitution::new();
+            warm_subst.bind(t_param, string);
+            let expected = warm_subst.apply(&mut store, root);
+
+            #[cfg(feature = "perf-observability")]
+            let recorder = telos_observability::PerfRecorder::new(telos_observability::PerfRunMetadata::new(
+                "subst_summary_test",
+                telos_observability::ObservabilityLevel::Summary,
+            ));
+            #[cfg(feature = "perf-observability")]
+            let _guard = recorder.context().install_current_thread();
+
+            let mut subst = TypeSubstitution::new();
+            subst.bind(t_param, string);
+            let actual = subst.apply(&mut store, root);
+            assert_eq!(actual, expected);
+
+            #[cfg(feature = "perf-observability")]
+            {
+                let report = recorder.report();
+                let visited = report
+                    .counters
+                    .get(&telos_observability::PerfCounter::TypeSubstitutionNodesVisited)
+                    .copied()
+                    .unwrap_or(0);
+                let hits = report
+                    .counters
+                    .get(&telos_observability::PerfCounter::TypeSubstitutionSummaryHits)
+                    .copied()
+                    .unwrap_or(0);
+                return (visited, hits);
+            }
+            #[cfg(not(feature = "perf-observability"))]
+            (0, 0)
+        }
+
+        let (visited_4, hits_4) = build_and_measure(4);
+        let (visited_64, hits_64) = build_and_measure(64);
+        assert_eq!(visited_4, visited_64, "closed/disjoint subtrees must not be traversed regardless of depth");
+        #[cfg(feature = "perf-observability")]
+        {
+            assert!(hits_4 >= 2 && hits_64 >= 2, "expected summary hits for closed_tree and u_tree");
+            assert!(visited_64 <= 4, "expected O(1) node visits, got {visited_64}");
+        }
     }
 }

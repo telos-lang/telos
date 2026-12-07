@@ -1761,23 +1761,23 @@ impl<'a> CheckingContext<'a> {
     /// bare declaration hierarchy so bounds such as `U <: T` remain available
     /// after call-site instantiation.
     pub(crate) fn check_subtype_with_generic_evidence(&mut self, sub: TypeId, sup: TypeId) -> RelationOutcome {
-        let evidence = self.effective_generic_evidence().into_owned();
-        let assumptions_hash = {
-            use std::hash::{Hash, Hasher};
-            let mut hasher = std::collections::hash_map::DefaultHasher::new();
-            evidence.constraints().hash(&mut hasher);
-            hasher.finish()
+        let owned_evidence;
+        let evidence = if CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED && !self.flow.proofs.positive.is_empty() {
+            owned_evidence = self.generic_evidence.with_branch_assumptions(&self.flow.proofs);
+            &owned_evidence
+        } else {
+            &self.generic_evidence
         };
         let authority = crate::types::relation::RelationAuthorityKey {
             store_id: self.store.id(),
             variance_epoch: self.store.variance_epoch(),
             hierarchy_token: (&self.hierarchy as *const TrackingTypeHierarchy<'_>) as usize as u64,
-            assumptions_hash,
+            assumptions_hash: evidence.constraints_hash(),
         };
         let saved_deps = std::mem::take(&mut *self.semantic_dependencies.borrow_mut());
         let hierarchy = InferenceTypeHierarchy {
             inner: &self.hierarchy,
-            evidence: &evidence,
+            evidence,
         };
         let mut budget = self.control.budget.borrow_mut();
         let mut cache = self.control.relation_cache.borrow_mut();
@@ -1793,13 +1793,19 @@ impl<'a> CheckingContext<'a> {
             authority,
             || self.semantic_dependencies.borrow().iter().cloned().collect::<Vec<_>>().into_boxed_slice(),
             |deps| {
-                replayed_deps = Some(deps.clone());
+                if !deps.is_empty() {
+                    replayed_deps = Some(deps.clone());
+                }
             },
         );
         drop(cache);
         drop(budget);
         let mut deps = self.semantic_dependencies.borrow_mut();
-        deps.extend(saved_deps);
+        if deps.is_empty() {
+            *deps = saved_deps;
+        } else {
+            deps.extend(saved_deps);
+        }
         if let Some(replayed) = replayed_deps {
             deps.extend(replayed.into_vec());
         }

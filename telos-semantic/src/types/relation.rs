@@ -531,12 +531,15 @@ impl<D> ScopedRelationCache<D> {
 
     pub fn get(&mut self, key: &DefinitiveRelationKey) -> Option<&DefinitiveRelationEntry<D>> {
         self.lookups += 1;
-        if self.entries.contains_key(key) {
-            self.hits += 1;
-            self.entries.get(key)
-        } else {
-            self.misses += 1;
-            None
+        match self.entries.get(key) {
+            Some(entry) => {
+                self.hits += 1;
+                Some(entry)
+            }
+            None => {
+                self.misses += 1;
+                None
+            }
         }
     }
 
@@ -580,7 +583,7 @@ pub fn check_subtype_bounded(
 ///
 /// Preserves cancellation, lookup budget charging, and `max_type_depth` policy on hits.
 /// Only admits cycle-free `Proven` or definitive `Refuted` outcomes.
-pub fn check_subtype_bounded_with_cache<D: Clone>(
+pub fn check_subtype_bounded_with_cache<D>(
     store: &mut TypeStore,
     hierarchy: &dyn TypeHierarchy,
     sub: TypeId,
@@ -598,7 +601,7 @@ pub fn check_subtype_bounded_with_cache<D: Clone>(
         return RelationOutcome::Cancelled;
     }
     let key = DefinitiveRelationKey { authority, sub, sup };
-    if let Some(entry) = cache.get(&key).cloned()
+    if let Some(entry) = cache.get(&key)
         && entry.max_depth_used <= budget.max_type_depth
     {
         if let Err(report) = budget.charge_step() {
@@ -607,9 +610,19 @@ pub fn check_subtype_bounded_with_cache<D: Clone>(
         #[cfg(feature = "perf-observability")]
         telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::RelationScopedCacheHits, 1);
         replay_extra(&entry.extra);
-        return match entry.value {
-            DefinitiveRelationValue::Proven { evidence } => RelationOutcome::Proven { value: (), evidence },
-            DefinitiveRelationValue::Refuted(failure) => RelationOutcome::Refuted(failure),
+        return match &entry.value {
+            DefinitiveRelationValue::Proven { evidence } => {
+                #[cfg(feature = "perf-observability")]
+                if !evidence.notes.is_empty() {
+                    telos_observability::PerfContext::current_thread()
+                        .record_counter(telos_observability::PerfCounter::RelationHitEvidenceClones, 1);
+                }
+                RelationOutcome::Proven {
+                    value: (),
+                    evidence: evidence.clone(),
+                }
+            }
+            DefinitiveRelationValue::Refuted(failure) => RelationOutcome::Refuted(failure.clone()),
         };
     }
 
@@ -3496,5 +3509,79 @@ mod tests {
         let outcome3 = check_subtype_impl(&mut store, &hier, lhs, bad_rhs, &mut budget2, &cancellation, &mut memo, 0);
         assert_eq!(outcome2, outcome3);
         assert_eq!(budget2.pairs_checked, first_pairs, "cached refutation must not expand pairs again");
+    }
+
+    #[test]
+    fn scoped_relation_cache_hit_replays_extra_without_cloning_entry() {
+        struct NonCloneExtra(u32);
+
+        let mut store = TypeStore::new();
+        let hier = MapTypeHierarchy::new();
+        let int = store.nominal(test_decl("Int"));
+        let mut budget = QueryBudget::default();
+        let cancellation = CancellationToken::new();
+        let mut cache: ScopedRelationCache<NonCloneExtra> = ScopedRelationCache::default();
+        let authority = RelationAuthorityKey {
+            store_id: store.id(),
+            variance_epoch: store.variance_epoch(),
+            hierarchy_token: 1,
+            assumptions_hash: 0,
+        };
+
+        let mut replayed = 0u32;
+        let miss = check_subtype_bounded_with_cache(
+            &mut store,
+            &hier,
+            int,
+            int,
+            &mut budget,
+            &cancellation,
+            &mut cache,
+            authority,
+            || NonCloneExtra(42),
+            |extra| replayed += extra.0,
+        );
+        assert!(miss.is_proven());
+        assert_eq!(replayed, 0);
+        assert_eq!(cache.misses, 1);
+        assert_eq!(cache.hits, 0);
+
+        #[cfg(feature = "perf-observability")]
+        let recorder = telos_observability::PerfRecorder::new(telos_observability::PerfRunMetadata::new(
+            "relation_hit_test",
+            telos_observability::ObservabilityLevel::Summary,
+        ));
+        #[cfg(feature = "perf-observability")]
+        let _guard = recorder.context().install_current_thread();
+
+        for _ in 0..5 {
+            let hit = check_subtype_bounded_with_cache(
+                &mut store,
+                &hier,
+                int,
+                int,
+                &mut budget,
+                &cancellation,
+                &mut cache,
+                authority,
+                || unreachable!("capture_extra must not run on hit"),
+                |extra| replayed += extra.0,
+            );
+            assert_eq!(hit, miss);
+        }
+        assert_eq!(replayed, 42 * 5);
+        assert_eq!(cache.hits, 5);
+        #[cfg(feature = "perf-observability")]
+        {
+            let report = recorder.report();
+            assert_eq!(
+                report.counters.get(&telos_observability::PerfCounter::RelationScopedCacheHits).copied().unwrap_or(0),
+                5
+            );
+            assert_eq!(
+                report.counters.get(&telos_observability::PerfCounter::RelationHitEvidenceClones).copied().unwrap_or(0),
+                0
+            );
+        }
     }
 }

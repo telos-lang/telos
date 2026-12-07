@@ -319,10 +319,24 @@ pub enum GenericTypeRefinement {
     Unavailable(crate::types::projection::ProjectionNormalizationResult),
 }
 
+fn hash_generic_constraints(constraints: &[GenericConstraint]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    if constraints.is_empty() {
+        return 0;
+    }
+    #[cfg(feature = "perf-observability")]
+    telos_observability::PerfContext::current_thread()
+        .record_counter(telos_observability::PerfCounter::RelationHitAssumptionHashes, 1);
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    constraints.hash(&mut hasher);
+    hasher.finish()
+}
+
 /// Lexical, compositional generic evidence environment for a checking scope.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GenericEvidenceEnvironment {
     constraints: Box<[GenericConstraint]>,
+    constraints_hash: u64,
     conformances: BTreeMap<GenericConformanceKey, AssumedConformanceEvidence>,
     equivalences: BTreeMap<TypeTerm, BTreeSet<TypeTerm>>,
     refinements: BTreeMap<TypeTerm, TypeTerm>,
@@ -380,6 +394,7 @@ impl GenericEvidenceEnvironment {
     pub fn empty() -> Self {
         Self {
             constraints: vec![].into_boxed_slice(),
+            constraints_hash: 0,
             conformances: BTreeMap::new(),
             equivalences: BTreeMap::new(),
             refinements: BTreeMap::new(),
@@ -392,14 +407,20 @@ impl GenericEvidenceEnvironment {
         conformances: BTreeMap<GenericConformanceKey, AssumedConformanceEvidence>,
         layout: GenericEvidenceLayout,
     ) -> Self {
+        let constraints_hash = hash_generic_constraints(&constraints);
         let (equivalences, refinements) = build_equivalences_and_refinements(&constraints);
         Self {
             constraints,
+            constraints_hash,
             conformances,
             equivalences,
             refinements,
             layout,
         }
+    }
+
+    pub(crate) fn constraints_hash(&self) -> u64 {
+        self.constraints_hash
     }
 
     /// Builds a generic evidence environment from a slice of constraints and owner,
@@ -421,8 +442,11 @@ impl GenericEvidenceEnvironment {
         }
         let (equivalences, refinements) = build_equivalences_and_refinements(constraints);
         let layout = GenericEvidenceLayout::build(constraints, trait_surfaces)?;
+        let constraints_box = constraints.to_vec().into_boxed_slice();
+        let constraints_hash = hash_generic_constraints(&constraints_box);
         Ok(Self {
-            constraints: constraints.to_vec().into_boxed_slice(),
+            constraints: constraints_box,
+            constraints_hash,
             conformances,
             equivalences,
             refinements,
@@ -510,8 +534,11 @@ impl GenericEvidenceEnvironment {
             .cloned()
             .collect::<Vec<_>>();
         let layout = GenericEvidenceLayout::build(&runtime_constraints, trait_surfaces)?;
+        let constraints_box = combined_constraints.into_boxed_slice();
+        let constraints_hash = hash_generic_constraints(&constraints_box);
         Ok(Self {
-            constraints: combined_constraints.into_boxed_slice(),
+            constraints: constraints_box,
+            constraints_hash,
             conformances,
             equivalences,
             refinements,
@@ -558,8 +585,11 @@ impl GenericEvidenceEnvironment {
             }
         }
         let (equivalences, refinements) = build_equivalences_and_refinements(&constraints);
+        let constraints_box = constraints.into_boxed_slice();
+        let constraints_hash = hash_generic_constraints(&constraints_box);
         Self {
-            constraints: constraints.into_boxed_slice(),
+            constraints: constraints_box,
+            constraints_hash,
             conformances,
             equivalences,
             refinements,
