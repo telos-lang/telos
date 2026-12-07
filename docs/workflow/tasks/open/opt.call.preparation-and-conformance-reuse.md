@@ -1,6 +1,10 @@
-# OPT-002 — Consolidate generic call preparation and witness reuse
+---
+ticket_code: T0035
+---
 
-Priority: P0 | State: OPEN, partially mitigated | Classification: source-confirmed repeated work; focused improvements verified | Workstream: T20 | Depends on: OPT-001 for authority-dependent caching; coordinate OPT-003.
+# opt.call.preparation-and-conformance-reuse — Consolidate generic call preparation and witness reuse
+
+Priority: P0 | State: OPEN, partially mitigated | Classification: source-confirmed repeated work; focused improvements verified | Workstream: T20 | Depends on: opt.runtime.typing-authority for authority-dependent caching; coordinate opt.runtime.metadata-memory-and-resource-lifetime.
 
 Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 2026-12-02. Source locations refer to that inspection; line numbers may drift. No fresh executable measurements in this audit.
 
@@ -12,25 +16,25 @@ The call-entry path still reconstructs environments and proof products when it a
 - `typing/environment.rs::instantiate_type_recipe` uses Erased mode; a successful Option can contain an erased or unresolved projection. Existing cache deliberately excludes templates. Treat completion and authority as semantic properties, not a Boolean inferred from successful allocation.
 - `runtime_conformance.rs::resolve_runtime_conformance_environment` (~600, 824–865) already skips the adapter for unconstrained non-trait calls and borrows caller/constructor slots. Constrained calls still import bindings into semantic IDs, specialize Self, construct proof contexts per obligation, materialize nested witness nodes and intern evidence. No general cross-call proof/plan cache was found.
 - Specialization hits return an existing environment ID but still clone the environment for the current API. The key owns a boxed generic-argument list and cache entries validate consulted live edges. Review hot callers and compact/borrow payloads where sound, rather than deleting necessary validation.
-- Cache caps (4096 entries; closed cache max 64 bindings) bound counts, not bytes or arena retention (OPT-003). Clear-all behavior may thrash under polymorphic pressure; measure before changing eviction.
+- Cache caps (4096 entries; closed cache max 64 bindings) bound counts, not bytes or arena retention (opt.runtime.metadata-memory-and-resource-lifetime). Clear-all behavior may thrash under polymorphic pressure; measure before changing eviction.
 
 ## Existing evidence
 
-[Closed call-entry reuse](../../../logs/opt/2026-12-02-runtime-dispatch-reuse-closed-call-entry-recipes.md): 101 requests, 100 hits, one recipe instantiation/intern for closed fixture. [Parent borrow](../../../logs/opt/2026-12-02-runtime-dispatch-borrow-parent-environment.md); [specialization ID reuse](../../../logs/opt/2026-12-02-runtime-specialization-reuse-environment-identifiers.md); [unconstrained conformance fast path](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/unconstrained-conformance-adapter.txt): 100 calls, zero adapter/hierarchy builds. [Borrowed evidence slots](../../../logs/opt/2026-12-02-runtime-conformance-borrow-evidence-slots.md): full vector copies removed; generic conformance suite only 7/12, five guest compilation failures. OPT-009 tracks restoring usable fixtures.
+[Closed call-entry reuse](../../logs/opt/2026-12-02-runtime-dispatch-reuse-closed-call-entry-recipes.md): 101 requests, 100 hits, one recipe instantiation/intern for closed fixture. [Parent borrow](../../logs/opt/2026-12-02-runtime-dispatch-borrow-parent-environment.md); [specialization ID reuse](../../logs/opt/2026-12-02-runtime-specialization-reuse-environment-identifiers.md); [unconstrained conformance fast path](../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/unconstrained-conformance-adapter.txt): 100 calls, zero adapter/hierarchy builds. [Borrowed evidence slots](../../logs/opt/2026-12-02-runtime-conformance-borrow-evidence-slots.md): full vector copies removed; generic conformance suite only 7/12, five guest compilation failures. opt.semantic.package-correctness-blockers tracks restoring usable fixtures.
 
 ## Implementation scope
 
 - Classify preparation lanes: non-generic, closed, caller-relative, receiver projection, forwarded evidence, guarded and reflective/dynamic. Reuse existing recipes/inline caches and environment IDs. Keep closed/empty behavior unchanged.
 - Introduce an explicit instantiation outcome/completeness contract (including genuine Dynamic versus erasure, symbolic projections, incomplete/blocked/failure). Memoize only results demonstrably reusable for their exact recipe, mode, parent environment, Self, runtime authority and evidence dependencies. Prefer installed recipe identity or borrowed keys over cloning stable identities on hits. No general successful-result caching until completeness is proven.
 - Separate semantic conformance proof reuse from executable witness/route selection. A proof key uses canonical constraints/substitution and authority; executable witness key additionally includes caller and constructor evidence, selected callable, relevant receiver/class and captured dispatch authority. Assumed slots must match exact required evidence, not arbitrary available slots. Audit nested/default/derived/conditional evidence and source-denied behavior.
-- Cache compact prepared products, not another copy of all type and conformance data. Store IDs with their owner arena; invalidate on publication, mode change and relevant live/captured world changes. Do not cache cancelled or incomplete outcomes. Use capacity and byte policy from OPT-003.
+- Cache compact prepared products, not another copy of all type and conformance data. Store IDs with their owner arena; invalidate on publication, mode change and relevant live/captured world changes. Do not cache cancelled or incomplete outcomes. Use capacity and byte policy from opt.runtime.metadata-memory-and-resource-lifetime.
 - Consider compact positional slots/runtime-use summaries only after measured residual work warrants them; preserve externally observable reification and transitive closure captures.
 
 ## Acceptance
 
 - Instrument real entry paths, not only data structures: repeated closed, complete template, inherited receiver, exact case, generic trait/default, forwarded and conditional calls have one cold preparation per fixed input/authority, no repeated complete proof or recipe evaluation on hits, no new canonical entries after warmup.
 - Test distinct parents/Self, incomplete recipes, missing parent, negative outcomes, conditional guards, nested witness slots, constructor evidence, captured world change, cache eviction and source-denied package execution.
-- Retain all current focused regressions; resolve five generic conformance compilation blockers with OPT-009 and then run complete suite. Compare outputs and error classes with uncached path. No new benchmark claim until matched trials.
+- Retain all current focused regressions; resolve five generic conformance compilation blockers with opt.semantic.package-correctness-blockers and then run complete suite. Compare outputs and error classes with uncached path. No new benchmark claim until matched trials.
 
 ## Recommended design — lower reusable preparation, cache only certified completion
 
@@ -93,8 +97,8 @@ If materialization requires heap access, hold needed handles with current GC/roo
 
 1. Add completion and counters with no change to external behavior; differential tests compare old/wrapped outcomes.
 2. Enable bounded caller-relative cache for complete mode results, initially conservative epoch invalidation. Demonstrate template parent differences and one miss/100 hits. Keep closed cache as existing baseline.
-3. Move immutable evidence layout preparation out of call entry where source/portable authority allows; add proof plan cache once OPT-001 coherent authority exists.
-4. Cache executable witness materialization separately only after root and dispatch semantics audited with OPT-003. Profile remaining parent/callable clones and key allocation; optimize compact slots only if warranted.
+3. Move immutable evidence layout preparation out of call entry where source/portable authority allows; add proof plan cache once opt.runtime.typing-authority coherent authority exists.
+4. Cache executable witness materialization separately only after root and dispatch semantics audited with opt.runtime.metadata-memory-and-resource-lifetime. Profile remaining parent/callable clones and key allocation; optimize compact slots only if warranted.
 
 Test matrix: explicit Dynamic vs erased parameter; unresolved projection then authority publication; nested row/value substitutions; class-side Self; same recipe/different parents; invalid parent and failed staged evaluation; same trait subject with different constructor/caller slots; receiver override vs selected type-argument callable; nested derived/default/conditional constraints; captured-world change; two arenas with same numeric ID; capacity/eviction. Add cold/warm counters for actual VM entry, including no proof on repeated exact plan, no interner on hits, cache miss and unavailable separately. Compare against uncached lane; include GC and source-denied package tests.
 

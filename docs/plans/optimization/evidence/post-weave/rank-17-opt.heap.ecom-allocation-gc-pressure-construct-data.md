@@ -1,6 +1,6 @@
-# Rank 17 — RTO-011: Small-Arity `ConstructData` Stack-Buffer Path
+# Rank 17 — opt.heap.ecom-allocation-gc-pressure: Small-Arity `ConstructData` Stack-Buffer Path
 
-- **Ticket:** `RTO-011` Phase 2 (`docs/workflow/tasks/open/runtime-opt/RTO-011-ecom-allocation-gc-pressure.md`)
+- **Ticket:** `opt.heap.ecom-allocation-gc-pressure` Phase 2 (`docs/workflow/tasks/open/opt.heap.ecom-allocation-gc-pressure.md`)
 - **Status:** `IMPLEMENTED / MEASURED_VERIFIED`
 - **Measured on:** `feat/const-data` (`7c441349ce+`)
 

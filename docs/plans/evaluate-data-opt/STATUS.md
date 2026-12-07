@@ -12,7 +12,7 @@ Decomposition and evidence planning. No `opt.*` ticket in this plan is authorize
 
 - LANG005 product scalar replacement/allocation sinking is production-enabled.
 - Data construction/component bytecodes already exist.
-- RTO-006A already bounds ordinary materialized Data projection work to one classification/descriptor/mapping pass.
+- opt.data.component-field-access-specialization (slice A) already bounds ordinary materialized Data projection work to one classification/descriptor/mapping pass.
 - Immediate-Int RIF lanes already cover implemented arithmetic slices.
 - The high-value hypothesis is that call/capability boundaries and conservative whole-value observations still force avoidable materialization.
 

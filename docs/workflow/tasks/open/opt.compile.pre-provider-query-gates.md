@@ -1,4 +1,8 @@
-# SCN-002 — Finish ARTF003 S6 pre-provider reuse gates
+---
+ticket_code: T0091
+---
+
+# opt.compile.pre-provider-query-gates — Finish ARTF003 S6 pre-provider reuse gates
 
 Priority: **P0 incremental**  
 State: **OPEN — ARTF003 S6 reuse gates remain incomplete**\
@@ -7,10 +11,10 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 
 ## Existing ownership / references
 
-- [OPT-005-compiler-incremental-query-locality](../optimization/OPT-005-compiler-incremental-query-locality.md)
-- [SCO-012-cross-process-body-proof-persistence](../semantic-compilation-optimization/SCO-012-cross-process-body-proof-persistence.md)
+- [opt.compile.incremental-query-locality](opt.compile.incremental-query-locality.md)
+- [opt.semantic.cross-process-body-proof-persistence](opt.semantic.cross-process-body-proof-persistence.md)
 
-[Program](../../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -30,13 +34,13 @@ Inventory every provider/producer (including pre-query session work), fingerprin
 
 Body-only edit: unrelated shell/signature/field/definition providers zero; changed signature/import must invalidate exactly affected producers; cold/warm diagnostics and canonical bytes equal. An unchanged recomputed fingerprint cuts off downstream work. S6/003 may co-develop; no circular dependency.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Integration against actual S6 state
 
-The [canonical S6 notes](../../../../implementation/ARTF003-incremental-compilation/STATUS.md) name `signature_direct_input_fingerprint`, `hierarchy_edge_direct_input_fingerprint`, and `declaration_surface_root_input_fingerprint`. Retain these gates. DeclarationShell and CallableDefinition do not currently contain their own providers: `session.rs` constructs DeclarationTypeInfo/effective definitions in structural passes first. Moving a validation call just before inserting the completed product does not avoid that work.
+The [canonical S6 notes](../../../implementation/ARTF003-incremental-compilation/STATUS.md) name `signature_direct_input_fingerprint`, `hierarchy_edge_direct_input_fingerprint`, and `declaration_surface_root_input_fingerprint`. Retain these gates. DeclarationShell and CallableDefinition do not currently contain their own providers: `session.rs` constructs DeclarationTypeInfo/effective definitions in structural passes first. Moving a validation call just before inserting the completed product does not avoid that work.
 
-**Delivery sequence:** (a) characterize current pre-provider gates with existing `s6_body_only_edit_runs_no_hierarchy_or_signature_providers`; (b) move the structural decision to the declaration worklist boundary in session.rs, consuming SCN-003 summaries; (c) attach actual dependency recorder and retire removed keys; (d) ensure a changed direct input with equal product cuts off consumers; (e) compare allocation and provider counters including structural work outside DB. SCN-002A establishes the shared gate interface before SCN-003; SCN-002B completes shell/definition gating after 003. This is a staged dependency, not circular whole-ticket completion.
+**Delivery sequence:** (a) characterize current pre-provider gates with existing `s6_body_only_edit_runs_no_hierarchy_or_signature_providers`; (b) move the structural decision to the declaration worklist boundary in session.rs, consuming opt.compile.source-syntax-summaries summaries; (c) attach actual dependency recorder and retire removed keys; (d) ensure a changed direct input with equal product cuts off consumers; (e) compare allocation and provider counters including structural work outside DB. opt.compile.pre-provider-query-gates (slice A) establishes the shared gate interface before opt.compile.source-syntax-summaries; opt.compile.pre-provider-query-gates (slice B) completes shell/definition gating after 003. This is a staged dependency, not circular whole-ticket completion.
 
 Do not skip effective definitions when superclass/member changes alter the inherited surface. Module-level prepass still needs correct addition/removal and name-resolution input; use per-declaration dirty keys with conservative fallback when unknown. If a valid green value is absent, request it and record a provider execution even if evidence remains green. No arbitrary provider execution through an oracle that cannot access current inputs safely.
 

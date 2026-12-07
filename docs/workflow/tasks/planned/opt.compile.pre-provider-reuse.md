@@ -1,3 +1,7 @@
+---
+ticket_code: T0135
+---
+
 # opt.compile.pre-provider-reuse — Serve admitted semantic values before executing providers
 
 State: **PLANNED / NOT AUTHORIZED**  
@@ -6,17 +10,17 @@ Priority: **P0**
 Estimated effort: **XL**  
 Expected benefit: **Very high for independent-process edits; not a cold speed claim**  
 Audit baseline: `5e18f8cfc8a3ea3f9d4ba3bcaad6e9fa622e8eff` (`feat/const-data`, 2026-12-07)  
-Plan: [semantic-execution-optimization](../../../plans/semantic-execution-optimization/README.md)  
-Dependencies / activation: SCN-001; SCN-002–006 in canonical order; opt.semantic.candidate-index authority before open-world reuse.
+Plan: [semantic-execution-optimization](../../plans/semantic-execution-optimization/README.md)  
+Dependencies / activation: opt.compile.qualification-baseline; opt.compile.pre-provider-query-gates–006 in canonical order; opt.semantic.candidate-index authority before open-world reuse.
 
 ## Existing ownership
 
-- [SCN-002-pre-provider-query-gates](../../open/semantic-compilation-next-wave/SCN-002-pre-provider-query-gates.md)
-- [SCN-003-source-syntax-summaries](../../open/semantic-compilation-next-wave/SCN-003-source-syntax-summaries.md)
-- [SCN-004-open-world-candidate-buckets](../../open/semantic-compilation-next-wave/SCN-004-open-world-candidate-buckets.md)
-- [SCN-005-callable-body-evidence](../../open/semantic-compilation-next-wave/SCN-005-callable-body-evidence.md)
-- [SCN-006-body-value-reuse](../../open/semantic-compilation-next-wave/SCN-006-body-value-reuse.md)
-- [SCN-026-executable-cache-decision](../../open/semantic-compilation-next-wave/SCN-026-executable-cache-decision.md)
+- [opt.compile.pre-provider-query-gates](../open/opt.compile.pre-provider-query-gates.md)
+- [opt.compile.source-syntax-summaries](../open/opt.compile.source-syntax-summaries.md)
+- [opt.semantic.open-world-candidate-buckets](../open/opt.semantic.open-world-candidate-buckets.md)
+- [opt.semantic.callable-body-evidence](../open/opt.semantic.callable-body-evidence.md)
+- [opt.semantic.body-value-reuse](../open/opt.semantic.body-value-reuse.md)
+- [opt.artifact.executable-cache-decision](../open/opt.artifact.executable-cache-decision.md)
 
 This ticket is a coordinated execution slice, not a replacement specification or independent closure authority. Reconcile the owning ticket(s) at implementation HEAD; do not duplicate already-landed infrastructure.
 
@@ -26,12 +30,12 @@ Persistence policy distinguishes ValueAndEvidence, EvidenceOnly and SessionOnly;
 
 Source anchors (verify at implementation HEAD):
 
-- [`telos-semantic/src/incremental/policy.rs`](../../../../../telos-semantic/src/incremental/policy.rs)
-- [`telos-semantic/src/incremental/green.rs`](../../../../../telos-semantic/src/incremental/green.rs)
-- [`telos-semantic/src/db/query.rs`](../../../../../telos-semantic/src/db/query.rs)
-- [`telos-semantic/src/session.rs`](../../../../../telos-semantic/src/session.rs)
-- [`telos-core/src/modules/package_image.rs`](../../../../../telos-core/src/modules/package_image.rs)
-- [`telos-core/src/toolchain/execute.rs`](../../../../../telos-core/src/toolchain/execute.rs)
+- [`telos-semantic/src/incremental/policy.rs`](../../../../telos-semantic/src/incremental/policy.rs)
+- [`telos-semantic/src/incremental/green.rs`](../../../../telos-semantic/src/incremental/green.rs)
+- [`telos-semantic/src/db/query.rs`](../../../../telos-semantic/src/db/query.rs)
+- [`telos-semantic/src/session.rs`](../../../../telos-semantic/src/session.rs)
+- [`telos-core/src/modules/package_image.rs`](../../../../telos-core/src/modules/package_image.rs)
+- [`telos-core/src/toolchain/execute.rs`](../../../../telos-core/src/toolchain/execute.rs)
 
 ## Required target
 
@@ -39,12 +43,12 @@ Complete existing ARTF003 S6–S9/S12 work: independently validate authority and
 
 ## Implementation sequence
 
-1. Instrument actual provider entries, evidence-only green, served values, revalidated hits and early cutoff separately; measure validation/decode/relocation/materialization versus provider cost. Reuse SCN-001 counters, not a new recorder.
+1. Instrument actual provider entries, evidence-only green, served values, revalidated hits and early cutoff separately; measure validation/decode/relocation/materialization versus provider cost. Reuse opt.compile.qualification-baseline counters, not a new recorder.
 2. Finish S6 pre-provider gates using existing query engine. A typed acquisition result distinguishes retained/admitted/restored value, evidence-only, recompute and terminal. Never treat a digest as a typed result.
 3. Finish S7 structural declaration/source summaries using existing image/remapping infrastructure. Start with cheap structural products and measure cost; no speculative new whole-body format.
 4. Complete S8 candidate authority and S9A CallableBody dependency certification before enabling S9B reusable values. Inventory stable declaration/callable/type/value/evidence/row/pack/local binding/expression identities, source attachments, checked side tables, diagnostics and resource/producer compatibility.
 5. Admit immutable values with validation and bounded decoding/relocation; reject malformed or incomplete data and recompute. If compiler-private persistence is necessary, version and content-address it independently from normative executable semantics; never elevate advisory evidence to canonical authority.
-6. Support dependency implementation-only edit reuse only under precise observed products and current executable dependency authority. Coordinate SCN-026 lowering reuse and maintain atomic publication and source-free behavior.
+6. Support dependency implementation-only edit reuse only under precise observed products and current executable dependency authority. Coordinate opt.artifact.executable-cache-decision lowering reuse and maintain atomic publication and source-free behavior.
 
 ## Invariants and non-goals
 
@@ -56,9 +60,9 @@ No treating evidence-only as saved work, no persistence of uncertified open-worl
 
 ### Existing architecture: evidence and values are already separate
 
-[IncrementalRevision::try_mark_green](../../../../../telos-semantic/src/incremental/green.rs#L178-L220) compares input fingerprint and observed dependency products, then returns Green with CachedValueAvailability (digest or EvidenceOnly). The GreenOracle can run dependency providers; therefore a green root does not prove the entire acquisition performed no provider work. A recorded digest is not proof the corresponding value object is present or admissible.
+[IncrementalRevision::try_mark_green](../../../../telos-semantic/src/incremental/green.rs#L178-L220) compares input fingerprint and observed dependency products, then returns Green with CachedValueAvailability (digest or EvidenceOnly). The GreenOracle can run dependency providers; therefore a green root does not prove the entire acquisition performed no provider work. A recorded digest is not proof the corresponding value object is present or admissible.
 
-[ImportedQueryProducts](../../../../../telos-semantic/src/artifact/query_product_import.rs#L40-L110) already separates ready typed products from validated dependency-only evidence and requires an empty DB for its publication path; topological/fingerprint checks guard closed dependencies. Do not bypass these restrictions by inserting arbitrary restored products into a live generation. [PackageSemanticSessionSeed](../../../../../telos-core/src/modules/package_image.rs#L82-L105) and capture stats already distinguish resumed world/query data and provider counts. Build on them rather than introducing another compile cache.
+[ImportedQueryProducts](../../../../telos-semantic/src/artifact/query_product_import.rs#L40-L110) already separates ready typed products from validated dependency-only evidence and requires an empty DB for its publication path; topological/fingerprint checks guard closed dependencies. Do not bypass these restrictions by inserting arbitrary restored products into a live generation. [PackageSemanticSessionSeed](../../../../telos-core/src/modules/package_image.rs#L82-L105) and capture stats already distinguish resumed world/query data and provider counts. Build on them rather than introducing another compile cache.
 
 ### Patch A — acquisition outcome and provider boundary
 
@@ -77,11 +81,11 @@ Distinguish retained value, admitted/restored value, evidence-only green, missin
 
 | Family | First eligible slice / condition |
 |---|---|
-| Source/structural shells | SCN-003 stable input summaries; source ownership and syntax authority |
+| Source/structural shells | opt.compile.source-syntax-summaries stable input summaries; source ownership and syntax authority |
 | Headers/signatures | Complete observed declaration, generic and hierarchy dependencies; typed reconstruction |
-| Candidate/proof products | SCN-004 complete empty/negative/open-world authority |
-| CallableBody | SCN-005 closed observation census and complete checked body payload |
-| Lowering-ready products | SCN-026 executable identity/authority and source-free parity |
+| Candidate/proof products | opt.semantic.open-world-candidate-buckets complete empty/negative/open-world authority |
+| CallableBody | opt.semantic.callable-body-evidence closed observation census and complete checked body payload |
+| Lowering-ready products | opt.artifact.executable-cache-decision executable identity/authority and source-free parity |
 
 Do not persist a body that only includes expression types while omitting selected call boundaries, proof/evidence, coercions, static values, flow facts, stable binding/expression IDs, diagnostics or lowering-consumed sidecars. Inventory all consumers before selecting the schema. Local type/row/value/arena IDs must relocate through validated stable identities; no address or local index leakage.
 
@@ -107,13 +111,13 @@ Use PackageIncrementalCaptureStats and existing query metrics to distinguish pro
 
 ### Completion and ownership
 
-SCN-002/003 may progress without open-world authority; SCN-005/006 may not claim portable body coverage until SCN-004 and all consumed products are certified. Reconcile ARTF003 STATUS and existing query engine contracts. The provisional 90% green/25% provider-time gate is not a substitute for actual usable values served. Record provider-free reuse and semantic/executable parity on a representative fresh-process workload, not just a green-graph unit test.
+opt.compile.pre-provider-query-gates/003 may progress without open-world authority; opt.semantic.callable-body-evidence/006 may not claim portable body coverage until opt.semantic.open-world-candidate-buckets and all consumed products are certified. Reconcile ARTF003 STATUS and existing query engine contracts. The provisional 90% green/25% provider-time gate is not a substitute for actual usable values served. Record provider-free reuse and semantic/executable parity on a representative fresh-process workload, not just a green-graph unit test.
 
 ## Verification and acceptance
 
-- [ ] Use SCN-006's provisional ARTF003 gates: at least 90% representative eligible prior nodes green before provider and warm provider time <=25% of cold, with actual values served and eligibility denominator published; unrelated eligible body providers zero on one-body edit.
+- [ ] Use opt.semantic.body-value-reuse's provisional ARTF003 gates: at least 90% representative eligible prior nodes green before provider and warm provider time <=25% of cold, with actual values served and eligibility denominator published; unrelated eligible body providers zero on one-body edit.
 - [ ] Fresh process clean/no-op/body edit/signature/guard edit/dependency edit/revert/corrupt/missing/producer change/source-denied cases; canonical diagnostics, semantic and executable parity.
 - [ ] Per-family cost model demonstrates validation+decode+relocation+materialization cheaper than recomputation; report rejected/evidence-only and all prior nodes.
 - [ ] No duplicate cache format or persistence authority; reconcile canonical ARTF003 STATUS and SCN tickets after evidence.
 
-Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.

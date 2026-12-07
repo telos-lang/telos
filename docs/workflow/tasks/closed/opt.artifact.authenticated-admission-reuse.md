@@ -1,16 +1,20 @@
-# SCN-015 — Reuse admission across exact trust boundaries
+---
+ticket_code: T0104
+---
+
+# opt.artifact.authenticated-admission-reuse — Reuse admission across exact trust boundaries
 
 Priority: **P0 no-op; authority gated**  
-State: **CLOSED / FOCUSED_TESTED — [rank 6 evidence](../../../../plans/optimization/evidence/post-weave/rank-06-SCN-015.md)**\
+State: **CLOSED / FOCUSED_TESTED — [rank 6 evidence](../../../plans/optimization/evidence/post-weave/rank-06-opt.artifact.authenticated-admission-reuse.md)**\
 Dependencies: 014  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
 ## Existing ownership / references
 
-- [OPT-017-artifact-io-and-validation-reuse](../../open/optimization/OPT-017-artifact-io-and-validation-reuse.md)
-- [OPT-031-borrowed-artifact-admission-receipt](../optimization/OPT-031-borrowed-artifact-admission-receipt.md)
+- [opt.artifact.io-and-validation-reuse](../open/opt.artifact.io-and-validation-reuse.md)
+- [opt.artifact.borrowed-artifact-admission-receipt](opt.artifact.borrowed-artifact-admission-receipt.md)
 
-[Program](../../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -30,13 +34,13 @@ First thread a process-local non-forgeable typed receipt/admitted prefix owning 
 
 Same exact receipt reused once; modified bytes/deps/Universe/schema/limits, forged manifest or receipt, source-denied framework, malformed artifact all rejected or fully admitted. Process restart with no trusted receipt falls back. Report actual phase improvement, not assumed zero decode.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## API and trust-boundary integration
 
-At [execute.rs](../../../../../telos-core/src/toolchain/execute.rs) the validator returns Result<(), String> after full load, then compile closure loads prior again. At [engine.rs](../../../../../telos-core/src/incremental/engine.rs) `build_with_validated_incremental_compiler` accepts FnOnce validator and passes PriorBuild with bytes only. Proposed generic typed variant: validation returns an owned/borrowed admitted product tied to immutable backing and policy; compiler receives optional prior carrying that product. No-op simply uses the checked receipt and bytes to report/repair. Retain compatibility wrapper for validation returning unit; do not introduce Any/downcast or a global cache. An alternative is a closure-local single-use receipt keyed to exact bytes; avoid unsafe lifetimes or hidden global mutation.
+At [execute.rs](../../../../telos-core/src/toolchain/execute.rs) the validator returns Result<(), String> after full load, then compile closure loads prior again. At [engine.rs](../../../../telos-core/src/incremental/engine.rs) `build_with_validated_incremental_compiler` accepts FnOnce validator and passes PriorBuild with bytes only. Proposed generic typed variant: validation returns an owned/borrowed admitted product tied to immutable backing and policy; compiler receives optional prior carrying that product. No-op simply uses the checked receipt and bytes to report/repair. Retain compatibility wrapper for validation returning unit; do not introduce Any/downcast or a global cache. An alternative is a closure-local single-use receipt keyed to exact bytes; avoid unsafe lifetimes or hidden global mutation.
 
-In [package_executable.rs](../../../../../telos-core/src/modules/package_executable.rs), audit admit_package_set_with_target and LoadedPackageArtifact ownership. Reuse already validated prefix only when exact ordered dependency set, Universe and policy/limits match; preserve target-specific checks. Record separately header parse, byte integrity/hash, section decode, semantic authority composition, executable structural/CFG/case admission and capability check. A receipt must not silently bypass per-operation accounting limits, e.g. stricter validation or remaining allocation allowance.
+In [package_executable.rs](../../../../telos-core/src/modules/package_executable.rs), audit admit_package_set_with_target and LoadedPackageArtifact ownership. Reuse already validated prefix only when exact ordered dependency set, Universe and policy/limits match; preserve target-specific checks. Record separately header parse, byte integrity/hash, section decode, semantic authority composition, executable structural/CFG/case admission and capability check. A receipt must not silently bypass per-operation accounting limits, e.g. stricter validation or remaining allocation allowance.
 
 Canonical testing framework issuance is source-only: existing execute.rs checks universe.testing_framework_authority.contains before accepting a cache hit. No receipt may mint that capability from asserted source digest. Preserve compiler issuer and exact digest. Reassembled/new outputs are new bytes requiring their own validation unless the existing authority contract explicitly certifies a transformation.
 

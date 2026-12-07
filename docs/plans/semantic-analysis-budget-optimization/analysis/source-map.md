@@ -212,11 +212,11 @@ Owns guest static resource semantics. SBUD must preserve rather than replace it.
 
 Current concrete implementation owners:
 
-- SCO-001 — inference worklist;
-- SCO-003/004 — relation memo/traversal;
-- SCO-005/006/018 — row transaction/normalization/streaming diff;
-- SCO-007 — substitution/projection;
-- SCO-014 — broad counters;
-- SCO-017 — inference provenance-local merge.
+- opt.semantic.inference-worklist-solver — inference worklist;
+- opt.semantic.relation-context-memoization/004 — relation memo/traversal;
+- opt.semantic.row-solver-transaction-journal/006/018 — row transaction/normalization/streaming diff;
+- opt.semantic.substitution-and-projection-rewrite-memoization — substitution/projection;
+- opt.runtime.allocation-and-memory-observability — broad counters;
+- opt.semantic.inference-provenance-local-merge — inference provenance-local merge.
 
 SBUD remains the resource-contract owner across these changes.

@@ -39,6 +39,18 @@ Workspace setup itself claims no achieved improvements. Verified records are ind
 - [2026-12-06-runtime-prepared-invoke-sites.md](2026-12-06-runtime-prepared-invoke-sites.md)
 - [2026-12-06-runtime-prevalidated-route-plans.md](2026-12-06-runtime-prevalidated-route-plans.md)
 
-## 2026-12-07 — Runtime Intrinsics Fast-Path (RIF-004 / RIF-005 / RIF-006)
+## 2026-12-07 — RIF / opt.runtime.safepoint-polling-fast-path
 
 - [2026-12-07-runtime-intrinsics-certified-wrappers-and-indexing.md](2026-12-07-runtime-intrinsics-certified-wrappers-and-indexing.md)
+- [2026-12-07-runtime-intrinsics-entry-domain-soundness-and-safepoint-cadence.md](2026-12-07-runtime-intrinsics-entry-domain-soundness-and-safepoint-cadence.md)
+
+## 2026-12-07 — Runtime Intrinsics Fast-Path (opt.runtime.immediate-value-fast-paths / opt.data.structural-stdlib-fast-paths / opt.runtime.source-wrapper-intrinsics)
+
+- [2026-12-07-runtime-intrinsics-certified-wrappers-and-indexing.md](2026-12-07-runtime-intrinsics-certified-wrappers-and-indexing.md)
+
+## 2026-12-07 — Semantic Execution Optimization Wave A
+
+- [2026-12-07-semantic-inference-edge-worklist.md](2026-12-07-semantic-inference-edge-worklist.md)
+- [2026-12-07-semantic-candidate-index-and-selector-buckets.md](2026-12-07-semantic-candidate-index-and-selector-buckets.md)
+- [2026-12-07-semantic-relation-cache-hit-path.md](2026-12-07-semantic-relation-cache-hit-path.md)
+- [2026-12-07-semantic-substitution-closed-disjoint-deps.md](2026-12-07-semantic-substitution-closed-disjoint-deps.md)

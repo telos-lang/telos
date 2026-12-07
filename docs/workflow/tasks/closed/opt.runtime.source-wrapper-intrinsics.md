@@ -1,8 +1,12 @@
-# RIF-006 — Certified source-wrapper intrinsics
+---
+ticket_code: T0006
+---
+
+# opt.runtime.source-wrapper-intrinsics — Certified source-wrapper intrinsics
 
 Priority: **P1–P2**  
-State: **CLOSED / VERIFIED** ([evidence](../../../../plans/runtime-intrinsics-fast-path/RIF-006-EVIDENCE.md))  
-Depends on: RIF-001, RIF-002, RIF-005, RIF-008, RIF-010.
+State: **CLOSED / VERIFIED** ([evidence](../../plans/runtime-intrinsics-fast-path/opt.runtime.source-wrapper-intrinsics-EVIDENCE.md))  
+Depends on: opt.proof.runtime-intrinsic-identity-and-proof, opt.bytecode.bytecode-and-vm-execution, opt.data.structural-stdlib-fast-paths, opt.artifact.artifact-validation-and-parity, opt.call.selected-call-intrinsic-lowering.
 
 ## 1. Objective
 
@@ -36,11 +40,11 @@ The VM must not pattern-match source text.
 
 ## 2. Normative references
 
-- [../ARCHITECTURE.md](../../../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../SEMANTIC-AUTHORITY.md](../../../../plans/runtime-intrinsics-fast-path/SEMANTIC-AUTHORITY.md)
-- [../DATA-MODEL.md](../../../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
-- [../ARTIFACT-CONTRACT.md](../../../../plans/runtime-intrinsics-fast-path/ARTIFACT-CONTRACT.md)
-- [../VERIFICATION.md](../../../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
+- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
+- [../SEMANTIC-AUTHORITY.md](../../plans/runtime-intrinsics-fast-path/SEMANTIC-AUTHORITY.md)
+- [../DATA-MODEL.md](../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
+- [../ARTIFACT-CONTRACT.md](../../plans/runtime-intrinsics-fast-path/ARTIFACT-CONTRACT.md)
+- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
 
 ---
 
@@ -222,7 +226,7 @@ If this proof is not already available, leave that wrapper generic.
 
 ## 12. Compiler lowering
 
-RIF-010 supplies the generic selected-call intrinsic hook.
+opt.call.selected-call-intrinsic-lowering supplies the generic selected-call intrinsic hook.
 
 When the selected wrapper call site has a valid certificate, publish:
 
@@ -381,7 +385,7 @@ A wrapper with negligible call frequency should not drive certificate complexity
 
 ## 21. Non-goals
 
-RIF-006 does not implement:
+opt.runtime.source-wrapper-intrinsics does not implement:
 
 - general inlining;
 - arbitrary constant folding;
@@ -395,4 +399,4 @@ RIF-006 does not implement:
 
 ## 22. Exit criteria
 
-RIF-006 is complete when one canonical source wrapper is replaced end-to-end by an existing runtime intrinsic under a durable certificate, including source-free admission, and any behavior-relevant body change reliably removes/rejects that authority.
+opt.runtime.source-wrapper-intrinsics is complete when one canonical source wrapper is replaced end-to-end by an existing runtime intrinsic under a durable certificate, including source-free admission, and any behavior-relevant body change reliably removes/rejects that authority.

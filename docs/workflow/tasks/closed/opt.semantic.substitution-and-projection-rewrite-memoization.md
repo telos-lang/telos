@@ -1,10 +1,14 @@
-# SCO-007 — Make substitution and projection rewriting relevance-aware
+---
+ticket_code: T0122
+---
+
+# opt.semantic.substitution-and-projection-rewrite-memoization — Make substitution and projection rewriting relevance-aware
 
 Priority: **P1**  
-State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)**  
-Parent: [OPT-006](../../open/optimization/OPT-006-compiler-inference-and-proof-work.md)  
+State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending opt.runtime.observability-and-performance-qualification)**  
+Parent: [opt.compile.inference-and-proof-work](../open/opt.compile.inference-and-proof-work.md)  
 Primary source: `telos-semantic/src/types/substitution.rs`  
-Prerequisite: SCO-014. Benefits from SCO-008.
+Prerequisite: opt.runtime.allocation-and-memory-observability. Benefits from opt.semantic.type-store-borrowed-interning.
 
 ## Verified source behavior
 
@@ -96,7 +100,7 @@ When output allocation cannot be deferred because of borrow constraints, use reu
 
 ## Phase D — remove dispatch clone
 
-SCO-007 shares the same borrowing problem as SCO-004. Do not leave `store.get(ty).clone()` as the permanent dispatcher after relevance/memo work.
+opt.semantic.substitution-and-projection-rewrite-memoization shares the same borrowing problem as opt.semantic.borrowed-relation-views-and-scratch-elision. Do not leave `store.get(ty).clone()` as the permanent dispatcher after relevance/memo work.
 
 Preferred design: inspect variant + compact child IDs without cloning recursive payload, release borrow, then recurse.
 
@@ -153,4 +157,4 @@ A large tree with a nonempty but irrelevant substitution must become approximate
 
 ## Next-wave execution linkage (2026-12-05)
 
-Residual implementation/qualification: [SCN-010](../semantic-compilation-next-wave/SCN-010-probe-local-exact-reuse.md), [SCN-022](../../open/semantic-compilation-next-wave/SCN-022-remaining-hotspots-and-deferrals.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.
+Residual implementation/qualification: [opt.semantic.probe-local-exact-reuse](opt.semantic.probe-local-exact-reuse.md), [opt.compile.remaining-hotspots-and-deferrals](../open/opt.compile.remaining-hotspots-and-deferrals.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.

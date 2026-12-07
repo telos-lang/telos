@@ -50,7 +50,7 @@ Lazy import is a cost hypothesis pending the admission/decode census, not a conf
 
 ## Dependency and ownership decisions
 
-SCN-001 gates performance claims for all tickets. SCN-004 is the canonical candidate-authority contract, while the new candidate-index ticket owns concrete search reduction and coordinates its certification. SCN-002/003 may advance while candidate indexing is in progress; SCN-005/006 portable open-world values require certified complete observations. SBUD-004/005 retain production flow obligations notwithstanding SCN-007/008 focused infrastructure closure. SCN-024/013 own retained-session residuals. SCO-005 row rollback is reused rather than recreated. Preserve SCO-001/002/003/007 existing improvements.
+opt.compile.qualification-baseline gates performance claims for all tickets. opt.semantic.open-world-candidate-buckets is the canonical candidate-authority contract, while the new candidate-index ticket owns concrete search reduction and coordinates its certification. opt.compile.pre-provider-query-gates/003 may advance while candidate indexing is in progress; opt.semantic.callable-body-evidence/006 portable open-world values require certified complete observations. opt.semantic.cfg-worklist-loop-fixed-point-analysis/005 retain production flow obligations notwithstanding opt.semantic.flow-transfer-identity/008 focused infrastructure closure. opt.semantic.retained-session-delta-floor/013 own retained-session residuals. opt.semantic.row-solver-transaction-journal row rollback is reused rather than recreated. Preserve opt.semantic.inference-worklist-solver/002/003/007 existing improvements.
 
 ## Stop conditions
 

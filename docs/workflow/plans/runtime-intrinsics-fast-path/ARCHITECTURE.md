@@ -70,10 +70,10 @@ Consequences:
 4. Use direct selected invocation when callable activation remains semantically required.
 5. Use generic dispatch only when the call is not safely covered by stronger proof.
 
-RIF and RTO-004 therefore have different boundaries:
+RIF and opt.call.statically-selected-direct-invoke therefore have different boundaries:
 
 ```text
-RTO-004
+opt.call.statically-selected-direct-invoke
   selected target
     -> callable activation
     -> kernel
@@ -340,7 +340,7 @@ An immediate-i64 executor therefore requires a representation test.
 
 ### Guaranteed
 
-A dedicated physical-representation proof owner (RIF-016, or an explicitly equivalent durable compiler/semantic proof) proves the exact physical form needed by the executor.
+A dedicated physical-representation proof owner (opt.proof.guaranteed-representation-proofs, or an explicitly equivalent durable compiler/semantic proof) proves the exact physical form needed by the executor.
 
 Semantic type spelling alone is never the guarantee. In particular, static `Int` does not imply immediate i64.
 
@@ -950,8 +950,8 @@ may be quickened to a resolved input plan that reads locals directly and skips r
 
 Physical dispatch elision is subject to **two additional correctness prerequisites**:
 
-1. a complete in-memory independent-entry/branch-target inventory (RIF-015), because the pre-RIF `Chunk::branch_targets()` does not enumerate every live conditional branch form;
-2. the shared execution-control batching contract from RTO-008, because the current VM services execution control and GC/reactor safepoints before every opcode.
+1. a complete in-memory independent-entry/branch-target inventory (opt.bytecode.cfg-transform-safety), because the pre-RIF `Chunk::branch_targets()` does not enumerate every live conditional branch form;
+2. the shared execution-control batching contract from opt.runtime.safepoint-polling-fast-path, because the current VM services execution control and GC/reactor safepoints before every opcode.
 
 Without those prerequisites the runtime may discover/record a candidate plan, but it must not physically skip logical producer dispatches in the default execution mode.
 
@@ -987,15 +987,15 @@ RIF does not define a private safepoint system.
 
 It uses the VM's normal safepoint and execution-control legality rules.
 
-RTO-008 owns reduction of common reactor/safepoint polling overhead **and the shared legality contract for batching multiple logical bytecodes between service points**.
+opt.runtime.safepoint-polling-fast-path owns reduction of common reactor/safepoint polling overhead **and the shared legality contract for batching multiple logical bytecodes between service points**.
 
-Baseline RIF opcodes can land before RTO-008 because one intrinsic remains one ordinary dispatch-loop instruction.
+Baseline RIF opcodes can land before opt.runtime.safepoint-polling-fast-path because one intrinsic remains one ordinary dispatch-loop instruction.
 
 The plans are complementary:
 
 - baseline RIF reduces generic dispatch/activation inside one VM instruction;
-- RTO-008 reduces the common prefix cost of remaining VM operations;
-- RIF-011/RIF-012/RIF-014 may physically remove additional dispatch-loop iterations only under RTO-008's batching/service-cadence contract.
+- opt.runtime.safepoint-polling-fast-path reduces the common prefix cost of remaining VM operations;
+- opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion/opt.runtime.intrinsic-micro-runs may physically remove additional dispatch-loop iterations only under opt.runtime.safepoint-polling-fast-path's batching/service-cadence contract.
 
 Intrinsic kernels that allocate must leave live operands rooted until allocation is safe and must publish the result before the next safepoint boundary that can observe it.
 

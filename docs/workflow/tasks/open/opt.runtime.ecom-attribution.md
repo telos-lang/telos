@@ -1,11 +1,15 @@
-# RTO-001 — Attribute Ecom guest-runtime cost with zero-cost-off counters
+---
+ticket_code: T0067
+---
+
+# opt.runtime.ecom-attribution — Attribute Ecom guest-runtime cost with zero-cost-off counters
 
 Priority: **P0 / first implementation**  
 State: **OPEN / PARTIAL — baseline and counters captured; callable attribution is still missing**\
 Primary workloads: all Ecom runtime benchmarks.  
-Canonical owners: OPT-010, PERF003.C1 performance instrumentation, existing `opcode-histogram`.
+Canonical owners: opt.runtime.observability-and-performance-qualification, PERF003.C1 performance instrumentation, existing `opcode-histogram`.
 
-2026-12-06 reconciliation: [rank 0](../../../../plans/optimization/evidence/post-weave/rank-00-SCN-001-RTO-001.md) provides release baselines and broad runtime counters, but its three Ecom records report `bound=0` and the other callable representation counts are also zero. The acceptance question identifying Ecom's `apply` representation therefore remains unanswered; keep RTO-001 open.
+2026-12-06 reconciliation: [rank 0](../../../plans/optimization/evidence/post-weave/rank-00-opt.compile.qualification-baseline-opt.runtime.ecom-attribution.md) provides release baselines and broad runtime counters, but its three Ecom records report `bound=0` and the other callable representation counts are also zero. The acceptance question identifying Ecom's `apply` representation therefore remains unanswered; keep opt.runtime.ecom-attribution open.
 
 ## Problem
 
@@ -21,7 +25,7 @@ The repository already has the correct instrumentation philosophy:
 - the established rule that **counting builds are never timed**;
 - `telos-observability` and PERF003.C1 for coarse phase/metric reporting.
 
-RTO-001 must extend those systems. It must not introduce a second general telemetry framework.
+opt.runtime.ecom-attribution must extend those systems. It must not introduce a second general telemetry framework.
 
 ## Recommended solution — normative
 
@@ -241,19 +245,19 @@ Normalize pricing by order and fiscal by rate application.
 
 ## Implementation slices
 
-### RTO-001A — extend opcode/run report
+### opt.runtime.ecom-attribution (slice A) — extend opcode/run report
 
 Add no new mechanism besides existing opcode histogram integration and run metadata.
 
-### RTO-001B — call/operator counters
+### opt.runtime.ecom-attribution (slice B) — call/operator counters
 
 Instrument `invoke_at`, bilateral bytecodes and activation seams.
 
-### RTO-001C — product/allocation counters
+### opt.runtime.ecom-attribution (slice C) — product/allocation counters
 
 Expose LANG005 `MaterializationReason` counts and Heap object-category counts.
 
-### RTO-001D — safepoint/reactor/GC counters
+### opt.runtime.ecom-attribution (slice D) — safepoint/reactor/GC counters
 
 Instrument execution-control, reactor ingress and collection boundaries.
 
@@ -261,7 +265,7 @@ Do not land all counters as unconditional production fields.
 
 ## Acceptance
 
-RTO-001 is complete when the three Ecom benchmarks can answer, with counts:
+opt.runtime.ecom-attribution is complete when the three Ecom benchmarks can answer, with counts:
 
 1. how many warm ordinary sends still decode selector/layout structure;
 2. how much bilateral machinery executes per fiscal application;

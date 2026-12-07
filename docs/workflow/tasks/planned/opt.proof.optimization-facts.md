@@ -1,3 +1,7 @@
+---
+ticket_code: T0020
+---
+
 # opt.proof.optimization-facts — Project semantic authority into optimizer-consumable facts
 
 State: **PLANNED / NOT AUTHORIZED**  
@@ -5,8 +9,8 @@ Rank: **4 of 17**
 Priority: **P0**  
 Estimated effort: **M–L**  
 Expected benefit: **Strategic enabler**  
-Plan: [evaluate-data-opt](../../../../plans/evaluate-data-opt/README.md)  
-Register: [ticket register](../../../../plans/evaluate-data-opt/tickets/README.md)
+Plan: [evaluate-data-opt](../../../plans/evaluate-data-opt/README.md)  
+Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
 
 ## Executive target
 

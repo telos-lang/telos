@@ -1,3 +1,7 @@
+---
+ticket_code: T0142
+---
+
 # opt.semantic.snapshot-delta — Eliminate retained-session global copy and scan floors
 
 State: **PLANNED / NOT AUTHORIZED**  
@@ -6,15 +10,15 @@ Priority: **P1**
 Estimated effort: **M–L**  
 Expected benefit: **High for small edits in large workspaces**  
 Audit baseline: `5e18f8cfc8a3ea3f9d4ba3bcaad6e9fa622e8eff` (`feat/const-data`, 2026-12-07)  
-Plan: [semantic-execution-optimization](../../../plans/semantic-execution-optimization/README.md)  
-Dependencies / activation: SCN-001; coordinate SCN-013 and SCN-024; independent of portable body values.
+Plan: [semantic-execution-optimization](../../plans/semantic-execution-optimization/README.md)  
+Dependencies / activation: opt.compile.qualification-baseline; coordinate opt.compile.scheduler-delta-journal and opt.semantic.retained-session-delta-floor; independent of portable body values.
 
 ## Existing ownership
 
-- [SCN-013-scheduler-delta-journal](../../open/semantic-compilation-next-wave/SCN-013-scheduler-delta-journal.md)
-- [SCN-024-retained-session-delta-floor](../../open/semantic-compilation-next-wave/SCN-024-retained-session-delta-floor.md)
-- [SCO-016-semantic-db-transaction-delta-journal](../../open/semantic-compilation-optimization/SCO-016-semantic-db-transaction-delta-journal.md)
-- [SCO-010-persistent-snapshot-roots](../../closed/semantic-compilation-optimization/SCO-010-persistent-snapshot-roots.md)
+- [opt.compile.scheduler-delta-journal](../open/opt.compile.scheduler-delta-journal.md)
+- [opt.semantic.retained-session-delta-floor](../open/opt.semantic.retained-session-delta-floor.md)
+- [opt.semantic.semantic-db-transaction-delta-journal](../open/opt.semantic.semantic-db-transaction-delta-journal.md)
+- [opt.semantic.persistent-snapshot-roots](../closed/opt.semantic.persistent-snapshot-roots.md)
 
 This ticket is a coordinated execution slice, not a replacement specification or independent closure authority. Reconcile the owning ticket(s) at implementation HEAD; do not duplicate already-landed infrastructure.
 
@@ -24,12 +28,12 @@ Retained session clones several maps/roots; actual cost varies between Arc/root 
 
 Source anchors (verify at implementation HEAD):
 
-- [`telos-semantic/src/session.rs#L2232`](../../../../../telos-semantic/src/session.rs#L2232)
-- [`telos-semantic/src/session.rs#L2818`](../../../../../telos-semantic/src/session.rs#L2818)
-- [`telos-semantic/src/session.rs#L4357-L4360`](../../../../../telos-semantic/src/session.rs#L4357-L4360)
-- [`telos-semantic/src/session.rs#L5511-L5512`](../../../../../telos-semantic/src/session.rs#L5511-L5512)
-- [`telos-semantic/src/session.rs#L11671`](../../../../../telos-semantic/src/session.rs#L11671)
-- [`telos-semantic/src/db/mod.rs#L679-L700`](../../../../../telos-semantic/src/db/mod.rs#L679-L700)
+- [`telos-semantic/src/session.rs#L2232`](../../../../telos-semantic/src/session.rs#L2232)
+- [`telos-semantic/src/session.rs#L2818`](../../../../telos-semantic/src/session.rs#L2818)
+- [`telos-semantic/src/session.rs#L4357-L4360`](../../../../telos-semantic/src/session.rs#L4357-L4360)
+- [`telos-semantic/src/session.rs#L5511-L5512`](../../../../telos-semantic/src/session.rs#L5511-L5512)
+- [`telos-semantic/src/session.rs#L11671`](../../../../telos-semantic/src/session.rs#L11671)
+- [`telos-semantic/src/db/mod.rs#L679-L700`](../../../../telos-semantic/src/db/mod.rs#L679-L700)
 
 ## Required target
 
@@ -40,8 +44,8 @@ Small edits touch only contribution-local state; previous snapshots remain immut
 1. Inventory each transaction-entry, comparison, freeze and publication clone/scan: concrete container, ownership, entries, bytes, previous-reader lifetime and measured time. Census scheduler_mut production callers before activating its residual work.
 2. Use existing contribution delta and mutation sites to identify changed/retired modules/declarations/callables and dependency edges. Eliminate rediscovery by full scans only where complete removal/readd and diagnostics authority proven.
 3. For measured dominant roots select existing per-key journal, persistent root or per-module shared shard; preserve deterministic ordering and old snapshot readers. Avoid mutable published snapshots and keep retained TypeStore identity semantics.
-4. Where scheduler clone is exercised materially, replace open-ended mutable exposure with journaled operations and restore membership/order on rollback. If no material production path, record deferral under SCN-013.
-5. Exercise failpoints for each root and stage, cancellation and edit/revert; measure retained-history growth independently of workspace size. Reconcile SCN-024 rather than creating parallel snapshot authority.
+4. Where scheduler clone is exercised materially, replace open-ended mutable exposure with journaled operations and restore membership/order on rollback. If no material production path, record deferral under opt.compile.scheduler-delta-journal.
+5. Exercise failpoints for each root and stage, cancellation and edit/revert; measure retained-history growth independently of workspace size. Reconcile opt.semantic.retained-session-delta-floor rather than creating parallel snapshot authority.
 
 ## Invariants and non-goals
 
@@ -53,7 +57,7 @@ No wholesale map conversion, no rollback by mutating old readers, no replacement
 
 ### Distinguish copies from handles
 
-A clone in session.rs can be an inexpensive Arc handle, a persistent map root, a sharded container with local copy-on-write, or a complete entry/deep payload copy. Do not optimize by grep count. The existing [QueryScheduler](../../../../../telos-semantic/src/db/scheduler.rs) is small and exposes enqueue/pop/clear; db/mod.rs snapshots it conditionally through scheduler_mut. The presence of a clone does not show that production one-body edits exercise it. SCN-024 owns the retained-session floor and SCN-013 the scheduler-specific census/journal.
+A clone in session.rs can be an inexpensive Arc handle, a persistent map root, a sharded container with local copy-on-write, or a complete entry/deep payload copy. Do not optimize by grep count. The existing [QueryScheduler](../../../../telos-semantic/src/db/scheduler.rs) is small and exposes enqueue/pop/clear; db/mod.rs snapshots it conditionally through scheduler_mut. The presence of a clone does not show that production one-body edits exercise it. opt.semantic.retained-session-delta-floor owns the retained-session floor and opt.compile.scheduler-delta-journal the scheduler-specific census/journal.
 
 ### Patch A — per-root attribution sheet
 
@@ -89,7 +93,7 @@ Prefer a per-key journal for dense mutable state with short transactions, immuta
 
 ### Patch C — conditional scheduler journal
 
-First trace actual scheduler_mut callers and transaction frequency. If exercised materially, restrict mutable access to journal-aware operations. Inverse operations restore membership, ordering and any dedup state; clear requires a bounded ownership strategy rather than accidentally recording full history for every enqueue. Nested/failed transactions must restore the exact previous logical queue and dependency graph. If scheduler snapshots are immaterial, document the evidence under SCN-013 and focus on dominant roots instead.
+First trace actual scheduler_mut callers and transaction frequency. If exercised materially, restrict mutable access to journal-aware operations. Inverse operations restore membership, ordering and any dedup state; clear requires a bounded ownership strategy rather than accidentally recording full history for every enqueue. Nested/failed transactions must restore the exact previous logical queue and dependency graph. If scheduler snapshots are immaterial, document the evidence under opt.compile.scheduler-delta-journal and focus on dominant roots instead.
 
 ### Patch D — publication and lifetime verification
 
@@ -102,13 +106,13 @@ First trace actual scheduler_mut callers and transaction frequency. If exercised
 | Repeat edit/revert with history retained | Predictable retained memory, no orphaned generations |
 | Cold rebuild after edit | Equivalent canonical output |
 
-Use fixed one-body edits over increasing workspace sizes; report copy/scan counts for optimized roots and unrelated workspace size, including source diff and mandatory validation separately. Use a second matrix with fixed workspace but increasing retained revision history. Track old reader lifetime, peak RSS, retained bytes after drop, and ordinary lookup overhead. A successful local root migration is not complete SCN-024 if another dominant global floor remains; name and rank residual roots.
+Use fixed one-body edits over increasing workspace sizes; report copy/scan counts for optimized roots and unrelated workspace size, including source diff and mandatory validation separately. Use a second matrix with fixed workspace but increasing retained revision history. Track old reader lifetime, peak RSS, retained bytes after drop, and ordinary lookup overhead. A successful local root migration is not complete opt.semantic.retained-session-delta-floor if another dominant global floor remains; name and rank residual roots.
 
 ## Verification and acceptance
 
 - [ ] Fixed one-body change with growing unrelated modules: optimized root has no full-entry scan/copy, recorded provider counts and copied entries stay local.
 - [ ] Held previous snapshot, failpoints, deletion/readdition, cancellation, diagnostic retirement and cold/warm canonical parity.
 - [ ] Track peak and retained RSS over repeated edit/revert; distinguish cheap root handles from deep copies and avoid regression in normal reads.
-- [ ] Defer unmeasured/immaterial roots with evidence; no false closure of SCN-024 based on scheduler alone.
+- [ ] Defer unmeasured/immaterial roots with evidence; no false closure of opt.semantic.retained-session-delta-floor based on scheduler alone.
 
-Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.

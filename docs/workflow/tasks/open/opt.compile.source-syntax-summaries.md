@@ -1,4 +1,8 @@
-# SCN-003 — Introduce portable declaration/source summaries (ARTF003 S7)
+---
+ticket_code: T0092
+---
+
+# opt.compile.source-syntax-summaries — Introduce portable declaration/source summaries (ARTF003 S7)
 
 Priority: **P0 incremental**  
 State: **OPEN — portable S7 source summaries remain unimplemented**\
@@ -7,9 +11,9 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 
 ## Existing ownership / references
 
-- [OPT-005-compiler-incremental-query-locality](../optimization/OPT-005-compiler-incremental-query-locality.md)
+- [opt.compile.incremental-query-locality](opt.compile.incremental-query-locality.md)
 
-[Program](../../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -29,11 +33,11 @@ Define module, declaration, callable-signature, field and import syntax summarie
 
 Body edit, whitespace/range movement, add/delete, overload reorder, import alias and edit/revert fixtures; unaffected summary fingerprints remain equal; affected providers see changed direct inputs; deterministic encoding and cold parity.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Product layout and change classification
 
-Use [structural_hash.rs](../../../../../telos-ast/src/structural_hash.rs), [module query products](../../../../../telos-modules/src/query.rs), [source](../../../../../telos-modules/src/source.rs) and [semantic session](../../../../../telos-semantic/src/session.rs). Extend current portable fingerprint formulas; do not introduce a parallel syntax identity registry.
+Use [structural_hash.rs](../../../../telos-ast/src/structural_hash.rs), [module query products](../../../../telos-modules/src/query.rs), [source](../../../../telos-modules/src/source.rs) and [semantic session](../../../../telos-semantic/src/session.rs). Extend current portable fingerprint formulas; do not introduce a parallel syntax identity registry.
 
 | Summary (proposed name) | Inputs | Excluded from semantic fingerprint |
 |---|---|---|
@@ -45,4 +49,4 @@ Use [structural_hash.rs](../../../../../telos-ast/src/structural_hash.rs), [modu
 
 Keep body digest and attachment/range digest separately. A body edit can affect inferred return products despite unchanged signature syntax. Whitespace edits may shift every range: don't serve old diagnostic spans unless remapped or rebuilt. Include schema/producer version in durable encoding and distinguish absent optional value from empty. Use canonical stable identity even when overload insertion moves ordinal positions; if existing owner discriminator cannot disambiguate overloads safely, invalidate the affected owner bucket rather than guessing.
 
-Build summaries in changed parse/link modules, compare previous by stable key, emit added/changed/retired sets. Wire to SCN-002B. Demonstrate declaration-local work on a wide module, not only modules without structural changes. Avoid persisting duplicate entire ASTs.
+Build summaries in changed parse/link modules, compare previous by stable key, emit added/changed/retired sets. Wire to opt.compile.pre-provider-query-gates (slice B). Demonstrate declaration-local work on a wide module, not only modules without structural changes. Avoid persisting duplicate entire ASTs.

@@ -1,11 +1,15 @@
-# SCO-004 — Remove canonical TypeData clones and proportional scratch from relation traversal
+---
+ticket_code: T0119
+---
+
+# opt.semantic.borrowed-relation-views-and-scratch-elision — Remove canonical TypeData clones and proportional scratch from relation traversal
 
 Priority: **P0**  
-State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)**  
-Parent: [OPT-006](../../open/optimization/OPT-006-compiler-inference-and-proof-work.md)  
+State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending opt.runtime.observability-and-performance-qualification)**  
+Parent: [opt.compile.inference-and-proof-work](../open/opt.compile.inference-and-proof-work.md)  
 Primary source: `telos-semantic/src/types/relation.rs`  
 Related: `types/store.rs`  
-Depends on SCO-014; integrates with SCO-003.
+Depends on opt.runtime.allocation-and-memory-observability; integrates with opt.semantic.relation-context-memoization.
 
 ## Verified source anchors
 
@@ -98,4 +102,4 @@ Any unavoidable visited/temporary structures should live in `RelationContext` an
 
 ## Next-wave execution linkage (2026-12-05)
 
-Residual implementation/qualification: [SCN-009](../semantic-compilation-next-wave/SCN-009-definitive-relation-scope.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.
+Residual implementation/qualification: [opt.semantic.definitive-relation-scope](opt.semantic.definitive-relation-scope.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.

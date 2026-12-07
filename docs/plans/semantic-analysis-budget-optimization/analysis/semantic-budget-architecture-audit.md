@@ -60,7 +60,7 @@ It does **not** establish:
 - whether 10,000 is a good final default;
 - that invalidation/recomputation across SemanticDb was the cause.
 
-SBUD-003 instrumentation is required before assigning percentages.
+opt.semantic.work-attribution-and-budget-diagnostics instrumentation is required before assigning percentages.
 
 ## 3. QueryBudget semantics today
 
@@ -153,7 +153,7 @@ However, body/finalization logic does not define one complete expression-to-call
 
 This means “resource terminal survives at expression level” is not equivalent to “resource terminal reaches the query driver unchanged.”
 
-SBUD-001 must introduce one deterministic terminal precedence/mapping and an operational report sidecar.
+opt.semantic.preserve-resource-outcomes-and-budget-provenance must introduce one deterministic terminal precedence/mapping and an operational report sidecar.
 
 ## 6. Shared checker control and its boundary
 
@@ -175,7 +175,7 @@ The problem is that `QueryBudget` itself is `Copy`, DB/provider APIs pass it by 
 - sharing hard resource authority;
 - starting a genuinely independent root operation.
 
-SBUD-002 defines that distinction.
+opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes defines that distinction.
 
 ## 7. Fixed-point replay amplification
 
@@ -208,7 +208,7 @@ This is the primary architectural explanation for why helper extraction can have
 
 But the checker does not execute semantic transfer from this graph. `FlowNode` has no direct source-transfer payload beyond `Statement(usize)`/range/kind, and nested expression nodes do not expose a complete reusable transfer object.
 
-SBUD-004 should add an attachment/transfer layer to the existing graph rather than building a parallel CFG.
+opt.semantic.cfg-worklist-loop-fixed-point-analysis should add an attachment/transfer layer to the existing graph rather than building a parallel CFG.
 
 ## 9. Flow-state work violates the current resource story in two ways
 
@@ -262,13 +262,13 @@ Verified consequences in current production source include:
 
 This violates the established semantic epistemic rule that inability to prove is not proof of falsehood.
 
-SBUD-011 is a P0 correctness ticket independent of performance tuning.
+opt.semantic.bounded-authoritative-relation-calls is a P0 correctness ticket independent of performance tuning.
 
 ## 11. Row convenience API has the same class of defect
 
 `RecordRowSolver<TypeId>::unify` has a controlled internal solver but wraps it with fresh control and maps both cancellation and budget exhaustion to `RecordRowFailure::KindMismatch`.
 
-This must be corrected in SBUD-001. SCO-005/SCO-006/SCO-018 still own the separate performance work of replacing whole-solver clones, optimizing row normalization/lacks handling, and reducing proportional row-shape temporaries.
+This must be corrected in opt.semantic.preserve-resource-outcomes-and-budget-provenance. opt.semantic.row-solver-transaction-journal/opt.semantic.row-normalization-and-lacks-index/opt.semantic.row-unification-streaming-diff still own the separate performance work of replacing whole-solver clones, optimizing row normalization/lacks handling, and reducing proportional row-shape temporaries.
 
 ## 12. Finite static iteration currently multiplies allowance
 
@@ -284,7 +284,7 @@ The closure is invoked by the loop solver and the final pass, so one source site
 
 This undermines any attempt to interpret `max_steps` as a stable hard ceiling and means convergence behavior changes available capacity.
 
-SBUD-009 requires one idempotent grant per semantic static-iteration instance and a separate non-increasable hard ledger.
+opt.semantic.finite-grants-and-static-budget-boundary requires one idempotent grant per semantic static-iteration instance and a separate non-increasable hard ledger.
 
 ## 13. Static evaluation is a separate resource domain
 
@@ -324,7 +324,7 @@ Missing for root-cause attribution:
 - hard authority/query scope usage;
 - top charged source regions.
 
-SBUD-003 extends existing telemetry rather than creating a second framework.
+opt.semantic.work-attribution-and-budget-diagnostics extends existing telemetry rather than creating a second framework.
 
 ## 15. Target architecture
 
@@ -350,33 +350,33 @@ The key semantic property is:
 
 ### Phase A — correctness and authority
 
-- SBUD-001 terminal/report preservation;
-- SBUD-011 bounded authoritative relations;
-- SBUD-002 explicit resource scope;
-- SBUD-009 idempotent finite grants.
+- opt.semantic.preserve-resource-outcomes-and-budget-provenance terminal/report preservation;
+- opt.semantic.bounded-authoritative-relation-calls bounded authoritative relations;
+- opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes explicit resource scope;
+- opt.semantic.finite-grants-and-static-budget-boundary idempotent finite grants.
 
 ### Phase B — observability
 
-- SBUD-003 work attribution;
-- SCO-014 budget-relevant structural/allocation counters.
+- opt.semantic.work-attribution-and-budget-diagnostics work attribution;
+- opt.runtime.allocation-and-memory-observability budget-relevant structural/allocation counters.
 
 Run the unsplit scanner and establish an actual work breakdown.
 
 ### Phase C — loop architecture
 
-- SBUD-004 executable CFG/worklist stabilization;
-- SBUD-005 exact probe-local reuse using existing SCO mechanisms.
+- opt.semantic.cfg-worklist-loop-fixed-point-analysis executable CFG/worklist stabilization;
+- opt.semantic.probe-local-semantic-reuse exact probe-local reuse using existing SCO mechanisms.
 
 ### Phase D — specialized hot work
 
-- SBUD-006 solver/proof resource integration;
-- SBUD-007 coverage/GADT scaling;
-- SBUD-008 flow-state work/memory.
+- opt.semantic.inference-relation-projection-proof-work solver/proof resource integration;
+- opt.semantic.coverage-gadt-row-budget-scaling coverage/GADT scaling;
+- opt.semantic.flow-state-work-and-memory-accounting flow-state work/memory.
 
 ### Phase E — policy cleanup and qualification
 
-- SBUD-012 dimension cleanup;
-- SBUD-010 scaling/cold-warm qualification;
+- opt.semantic.budget-dimension-ownership-and-enforcement dimension cleanup;
+- opt.semantic.scaling-regression-and-qualification scaling/cold-warm qualification;
 - only then reconsider defaults.
 
 ## 17. Decision summary

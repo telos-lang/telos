@@ -1,9 +1,13 @@
-# SBUD-011 — Remove unbounded/boolean relation wrappers from authoritative semantic decisions
+---
+ticket_code: T0088
+---
+
+# opt.semantic.bounded-authoritative-relation-calls — Remove unbounded/boolean relation wrappers from authoritative semantic decisions
 
 Priority: **P0 correctness**  
-State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)  
-Depends on: SBUD-001  
-Coordinates: SBUD-002, SBUD-008, SCO-003/004
+State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending opt.runtime.observability-and-performance-qualification)  
+Depends on: opt.semantic.preserve-resource-outcomes-and-budget-provenance  
+Coordinates: opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes, opt.semantic.flow-state-work-and-memory-accounting, opt.semantic.relation-context-memoization/004
 
 ## Problem
 
@@ -160,4 +164,4 @@ rg 'check_assignability\(' telos-semantic/src
 - No authoritative semantic rejection depends on a lossy boolean relation wrapper.
 - Flow reconciliation uses parent control.
 - Parent cancellation/budget propagates through relation consumers.
-- Structured relation terminals remain visible to SBUD-001/query status.
+- Structured relation terminals remain visible to opt.semantic.preserve-resource-outcomes-and-budget-provenance/query status.

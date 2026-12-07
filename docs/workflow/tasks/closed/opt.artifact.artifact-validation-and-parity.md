@@ -1,9 +1,13 @@
-# RIF-008 — Artifact persistence, formal admission, and source-free parity
+---
+ticket_code: T0008
+---
+
+# opt.artifact.artifact-validation-and-parity — Artifact persistence, formal admission, and source-free parity
 
 Priority: **P0 cross-cutting**  
 State: **CLOSED / VERIFIED**  
-Depends on: RIF-001 data model; RIF-002 executable/bytecode structures.  
-Blocks source-free completion of: RIF-003, RIF-004, RIF-005, RIF-006, RIF-007, RIF-009, RIF-010, RIF-011, RIF-012, RIF-013.
+Depends on: opt.proof.runtime-intrinsic-identity-and-proof data model; opt.bytecode.bytecode-and-vm-execution executable/bytecode structures.  
+Blocks source-free completion of: opt.runtime.numeric-int-float-fast-paths, opt.runtime.immediate-value-fast-paths, opt.data.structural-stdlib-fast-paths, opt.runtime.source-wrapper-intrinsics, opt.runtime.protocol-kernel-specialization, opt.bytecode.scratch-free-hot-lowering, opt.call.selected-call-intrinsic-lowering, opt.bytecode.runtime-input-quickening, opt.bytecode.predicate-branch-fusion, opt.runtime.complete-domain-largeint-lanes.
 
 ## 1. Objective
 
@@ -28,11 +32,11 @@ The artifact persists **stable semantic proof**, not trusted process-local runti
 
 ## 2. Normative references
 
-- [../ARTIFACT-CONTRACT.md](../../../../plans/runtime-intrinsics-fast-path/ARTIFACT-CONTRACT.md)
-- [../DATA-MODEL.md](../../../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
-- [../BYTECODE-CONTRACT.md](../../../../plans/runtime-intrinsics-fast-path/BYTECODE-CONTRACT.md)
-- [../SEMANTIC-AUTHORITY.md](../../../../plans/runtime-intrinsics-fast-path/SEMANTIC-AUTHORITY.md)
-- [../VERIFICATION.md](../../../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
+- [../ARTIFACT-CONTRACT.md](../../plans/runtime-intrinsics-fast-path/ARTIFACT-CONTRACT.md)
+- [../DATA-MODEL.md](../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
+- [../BYTECODE-CONTRACT.md](../../plans/runtime-intrinsics-fast-path/BYTECODE-CONTRACT.md)
+- [../SEMANTIC-AUTHORITY.md](../../plans/runtime-intrinsics-fast-path/SEMANTIC-AUTHORITY.md)
+- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
 
 ---
 
@@ -143,7 +147,7 @@ ExactCallable
 
 only.
 
-Do not add `CertifiedWrapper` to the wire contract until RIF-006 lands with a source-free wrapper certificate validator.
+Do not add `CertifiedWrapper` to the wire contract until opt.runtime.source-wrapper-intrinsics lands with a source-free wrapper certificate validator.
 
 If wrapper authority lands later, it receives a new explicit authority tag and, if required by repository compatibility policy, a new executable schema increment.
 
@@ -394,9 +398,9 @@ unless a later ratified contract explicitly allows a guarded complete-domain exe
 
 ## 18. Native compatibility
 
-Add `runtime_intrinsic` to native catalog fingerprinting in RIF-001.
+Add `runtime_intrinsic` to native catalog fingerprinting in opt.proof.runtime-intrinsic-identity-and-proof.
 
-RIF-008 verifies artifact compatibility actually observes that field.
+opt.artifact.artifact-validation-and-parity verifies artifact compatibility actually observes that field.
 
 Test:
 
@@ -566,7 +570,7 @@ Runtime source span/call-site attribution must match source execution.
 
 ## 26. Quickening/fusion persistence rule
 
-RIF-011/RIF-012 runtime quickening/fusion is not serialized.
+opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion runtime quickening/fusion is not serialized.
 
 Test that:
 
@@ -578,7 +582,7 @@ Test that:
 
 ## 27. Wrapper extension hook
 
-When RIF-006 lands, add a typed wrapper-certificate portable row/reference.
+When opt.runtime.source-wrapper-intrinsics lands, add a typed wrapper-certificate portable row/reference.
 
 Do not overload `native_anchor` with wrapper digest data.
 
@@ -609,7 +613,7 @@ Refresh exact file ownership before editing; repository structure may evolve.
 
 ## 29. Non-goals
 
-RIF-008 does not:
+opt.artifact.artifact-validation-and-parity does not:
 
 - define semantic authority;
 - decide operation eligibility;
@@ -623,7 +627,7 @@ RIF-008 does not:
 
 ## 30. Exit criteria
 
-RIF-008 is complete when:
+opt.artifact.artifact-validation-and-parity is complete when:
 
 1. the first RIF semantic site/instructions round-trip through the current executable format;
 2. source is unnecessary for load-time authority reconstruction;

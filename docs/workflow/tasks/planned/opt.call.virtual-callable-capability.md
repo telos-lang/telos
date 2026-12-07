@@ -1,3 +1,7 @@
+---
+ticket_code: T0023
+---
+
 # opt.call.virtual-callable-capability — Virtualize non-escaping callable capabilities without freezing live semantics
 
 State: **PLANNED / NOT AUTHORIZED**  
@@ -5,8 +9,8 @@ Rank: **7 of 17**
 Priority: **P0–P1**  
 Estimated effort: **L**  
 Expected benefit: **Very high in pricing**  
-Plan: [evaluate-data-opt](../../../../plans/evaluate-data-opt/README.md)  
-Register: [ticket register](../../../../plans/evaluate-data-opt/tickets/README.md)
+Plan: [evaluate-data-opt](../../../plans/evaluate-data-opt/README.md)  
+Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
 
 ## Executive target
 

@@ -1,3 +1,7 @@
+---
+ticket_code: T0024
+---
+
 # opt.data.alias-propagation — Propagate virtual transparent products through immutable aliases
 
 State: **PLANNED / NOT AUTHORIZED**  
@@ -5,8 +9,8 @@ Rank: **8 of 17**
 Priority: **P1**  
 Estimated effort: **M–L**  
 Expected benefit: **High where alias boundaries are material**  
-Plan: [evaluate-data-opt](../../../../plans/evaluate-data-opt/README.md)  
-Register: [ticket register](../../../../plans/evaluate-data-opt/tickets/README.md)
+Plan: [evaluate-data-opt](../../../plans/evaluate-data-opt/README.md)  
+Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
 
 ## Executive target
 

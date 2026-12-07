@@ -1,8 +1,12 @@
-# OPT-033: Borrow heap-backed BigInt operands
+---
+ticket_code: T0066
+---
 
-Priority: P2 | State: OPEN / MEASURE FIRST | Parent: [OPT-019](OPT-019-numeric-native-boundaries-and-value-operations.md)
+# opt.runtime.borrowed-bigint-native-operands — Borrow heap-backed BigInt operands
 
-Dependencies: OPT-010 for limb-copy attribution; profile before implementation.
+Priority: P2 | State: OPEN / MEASURE FIRST | Parent: [opt.runtime.numeric-native-boundaries-and-value-operations](opt.runtime.numeric-native-boundaries-and-value-operations.md)
+
+Dependencies: opt.runtime.observability-and-performance-qualification for limb-copy attribution; profile before implementation.
 
 ## Problem and source evidence
 
@@ -10,7 +14,7 @@ Numeric primitives copy heap integer limbs even for operations that only read th
 
 `telos-core/src/primitive/int.rs`: `expect_int_big` and `try_int_big`; `telos-core/src/primitive/number.rs`: `extract_int`. Small integers and heap operands become owned `BigInt` values.
 
-This ticket isolates a finding from the parent's PARTIALLY CONFIRMED audit verdict. See the [live-tree verification matrix](../../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
+This ticket isolates a finding from the parent's PARTIALLY CONFIRMED audit verdict. See the [live-tree verification matrix](../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
 
 ## Implementation direction
 

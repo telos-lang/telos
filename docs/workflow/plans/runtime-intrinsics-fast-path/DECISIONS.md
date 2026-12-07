@@ -274,7 +274,7 @@ Until a shared existential unwrapping contract exists, existentially wrapped ope
 
 Intrinsic execution obeys the VM's existing GC/execution-control legality.
 
-RTO-008 owns common reactor/safepoint polling optimization.
+opt.runtime.safepoint-polling-fast-path owns common reactor/safepoint polling optimization.
 
 ## RIF-D045 — Allocating kernels keep operands rooted
 
@@ -352,7 +352,7 @@ The subsystem follows one rule:
 
 No quickener/fuser may physically skip an instruction based on the pre-RIF partial branch-target helper.
 
-RIF-015 establishes one complete in-memory relative-branch/independent-entry barrier and migrates existing fusion to it. RIF-011/RIF-012 consume that barrier.
+opt.bytecode.cfg-transform-safety establishes one complete in-memory relative-branch/independent-entry barrier and migrates existing fusion to it. opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion consume that barrier.
 
 ## RIF-D059 — Dispatch-eliding quickening consumes the shared execution-control batching contract
 
@@ -360,25 +360,25 @@ The current VM services execution control and the GC/reactor safepoint before ev
 
 Baseline RIF remains one opcode and can land independently.
 
-Any optimization that physically skips producer/consumer opcode dispatches — including RIF-011, RIF-012 and RIF-014 — may do so only when RTO-008 says the logical operations may legally execute between service points. RIF does not define a private exception.
+Any optimization that physically skips producer/consumer opcode dispatches — including opt.bytecode.runtime-input-quickening, opt.bytecode.predicate-branch-fusion and opt.runtime.intrinsic-micro-runs — may do so only when opt.runtime.safepoint-polling-fast-path says the logical operations may legally execute between service points. RIF does not define a private exception.
 
 ## RIF-D060 — Guaranteed representation has a dedicated proof owner
 
 Operation-specific tickets do not infer `Guaranteed` from semantic type.
 
-RIF-016 owns the first admissible guarantee basis, `CanonicalDomain`, which the loader can independently revalidate from the trusted operation/callable semantic domain and runtime representation ABI. Static Int is not canonical-immediate because LargeInt is legal.
+opt.proof.guaranteed-representation-proofs owns the first admissible guarantee basis, `CanonicalDomain`, which the loader can independently revalidate from the trusted operation/callable semantic domain and runtime representation ABI. Static Int is not canonical-immediate because LargeInt is legal.
 
 Compiler-local range/dataflow guarantees remain guarded until a separately ratified stable evidence/certificate format exists.
 
 ## RIF-D061 — Deferred cold scratch is not a lexical compiler local
 
-RIF-009 cold blocks emit runtime scratch slots using the historical `FunctionState.num_locals` depth captured at the source site.
+opt.bytecode.scratch-free-hot-lowering cold blocks emit runtime scratch slots using the historical `FunctionState.num_locals` depth captured at the source site.
 
 Finalization-time cold emission must update peak `max_slots` but must not mutate current lexical `locals`, `num_locals`, or ordinary local-name bookkeeping via `reserve_pack_scratch`.
 
 ## RIF-D062 — Exhaustive executable surfaces land atomically with artifact support
 
-Because live artifact conversion exhaustively matches `Bytecode` and `ExecutableSemanticPool`, new RIF bytecode/pool variants must land with corresponding RIF-008 portable capture/admission/materialization support, or with an explicit fail-closed conversion in the same buildable change.
+Because live artifact conversion exhaustively matches `Bytecode` and `ExecutableSemanticPool`, new RIF bytecode/pool variants must land with corresponding opt.artifact.artifact-validation-and-parity portable capture/admission/materialization support, or with an explicit fail-closed conversion in the same buildable change.
 
 A long-lived source-only executable format is not permitted.
 
@@ -404,4 +404,4 @@ A typed native arm constraining an argument does not by itself prove the receive
 
 For example, the `Number.*(_)` `arm = "Float"` callable remains owned by `Number`; its exact-callable domain must be treated as representation-variable unless the complete callable domain proves otherwise.
 
-RIF-016 therefore prefers exact callables such as `Float.isFinite`, `Bool.not`, or `Char.codePoint` whose whole semantic domain can be proven canonical.
+opt.proof.guaranteed-representation-proofs therefore prefers exact callables such as `Float.isFinite`, `Bool.not`, or `Char.codePoint` whose whole semantic domain can be proven canonical.

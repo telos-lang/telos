@@ -4,7 +4,7 @@ This sequence selects bounded patches. It does not supersede canonical PERF/LANG
 
 ## Checkpoint 0 — attribution
 
-Ticket: RTO-001.
+Ticket: opt.runtime.ecom-attribution.
 
 Deliver:
 
@@ -17,7 +17,7 @@ Exit: dominant pricing and fiscal mechanisms are explainable.
 
 ## Checkpoint 1A — sparse invoke-site storage
 
-Ticket: RTO-002A.
+Ticket: opt.call.predecoded-call-sites (slice A).
 
 Implement:
 
@@ -35,7 +35,7 @@ Exit:
 
 ## Checkpoint 1B — prepared invocation shape
 
-Ticket: RTO-002B/C.
+Ticket: opt.call.predecoded-call-sites (slice B)/C.
 
 Implement:
 
@@ -51,7 +51,7 @@ Do **not** add redundant portable shape fields unless later evidence requires th
 
 ## Checkpoint 2 — first numeric runtime intrinsic
 
-Ticket: RTO-003.
+Ticket: opt.runtime.numeric-operator-specialization.
 
 Select one high-count operator whose semantic plan gives one exact `CandidateBinding::Exact` candidate.
 
@@ -72,7 +72,7 @@ Exit:
 
 ## Checkpoint 3 — Ecom exact callable
 
-Ticket: RTO-005.
+Ticket: opt.call.bound-exact-call-fast-path.
 
 First trace `&policy.apply(_)`.
 
@@ -88,17 +88,17 @@ If it is already a BoundMethod, do not implement the Family cache for Ecom; re-r
 
 ## Checkpoint 4 — Data projection
 
-Ticket: RTO-006A.
+Ticket: opt.data.component-field-access-specialization (slice A).
 
 Refactor materialized Data component resolution to classify/lookup/map once.
 
 Exit: one classification/descriptor/component mapping per generic materialized read.
 
-Only authorize RTO-006B prepared exact accessor if that residual remains hot.
+Only authorize opt.data.component-field-access-specialization (slice B) prepared exact accessor if that residual remains hot.
 
 ## Checkpoint 5 — selected callable pool
 
-Ticket: RTO-004.
+Ticket: opt.call.statically-selected-direct-invoke.
 
 Start with `ExecutableTraitSelectionTarget::Callable`.
 
@@ -120,7 +120,7 @@ Re-rank:
 
 ## Checkpoint 7A — reactor ingress
 
-Ticket: RTO-008.
+Ticket: opt.runtime.safepoint-polling-fast-path.
 
 First patch:
 
@@ -129,21 +129,21 @@ First patch:
 - bounded poll cadence for timer/pollable sources;
 - no execution-control semantic change.
 
-Only later remove allocation-limit scans after OPT-013 continuous byte accounting is correct.
+Only later remove allocation-limit scans after opt.heap.guest-allocation-and-collection continuous byte accounting is correct.
 
 ## Checkpoint 7B — CallFrame source copy
 
-Ticket: RTO-007 Stage A.
+Ticket: opt.bytecode.interpreter-frame-registerization Stage A.
 
 Read only closure/IP/stack offset/generation instead of copying whole frame.
 
 Inspect assembly and timing.
 
-Do not localize IP unless evidence remains after RTO-008.
+Do not localize IP unless evidence remains after opt.runtime.safepoint-polling-fast-path.
 
 ## Checkpoint 7C — DispatchKey substrate
 
-Ticket: RTO-010.
+Ticket: opt.runtime.dispatch-key-inline-cache-guard.
 
 Before IC changes:
 
@@ -157,17 +157,17 @@ Then switch sparse invoke-site IC to key guard with UNKNOWN fallback.
 
 ## Checkpoint 8 — residual allocation
 
-Ticket: RTO-011.
+Ticket: opt.heap.ecom-allocation-gc-pressure.
 
 Measure guest Data and Rust host temporaries.
 
 If hot, first remove small-arity Data constructor Vec temporaries.
 
-Coordinate OPT-013 before collector redesign.
+Coordinate opt.heap.guest-allocation-and-collection before collector redesign.
 
 ## Checkpoint 9 — residual compact Data
 
-Ticket: RTO-009.
+Ticket: opt.data.compact-immutable-values.
 
 Only if materialized one-field Data still dominates:
 
@@ -180,7 +180,7 @@ If evidence does not support it, close/defer.
 
 ## Checkpoint 10 — native tier review
 
-Ticket: RTO-012.
+Ticket: opt.runtime.interpreter-tiering-and-jit-readiness.
 
 Only after Tier-1 metadata and guards stabilize and interpreter overhead remains material.
 

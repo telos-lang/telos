@@ -1,9 +1,13 @@
-# RTO-002 — Build sparse prepared invocation sites and remove warm-call reconstruction
+---
+ticket_code: T0068
+---
+
+# opt.call.predecoded-call-sites — Build sparse prepared invocation sites and remove warm-call reconstruction
 
 Priority: **P0–P1**  
-State: **CLOSED / MEASURED_VERIFIED — [achieved log](../../../logs/opt/2026-12-06-runtime-prepared-invoke-sites.md), [rank 9](../../../../plans/optimization/evidence/post-weave/rank-09-RTO-002A.md), [rank 10](../../../../plans/optimization/evidence/post-weave/rank-10-RTO-002BCD.md)**\
+State: **CLOSED / MEASURED_VERIFIED — [achieved log](../../logs/opt/2026-12-06-runtime-prepared-invoke-sites.md), [rank 9](../../../plans/optimization/evidence/post-weave/rank-09-opt.call.predecoded-call-sites-slice-a.md), [rank 10](../../../plans/optimization/evidence/post-weave/rank-10-opt.call.predecoded-call-sites-slices-bcd.md)**\
 Primary workloads: pricing and fiscal; broadly applicable to all sends.  
-Depends on: RTO-001 for before/after counters.  
+Depends on: opt.runtime.ecom-attribution for before/after counters.  
 Canonical owners: PERF002 inline caches, executable artifact/materialization architecture.
 
 ## Problem
@@ -173,7 +177,7 @@ Prepared shape already contains:
 
 On a cached rest-method hit, use those fields directly.
 
-The rest declaration still validates its own `RestLayout`; RTO-002 only removes reconstruction of the **caller** shape.
+The rest declaration still validates its own `RestLayout`; opt.call.predecoded-call-sites only removes reconstruction of the **caller** shape.
 
 ## Family gateways
 
@@ -181,7 +185,7 @@ The `call`, getter and subscript Family gateways currently rely on decoded base/
 
 Use prepared site fields for classification.
 
-RTO-005 will separately optimize the target selection of an exact live Family.
+opt.call.bound-exact-call-fast-path will separately optimize the target selection of an exact live Family.
 
 ## Superinstruction fusion
 
@@ -198,7 +202,7 @@ Add structural tests for this relocation.
 
 ## Miss path
 
-RTO-002 must not create a second resolver.
+opt.call.predecoded-call-sites must not create a second resolver.
 
 On IC miss, use the existing:
 
@@ -215,19 +219,19 @@ The miss path receives the prepared shape rather than re-decoding selector text.
 
 ## Implementation sequence
 
-### RTO-002A — sparse invoke-site pool
+### opt.call.predecoded-call-sites (slice A) — sparse invoke-site pool
 
 Move `InlineCache` out of dense `Chunk::caches` and prove fusion/indexing correctness. Keep existing selector decoding temporarily.
 
-### RTO-002B — prepared shape
+### opt.call.predecoded-call-sites (slice B) — prepared shape
 
 Populate `PreparedInvocationShape` and remove hot `invocation_layout_for_selector` / `decode_selector` calls.
 
-### RTO-002C — boundary/environment consolidation
+### opt.call.predecoded-call-sites (slice C) — boundary/environment consolidation
 
 Attach existing send-boundary/environment references to the prepared site and remove hot HashMap lookup/cloning.
 
-### RTO-002D — exact Family/rest consumers
+### opt.call.predecoded-call-sites (slice D) — exact Family/rest consumers
 
 Convert rest and Family gateway shape checks to the prepared shape.
 

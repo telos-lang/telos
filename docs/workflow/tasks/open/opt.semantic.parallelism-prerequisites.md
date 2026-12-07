@@ -1,14 +1,18 @@
-# SCO-015 — Introduce deterministic bounded compiler-internal parallelism only after locality work
+---
+ticket_code: T0130
+---
+
+# opt.semantic.parallelism-prerequisites — Introduce deterministic bounded compiler-internal parallelism only after locality work
 
 Priority: **P2 / deferred**  
 State: **OPEN / serial scheduler source-confirmed**  
 Primary sources: `telos-semantic/src/db/scheduler.rs`, semantic provider/session code, lowering code  
-Coordinates with: [OPT-016](../optimization/OPT-016-package-build-scheduling-and-incrementality.md) and package scheduler [OPT-023](../../closed/optimization/OPT-023-package-dag-bounded-parallel-scheduler.md)  
-Prerequisites: SCO-014 plus major P0/P1 locality work.
+Coordinates with: [opt.compile.package-build-scheduling-and-incrementality](opt.compile.package-build-scheduling-and-incrementality.md) and package scheduler [opt.compile.package-dag-bounded-parallel-scheduler](../closed/opt.compile.package-dag-bounded-parallel-scheduler.md)  
+Prerequisites: opt.runtime.allocation-and-memory-observability plus major P0/P1 locality work.
 
 ## Scope clarification
 
-OPT-023 concerns package-DAG scheduling. This ticket concerns **compiler-internal semantic/lowering tasks inside one package/workspace**.
+opt.compile.package-dag-bounded-parallel-scheduler concerns package-DAG scheduling. This ticket concerns **compiler-internal semantic/lowering tasks inside one package/workspace**.
 
 They must coordinate worker budgets to avoid:
 
@@ -34,17 +38,17 @@ The LSP runs analysis on a background worker and supports cancellation/latest-wi
 
 Do not begin general semantic workers until:
 
-- SCO-001–004 remove major repeated checker work;
-- SCO-005–007 reduce local allocation pressure;
-- SCO-010 removes coarse publication copying;
-- SCO-011 provides module lowering product boundaries;
-- SCO-014 measures memory and task work.
+- opt.semantic.inference-worklist-solver–004 remove major repeated checker work;
+- opt.semantic.row-solver-transaction-journal–007 reduce local allocation pressure;
+- opt.semantic.persistent-snapshot-roots removes coarse publication copying;
+- opt.semantic.incremental-lowering-query-graph provides module lowering product boundaries;
+- opt.runtime.allocation-and-memory-observability measures memory and task work.
 
 Otherwise parallelism risks making inefficient work happen concurrently.
 
 ## Recommended first target: module lowering
 
-After SCO-011, independent ModuleLoweringSemantics tasks have:
+After opt.semantic.incremental-lowering-query-graph, independent ModuleLoweringSemantics tasks have:
 
 - immutable semantic snapshot inputs;
 - module-scoped output;
@@ -117,4 +121,4 @@ First implementation should parallelize one safe layer and demonstrate determini
 
 ## 2026-12-05 — residual execution linkage
 
-The [next-wave program](../../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-017](../semantic-compilation-next-wave/SCN-017-package-dag-locality.md), [SCN-022](../semantic-compilation-next-wave/SCN-022-remaining-hotspots-and-deferrals.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+The [next-wave program](../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [opt.compile.package-dag-locality](opt.compile.package-dag-locality.md), [opt.compile.remaining-hotspots-and-deferrals](opt.compile.remaining-hotspots-and-deferrals.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

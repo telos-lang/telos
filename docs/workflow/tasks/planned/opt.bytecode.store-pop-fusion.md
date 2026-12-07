@@ -1,3 +1,7 @@
+---
+ticket_code: T0018
+---
+
 # opt.bytecode.store-pop-fusion — Fuse mechanically paired SetLocal and Pop bytecodes
 
 State: **PLANNED / NOT AUTHORIZED**  
@@ -5,8 +9,8 @@ Rank: **2 of 17**
 Priority: **P0**  
 Estimated effort: **S–M**  
 Expected benefit: **High**  
-Plan: [evaluate-data-opt](../../../../plans/evaluate-data-opt/README.md)  
-Register: [ticket register](../../../../plans/evaluate-data-opt/tickets/README.md)
+Plan: [evaluate-data-opt](../../../plans/evaluate-data-opt/README.md)  
+Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
 
 ## Executive target
 

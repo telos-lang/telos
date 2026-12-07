@@ -1,4 +1,8 @@
-# SCN-021 — Index active lexical locals and upvalue descriptors
+---
+ticket_code: T0110
+---
+
+# opt.semantic.lexical-symbol-index — Index active lexical locals and upvalue descriptors
 
 Priority: **P2 measure first**  
 State: **OPEN — lexical symbol indexing remains unimplemented**\
@@ -7,10 +11,10 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 
 ## Existing ownership / references
 
-- [OPT-028-lexical-scope-symbol-index](../optimization/OPT-028-lexical-scope-symbol-index.md)
-- [OPT-018-bytecode-lowering-and-executable-footprint](../optimization/OPT-018-bytecode-lowering-and-executable-footprint.md)
+- [opt.semantic.lexical-scope-symbol-index](opt.semantic.lexical-scope-symbol-index.md)
+- [opt.bytecode.lowering-and-executable-footprint](opt.bytecode.lowering-and-executable-footprint.md)
 
-[Program](../../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -30,10 +34,10 @@ Add symbol->active slot stack per function, update at declaration/scope exit and
 
 Nested shadowing, mutable capture, recursion, close-upvalue scope exit, early exits; identical bytecode and diagnostics, large synthetic local counts examine fewer slots; measure small-function regression.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Index maintenance contract
 
-[scope.rs](../../../../../telos-core/src/compiler/lib/scope.rs) uses reverse local scan and recursive capture lookup. First collect all local lifecycle mutation sites: declare, mark initialized, scope end/pop, function frame creation/teardown, speculative rollback if any, synthetic locals and capture marking. Maintain per-frame symbol → stack of active slot indices in exactly declaration order; resolution of shadowing local that is uninitialized must preserve existing error/visibility behavior rather than skip to outer binding. Update index atomically with local storage. Remove empty stack. If name lookup already carries a checked binding identity, prefer using it where the backend can prove correspondence rather than recomputing semantic resolution.
+[scope.rs](../../../../telos-core/src/compiler/lib/scope.rs) uses reverse local scan and recursive capture lookup. First collect all local lifecycle mutation sites: declare, mark initialized, scope end/pop, function frame creation/teardown, speculative rollback if any, synthetic locals and capture marking. Maintain per-frame symbol → stack of active slot indices in exactly declaration order; resolution of shadowing local that is uninitialized must preserve existing error/visibility behavior rather than skip to outer binding. Update index atomically with local storage. Remove empty stack. If name lookup already carries a checked binding identity, prefer using it where the backend can prove correspondence rather than recomputing semantic resolution.
 
 Preserve emitted local/upvalue indexes, capture-by-reference/mutability behavior and close instructions. Upvalue descriptor dedup (is_local,index) is separate conditional optimization; preserve first occurrence order. Start with hybrid small-frame linear path if profiling shows map allocation hurts common case; threshold based on measured local/reference distribution. Tests: same symbol nested shadow, initializer before declaration visibility, synthetic locals, recursive nested closures, mutable captures, scope exit/early return and identical bytecode. Inspect slots examined and allocated bytes at N=8,32,128,512 with varied lookup depth.

@@ -1,32 +1,36 @@
+---
+ticket_code: T0141
+---
+
 # opt.semantic.inference-edge-worklist — Schedule subtype edges from variable-local changes
 
-State: **PLANNED / NOT AUTHORIZED**  
+State: **OPEN / PARTIAL — affected-edge scheduling is structurally verified; lifecycle integration and release qualification remain.** See [structural slice record](../../logs/opt/2026-12-07-semantic-inference-edge-worklist.md).
 Priority rank: **2 of 10** (architectural importance; execution order in plan)  
 Priority: **P0**  
 Estimated effort: **M**  
 Expected benefit: **High structural confidence; package impact unmeasured**  
 Audit baseline: `5e18f8cfc8a3ea3f9d4ba3bcaad6e9fa622e8eff` (`feat/const-data`, 2026-12-07)  
-Plan: [semantic-execution-optimization](../../../plans/semantic-execution-optimization/README.md)  
-Dependencies / activation: SCN-001 baseline; precedes candidate transaction journal.
+Plan: [semantic-execution-optimization](../../plans/semantic-execution-optimization/README.md)  
+Dependencies / activation: opt.compile.qualification-baseline baseline; precedes candidate transaction journal.
 
 ## Existing ownership
 
-- [SCO-001-inference-worklist-solver](../../closed/semantic-compilation-optimization/SCO-001-inference-worklist-solver.md)
-- [SCO-002-dense-inference-variable-storage](../../closed/semantic-compilation-optimization/SCO-002-dense-inference-variable-storage.md)
-- [SCO-017-inference-provenance-local-merge](../../open/semantic-compilation-optimization/SCO-017-inference-provenance-local-merge.md)
-- [SBUD-006-inference-relation-projection-proof-work](../../open/semantic-analysis-budget-optimization/SBUD-006-inference-relation-projection-proof-work.md)
+- [opt.semantic.inference-worklist-solver](../closed/opt.semantic.inference-worklist-solver.md)
+- [opt.semantic.dense-inference-variable-storage](../closed/opt.semantic.dense-inference-variable-storage.md)
+- [opt.semantic.inference-provenance-local-merge](opt.semantic.inference-provenance-local-merge.md)
+- [opt.semantic.inference-relation-projection-proof-work](opt.semantic.inference-relation-projection-proof-work.md)
 
 This ticket is a coordinated execution slice, not a replacement specification or independent closure authority. Reconcile the owning ticket(s) at implementation HEAD; do not duplicate already-landed infrastructure.
 
 ## Current source state
 
-Dirty constraints and dense VarSlot storage are already present. `propagate_subtype_edges` still clones the whole edge vector and visits all edges when `subtype_edges_dirty` is set. Unsolved edge propagation also clones lower/upper bounds. Both bound insertions set the global flag.
+The 2026-12-07 slice added stable edge IDs, representative adjacency, directional dirty scheduling, and constant-time deduplication. Whole-edge scheduling is implemented; bound-delta cursors are deferred, and queue rollback/fork integration and release qualification remain.
 
 Source anchors (verify at implementation HEAD):
 
-- [`telos-semantic/src/checker/inference.rs#L2855-L2960`](../../../../../telos-semantic/src/checker/inference.rs#L2855-L2960)
-- [`telos-semantic/src/checker/inference.rs#L3656-L3745`](../../../../../telos-semantic/src/checker/inference.rs#L3656-L3745)
-- [`telos-semantic/src/checker/inference.rs#L5433`](../../../../../telos-semantic/src/checker/inference.rs#L5433)
+- [`telos-semantic/src/checker/inference.rs#L2855-L2960`](../../../../telos-semantic/src/checker/inference.rs#L2855-L2960)
+- [`telos-semantic/src/checker/inference.rs#L3656-L3745`](../../../../telos-semantic/src/checker/inference.rs#L3656-L3745)
+- [`telos-semantic/src/checker/inference.rs#L5433`](../../../../telos-semantic/src/checker/inference.rs#L5433)
 
 ## Required target
 
@@ -51,7 +55,7 @@ Do not replace the already-landed constraint worklist or introduce global proof 
 
 ### Current solver topology and residual complexity
 
-[InferenceSession](../../../../../telos-semantic/src/checker/inference.rs#L698-L754) owns slots, constraints, required premises, subtype edges, frames, row equations, residual obligations and the existing dirty constraint/variable/bound queues. The edge loop is an additional global pass inside that scheduler. A new bound sets the coarse flag even if the changed variable belongs to an independent component; the next pass clones every edge and may clone both endpoint bound lists. For E edges and R dirty rounds this introduces an O(R * E) traversal floor before any actual relation or bound work.
+[InferenceSession](../../../../telos-semantic/src/checker/inference.rs#L698-L754) owns slots, constraints, required premises, subtype edges, frames, row equations, residual obligations and the existing dirty constraint/variable/bound queues. The edge loop is an additional global pass inside that scheduler. A new bound sets the coarse flag even if the changed variable belongs to an independent component; the next pass clones every edge and may clone both endpoint bound lists. For E edges and R dirty rounds this introduces an O(R * E) traversal floor before any actual relation or bound work.
 
 Do not remove the existing dirty constraint worklist. Introduce an edge lane in the same fixed-point engine, and establish how every semantic mutation notifies all dependent lanes. Keep stable source origins even when multiple constraints induce equivalent edges.
 
@@ -133,4 +137,4 @@ Scale independent components geometrically, keep the mutated component fixed, re
 - [ ] Cancellation and budget terminal parity under agreed accounting, no queue starvation or false convergence; deterministic diagnostics and constraint origins.
 - [ ] Matched release Numbers/Weave/Universe and synthetic scaling evidence with no material regression on small graphs.
 
-Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.

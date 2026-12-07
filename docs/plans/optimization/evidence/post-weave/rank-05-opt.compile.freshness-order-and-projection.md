@@ -1,6 +1,6 @@
-# Rank 5 — SCN-014: Reorder Cheap Freshness & Remove Duplicate Object Reads
+# Rank 5 — opt.compile.freshness-order-and-projection: Reorder Cheap Freshness & Remove Duplicate Object Reads
 
-- **Ticket:** [SCN-014](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/tasks/closed/semantic-compilation-next-wave/SCN-014-freshness-order-and-projection.md)
+- **Ticket:** [opt.compile.freshness-order-and-projection](../../../../workflow/tasks/closed/opt.compile.freshness-order-and-projection.md)
 - **Status:** Implemented & Verified
 
 ## What Changed

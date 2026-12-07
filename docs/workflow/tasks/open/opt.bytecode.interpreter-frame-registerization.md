@@ -1,8 +1,12 @@
-# RTO-007 — Eliminate full CallFrame hot-loop copies; localize IP only if proven necessary
+---
+ticket_code: T0073
+---
+
+# opt.bytecode.interpreter-frame-registerization — Eliminate full CallFrame hot-loop copies; localize IP only if proven necessary
 
 Priority: **P1 after reprofile**  
 State: **OPEN / measurement-gated**  
-Depends on: RTO-001; RTO-008 before any aggressive local-IP design.  
+Depends on: opt.runtime.ecom-attribution; opt.runtime.safepoint-polling-fast-path before any aggressive local-IP design.  
 Canonical owner: PERF001/U-HOTPATH.
 
 ## Problem
@@ -80,7 +84,7 @@ struct ActiveFrameCursor {
 
 The VM already has monotonic frame generations and `FrameToken`; do not invent another activation-ID system.
 
-## Why Stage B is coupled to RTO-008
+## Why Stage B is coupled to opt.runtime.safepoint-polling-fast-path
 
 Canonical `frame.ip` is observable by:
 
@@ -96,7 +100,7 @@ Today execution-control and safepoint service occur every opcode before executio
 
 A local IP that writes back every opcode before those services gains little.
 
-RTO-008 should first make slow service conditional. Then Stage B can keep IP local across pure same-frame stretches and synchronize at real observation/transition boundaries.
+opt.runtime.safepoint-polling-fast-path should first make slow service conditional. Then Stage B can keep IP local across pure same-frame stretches and synchronize at real observation/transition boundaries.
 
 ## Stage B synchronization contract
 
@@ -161,7 +165,7 @@ Before Stage A record:
 
 After Stage A compare the same.
 
-If assembly already keeps only the needed fields in registers and timing is neutral, close RTO-007 as compiler-effective registerization.
+If assembly already keeps only the needed fields in registers and timing is neutral, close opt.bytecode.interpreter-frame-registerization as compiler-effective registerization.
 
 ## Correctness tests
 

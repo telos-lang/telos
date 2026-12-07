@@ -4,11 +4,11 @@ These decisions are implementation constraints for this planning workspace. Lang
 
 ## D1 — Keep SemanticDb; optimize its hot representation and transaction mechanics
 
-The current database already has the right semantic architecture: fine query identities, dependency fingerprints, reverse dependencies, red/green reuse, current-revision validation, and rollback. SCO-013/SCO-016 may change internal representation and journaling, but no second incremental engine should be introduced.
+The current database already has the right semantic architecture: fine query identities, dependency fingerprints, reverse dependencies, red/green reuse, current-revision validation, and rollback. opt.semantic.compact-query-id-dependency-graph/opt.semantic.semantic-db-transaction-delta-journal may change internal representation and journaling, but no second incremental engine should be introduced.
 
 ## D2 — Instrument before claiming structural wins
 
-SCO-014 is P0-0. Existing counters are reused and extended. Every optimization ticket must have a counter or deterministic structural assertion that demonstrates the intended work disappeared.
+opt.runtime.allocation-and-memory-observability is P0-0. Existing counters are reused and extended. Every optimization ticket must have a counter or deterministic structural assertion that demonstrates the intended work disappeared.
 
 Wall time is secondary evidence because it is noisier and can hide work migration.
 
@@ -28,7 +28,7 @@ Existing budget/cancellation semantics remain. Budget accounting should follow a
 
 The current `variable_constraint_indices` is populated during propagation after evaluating a constraint. It is useful diagnostic provenance, but it is not sufficient as-is for a complete scheduler watcher graph.
 
-SCO-001 must explicitly index all variables a new constraint observes when the constraint is inserted, or run a deterministic one-time indexing phase before queue execution.
+opt.semantic.inference-worklist-solver must explicitly index all variables a new constraint observes when the constraint is inserted, or run a deterministic one-time indexing phase before queue execution.
 
 ## D6 — Relation memoization initially caches only definitive outcomes
 
@@ -74,11 +74,11 @@ If later row alias representation changes, update the journal design then.
 
 ## D10 — Inference provenance must not require global rekeying on union
 
-The current alias merge rebuilds complete `bound_origins` and `bound_roles` maps to replace one representative ID. SCO-017 should change provenance ownership/indexing so merging two inference representatives costs proportional to their local provenance, not all inference provenance.
+The current alias merge rebuilds complete `bound_origins` and `bound_roles` maps to replace one representative ID. opt.semantic.inference-provenance-local-merge should change provenance ownership/indexing so merging two inference representatives costs proportional to their local provenance, not all inference provenance.
 
 ## D11 — Snapshot “8 materializations” is an estimate, not a named-root inventory
 
-The hard-coded `+= 8` is an observational placeholder. SCO-010 must first replace it with actual named counters or directly measured materialization events. Do not create architecture around an unverified assumption that exactly eight specific roots exist.
+The hard-coded `+= 8` is an observational placeholder. opt.semantic.persistent-snapshot-roots must first replace it with actual named counters or directly measured materialization events. Do not create architecture around an unverified assumption that exactly eight specific roots exist.
 
 ## D12 — Lowering becomes an incremental product graph
 
@@ -90,7 +90,7 @@ Semantic reuse is incomplete if a local edit relowers all runtime modules. Stabl
 
 ## D14 — QueryId is process-local unless explicitly canonicalized
 
-If SCO-013 interns rich `QueryKey` into compact `QueryId`, the integer ID is an implementation detail. Persistence/debugging must round-trip through typed QueryKey and deterministic ordering.
+If opt.semantic.compact-query-id-dependency-graph interns rich `QueryKey` into compact `QueryId`, the integer ID is an implementation detail. Persistence/debugging must round-trip through typed QueryKey and deterministic ordering.
 
 ## D15 — Parallelism is last-mile latency optimization
 

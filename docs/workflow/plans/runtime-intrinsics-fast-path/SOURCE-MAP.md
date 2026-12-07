@@ -227,7 +227,7 @@ OrientationPlan
 BilateralDispatchPlan
 ```
 
-RIF-001 consumes these products.
+opt.proof.runtime-intrinsic-identity-and-proof consumes these products.
 
 Do not weaken bilateral semantics to make more sites intrinsic-eligible.
 
@@ -372,7 +372,7 @@ GetLocal(argument)
 emit_bilateral_candidate(...)
 ```
 
-### RIF-009 required restructuring
+### opt.bytecode.scratch-free-hot-lowering required restructuring
 
 The intrinsic is **not** inserted after those `GetLocal` instructions.
 
@@ -422,7 +422,7 @@ Why:
 - the cold block is emitted later, after the original lexical site has been left;
 - ambient compiler scope at finalization is not the source site's scope.
 
-RIF-009 needs a separate low-level deferred scratch emitter.
+opt.bytecode.scratch-free-hot-lowering needs a separate low-level deferred scratch emitter.
 
 Conceptually:
 
@@ -466,7 +466,7 @@ case_witness_scopes
 product_plan
 ```
 
-RIF-009 should place deferred fallback records on the per-function state or an equivalent per-function compiler-owned structure.
+opt.bytecode.scratch-free-hot-lowering should place deferred fallback records on the per-function state or an equivalent per-function compiler-owned structure.
 
 Recommended addition:
 
@@ -544,7 +544,7 @@ Chunk::fuse_superinstructions()
 construct Callable
 ```
 
-RIF-009 needs a centralized or consistently invoked:
+opt.bytecode.scratch-free-hot-lowering needs a centralized or consistently invoked:
 
 ```text
 flush_deferred_runtime_intrinsic_fallbacks()
@@ -628,7 +628,7 @@ Current behavior:
 - does not relayout the chunk;
 - uses `Chunk::branch_targets()` to avoid skipping an independently reachable instruction.
 
-This is the correct general precedent for RIF-011/RIF-012 runtime-local/in-place transformations.
+This is the correct general precedent for opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion runtime-local/in-place transformations.
 
 ## Current correctness gap: `Chunk::branch_targets()`
 
@@ -659,9 +659,9 @@ TryRuntimeIntrinsic.miss_offset
 
 The portable opcode manifest already classifies the existing forms as conditional branches.
 
-Therefore RIF-011/RIF-012 must **not** reuse `branch_targets()` unchanged.
+Therefore opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion must **not** reuse `branch_targets()` unchanged.
 
-RIF-015 owns centralizing/completing the in-memory branch inventory and transformation safety barrier before dispatch-eliding quickening/fusion is enabled.
+opt.bytecode.cfg-transform-safety owns centralizing/completing the in-memory branch inventory and transformation safety barrier before dispatch-eliding quickening/fusion is enabled.
 
 ---
 
@@ -722,7 +722,7 @@ Current `Value` is an explicit 16-byte tagged representation with tag/depth meta
 
 Existing helpers such as `is_int()`/ `as_int()` are semantic-safe but may compile to repeated checks.
 
-RIF-002 may add narrowly scoped representation helpers for common guarded pairs, conceptually:
+opt.bytecode.bytecode-and-vm-execution may add narrowly scoped representation helpers for common guarded pairs, conceptually:
 
 ```text
 raw immediate Int pair?
@@ -746,7 +746,7 @@ There is currently no general RIF representation-analysis owner.
 
 `RuntimeRepresentationProof::Guaranteed` therefore requires explicit follow-on work rather than operation-local assumptions.
 
-RIF-016 owns the first formally admissible guarantee basis:
+opt.proof.guaranteed-representation-proofs owns the first formally admissible guarantee basis:
 
 ```text
 CanonicalDomain
@@ -760,7 +760,7 @@ Static Int is explicitly not canonical-immediate because LargeInt is legal.
 
 Compiler-local constant/range/dataflow guarantees are deferred until a separate stable certificate/evidence format exists that artifact admission can independently verify.
 
-Until RIF-016 proves `CanonicalDomain`, emit `Guarded`.
+Until opt.proof.guaranteed-representation-proofs proves `CanonicalDomain`, emit `Guarded`.
 
 ---
 
@@ -790,7 +790,7 @@ The main loop calls out to helpers.
 
 ### Execution-control consequence
 
-RIF-011/RIF-012 physically skip producer/branch opcodes when quickened/fused.
+opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion physically skip producer/branch opcodes when quickened/fused.
 
 That also skips their ordinary main-loop:
 
@@ -801,7 +801,7 @@ service_gc_safepoint
 
 boundaries.
 
-Therefore dispatch-eliding transforms require the shared execution-control batching legality established by RTO-008, or must remain disabled in modes where exact per-op service/stepping semantics are required.
+Therefore dispatch-eliding transforms require the shared execution-control batching legality established by opt.runtime.safepoint-polling-fast-path, or must remain disabled in modes where exact per-op service/stepping semantics are required.
 
 This is a correctness dependency, not merely a performance note.
 
@@ -846,7 +846,7 @@ RIF baseline execution remains one normal opcode and therefore one existing safe
 
 Allocating intrinsic kernels keep all live operands rooted until result publication.
 
-Micro-runs/dispatch batching are deferred until RTO-008 provides an explicit legal service cadence.
+Micro-runs/dispatch batching are deferred until opt.runtime.safepoint-polling-fast-path provides an explicit legal service cadence.
 
 ---
 
@@ -869,7 +869,7 @@ cooperative_pair
 apply_int_kernel
 ```
 
-RIF-003 factors:
+opt.runtime.numeric-int-float-fast-paths factors:
 
 ```text
 int_mul_i64_kernel
@@ -913,7 +913,7 @@ telos-core/src/primitive/tuple.rs
 telos-core/src/primitive/bytes.rs
 ```
 
-RIF-005 factors storage-semantic helpers close to these owners.
+opt.data.structural-stdlib-fast-paths factors storage-semantic helpers close to these owners.
 
 Do not put bounds/index/string algorithms into VM dispatch.
 
@@ -925,7 +925,7 @@ Do not put bounds/index/string algorithms into VM dispatch.
 
 Current Some wrapping uses value metadata rather than a heap Option object.
 
-RIF-004/RIF-005 must reuse canonical Some-depth operations.
+opt.runtime.immediate-value-fast-paths/opt.data.structural-stdlib-fast-paths must reuse canonical Some-depth operations.
 
 No Option-specific heap allocation for indexed read results.
 
@@ -997,7 +997,7 @@ Current code owns:
 - semantic-pool row accounting;
 - executable structural limits.
 
-RIF-008 must update all of these.
+opt.artifact.artifact-validation-and-parity must update all of these.
 
 If V37/V19 remain next:
 
@@ -1064,7 +1064,7 @@ This creates an important buildability seam:
 
 > Adding RIF bytecode variants cannot cleanly land as a compiling independent change while artifact conversion remains unaware of them.
 
-Therefore the bytecode/executable-pool surface portion of RIF-002 should land atomically with the corresponding RIF-008 artifact plumbing, or an explicitly fail-closed temporary conversion must be added in the same commit.
+Therefore the bytecode/executable-pool surface portion of opt.bytecode.bytecode-and-vm-execution should land atomically with the corresponding opt.artifact.artifact-validation-and-parity artifact plumbing, or an explicitly fail-closed temporary conversion must be added in the same commit.
 
 Recommended PR grouping is documented in the ticket index.
 
@@ -1202,7 +1202,7 @@ No unconditional atomics/logging in the release hot path.
 
 ---
 
-# 31. Post-emission transform safety owner — RIF-015
+# 31. Post-emission transform safety owner — opt.bytecode.cfg-transform-safety
 
 Primary live owner:
 
@@ -1212,7 +1212,7 @@ Chunk::branch_targets
 Chunk::fuse_superinstructions
 ```
 
-RIF-015 must establish a complete branch-target/control-flow inventory before RIF-011/RIF-012 can physically skip logical bytecodes.
+opt.bytecode.cfg-transform-safety must establish a complete branch-target/control-flow inventory before opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion can physically skip logical bytecodes.
 
 It should include all in-memory relative control transfers, including RIF's new conditional instruction.
 
@@ -1220,7 +1220,7 @@ This is a correctness substrate, not a performance enhancement.
 
 ---
 
-# 32. Guaranteed representation owner — RIF-016
+# 32. Guaranteed representation owner — opt.proof.guaranteed-representation-proofs
 
 Expected owners for the first slice:
 
@@ -1231,7 +1231,7 @@ telos-core/src/modules/semantic_lowering.rs
 artifact admission/materialization
 ```
 
-RIF-016 is responsible for proving physical representation from a source-free-verifiable canonical domain, not from semantic type spelling alone.
+opt.proof.guaranteed-representation-proofs is responsible for proving physical representation from a source-free-verifiable canonical domain, not from semantic type spelling alone.
 
 A future range/dataflow guarantee needs its own source map and formal evidence model rather than being silently added to the first `CanonicalDomain` basis.
 
@@ -1241,7 +1241,7 @@ First implementation should be conservative and reuse existing facts rather than
 
 # 33. Quickening and fusion ownership
 
-## RIF-011
+## opt.bytecode.runtime-input-quickening
 
 Likely extends:
 
@@ -1252,10 +1252,10 @@ ResolvedRuntimeIntrinsic.input_plan
 
 but must depend on:
 
-- complete CFG/branch-target safety from RIF-015;
-- execution-control batching legality from RTO-008 before physically skipping dispatch boundaries.
+- complete CFG/branch-target safety from opt.bytecode.cfg-transform-safety;
+- execution-control batching legality from opt.runtime.safepoint-polling-fast-path before physically skipping dispatch boundaries.
 
-## RIF-012
+## opt.bytecode.predicate-branch-fusion
 
 Uses the same safety prerequisites for predicate + branch fusion.
 
@@ -1339,22 +1339,22 @@ and control for interpreter-layout movement when adding opcode arms.
 
 | Ticket | Primary current source owners |
 |---|---|
-| RIF-001 | `telos-common`, native meta/macros/surface/gen, `telos-semantic`, `modules/semantic_lowering.rs` |
-| RIF-002 | `chunk.rs`, `bytecode.rs`, `value/repr.rs`, `vm/runtime_intrinsic.rs`, `vm/dispatch.rs` |
-| RIF-003 | `primitive/number.rs`, `primitive/float.rs`, resolved executor registry |
-| RIF-004 | value/Option/Char/Bool canonical helpers + selected-call RIF |
-| RIF-005 | String/collection primitive/storage modules |
-| RIF-006 | semantic wrapper certification + artifact semantic rows |
-| RIF-007 | conformance/witness materialization + Map/Set/iterator owners |
-| RIF-008 | compiler-artifact executable modules + core artifact capture/validate/materialize |
-| RIF-009 | `compiler/lib/expr.rs`, `state.rs`, `scope.rs`, `mod.rs` finalization |
-| RIF-010 | resolved/conditional invocation lowering + common compiler call emission |
-| RIF-011 | post-emission/materialized input plan; requires RIF-015/RTO-008 |
-| RIF-012 | post-emission predicate/branch plan; requires RIF-015/RTO-008 |
-| RIF-013 | Number/LargeInt representation + canonical BigInt helpers |
-| RIF-014 | VM execution-control-aware runtime run planner; post RTO-008 |
-| RIF-015 | `chunk.rs` branch inventory / transformation safety |
-| RIF-016 | representation-fact publication/propagation and unconditional lowering |
+| opt.proof.runtime-intrinsic-identity-and-proof | `telos-common`, native meta/macros/surface/gen, `telos-semantic`, `modules/semantic_lowering.rs` |
+| opt.bytecode.bytecode-and-vm-execution | `chunk.rs`, `bytecode.rs`, `value/repr.rs`, `vm/runtime_intrinsic.rs`, `vm/dispatch.rs` |
+| opt.runtime.numeric-int-float-fast-paths | `primitive/number.rs`, `primitive/float.rs`, resolved executor registry |
+| opt.runtime.immediate-value-fast-paths | value/Option/Char/Bool canonical helpers + selected-call RIF |
+| opt.data.structural-stdlib-fast-paths | String/collection primitive/storage modules |
+| opt.runtime.source-wrapper-intrinsics | semantic wrapper certification + artifact semantic rows |
+| opt.runtime.protocol-kernel-specialization | conformance/witness materialization + Map/Set/iterator owners |
+| opt.artifact.artifact-validation-and-parity | compiler-artifact executable modules + core artifact capture/validate/materialize |
+| opt.bytecode.scratch-free-hot-lowering | `compiler/lib/expr.rs`, `state.rs`, `scope.rs`, `mod.rs` finalization |
+| opt.call.selected-call-intrinsic-lowering | resolved/conditional invocation lowering + common compiler call emission |
+| opt.bytecode.runtime-input-quickening | post-emission/materialized input plan; requires opt.bytecode.cfg-transform-safety/opt.runtime.safepoint-polling-fast-path |
+| opt.bytecode.predicate-branch-fusion | post-emission predicate/branch plan; requires opt.bytecode.cfg-transform-safety/opt.runtime.safepoint-polling-fast-path |
+| opt.runtime.complete-domain-largeint-lanes | Number/LargeInt representation + canonical BigInt helpers |
+| opt.runtime.intrinsic-micro-runs | VM execution-control-aware runtime run planner; post opt.runtime.safepoint-polling-fast-path |
+| opt.bytecode.cfg-transform-safety | `chunk.rs` branch inventory / transformation safety |
+| opt.proof.guaranteed-representation-proofs | representation-fact publication/propagation and unconditional lowering |
 
 ---
 

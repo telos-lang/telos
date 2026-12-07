@@ -10,7 +10,7 @@ The generic runtime remains the complete fallback.
 
 ### In-memory shape
 
-Use RTO-002's sparse invoke-site design:
+Use opt.call.predecoded-call-sites's sparse invoke-site design:
 
 ```text
 compact ip -> invoke-site index
@@ -112,9 +112,9 @@ materialized Data:
   ProductStorage
 ```
 
-RTO-006 makes materialized component projection one-pass.
+opt.data.component-field-access-specialization makes materialized component projection one-pass.
 
-RTO-009 may add `CompactDataI32` only for residual eligible one-field Data after attribution.
+opt.data.compact-immutable-values may add `CompactDataI32` only for residual eligible one-field Data after attribution.
 
 ## 6. Interpreter frame state
 
@@ -143,7 +143,7 @@ Do not hide execution control, GC and reactor behind one semantic bit.
 
 Disabled -> cheap Option branch.
 
-First RTO-008 patch preserves exact current step/cancellation/deadline behavior.
+First opt.runtime.safepoint-polling-fast-path patch preserves exact current step/cancellation/deadline behavior.
 
 ### GC
 
@@ -157,7 +157,7 @@ pollable/timer sources     -> bounded bytecode poll cadence
 no sources                 -> no channel/OS probe
 ```
 
-OPT-013 separately removes periodic allocation-limit heap refresh after byte accounting becomes mutation-correct.
+opt.heap.guest-allocation-and-collection separately removes periodic allocation-limit heap refresh after byte accounting becomes mutation-correct.
 
 ## 8. DispatchKey
 
@@ -169,7 +169,7 @@ Some depth 8..39
 SPEC 40..63
 ```
 
-RTO-010 uses SPEC as:
+opt.runtime.dispatch-key-inline-cache-guard uses SPEC as:
 
 ```text
 wrapped   -> Some specialization
@@ -226,7 +226,7 @@ prepare invocation
  -> activate selected binding
 ```
 
-Ordinary IC hits, RTO-004 selected calls and RTO-005 exact Family cache hits should reuse selected activation where their semantics are identical.
+Ordinary IC hits, opt.call.statically-selected-direct-invoke selected calls and opt.call.bound-exact-call-fast-path exact Family cache hits should reuse selected activation where their semantics are identical.
 
 Their authority types remain separate.
 

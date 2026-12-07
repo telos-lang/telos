@@ -1,3 +1,7 @@
+---
+ticket_code: T0019
+---
+
 # opt.data.materialization-attribution — Attribute residual transparent-Data materialization by site and reason
 
 State: **PLANNED / NOT AUTHORIZED**  
@@ -5,8 +9,8 @@ Rank: **3 of 17**
 Priority: **P0**  
 Estimated effort: **S–M**  
 Expected benefit: **Enabler / very high leverage**  
-Plan: [evaluate-data-opt](../../../../plans/evaluate-data-opt/README.md)  
-Register: [ticket register](../../../../plans/evaluate-data-opt/tickets/README.md)
+Plan: [evaluate-data-opt](../../../plans/evaluate-data-opt/README.md)  
+Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
 
 ## Executive target
 

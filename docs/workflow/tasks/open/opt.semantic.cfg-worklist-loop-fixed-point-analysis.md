@@ -1,13 +1,17 @@
-# SBUD-004 — Replace whole-loop source replay with executable CFG dirty-worklist fixed points
+---
+ticket_code: T0081
+---
+
+# opt.semantic.cfg-worklist-loop-fixed-point-analysis — Replace whole-loop source replay with executable CFG dirty-worklist fixed points
 
 Priority: **P0–P1**  
 State: **PARTIAL / worklist slice implemented; full transfer execution and acceptance pending**\
-Depends on: SBUD-002, SBUD-003  
-Coordinates: SBUD-005, SBUD-008
+Depends on: opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes, opt.semantic.work-attribution-and-budget-diagnostics  
+Coordinates: opt.semantic.probe-local-semantic-reuse, opt.semantic.flow-state-work-and-memory-accounting
 
 ## Current source reconciliation — 2026-12-06
 
-Rank 13 adds transfer attachments keyed by `FlowNodeId`, a dirty-graph worklist with edge retraction, and a loop-header solver that skips unchanged snapshots; its focused checker suite passed 154 tests. The broader ticket remains open: the production loop path still invokes the source-level `probe_iteration` callback, and the scanner-shaped fixture, authoritative one-pass publication, and retained-session parity criteria are not established. See [Rank 13 evidence](../../../../plans/optimization/evidence/post-weave/rank-13-SCN-007-008.md), [SCN-007](../../closed/semantic-compilation-next-wave/SCN-007-flow-transfer-identity.md), and [SCN-008](../../closed/semantic-compilation-next-wave/SCN-008-cfg-dirty-worklist.md).
+Rank 13 adds transfer attachments keyed by `FlowNodeId`, a dirty-graph worklist with edge retraction, and a loop-header solver that skips unchanged snapshots; its focused checker suite passed 154 tests. The broader ticket remains open: the production loop path still invokes the source-level `probe_iteration` callback, and the scanner-shaped fixture, authoritative one-pass publication, and retained-session parity criteria are not established. See [Rank 13 evidence](../../../plans/optimization/evidence/post-weave/rank-13-opt.semantic.flow-transfer-identity-and-cfg-dirty-worklist.md), [opt.semantic.flow-transfer-identity](../closed/opt.semantic.flow-transfer-identity.md), and [opt.semantic.cfg-dirty-worklist](../closed/opt.semantic.cfg-dirty-worklist.md).
 
 ## Objective
 
@@ -112,7 +116,7 @@ After flow input states are stable, traverse reachable source transfers once and
 
 The new transfer engine must not call current `FlowState::join_with_hierarchy` in a way that reaches the unbounded `check_knowledge_against_type`.
 
-SBUD-011/002 must provide a control-aware reconciliation path first.
+opt.semantic.bounded-authoritative-relation-calls/002 must provide a control-aware reconciliation path first.
 
 ## FlowGraph changes
 
@@ -127,14 +131,14 @@ Keep serialized/artifact CFG semantics stable unless an intentional schema chang
 
 ## Migration sequence
 
-1. Add SBUD-003 metrics to legacy solver.
+1. Add opt.semantic.work-attribution-and-budget-diagnostics metrics to legacy solver.
 2. Add transfer-source mapping to existing FlowGraph.
 3. Implement transfer executor for acyclic/simple nodes.
 4. Implement a new worklist solver for plain `while` behind a test comparison path.
 5. Add break/continue/return/throw.
 6. Add `while let` and refutable pattern setup.
 7. Add runtime `for`.
-8. Handle finite static `for` with SBUD-009 grant semantics.
+8. Handle finite static `for` with opt.semantic.finite-grants-and-static-budget-boundary grant semantics.
 9. Remove legacy loop source replay only after parity.
 
 ## Correctness invariants

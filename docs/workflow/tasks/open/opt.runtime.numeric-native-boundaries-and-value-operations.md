@@ -1,6 +1,10 @@
-# OPT-019 — Reduce native numeric and value-operation boxing and copy costs
+---
+ticket_code: T0052
+---
 
-Priority: P1–P2, promote only if profiles show cost | State: OPEN | Evidence: source-confirmed BigInt operand cloning, potential redundant representation work; existing immediate fast paths present | Dependencies: OPT-013 accounting, OPT-012 hot loop, OPT-010 measurements. Ownership: PERF004 and numeric kernel.
+# opt.runtime.numeric-native-boundaries-and-value-operations — Reduce native numeric and value-operation boxing and copy costs
+
+Priority: P1–P2, promote only if profiles show cost | State: OPEN | Evidence: source-confirmed BigInt operand cloning, potential redundant representation work; existing immediate fast paths present | Dependencies: opt.heap.guest-allocation-and-collection accounting, opt.runtime.interpreter-safepoints-and-execution-control hot loop, opt.runtime.observability-and-performance-qualification measurements. Ownership: PERF004 and numeric kernel.
 
 Audit: 2026-12-02, feat/const-data, HEAD b57dc17db6347a6f4e38e36ee6316f52ebc7a471 plus concurrent dirty source (106 status entries at start). Source review only; no new timing or test result. Names/line ranges refer to inspected checkout. Coordinate existing implementation programs; do not duplicate their completed work.
 
@@ -8,7 +12,7 @@ Audit: 2026-12-02, feat/const-data, HEAD b57dc17db6347a6f4e38e36ee6316f52ebc7a47
 
 - primitive/int.rs::expect_int_big (~9) clones heap BigInt; try_int_big (~35) materializes immediate as BigInt when used. primitive/number.rs::extract_int (~25) likewise returns owned BigInt and Numeric operand representation includes owned Int. Arithmetic add/sub/mul already has immediate lanes and fallback shared int_kernel; do not claim all small arithmetic boxes or reimplement them. Exact division, float comparison/conversion and policy checks use BigInt for correctness. Determine which operations still allocate for read-only inputs and how often parser/ecom reaches them.
 - primitive/number.rs::number_hash (~301) and numeric key equality in ordered_hash.rs must preserve cross-representation numeric equivalence. Avoid changing equality/hash for speed. BigInt and float edge cases (NaN, signed zero, huge integers, exact dyadic comparison) are semantic requirements.
-- vm/send.rs::call/native argument paths contain to_vec copies (e.g. ~507, 1088). Some are required because native callback can reenter VM and mutate stack; cannot borrow stack slice across &mut VM. Closure opcode clones upvalue descriptors (~3500) then Rc callable; descriptors immutable within callable, can borrow via Rc if verified. This ticket owns residual native/value operand preparation, OPT-011 owns route and Family selection.
+- vm/send.rs::call/native argument paths contain to_vec copies (e.g. ~507, 1088). Some are required because native callback can reenter VM and mutate stack; cannot borrow stack slice across &mut VM. Closure opcode clones upvalue descriptors (~3500) then Rc callable; descriptors immutable within callable, can borrow via Rc if verified. This ticket owns residual native/value operand preparation, opt.runtime.dispatch-route-and-family-execution owns route and Family selection.
 
 ## Solution
 

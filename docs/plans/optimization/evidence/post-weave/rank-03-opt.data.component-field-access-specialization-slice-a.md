@@ -1,6 +1,6 @@
-# Rank 3 — RTO-006A: One-Pass Materialized Data Component Projection
+# Rank 3 — opt.data.component-field-access-specialization (slice A): One-Pass Materialized Data Component Projection
 
-- **Ticket:** [RTO-006](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/tasks/open/runtime-opt/RTO-006-component-field-access-specialization.md) (Slice A)
+- **Ticket:** [opt.data.component-field-access-specialization](../../../../workflow/tasks/open/opt.data.component-field-access-specialization.md) (Slice A)
 - **Status:** Implemented & Verified
 
 ## What Changed

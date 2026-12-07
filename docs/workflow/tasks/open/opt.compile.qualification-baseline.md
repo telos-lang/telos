@@ -1,20 +1,24 @@
-# SCN-001 — Establish post-landing release baseline and attribution
+---
+ticket_code: T0090
+---
+
+# opt.compile.qualification-baseline — Establish post-landing release baseline and attribution
 
 Priority: **P0 foundation**  
 State: **OPEN — partial attribution captured; compilation qualification remains**\
 Dependencies: —  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
-2026-12-06 reconciliation: the [rank 0 evidence](../../../../plans/optimization/evidence/post-weave/rank-00-SCN-001-RTO-001.md) captures matched Ecom runtime timings and runtime counters. It does not yet establish the required clean/no-op/edited/retained compilation matrix, repeated phase attribution, or provider-free value reuse. Keep SCN-001 open; do not treat RTO-001 runtime evidence as the semantic compilation baseline.
+2026-12-06 reconciliation: the [rank 0 evidence](../../../plans/optimization/evidence/post-weave/rank-00-opt.compile.qualification-baseline-opt.runtime.ecom-attribution.md) captures matched Ecom runtime timings and runtime counters. It does not yet establish the required clean/no-op/edited/retained compilation matrix, repeated phase attribution, or provider-free value reuse. Keep opt.compile.qualification-baseline open; do not treat opt.runtime.ecom-attribution runtime evidence as the semantic compilation baseline.
 
 ## Existing ownership / references
 
-- [OPT-010-observability-and-performance-qualification](../optimization/OPT-010-observability-and-performance-qualification.md)
-- [SCO-014-allocation-and-memory-observability](../../closed/semantic-compilation-optimization/SCO-014-allocation-and-memory-observability.md)
-- [SBUD-003-semantic-work-attribution-and-budget-diagnostics](../../closed/semantic-analysis-budget-optimization/SBUD-003-semantic-work-attribution-and-budget-diagnostics.md)
-- [SBUD-010-scaling-regression-and-qualification](../semantic-analysis-budget-optimization/SBUD-010-scaling-regression-and-qualification.md)
+- [opt.runtime.observability-and-performance-qualification](opt.runtime.observability-and-performance-qualification.md)
+- [opt.runtime.allocation-and-memory-observability](../closed/opt.runtime.allocation-and-memory-observability.md)
+- [opt.semantic.work-attribution-and-budget-diagnostics](../closed/opt.semantic.work-attribution-and-budget-diagnostics.md)
+- [opt.semantic.scaling-regression-and-qualification](opt.semantic.scaling-regression-and-qualification.md)
 
-[Program](../../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -32,17 +36,17 @@ Revalidate named symbols at implementation HEAD. Source-confirmed complexity is 
 2. Trace stage boundaries from graph realization, source scan/parse/link, admission/decode, semantic providers, flow probes, runtime projection/lowering, encoding, hash/write/publish. Report actual module lowering and reuse rather than loaded-module count. Record bytes read/copied/decoded, phase times, peak and retained RSS, allocation samples and cache entries.
 3. Add counters for relation top-level duplicates, transfer replay, scheduler snapshot entries, historical binder scans, row unmatched allocations, candidate bucket sizes, parser clones and lexical slots inspected; use bounded sampled attribution when full recording is expensive.
 4. Capture a pinned release and instrumented release baseline before changing each hotspot. Isolate Universe, build/state directories and artifacts; compare clean, no-op, edited and retained sessions, repeat at least five times, report median and dispersion and all failures. Exclude Rust build and separately report Universe preparation. Save raw logs and input/producer/Universe digests.
-5. Integrate acceptance with OPT-010 and SBUD-010 rather than duplicate thresholds.
+5. Integrate acceptance with opt.runtime.observability-and-performance-qualification and opt.semantic.scaling-regression-and-qualification rather than duplicate thresholds.
 
 ## Invariants and acceptance
 
 Fixture matrix in ../verification/README.md. Verify counters against synthetic known work; observer-off/on comparison; identical semantic outputs. A no-op must not be mislabeled a provider recompute. Baseline commit and environment recorded; no estimated speedup accepted as a measured result.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Patch-level instrumentation contract
 
-**Existing infrastructure:** `QueryMetrics::provider_executions`, `IncrementalRevision::providers_executed`, `BuildStats`, `PerfContext` and `PerfCounter`. The first two counters have different boundaries (DB providers vs dependency oracle execution); do not sum them unless disjointness is demonstrated. See [green.rs](../../../../../telos-semantic/src/incremental/green.rs) and [execute.rs](../../../../../telos-core/src/toolchain/execute.rs).
+**Existing infrastructure:** `QueryMetrics::provider_executions`, `IncrementalRevision::providers_executed`, `BuildStats`, `PerfContext` and `PerfCounter`. The first two counters have different boundaries (DB providers vs dependency oracle execution); do not sum them unless disjointness is demonstrated. See [green.rs](../../../../telos-semantic/src/incremental/green.rs) and [execute.rs](../../../../telos-core/src/toolchain/execute.rs).
 
 | Counter | Increment at | Exclusion |
 |---|---|---|
@@ -59,5 +63,5 @@ Use revision-local settlement accounting, not a count of calls to try_mark_green
 
 ### Deliverables
 1. Counter dictionary and instrumentation PR; small exact-count fixture.
-2. Matched benchmark manifest + raw measurements using the [protocol](../../../../plans/semantic-compilation-next-wave/verification/benchmark-protocol.md).
+2. Matched benchmark manifest + raw measurements using the [protocol](../../../plans/semantic-compilation-next-wave/verification/benchmark-protocol.md).
 3. Ranked phase attribution and per-task baseline references; do not block structurally justified fixes on all workloads finishing.

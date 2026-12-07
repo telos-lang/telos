@@ -18,7 +18,7 @@ Review source HEAD `2c6cce5e0994daae51f56980eff5a280ebaa32bf`. Initial plan deli
 | Live source global OnceLocks | builtin.rs, builtin_interface.rs | 025 S10 explicit snapshot |
 | Existing lowering cache | compile_session.rs | 026 S13 decision, not duplicate implementation |
 
-Original plan links checked programmatically against recursive Git tree: 28 files, 197 relative target references, zero missing. Two vague source anchors replaced with exact paths (SCN-003). Expanded workspace checked against staged repository tree: 34 Markdown files, 287 relative target references, zero missing target paths. All 26 task files and 26 register entries present. Link target checks cover path existence, not arbitrary historical external URL or heading-anchor validity. No full source caller census or benchmark/test run; source anchors are starting points, not a claim every suggested API exists. Proposed names explicitly labeled.
+Original plan links checked programmatically against recursive Git tree: 28 files, 197 relative target references, zero missing. Two vague source anchors replaced with exact paths (opt.compile.source-syntax-summaries). Expanded workspace checked against staged repository tree: 34 Markdown files, 287 relative target references, zero missing target paths. All 26 task files and 26 register entries present. Link target checks cover path existence, not arbitrary historical external URL or heading-anchor validity. No full source caller census or benchmark/test run; source anchors are starting points, not a claim every suggested API exists. Proposed names explicitly labeled.
 
 ## Authority and limitations
 

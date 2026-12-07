@@ -1,6 +1,6 @@
-# Rank 11 — OPT-032: Prevalidated Typed-Route Plans
+# Rank 11 — opt.runtime.route-plan-publication-prevalidation: Prevalidated Typed-Route Plans
 
-- **Ticket:** `OPT-032` (`docs/plans/optimization/`)
+- **Ticket:** `opt.runtime.route-plan-publication-prevalidation` (`docs/plans/optimization/`)
 - **Status:** `IMPLEMENTED / MEASURED_VERIFIED`
 - **Measured on:** `feat/const-data` (`7c441349ce+`)
 

@@ -1,14 +1,18 @@
-# SCO-018 — Reduce proportional temporary allocation in row shape unification
+---
+ticket_code: T0133
+---
+
+# opt.semantic.row-unification-streaming-diff — Reduce proportional temporary allocation in row shape unification
 
 Priority: **P1**  
 State: **OPEN / source-confirmed**  
-Parent: [OPT-006](../optimization/OPT-006-compiler-inference-and-proof-work.md)  
+Parent: [opt.compile.inference-and-proof-work](opt.compile.inference-and-proof-work.md)  
 Primary source: `telos-semantic/src/types/row_solver.rs::unify_shape_with_control`  
-Order: after/with SCO-005; coordinate SCO-006.
+Order: after/with opt.semantic.row-solver-transaction-journal; coordinate opt.semantic.row-normalization-and-lacks-index.
 
 ## Current source reconciliation — 2026-12-05
 
-Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Sorted zipper already exists; measure actual cloned fields/allocations, not empty Vec construction. Materialize only required extensions. Residual execution/qualification: [SCN-019](../semantic-compilation-next-wave/SCN-019-row-streaming-diff.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
+Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Sorted zipper already exists; measure actual cloned fields/allocations, not empty Vec construction. Materialize only required extensions. Residual execution/qualification: [opt.semantic.row-streaming-diff](opt.semantic.row-streaming-diff.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
 
 ## Verified source behavior
 
@@ -29,7 +33,7 @@ The merge walk:
 - constructs extension terms from difference vectors;
 - returns the full field-equation vector.
 
-This is separate from normalization allocation covered by SCO-006.
+This is separate from normalization allocation covered by opt.semantic.row-normalization-and-lacks-index.
 
 ## Goal
 
@@ -92,7 +96,7 @@ But do not complicate error atomicity or cross-domain inference coordination mer
 
 A retained result Vec is acceptable if it is semantically necessary.
 
-## Interaction with SCO-005
+## Interaction with opt.semantic.row-solver-transaction-journal
 
 All tail binds/fresh vars occur transactionally. Shape-allocation optimization must not:
 

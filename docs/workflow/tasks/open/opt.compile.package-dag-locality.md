@@ -1,4 +1,8 @@
-# SCN-017 — Limit package worker dependencies and coordinate worker memory
+---
+ticket_code: T0106
+---
+
+# opt.compile.package-dag-locality — Limit package worker dependencies and coordinate worker memory
 
 Priority: **P1 workspace**  
 State: **OPEN — dependency closure and worker-memory limits remain**\
@@ -7,11 +11,11 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 
 ## Existing ownership / references
 
-- [OPT-023-package-dag-bounded-parallel-scheduler](../../closed/optimization/OPT-023-package-dag-bounded-parallel-scheduler.md)
-- [OPT-016-package-build-scheduling-and-incrementality](../optimization/OPT-016-package-build-scheduling-and-incrementality.md)
-- [SCO-015-semantic-parallelism-prerequisites](../semantic-compilation-optimization/SCO-015-semantic-parallelism-prerequisites.md)
+- [opt.compile.package-dag-bounded-parallel-scheduler](../closed/opt.compile.package-dag-bounded-parallel-scheduler.md)
+- [opt.compile.package-build-scheduling-and-incrementality](opt.compile.package-build-scheduling-and-incrementality.md)
+- [opt.semantic.parallelism-prerequisites](opt.semantic.parallelism-prerequisites.md)
 
-[Program](../../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -31,16 +35,16 @@ Precompute exact required dependency closure by operation mode including dev ove
 
 Diamond/chain/wide DAG at jobs=1/2/4: one build per node, exact injected dependencies, no unrelated receipts, deterministic outputs/failure behavior, worker cap and aggregate RSS. Compare critical path and no-op scheduling overhead.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Scheduler delivery slices
 
-Inspect [scheduler.rs](../../../../../archon/src/scheduler.rs) and [build.rs](../../../../../archon/src/build.rs). BuiltPackage is a lightweight path+digest, so the defect is metadata bookkeeping, not a deep clone of artifact bytes. Determine whether builder really requires the full transitive closure or a smaller direct dependency set plus artifact traversal; keep exact authority closure, not arbitrary all-completed tasks.
+Inspect [scheduler.rs](../../../../archon/src/scheduler.rs) and [build.rs](../../../../archon/src/build.rs). BuiltPackage is a lightweight path+digest, so the defect is metadata bookkeeping, not a deep clone of artifact bytes. Determine whether builder really requires the full transitive closure or a smaller direct dependency set plus artifact traversal; keep exact authority closure, not arbitrary all-completed tasks.
 
 1. Compute operation-specific prerequisite graph and receipt requirements (library, executable/test/dev overlays); validate no missing nodes and deterministic topological order.
 2. Ready worker acquires lock, gathers exact required immutable receipts, marks in-flight, releases lock, then builds. Never hold lock over compile or I/O. Recheck cancellation before publication.
 3. Deduplicate by exact build key/operation; retain deterministic error selection, prevent dependent launch after prerequisite failure, drain/stop workers safely. If queue empty and in-flight zero but unresolved nodes remain, return explicit cycle/missing-prerequisite error.
 4. Route legacy sequential path through same receipt selection or verify equivalent behavior; avoid two incompatible scheduling policies.
-5. Coordinate worker permits with SCN-022 and measured memory pressure; separate max concurrent workers from estimated memory permit; single large task allowed with exclusive permit to avoid deadlock. Start with conservative admission, report estimate vs measured peak.
+5. Coordinate worker permits with opt.compile.remaining-hotspots-and-deferrals and measured memory pressure; separate max concurrent workers from estimated memory permit; single large task allowed with exclusive permit to avoid deadlock. Start with conservative admission, report estimate vs measured peak.
 
 Synthetic wide graph should measure injected receipt count as sum of required closures rather than sum of all completed nodes. Diamond should show actual overlap of independent tasks with bounded jobs, not merely completion counts. Repeat failure/cancellation with randomized completion order, verify no partial result masquerades as success, same artifacts and diagnostics for jobs=1/2/4.

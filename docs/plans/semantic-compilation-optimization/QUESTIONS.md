@@ -4,7 +4,7 @@ Only questions that materially affect architecture or implementation order belon
 
 ## Q1 — What currently dominates successful retained edit latency?
 
-Source inspection proves several scaling defects, but it does not rank their current wall-time contribution. SCO-014 should produce phase/work counters for:
+Source inspection proves several scaling defects, but it does not rank their current wall-time contribution. opt.runtime.allocation-and-memory-observability should produce phase/work counters for:
 
 - inference;
 - relation;
@@ -16,7 +16,7 @@ Do not reorder the program based on intuition after those measurements exist.
 
 ## Q2 — What is the minimal complete watcher dependency of each InferenceConstraint variant?
 
-A constraint can observe direct `InferenceTerm::Var` nodes, variables nested inside structural terms, projection state, row equations, and bounds created during evaluation. SCO-001 needs a precise function:
+A constraint can observe direct `InferenceTerm::Var` nodes, variables nested inside structural terms, projection state, row equations, and bounds created during evaluation. opt.semantic.inference-worklist-solver needs a precise function:
 
 ```text
 constraint -> observed inference variables / secondary queues
@@ -45,11 +45,11 @@ Choose the least invasive safe design first.
 
 ## Q6 — Can inference representative merges avoid path compression initially?
 
-Current `find_var` walks a HashMap alias chain and does not compress. SCO-002 can switch to dense parents. Path compression is desirable, but only after ensuring no rollback/provenance rule needs historical parent structure.
+Current `find_var` walks a HashMap alias chain and does not compress. opt.semantic.dense-inference-variable-storage can switch to dense parents. Path compression is desirable, but only after ensuring no rollback/provenance rule needs historical parent structure.
 
 ## Q7 — What is the best ownership model for bound provenance?
 
-SCO-017 needs to replace global-map rekeying. Candidate models:
+opt.semantic.inference-provenance-local-merge needs to replace global-map rekeying. Candidate models:
 
 - provenance vectors/maps stored directly on the representative slot;
 - stable original-variable provenance plus representative lookup at read time;
@@ -59,15 +59,15 @@ The design must preserve diagnostic constraint/origin lookup and role de-duplica
 
 ## Q8 — How much row shape allocation remains after the rollback journal?
 
-SCO-018 should measure field-equation and left/right-difference element counts separately. If payload-equation ownership requires a returned vector, only eliminate the avoidable difference buffers rather than forcing an overcomplicated iterator API.
+opt.semantic.row-unification-streaming-diff should measure field-equation and left/right-difference element counts separately. If payload-equation ownership requires a returned vector, only eliminate the avoidable difference buffers rather than forcing an overcomplicated iterator API.
 
 ## Q9 — Which snapshot structures are actually responsible for the coarse “8” counter?
 
-The current code does not say. SCO-010 must attribute real materialization sites before choosing persistent-map versus sharded-root migration. The answer may be more or fewer than eight physical copies.
+The current code does not say. opt.semantic.persistent-snapshot-roots must attribute real materialization sites before choosing persistent-map versus sharded-root migration. The answer may be more or fewer than eight physical copies.
 
 ## Q10 — Can SemanticDb scheduler rollback be represented as an operation journal?
 
-SCO-016 should inspect scheduler mutation sites. If scheduler changes are only insert/remove/clear, a compact inverse-operation log or “remember key previous membership once” journal can replace a full BTreeSet clone.
+opt.semantic.semantic-db-transaction-delta-journal should inspect scheduler mutation sites. If scheduler changes are only insert/remove/clear, a compact inverse-operation log or “remember key previous membership once” journal can replace a full BTreeSet clone.
 
 Likewise `dirty_current` should use per-key prior-membership journaling.
 
@@ -77,18 +77,18 @@ The fingerprint must include all semantic/link/runtime facts that affect emitted
 
 ## Q12 — What open-world evidence primitive should be persisted first?
 
-SCO-012 should not assume callable bodies are automatically the easiest value. The current canonical policy marks body/proof/dispatch OpenWorld and candidate catalogs Unsupported. A likely sequence is:
+opt.semantic.cross-process-body-proof-persistence should not assume callable bodies are automatically the easiest value. The current canonical policy marks body/proof/dispatch OpenWorld and candidate catalogs Unsupported. A likely sequence is:
 
 1. persist enough evidence to authenticate the observed open-world slice;
 2. then persist selected values whose dependencies are fully represented.
 
 ## Q13 — Is QueryKey graph representation actually a material cost?
 
-SCO-013 is evidence-gated. If provider/checker/lowering time dominates and DB memory is modest, defer compact IDs.
+opt.semantic.compact-query-id-dependency-graph is evidence-gated. If provider/checker/lowering time dominates and DB memory is modest, defer compact IDs.
 
 ## Q14 — What concurrency unit is deterministic without TypeStore mutation contention?
 
-Likely first target: module lowering after SCO-011. Callable checking/proof parallelism requires a more explicit canonicalization strategy.
+Likely first target: module lowering after opt.semantic.incremental-lowering-query-graph. Callable checking/proof parallelism requires a more explicit canonicalization strategy.
 
 ## Q15 — When should incremental parsing be reconsidered?
 

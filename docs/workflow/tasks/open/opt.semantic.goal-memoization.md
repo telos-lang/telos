@@ -1,33 +1,37 @@
+---
+ticket_code: T0140
+---
+
 # opt.semantic.goal-memoization — Reduce relation hit cost and share certified canonical goals
 
-State: **PLANNED / NOT AUTHORIZED**  
+State: **OPEN / PARTIAL — relation-cache hit-cost changes are structurally verified; canonical cross-context goal reuse and release qualification remain.** See [structural slice record](../../logs/opt/2026-12-07-semantic-relation-cache-hit-path.md).
 Priority rank: **5 of 10** (architectural importance; execution order in plan)  
 Priority: **P1**  
 Estimated effort: **L–XL**  
 Expected benefit: **Very high potential for repeated proofs; duplication unmeasured**  
 Audit baseline: `5e18f8cfc8a3ea3f9d4ba3bcaad6e9fa622e8eff` (`feat/const-data`, 2026-12-07)  
-Plan: [semantic-execution-optimization](../../../plans/semantic-execution-optimization/README.md)  
-Dependencies / activation: SCN-001; candidate authority before open-world or persistent goals; environment identity before wider sharing.
+Plan: [semantic-execution-optimization](../../plans/semantic-execution-optimization/README.md)  
+Dependencies / activation: opt.compile.qualification-baseline; candidate authority before open-world or persistent goals; environment identity before wider sharing.
 
 ## Existing ownership
 
-- [SCO-003-relation-context-memoization](../../closed/semantic-compilation-optimization/SCO-003-relation-context-memoization.md)
-- [SCN-009-definitive-relation-scope](../../closed/semantic-compilation-next-wave/SCN-009-definitive-relation-scope.md)
-- [SCN-010-probe-local-exact-reuse](../../closed/semantic-compilation-next-wave/SCN-010-probe-local-exact-reuse.md)
-- [SBUD-006-inference-relation-projection-proof-work](../../open/semantic-analysis-budget-optimization/SBUD-006-inference-relation-projection-proof-work.md)
+- [opt.semantic.relation-context-memoization](../closed/opt.semantic.relation-context-memoization.md)
+- [opt.semantic.definitive-relation-scope](../closed/opt.semantic.definitive-relation-scope.md)
+- [opt.semantic.probe-local-exact-reuse](../closed/opt.semantic.probe-local-exact-reuse.md)
+- [opt.semantic.inference-relation-projection-proof-work](opt.semantic.inference-relation-projection-proof-work.md)
 
 This ticket is a coordinated execution slice, not a replacement specification or independent closure authority. Reconcile the owning ticket(s) at implementation HEAD; do not duplicate already-landed infrastructure.
 
 ## Current source state
 
-RelationMemo and bounded ScopedRelationCache already exist. Hit lookup uses contains_key plus get; generic-evidence path owns/hashes constraints and captures dependency sets per request. Current hierarchy token is wrapper-address based; a wider cache cannot rely on pointer lifetime or hash-only equality.
+The 2026-12-07 slice reduced relation-cache hit lookup and cloning costs and precomputed generic-evidence constraint hashes. Canonical goal sharing across contexts, broader authority and dependency replay, and release benefit remain unimplemented or unmeasured.
 
 Source anchors (verify at implementation HEAD):
 
-- [`telos-semantic/src/types/relation.rs#L449-L560`](../../../../../telos-semantic/src/types/relation.rs#L449-L560)
-- [`telos-semantic/src/checker/context.rs#L1765-L1808`](../../../../../telos-semantic/src/checker/context.rs#L1765-L1808)
-- [`telos-semantic/src/checker/context.rs#L3415-L3460`](../../../../../telos-semantic/src/checker/context.rs#L3415-L3460)
-- [`telos-semantic/src/generic_evidence.rs#L1941`](../../../../../telos-semantic/src/generic_evidence.rs#L1941)
+- [`telos-semantic/src/types/relation.rs#L449-L560`](../../../../telos-semantic/src/types/relation.rs#L449-L560)
+- [`telos-semantic/src/checker/context.rs#L1765-L1808`](../../../../telos-semantic/src/checker/context.rs#L1765-L1808)
+- [`telos-semantic/src/checker/context.rs#L3415-L3460`](../../../../telos-semantic/src/checker/context.rs#L3415-L3460)
+- [`telos-semantic/src/generic_evidence.rs#L1941`](../../../../telos-semantic/src/generic_evidence.rs#L1941)
 
 ## Required target
 
@@ -126,4 +130,4 @@ Report key preparation plus lookup plus dependency replay versus recomputation; 
 - [ ] Repeated identical closed goals across independent callables compute once per certified authority; measure hit overhead and memory growth.
 - [ ] For canonical variable slice, distinct inference contexts receive equivalent but correctly relocated constraints; unsupported forms fall back.
 
-Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.

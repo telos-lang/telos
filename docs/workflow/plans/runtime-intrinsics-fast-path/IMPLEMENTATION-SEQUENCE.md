@@ -23,27 +23,27 @@ prove authority
 
 RIF depends on, but does not block on completion of, several adjacent optimization units.
 
-### RTO-001 — attribution/counters
+### opt.runtime.ecom-attribution — attribution/counters
 
 Provides baseline counts used to choose/measure operator families.
 
-### RTO-004 — selected direct invocation
+### opt.call.statically-selected-direct-invoke — selected direct invocation
 
 Remains the fallback optimization when target discovery can be skipped but callable activation cannot.
 
-RIF does not subsume RTO-004.
+RIF does not subsume opt.call.statically-selected-direct-invoke.
 
-### RTO-007 — frame/registerization work
+### opt.bytecode.interpreter-frame-registerization — frame/registerization work
 
 May reduce interpreter overhead globally. RIF should be rebenchmarked after major dispatch-loop/frame changes.
 
-### RTO-008 — safepoint/reactor fast path and batching legality
+### opt.runtime.safepoint-polling-fast-path — safepoint/reactor fast path and batching legality
 
 Reduces per-dispatch common prefix cost and owns the shared legality contract for executing multiple logical bytecodes between service points.
 
-Baseline RIF can land before RTO-008 because one intrinsic remains one ordinary dispatch-loop opcode.
+Baseline RIF can land before opt.runtime.safepoint-polling-fast-path because one intrinsic remains one ordinary dispatch-loop opcode.
 
-However, RIF-011 producer quickening, RIF-012 predicate/branch fusion, and RIF-014 micro-runs may physically remove dispatch-loop iterations only after they can consume RTO-008's service-cadence/batching contract.
+However, opt.bytecode.runtime-input-quickening producer quickening, opt.bytecode.predicate-branch-fusion predicate/branch fusion, and opt.runtime.intrinsic-micro-runs micro-runs may physically remove dispatch-loop iterations only after they can consume opt.runtime.safepoint-polling-fast-path's service-cadence/batching contract.
 
 ---
 
@@ -639,7 +639,7 @@ isNaN
 isInfinite
 ```
 
-Float lanes remain guarded by default. RIF-016 may later eliminate representation guards only where a durable physical-representation proof permits.
+Float lanes remain guarded by default. opt.proof.guaranteed-representation-proofs may later eliminate representation guards only where a durable physical-representation proof permits.
 
 ## Verification matrix
 
@@ -656,7 +656,7 @@ Float lanes remain guarded by default. RIF-016 may later eliminate representatio
 
 # Phase 15 — post-emission transform safety + execution-control prerequisite
 
-## RIF-015: complete CFG/branch inventory
+## opt.bytecode.cfg-transform-safety: complete CFG/branch inventory
 
 Before any RIF transform physically skips logical bytecodes:
 
@@ -666,11 +666,11 @@ Before any RIF transform physically skips logical bytecodes:
 - expose a conservative independent-entry barrier;
 - preserve source/provenance/IP-indexed side-table invariants without relayout.
 
-## RTO-008: service-cadence legality
+## opt.runtime.safepoint-polling-fast-path: service-cadence legality
 
 The live VM currently executes `check_execution_control()` and `service_gc_safepoint()` before every opcode.
 
-RTO-008 must define when multiple nonallocating/nonreentrant logical operations may physically execute between service points.
+opt.runtime.safepoint-polling-fast-path must define when multiple nonallocating/nonreentrant logical operations may physically execute between service points.
 
 ## Exit gate
 
@@ -686,7 +686,7 @@ physical dispatch elision is legal under shared execution-control policy
 
 # Phase 16 — producer/input quickening
 
-Depends on: **RIF-015 + RTO-008**.
+Depends on: **opt.bytecode.cfg-transform-safety + opt.runtime.safepoint-polling-fast-path**.
 
 ## Implement
 
@@ -719,7 +719,7 @@ Representative local-heavy arithmetic loops retire fewer physical interpreter in
 
 # Phase 17 — predicate + branch fusion
 
-Depends on: **RIF-015 + RTO-008**.
+Depends on: **opt.bytecode.cfg-transform-safety + opt.runtime.safepoint-polling-fast-path**.
 
 ## Implement
 
@@ -741,7 +741,7 @@ The fusion is rejected whenever:
 
 - the branch/predicate interior has an independent CFG entry;
 - exact stepping requires both logical operations;
-- RTO-008 says an intervening service point is required.
+- opt.runtime.safepoint-polling-fast-path says an intervening service point is required.
 
 ## Exit gate
 
@@ -751,7 +751,7 @@ Instruction/stack counters prove transient Bool and branch-consumer dispatch dis
 
 # Phase 18 — guaranteed representation proofs
 
-Ticket: **RIF-016**.
+Ticket: **opt.proof.guaranteed-representation-proofs**.
 
 ## Goal
 
@@ -856,7 +856,7 @@ LargeInt numeric workloads show:
 
 # Phase 22 — equality/hash witnesses and iterators
 
-Only after RTO-004/conformance-target architecture is stable and post-scalar profiling justifies it, extend the substrate to:
+Only after opt.call.statically-selected-direct-invoke/conformance-target architecture is stable and post-scalar profiling justifies it, extend the substrate to:
 
 - canonical integer/String/etc. equality/hash witnesses;
 - Map/Set hot witnesses;
@@ -883,20 +883,20 @@ Do not start earlier.
 
 # Phase 24 — intrinsic micro-runs
 
-Ticket: **RIF-014**.
+Ticket: **opt.runtime.intrinsic-micro-runs**.
 
-This is an evidence-gated post-RIF-011/012, post-RTO-008 optimization.
+This is an evidence-gated post-opt.bytecode.runtime-input-quickening/012, post-opt.runtime.safepoint-polling-fast-path optimization.
 
 Proceed only if profiling still shows interpreter dispatch as a material cost.
 
 Execute short certified nonallocating/nonreentrant runs under one dispatch only when:
 
-- no service point is due under the shared RTO-008 contract;
+- no service point is due under the shared opt.runtime.safepoint-polling-fast-path contract;
 - exact stepping does not require individual dispatch;
 - every operation is micro-run eligible;
 - bailout/error state reconstruction is exact.
 
-If the remaining dispatch cost is not material, leave RIF-014 unimplemented.
+If the remaining dispatch cost is not material, leave opt.runtime.intrinsic-micro-runs unimplemented.
 
 ---
 

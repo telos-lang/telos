@@ -1,13 +1,17 @@
-# SBUD-005 — Reuse exact flow-invariant semantic work across fixed-point probes
+---
+ticket_code: T0082
+---
+
+# opt.semantic.probe-local-semantic-reuse — Reuse exact flow-invariant semantic work across fixed-point probes
 
 Priority: **P1**  
 State: **PARTIAL / exact relation and helper reuse implemented; broader probe reuse pending**\
-Depends on: SBUD-003  
-Coordinates: SBUD-004; consumes SCO-003/SCO-007 and OPT-006 mechanisms
+Depends on: opt.semantic.work-attribution-and-budget-diagnostics  
+Coordinates: opt.semantic.cfg-worklist-loop-fixed-point-analysis; consumes opt.semantic.relation-context-memoization/opt.semantic.substitution-and-projection-rewrite-memoization and opt.compile.inference-and-proof-work mechanisms
 
 ## Current source reconciliation — 2026-12-06
 
-The unsafe whole-region cache remains disabled. Rank 12 added exact-authority relation memoization with dependency replay; Rank 14 added exact substitution and conformance helper caches with dependency replay. Both focused suites passed. This is a sound partial implementation, not full SBUD-005 closure: call/inference, coverage and transfer reuse, the wider changing-input matrix, and scanner-level work-saved qualification remain outstanding. See [Rank 12](../../../../plans/optimization/evidence/post-weave/rank-12-SCN-009.md), [Rank 14](../../../../plans/optimization/evidence/post-weave/rank-14-SCN-010.md), [SCN-009](../../closed/semantic-compilation-next-wave/SCN-009-definitive-relation-scope.md), and [SCN-010](../../closed/semantic-compilation-next-wave/SCN-010-probe-local-exact-reuse.md).
+The unsafe whole-region cache remains disabled. Rank 12 added exact-authority relation memoization with dependency replay; Rank 14 added exact substitution and conformance helper caches with dependency replay. Both focused suites passed. This is a sound partial implementation, not full opt.semantic.probe-local-semantic-reuse closure: call/inference, coverage and transfer reuse, the wider changing-input matrix, and scanner-level work-saved qualification remain outstanding. See [Rank 12](../../../plans/optimization/evidence/post-weave/rank-12-opt.semantic.definitive-relation-scope.md), [Rank 14](../../../plans/optimization/evidence/post-weave/rank-14-opt.semantic.probe-local-exact-reuse.md), [opt.semantic.definitive-relation-scope](../closed/opt.semantic.definitive-relation-scope.md), and [opt.semantic.probe-local-exact-reuse](../closed/opt.semantic.probe-local-exact-reuse.md).
 
 ## Objective
 
@@ -40,14 +44,14 @@ as a general probe memo.
 
 | Reusable subproblem | Implementation owner | SBUD requirement |
 |---|---|---|
-| subtype/assignability | SCO-003/004 | key includes relation mode + exact semantic authority; terminal states preserved |
-| substitution/projection | SCO-007 | key includes substitution/binder/evidence context |
-| call/generic inference | SCO-001 + OPT-006 | key includes receiver/args/expected/evidence and candidate authority |
-| conformance proof | OPT-006 / existing generic evidence | only authority-compatible definitive results |
-| coverage domain decomposition | SBUD-007 | exact subject/declaration authority |
-| flow transfer | SBUD-004 | reuse only when input fixpoint key and transfer dependencies match |
+| subtype/assignability | opt.semantic.relation-context-memoization/004 | key includes relation mode + exact semantic authority; terminal states preserved |
+| substitution/projection | opt.semantic.substitution-and-projection-rewrite-memoization | key includes substitution/binder/evidence context |
+| call/generic inference | opt.semantic.inference-worklist-solver + opt.compile.inference-and-proof-work | key includes receiver/args/expected/evidence and candidate authority |
+| conformance proof | opt.compile.inference-and-proof-work / existing generic evidence | only authority-compatible definitive results |
+| coverage domain decomposition | opt.semantic.coverage-gadt-row-budget-scaling | exact subject/declaration authority |
+| flow transfer | opt.semantic.cfg-worklist-loop-fixed-point-analysis | reuse only when input fixpoint key and transfer dependencies match |
 
-SBUD-005 connects these to loop probes; it does not duplicate their internal cache.
+opt.semantic.probe-local-semantic-reuse connects these to loop probes; it does not duplicate their internal cache.
 
 ## Resource semantics
 
@@ -147,7 +151,7 @@ Use loop fixtures where:
 5. branch assumption changes — expect proof/relation miss;
 6. mutable local changes but unrelated expression inputs do not — only affected memo entries invalidate.
 
-On scanner, report work saved by category independently of SBUD-004 block-transfer savings.
+On scanner, report work saved by category independently of opt.semantic.cfg-worklist-loop-fixed-point-analysis block-transfer savings.
 
 ## Acceptance
 

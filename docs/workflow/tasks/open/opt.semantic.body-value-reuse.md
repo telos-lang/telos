@@ -1,4 +1,8 @@
-# SCN-006 — Enable measured body value reuse and package resumption locality (S9B/S12)
+---
+ticket_code: T0095
+---
+
+# opt.semantic.body-value-reuse — Enable measured body value reuse and package resumption locality (S9B/S12)
 
 Priority: **P0 incremental; gated**  
 State: **OPEN — measured body-value reuse acceptance remains outstanding**\
@@ -7,11 +11,11 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 
 ## Existing ownership / references
 
-- [SCO-012-cross-process-body-proof-persistence](../semantic-compilation-optimization/SCO-012-cross-process-body-proof-persistence.md)
-- [SCO-011-incremental-lowering-query-graph](../../closed/semantic-compilation-optimization/SCO-011-incremental-lowering-query-graph.md)
-- [OPT-024-package-owned-semantic-incremental-reconstruction](../../closed/optimization/OPT-024-package-owned-semantic-incremental-reconstruction.md)
+- [opt.semantic.cross-process-body-proof-persistence](opt.semantic.cross-process-body-proof-persistence.md)
+- [opt.semantic.incremental-lowering-query-graph](../closed/opt.semantic.incremental-lowering-query-graph.md)
+- [opt.semantic.package-owned-incremental-reconstruction](../closed/opt.semantic.package-owned-incremental-reconstruction.md)
 
-[Program](../../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -31,7 +35,7 @@ Measure reconstruction/relocation/decode versus provider cost. Reuse admitted bo
 
 Independent new process one-body edit: unrelated providers zero for eligible bodies, at least 90% representative prior nodes green without provider and warm semantic provider time <=25% of cold as provisional ARTF003 gates, with actual values available. Edit/revert, dependency body/signature, source-denied, missing/corrupt cache and producer change yield clean parity.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Value acquisition and compatibility pipeline
 
@@ -39,6 +43,6 @@ Separate two decisions: (A) a product fingerprint is current; (B) the required v
 
 For each value map declaration/callable/module identity, TypeId/row/pack/evidence/static IDs, local binding/expression IDs, source ranges and referenced checked side tables. Build a complete per-family relocation inventory and validate cross-references before installation; do not independently restore half of a callable analysis. Remap diagnostics and source attachments or recheck where relocation unsupported. Keep arena/world authority distinct from package interface digest; do not reuse a value merely because type IDs numerically match. Prefer immutable admitted image shards where available. For a new private cache format use versioned typed sections, bounded decoding, digest and producer checks, missing/corrupt fallback; no unchecked user-controlled proof values.
 
-Dependency change: current execute.rs compares old/new dependency triples only after attempting load. SCN-014 should reject known unusable prior early; SCN-006 may subsequently authorize interface-equivalent semantic reuse only after proving exact observed products and relocating against the new admitted closure. Always rebuild affected executable dependency authority and publication headers. Do not assume interface equality authenticates all private static, reflection or capability dependencies.
+Dependency change: current execute.rs compares old/new dependency triples only after attempting load. opt.compile.freshness-order-and-projection should reject known unusable prior early; opt.semantic.body-value-reuse may subsequently authorize interface-equivalent semantic reuse only after proving exact observed products and relocating against the new admitted closure. Always rebuild affected executable dependency authority and publication headers. Do not assume interface equality authenticates all private static, reflection or capability dependencies.
 
-Acceptance denominator: distinct eligible prior queries present in current workload, with eligibility exclusions listed before testing; report all prior nodes too to prevent cherry-picking. Evidence-only green and actual value served separately; gate SCN-023 against canonical S9 targets. If value persistence is not profitable or sound, record blocked S9 performance gate rather than declaring success.
+Acceptance denominator: distinct eligible prior queries present in current workload, with eligibility exclusions listed before testing; report all prior nodes too to prevent cherry-picking. Evidence-only green and actual value served separately; gate opt.compile.final-qualification against canonical S9 targets. If value persistence is not profitable or sound, record blocked S9 performance gate rather than declaring success.

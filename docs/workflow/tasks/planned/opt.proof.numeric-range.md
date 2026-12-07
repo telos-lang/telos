@@ -1,3 +1,7 @@
+---
+ticket_code: T0032
+---
+
 # opt.proof.numeric-range — Carry physical integer/range proofs for safe guard elimination
 
 State: **PLANNED / NOT AUTHORIZED**  
@@ -5,8 +9,8 @@ Rank: **16 of 17**
 Priority: **P2**  
 Estimated effort: **L**  
 Expected benefit: **Medium–high in numeric kernels**  
-Plan: [evaluate-data-opt](../../../../plans/evaluate-data-opt/README.md)  
-Register: [ticket register](../../../../plans/evaluate-data-opt/tickets/README.md)
+Plan: [evaluate-data-opt](../../../plans/evaluate-data-opt/README.md)  
+Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
 
 ## Objective
 

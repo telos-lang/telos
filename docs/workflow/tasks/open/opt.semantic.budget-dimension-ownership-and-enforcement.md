@@ -1,8 +1,12 @@
-# SBUD-012 — Give every budget dimension an explicit owner, scope and enforcement path
+---
+ticket_code: T0089
+---
+
+# opt.semantic.budget-dimension-ownership-and-enforcement — Give every budget dimension an explicit owner, scope and enforcement path
 
 Priority: **P0–P1 policy correctness**  
 State: OPEN  
-Depends on: SBUD-002, SBUD-003, SBUD-009  
+Depends on: opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes, opt.semantic.work-attribution-and-budget-diagnostics, opt.semantic.finite-grants-and-static-budget-boundary  
 Coordinates: SEMA010 and artifact compatibility
 
 ## Problem
@@ -76,7 +80,7 @@ Do not merge guest static residual accounting into QueryBudget.
 
 ## Steps decision after work removal
 
-Only after SBUD-003/004/008:
+Only after opt.semantic.work-attribution-and-budget-diagnostics/004/008:
 
 - evaluate distribution of root/query Steps;
 - decide whether baseline local allowance stays 10,000;
@@ -87,7 +91,7 @@ Numeric calibration belongs here/qualification, not early patches.
 
 ## Flow work dimension
 
-Use SBUD-008 data to decide whether flow entry visits join Steps or receive a dedicated dimension.
+Use opt.semantic.flow-state-work-and-memory-accounting data to decide whether flow entry visits join Steps or receive a dedicated dimension.
 
 Document the choice to avoid future “unmetered because not a type relation” gaps.
 
@@ -117,4 +121,4 @@ For every active dimension:
 
 ## 2026-12-05 — residual execution linkage
 
-The [next-wave program](../../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-011](../semantic-compilation-next-wave/SCN-011-remaining-budget-coverage.md), [SCN-012](../semantic-compilation-next-wave/SCN-012-finite-grant-certification.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+The [next-wave program](../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [opt.semantic.remaining-budget-coverage](opt.semantic.remaining-budget-coverage.md), [opt.semantic.finite-grant-certification](opt.semantic.finite-grant-certification.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

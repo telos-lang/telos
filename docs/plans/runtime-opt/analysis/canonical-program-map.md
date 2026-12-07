@@ -31,7 +31,7 @@ Current architecture already includes:
 - semantic `bilateral_plans` that can prove one candidate non-executable and remove it;
 - `ArmBilateralCandidate` for candidates requiring a source frame/evidence.
 
-**RTO consequence:** RTO-003 is not "implement bilateral dispatch." It is "specialize the already-lowered bilateral state machine for hot exact numeric cases."
+**RTO consequence:** opt.runtime.numeric-operator-specialization is not "implement bilateral dispatch." It is "specialize the already-lowered bilateral state machine for hot exact numeric cases."
 
 The first implementation must profile emitted bilateral bytecodes and determine which part remains dominant:
 
@@ -81,9 +81,9 @@ It explicitly relies on TDR-0081 forbidding observable allocation identity for `
 
 **RTO consequence:**
 
-- RTO-001/RTO-009 count existing `Virtualize` / `Materialize(MaterializationReason)` decisions; they do not implement a second scalar-replacement pass.
-- RTO-006 optimizes only residual materialized descriptor/storage projection.
-- RTO-009 may add a compact materialized representation only after remaining allocation is measured.
+- opt.runtime.ecom-attribution/opt.data.compact-immutable-values count existing `Virtualize` / `Materialize(MaterializationReason)` decisions; they do not implement a second scalar-replacement pass.
+- opt.data.component-field-access-specialization optimizes only residual materialized descriptor/storage projection.
+- opt.data.compact-immutable-values may add a compact materialized representation only after remaining allocation is measured.
 
 ## Direct statically selected calls — callable/module function program
 
@@ -104,7 +104,7 @@ T6 defines:
 - no selector lookup/method-table lookup/export lookup/Family creation per call;
 - source-free artifact reconstruction.
 
-**RTO consequence:** RTO-004 should generalize/reuse this architecture for other exact selected call categories. It should not invent a second "direct target pool" abstraction if `CallFunction` lands first.
+**RTO consequence:** opt.call.statically-selected-direct-invoke should generalize/reuse this architecture for other exact selected call categories. It should not invent a second "direct target pool" abstraction if `CallFunction` lands first.
 
 The key reusable concepts are:
 
@@ -126,7 +126,7 @@ Existing artifact work establishes several critical rules:
 - no source fallback is allowed;
 - validation precedes execution authority.
 
-**RTO consequence:** RTO-002/RTO-004/RTO-006 metadata must be portable or deterministically reconstructed. Any optimization that only exists in the source-built VM is incomplete.
+**RTO consequence:** opt.call.predecoded-call-sites/opt.call.statically-selected-direct-invoke/opt.data.component-field-access-specialization metadata must be portable or deterministically reconstructed. Any optimization that only exists in the source-built VM is incomplete.
 
 ## Dispatch/value representation — PERF004
 
@@ -134,7 +134,7 @@ Existing authority contains the DispatchKey concept, but its historical bit-allo
 
 Current `Value.meta` uses bits 40–63 as `SPEC_MASK` for Some specialization and has no free reserved bits.
 
-**RTO consequence:** RTO-010 retains PERF004's behavior-key concept but must amend its physical layout: SPEC is Some specialization while wrapped and may hold DispatchKey only while unwrapped. DispatchKey is non-semantic metadata and must not affect `===`/equality/hash.
+**RTO consequence:** opt.runtime.dispatch-key-inline-cache-guard retains PERF004's behavior-key concept but must amend its physical layout: SPEC is Some specialization while wrapped and may hold DispatchKey only while unwrapped. DispatchKey is non-semantic metadata and must not affect `===`/equality/hash.
 
 ## Interpreter and runtime execution — PERF001/PERF002/PERF003
 
@@ -147,27 +147,27 @@ Existing achieved/runtime work already includes:
 - superinstructions;
 - historical profiling and interpreter hot-path analysis.
 
-**RTO consequence:** RTO-007/RTO-008 must remeasure the current branch before implementing historical proposals.
+**RTO consequence:** opt.bytecode.interpreter-frame-registerization/opt.runtime.safepoint-polling-fast-path must remeasure the current branch before implementing historical proposals.
 
-## Garbage collection — MEMM001 / OPT-013
+## Garbage collection — MEMM001 / opt.heap.guest-allocation-and-collection
 
-MEMM001 owns GC correctness/rooting. OPT-013 owns logical byte accounting and proportional pressure.
+MEMM001 owns GC correctness/rooting. opt.heap.guest-allocation-and-collection owns logical byte accounting and proportional pressure.
 
-**RTO consequence:** RTO-011 provides Ecom attribution and ranking. It must not introduce an unreviewed collector architecture inside the RTO workspace.
+**RTO consequence:** opt.heap.ecom-allocation-gc-pressure provides Ecom attribution and ranking. It must not introduce an unreviewed collector architecture inside the RTO workspace.
 
 ## Ownership matrix
 
 | RTO | Canonical owner / precedent | RTO-specific role |
 |---|---|---|
-| 001 | OPT-010 / observability | Ecom execution attribution |
+| 001 | opt.runtime.observability-and-performance-qualification / observability | Ecom execution attribution |
 | 002 | PERF002 + artifact executable model | structured call-site projection |
-| 003 | LANG003 + PERF004/OPT-019 | specialize existing bilateral execution |
+| 003 | LANG003 + PERF004/opt.runtime.numeric-native-boundaries-and-value-operations | specialize existing bilateral execution |
 | 004 | callable P3 `CallFunction`, typed dispatch | general exact selected execution |
-| 005 | Family/callable semantics + OPT-011 | exact bound capability steady-state |
+| 005 | Family/callable semantics + opt.runtime.dispatch-route-and-family-execution | exact bound capability steady-state |
 | 006 | LANG005 P1/P2 | direct/virtual component projection |
 | 007 | PERF001 | current frame/IP cost |
-| 008 | OPT-012 | current polling/safepoint cost |
+| 008 | opt.runtime.interpreter-safepoints-and-execution-control | current polling/safepoint cost |
 | 009 | completed LANG005 optimizer + PERF004 only for residual materialized representation | attribute materialization; compact residual one-field Data only if justified |
 | 010 | PERF004 C1 | cheap dispatch guard |
-| 011 | OPT-013 + MEMM001 | Ecom allocation/GC attribution |
+| 011 | opt.heap.guest-allocation-and-collection + MEMM001 | Ecom allocation/GC attribution |
 | 012 | future PERF | tiering after structured interpreter |

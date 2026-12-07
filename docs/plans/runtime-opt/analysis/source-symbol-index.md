@@ -27,19 +27,19 @@ Current responsibilities include:
 - rest/dNU path;
 - selected activation.
 
-Tickets: RTO-002, RTO-004, RTO-010.
+Tickets: opt.call.predecoded-call-sites, opt.call.statically-selected-direct-invoke, opt.runtime.dispatch-key-inline-cache-guard.
 
 ### `telos-core/src/vm/send.rs::invocation_layout_for_selector`
 
 Reconstructs positional/label layout from selector structure.
 
-Ticket: RTO-002.
+Ticket: opt.call.predecoded-call-sites.
 
 ### `telos-core/src/chunk.rs::ExecutableSendSite`
 
 Carries Proven/Checked/Unrecorded caller-boundary metadata.
 
-Tickets: RTO-002/RTO-004. Structured invocation-site metadata should reference/reuse this rather than replace caller-boundary semantics.
+Tickets: opt.call.predecoded-call-sites/opt.call.statically-selected-direct-invoke. Structured invocation-site metadata should reference/reuse this rather than replace caller-boundary semantics.
 
 ### `telos-core/src/chunk.rs::ExecutableSemanticPool`
 
@@ -52,7 +52,7 @@ Already carries:
 - runtime trait invocation projections;
 - data specs/constructions/caches.
 
-Tickets: RTO-002/RTO-004/RTO-005/RTO-006.
+Tickets: opt.call.predecoded-call-sites/opt.call.statically-selected-direct-invoke/opt.call.bound-exact-call-fast-path/opt.data.component-field-access-specialization.
 
 ## Bilateral operators
 
@@ -77,13 +77,13 @@ Current compiler can already:
 - use ordinary Invoke when a candidate needs a call environment;
 - retain exact lookup for residual dynamic candidate.
 
-Ticket: RTO-003.
+Ticket: opt.runtime.numeric-operator-specialization.
 
 ### `telos-core/src/primitive/number.rs`
 
 Existing immediate `i64` arithmetic lanes and exact BigInt kernels.
 
-Ticket: RTO-003 plus OPT-019 for borrowed BigInt work.
+Ticket: opt.runtime.numeric-operator-specialization plus opt.runtime.numeric-native-boundaries-and-value-operations for borrowed BigInt work.
 
 ## Exact selected execution
 
@@ -93,7 +93,7 @@ Runtime-only projection of semantic trait selection.
 
 Contains exact selected callable/data-component target and runtime recipes.
 
-Ticket: RTO-004/RTO-006.
+Ticket: opt.call.statically-selected-direct-invoke/opt.data.component-field-access-specialization.
 
 ### `ExecutableTraitSelectionTarget`
 
@@ -108,7 +108,7 @@ This is an existing exact-target boundary.
 
 Stores receiver/method/world version for associated targets. Useful precedent for lazy materialized target caches.
 
-Ticket: RTO-004.
+Ticket: opt.call.statically-selected-direct-invoke.
 
 ### Module function direct-call plan
 
@@ -116,7 +116,7 @@ Ticket: RTO-004.
 
 Defines executable target-pool and selected activation architecture.
 
-Ticket: RTO-004 should reuse/generalize.
+Ticket: opt.call.statically-selected-direct-invoke should reuse/generalize.
 
 ## Bound callable / Family
 
@@ -132,7 +132,7 @@ Builds candidate selector/layout rows for bound method family patterns.
 
 Trace exact vs pattern Family separately.
 
-Ticket: RTO-005.
+Ticket: opt.call.bound-exact-call-fast-path.
 
 ## Data/products
 
@@ -189,7 +189,7 @@ receiver ObjRef
 
 Exact specialization-local projection; also supports Pack view.
 
-Tickets: RTO-006/RTO-009/RTO-011.
+Tickets: opt.data.component-field-access-specialization/opt.data.compact-immutable-values/opt.heap.ecom-allocation-gc-pressure.
 
 ### `telos-core/src/compiler/lib/product_opt.rs` — implemented LANG005 optimizer
 
@@ -205,7 +205,7 @@ Current source includes:
 
 Current LANG005 checkpoint records C0–C5 complete.
 
-RTO-001/RTO-009 instrument these existing decisions. Do not create another optimizer.
+opt.runtime.ecom-attribution/opt.data.compact-immutable-values instrument these existing decisions. Do not create another optimizer.
 
 ## Interpreter loop
 
@@ -213,7 +213,7 @@ RTO-001/RTO-009 instrument these existing decisions. Do not create another optim
 
 Already hoists `Rc<Callable>`.
 
-Tickets: RTO-007/RTO-008.
+Tickets: opt.bytecode.interpreter-frame-registerization/opt.runtime.safepoint-polling-fast-path.
 
 ### `telos-core/src/vm/gc.rs::service_gc_safepoint`
 
@@ -226,7 +226,7 @@ if self.heap.gc_due_at_safepoint() {
 }
 ```
 
-Ticket: RTO-008.
+Ticket: opt.runtime.safepoint-polling-fast-path.
 
 ## Value/dispatch guard
 
@@ -242,9 +242,9 @@ Current meta layout:
 40..63 Some specialization / SPEC_MASK
 ```
 
-There are no reserved bits. RTO-010 must use the depth-discriminated SPEC/DispatchKey design and mask key metadata from guest sameness.
+There are no reserved bits. opt.runtime.dispatch-key-inline-cache-guard must use the depth-discriminated SPEC/DispatchKey design and mask key metadata from guest sameness.
 
-RTO-002 may move `InlineCache` from the dense per-opcode array into sparse invoke-site records.
+opt.call.predecoded-call-sites may move `InlineCache` from the dense per-opcode array into sparse invoke-site records.
 
 ## Heap/GC
 
@@ -256,4 +256,4 @@ Object allocation, estimated logical bytes, collection thresholds.
 
 Root capture/collection integration.
 
-Tickets: RTO-011, with OPT-013/MEMM001 authority.
+Tickets: opt.heap.ecom-allocation-gc-pressure, with opt.heap.guest-allocation-and-collection/MEMM001 authority.

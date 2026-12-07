@@ -1,9 +1,13 @@
-# RIF-010 — Generic selected-call intrinsic lowering
+---
+ticket_code: T0010
+---
+
+# opt.call.selected-call-intrinsic-lowering — Generic selected-call intrinsic lowering
 
 Priority: **P1**  
 State: **CLOSED / VERIFIED**  
-Depends on: RIF-001, RIF-002, RIF-008, RIF-009.  
-Blocks: RIF-004 ordinary immediate calls, RIF-005 structural calls, RIF-006 wrappers, Float unary predicates in RIF-003, RIF-012 fusion.
+Depends on: opt.proof.runtime-intrinsic-identity-and-proof, opt.bytecode.bytecode-and-vm-execution, opt.artifact.artifact-validation-and-parity, opt.bytecode.scratch-free-hot-lowering.  
+Blocks: opt.runtime.immediate-value-fast-paths ordinary immediate calls, opt.data.structural-stdlib-fast-paths structural calls, opt.runtime.source-wrapper-intrinsics wrappers, Float unary predicates in opt.runtime.numeric-int-float-fast-paths, opt.bytecode.predicate-branch-fusion fusion.
 
 ## 1. Objective
 
@@ -46,16 +50,16 @@ This ticket removes that fragmentation.
 
 ## 3. Normative references
 
-- [../ARCHITECTURE.md](../../../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../SEMANTIC-AUTHORITY.md](../../../../plans/runtime-intrinsics-fast-path/SEMANTIC-AUTHORITY.md)
-- [../LOWERING-CFG.md](../../../../plans/runtime-intrinsics-fast-path/LOWERING-CFG.md)
-- [../DATA-MODEL.md](../../../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
+- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
+- [../SEMANTIC-AUTHORITY.md](../../plans/runtime-intrinsics-fast-path/SEMANTIC-AUTHORITY.md)
+- [../LOWERING-CFG.md](../../plans/runtime-intrinsics-fast-path/LOWERING-CFG.md)
+- [../DATA-MODEL.md](../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
 
 ---
 
 ## 4. Semantic publication
 
-RIF-001's `RuntimeIntrinsicSiteKey` / `RuntimeIntrinsicLoweringSpec` must be publishable for ordinary selected calls.
+opt.proof.runtime-intrinsic-identity-and-proof's `RuntimeIntrinsicSiteKey` / `RuntimeIntrinsicLoweringSpec` must be publishable for ordinary selected calls.
 
 The semantic layer, not the compiler, decides:
 
@@ -127,7 +131,7 @@ Do not reconstruct/re-evaluate arguments.
 
 ## 8. Conditional selected-call fallback
 
-Reuse RIF-009's deferred cold-block infrastructure.
+Reuse opt.bytecode.scratch-free-hot-lowering's deferred cold-block infrastructure.
 
 Hot:
 
@@ -236,13 +240,13 @@ Tuple raw projection
 
 where semantic analysis publishes the site.
 
-Public source wrappers still require RIF-006.
+Public source wrappers still require opt.runtime.source-wrapper-intrinsics.
 
 ---
 
 ## 14. Certified wrappers
 
-RIF-006 publishes `CertifiedWrapper` authority into the same selected-call path.
+opt.runtime.source-wrapper-intrinsics publishes `CertifiedWrapper` authority into the same selected-call path.
 
 The compiler helper must not special-case wrapper source syntax.
 
@@ -355,7 +359,7 @@ where the operation itself is nonallocating.
 
 ## 23. Non-goals
 
-RIF-010 does not:
+opt.call.selected-call-intrinsic-lowering does not:
 
 - add new semantic operations;
 - certify wrappers;
@@ -369,7 +373,7 @@ RIF-010 does not:
 
 ## 24. Exit criteria
 
-RIF-010 is complete when one shared selected-call lowering mechanism emits the same RIF bytecodes for:
+opt.call.selected-call-intrinsic-lowering is complete when one shared selected-call lowering mechanism emits the same RIF bytecodes for:
 
 1. an ordinary comparison;
 2. a unary canonical operation;

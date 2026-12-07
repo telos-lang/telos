@@ -1,3 +1,7 @@
+---
+ticket_code: T0022
+---
+
 # opt.call.exact-inline — Inline small exact Telos callables under explicit authority
 
 State: **PLANNED / NOT AUTHORIZED**  
@@ -5,8 +9,8 @@ Rank: **6 of 17**
 Priority: **P0**  
 Estimated effort: **L**  
 Expected benefit: **Very high**  
-Plan: [evaluate-data-opt](../../../../plans/evaluate-data-opt/README.md)  
-Register: [ticket register](../../../../plans/evaluate-data-opt/tickets/README.md)
+Plan: [evaluate-data-opt](../../../plans/evaluate-data-opt/README.md)  
+Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
 
 ## Executive target
 

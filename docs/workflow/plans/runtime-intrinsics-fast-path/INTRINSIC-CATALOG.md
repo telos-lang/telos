@@ -235,7 +235,7 @@ A slice that constructs a new String remains semantically allocating; RIF remove
 
 ## Tier 8 — certified trivial wrappers
 
-After RIF-006 certificate infrastructure lands, certify wrappers that add no semantics.
+After opt.runtime.source-wrapper-intrinsics certificate infrastructure lands, certify wrappers that add no semantics.
 
 First targets:
 
@@ -322,7 +322,7 @@ Bool equality/hash
 
 especially inside Map/Set probes.
 
-These require exact witness/conformance authority and should use the same resolved-executor substrate only after RTO-004/conformance architecture is stable.
+These require exact witness/conformance authority and should use the same resolved-executor substrate only after opt.call.statically-selected-direct-invoke/conformance architecture is stable.
 
 ---
 

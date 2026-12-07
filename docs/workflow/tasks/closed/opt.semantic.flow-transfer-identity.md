@@ -1,15 +1,19 @@
-# SCN-007 — Complete executable CFG transfer attachment
+---
+ticket_code: T0096
+---
+
+# opt.semantic.flow-transfer-identity — Complete executable CFG transfer attachment
 
 Priority: **P0 cold/changed body**  
-State: **CLOSED / FOCUSED_TESTED — [rank 13 evidence](../../../../plans/optimization/evidence/post-weave/rank-13-SCN-007-008.md)**\
+State: **CLOSED / FOCUSED_TESTED — [rank 13 evidence](../../../plans/optimization/evidence/post-weave/rank-13-opt.semantic.flow-transfer-identity-and-cfg-dirty-worklist.md)**\
 Dependencies: 001  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
 ## Existing ownership / references
 
-- [SBUD-004-cfg-worklist-loop-fixed-point-analysis](../../open/semantic-analysis-budget-optimization/SBUD-004-cfg-worklist-loop-fixed-point-analysis.md)
+- [opt.semantic.cfg-worklist-loop-fixed-point-analysis](../open/opt.semantic.cfg-worklist-loop-fixed-point-analysis.md)
 
-[Program](../../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -29,11 +33,11 @@ Reuse the existing source FlowGraph. Define stable callable-local AST-operation 
 
 Graph coverage tests for same-range synthetic nodes, nested loops, branch/while-let/for and abrupt edges; no change to artifact graph schema unless separately authorized; every supported source node executable by the next ticket.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Attachment and scope inventory
 
-Start from [FlowGraph](../../../../../telos-semantic/src/checker/flow/graph.rs), not a new exported graph. Inspect graph builder's node/source mapping and checker statement/expression routing before choosing identity. Stable here means within a single immutable callable AST analysis, not cross-process source-stable. Use source AST node handle or deterministic callable-local preorder path with synthetic operation discriminant; never source range or allocated checked ExpressionId alone. Two synthetic operations can share a range and source statement.
+Start from [FlowGraph](../../../../telos-semantic/src/checker/flow/graph.rs), not a new exported graph. Inspect graph builder's node/source mapping and checker statement/expression routing before choosing identity. Stable here means within a single immutable callable AST analysis, not cross-process source-stable. Use source AST node handle or deterministic callable-local preorder path with synthetic operation discriminant; never source range or allocated checked ExpressionId alone. Two synthetic operations can share a range and source statement.
 
 | Operation | Required semantic transfer |
 |---|---|
@@ -45,4 +49,4 @@ Start from [FlowGraph](../../../../../telos-semantic/src/checker/flow/graph.rs),
 | Break/continue/return/throw | explicit target/exit lane and cleanup |
 | Join/exit/unreachable | deterministic merge/no transfer/terminal summary |
 
-Track lexical environment and allocation identity separately from flow facts. SCN-008 may use checker-local immutable descriptors and a transfer interpreter invoking existing semantic primitives. Ensure branch-local binding IDs remain consistent between probes and final publication without leaking speculative IDs. If construct cannot yet be represented, retain legacy path behind explicit unsupported reason and add fixture; never silently approximate. Graph integrity tests include empty block, nested loops, labelled/nearest exits where applicable, pattern guards and same-span generated nodes. No change to normative artifact graph representation required unless separately reviewed.
+Track lexical environment and allocation identity separately from flow facts. opt.semantic.cfg-dirty-worklist may use checker-local immutable descriptors and a transfer interpreter invoking existing semantic primitives. Ensure branch-local binding IDs remain consistent between probes and final publication without leaking speculative IDs. If construct cannot yet be represented, retain legacy path behind explicit unsupported reason and add fixture; never silently approximate. Graph integrity tests include empty block, nested loops, labelled/nearest exits where applicable, pattern guards and same-span generated nodes. No change to normative artifact graph representation required unless separately reviewed.

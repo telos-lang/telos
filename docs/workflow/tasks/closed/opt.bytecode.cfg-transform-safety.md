@@ -1,9 +1,13 @@
-# RIF-015 — Post-emission CFG and transformation safety substrate
+---
+ticket_code: T0015
+---
+
+# opt.bytecode.cfg-transform-safety — Post-emission CFG and transformation safety substrate
 
 Priority: **P1 correctness prerequisite**  
 State: **CLOSED / VERIFIED**  
-Depends on: stable baseline bytecode model; RIF-002 once `TryRuntimeIntrinsic` exists.  
-Blocks physical dispatch-eliding forms of: RIF-011, RIF-012, RIF-014.
+Depends on: stable baseline bytecode model; opt.bytecode.bytecode-and-vm-execution once `TryRuntimeIntrinsic` exists.  
+Blocks physical dispatch-eliding forms of: opt.bytecode.runtime-input-quickening, opt.bytecode.predicate-branch-fusion, opt.runtime.intrinsic-micro-runs.
 
 ## 1. Objective
 
@@ -50,11 +54,11 @@ This mismatch creates a real optimizer safety risk: a post-emission transform ma
 
 ## 3. Normative references
 
-- [../BYTECODE-CONTRACT.md](../../../../plans/runtime-intrinsics-fast-path/BYTECODE-CONTRACT.md)
-- [../SOURCE-MAP.md](../../../../plans/runtime-intrinsics-fast-path/SOURCE-MAP.md)
-- [../VERIFICATION.md](../../../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
-- [../DECISIONS.md](../../../../plans/runtime-intrinsics-fast-path/DECISIONS.md)
-- [../RISKS.md](../../../../plans/runtime-intrinsics-fast-path/RISKS.md)
+- [../BYTECODE-CONTRACT.md](../../plans/runtime-intrinsics-fast-path/BYTECODE-CONTRACT.md)
+- [../SOURCE-MAP.md](../../plans/runtime-intrinsics-fast-path/SOURCE-MAP.md)
+- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
+- [../DECISIONS.md](../../plans/runtime-intrinsics-fast-path/DECISIONS.md)
+- [../RISKS.md](../../plans/runtime-intrinsics-fast-path/RISKS.md)
 
 ---
 
@@ -154,7 +158,7 @@ Requirements:
 - all conditional/unconditional relative branches contribute targets;
 - function exits/exceptional termination do not create targets.
 
-Once RIF-002 lands, `TryRuntimeIntrinsic` must be included automatically through the helper.
+Once opt.bytecode.bytecode-and-vm-execution lands, `TryRuntimeIntrinsic` must be included automatically through the helper.
 
 ---
 
@@ -226,9 +230,9 @@ Current examples include:
 - resolved send/call side tables;
 - caches or other instruction-indexed semantic rows.
 
-RIF-015 does not need to redesign every side table.
+opt.bytecode.cfg-transform-safety does not need to redesign every side table.
 
-It must provide/document the invariant used by RIF-011/RIF-012:
+It must provide/document the invariant used by opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion:
 
 ```text
 no relayout
@@ -251,7 +255,7 @@ Do not:
 - recompute all branch offsets;
 - rewrite source maps globally.
 
-RIF-011/RIF-012 may mark/plan instructions as physically skipped while leaving the canonical portable sequence intact.
+opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion may mark/plan instructions as physically skipped while leaving the canonical portable sequence intact.
 
 A general CFG relayout optimizer is outside scope.
 
@@ -293,7 +297,7 @@ where the `Invoke` is independently targeted by each applicable branch family.
 
 Require no fusion.
 
-Likewise add the corresponding RIF-011/RIF-012 interior-target tests once those transforms land.
+Likewise add the corresponding opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion interior-target tests once those transforms land.
 
 ---
 
@@ -312,7 +316,7 @@ Include:
 
 ## 16. Non-goals
 
-RIF-015 does not:
+opt.bytecode.cfg-transform-safety does not:
 
 - build SSA;
 - create a general optimizer CFG;
@@ -322,16 +326,16 @@ RIF-015 does not:
 - add new RIF operations;
 - decide execution-control batching legality.
 
-RTO-008 owns the latter.
+opt.runtime.safepoint-polling-fast-path owns the latter.
 
 ---
 
 ## 17. Exit criteria
 
-RIF-015 is complete when:
+opt.bytecode.cfg-transform-safety is complete when:
 
 1. there is one complete in-memory relative-branch inventory;
 2. existing superinstruction fusion consumes it;
 3. adding/forgetting a branch form is caught by tests;
 4. post-emission transforms have a conservative independent-entry barrier;
-5. RIF-011/RIF-012 can rely on the substrate without risking hidden control-flow entry into skipped instructions.
+5. opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion can rely on the substrate without risking hidden control-flow entry into skipped instructions.

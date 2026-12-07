@@ -1,8 +1,12 @@
-# RTO-004 — Reuse one executable-target pool for compiler-selected direct calls
+---
+ticket_code: T0070
+---
+
+# opt.call.statically-selected-direct-invoke — Reuse one executable-target pool for compiler-selected direct calls
 
 Priority: **P1**  
 State: **OPEN — exact target projections already exist**  
-Depends on: RTO-001 and RTO-002.  
+Depends on: opt.runtime.ecom-attribution and opt.call.predecoded-call-sites.  
 Canonical precedents: `ExecutableSemanticPool`, `ExecutableTraitInvocationSpec`, associated-target cache, module-function `CallFunction` plan.
 
 ## Problem
@@ -20,7 +24,7 @@ stable semantic target identity
 
 The module-function plan's `CallFunction` T6 applies the same rule.
 
-RTO-004 must consolidate those mechanisms, not introduce another direct-call subsystem.
+opt.call.statically-selected-direct-invoke must consolidate those mechanisms, not introduce another direct-call subsystem.
 
 ## Recommended solution — normative
 
@@ -71,9 +75,9 @@ TraitSelectedCallable
 AssociatedSelectedCallable
 ```
 
-A frozen `BoundMethod` is not represented by this pool; it is a runtime capability owned by RTO-005.
+A frozen `BoundMethod` is not represented by this pool; it is a runtime capability owned by opt.call.bound-exact-call-fast-path.
 
-A DataComponent target is not a callable and belongs to RTO-006.
+A DataComponent target is not a callable and belongs to opt.data.component-field-access-specialization.
 
 ## Portable identity
 
@@ -120,7 +124,7 @@ Do not use a global "all selected targets are frozen" rule.
 
 The direct invocation should reference:
 
-1. an RTO-002 prepared invocation site for physical lane/boundary/source information;
+1. an opt.call.predecoded-call-sites prepared invocation site for physical lane/boundary/source information;
 2. an executable callable target pool index.
 
 Conceptually:
@@ -152,7 +156,7 @@ activate_selected_callable(
 )
 ```
 
-Ordinary IC hits, selected trait calls, associated direct calls, future `CallFunction`, and RTO-005 cache hits should converge here where their activation semantics are actually identical.
+Ordinary IC hits, selected trait calls, associated direct calls, future `CallFunction`, and opt.call.bound-exact-call-fast-path cache hits should converge here where their activation semantics are actually identical.
 
 Do **not** merge their authority/acquisition logic.
 
@@ -180,23 +184,23 @@ The direct path preserves:
 - route-arm semantics;
 - source-range diagnostics.
 
-RTO-004 removes **resolution**, not semantic boundaries.
+opt.call.statically-selected-direct-invoke removes **resolution**, not semantic boundaries.
 
 ## First implementation sequence
 
-### RTO-004A — normalize target pool/cache
+### opt.call.statically-selected-direct-invoke (slice A) — normalize target pool/cache
 
 Reuse/generalize the existing associated/trait target cache representation.
 
-### RTO-004B — trait-selected callable direct activation
+### opt.call.statically-selected-direct-invoke (slice B) — trait-selected callable direct activation
 
 Take `ExecutableTraitSelectionTarget::Callable` through the selected activation seam with no hierarchy lookup.
 
-### RTO-004C — source-free parity
+### opt.call.statically-selected-direct-invoke (slice C) — source-free parity
 
 Persist/reconstruct stable target identity and deny source/checker fallback.
 
-### RTO-004D — broaden only after measurement
+### opt.call.statically-selected-direct-invoke (slice D) — broaden only after measurement
 
 Candidate next categories:
 

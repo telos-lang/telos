@@ -1,13 +1,17 @@
-# SCO-009 — Index historical type-parameter semantic identity
+---
+ticket_code: T0124
+---
+
+# opt.semantic.type-parameter-history-index — Index historical type-parameter semantic identity
 
 Priority: **P1**  
 State: **CLOSED / FOCUSED_TESTED (feat/const-data; Rank 2)**\
-Parents: [OPT-005](../../open/optimization/OPT-005-compiler-incremental-query-locality.md), [OPT-006](../../open/optimization/OPT-006-compiler-inference-and-proof-work.md)  
+Parents: [opt.compile.incremental-query-locality](../open/opt.compile.incremental-query-locality.md), [opt.compile.inference-and-proof-work](../open/opt.compile.inference-and-proof-work.md)  
 Primary source: `telos-semantic/src/types/store.rs::intern_type_parameter`
 
 ## Current source reconciliation — 2026-12-06
 
-Rank 2 implemented the shared semantic projection, frozen sorted prefix index and persistent local overlay; `intern_type_parameter` no longer scans the full parameter arena. The focused store suite passed 14/14 tests, including historical re-selection and value-classifier identity. See [Rank 2 evidence](../../../../plans/optimization/evidence/post-weave/rank-02-SCN-018.md) and [SCN-018](../semantic-compilation-next-wave/SCN-018-historical-binder-index.md). The sections below preserve the pre-implementation defect analysis.
+Rank 2 implemented the shared semantic projection, frozen sorted prefix index and persistent local overlay; `intern_type_parameter` no longer scans the full parameter arena. The focused store suite passed 14/14 tests, including historical re-selection and value-classifier identity. See [Rank 2 evidence](../../../plans/optimization/evidence/post-weave/rank-02-opt.semantic.historical-binder-index.md) and [opt.semantic.historical-binder-index](opt.semantic.historical-binder-index.md). The sections below preserve the pre-implementation defect analysis.
 
 ## Verified source behavior
 

@@ -1,7 +1,7 @@
 # Status — semantic-analysis budget optimization
 
 Date: 2026-12-06\
-State: **ACTIVE RESIDUALS — SBUD-004/005/009 remain partial; SBUD-006/007/010/012 remain open**\
+State: **ACTIVE RESIDUALS — opt.semantic.cfg-worklist-loop-fixed-point-analysis/005/009 remain partial; opt.semantic.inference-relation-projection-proof-work/007/010/012 remain open**\
 Branch: `feat/const-data`  
 Source audit base: `101106a3cfcef7a262f364a8bb674a501611ae40`  
 Revalidation snapshot: `d505ef4f44935d0c05d6db693bd9029f4f41431a`
@@ -42,7 +42,7 @@ outer while index < args.size
       while index < args.size
 ~~~
 
-This source is the canonical real-program regression for SBUD-010. The local helper split remains a mitigation/evidence point and should not replace the stress fixture.
+This source is the canonical real-program regression for opt.semantic.scaling-regression-and-qualification. The local helper split remains a mitigation/evidence point and should not replace the stress fixture.
 
 ## Source-audit findings (historical baseline)
 
@@ -50,17 +50,17 @@ These findings were established at the source-audit snapshot. They are retained 
 
 | Finding | Classification | Ticket |
 |---|---|---|
-| Callable DB reconstructs `BudgetReport(Steps,max,max)` | Proven provenance loss | SBUD-001 |
-| Nested expression terminal state is not generally promoted as exact callable budget/cancel terminal | Proven status-loss risk | SBUD-001 |
-| `RecordRowSolver<TypeId>::unify` maps cancellation/budget to `KindMismatch` | Proven semantic misclassification | SBUD-001 |
-| `QueryBudget` is `Copy` while checker control is shared | Proven authority-shape mismatch | SBUD-002 |
-| Flow join/widen invokes fresh-budget `check_knowledge_against_type` | Proven parent-budget/cancellation escape | SBUD-002, SBUD-008, SBUD-011 |
-| `is_subtype` mints fresh budget/token and collapses terminal outcomes to false | Proven authoritative-relation hazard | SBUD-011 |
-| Production checker/conformance paths still call `is_subtype` | Proven | SBUD-011 |
-| finite exact `for` grants steps inside replayed `evaluate_step` | Proven repeated-grant defect | SBUD-009 |
-| `max_diagnostic_notes` has no audited charge/read path | Proven inert configured dimension | SBUD-012 |
-| Flow join/widen/fixpoint structural work is not represented by parent Steps | Proven measurement/resource gap | SBUD-008 |
-| Existing FlowGraph lacked reusable semantic transfer payload | Proven architectural gap at the audit baseline | SBUD-004 |
+| Callable DB reconstructs `BudgetReport(Steps,max,max)` | Proven provenance loss | opt.semantic.preserve-resource-outcomes-and-budget-provenance |
+| Nested expression terminal state is not generally promoted as exact callable budget/cancel terminal | Proven status-loss risk | opt.semantic.preserve-resource-outcomes-and-budget-provenance |
+| `RecordRowSolver<TypeId>::unify` maps cancellation/budget to `KindMismatch` | Proven semantic misclassification | opt.semantic.preserve-resource-outcomes-and-budget-provenance |
+| `QueryBudget` is `Copy` while checker control is shared | Proven authority-shape mismatch | opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes |
+| Flow join/widen invokes fresh-budget `check_knowledge_against_type` | Proven parent-budget/cancellation escape | opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes, opt.semantic.flow-state-work-and-memory-accounting, opt.semantic.bounded-authoritative-relation-calls |
+| `is_subtype` mints fresh budget/token and collapses terminal outcomes to false | Proven authoritative-relation hazard | opt.semantic.bounded-authoritative-relation-calls |
+| Production checker/conformance paths still call `is_subtype` | Proven | opt.semantic.bounded-authoritative-relation-calls |
+| finite exact `for` grants steps inside replayed `evaluate_step` | Proven repeated-grant defect | opt.semantic.finite-grants-and-static-budget-boundary |
+| `max_diagnostic_notes` has no audited charge/read path | Proven inert configured dimension | opt.semantic.budget-dimension-ownership-and-enforcement |
+| Flow join/widen/fixpoint structural work is not represented by parent Steps | Proven measurement/resource gap | opt.semantic.flow-state-work-and-memory-accounting |
+| Existing FlowGraph lacked reusable semantic transfer payload | Proven architectural gap at the audit baseline | opt.semantic.cfg-worklist-loop-fixed-point-analysis |
 
 ## Existing mechanisms to preserve
 
@@ -104,8 +104,8 @@ The optimization program is complete only when the original scanner-shaped fixtu
 
 ## 2026-12-06 — next-wave reconciliation (supersedes historical planning-state descriptions)
 
-The [semantic compilation next-wave program](../semantic-compilation-next-wave/README.md) records the current focused slices. Rank 13 provides transfer attachments and worklist machinery, but SBUD-004 remains partial because the production loop still replays its source callback and the scanner/publication/parity gates remain. Rank 12 and Rank 14 provide exact relation and helper caches, so SBUD-005 is now partial rather than wholly reopened; broader call, coverage, transfer, and scanner qualification remain. Rank 1 fixes finite-grant publication ordering and focused tests pass, while SBUD-009 remains partial pending the full probe and StaticEvalBudget boundary matrix. SBUD-006/007/010/012 remain open. The tickets and [next-wave verification matrix](../semantic-compilation-next-wave/verification/README.md) record exact scope. No release benchmark is claimed here.
+The [semantic compilation next-wave program](../semantic-compilation-next-wave/README.md) records the current focused slices. Rank 13 provides transfer attachments and worklist machinery, but opt.semantic.cfg-worklist-loop-fixed-point-analysis remains partial because the production loop still replays its source callback and the scanner/publication/parity gates remain. Rank 12 and Rank 14 provide exact relation and helper caches, so opt.semantic.probe-local-semantic-reuse is now partial rather than wholly reopened; broader call, coverage, transfer, and scanner qualification remain. Rank 1 fixes finite-grant publication ordering and focused tests pass, while opt.semantic.finite-grants-and-static-budget-boundary remains partial pending the full probe and StaticEvalBudget boundary matrix. opt.semantic.inference-relation-projection-proof-work/007/010/012 remain open. The tickets and [next-wave verification matrix](../semantic-compilation-next-wave/verification/README.md) record exact scope. No release benchmark is claimed here.
 
 ### Next-wave follow-up review
 
-SCN-012 now inserts the grant ledger entry only after the checked budget update succeeds, and propagates cancellation, budget, and extent-mismatch terminals exactly. SCN-009/010 record exact dependency reads on cache hits and misses. Their focused evidence does not complete the larger SBUD-005 or SBUD-009 acceptance matrices. See the [26-task register](../semantic-compilation-next-wave/README.md), [Rank 1](../optimization/evidence/post-weave/rank-01-SCN-012.md), [Rank 12](../optimization/evidence/post-weave/rank-12-SCN-009.md), and [Rank 14](../optimization/evidence/post-weave/rank-14-SCN-010.md).
+opt.semantic.finite-grant-certification now inserts the grant ledger entry only after the checked budget update succeeds, and propagates cancellation, budget, and extent-mismatch terminals exactly. opt.semantic.definitive-relation-scope/010 record exact dependency reads on cache hits and misses. Their focused evidence does not complete the larger opt.semantic.probe-local-semantic-reuse or opt.semantic.finite-grants-and-static-budget-boundary acceptance matrices. See the [26-task register](../semantic-compilation-next-wave/README.md), [Rank 1](../optimization/evidence/post-weave/rank-01-opt.semantic.finite-grant-certification.md), [Rank 12](../optimization/evidence/post-weave/rank-12-opt.semantic.definitive-relation-scope.md), and [Rank 14](../optimization/evidence/post-weave/rank-14-opt.semantic.probe-local-exact-reuse.md).

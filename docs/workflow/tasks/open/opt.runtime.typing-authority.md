@@ -1,6 +1,10 @@
-# OPT-001 — Unify runtime typing and hierarchy authority
+---
+ticket_code: T0034
+---
 
-Priority: P0 | State: OPEN, partially mitigated | Classification: reproduced correctness defect + source-confirmed architectural cost | Workstreams: T10, T50.5 | Depends on: none; prerequisite for OPT-002, OPT-004, OPT-008.
+# opt.runtime.typing-authority — Unify runtime typing and hierarchy authority
+
+Priority: P0 | State: OPEN, partially mitigated | Classification: reproduced correctness defect + source-confirmed architectural cost | Workstreams: T10, T50.5 | Depends on: none; prerequisite for opt.call.preparation-and-conformance-reuse, opt.runtime.type-relations-and-membership, opt.artifact.installation-and-runtime-projection.
 
 Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 2026-12-02. Source locations refer to that inspection; line numbers may drift. No fresh executable measurements in this audit.
 
@@ -8,14 +12,14 @@ Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 202
 
 1. Cross-package specialization selects the newest available semantic snapshot, not an authority proven to cover the receiver, owner and callable. In `typing/runtime_conformance.rs::specialize_callable_ref_environment` (~333), `semantic_snapshots().next()` selects a snapshot that may lack the receiver's inheritance edges. `resolve_runtime_conformance_environment`, `reduce_associated_projection_runtime` and `check_runtime_conformance_constraint` also select snapshots by recency. Audit each consumer; do not infer they all fail identically.
 2. The source-denied inherited reflection fixture fails while reifying Universe `Any.doesNotUnderstand(_)`. Provider Child is installed in pool 1 with its generic Parent template, but selected pool 2 lacks Child. Callable pool 0 also lacks Child. Live runtime class edges exist. Selecting a snapshot requiring both receiver and callable membership was tried and failed; no single retained snapshot covered both. This is a concrete authority boundary failure, not just a cache miss.
-3. A persistent `RuntimeMetadataHierarchy` baseline already exists in `typing/relation.rs` (~100–200), with paired TypeStore lineage, translation memos and live-edge view. It is used on the metadata-only specialization path; ordinary relation and behavioral queries still build their own hierarchies (OPT-004 owns migrating those consumers).
+3. A persistent `RuntimeMetadataHierarchy` baseline already exists in `typing/relation.rs` (~100–200), with paired TypeStore lineage, translation memos and live-edge view. It is used on the metadata-only specialization path; ordinary relation and behavioral queries still build their own hierarchies (opt.runtime.type-relations-and-membership owns migrating those consumers).
 4. `RuntimeTypes::new_with_recipes_and_snapshot_mode` (~1116) still builds query-local stores/maps and, for general non-snapshot adapters, walks every registered parameter. `class_behavior_runtime_type` (~95 in runtime_conformance.rs) searches every pool/declaration for reverse metaclass lookup. Cold work should be relevant to the requested operation, not unrelated installed packages.
 
 ## Existing work and evidence
 
-- [Metadata hierarchy reuse log](../../../logs/opt/2026-12-02-runtime-specialization-reuse-metadata-hierarchy.md): focused fixture observed one hierarchy build for five receiver requests (2 hits, 3 misses); later pool/module publication and static-value template isolation tests 3/3. Retain these improvements.
-- [Ordinary source-denied inheritance](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-source-denied.txt): passes, not proof of reflective path.
-- [Failed reflective invocation](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-reflection-failure.txt), [edge diagnostic](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-reflection-edge.txt), [snapshot coverage diagnostic](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-reflection-snapshots.txt), [rejected joint-coverage candidate](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-reflection-coverage-candidate.txt). The failing test does not reach its performance assertions.
+- [Metadata hierarchy reuse log](../../logs/opt/2026-12-02-runtime-specialization-reuse-metadata-hierarchy.md): focused fixture observed one hierarchy build for five receiver requests (2 hits, 3 misses); later pool/module publication and static-value template isolation tests 3/3. Retain these improvements.
+- [Ordinary source-denied inheritance](../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-source-denied.txt): passes, not proof of reflective path.
+- [Failed reflective invocation](../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-reflection-failure.txt), [edge diagnostic](../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-reflection-edge.txt), [snapshot coverage diagnostic](../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-reflection-snapshots.txt), [rejected joint-coverage candidate](../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-reflection-coverage-candidate.txt). The failing test does not reach its performance assertions.
 
 ## Implementation scope
 
@@ -24,14 +28,14 @@ Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 202
 - Replace recency-only authority selection with a coverage-checked resolver. Keep visibility and conformance evidence exact; never silently switch to metadata-only witness resolution when required contract authority is absent.
 - Separate immutable graph/index data from per-operation substitution, Self replacement, active recursion and proof scratch. Audit publication paths in registry.rs, loader.rs, class linking and live superclass mutation. Invalidation must account for pool/module/nominal mapping changes and relevant live edges; captured dispatch semantics must remain valid.
 - Index reverse nominal/metaclass mapping when publication/lifecycle allows. Do not blindly index a mutable heap field without invalidation.
-- Provide the shared relation authority API for OPT-004 and projected runtime products for OPT-008. Do not independently rewrite the relation kernel here.
+- Provide the shared relation authority API for opt.runtime.type-relations-and-membership and projected runtime products for opt.artifact.installation-and-runtime-projection. Do not independently rewrite the relation kernel here.
 
 ## Acceptance
 
 - Existing `inherited_generic_reflection_runs_across_source_denied_packages` passes with provider/consumer source removed at correct boundaries, asserts actual results, and reaches counter assertions. Preserve ordinary inherited execution, exact-case and unsaturated class behavior.
 - Cover disjoint snapshots, shared prefixes, static-value-bearing superclass templates, pool/module/nominal registration, live parent mutation and restoration, conditional implementation and invalidated cache cases. No stale or foreign TypeIds.
-- Fixed local cold query: no all-world parameter scan; warmed hierarchy reuse: zero additional full builds under stable authority. Measure unrelated metadata scaling and allocation with OPT-010.
-- Keep snapshot authority defect distinct from Ecom compile-time owner-binding incidents (OPT-009).
+- Fixed local cold query: no all-world parameter scan; warmed hierarchy reuse: zero additional full builds under stable authority. Measure unrelated metadata scaling and allocation with opt.runtime.observability-and-performance-qualification.
+- Keep snapshot authority defect distinct from Ecom compile-time owner-binding incidents (opt.semantic.package-correctness-blockers).
 
 ## Recommended design — an admitted runtime query authority, not a synthetic snapshot
 
@@ -76,13 +80,13 @@ Authority identity must describe admitted composition, not just a counter equal 
 3. Resolve receiver origin, exact callable record and owner under that authority. Verify required rows exist (including conditional context and generic owner parameters), then specialize via existing semantic algorithm. Do not conflate a missing row with non-applicability. Metadata-only view can answer nominal hierarchy but must not manufacture trait contract/witness authority.
 4. Keep heap live edge lookup separate from immutable generic template authority. A live edge inconsistent with its certified template needs an explicit supported mutation contract (reject unsupported mutation, invalidate/rederive template, or retain captured authority as specified); do not silently combine parent from one world with arguments from another.
 5. Publish authority and invalidate dependent caches only after all fallible admission/link steps succeed. Keep old Arc products for captured users if required; never silently bind old IDs to new stores. Pool registration, module and declaration mapping, nominal linking, conditional method publication and superclass mutation must be inventoried. Separate semantic authority epoch from executable dispatch generation and context-local arena identity.
-6. Migrate specialization first, then associated projections/conformance, then OPT-004 operations. Replace recency-based snapshot consumers incrementally, keep source/portable differential tests. Eliminate general adapter preinterning through demand-driven parameter lookup after validating reverse lookup and binder scope behavior.
+6. Migrate specialization first, then associated projections/conformance, then opt.runtime.type-relations-and-membership operations. Replace recency-based snapshot consumers incrementally, keep source/portable differential tests. Eliminate general adapter preinterning through demand-driven parameter lookup after validating reverse lookup and binder scope behavior.
 
 ### Concrete integration and adversarial tests
 
 Use existing inherited_generic_reflection_runs_across_source_denied_packages and ordinary inherited fixture. Add three-package chain with value argument in superclass, conflicting independent pool IDs, distinct package versions with same leaf names, conditional owner, external trait default, and failure after partially installed dependency. Test that a previously captured method still has its documented behavior after later publication, while new lookup sees only the new admitted world. Assert a failed admission does not mutate current authority/epoch or leak provisional handles. Profile one composed projection per admitted prefix; 100 warm calls should show no new baseline creation; local misses with 100/1k/10k unrelated rows should visit only participating owner chain. Keep metadata-only and source snapshot lanes explicit until parity is established.
 
-Non-goal: wholesale rewrite of semantic algorithms or broad snapshot deletion. OPT-008 owns reducing retained products after this boundary is correct. OPT-002 may implement authority-independent fast paths now, but dependent proof caches wait for this contract.
+Non-goal: wholesale rewrite of semantic algorithms or broad snapshot deletion. opt.artifact.installation-and-runtime-projection owns reducing retained products after this boundary is correct. opt.call.preparation-and-conformance-reuse may implement authority-independent fast paths now, but dependent proof caches wait for this contract.
 
 
 ## 2026-12-03 architecture verification

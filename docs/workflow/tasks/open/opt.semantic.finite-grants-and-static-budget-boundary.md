@@ -1,13 +1,17 @@
-# SBUD-009 — Make finite grants idempotent and preserve the StaticEvalBudget boundary
+---
+ticket_code: T0086
+---
+
+# opt.semantic.finite-grants-and-static-budget-boundary — Make finite grants idempotent and preserve the StaticEvalBudget boundary
 
 Priority: **P0 resource correctness**  
 State: **PARTIAL / keyed grant implemented; certification pending**  
-Depends on: SBUD-002  
-Coordinates: SEMA010, SBUD-003, SBUD-012
+Depends on: opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes  
+Coordinates: SEMA010, opt.semantic.work-attribution-and-budget-diagnostics, opt.semantic.budget-dimension-ownership-and-enforcement
 
 ## Current source reconciliation — 2026-12-06
 
-Rank 1 fixed grant-ledger publication ordering, checked arithmetic, and exact terminal propagation; its two focused test groups passed. SBUD-009 remains partial because full probe/final identity, cancellation/retry, grant-metric reporting, and StaticEvalBudget boundary certification are still pending. See [Rank 1 evidence](../../../../plans/optimization/evidence/post-weave/rank-01-SCN-012.md) and [SCN-012](../semantic-compilation-next-wave/SCN-012-finite-grant-certification.md). The defect description below records the pre-fix behavior.
+Rank 1 fixed grant-ledger publication ordering, checked arithmetic, and exact terminal propagation; its two focused test groups passed. opt.semantic.finite-grants-and-static-budget-boundary remains partial because full probe/final identity, cancellation/retry, grant-metric reporting, and StaticEvalBudget boundary certification are still pending. See [Rank 1 evidence](../../../plans/optimization/evidence/post-weave/rank-01-opt.semantic.finite-grant-certification.md) and [opt.semantic.finite-grant-certification](opt.semantic.finite-grant-certification.md). The defect description below records the pre-fix behavior.
 
 ## Verified defect — grant depends on probe count
 
@@ -94,7 +98,7 @@ SEMA010 remains authoritative for static guest execution.
 
 Verified static evaluator paths pass `self.static_budget`.
 
-SBUD-012 must classify remaining query-backed residual users. Do not remove the abstraction until caller inventory proves it unnecessary.
+opt.semantic.budget-dimension-ownership-and-enforcement must classify remaining query-backed residual users. Do not remove the abstraction until caller inventory proves it unnecessary.
 
 ## Structural reflection
 
@@ -137,7 +141,7 @@ Reports must preserve distinct dimensions/authority.
 - Fixed-point replay cannot multiply allowance.
 - Finite grants cannot increase hard capacity.
 - Static guest resource semantics remain unchanged from SEMA010.
-- Grant metrics appear in SBUD-003 output.
+- Grant metrics appear in opt.semantic.work-attribution-and-budget-diagnostics output.
 
 ## Follow-up implementation detail (2026-12-06)
 

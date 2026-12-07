@@ -1,11 +1,15 @@
-# RTO-011 — Attribute residual allocation pressure and remove the cheapest proven sources first
+---
+ticket_code: T0077
+---
+
+# opt.heap.ecom-allocation-gc-pressure — Attribute residual allocation pressure and remove the cheapest proven sources first
 
 Priority: **P1–P2 / evidence-driven**  
 State: **OPEN — small-arity ConstructData and inline ProductStorage slices landed; allocation and GC attribution remains incomplete**\
 Primary workload: pricing; fiscal is the control.  
-Depends on: RTO-001; coordinate completed LANG005 optimizer and OPT-013/MEMM001.
+Depends on: opt.runtime.ecom-attribution; coordinate completed LANG005 optimizer and opt.heap.guest-allocation-and-collection/MEMM001.
 
-Implemented slices: [rank 17](../../../../plans/optimization/evidence/post-weave/rank-17-RTO-011-construct-data.md) records the small-arity stack-buffer path; [rank 19](../../../../plans/optimization/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md) records inline `ProductStorage` words and Ecom measurements.
+Implemented slices: [rank 17](../../../plans/optimization/evidence/post-weave/rank-17-opt.heap.ecom-allocation-gc-pressure-construct-data.md) records the small-arity stack-buffer path; [rank 19](../../../plans/optimization/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md) records inline `ProductStorage` words and Ecom measurements.
 
 ## Problem
 
@@ -39,7 +43,7 @@ Guest-heap counters do not see these costs.
 
 Current `estimated_object_bytes` only adds owned-capacity estimates for selected object variants; `Object::Data` falls through the generic case, so ProductStorage backing is not fully represented by that logical byte estimate.
 
-Mutable capacity changes can also make insertion-time estimates stale; OPT-013 owns continuous mutation-aware accounting.
+Mutable capacity changes can also make insertion-time estimates stale; opt.heap.guest-allocation-and-collection owns continuous mutation-aware accounting.
 
 Therefore do not interpret current `live_estimated_bytes` as exact RSS or complete Data bytes.
 
@@ -47,7 +51,7 @@ Therefore do not interpret current `live_estimated_bytes` as exact RSS or comple
 
 ### Guest allocation counters
 
-Under RTO-001's feature-gated counters, classify `Heap::insert` by object category.
+Under opt.runtime.ecom-attribution's feature-gated counters, classify `Heap::insert` by object category.
 
 For Data additionally count descriptor ID.
 
@@ -64,7 +68,7 @@ Before using byte-normalized Data evidence, extend the logical estimator to incl
 
 Keep the estimate explicitly labeled **logical estimated bytes**, not allocator RSS.
 
-Broad mutable-capacity accounting remains OPT-013.
+Broad mutable-capacity accounting remains opt.heap.guest-allocation-and-collection.
 
 ### Host allocation evidence
 
@@ -76,7 +80,7 @@ At minimum inspect:
 
 - `ConstructData` argument `Vec`;
 - argument-to-component remap `Vec`;
-- selector/layout temporary allocations before RTO-002;
+- selector/layout temporary allocations before opt.call.predecoded-call-sites;
 - route/candidate temporary vectors;
 - BigInt allocations.
 
@@ -136,10 +140,10 @@ If represented Data construction requires continuation-owned values, copy the sm
 Order:
 
 1. completed LANG005 virtualization attribution;
-2. RTO-002 host selector/layout cleanup;
-3. RTO-009 residual compact Data only if justified;
+2. opt.call.predecoded-call-sites host selector/layout cleanup;
+3. opt.data.compact-immutable-values residual compact Data only if justified;
 4. small-arity construction temporary removal;
-5. OPT-013 proportional byte accounting/pressure;
+5. opt.heap.guest-allocation-and-collection proportional byte accounting/pressure;
 6. only then reconsider collector architecture.
 
 Do not jump directly to a nursery/generational collector.
@@ -154,7 +158,7 @@ Open a separate collector design only if, after the work above:
 - repeated tracing of the live old set is visible;
 - expected write-barrier cost is acceptable.
 
-RTO-011 itself does not implement the nursery.
+opt.heap.ecom-allocation-gc-pressure itself does not implement the nursery.
 
 ## GC phase timing
 
@@ -202,7 +206,7 @@ guest DataObject count                          -> unchanged by this slice
 semantic construction result                   -> unchanged
 ```
 
-If RTO-009 lands:
+If opt.data.compact-immutable-values lands:
 
 ```text
 eligible residual DataObject allocations -> 0

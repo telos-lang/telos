@@ -1,6 +1,6 @@
 # Performance attribution
 
-Status: source attribution established for OPT-001 through OPT-004; release ranking remains open.
+Status: source attribution established for opt.runtime.typing-authority through opt.runtime.type-relations-and-membership; release ranking remains open.
 
 ## Current evidence
 
@@ -59,20 +59,20 @@ The second verification batch established additional source-confirmed work witho
 | Reactor ingress | Safepoint entry each opcode; channel probe even with no active source; zero-timeout OS poll when active | try_recv count, OS poll count, throughput and p50/p95/p99 completion latency |
 | GC accounting | Object-count trigger; mutation-stale byte gauge; post-sweep full estimate pass | Gauge error versus reference recompute, byte/object pressure, collection scan cost |
 
-A pure controlled loop with fixed guest behavior and 100, 1,000 and 10,000 unrelated live objects is the smallest discriminator for OPT-012. A typed route fixture with fixed actual values and 1, 8, 32 and 128 arms isolates OPT-011 without conflating semantic relation work. OPT-013 needs both many-small-object and few-large-mutable-object workloads.
+A pure controlled loop with fixed guest behavior and 100, 1,000 and 10,000 unrelated live objects is the smallest discriminator for opt.runtime.interpreter-safepoints-and-execution-control. A typed route fixture with fixed actual values and 1, 8, 32 and 128 arms isolates opt.runtime.dispatch-route-and-family-execution without conflating semantic relation work. opt.heap.guest-allocation-and-collection needs both many-small-object and few-large-mutable-object workloads.
 
 
 ## Additional source-confirmed work
 
 | Ticket | Confirmed work | What remains unmeasured |
 |---|---|---|
-| OPT-008 | Full dispatch class map cloned on each recapture | Recapture frequency, copied entries, actual snapshot backing retained solely for runtime |
-| OPT-014 | String extraction clones UTF-8 buffers; concatenation clones both operands; rawJoin copies its whole input list | Bytes copied in parser/Ecom workloads; iterator product escape rate |
-| OPT-015 | Native token consumption clones tokens even for discard-only `eat` | Payload bytes, repeated parse frequency, guest lookahead revisit count |
-| OPT-018 | Two cache cells stored per opcode; lexical local resolution reverse-scans locals | Executable bytes saved by sparse/compact layout, typical local counts/probes |
-| OPT-019 | Heap large integers cloned at native extraction boundaries | Limb-copy bytes and fraction of numeric time; whether immediate lanes dominate |
+| opt.artifact.installation-and-runtime-projection | Full dispatch class map cloned on each recapture | Recapture frequency, copied entries, actual snapshot backing retained solely for runtime |
+| opt.data.collections-text-and-iterator-allocation | String extraction clones UTF-8 buffers; concatenation clones both operands; rawJoin copies its whole input list | Bytes copied in parser/Ecom workloads; iterator product escape rate |
+| opt.frontend.tokenization-and-parser-locality | Native token consumption clones tokens even for discard-only `eat` | Payload bytes, repeated parse frequency, guest lookahead revisit count |
+| opt.bytecode.lowering-and-executable-footprint | Two cache cells stored per opcode; lexical local resolution reverse-scans locals | Executable bytes saved by sparse/compact layout, typical local counts/probes |
+| opt.runtime.numeric-native-boundaries-and-value-operations | Heap large integers cloned at native extraction boundaries | Limb-copy bytes and fraction of numeric time; whether immediate lanes dominate |
 
-These items are suitable for structural counters before wall-clock micro-optimization. None should be promoted over correctness or OPT-020 solely because a source copy exists.
+These items are suitable for structural counters before wall-clock micro-optimization. None should be promoted over correctness or opt.semantic.constructor-position-uniqueness solely because a source copy exists.
 
 
 ## Fresh correctness qualification during this audit

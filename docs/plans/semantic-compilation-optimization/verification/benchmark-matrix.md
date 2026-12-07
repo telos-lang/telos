@@ -14,9 +14,9 @@ A speedup does not compensate for a collapsed cancellation/budget outcome or sta
 This workspace does not duplicate SBUD verification.
 
 Use:
-- [SBUD-001](../../../workflow/tasks/closed/semantic-analysis-budget-optimization/SBUD-001-preserve-resource-outcomes-and-budget-provenance.md) for resource-terminal correctness;
-- [SBUD-003](../../../workflow/tasks/closed/semantic-analysis-budget-optimization/SBUD-003-semantic-work-attribution-and-budget-diagnostics.md) for charged-work attribution;
-- [SBUD-010](../../../workflow/tasks/open/semantic-analysis-budget-optimization/SBUD-010-scaling-regression-and-qualification.md) for large-function/budget scaling.
+- [opt.semantic.preserve-resource-outcomes-and-budget-provenance](../../../workflow/tasks/closed/opt.semantic.preserve-resource-outcomes-and-budget-provenance.md) for resource-terminal correctness;
+- [opt.semantic.work-attribution-and-budget-diagnostics](../../../workflow/tasks/closed/opt.semantic.work-attribution-and-budget-diagnostics.md) for charged-work attribution;
+- [opt.semantic.scaling-regression-and-qualification](../../../workflow/tasks/open/opt.semantic.scaling-regression-and-qualification.md) for large-function/budget scaling.
 
 SCO tests add algorithmic locality/allocation/incrementality assertions.
 
@@ -95,7 +95,7 @@ Counters:
 - shape temp elements;
 - output equations.
 
-Budget/cancellation must remain distinct from semantic mismatch per SBUD-001.
+Budget/cancellation must remain distinct from semantic mismatch per opt.semantic.preserve-resource-outcomes-and-budget-provenance.
 
 ## Rewriting / TypeStore
 
@@ -118,7 +118,7 @@ Counters:
 
 Large scheduler/dirty sets + tiny successful/failing mutation.
 
-Target after SCO-016:
+Target after opt.semantic.semantic-db-transaction-delta-journal:
 - transaction setup independent of unchanged set sizes;
 - exact rollback.
 
@@ -133,7 +133,7 @@ Then 10k+ workspace:
 - signature;
 - deletion.
 
-Target after SCO-010:
+Target after opt.semantic.persistent-snapshot-roots:
 - zero actual whole-workspace materializations on no-op/comment/private-body;
 - pointer reuse for unrelated roots/shards.
 
@@ -144,7 +144,7 @@ Multi-module program:
 - interface edit;
 - environment/trait evidence edit.
 
-Target after SCO-011:
+Target after opt.semantic.incremental-lowering-query-graph:
 - unrelated module lowering execution = zero;
 - rebuilt/reused counts reflect reality;
 - cold/incremental executable semantics equal.
@@ -174,7 +174,7 @@ Deterministic outputs + bounded memory required.
 
 ## Wall-time protocol
 
-Follow OPT-010: release build, exact source/toolchain/Universe identity, isolated state, successful complete runs, multiple trials, median/range, phase separation.
+Follow opt.runtime.observability-and-performance-qualification: release build, exact source/toolchain/Universe identity, isolated state, successful complete runs, multiple trials, median/range, phase separation.
 
 ## Ticket closure
 

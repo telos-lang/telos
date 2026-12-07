@@ -47,7 +47,7 @@ The relevant question is:
 
 > Which Money/Rate/Policy constructions are still materialized, and why?
 
-RTO-001 should count `MaterializationReason` by declaration/site.
+opt.runtime.ecom-attribution should count `MaterializationReason` by declaration/site.
 
 Likely call-boundary whole-value uses include:
 
@@ -64,7 +64,7 @@ The intraprocedural optimizer cannot be assumed to remove these.
 
 No compiler redesign.
 
-### 2. RTO-006 residual component cost
+### 2. opt.data.component-field-access-specialization residual component cost
 
 Materialized Data gets one-pass descriptor/slot resolution.
 
@@ -72,9 +72,9 @@ Virtual product projection remains a scalar frame-slot read.
 
 ### 3. Call specialization
 
-RTO-004/RTO-005 reduce call abstraction cost and prepare later inlining/escape opportunities, but they do not by themselves make the current intraprocedural product optimizer interprocedural.
+opt.call.statically-selected-direct-invoke/opt.call.bound-exact-call-fast-path reduce call abstraction cost and prepare later inlining/escape opportunities, but they do not by themselves make the current intraprocedural product optimizer interprocedural.
 
-### 4. RTO-009 residual compact representation
+### 4. opt.data.compact-immutable-values residual compact representation
 
 Only if remaining one-field materialization is still a dominant interpreter cost.
 
@@ -104,7 +104,7 @@ semantic Data identity remains descriptor-driven.
 
 Construction logic must not special-case Money.
 
-## RTO-011 relationship
+## opt.heap.ecom-allocation-gc-pressure relationship
 
 Allocation evidence reports:
 
@@ -117,7 +117,7 @@ host temporary allocations
 survivors/GC
 ```
 
-Only the materialized subset belongs to RTO-009/GC analysis.
+Only the materialized subset belongs to opt.data.compact-immutable-values/GC analysis.
 
 ## Identity
 

@@ -1,6 +1,6 @@
-# Rank 6 — SCN-015: Authenticated In-Process Admission Receipt Reuse
+# Rank 6 — opt.artifact.authenticated-admission-reuse: Authenticated In-Process Admission Receipt Reuse
 
-- **Ticket:** [SCN-015](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/tasks/closed/semantic-compilation-next-wave/SCN-015-authenticated-admission-reuse.md)
+- **Ticket:** [opt.artifact.authenticated-admission-reuse](../../../../workflow/tasks/closed/opt.artifact.authenticated-admission-reuse.md)
 - **Status:** Implemented & Verified
 
 ## What Changed

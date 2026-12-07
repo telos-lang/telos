@@ -1,8 +1,12 @@
-# OPT-021: Compose admitted runtime proof authority
+---
+ticket_code: T0054
+---
 
-Priority: P0 | State: PARTIAL (residual: `reduce_associated_projection_runtime` migrated to `ArtifactReceiverAuthority`; `check_runtime_conformance_constraint` retains `semantic_snapshots().next()`) | Parent: [OPT-001](OPT-001-runtime-typing-authority.md)
+# opt.proof.runtime-authority-composition — Compose admitted runtime proof authority
 
-Dependencies: OPT-010 for measurement; coordinate OPT-002 and OPT-004.
+Priority: P0 | State: PARTIAL (residual: `reduce_associated_projection_runtime` migrated to `ArtifactReceiverAuthority`; `check_runtime_conformance_constraint` retains `semantic_snapshots().next()`) | Parent: [opt.runtime.typing-authority](opt.runtime.typing-authority.md)
+
+Dependencies: opt.runtime.observability-and-performance-qualification for measurement; coordinate opt.call.preparation-and-conformance-reuse and opt.runtime.type-relations-and-membership.
 
 ## Problem and source evidence
 
@@ -10,7 +14,7 @@ Nominal owner routing now has an admitted-prefix authority, but runtime trait pr
 
 `telos-core/src/typing/runtime_conformance.rs`: `reduce_associated_projection_runtime` and `check_runtime_conformance_constraint` call `semantic_snapshots().next()`. `telos-core/src/typing/registry.rs` exposes the existing `ArtifactReceiverAuthority`.
 
-This ticket isolates a finding from the parent's PARTIALLY CONFIRMED audit verdict. See the [live-tree verification matrix](../../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
+This ticket isolates a finding from the parent's PARTIALLY CONFIRMED audit verdict. See the [live-tree verification matrix](../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
 
 ## Implementation direction
 

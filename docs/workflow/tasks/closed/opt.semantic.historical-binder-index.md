@@ -1,15 +1,19 @@
-# SCN-018 — Index historical type-parameter semantic identity
+---
+ticket_code: T0107
+---
+
+# opt.semantic.historical-binder-index — Index historical type-parameter semantic identity
 
 Priority: **P1 generic/incremental**  
-State: **CLOSED / FOCUSED_TESTED — [rank 2 evidence](../../../../plans/optimization/evidence/post-weave/rank-02-SCN-018.md)**\
+State: **CLOSED / FOCUSED_TESTED — [rank 2 evidence](../../../plans/optimization/evidence/post-weave/rank-02-opt.semantic.historical-binder-index.md)**\
 Dependencies: 001  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
 ## Existing ownership / references
 
-- [SCO-009-type-parameter-history-index](../semantic-compilation-optimization/SCO-009-type-parameter-history-index.md)
+- [opt.semantic.type-parameter-history-index](opt.semantic.type-parameter-history-index.md)
 
-[Program](../../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -29,10 +33,10 @@ Index by owner/index plus exact semantic key or hash bucket with equality verifi
 
 Large history unrelated owner lookup scans only bucket, collision and edit/revert choose original ID, imported frozen prefix + overlay, variance/source update parity, rollback. Measure index bytes vs avoided scans.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Preserve canonical history behavior
 
-In [store.rs](../../../../../telos-semantic/src/types/store.rs), current owner/index lookup can miss or mismatch; historical fallback searches all parameter IDs using same_parameter_semantics. Build a derived index keyed by owner/index and semantic discriminator only if exact equality verified. Start with owner/index → ordered historical IDs (already bounds unrelated history), then optionally fingerprint within bucket when same-owner histories dominate. Preserve first matching historical ID and equality behavior; no canonical allocation reorder. Source span/variance handling must follow existing same_parameter_semantics rather than guessed exclusion.
+In [store.rs](../../../../telos-semantic/src/types/store.rs), current owner/index lookup can miss or mismatch; historical fallback searches all parameter IDs using same_parameter_semantics. Build a derived index keyed by owner/index and semantic discriminator only if exact equality verified. Start with owner/index → ordered historical IDs (already bounds unrelated history), then optionally fingerprint within bucket when same-owner histories dominate. Preserve first matching historical ID and equality behavior; no canonical allocation reorder. Source span/variance handling must follow existing same_parameter_semantics rather than guessed exclusion.
 
 Initialize frozen prefix index once, share immutable prefix across overlays, track new entries in overlay and transaction lifecycle. Import/admission and fork/resume must reconstruct valid index; don't serialize hash implementation details. Index can be dropped/rebuilt without changing IDs. Differential test against old linear oracle across randomized owner changes, reversion, collisions, repeated same-owner revisions, frozen/overlay forks and rollback. Measure cold new-parameter cost, edit history cost and retained index bytes. Existing historical reuse regression remains mandatory.

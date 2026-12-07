@@ -20,7 +20,7 @@ The type environment, conformance environment and existential evidence registrie
 
 The overlay transaction fixes a different problem: abandoned operations no longer require cloning and rolling back the full installed overlay. Staged nodes are discarded if the transaction is dropped.
 
-OPT-003 should keep those improvements separate from the remaining lifetime problem.
+opt.runtime.metadata-memory-and-resource-lifetime should keep those improvements separate from the remaining lifetime problem.
 
 ## Remaining resource contract
 

@@ -1,9 +1,13 @@
-# SBUD-006 — Enforce the resource contract across inference, relation, projection and proof optimizations
+---
+ticket_code: T0083
+---
+
+# opt.semantic.inference-relation-projection-proof-work — Enforce the resource contract across inference, relation, projection and proof optimizations
 
 Priority: **P1**  
 State: OPEN / integration ticket  
-Depends on: SBUD-002, SBUD-003  
-Implementation owners: SCO-001, SCO-003, SCO-004, SCO-007, SCO-017, OPT-006
+Depends on: opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes, opt.semantic.work-attribution-and-budget-diagnostics  
+Implementation owners: opt.semantic.inference-worklist-solver, opt.semantic.relation-context-memoization, opt.semantic.borrowed-relation-views-and-scratch-elision, opt.semantic.substitution-and-projection-rewrite-memoization, opt.semantic.inference-provenance-local-merge, opt.compile.inference-and-proof-work
 
 ## Purpose
 
@@ -18,9 +22,9 @@ It closes only when the solver/proof optimizations:
 - bound memo/scratch memory;
 - behave consistently in loop probes and cold/incremental analysis.
 
-## Inference — SCO-001/SCO-017 contract
+## Inference — opt.semantic.inference-worklist-solver/opt.semantic.inference-provenance-local-merge contract
 
-SCO-001 owns the dirty-constraint worklist. SCO-017 owns making inference provenance merge local rather than rebuilding whole provenance maps.
+opt.semantic.inference-worklist-solver owns the dirty-constraint worklist. opt.semantic.inference-provenance-local-merge owns making inference provenance merge local rather than rebuilding whole provenance maps.
 
 SBUD requirements:
 
@@ -42,7 +46,7 @@ Metrics:
 - provenance entries examined/moved;
 - hard/query work.
 
-## Relation — SCO-003/004 contract
+## Relation — opt.semantic.relation-context-memoization/004 contract
 
 SCO owns relation context memoization and borrowed traversal.
 
@@ -55,9 +59,9 @@ SBUD requirements:
 - BudgetExceeded/Cancelled are not memoized as refutations;
 - relation memo has a bounded per-query lifecycle.
 
-SBUD-011 separately removes unbounded production wrappers.
+opt.semantic.bounded-authoritative-relation-calls separately removes unbounded production wrappers.
 
-## Projection/substitution — SCO-007 contract
+## Projection/substitution — opt.semantic.substitution-and-projection-rewrite-memoization contract
 
 SBUD requirements:
 
@@ -67,7 +71,7 @@ SBUD requirements:
 - recursive/cancel/budget outcomes remain distinct;
 - unchanged-subtree fast paths do not skip required cancellation/resource checkpoints for unbounded host work.
 
-## Generic/conformance proof — OPT-006 contract
+## Generic/conformance proof — opt.compile.inference-and-proof-work contract
 
 SBUD requirements:
 
@@ -91,7 +95,7 @@ A speedup that makes root hard work smaller but creates unbounded per-query memo
 
 ## Probe interaction
 
-When these algorithms run under SBUD-004 stabilization:
+When these algorithms run under opt.semantic.cfg-worklist-loop-fixed-point-analysis stabilization:
 
 - they receive the same root authority;
 - query-local memo scope can be shared across probes when exact keys permit;
@@ -118,4 +122,4 @@ This ticket does not close merely because SCO code lands. It closes when all rel
 
 ## 2026-12-05 — residual execution linkage
 
-The [next-wave program](../../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-009](../../closed/semantic-compilation-next-wave/SCN-009-definitive-relation-scope.md), [SCN-011](../semantic-compilation-next-wave/SCN-011-remaining-budget-coverage.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+The [next-wave program](../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [opt.semantic.definitive-relation-scope](../closed/opt.semantic.definitive-relation-scope.md), [opt.semantic.remaining-budget-coverage](opt.semantic.remaining-budget-coverage.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

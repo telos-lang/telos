@@ -1,6 +1,10 @@
-# OPT-015 — Reduce native and guest frontend token allocation and repeated lookahead
+---
+ticket_code: T0048
+---
 
-Priority: P1 | State: OPEN / PARTIAL — discarded native-token cloning is closed under [OPT-026](../../closed/optimization/OPT-026-parser-cursor-consume-without-token-clone.md); broader frontend locality remains | Evidence: remaining token/AST scans and relative compiler cost unmeasured | Dependencies: OPT-005 module product locality; OPT-014 text. Ownership: telos-ast and packages/telos-parser.
+# opt.frontend.tokenization-and-parser-locality — Reduce native and guest frontend token allocation and repeated lookahead
+
+Priority: P1 | State: OPEN / PARTIAL — discarded native-token cloning is closed under [opt.frontend.parser-cursor-consume-without-token-clone](../closed/opt.frontend.parser-cursor-consume-without-token-clone.md); broader frontend locality remains | Evidence: remaining token/AST scans and relative compiler cost unmeasured | Dependencies: opt.compile.incremental-query-locality module product locality; opt.data.collections-text-and-iterator-allocation text. Ownership: telos-ast and packages/telos-parser.
 
 Audit: 2026-12-02, feat/const-data, HEAD b57dc17db6347a6f4e38e36ee6316f52ebc7a471 plus concurrent dirty source (106 status entries at start). Source review only; no new timing or test result. Names/line ranges refer to inspected checkout. Coordinate existing implementation programs; do not duplicate their completed work.
 
@@ -15,7 +19,7 @@ Audit: 2026-12-02, feat/const-data, HEAD b57dc17db6347a6f4e38e36ee6316f52ebc7a47
 
 Separate token kind/span access from owned literal materialization. Add skip/advance_cursor for punctuation and eat/expect paths that do not need token; preserve previous-end/EOF semantics. Refactor exact unnecessary AST clone (move atom after capture range). For owned lexical payloads use source span/borrowed slice or compact shared/interned payload in internal token representation, decode/allocate only at AST construction; preserve escaped strings, nested interpolation IDs, Unicode and error token spelling. If moving owned token after committed parse, ensure no active checkpoint can revisit it; simplest near-term keep immutable token buffer and avoid cloning on skip. Measure size and allocation before redesigning public Token/AST.
 
-Add parser metrics for lexed bytes/tokens, payload clones, checkpoint restore, tokens revisited, maximum lookahead and AST/derivation allocations. Reuse cached parsed/derived products for exact source digest + parser/derivation producer + relevant options; keep source spans and source identity correct (same text in different modules may need separate provenance). OPT-005 owns semantic invalidation.
+Add parser metrics for lexed bytes/tokens, payload clones, checkpoint restore, tokens revisited, maximum lookahead and AST/derivation allocations. Reuse cached parsed/derived products for exact source digest + parser/derivation producer + relevant options; keep source spans and source identity correct (same text in different modules may need separate provenance). opt.compile.incremental-query-locality owns semantic invalidation.
 
 For guest parser, store immutable token navigation side data computed once (next/previous logical index, optional compact trivia bitset) while preserving exact physical indices. Use current TokenStore contract and existing direct List indexing. Memoize typeArgumentsAhead/other pure recognition result per cursor + mode/context flags + token generation when proven pure; precompute delimiter pairing where grammar permits and handle shift tokens, nested generics, comparisons, lambdas, newlines/trivia. Do not blindly pair angle tokens as delimiters; ambiguity depends on grammar. Bound lookahead/recovery work; cache negative only for exact unchanged token state and mode. Prefer targeted memo/lookahead index rather than full packrat parser with unbounded memory.
 
@@ -40,4 +44,4 @@ See `../audits/2026-12-03-architecture-verification/compiler-architecture.md`.
 
 ## Next-wave execution linkage (2026-12-05)
 
-Residual implementation/qualification: [SCN-020](../../closed/semantic-compilation-next-wave/SCN-020-parser-consumption.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.
+Residual implementation/qualification: [opt.frontend.parser-consumption](../closed/opt.frontend.parser-consumption.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.

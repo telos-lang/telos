@@ -35,7 +35,7 @@ Verified correction:
 - unsettled publication can turn non-internal operational terminal into Blocked;
 - DB then fabricates a Steps report.
 
-SBUD-001 now owns full expression → callable → query propagation.
+opt.semantic.preserve-resource-outcomes-and-budget-provenance now owns full expression → callable → query propagation.
 
 ### Flow-state accounting
 
@@ -46,7 +46,7 @@ Verified correction:
 - structural traversal/cloning is outside parent Steps;
 - contract reconciliation invokes an unbounded relation wrapper that creates a separate budget/cancellation token.
 
-SBUD-008 now models both defects.
+opt.semantic.flow-state-work-and-memory-accounting now models both defects.
 
 ### Authoritative relation wrappers
 
@@ -58,7 +58,7 @@ Verified correction:
 - production semantic decisions use it;
 - resource/blocked terminals can become boolean false and source-level rejection.
 
-New P0 ticket SBUD-011 owns this migration.
+New P0 ticket opt.semantic.bounded-authoritative-relation-calls owns this migration.
 
 ### Finite grant behavior
 
@@ -70,23 +70,23 @@ Verified correction:
 - the callback is replayed by fixed-point analysis;
 - repeated grant is a concrete current defect.
 
-SBUD-009 now requires idempotent site-scoped grants and a non-increasable hard ledger.
+opt.semantic.finite-grants-and-static-budget-boundary now requires idempotent site-scoped grants and a non-increasable hard ledger.
 
 ### DiagnosticNotes dimension
 
 New verification found `max_diagnostic_notes` configured but not read/charged in production source.
 
-New SBUD-012 owns budget-dimension inventory and cleanup.
+New opt.semantic.budget-dimension-ownership-and-enforcement owns budget-dimension inventory and cleanup.
 
 ### CFG capability
 
-Initial SBUD-004 could be read as though existing FlowGraph were ready to execute semantic transfers.
+Initial opt.semantic.cfg-worklist-loop-fixed-point-analysis could be read as though existing FlowGraph were ready to execute semantic transfers.
 
 Verified correction:
 
 - graph topology is strong;
 - nodes do not contain complete reusable transfer/source payload;
-- SBUD-004 now requires a FlowNodeId-to-transfer/source attachment layer.
+- opt.semantic.cfg-worklist-loop-fixed-point-analysis now requires a FlowNodeId-to-transfer/source attachment layer.
 
 ### SCO ownership
 
@@ -96,7 +96,7 @@ Resolved boundary:
 
 - SBUD owns resource semantics, loop replay, terminal correctness and budget qualification;
 - SCO owns concrete solver/data-structure optimization.
-- New SCO-017 and SCO-018 are included in SBUD coordination.
+- New opt.semantic.inference-provenance-local-merge and opt.semantic.row-unification-streaming-diff are included in SBUD coordination.
 
 ## Workspace structure verification
 
@@ -118,7 +118,7 @@ The workspace intentionally does not create empty probes/scripts/evidence/journa
 Ticket sequence is contiguous:
 
 ~~~text
-SBUD-001 .. SBUD-012
+opt.semantic.preserve-resource-outcomes-and-budget-provenance .. opt.semantic.budget-dimension-ownership-and-enforcement
 ~~~
 
 P0 correctness tickets are separated from measurement and algorithmic work.
@@ -178,7 +178,7 @@ tickets/
 verification/
 ~~~
 
-The ticket register contains a contiguous **SBUD-001 through SBUD-012** sequence plus its README.
+The ticket register contains a contiguous **opt.semantic.preserve-resource-outcomes-and-budget-provenance through opt.semantic.budget-dimension-ownership-and-enforcement** sequence plus its README.
 
 ### Relative-link check
 
@@ -197,12 +197,12 @@ A repository-tree-backed Markdown link check was run over **23 SBUD Markdown doc
 
 The final plan consistently records:
 
-- SCO-001/SCO-017 for inference worklist/provenance locality;
-- SCO-003/SCO-004 for relation optimization;
-- SCO-005/SCO-006/SCO-018 for row transaction/normalization/shape-temporary optimization;
-- SCO-007 for substitution/projection reuse;
-- SCO-014/OPT-010 for broad structural/performance observability;
-- SBUD-003 for query-budget work/source/loop attribution;
+- opt.semantic.inference-worklist-solver/opt.semantic.inference-provenance-local-merge for inference worklist/provenance locality;
+- opt.semantic.relation-context-memoization/opt.semantic.borrowed-relation-views-and-scratch-elision for relation optimization;
+- opt.semantic.row-solver-transaction-journal/opt.semantic.row-normalization-and-lacks-index/opt.semantic.row-unification-streaming-diff for row transaction/normalization/shape-temporary optimization;
+- opt.semantic.substitution-and-projection-rewrite-memoization for substitution/projection reuse;
+- opt.runtime.allocation-and-memory-observability/opt.runtime.observability-and-performance-qualification for broad structural/performance observability;
+- opt.semantic.work-attribution-and-budget-diagnostics for query-budget work/source/loop attribution;
 - SEMA010 for static guest resource semantics.
 
 No duplicate solver implementation is assigned to SBUD.

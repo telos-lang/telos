@@ -1,3 +1,7 @@
+---
+ticket_code: T0027
+---
+
 # opt.runtime.reactor-safepoint-fast-path — Make reactor ingress event/cadence-driven without weakening control or GC semantics
 
 State: **PLANNED / NOT AUTHORIZED**  
@@ -5,8 +9,8 @@ Rank: **11 of 17**
 Priority: **P1**  
 Estimated effort: **M–L**  
 Expected benefit: **High global**  
-Plan: [evaluate-data-opt](../../../../plans/evaluate-data-opt/README.md)  
-Register: [ticket register](../../../../plans/evaluate-data-opt/tickets/README.md)
+Plan: [evaluate-data-opt](../../../plans/evaluate-data-opt/README.md)  
+Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
 
 ## Objective
 

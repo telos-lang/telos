@@ -1,12 +1,16 @@
-# OPT-024: Reconstruct package-owned incremental semantic state
+---
+ticket_code: T0057
+---
 
-Priority: P0 | State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010) | Parent: [OPT-016](../../open/optimization/OPT-016-package-build-scheduling-and-incrementality.md)
+# opt.semantic.package-owned-incremental-reconstruction — Reconstruct package-owned incremental semantic state
 
-Dependencies: OPT-005 query locality; OPT-010 instrumentation; no hard dependency on OPT-023.
+Priority: P0 | State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending opt.runtime.observability-and-performance-qualification) | Parent: [opt.compile.package-build-scheduling-and-incrementality](../open/opt.compile.package-build-scheduling-and-incrementality.md)
+
+Dependencies: opt.compile.incremental-query-locality query locality; opt.runtime.observability-and-performance-qualification instrumentation; no hard dependency on opt.compile.package-dag-bounded-parallel-scheduler.
 
 ## Current source reconciliation — 2026-12-05
 
-Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Keep package resumption structural closure. Cross-process body evidence/value availability and dependency-change reuse are separate residual work. Residual execution/qualification: [SCN-005](../../open/semantic-compilation-next-wave/SCN-005-callable-body-evidence.md), [SCN-006](../../open/semantic-compilation-next-wave/SCN-006-body-value-reuse.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
+Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Keep package resumption structural closure. Cross-process body evidence/value availability and dependency-change reuse are separate residual work. Residual execution/qualification: [opt.semantic.callable-body-evidence](../open/opt.semantic.callable-body-evidence.md), [opt.semantic.body-value-reuse](../open/opt.semantic.body-value-reuse.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
 
 ## Problem and source evidence
 
@@ -14,7 +18,7 @@ Changed-source executable builds fall back to a cold compile even when dependenc
 
 `telos-core/src/toolchain/execute.rs`: `build_package_artifact_incremental` records `package-owned mutable query reconstruction is not yet available` and takes the cold path.
 
-This ticket isolates a finding from the parent's CONFIRMED audit verdict. See the [live-tree verification matrix](../../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
+This ticket isolates a finding from the parent's CONFIRMED audit verdict. See the [live-tree verification matrix](../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
 
 ## Implementation direction
 
@@ -34,4 +38,4 @@ No scheduler redesign, reuse of stale IDs across stores or best-effort increment
 
 ## Follow-up implementation detail (2026-12-05)
 
-Package resumption structural closure does not close S10/S12/S13. See [SCN-026](../../open/semantic-compilation-next-wave/SCN-026-executable-cache-decision.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.
+Package resumption structural closure does not close S10/S12/S13. See [opt.artifact.executable-cache-decision](../open/opt.artifact.executable-cache-decision.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.

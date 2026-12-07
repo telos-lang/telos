@@ -1,10 +1,14 @@
-# SCO-002 — Consolidate dense InferVarId state into indexed slots
+---
+ticket_code: T0117
+---
+
+# opt.semantic.dense-inference-variable-storage — Consolidate dense InferVarId state into indexed slots
 
 Priority: **P0**  
-State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)**  
-Parent: [OPT-006](../../open/optimization/OPT-006-compiler-inference-and-proof-work.md)  
+State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending opt.runtime.observability-and-performance-qualification)**  
+Parent: [opt.compile.inference-and-proof-work](../open/opt.compile.inference-and-proof-work.md)  
 Primary source: `telos-semantic/src/checker/inference.rs`  
-Recommended order: SCO-001 and SCO-017 establish scheduler/provenance contracts first.
+Recommended order: opt.semantic.inference-worklist-solver and opt.semantic.inference-provenance-local-merge establish scheduler/provenance contracts first.
 
 ## Verified source anchors
 
@@ -46,7 +50,7 @@ struct VarSlot {
     watchers: Vec<ConstraintId>,
     version: u32,
 
-    // representation chosen with SCO-017:
+    // representation chosen with opt.semantic.inference-provenance-local-merge:
     provenance: BoundProvenanceBucket,
 }
 ```
@@ -72,10 +76,10 @@ A conservative first migration can keep the current “rep1 becomes rep2” rule
 1. Add `slot(id)` / `slot_mut(id)` accessors while existing maps remain.
 2. Replace linear metadata searches with direct indexing.
 3. Move alias parent into slots.
-4. Integrate SCO-017 provenance ownership.
+4. Integrate opt.semantic.inference-provenance-local-merge provenance ownership.
 5. Move substitutions/value substitutions.
 6. Move bounds and deferred terms.
-7. Move watcher storage from SCO-001.
+7. Move watcher storage from opt.semantic.inference-worklist-solver.
 8. Remove obsolete HashMaps.
 9. Replace global representative-vector allocations with direct representative iteration or dense epoch marking.
 10. Only then consider path compression/union-by-size.

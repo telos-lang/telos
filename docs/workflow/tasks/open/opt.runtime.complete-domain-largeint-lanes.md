@@ -1,8 +1,12 @@
-# RIF-013 — Complete-domain Int execution and LargeInt slow lanes
+---
+ticket_code: T0013
+---
+
+# opt.runtime.complete-domain-largeint-lanes — Complete-domain Int execution and LargeInt slow lanes
 
 Priority: **P1–P2**  
 State: **IMPLEMENTED FOR SELECTED FAMILY — complete-domain `Int`/`LargeInt` add/sub/mul and comparisons pass correctness and source-free tests; release performance acceptance remains open**  
-Depends on: accepted RIF-003 immediate Int family; RIF-002 executor substrate; RIF-008 artifact coverage model.  
+Depends on: accepted opt.runtime.numeric-int-float-fast-paths immediate Int family; opt.bytecode.bytecode-and-vm-execution executor substrate; opt.artifact.artifact-validation-and-parity artifact coverage model.  
 Should begin when profiling shows LargeInt/mixed representation misses materially re-enter generic dispatch.
 
 ## 1. Objective
@@ -37,11 +41,11 @@ This ticket removes redispatch after semantic callable authority is already prov
 
 ## 2. Normative references
 
-- [../ARCHITECTURE.md](../../../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../DATA-MODEL.md](../../../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
-- [../KERNEL-FACTORIZATION.md](../../../../plans/runtime-intrinsics-fast-path/KERNEL-FACTORIZATION.md)
-- [../VERIFICATION.md](../../../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
-- [../RISKS.md](../../../../plans/runtime-intrinsics-fast-path/RISKS.md)
+- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
+- [../DATA-MODEL.md](../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
+- [../KERNEL-FACTORIZATION.md](../../plans/runtime-intrinsics-fast-path/KERNEL-FACTORIZATION.md)
+- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
+- [../RISKS.md](../../plans/runtime-intrinsics-fast-path/RISKS.md)
 
 ---
 
@@ -124,7 +128,7 @@ Generic dispatch is not used merely because an operand is LargeInt.
 
 ## 7. Immediate lane remains unchanged
 
-The existing immediate path keeps all RIF-003 properties:
+The existing immediate path keeps all opt.runtime.numeric-int-float-fast-paths properties:
 
 - compact raw representation guard;
 - zero allocation when result fits;
@@ -436,7 +440,7 @@ Do not accept a design that speeds rare LargeInt cases by slowing common immedia
 
 ## 24. Non-goals
 
-RIF-013 does not:
+opt.runtime.complete-domain-largeint-lanes does not:
 
 - add Rational/Decimal/etc. numeric domains;
 - convert arbitrary Number operations to complete coverage automatically;
@@ -449,4 +453,4 @@ RIF-013 does not:
 
 ## 25. Exit criteria
 
-RIF-013 is complete for an Int operation when all legal admitted small/large representation combinations execute inside intrinsic authority, LargeInt operands are borrowed rather than redispatched/cloned for convenience, comparisons allocate zero, arithmetic preserves canonical normalization/resource limits, and the common immediate lane does not materially regress.
+opt.runtime.complete-domain-largeint-lanes is complete for an Int operation when all legal admitted small/large representation combinations execute inside intrinsic authority, LargeInt operands are borrowed rather than redispatched/cloned for convenience, comparisons allocate zero, arithmetic preserves canonical normalization/resource limits, and the common immediate lane does not materially regress.

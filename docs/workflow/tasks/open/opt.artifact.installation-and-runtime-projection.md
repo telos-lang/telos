@@ -1,6 +1,10 @@
-# OPT-008 — Project executable metadata and avoid repeated installation work
+---
+ticket_code: T0041
+---
 
-Priority: P1 | State: OPEN, profile first | Classification: source-confirmed broad retention and class-map cloning; magnitude unmeasured | Workstreams: T10, T50.4–T50.5 | Depends on: OPT-001 authority contract, OPT-003 ownership; coordinate OPT-009 publication correctness.
+# opt.artifact.installation-and-runtime-projection — Project executable metadata and avoid repeated installation work
+
+Priority: P1 | State: OPEN, profile first | Classification: source-confirmed broad retention and class-map cloning; magnitude unmeasured | Workstreams: T10, T50.4–T50.5 | Depends on: opt.runtime.typing-authority authority contract, opt.runtime.metadata-memory-and-resource-lifetime ownership; coordinate opt.semantic.package-correctness-blockers publication correctness.
 
 Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 2026-12-02. Source locations refer to that inspection; line numbers may drift. No fresh executable measurements in this audit.
 
@@ -8,7 +12,7 @@ Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 202
 
 - `typing/loader.rs::LoadedSemanticMetadata` contains Arc<SemanticMetadataBundle> and optional Arc<SemanticSnapshot>. `telos-semantic/src/snapshot.rs::SemanticSnapshot` (~336) includes source/presentation/documents, graphs, diagnostics, body analysis, conformance admission, stores and hierarchy. Runtime needs only some of these; shared backing means retained-byte impact must be measured rather than multiplying snapshot sizes.
 - `vm/dispatch_world.rs::with_recaptured_class` (~97) clones the entire class mapping on each recapture, then inserts one Arc row. Repeated publication over many classes can scale poorly; verify install call frequency and retained generations before changing map structure.
-- Portable stable identity translation and semantic import remain in runtime paths (OPT-001/004). Installation should resolve reusable executable products once. Existing registry indexes, metadata profiles and producer fingerprint/validation infrastructure already exist; preserve them.
+- Portable stable identity translation and semantic import remain in runtime paths (opt.runtime.typing-authority/004). Installation should resolve reusable executable products once. Existing registry indexes, metadata profiles and producer fingerprint/validation infrastructure already exist; preserve them.
 - Package measurements combine compilation/install/guest phases, so cold load cost and decoded-buffer retention are not established independently.
 
 ## Implementation scope
@@ -16,7 +20,7 @@ Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 202
 - Inventory actual consumers of snapshot_for_pool/semantic_snapshots; separate executable classifier/hierarchy, callable contracts, generic recipes, proof/witness authority, reflection visibility from debug/editor/source data. Project only where a coherent source-denied authority exists. Do not strip required static programs or reflection metadata.
 - Measure decode/validate/import/relocate/install/Universe/module init phases, per-pool retained bytes and duplicate backing allocation. Reuse immutable shared data; release temporary decoded buffers after validated publication where possible.
 - Evaluate batched class publication during installation and persistent/shared mapping for subsequent changes. Preserve capture generations, visibility and live method mutation semantics; no publication of partially initialized worlds.
-- Move stable reference lookup to installation when sound and retain portable identities for diagnostics/re-export. Validate exact class/variant/callable IDs, deterministic artifacts, compatibility schema and hostile-input resource limits. Correctness of artifact targets belongs to OPT-009, not bypassed here.
+- Move stable reference lookup to installation when sound and retain portable identities for diagnostics/re-export. Validate exact class/variant/callable IDs, deterministic artifacts, compatibility schema and hostile-input resource limits. Correctness of artifact targets belongs to opt.semantic.package-correctness-blockers, not bypassed here.
 - Coordinate existing PERF003/ARTF implementation programs and avoid replacing their established canonical-image/profile boundaries.
 
 ## Acceptance
@@ -24,7 +28,7 @@ Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 202
 - Measure cold install with increasing declaration/class counts; report class map copies/rows recaptured and per-pool retained runtime bytes. Show no repeated unrelated graph construction and no regressions from retained captured worlds.
 - Source-denied provider/consumer execution, static and reflection profiles, hostile artifact rejection, canonical serialization and exact relocation all pass.
 - Ordinary runtime no longer needs editor-only information where demonstrated unnecessary. Quantify actual retained allocations rather than count Arc references.
-- Compare cold/warm build and install separately using OPT-010; document any remaining snapshot consumers and why their retention is justified.
+- Compare cold/warm build and install separately using opt.runtime.observability-and-performance-qualification; document any remaining snapshot consumers and why their retention is justified.
 
 ## Recommended design — executable projection over admitted composition
 
@@ -32,7 +36,7 @@ Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 202
 
 1. Portable artifact: exact stable owner identities, versioned semantic/executable sections, validated by canonical wire and admitted prefix.
 2. Compiler authority: original immutable artifact generations, source/query provenance and aggregate seed for analysis.
-3. Runtime query authority (OPT-001): minimal compatible type/value prefix plus exact contracts, hierarchy, dispatch and conformance evidence required for dynamic execution.
+3. Runtime query authority (opt.runtime.typing-authority): minimal compatible type/value prefix plus exact contracts, hierarchy, dispatch and conformance evidence required for dynamic execution.
 4. Executable VM state: relocated nominal/class/method/type/recipe handles, guest objects and captured dispatch worlds.
 
 This separation must preserve stable identities at artifact boundaries and not require full compiler source state at execution. The current ComposedArtifactSemanticBase already owns validated generations and common stores; prefer reuse of their owner-scoped projected products. Do not reconstruct a synthetic source snapshot to fit a runtime API.
@@ -65,7 +69,7 @@ with_recaptured_class clones the complete class HashMap while rows are Arc-share
 ### Acceptance and migration
 
 - Instrument decode/validation/relocation, static/route lowering, registry indexing, world recapture, module initialization, temporary buffers and retained Arc backing independently. Build synthetic package sets with increasing modules/classes, and a fixed workload with unrelated admitted packages.
-- Land projection with OPT-001; migrate consumer-by-consumer, source and portable parity, then release unnecessary snapshot retention after audit. Keep compiler query provenance unchanged.
+- Land projection with opt.runtime.typing-authority; migrate consumer-by-consumer, source and portable parity, then release unnecessary snapshot retention after audit. Keep compiler query provenance unchanged.
 - Land batch/persistent dispatch publication only after capture semantics test. Demonstrate fewer copied entries and comparable wall time; no false speedup from changing initialization behavior.
 - Run hostile artifact, external owner collision, malformed type/recipe and dependency order failure cases. Preserve source-denied inherited generic/reflective and static value execution. Verify source denied after provider compile before consumer compile, then remove consumer source before execution. Compare peak and retained memory after initialization and after guest GC.
 - A complete runtime metadata projection is not required if a sound transitional shared view meets initial gates; record residual retention and precise consumers. Future executable slot relocation can be a later stage, not a reason to delay correcting existing authority.

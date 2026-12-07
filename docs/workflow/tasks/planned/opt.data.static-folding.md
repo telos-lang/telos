@@ -1,3 +1,7 @@
+---
+ticket_code: T0029
+---
+
 # opt.data.static-folding — Fold statically established Data construction, const calls, and projections
 
 State: **PLANNED / NOT AUTHORIZED**  
@@ -5,8 +9,8 @@ Rank: **13 of 17**
 Priority: **P1**  
 Estimated effort: **M**  
 Expected benefit: **Medium**  
-Plan: [evaluate-data-opt](../../../../plans/evaluate-data-opt/README.md)  
-Register: [ticket register](../../../../plans/evaluate-data-opt/tickets/README.md)
+Plan: [evaluate-data-opt](../../../plans/evaluate-data-opt/README.md)  
+Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
 
 ## Objective
 

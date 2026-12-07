@@ -1,17 +1,21 @@
-# SCN-009 — Extend definitive relation memo across top-level calls within exact authority
+---
+ticket_code: T0098
+---
+
+# opt.semantic.definitive-relation-scope — Extend definitive relation memo across top-level calls within exact authority
 
 Priority: **P1 semantic; enables 010**  
-State: **CLOSED / FOCUSED_TESTED — [rank 12 evidence](../../../../plans/optimization/evidence/post-weave/rank-12-SCN-009.md)**\
+State: **CLOSED / FOCUSED_TESTED — [rank 12 evidence](../../../plans/optimization/evidence/post-weave/rank-12-opt.semantic.definitive-relation-scope.md)**\
 Dependencies: 001  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
 ## Existing ownership / references
 
-- [SCO-003-relation-context-memoization](../semantic-compilation-optimization/SCO-003-relation-context-memoization.md)
-- [SCO-004-borrowed-relation-views-and-scratch-elision](../semantic-compilation-optimization/SCO-004-borrowed-relation-views-and-scratch-elision.md)
-- [SBUD-006-inference-relation-projection-proof-work](../../open/semantic-analysis-budget-optimization/SBUD-006-inference-relation-projection-proof-work.md)
+- [opt.semantic.relation-context-memoization](opt.semantic.relation-context-memoization.md)
+- [opt.semantic.borrowed-relation-views-and-scratch-elision](opt.semantic.borrowed-relation-views-and-scratch-elision.md)
+- [opt.semantic.inference-relation-projection-proof-work](../open/opt.semantic.inference-relation-projection-proof-work.md)
 
-[Program](../../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -31,11 +35,11 @@ Split active recursion stack from completed definitive cache. Scope cache to one
 
 Repeated top-level diamond checks hit, changed hierarchy/evidence miss, recursion isolated, definitive refutation retains explanation, cancellation and tiny budgets preserve terminal results; measure hit rate and peak entries. No global cache.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Scope and key design
 
-[relation.rs](../../../../../telos-semantic/src/types/relation.rs) currently creates a memo per bounded relation call. Keep that recursion memo (InProgress is not reusable proof); layer completed definitive entries only within explicit immutable semantic authority. Define the key with relation kind, direction, normalized operand IDs, exact TypeStore identity/overlay validity, hierarchy/resolver authority, rigid/generic assumptions, and any mode flags affecting semantics. If tracking resolvers observe dependencies, replay the exact recorded dependency reads on a hit or scope reuse within the same dependency recorder and prove completeness; otherwise caching can make SCN-005 unsound. Do not use a mutable generation integer unless all relevant mutations advance it.
+[relation.rs](../../../../telos-semantic/src/types/relation.rs) currently creates a memo per bounded relation call. Keep that recursion memo (InProgress is not reusable proof); layer completed definitive entries only within explicit immutable semantic authority. Define the key with relation kind, direction, normalized operand IDs, exact TypeStore identity/overlay validity, hierarchy/resolver authority, rigid/generic assumptions, and any mode flags affecting semantics. If tracking resolvers observe dependencies, replay the exact recorded dependency reads on a hit or scope reuse within the same dependency recorder and prove completeness; otherwise caching can make opt.semantic.callable-body-evidence unsound. Do not use a mutable generation integer unless all relevant mutations advance it.
 
 Use per-query bounded storage with byte/entry limit; admission only for Proven and definitively Refuted results independent of recursion context. Refutation payload must preserve diagnostic explanation and evidence if caller consumes it. Do not cache a successful subproof depending on a provisional recursion assumption without independently established soundness. Check cancellation and charge lookup work on hit; preserve max-depth semantics of authoritative calls, avoid reusing an answer that would violate a stricter local constraint policy. Distinguish physical work budget from guest logical replay.
 

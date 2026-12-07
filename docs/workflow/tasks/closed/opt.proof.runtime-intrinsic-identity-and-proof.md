@@ -1,9 +1,13 @@
-# RIF-001 — Runtime intrinsic identity, native mapping, and semantic proof
+---
+ticket_code: T0001
+---
+
+# opt.proof.runtime-intrinsic-identity-and-proof — Runtime intrinsic identity, native mapping, and semantic proof
 
 Priority: **P0**  
 State: **CLOSED / VERIFIED**  
-Depends on: implementation-time baseline audit; RTO-001 attribution informs measurement but no longer decides the forcing operation.  
-Blocks: RIF-002, RIF-003, RIF-008, RIF-009, RIF-010.
+Depends on: implementation-time baseline audit; opt.runtime.ecom-attribution attribution informs measurement but no longer decides the forcing operation.  
+Blocks: opt.bytecode.bytecode-and-vm-execution, opt.runtime.numeric-int-float-fast-paths, opt.artifact.artifact-validation-and-parity, opt.bytecode.scratch-free-hot-lowering, opt.call.selected-call-intrinsic-lowering.
 
 ## 1. Objective
 
@@ -21,7 +25,7 @@ first coverage: FastShapeOnly
 authority: ExactCallable
 ```
 
-RTO-001 remains useful for performance attribution, but the implementation no longer waits on it to choose between add/sub/mul.
+opt.runtime.ecom-attribution remains useful for performance attribution, but the implementation no longer waits on it to choose between add/sub/mul.
 
 ---
 
@@ -29,11 +33,11 @@ RTO-001 remains useful for performance attribution, but the implementation no lo
 
 This ticket must conform to:
 
-- [../ARCHITECTURE.md](../../../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../DATA-MODEL.md](../../../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
-- [../SEMANTIC-AUTHORITY.md](../../../../plans/runtime-intrinsics-fast-path/SEMANTIC-AUTHORITY.md)
-- [../DECISIONS.md](../../../../plans/runtime-intrinsics-fast-path/DECISIONS.md)
-- [../INTRINSIC-CATALOG.md](../../../../plans/runtime-intrinsics-fast-path/INTRINSIC-CATALOG.md)
+- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
+- [../DATA-MODEL.md](../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
+- [../SEMANTIC-AUTHORITY.md](../../plans/runtime-intrinsics-fast-path/SEMANTIC-AUTHORITY.md)
+- [../DECISIONS.md](../../plans/runtime-intrinsics-fast-path/DECISIONS.md)
+- [../INTRINSIC-CATALOG.md](../../plans/runtime-intrinsics-fast-path/INTRINSIC-CATALOG.md)
 
 If an older comment or plan fragment conflicts with those documents, those documents win.
 
@@ -284,7 +288,7 @@ For the forcing Int multiplication binding it is `Variable`, because semantic In
 
 Do not mark the `Number.*(_)` Float typed arm canonical merely because its **parameter arm** is Float. The callable owner remains `Number`; unless the complete exact callable domain guarantees both receiver/argument carrier shapes, its `domain_representation` remains `Variable`.
 
-This field later lets RIF-016/admission prove `CanonicalDomain` guarantees without a second operation/domain table.
+This field later lets opt.proof.guaranteed-representation-proofs/admission prove `CanonicalDomain` guarantees without a second operation/domain table.
 
 No second handwritten selector table in `telos-core`.
 
@@ -468,7 +472,7 @@ Test:
 
 ## 17. Structural non-goals
 
-RIF-001 does not:
+opt.proof.runtime-intrinsic-identity-and-proof does not:
 
 - add `TryRuntimeIntrinsic`;
 - add `RuntimeIntrinsic`;
@@ -484,7 +488,7 @@ Those are later tickets.
 
 ## 18. Exit criteria
 
-RIF-001 is complete when a compiler-independent semantic test can inspect:
+opt.proof.runtime-intrinsic-identity-and-proof is complete when a compiler-independent semantic test can inspect:
 
 ```text
 ModuleLoweringSemantics.runtime_intrinsics

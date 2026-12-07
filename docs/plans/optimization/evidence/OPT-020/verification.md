@@ -1,4 +1,4 @@
-# OPT-020 verification
+# opt.semantic.constructor-position-uniqueness verification
 
 Date: 2026-12-05
 

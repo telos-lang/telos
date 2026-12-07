@@ -67,4 +67,4 @@ Active performance workspaces include [`optimization/`](optimization/README.md) 
 
 ## Data optimization evaluation workspace (2026-12-06)
 
-[Evaluate Data optimization](evaluate-data-opt/README.md) decomposes the next transparent-product optimization wave into namespaced planned tickets under `docs/workflow/tasks/planned/evaluate-data-opt/`. It treats existing LANG005 scalar replacement as the substrate, prioritizes call-boundary/materialization evidence, and requires a re-profile after the first compiler wave before residual representation work is authorized.
+[Evaluate Data optimization](evaluate-data-opt/README.md) decomposes the next transparent-product optimization wave into namespaced planned tickets under `docs/workflow/tasks/planned/`. It treats existing LANG005 scalar replacement as the substrate, prioritizes call-boundary/materialization evidence, and requires a re-profile after the first compiler wave before residual representation work is authorized.

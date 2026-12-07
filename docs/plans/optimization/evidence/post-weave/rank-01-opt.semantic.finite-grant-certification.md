@@ -1,7 +1,7 @@
-# Rank 1 — SCN-012 / SBUD-009: Atomic Finite Grant Publication
+# Rank 1 — opt.semantic.finite-grant-certification / opt.semantic.finite-grants-and-static-budget-boundary: Atomic Finite Grant Publication
 
-- **Tickets:** [SCN-012](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/tasks/open/semantic-compilation-next-wave/SCN-012-finite-grant-certification.md), [SBUD-009](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/tasks/open/semantic-analysis-budget-optimization/SBUD-009-finite-grants-and-static-budget-boundary.md)
-- **Rank result:** Grant-publication correction implemented and focused-tested. SCN-012 remains open pending full probe/final identity, cancellation/retry, and static-fuel certification.
+- **Tickets:** [opt.semantic.finite-grant-certification](../../../../workflow/tasks/open/opt.semantic.finite-grant-certification.md), [opt.semantic.finite-grants-and-static-budget-boundary](../../../../workflow/tasks/open/opt.semantic.finite-grants-and-static-budget-boundary.md)
+- **Rank result:** Grant-publication correction implemented and focused-tested. opt.semantic.finite-grant-certification remains open pending full probe/final identity, cancellation/retry, and static-fuel certification.
 
 ## What Changed
 

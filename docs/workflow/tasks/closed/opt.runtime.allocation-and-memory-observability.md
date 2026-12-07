@@ -1,16 +1,20 @@
-# SCO-014 — Add structural/allocation observability for semantic optimization closure
+---
+ticket_code: T0129
+---
+
+# opt.runtime.allocation-and-memory-observability — Add structural/allocation observability for semantic optimization closure
 
 Priority: **P0-0**  
-State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)**  
-Parent: [OPT-010](../../open/optimization/OPT-010-observability-and-performance-qualification.md)  
-Sibling coordination: [SBUD-003](../semantic-analysis-budget-optimization/SBUD-003-semantic-work-attribution-and-budget-diagnostics.md)  
+State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending opt.runtime.observability-and-performance-qualification)**  
+Parent: [opt.runtime.observability-and-performance-qualification](../open/opt.runtime.observability-and-performance-qualification.md)  
+Sibling coordination: [opt.semantic.work-attribution-and-budget-diagnostics](opt.semantic.work-attribution-and-budget-diagnostics.md)  
 Primary sources: `telos-observability/src/metric.rs`, `telos-semantic/src/checker/inference.rs`, `telos-semantic/src/types/relation.rs`, `telos-semantic/src/types/row_solver.rs`, `telos-semantic/src/session.rs`, `telos-core/src/incremental/engine.rs`
 
 ## Ownership boundary
 
-SCO-014 owns **algorithmic structural counters and allocation/memory evidence**.
+opt.runtime.allocation-and-memory-observability owns **algorithmic structural counters and allocation/memory evidence**.
 
-SBUD-003 owns **QueryBudget charge attribution** by work kind, callable/source range, loop/probe scope, and exhaustion diagnostics.
+opt.semantic.work-attribution-and-budget-diagnostics owns **QueryBudget charge attribution** by work kind, callable/source range, loop/probe scope, and exhaustion diagnostics.
 
 Use one observability substrate. If a counter represents both needs, define it once and consume it from both plans.
 
@@ -46,7 +50,7 @@ Extend rather than replace.
 - whole provenance entries rebuilt/moved;
 - local provenance bucket merge entries.
 
-SBUD-003 separately attributes the corresponding charged work units.
+opt.semantic.work-attribution-and-budget-diagnostics separately attributes the corresponding charged work units.
 
 ### Relations
 
@@ -150,4 +154,4 @@ Every P0/P1 SCO ticket has a direct structural counter/proxy, no duplicate SBUD 
 
 ## Next-wave execution linkage (2026-12-05)
 
-Residual implementation/qualification: [SCN-001](../../open/semantic-compilation-next-wave/SCN-001-qualification-baseline.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.
+Residual implementation/qualification: [opt.compile.qualification-baseline](../open/opt.compile.qualification-baseline.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.

@@ -1,12 +1,16 @@
-# RIF-002 — Executable proof, bytecode, and VM execution substrate
+---
+ticket_code: T0002
+---
+
+# opt.bytecode.bytecode-and-vm-execution — Executable proof, bytecode, and VM execution substrate
 
 Priority: **P0**  
 State: **CLOSED / VERIFIED**  
-Depends on: RIF-001.  
-Blocks: RIF-003, RIF-009, RIF-011, RIF-012, RIF-013.  
-Artifact completion: RIF-008.
+Depends on: opt.proof.runtime-intrinsic-identity-and-proof.  
+Blocks: opt.runtime.numeric-int-float-fast-paths, opt.bytecode.scratch-free-hot-lowering, opt.bytecode.runtime-input-quickening, opt.bytecode.predicate-branch-fusion, opt.runtime.complete-domain-largeint-lanes.  
+Artifact completion: opt.artifact.artifact-validation-and-parity.
 
-**Landing/buildability constraint:** the live artifact pipeline exhaustively matches both `Bytecode` and `ExecutableSemanticPool`. The RIF bytecode/pool-surface portion of this ticket must therefore land atomically with the corresponding RIF-008 conversion/admission updates, unless the same commit adds an explicit fail-closed temporary artifact conversion. Pre-bytecode executor/kernel helpers may land earlier.
+**Landing/buildability constraint:** the live artifact pipeline exhaustively matches both `Bytecode` and `ExecutableSemanticPool`. The RIF bytecode/pool-surface portion of this ticket must therefore land atomically with the corresponding opt.artifact.artifact-validation-and-parity conversion/admission updates, unless the same commit adds an explicit fail-closed temporary artifact conversion. Pre-bytecode executor/kernel helpers may land earlier.
 
 ## 1. Objective
 
@@ -16,7 +20,7 @@ This ticket must establish the hot-path invariant before compiler integration:
 
 > A successful scalar intrinsic executes directly over VM values with no selector/method lookup, no callable activation, no argument ABI construction, and no generic dispatch.
 
-RIF-002 does **not** own bilateral compiler lowering. RIF-009 moves the intrinsic before scratch preservation.
+opt.bytecode.bytecode-and-vm-execution does **not** own bilateral compiler lowering. opt.bytecode.scratch-free-hot-lowering moves the intrinsic before scratch preservation.
 
 ---
 
@@ -24,11 +28,11 @@ RIF-002 does **not** own bilateral compiler lowering. RIF-009 moves the intrinsi
 
 Conform to:
 
-- [../ARCHITECTURE.md](../../../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../DATA-MODEL.md](../../../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
-- [../BYTECODE-CONTRACT.md](../../../../plans/runtime-intrinsics-fast-path/BYTECODE-CONTRACT.md)
-- [../KERNEL-FACTORIZATION.md](../../../../plans/runtime-intrinsics-fast-path/KERNEL-FACTORIZATION.md)
-- [../VERIFICATION.md](../../../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
+- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
+- [../DATA-MODEL.md](../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
+- [../BYTECODE-CONTRACT.md](../../plans/runtime-intrinsics-fast-path/BYTECODE-CONTRACT.md)
+- [../KERNEL-FACTORIZATION.md](../../plans/runtime-intrinsics-fast-path/KERNEL-FACTORIZATION.md)
+- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
 
 ---
 
@@ -200,7 +204,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 
 If the direct field layout violates the 8-byte budget, compact the encoding; do not enlarge `Bytecode`.
 
-Portable tags/ABI are completed in RIF-008.
+Portable tags/ABI are completed in opt.artifact.artifact-validation-and-parity.
 
 ### Buildability seam
 
@@ -215,7 +219,7 @@ preparatory executor/kernel helpers
 Bytecode + executable proof/pool surface
 + portable instruction/semantic rows
 + capture/admission/materialization
-    -> one atomic buildable change spanning RIF-002 + RIF-008
+    -> one atomic buildable change spanning opt.bytecode.bytecode-and-vm-execution + opt.artifact.artifact-validation-and-parity
 ```
 
 ---
@@ -346,7 +350,7 @@ RuntimeRepresentationProof::Guaranteed {
 
 `RuntimeIntrinsic` executes without a normal representation eligibility branch.
 
-The VM does not decide whether the guarantee is trustworthy; RIF-008 formal admission validates the guarantee basis before the site is materialized. The first accepted basis is `CanonicalDomain`.
+The VM does not decide whether the guarantee is trustworthy; opt.artifact.artifact-validation-and-parity formal admission validates the guarantee basis before the site is materialized. The first accepted basis is `CanonicalDomain`.
 
 A direct hand-built mismatch in debug/test mode may assert/fail internally.
 
@@ -356,7 +360,7 @@ It must not silently fall back to generic dispatch.
 
 ## 13. Deliverable K — forcing `IntMulI64` executor
 
-RIF-003 factors the canonical kernel; RIF-002 wires the executor to it.
+opt.runtime.numeric-int-float-fast-paths factors the canonical kernel; opt.bytecode.bytecode-and-vm-execution wires the executor to it.
 
 Execution:
 
@@ -524,7 +528,7 @@ argument Vec
 type/conformance environment materialization
 ```
 
-Scratch/candidate zero-count is owned by RIF-009 because compiler lowering has not yet moved the site before scratch.
+Scratch/candidate zero-count is owned by opt.bytecode.scratch-free-hot-lowering because compiler lowering has not yet moved the site before scratch.
 
 ---
 
@@ -543,7 +547,7 @@ Do not expand opcode count further to fix a layout issue.
 
 ## 23. Non-goals
 
-RIF-002 does not:
+opt.bytecode.bytecode-and-vm-execution does not:
 
 - add deferred cold blocks;
 - modify bilateral compiler lowering;
@@ -552,8 +556,8 @@ RIF-002 does not:
 - add predicate/branch fusion;
 - add LargeInt complete-domain lanes;
 - add source wrapper certificates;
-- independently land unsupported executable bytecode/pool surfaces ahead of RIF-008;
-- add portable schema policy beyond the atomic RIF-008 integration required for those surfaces.
+- independently land unsupported executable bytecode/pool surfaces ahead of opt.artifact.artifact-validation-and-parity;
+- add portable schema policy beyond the atomic opt.artifact.artifact-validation-and-parity integration required for those surfaces.
 
 Those are separate tickets.
 
@@ -561,7 +565,7 @@ Those are separate tickets.
 
 ## 24. Exit criteria
 
-RIF-002 is complete when a hand-constructed/probed executable chunk can:
+opt.bytecode.bytecode-and-vm-execution is complete when a hand-constructed/probed executable chunk can:
 
 1. execute `NumberMul` immediate × immediate through one intrinsic VM dispatch;
 2. preserve the stack exactly on a representation miss;

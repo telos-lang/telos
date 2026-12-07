@@ -1,9 +1,13 @@
-# SBUD-002 — Define resource ownership scopes and eliminate fresh-budget escapes
+---
+ticket_code: T0079
+---
+
+# opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes — Define resource ownership scopes and eliminate fresh-budget escapes
 
 Priority: **P0 architecture**  
-State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)  
-Depends on: SBUD-001  
-Coordinates: SBUD-009, SBUD-011
+State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending opt.runtime.observability-and-performance-qualification)  
+Depends on: opt.semantic.preserve-resource-outcomes-and-budget-provenance  
+Coordinates: opt.semantic.finite-grants-and-static-budget-boundary, opt.semantic.bounded-authoritative-relation-calls
 
 ## Objective
 

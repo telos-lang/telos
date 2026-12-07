@@ -1,4 +1,8 @@
-# SCN-005 — Certify cross-process CallableBody dependencies (ARTF003 S9A)
+---
+ticket_code: T0094
+---
+
+# opt.semantic.callable-body-evidence — Certify cross-process CallableBody dependencies (ARTF003 S9A)
 
 Priority: **P0 incremental**  
 State: **OPEN — cross-process CallableBody evidence remains unimplemented**\
@@ -7,10 +11,10 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 
 ## Existing ownership / references
 
-- [SCO-012-cross-process-body-proof-persistence](../semantic-compilation-optimization/SCO-012-cross-process-body-proof-persistence.md)
-- [OPT-024-package-owned-semantic-incremental-reconstruction](../../closed/optimization/OPT-024-package-owned-semantic-incremental-reconstruction.md)
+- [opt.semantic.cross-process-body-proof-persistence](opt.semantic.cross-process-body-proof-persistence.md)
+- [opt.semantic.package-owned-incremental-reconstruction](../closed/opt.semantic.package-owned-incremental-reconstruction.md)
 
-[Program](../../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -30,14 +34,14 @@ Certify exact dependencies for callable source, definition/signature, owner gene
 
 Persist evidence deterministically and reject incomplete/malformed edges; cold/warm product and diagnostics parity. A proof-only change with unchanged result stops propagation. Report evidence hit separately from avoided provider; do not claim 90% green provider avoidance until 006 provides required values.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Evidence certification and trust
 
-[green.rs](../../../../../telos-semantic/src/incremental/green.rs) explicitly distinguishes `CachedValueAvailability::EvidenceOnly` and `Cached`; `record_executed` currently writes value: None. [policy.rs](../../../../../telos-semantic/src/incremental/policy.rs) maps OpenWorld/Unsupported to SessionOnly. Do not globally flip this mapping. Introduce narrowly certified family/route eligibility, keeping canonical snapshot eligibility distinct from compiler-private persistence.
+[green.rs](../../../../telos-semantic/src/incremental/green.rs) explicitly distinguishes `CachedValueAvailability::EvidenceOnly` and `Cached`; `record_executed` currently writes value: None. [policy.rs](../../../../telos-semantic/src/incremental/policy.rs) maps OpenWorld/Unsupported to SessionOnly. Do not globally flip this mapping. Introduce narrowly certified family/route eligibility, keeping canonical snapshot eligibility distinct from compiler-private persistence.
 
 Create a dependency census per body path: direct syntax, checked signature/definition, generic constraints/owner, name lookup, overload set, witness selection and rejection, field/lifecycle, attribute/proxy authority, static value/initializer, module dependency, inferred result and recursive SCC. For each record exact query key, read site, observed product, negative/fallback case and mutation test. Cover provisional iterations: only publish settled final dependency evidence after convergence; if provisional dependencies influence final result they must be represented by the final proof contract. Retire edges that are no longer read; never keep partial results on terminal failure.
 
-Persisted graph is an advisory cache, not independent semantic authority. Schema validation and content digests alone do not certify that an arbitrary persisted graph lists every dependency. Bind evidence to the admitted prior semantic products, producer, project and dependency world; document trusted local-cache assumptions or independently revalidate proof/dependency completeness. If evidence is corrupt, inconsistent or untrusted under the applicable threat model, reject it and recompute. Do not permit cache rows to mint a witness or executable authority. Coordinate SCN-015 trust policy without conflating semantic cache and executable admission.
+Persisted graph is an advisory cache, not independent semantic authority. Schema validation and content digests alone do not certify that an arbitrary persisted graph lists every dependency. Bind evidence to the admitted prior semantic products, producer, project and dependency world; document trusted local-cache assumptions or independently revalidate proof/dependency completeness. If evidence is corrupt, inconsistent or untrusted under the applicable threat model, reject it and recompute. Do not permit cache rows to mint a witness or executable authority. Coordinate opt.artifact.authenticated-admission-reuse trust policy without conflating semantic cache and executable admission.
 
 Add a regression where a previously absent candidate becomes available, a stale graph omits that bucket edge, and warm result must match clean under the stated threat model. Fuzz malformed keys, duplicate/unsorted edges, unknown versions and budget limits. Keep graph/value evidence isolated in transactional generation; cancellation must not publish a partial graph.

@@ -10,7 +10,7 @@ Candidates include:
 - one root SemanticDb request tree;
 - one independently invoked public semantic service.
 
-The hard authority must prevent nested/query decomposition from multiplying capacity while still allowing independent IDE requests to have usable fairness. SBUD-003 traces should quantify provider fan-out before finalizing the scope.
+The hard authority must prevent nested/query decomposition from multiplying capacity while still allowing independent IDE requests to have usable fairness. opt.semantic.work-attribution-and-budget-diagnostics traces should quantify provider fan-out before finalizing the scope.
 
 ## Q2 — What is the hard-work unit after attribution?
 
@@ -63,7 +63,7 @@ Options:
 - add a dedicated flow-fact dimension;
 - enforce memory/entry ceilings in addition to work.
 
-SBUD-008 measurement should drive the choice. Avoid arbitrary double charging.
+opt.semantic.flow-state-work-and-memory-accounting measurement should drive the choice. Avoid arbitrary double charging.
 
 ## Q10 — Which relation convenience APIs remain public?
 
@@ -71,8 +71,8 @@ It may be useful to keep `is_subtype(...) -> bool` for isolated callers/tests. I
 
 ## Q11 — How much of loop stabilization should reuse typed subanalysis?
 
-SBUD-004 can reduce replay structurally; SBUD-005 can reuse expensive suboperations. Determine from attribution whether both are needed immediately or whether CFG transfer locality removes most duplication by itself.
+opt.semantic.cfg-worklist-loop-fixed-point-analysis can reduce replay structurally; opt.semantic.probe-local-semantic-reuse can reuse expensive suboperations. Determine from attribution whether both are needed immediately or whether CFG transfer locality removes most duplication by itself.
 
 ## Q12 — What supported large-function envelope should become a release gate?
 
-The initial SBUD-010 sizes are engineering probes, not language limits. Calibrate them from repository complexity percentiles plus synthetic headroom after the architecture fixes land.
+The initial opt.semantic.scaling-regression-and-qualification sizes are engineering probes, not language limits. Calibrate them from repository complexity percentiles plus synthetic headroom after the architecture fixes land.

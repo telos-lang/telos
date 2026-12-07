@@ -1,12 +1,16 @@
-# RTO-009 — Attribute residual product materialization; compact one-field Data only if still justified
+---
+ticket_code: T0075
+---
+
+# opt.data.compact-immutable-values — Attribute residual product materialization; compact one-field Data only if still justified
 
 Priority: **P1 attribution / P2 residual representation**  
 State: **OPEN — LANG005 scalar replacement is enabled; inline ProductStorage words landed, while compact one-field Data remains evidence-gated**\
 Primary workload: pricing.  
-Depends on: RTO-001/RTO-011 evidence.  
+Depends on: opt.runtime.ecom-attribution/opt.heap.ecom-allocation-gc-pressure evidence.  
 Canonical owners: LANG005 product optimizer; PERF004 only for any residual Value representation.
 
-The inline `ProductStorage` slice is recorded in [rank 19](../../../../plans/optimization/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md); it does not meet the compact one-field Data acceptance criteria below.
+The inline `ProductStorage` slice is recorded in [rank 19](../../../plans/optimization/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md); it does not meet the compact one-field Data acceptance criteria below.
 
 ## Critical current-state correction
 
@@ -48,7 +52,7 @@ Ecom also passes/returns `Money` across method boundaries, which can force whole
 
 ## Recommended solution — phase 1: materialization attribution
 
-Extend RTO-001 compiler counters to record, by hot constructor/declaration:
+Extend opt.runtime.ecom-attribution compiler counters to record, by hot constructor/declaration:
 
 ```text
 source construction count
@@ -83,11 +87,11 @@ top MaterializationReason
 
 ### If most Money is virtualized
 
-Do not implement a new representation. Close/narrow RTO-009 and optimize other runtime costs.
+Do not implement a new representation. Close/narrow opt.data.compact-immutable-values and optimize other runtime costs.
 
 ### If materialization is primarily caused by call arguments/results
 
-Prioritize RTO-004/RTO-005 and later interprocedural inlining/escape analysis.
+Prioritize opt.call.statically-selected-direct-invoke/opt.call.bound-exact-call-fast-path and later interprocedural inlining/escape analysis.
 
 A compact representation can still help the interpreter, but it should not displace a more general call-boundary solution without evidence.
 
@@ -109,7 +113,7 @@ payload bits 32..63  component i32 bits
 meta bits             existing tag/wrapper fields
 ```
 
-This preserves the current 16-byte `Value` and avoids conflict with RTO-010.
+This preserves the current 16-byte `Value` and avoids conflict with opt.runtime.dispatch-key-inline-cache-guard.
 
 The representation is generic over eligible descriptors; it must never special-case the source name `Money`.
 
@@ -160,7 +164,7 @@ Do not let compiler source lowering choose the physical tag independently.
 
 ## Component access
 
-`get_data_component` / RTO-006's resolver supports:
+`get_data_component` / opt.data.component-field-access-specialization's resolver supports:
 
 ```text
 CompactDataI32
@@ -212,7 +216,7 @@ A compact base value may be wrapped by the current `Some` depth/specialization m
 
 `without_some_wrappers` must recover the same compact tag/payload.
 
-No DispatchKey bits are required for RTO-009.
+No DispatchKey bits are required for opt.data.compact-immutable-values.
 
 ## GC
 
@@ -232,23 +236,23 @@ No artifact schema change should be required merely for this representation.
 
 ## Implementation sequence
 
-### RTO-009A — attribution only
+### opt.data.compact-immutable-values (slice A) — attribution only
 
 Land counters and Ecom report. No representation changes.
 
-### RTO-009B — descriptor eligibility
+### opt.data.compact-immutable-values (slice B) — descriptor eligibility
 
 Add a tested derived eligibility query to Data descriptor/runtime representation logic.
 
-### RTO-009C — compact construction/access
+### opt.data.compact-immutable-values (slice C) — compact construction/access
 
-Add tag, constructors/extractors, canonical construction choice and RTO-006 access.
+Add tag, constructors/extractors, canonical construction choice and opt.data.component-field-access-specialization access.
 
-### RTO-009D — semantic surface parity
+### opt.data.compact-immutable-values (slice D) — semantic surface parity
 
 Update class/type/equality/hash/render/reflection/pattern paths and differential tests.
 
-### RTO-009E — benchmark and retain/revert
+### opt.data.compact-immutable-values (slice E) — benchmark and retain/revert
 
 Measure pricing and generic Data controls.
 
@@ -273,5 +277,5 @@ existing heap path             -> unchanged
 
 - If LANG005 already removes most hot Money materialization, do not implement compact Data.
 - If residual Money does not fit i32 often enough, do not widen/truncate identities speculatively.
-- Do not use `meta` bits reserved by current Some specialization/RTO-010 planning.
+- Do not use `meta` bits reserved by current Some specialization/opt.runtime.dispatch-key-inline-cache-guard planning.
 - Do not special-case Money.

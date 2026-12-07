@@ -1,10 +1,14 @@
-# RTO-005 — Cache live exact Family resolution without changing capability semantics
+---
+ticket_code: T0071
+---
+
+# opt.call.bound-exact-call-fast-path — Cache live exact Family resolution without changing capability semantics
 
 Priority: **P1**  
 State: **OPEN — Ecom representation trace required first**  
 Primary workload: pricing.  
-Depends on: RTO-001 and RTO-002.  
-Canonical owner: OPT-011 / callable-Family runtime semantics.
+Depends on: opt.runtime.ecom-attribution and opt.call.predecoded-call-sites.  
+Canonical owner: opt.runtime.dispatch-route-and-family-execution / callable-Family runtime semantics.
 
 ## Problem
 
@@ -96,7 +100,7 @@ Exact Family activation currently decodes its selector and reconstructs:
 
 Do that once at acquisition.
 
-Prefer sharing the RTO-002 `PreparedInvocationShape` type.
+Prefer sharing the opt.call.predecoded-call-sites `PreparedInvocationShape` type.
 
 Because a Family can outlive the acquiring callable/chunk, the Family must own an `Arc` or equivalent independently rooted immutable shape; it must not borrow a chunk-local slice.
 
@@ -137,7 +141,7 @@ Current ordinary-send code already documents the rule:
 - direct cached Method may execute under the captured matching generation;
 - route head must be associated with the dispatch world's frozen arm array before arm selection.
 
-RTO-005 uses the same rule.
+opt.call.bound-exact-call-fast-path uses the same rule.
 
 The cache may store the route-head `ObjRef`, but the hit path must recover the world-correct binding/arm view from the captured world.
 
@@ -157,12 +161,12 @@ Do not add a second method-lookup implementation.
 
 A `BoundMethodObject` already has the target.
 
-RTO-001 should benchmark it separately.
+opt.runtime.ecom-attribution should benchmark it separately.
 
 If BoundMethod call overhead is material, optimize only:
 
 - avoid avoidable binding reconstruction/copies;
-- reuse RTO-002 prepared lane information where applicable;
+- reuse opt.call.predecoded-call-sites prepared lane information where applicable;
 - reuse selected activation.
 
 Do not add a current-world cache to BoundMethod.

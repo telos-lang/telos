@@ -4,48 +4,48 @@ These are implementation slices for algorithmic locality, allocation, incrementa
 
 | Ticket | Priority | Scope | Parent / sibling |
 |---|---:|---|---|
-| [SCO-001](../../../workflow/tasks/closed/semantic-compilation-optimization/SCO-001-inference-worklist-solver.md) | P0 | dirty-constraint inference | OPT-006; SBUD-002/003/006 |
-| [SCO-002](../../../workflow/tasks/closed/semantic-compilation-optimization/SCO-002-dense-inference-variable-storage.md) | P0 | dense variable state | OPT-006 |
-| [SCO-003](../../../workflow/tasks/closed/semantic-compilation-optimization/SCO-003-relation-context-memoization.md) | P0 | definitive relation memo | OPT-006; SBUD-006 |
-| [SCO-004](../../../workflow/tasks/closed/semantic-compilation-optimization/SCO-004-borrowed-relation-views-and-scratch-elision.md) | P0 | relation clone/scratch removal | OPT-006 |
-| [SCO-005](../../../workflow/tasks/closed/semantic-compilation-optimization/SCO-005-row-solver-transaction-journal.md) | P0 | row rollback journal | OPT-006; preserve SBUD-001 |
-| [SCO-006](../../../workflow/tasks/closed/semantic-compilation-optimization/SCO-006-row-normalization-and-lacks-index.md) | P0/P1 | row normalization/lacks | OPT-006 |
-| [SCO-007](../../../workflow/tasks/closed/semantic-compilation-optimization/SCO-007-substitution-and-projection-rewrite-memoization.md) | P1 | relevance-aware rewriting | OPT-006; SBUD-006 |
-| [SCO-008](../../../workflow/tasks/closed/semantic-compilation-optimization/SCO-008-type-store-borrowed-interning.md) | P1 | interner hit path | OPT-005/006 |
-| [SCO-009](../../../workflow/tasks/closed/semantic-compilation-optimization/SCO-009-type-parameter-history-index.md) | P1 | historical binder index | OPT-005/006 |
-| [SCO-010](../../../workflow/tasks/closed/semantic-compilation-optimization/SCO-010-persistent-snapshot-roots.md) | P0/P1 | snapshot root locality | OPT-005 |
-| [SCO-011](../../../workflow/tasks/closed/semantic-compilation-optimization/SCO-011-incremental-lowering-query-graph.md) | P1 | module lowering reuse | OPT-016/024 |
-| [SCO-012](../../../workflow/tasks/open/semantic-compilation-optimization/SCO-012-cross-process-body-proof-persistence.md) | P1/P2 | OpenWorld persistence | OPT-005/024 |
-| [SCO-013](../../../workflow/tasks/open/semantic-compilation-optimization/SCO-013-compact-query-id-dependency-graph.md) | P2 | compact query graph | OPT-005 |
-| [SCO-014](../../../workflow/tasks/closed/semantic-compilation-optimization/SCO-014-allocation-and-memory-observability.md) | P0-0 | structural/allocation counters | OPT-010; coordinate SBUD-003 |
-| [SCO-015](../../../workflow/tasks/open/semantic-compilation-optimization/SCO-015-semantic-parallelism-prerequisites.md) | P2 | compiler-internal parallelism | coordinate OPT-016/023 |
-| [SCO-016](../../../workflow/tasks/open/semantic-compilation-optimization/SCO-016-semantic-db-transaction-delta-journal.md) | P1 | transaction membership delta undo | OPT-005 |
-| [SCO-017](../../../workflow/tasks/open/semantic-compilation-optimization/SCO-017-inference-provenance-local-merge.md) | P0/P1 | local provenance merge | OPT-006 |
-| [SCO-018](../../../workflow/tasks/open/semantic-compilation-optimization/SCO-018-row-unification-streaming-diff.md) | P1 | row shape temporary reduction | OPT-006 |
+| [opt.semantic.inference-worklist-solver](../../../workflow/tasks/closed/opt.semantic.inference-worklist-solver.md) | P0 | dirty-constraint inference | opt.compile.inference-and-proof-work; opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes/003/006 |
+| [opt.semantic.dense-inference-variable-storage](../../../workflow/tasks/closed/opt.semantic.dense-inference-variable-storage.md) | P0 | dense variable state | opt.compile.inference-and-proof-work |
+| [opt.semantic.relation-context-memoization](../../../workflow/tasks/closed/opt.semantic.relation-context-memoization.md) | P0 | definitive relation memo | opt.compile.inference-and-proof-work; opt.semantic.inference-relation-projection-proof-work |
+| [opt.semantic.borrowed-relation-views-and-scratch-elision](../../../workflow/tasks/closed/opt.semantic.borrowed-relation-views-and-scratch-elision.md) | P0 | relation clone/scratch removal | opt.compile.inference-and-proof-work |
+| [opt.semantic.row-solver-transaction-journal](../../../workflow/tasks/closed/opt.semantic.row-solver-transaction-journal.md) | P0 | row rollback journal | opt.compile.inference-and-proof-work; preserve opt.semantic.preserve-resource-outcomes-and-budget-provenance |
+| [opt.semantic.row-normalization-and-lacks-index](../../../workflow/tasks/closed/opt.semantic.row-normalization-and-lacks-index.md) | P0/P1 | row normalization/lacks | opt.compile.inference-and-proof-work |
+| [opt.semantic.substitution-and-projection-rewrite-memoization](../../../workflow/tasks/closed/opt.semantic.substitution-and-projection-rewrite-memoization.md) | P1 | relevance-aware rewriting | opt.compile.inference-and-proof-work; opt.semantic.inference-relation-projection-proof-work |
+| [opt.semantic.type-store-borrowed-interning](../../../workflow/tasks/closed/opt.semantic.type-store-borrowed-interning.md) | P1 | interner hit path | opt.compile.incremental-query-locality/006 |
+| [opt.semantic.type-parameter-history-index](../../../workflow/tasks/closed/opt.semantic.type-parameter-history-index.md) | P1 | historical binder index | opt.compile.incremental-query-locality/006 |
+| [opt.semantic.persistent-snapshot-roots](../../../workflow/tasks/closed/opt.semantic.persistent-snapshot-roots.md) | P0/P1 | snapshot root locality | opt.compile.incremental-query-locality |
+| [opt.semantic.incremental-lowering-query-graph](../../../workflow/tasks/closed/opt.semantic.incremental-lowering-query-graph.md) | P1 | module lowering reuse | opt.compile.package-build-scheduling-and-incrementality/024 |
+| [opt.semantic.cross-process-body-proof-persistence](../../../workflow/tasks/open/opt.semantic.cross-process-body-proof-persistence.md) | P1/P2 | OpenWorld persistence | opt.compile.incremental-query-locality/024 |
+| [opt.semantic.compact-query-id-dependency-graph](../../../workflow/tasks/open/opt.semantic.compact-query-id-dependency-graph.md) | P2 | compact query graph | opt.compile.incremental-query-locality |
+| [opt.runtime.allocation-and-memory-observability](../../../workflow/tasks/closed/opt.runtime.allocation-and-memory-observability.md) | P0-0 | structural/allocation counters | opt.runtime.observability-and-performance-qualification; coordinate opt.semantic.work-attribution-and-budget-diagnostics |
+| [opt.semantic.parallelism-prerequisites](../../../workflow/tasks/open/opt.semantic.parallelism-prerequisites.md) | P2 | compiler-internal parallelism | coordinate opt.compile.package-build-scheduling-and-incrementality/023 |
+| [opt.semantic.semantic-db-transaction-delta-journal](../../../workflow/tasks/open/opt.semantic.semantic-db-transaction-delta-journal.md) | P1 | transaction membership delta undo | opt.compile.incremental-query-locality |
+| [opt.semantic.inference-provenance-local-merge](../../../workflow/tasks/open/opt.semantic.inference-provenance-local-merge.md) | P0/P1 | local provenance merge | opt.compile.inference-and-proof-work |
+| [opt.semantic.row-unification-streaming-diff](../../../workflow/tasks/open/opt.semantic.row-unification-streaming-diff.md) | P1 | row shape temporary reduction | opt.compile.inference-and-proof-work |
 
 ## Dependency graph
 
 ```text
-SCO-014 + SBUD-003 attribution contract
+opt.runtime.allocation-and-memory-observability + opt.semantic.work-attribution-and-budget-diagnostics attribution contract
   |
-  +--> SCO-001 --> SCO-017 --> SCO-002
+  +--> opt.semantic.inference-worklist-solver --> opt.semantic.inference-provenance-local-merge --> opt.semantic.dense-inference-variable-storage
   |
-  +--> SCO-003 --> SCO-004
+  +--> opt.semantic.relation-context-memoization --> opt.semantic.borrowed-relation-views-and-scratch-elision
   |
-  +--> SCO-005 --> SCO-018 --> SCO-006
+  +--> opt.semantic.row-solver-transaction-journal --> opt.semantic.row-unification-streaming-diff --> opt.semantic.row-normalization-and-lacks-index
   |
-  +--> SCO-007
-  +--> SCO-008 --> SCO-009
+  +--> opt.semantic.substitution-and-projection-rewrite-memoization
+  +--> opt.semantic.type-store-borrowed-interning --> opt.semantic.type-parameter-history-index
   |
-  +--> SCO-016
-  +--> SCO-010 --> SCO-011 --> SCO-012
+  +--> opt.semantic.semantic-db-transaction-delta-journal
+  +--> opt.semantic.persistent-snapshot-roots --> opt.semantic.incremental-lowering-query-graph --> opt.semantic.cross-process-body-proof-persistence
                      |
-                     +--> SCO-015
+                     +--> opt.semantic.parallelism-prerequisites
 
-SCO-013 is measure-first.
+opt.semantic.compact-query-id-dependency-graph is measure-first.
 ```
 
-SBUD-001/002 are resource-correctness/authority work. SCO implementations must preserve them regardless of landing order.
+opt.semantic.preserve-resource-outcomes-and-budget-provenance/002 are resource-correctness/authority work. SCO implementations must preserve them regardless of landing order.
 
 ## Discipline
 
@@ -60,4 +60,4 @@ Do not:
 
 ## 2026-12-05 — next-wave reconciliation (supersedes historical planning-state descriptions)
 
-The [semantic compilation next-wave program](../../semantic-compilation-next-wave/README.md) records the residual tasks at audit baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. SCO-017 provenance-local merge is present in VarSlot; SCO-016 is partial (scheduler clone remains); SCO-012 requires candidate authority and checked-value availability. Remaining relation scope, binder history, row allocation and deferred tasks map to SCN. Historical findings and evidence below/above retain their original date and scope; neither historical OPEN nor CLOSED labels alone establish current acceptance. See the next-wave status and verification matrix for exact ownership and gates. No fresh release benchmark or production implementation is claimed by this documentation update.
+The [semantic compilation next-wave program](../../semantic-compilation-next-wave/README.md) records the residual tasks at audit baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. opt.semantic.inference-provenance-local-merge provenance-local merge is present in VarSlot; opt.semantic.semantic-db-transaction-delta-journal is partial (scheduler clone remains); opt.semantic.cross-process-body-proof-persistence requires candidate authority and checked-value availability. Remaining relation scope, binder history, row allocation and deferred tasks map to SCN. Historical findings and evidence below/above retain their original date and scope; neither historical OPEN nor CLOSED labels alone establish current acceptance. See the next-wave status and verification matrix for exact ownership and gates. No fresh release benchmark or production implementation is claimed by this documentation update.

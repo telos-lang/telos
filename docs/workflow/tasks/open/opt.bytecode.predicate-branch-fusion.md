@@ -1,9 +1,13 @@
-# RIF-012 — Predicate + branch fusion
+---
+ticket_code: T0012
+---
+
+# opt.bytecode.predicate-branch-fusion — Predicate + branch fusion
 
 Priority: **P1**  
 State: **IMPLEMENTED / STRUCTURALLY VERIFIED — host-bool fusion and source-free parity pass; release performance gate remains open**  
-Depends on: RIF-002, RIF-003 comparison kernels, RIF-010 selected-call lowering, **RIF-015 complete CFG/branch-transform safety**, and the **RTO-008 execution-control batching contract**.  
-May compose with: RIF-011 input quickening.  
+Depends on: opt.bytecode.bytecode-and-vm-execution, opt.runtime.numeric-int-float-fast-paths comparison kernels, opt.call.selected-call-intrinsic-lowering selected-call lowering, **opt.bytecode.cfg-transform-safety complete CFG/branch-transform safety**, and the **opt.runtime.safepoint-polling-fast-path execution-control batching contract**.  
+May compose with: opt.bytecode.runtime-input-quickening input quickening.  
 Should begin only after unfused comparison intrinsics are accepted.
 
 The current VM services execution control and the GC/reactor safepoint before every opcode, so physically collapsing predicate + branch is not enabled merely because the pair is semantically pure.
@@ -32,11 +36,11 @@ without adding a family of comparison-specific branch bytecodes.
 
 ## Implementation checkpoint — 2026-12-07
 
-RIF-012 is now active as a runtime-only overlay over the admitted logical `RuntimeIntrinsic/TryRuntimeIntrinsic + JumpIfFalse` sequence. The portable branch remains present and independently executable; the optimized hit simply advances the live frame IP past it. That distinction allows a separate predecessor to enter the real `JumpIfFalse` safely while still rejecting producer-interior entries and branch-local semantic/provenance metadata that would be physically skipped.
+opt.bytecode.predicate-branch-fusion is now active as a runtime-only overlay over the admitted logical `RuntimeIntrinsic/TryRuntimeIntrinsic + JumpIfFalse` sequence. The portable branch remains present and independently executable; the optimized hit simply advances the live frame IP past it. That distinction allows a separate predecessor to enter the real `JumpIfFalse` safely while still rejecting producer-interior entries and branch-local semantic/provenance metadata that would be physically skipped.
 
 Fusion is materialized only for trusted lanes that are `BRANCH_FUSIBLE` and also explicitly nonallocating, nonraising, nondeclining, and nonreentrant. This defensive conjunction prevents a future lane-catalog edit from widening batching semantics merely by setting the fusion capability bit.
 
-The fused execution path uses a dedicated host-`bool` kernel interface rather than constructing `Value::bool` and decoding it again. Current coverage includes Int relational predicates (including the complete-domain borrowed LargeInt slow lane), Float relational predicates, Float finite/NaN/infinite predicates, `Bool.not`, Char predicates, Option presence predicates, `String.isCharBoundary`, and `String.rawEquals`. When fused with a RIF-016 checked-entry unary predicate, execution runs directly from the checked activation through direct local acquisition, unchecked raw extraction, host `bool`, and branch target selection without reintroducing a carrier check. Ordinary unfused RIF continues to use the canonical Value-returning kernel path.
+The fused execution path uses a dedicated host-`bool` kernel interface rather than constructing `Value::bool` and decoding it again. Current coverage includes Int relational predicates (including the complete-domain borrowed LargeInt slow lane), Float relational predicates, Float finite/NaN/infinite predicates, `Bool.not`, Char predicates, Option presence predicates, `String.isCharBoundary`, and `String.rawEquals`. When fused with a opt.proof.guaranteed-representation-proofs checked-entry unary predicate, execution runs directly from the checked activation through direct local acquisition, unchecked raw extraction, host `bool`, and branch target selection without reintroducing a carrier check. Ordinary unfused RIF continues to use the canonical Value-returning kernel path.
 
 Structural/source-free evidence now includes:
 
@@ -44,9 +48,9 @@ Structural/source-free evidence now includes:
 - Float NaN, signed-zero, infinity, and subnormal behavior;
 - complete-domain LargeInt predicate slow-lane parity;
 - host-bool coverage for every currently branch-fusible executor family;
-- branch-only fusion and composition with RIF-011 direct producer acquisition;
+- branch-only fusion and composition with opt.bytecode.runtime-input-quickening direct producer acquisition;
 - exact physical-dispatch evidence: branch-only fusion removes one `JumpIfFalse` interpreter-loop iteration;
-- active execution-control policy denial through the shared RTO-008 batching contract;
+- active execution-control policy denial through the shared opt.runtime.safepoint-polling-fast-path batching contract;
 - source-free package reconstruction with unchanged portable logical bytecode and matching source/artifact counters.
 
 The remaining acceptance item is release-mode performance evidence on tight comparison loops, induction-variable control flow, Float predicates, and representative Ecom/control-heavy workloads. The runtime overlay adds a per-IP plan lookup only in chunks with transform candidates; performance acceptance must demonstrate that saved dispatch/stack traffic dominates that lookup cost.
@@ -55,11 +59,11 @@ The remaining acceptance item is release-mode performance evidence on tight comp
 
 ## 2. Normative references
 
-- [../ARCHITECTURE.md](../../../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../BYTECODE-CONTRACT.md](../../../../plans/runtime-intrinsics-fast-path/BYTECODE-CONTRACT.md)
-- [../DATA-MODEL.md](../../../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
-- [../VERIFICATION.md](../../../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
-- [../DECISIONS.md](../../../../plans/runtime-intrinsics-fast-path/DECISIONS.md)
+- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
+- [../BYTECODE-CONTRACT.md](../../plans/runtime-intrinsics-fast-path/BYTECODE-CONTRACT.md)
+- [../DATA-MODEL.md](../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
+- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
+- [../DECISIONS.md](../../plans/runtime-intrinsics-fast-path/DECISIONS.md)
 
 ---
 
@@ -323,7 +327,7 @@ Baseline fusion must not silently remove a required execution-control service po
 
 The live VM currently executes `check_execution_control()` and `service_gc_safepoint()` before each opcode. Physically collapsing predicate + branch therefore changes the number of service boundaries.
 
-RIF-012 must consume the shared RTO-008 batching/service-cadence contract. It may fuse physically only when that contract says the logical pair can execute without an intervening service point.
+opt.bytecode.predicate-branch-fusion must consume the shared opt.runtime.safepoint-polling-fast-path batching/service-cadence contract. It may fuse physically only when that contract says the logical pair can execute without an intervening service point.
 
 At minimum the policy must preserve:
 
@@ -333,15 +337,15 @@ At minimum the policy must preserve:
 - GC safepoint legality;
 - stepping/profiling modes.
 
-Before RTO-008 is available, RIF-012 may identify fusion candidates for diagnostics but must leave normal physical dispatch in place.
+Before opt.runtime.safepoint-polling-fast-path is available, opt.bytecode.predicate-branch-fusion may identify fusion candidates for diagnostics but must leave normal physical dispatch in place.
 
 Do not invent an RIF-specific polling exception.
 
 ---
 
-## 15. Interaction with RIF-011
+## 15. Interaction with opt.bytecode.runtime-input-quickening
 
-If RIF-011 has quickened:
+If opt.bytecode.runtime-input-quickening has quickened:
 
 ```text
 GetLocal i
@@ -350,7 +354,7 @@ TryRuntimeIntrinsic IntLess
 JumpIfFalse
 ```
 
-RIF-012 may extend the resolved plan to:
+opt.bytecode.predicate-branch-fusion may extend the resolved plan to:
 
 ```text
 read local i
@@ -370,7 +374,7 @@ Do not add a four-operation portable superinstruction.
 
 ## 16. Materialization strategy
 
-Prefer extending the repository's existing superinstruction/materialization pass **after RIF-015 has replaced the incomplete branch-target inventory with the complete control-flow barrier**.
+Prefer extending the repository's existing superinstruction/materialization pass **after opt.bytecode.cfg-transform-safety has replaced the incomplete branch-target inventory with the complete control-flow barrier**.
 
 The pass should:
 
@@ -388,7 +392,7 @@ Follow existing in-place fusion invariants.
 
 Reject fusion if:
 
-- RIF-015 reports any independent branch/control-flow entry into the predicate/consumer interior;
+- opt.bytecode.cfg-transform-safety reports any independent branch/control-flow entry into the predicate/consumer interior;
 - branch target points at the predicate/consumer interior unexpectedly;
 - another predecessor targets the branch instruction requiring independent condition stack state;
 - exception/provenance flow would differ;
@@ -425,7 +429,7 @@ predicate result stack push = 0
 
 while logical branch outcome remains identical.
 
-If composed with RIF-011, producer dispatches may also be zero.
+If composed with opt.bytecode.runtime-input-quickening, producer dispatches may also be zero.
 
 ---
 
@@ -508,7 +512,7 @@ Because no new portable opcode arms are added, layout risk should be lower than 
 
 ## 25. Non-goals
 
-RIF-012 does not:
+opt.bytecode.predicate-branch-fusion does not:
 
 - fuse arbitrary Boolean expression trees;
 - perform general control-flow simplification;
@@ -521,4 +525,4 @@ RIF-012 does not:
 
 ## 26. Exit criteria
 
-RIF-012 is complete when canonical intrinsic predicates immediately consumed by conditional branches can execute compare/predicate + branch without Telos Bool materialization or an extra branch-opcode dispatch, while preserving miss, NaN, source/debug, RIF-015 CFG/independent-entry safety, and the shared RTO-008 execution-control service contract.
+opt.bytecode.predicate-branch-fusion is complete when canonical intrinsic predicates immediately consumed by conditional branches can execute compare/predicate + branch without Telos Bool materialization or an extra branch-opcode dispatch, while preserving miss, NaN, source/debug, opt.bytecode.cfg-transform-safety CFG/independent-entry safety, and the shared opt.runtime.safepoint-polling-fast-path execution-control service contract.

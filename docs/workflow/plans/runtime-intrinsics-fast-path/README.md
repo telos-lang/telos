@@ -1,6 +1,6 @@
 # Runtime intrinsic fast-path plan
 
-Status: **CORE SUBSTRATE, WRAPPER ELISION, QUICKENING/FUSION, AND CHECKED-ENTRY UNARY ZERO-GUARD IMPLEMENTED (STRUCTURALLY VERIFIED) — M6 historical timing and M10/M11/RTO-008 release performance acceptance remain open**
+Status: **CORE SUBSTRATE, WRAPPER ELISION, QUICKENING/FUSION, AND CHECKED-ENTRY UNARY ZERO-GUARD IMPLEMENTED (STRUCTURALLY VERIFIED) — M6 historical timing and M10/M11/opt.runtime.safepoint-polling-fast-path release performance acceptance remain open**
 
 Branch: `feat/const-data`  
 Source implementation baseline audited: `7c441349ce9c4c81d30d71b4e1709cce09626744`  
@@ -260,7 +260,7 @@ These are implementation-time reservations only. Re-read the live branch immedia
 
 ## Why this is a separate plan
 
-RTO-003 is the narrow numeric forcing slice.
+opt.runtime.numeric-operator-specialization is the narrow numeric forcing slice.
 
 RIF owns the reusable architecture required to extend the same structural win to:
 
@@ -273,7 +273,7 @@ RIF owns the reusable architecture required to extend the same structural win to
 - Range/iterator kernels;
 - later complete-domain LargeInt execution.
 
-RTO-004 remains distinct: it skips target discovery but retains callable activation. RIF bypasses activation only where semantic proof authorizes direct canonical-kernel execution.
+opt.call.statically-selected-direct-invoke remains distinct: it skips target discovery but retains callable activation. RIF bypasses activation only where semantic proof authorizes direct canonical-kernel execution.
 
 ---
 
@@ -301,26 +301,26 @@ RTO-004 remains distinct: it skips target discovery but retains callable activat
 
 ## Implementation ticket register
 
-| ID | Scope | Priority |
+| Ticket | Scope | Priority |
 |---|---|---:|
-| [RIF-001](../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-001-runtime-intrinsic-identity-and-proof.md) | operation identity, native metadata, semantic authority | P0 |
-| [RIF-002](../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-002-bytecode-and-vm-execution.md) | executable proof, compact executor, VM bytecodes | P0 |
-| [RIF-003](../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-003-numeric-int-float-fast-paths.md) | NumberMul forcing kernel, Int/Float numeric rollout | P0 |
-| [RIF-004](../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-004-immediate-value-fast-paths.md) | Bool/Char/Option immediate operations | P1 |
-| [RIF-005](../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-005-structural-stdlib-fast-paths.md) | read-only String/collection kernels | P1 |
-| [RIF-006](../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-006-source-wrapper-intrinsics.md) | certified source wrappers | P1–P2 |
-| [RIF-007](../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-007-protocol-kernel-specialization.md) | iterator/hash/equality witness kernels | P2 |
-| [RIF-008](../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-008-artifact-validation-and-parity.md) | artifact persistence/formal admission/source-free parity | P0 cross-cutting |
-| [RIF-009](../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-009-scratch-free-hot-lowering.md) | deferred cold fallback; zero scratch on bilateral hit | P0 |
-| [RIF-010](../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-010-selected-call-intrinsic-lowering.md) | generic selected-call RIF lowering | P1 |
-| [RIF-011](../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-011-runtime-input-quickening.md) | local/constant runtime input quickening | P1 |
-| [RIF-012](../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-012-predicate-branch-fusion.md) | predicate + branch runtime fusion | P1 |
-| [RIF-013](../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-013-complete-domain-largeint-lanes.md) | complete-domain Int/LargeInt slow lanes | P1–P2 |
-| [RIF-014](../../workflow/tasks/planned/runtime-intrinsics-fast-path/RIF-014-intrinsic-micro-runs.md) | short runtime-only intrinsic micro-runs | P2–P3 deferred |
-| [RIF-015](../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-015-cfg-transform-safety.md) | complete branch inventory and post-emission transform safety | P1 correctness prerequisite |
-| [RIF-016](../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-016-guaranteed-representation-proofs.md) | durable physical representation proofs / unconditional intrinsics | P1–P2 |
+| [opt.proof.runtime-intrinsic-identity-and-proof](../../tasks/closed/opt.proof.runtime-intrinsic-identity-and-proof.md) | operation identity, native metadata, semantic authority | P0 |
+| [opt.bytecode.bytecode-and-vm-execution](../../tasks/closed/opt.bytecode.bytecode-and-vm-execution.md) | executable proof, compact executor, VM bytecodes | P0 |
+| [opt.runtime.numeric-int-float-fast-paths](../../tasks/open/opt.runtime.numeric-int-float-fast-paths.md) | NumberMul forcing kernel, Int/Float numeric rollout | P0 |
+| [opt.runtime.immediate-value-fast-paths](../../tasks/closed/opt.runtime.immediate-value-fast-paths.md) | Bool/Char/Option immediate operations | P1 |
+| [opt.data.structural-stdlib-fast-paths](../../tasks/closed/opt.data.structural-stdlib-fast-paths.md) | read-only String/collection kernels | P1 |
+| [opt.runtime.source-wrapper-intrinsics](../../tasks/closed/opt.runtime.source-wrapper-intrinsics.md) | certified source wrappers | P1–P2 |
+| [opt.runtime.protocol-kernel-specialization](../../tasks/open/opt.runtime.protocol-kernel-specialization.md) | iterator/hash/equality witness kernels | P2 |
+| [opt.artifact.artifact-validation-and-parity](../../tasks/closed/opt.artifact.artifact-validation-and-parity.md) | artifact persistence/formal admission/source-free parity | P0 cross-cutting |
+| [opt.bytecode.scratch-free-hot-lowering](../../tasks/closed/opt.bytecode.scratch-free-hot-lowering.md) | deferred cold fallback; zero scratch on bilateral hit | P0 |
+| [opt.call.selected-call-intrinsic-lowering](../../tasks/closed/opt.call.selected-call-intrinsic-lowering.md) | generic selected-call RIF lowering | P1 |
+| [opt.bytecode.runtime-input-quickening](../../tasks/open/opt.bytecode.runtime-input-quickening.md) | local/constant runtime input quickening | P1 |
+| [opt.bytecode.predicate-branch-fusion](../../tasks/open/opt.bytecode.predicate-branch-fusion.md) | predicate + branch runtime fusion | P1 |
+| [opt.runtime.complete-domain-largeint-lanes](../../tasks/open/opt.runtime.complete-domain-largeint-lanes.md) | complete-domain Int/LargeInt slow lanes | P1–P2 |
+| [opt.runtime.intrinsic-micro-runs](../../tasks/planned/opt.runtime.intrinsic-micro-runs.md) | short runtime-only intrinsic micro-runs | P2–P3 deferred |
+| [opt.bytecode.cfg-transform-safety](../../tasks/closed/opt.bytecode.cfg-transform-safety.md) | complete branch inventory and post-emission transform safety | P1 correctness prerequisite |
+| [opt.proof.guaranteed-representation-proofs](../../tasks/open/opt.proof.guaranteed-representation-proofs.md) | durable physical representation proofs / unconditional intrinsics | P1–P2 |
 
-The dependency graph, atomic RIF-002/RIF-008 landing seam, and recommended PR grouping are maintained in [tickets/README.md](tickets/README.md).
+The dependency graph, atomic opt.bytecode.bytecode-and-vm-execution/opt.artifact.artifact-validation-and-parity landing seam, and recommended PR grouping are maintained in [tickets/README.md](tickets/README.md).
 
 ---
 
@@ -380,10 +380,10 @@ Phase 11–13
 
 Phase 14+
   guarded Float / immediate / structural expansion
-  RIF-015 complete CFG transform safety
-  RTO-008 execution-control batching contract
+  opt.bytecode.cfg-transform-safety complete CFG transform safety
+  opt.runtime.safepoint-polling-fast-path execution-control batching contract
   only then producer quickening / predicate-branch fusion
-  RIF-016 guaranteed representation proofs
+  opt.proof.guaranteed-representation-proofs guaranteed representation proofs
   wrappers, complete-domain LargeInt, and later protocol kernels
 ```
 

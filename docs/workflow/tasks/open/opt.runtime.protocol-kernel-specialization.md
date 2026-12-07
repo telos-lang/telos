@@ -1,8 +1,12 @@
-# RIF-007 — Protocol kernel specialization
+---
+ticket_code: T0007
+---
+
+# opt.runtime.protocol-kernel-specialization — Protocol kernel specialization
 
 Priority: **P2**  
 State: **OPEN**  
-Depends on: accepted scalar RIF substrate; RTO-004/direct selected-call architecture; stable conformance/witness materialization.  
+Depends on: accepted scalar RIF substrate; opt.call.statically-selected-direct-invoke/direct selected-call architecture; stable conformance/witness materialization.  
 Should begin only after post-scalar profiling proves protocol dispatch remains material.
 
 ## 1. Objective
@@ -25,11 +29,11 @@ This ticket is intentionally later than scalar RIF because the semantic authorit
 
 ## 2. Normative references
 
-- [../ARCHITECTURE.md](../../../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../SEMANTIC-AUTHORITY.md](../../../../plans/runtime-intrinsics-fast-path/SEMANTIC-AUTHORITY.md)
-- [../DATA-MODEL.md](../../../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
-- [../INTRINSIC-CATALOG.md](../../../../plans/runtime-intrinsics-fast-path/INTRINSIC-CATALOG.md)
-- [../VERIFICATION.md](../../../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
+- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
+- [../SEMANTIC-AUTHORITY.md](../../plans/runtime-intrinsics-fast-path/SEMANTIC-AUTHORITY.md)
+- [../DATA-MODEL.md](../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
+- [../INTRINSIC-CATALOG.md](../../plans/runtime-intrinsics-fast-path/INTRINSIC-CATALOG.md)
+- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
 
 ---
 
@@ -37,7 +41,7 @@ This ticket is intentionally later than scalar RIF because the semantic authorit
 
 Do not begin until the repository has a stable executable representation for exact selected conformance/witness targets.
 
-RIF-007 must reuse that authority.
+opt.runtime.protocol-kernel-specialization must reuse that authority.
 
 It must not invent:
 
@@ -46,7 +50,7 @@ It must not invent:
 - a second conformance cache;
 - selector-based witness lookup.
 
-If the current exact-target system still requires activation to preserve semantics, use RTO-004 rather than RIF.
+If the current exact-target system still requires activation to preserve semantics, use opt.call.statically-selected-direct-invoke rather than RIF.
 
 ---
 
@@ -177,7 +181,7 @@ loop scalar replacement
 > generic protocol dispatch
 ```
 
-RIF-007 must not block a stronger loop optimization.
+opt.runtime.protocol-kernel-specialization must not block a stronger loop optimization.
 
 ---
 
@@ -264,7 +268,7 @@ For baseline exact immutable authority, no world-generation revalidation should 
 If a future selected witness can change with runtime world state:
 
 - generation/current-world validation belongs in the shared witness-target architecture;
-- RIF-007 consumes the validated target;
+- opt.runtime.protocol-kernel-specialization consumes the validated target;
 - the kernel hot path does not perform hierarchy/conformance search.
 
 ---
@@ -275,7 +279,7 @@ If the witness requires per-call type/conformance environment construction, RIF 
 
 Do not silently drop generic evidence for speed.
 
-In such cases RTO-004 exact selected activation may still be the correct optimization.
+In such cases opt.call.statically-selected-direct-invoke exact selected activation may still be the correct optimization.
 
 ---
 
@@ -366,7 +370,7 @@ No protocol kernel bypass when:
 
 ## 21. Non-goals
 
-RIF-007 does not implement:
+opt.runtime.protocol-kernel-specialization does not implement:
 
 - a general trait JIT;
 - devirtualization of arbitrary user protocol calls;
@@ -379,7 +383,7 @@ RIF-007 does not implement:
 
 ## 22. Exit criteria
 
-RIF-007 is complete for a protocol family only when:
+opt.runtime.protocol-kernel-specialization is complete for a protocol family only when:
 
 1. exact witness authority is formally materialized;
 2. repeated per-element/per-probe dispatch is eliminated;

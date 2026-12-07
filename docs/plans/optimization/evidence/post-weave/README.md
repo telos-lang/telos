@@ -16,23 +16,23 @@ Rank status describes the result verified for that rank; it does not automatical
 
 | Rank | Ticket(s) | Log | Status |
 |---:|---|---|---|
-| 0 | `SCN-001` + `RTO-001` | [rank-00-SCN-001-RTO-001.md](rank-00-SCN-001-RTO-001.md) | `MEASURED_VERIFIED` |
-| 1 | `SCN-012` / `SBUD-009` | [rank-01-SCN-012.md](rank-01-SCN-012.md) | `FOCUSED_TESTED` |
-| 2 | `SCN-018` / `SCO-009` | [rank-02-SCN-018.md](rank-02-SCN-018.md) | `FOCUSED_TESTED` |
-| 3 | `RTO-006A` | [rank-03-RTO-006A.md](rank-03-RTO-006A.md) | `FOCUSED_TESTED` |
-| 4 | `OPT-025` | [rank-04-OPT-025.md](rank-04-OPT-025.md) | `FOCUSED_TESTED` |
-| 5 | `SCN-014` | [rank-05-SCN-014.md](rank-05-SCN-014.md) | `FOCUSED_TESTED` |
-| 6 | `SCN-015` | [rank-06-SCN-015.md](rank-06-SCN-015.md) | `FOCUSED_TESTED` |
-| 7 | `SCN-016` | [rank-07-SCN-016.md](rank-07-SCN-016.md) | `FOCUSED_TESTED` |
-| 8 | `SCN-020` / `OPT-026` | [rank-08-SCN-020.md](rank-08-SCN-020.md) | `FOCUSED_TESTED` |
-| 9 | `RTO-002A` | [rank-09-RTO-002A.md](rank-09-RTO-002A.md) | `MEASURED_VERIFIED` |
-| 10 | `RTO-002B/C/D` (+ `OPT-027`) | [rank-10-RTO-002BCD.md](rank-10-RTO-002BCD.md) | `MEASURED_VERIFIED` |
-| 11 | `OPT-032` | [rank-11-OPT-032.md](rank-11-OPT-032.md) | `MEASURED_VERIFIED` |
-| 12 | `SCN-009` | [rank-12-SCN-009.md](rank-12-SCN-009.md) | `FOCUSED_TESTED` |
-| 13 | `SCN-007` + `SCN-008` | [rank-13-SCN-007-008.md](rank-13-SCN-007-008.md) | `FOCUSED_TESTED` |
-| 14 | `SCN-010` | [rank-14-SCN-010.md](rank-14-SCN-010.md) | `FOCUSED_TESTED` |
-| 15 | `RTO-007A` | [rank-15-RTO-007A.md](rank-15-RTO-007A.md) | `CLOSED_NO_CHANGE` |
-| 16 | `RTO-005` + `InvokeAssociatedFamilyPack` | [rank-16-RTO-005-check.md](rank-16-RTO-005-check.md) | `DEFERRED / IMPLEMENTED` |
-| 17 | `RTO-011` (`ConstructData` stack buffers) | [rank-17-RTO-011-construct-data.md](rank-17-RTO-011-construct-data.md) | `MEASURED_VERIFIED` |
-| 18 | `RTO-003` (`TryRuntimeIntrinsic` Int ops) | [rank-18-RTO-003.md](rank-18-RTO-003.md) | `MEASURED_VERIFIED` |
+| 0 | `opt.compile.qualification-baseline` + `opt.runtime.ecom-attribution` | [rank-00-opt.compile.qualification-baseline-opt.runtime.ecom-attribution.md](rank-00-opt.compile.qualification-baseline-opt.runtime.ecom-attribution.md) | `MEASURED_VERIFIED` |
+| 1 | `opt.semantic.finite-grant-certification` / `opt.semantic.finite-grants-and-static-budget-boundary` | [rank-01-opt.semantic.finite-grant-certification.md](rank-01-opt.semantic.finite-grant-certification.md) | `FOCUSED_TESTED` |
+| 2 | `opt.semantic.historical-binder-index` / `opt.semantic.type-parameter-history-index` | [rank-02-opt.semantic.historical-binder-index.md](rank-02-opt.semantic.historical-binder-index.md) | `FOCUSED_TESTED` |
+| 3 | `opt.data.component-field-access-specialization (slice A)` | [rank-03-opt.data.component-field-access-specialization-slice-a.md](rank-03-opt.data.component-field-access-specialization-slice-a.md) | `FOCUSED_TESTED` |
+| 4 | `opt.data.borrowed-string-primitive-access` | [rank-04-opt.data.borrowed-string-primitive-access.md](rank-04-opt.data.borrowed-string-primitive-access.md) | `FOCUSED_TESTED` |
+| 5 | `opt.compile.freshness-order-and-projection` | [rank-05-opt.compile.freshness-order-and-projection.md](rank-05-opt.compile.freshness-order-and-projection.md) | `FOCUSED_TESTED` |
+| 6 | `opt.artifact.authenticated-admission-reuse` | [rank-06-opt.artifact.authenticated-admission-reuse.md](rank-06-opt.artifact.authenticated-admission-reuse.md) | `FOCUSED_TESTED` |
+| 7 | `opt.artifact.shared-dependency-artifact-bytes` | [rank-07-opt.artifact.shared-dependency-artifact-bytes.md](rank-07-opt.artifact.shared-dependency-artifact-bytes.md) | `FOCUSED_TESTED` |
+| 8 | `opt.frontend.parser-consumption` / `opt.frontend.parser-cursor-consume-without-token-clone` | [rank-08-opt.frontend.parser-consumption.md](rank-08-opt.frontend.parser-consumption.md) | `FOCUSED_TESTED` |
+| 9 | `opt.call.predecoded-call-sites (slice A)` | [rank-09-opt.call.predecoded-call-sites-slice-a.md](rank-09-opt.call.predecoded-call-sites-slice-a.md) | `MEASURED_VERIFIED` |
+| 10 | `opt.call.predecoded-call-sites (slice B)/C/D` (+ `opt.bytecode.compact-bytecode-cache-site-storage`) | [rank-10-opt.call.predecoded-call-sites-slices-bcd.md](rank-10-opt.call.predecoded-call-sites-slices-bcd.md) | `MEASURED_VERIFIED` |
+| 11 | `opt.runtime.route-plan-publication-prevalidation` | [rank-11-opt.runtime.route-plan-publication-prevalidation.md](rank-11-opt.runtime.route-plan-publication-prevalidation.md) | `MEASURED_VERIFIED` |
+| 12 | `opt.semantic.definitive-relation-scope` | [rank-12-opt.semantic.definitive-relation-scope.md](rank-12-opt.semantic.definitive-relation-scope.md) | `FOCUSED_TESTED` |
+| 13 | `opt.semantic.flow-transfer-identity` + `opt.semantic.cfg-dirty-worklist` | [rank-13-opt.semantic.flow-transfer-identity-and-cfg-dirty-worklist.md](rank-13-opt.semantic.flow-transfer-identity-and-cfg-dirty-worklist.md) | `FOCUSED_TESTED` |
+| 14 | `opt.semantic.probe-local-exact-reuse` | [rank-14-opt.semantic.probe-local-exact-reuse.md](rank-14-opt.semantic.probe-local-exact-reuse.md) | `FOCUSED_TESTED` |
+| 15 | `opt.bytecode.interpreter-frame-registerization (slice A)` | [rank-15-opt.bytecode.interpreter-frame-registerization-slice-a.md](rank-15-opt.bytecode.interpreter-frame-registerization-slice-a.md) | `CLOSED_NO_CHANGE` |
+| 16 | `opt.call.bound-exact-call-fast-path` + `InvokeAssociatedFamilyPack` | [rank-16-opt.call.bound-exact-call-fast-path-check.md](rank-16-opt.call.bound-exact-call-fast-path-check.md) | `DEFERRED / IMPLEMENTED` |
+| 17 | `opt.heap.ecom-allocation-gc-pressure` (`ConstructData` stack buffers) | [rank-17-opt.heap.ecom-allocation-gc-pressure-construct-data.md](rank-17-opt.heap.ecom-allocation-gc-pressure-construct-data.md) | `MEASURED_VERIFIED` |
+| 18 | `opt.runtime.numeric-operator-specialization` (`TryRuntimeIntrinsic` Int ops) | [rank-18-opt.runtime.numeric-operator-specialization.md](rank-18-opt.runtime.numeric-operator-specialization.md) | `MEASURED_VERIFIED` |
 | 19 | `RIF Phase G` (`~/`, `%`) + `ProductStorage` inline words | [rank-19-RIF-phaseG-ProductStorage.md](rank-19-RIF-phaseG-ProductStorage.md) | `MEASURED_VERIFIED` |

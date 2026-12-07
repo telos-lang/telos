@@ -677,8 +677,8 @@ The lowering work should land in this order:
 6. reuse existing `emit_bilateral_candidate` in cold block;
 7. add structural tests proving hot path contains no scratch/candidate operations;
 8. generalize the same mechanism to ordinary selected calls;
-9. repair/centralize complete post-emission branch-target safety through RIF-015;
-10. consume the shared RTO-008 service-cadence contract;
+9. repair/centralize complete post-emission branch-target safety through opt.bytecode.cfg-transform-safety;
+10. consume the shared opt.runtime.safepoint-polling-fast-path service-cadence contract;
 11. only then enable physical quickening/fusion.
 
 ---

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document gives implementers a concrete way to reason about where Ecom time can go. It is intentionally qualitative until RTO-001 supplies counters and profiles.
+This document gives implementers a concrete way to reason about where Ecom time can go. It is intentionally qualitative until opt.runtime.ecom-attribution supplies counters and profiles.
 
 The objective is not to assign percentages prematurely. It is to decompose one guest operation into costs that correspond to specific source seams and tickets.
 
@@ -31,14 +31,14 @@ Ticket mapping:
 
 | Cost term | Ticket |
 |---|---|
-| receiver class | RTO-010 |
-| selector shape | RTO-002 |
-| world capture | RTO-002 measurement; possibly later refinement |
-| Family classification | RTO-002/RTO-005 |
-| environment | RTO-004/005 if selected/empty |
-| cache probe | RTO-010 |
-| activation | RTO-004/005/007 |
-| callee bytecodes | RTO-003/006/007/008 |
+| receiver class | opt.runtime.dispatch-key-inline-cache-guard |
+| selector shape | opt.call.predecoded-call-sites |
+| world capture | opt.call.predecoded-call-sites measurement; possibly later refinement |
+| Family classification | opt.call.predecoded-call-sites/opt.call.bound-exact-call-fast-path |
+| environment | opt.call.statically-selected-direct-invoke/005 if selected/empty |
+| cache probe | opt.runtime.dispatch-key-inline-cache-guard |
+| activation | opt.call.statically-selected-direct-invoke/005/007 |
+| callee bytecodes | opt.runtime.numeric-operator-specialization/006/007/008 |
 | return boundary | preserve if semantically required |
 
 This model helps prevent misattribution. For example, a faster cache guard cannot remove selector parsing if parsing happens before the probe.
@@ -62,7 +62,7 @@ Semantic bilateral plans can remove one orientation, so not every operator pays 
 
 For immediate Int addition/multiplication, `C_numeric_kernel` is tiny in the common case. The emitted bilateral/activation machinery can therefore dominate.
 
-RTO-003 aims for:
+opt.runtime.numeric-operator-specialization aims for:
 
 ```text
 C_op_fast =
@@ -144,8 +144,8 @@ C_dispatch =
 
 Existing callable hoisting already reduced part of `C_frame_state`.
 
-RTO-007 targets remaining frame/IP bookkeeping.  
-RTO-008 targets the idle control/poll tail.
+opt.bytecode.interpreter-frame-registerization targets remaining frame/IP bookkeeping.  
+opt.runtime.safepoint-polling-fast-path targets the idle control/poll tail.
 
 The model also clarifies why superinstructions can help: they amortize `C_dispatch` over more semantic work, but they should be chosen only after opcode-pair measurement.
 
@@ -229,9 +229,9 @@ C_family_live =
 + C_activation
 ```
 
-RTO-002 removes repeated shape reconstruction.
+opt.call.predecoded-call-sites removes repeated shape reconstruction.
 
-RTO-005 aims for:
+opt.call.bound-exact-call-fast-path aims for:
 
 ```text
 C_family_live_fast =

@@ -1,9 +1,13 @@
-# SBUD-007 — Bound coverage/GADT search and enforce row-solver resource gates
+---
+ticket_code: T0084
+---
+
+# opt.semantic.coverage-gadt-row-budget-scaling — Bound coverage/GADT search and enforce row-solver resource gates
 
 Priority: **P1**  
 State: OPEN  
-Depends on: SBUD-001, SBUD-003  
-Coordinates: OPT-005 finite-enum work; SCO-005/SCO-006/SCO-018 for row algorithms
+Depends on: opt.semantic.preserve-resource-outcomes-and-budget-provenance, opt.semantic.work-attribution-and-budget-diagnostics  
+Coordinates: opt.compile.incremental-query-locality finite-enum work; opt.semantic.row-solver-transaction-journal/opt.semantic.row-normalization-and-lacks-index/opt.semantic.row-unification-streaming-diff for row algorithms
 
 ## Scope correction
 
@@ -14,7 +18,7 @@ This ticket owns:
 - GADT local proof resource behavior;
 - budget-specific acceptance for row solving.
 
-It does **not** own row solver transaction/normalization/shape-allocation algorithms; SCO-005, SCO-006 and SCO-018 do.
+It does **not** own row solver transaction/normalization/shape-allocation algorithms; opt.semantic.row-solver-transaction-journal, opt.semantic.row-normalization-and-lacks-index and opt.semantic.row-unification-streaming-diff do.
 
 ## Coverage current anchors
 
@@ -62,9 +66,9 @@ Required:
 
 Algorithm ownership:
 
-- transactional clone removal: SCO-005;
-- normalization/lacks indexing: SCO-006;
-- proportional row-difference temporary reduction: SCO-018.
+- transactional clone removal: opt.semantic.row-solver-transaction-journal;
+- normalization/lacks indexing: opt.semantic.row-normalization-and-lacks-index;
+- proportional row-difference temporary reduction: opt.semantic.row-unification-streaming-diff.
 
 SBUD gates:
 
@@ -125,4 +129,4 @@ Under tiny budgets/cancellation:
 
 ## 2026-12-05 — residual execution linkage
 
-The [next-wave program](../../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-011](../semantic-compilation-next-wave/SCN-011-remaining-budget-coverage.md), [SCN-019](../semantic-compilation-next-wave/SCN-019-row-streaming-diff.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+The [next-wave program](../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [opt.semantic.remaining-budget-coverage](opt.semantic.remaining-budget-coverage.md), [opt.semantic.row-streaming-diff](opt.semantic.row-streaming-diff.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

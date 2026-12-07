@@ -1,8 +1,12 @@
-# RTO-010 — Add DispatchKey without stealing current Some-specialization metadata
+---
+ticket_code: T0076
+---
+
+# opt.runtime.dispatch-key-inline-cache-guard — Add DispatchKey without stealing current Some-specialization metadata
 
 Priority: **P1–P2 / enabling**  
 State: **OPEN — existing PERF004 design requires representation correction**  
-Depends on: RTO-001; preferably after RTO-002 removes larger call-site work.  
+Depends on: opt.runtime.ecom-attribution; preferably after opt.call.predecoded-call-sites removes larger call-site work.  
 Canonical owner: PERF004.C1 DispatchKey program.
 
 ## Critical current-state correction
@@ -22,7 +26,7 @@ reserved bits       none
 
 `without_some_wrappers` clears both depth and specialization.
 
-Therefore RTO-010 must amend/reconcile PERF004 before implementation. It may not simply allocate the upper 24 bits unconditionally.
+Therefore opt.runtime.dispatch-key-inline-cache-guard must amend/reconcile PERF004 before implementation. It may not simply allocate the upper 24 bits unconditionally.
 
 ## Problem
 
@@ -197,7 +201,7 @@ slow Value::class
 
 This permits gradual construction-site migration.
 
-RTO-002 may move this cache into sparse `ExecutableInvokeSite`; RTO-010 should target that location if RTO-002 lands first.
+opt.call.predecoded-call-sites may move this cache into sparse `ExecutableInvokeSite`; opt.runtime.dispatch-key-inline-cache-guard should target that location if opt.call.predecoded-call-sites lands first.
 
 ## Semantic sameness — mandatory correction
 
@@ -243,27 +247,27 @@ Class objects use their metaclass behavior key, not their instance behavior key.
 
 ## Implementation sequence
 
-### RTO-010A — amend PERF004 + key allocator/class rows
+### opt.runtime.dispatch-key-inline-cache-guard (slice A) — amend PERF004 + key allocator/class rows
 
 No Value/IC change.
 
-### RTO-010B — depth-discriminated SPEC field APIs
+### opt.runtime.dispatch-key-inline-cache-guard (slice B) — depth-discriminated SPEC field APIs
 
 Add key encode/decode and wrapper transition tests. Keep dispatch unchanged.
 
-### RTO-010C — semantic-metadata masking
+### opt.runtime.dispatch-key-inline-cache-guard (slice C) — semantic-metadata masking
 
 Fix `same_bits`/semantic-sameness and audit equality/hash/artifact behavior before any key is guest-visible.
 
-### RTO-010D — keyed high-frequency construction paths
+### opt.runtime.dispatch-key-inline-cache-guard (slice D) — keyed high-frequency construction paths
 
 Populate keys where behavior is already known.
 
-### RTO-010E — switch invoke-site IC guard
+### opt.runtime.dispatch-key-inline-cache-guard (slice E) — switch invoke-site IC guard
 
 Use DispatchKey on keyed values; UNKNOWN falls back to current class derivation.
 
-### RTO-010F — broaden publication coverage
+### opt.runtime.dispatch-key-inline-cache-guard (slice F) — broaden publication coverage
 
 Only as measurements justify.
 
@@ -303,4 +307,4 @@ For UNKNOWN receivers, correctness remains identical with the slow class path.
 - Do not widen Value.
 - Do not truncate ClassId/ObjRef.
 - Do not require every object construction path to migrate before the IC can use keys.
-- If RTO-002 plus profiling makes class derivation negligible, re-rank before undertaking the broad publication migration.
+- If opt.call.predecoded-call-sites plus profiling makes class derivation negligible, re-rank before undertaking the broad publication migration.

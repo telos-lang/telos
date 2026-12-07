@@ -1,22 +1,26 @@
-# RTO-003 — First measured numeric runtime-intrinsic slice
+---
+ticket_code: T0069
+---
+
+# opt.runtime.numeric-operator-specialization — First measured numeric runtime-intrinsic slice
 
 Priority: **P0–P1**  
 State: **OPEN — implementation and Ecom measurements landed; source-free artifact and isolated operator benchmark evidence remain**\
 Primary workload: `signedFiscalRoundingBatch`.  
-Depends on: RTO-001; reusable implementation substrate is owned by [runtime-intrinsics-fast-path](../../../../plans/runtime-intrinsics-fast-path/README.md).  
+Depends on: opt.runtime.ecom-attribution; reusable implementation substrate is owned by [runtime-intrinsics-fast-path](../../../plans/runtime-opt/README.md).  
 Canonical semantic owner: LANG003 bilateral operator semantics.  
 Canonical execution owner: RIF runtime-intrinsic architecture.  
-Numeric kernel owner: OPT-019/PERF004 numeric/value operations.
+Numeric kernel owner: opt.runtime.numeric-native-boundaries-and-value-operations/PERF004 numeric/value operations.
 
 ## Scope
 
-RTO-003 no longer defines an Int-only opcode subsystem.
+opt.runtime.numeric-operator-specialization no longer defines an Int-only opcode subsystem.
 
 Its responsibilities are:
 
 1. measure which Ecom numeric operator is actually hot;
 2. select the first semantically eligible single-candidate operator;
-3. implement that slice through RIF-001/RIF-002/RIF-003;
+3. implement that slice through opt.proof.runtime-intrinsic-identity-and-proof/opt.bytecode.bytecode-and-vm-execution/opt.runtime.numeric-int-float-fast-paths;
 4. prove structural removal of bilateral lookup/activation work;
 5. decide whether broader numeric intrinsic expansion is justified.
 
@@ -47,11 +51,11 @@ scratch loads
 -> exact integer kernel
 ```
 
-RTO-003 removes the lookup/activation portion only when semantic proof makes it redundant.
+opt.runtime.numeric-operator-specialization removes the lookup/activation portion only when semantic proof makes it redundant.
 
 ## First-candidate selection
 
-RTO-001 decides among measured operators.
+opt.runtime.ecom-attribution decides among measured operators.
 
 Likely candidates:
 
@@ -165,7 +169,7 @@ CandidateBinding::Virtual { declared }
 
 `Exact` means the receiver is closed or the member is final so no override can intervene.
 
-For the first RTO-003/RIF slice:
+For the first opt.runtime.numeric-operator-specialization/RIF slice:
 
 - only `CandidateBinding::Exact` is accepted;
 - artifact/native identity is validated;
@@ -273,7 +277,7 @@ Do not treat `MayDecline` as equivalent to non-declining.
 
 ## Source-free artifacts
 
-RTO-003 consumes RIF-008.
+opt.runtime.numeric-operator-specialization consumes opt.artifact.artifact-validation-and-parity.
 
 At current planning HEAD the portable executable is schema V32 / bytecode ABI V18. RIF reserves V33/V19 and opcode tags 157/158 if still free at implementation time.
 
@@ -338,7 +342,7 @@ Overflow-to-LargeInt remains an intrinsic **hit**, not a shape miss.
 2. `signedFiscalRoundingBatch`;
 3. pricing benchmarks as regression controls.
 
-Implementation and matched Ecom evidence for the immediate-Int `*`, `+`, `-`, comparison, `~/`, and `%` lanes are recorded in [rank 18](../../../../plans/optimization/evidence/post-weave/rank-18-RTO-003.md) and [rank 19](../../../../plans/optimization/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md). Keep this ticket open until the isolated operator microbenchmark and explicit source-free/malformed-artifact acceptance evidence are recorded.
+Implementation and matched Ecom evidence for the immediate-Int `*`, `+`, `-`, comparison, `~/`, and `%` lanes are recorded in [rank 18](../../../plans/optimization/evidence/post-weave/rank-18-opt.runtime.numeric-operator-specialization.md) and [rank 19](../../../plans/optimization/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md). Keep this ticket open until the isolated operator microbenchmark and explicit source-free/malformed-artifact acceptance evidence are recorded.
 
 Use default release build timings and feature-enabled builds only for structural counts.
 
@@ -363,7 +367,7 @@ If structural work disappears but timing is neutral, retain only when the shared
 
 ## Stop conditions
 
-- If RTO-001 shows few exact single-candidate sites, demote this ticket.
+- If opt.runtime.ecom-attribution shows few exact single-candidate sites, demote this ticket.
 - Do not add every Number operator in one patch.
 - Do not add a second bilateral resolver.
 - Do not make LargeInt input support part of the first patch without evidence.

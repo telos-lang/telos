@@ -21,7 +21,7 @@ Line numbers are navigation aids; symbols are the durable anchors.
 | 4112–4138 | `bind` | linear metadata search by ID |
 | 4480–4530 | variable-variable unification | global bound provenance rebuild |
 
-Coordinate resource accounting with [SBUD-003](../../../workflow/tasks/closed/semantic-analysis-budget-optimization/SBUD-003-semantic-work-attribution-and-budget-diagnostics.md) and the budget-oriented umbrella [SBUD-006](../../../workflow/tasks/open/semantic-analysis-budget-optimization/SBUD-006-inference-relation-projection-proof-work.md).
+Coordinate resource accounting with [opt.semantic.work-attribution-and-budget-diagnostics](../../../workflow/tasks/closed/opt.semantic.work-attribution-and-budget-diagnostics.md) and the budget-oriented umbrella [opt.semantic.inference-relation-projection-proof-work](../../../workflow/tasks/open/opt.semantic.inference-relation-projection-proof-work.md).
 
 ## Relations — `telos-semantic/src/types/relation.rs`
 
@@ -49,7 +49,7 @@ Coordinate resource accounting with [SBUD-003](../../../workflow/tasks/closed/se
 | 452–463 | `unify` | whole solver clone |
 | 482+ | `solve_many` | clone-and-commit |
 
-Resource terminal correctness of the convenience API is owned by [SBUD-001](../../../workflow/tasks/closed/semantic-analysis-budget-optimization/SBUD-001-preserve-resource-outcomes-and-budget-provenance.md). SCO-005 must preserve/follow that correction.
+Resource terminal correctness of the convenience API is owned by [opt.semantic.preserve-resource-outcomes-and-budget-provenance](../../../workflow/tasks/closed/opt.semantic.preserve-resource-outcomes-and-budget-provenance.md). opt.semantic.row-solver-transaction-journal must preserve/follow that correction.
 
 ## Substitution — `telos-semantic/src/types/substitution.rs`
 
@@ -87,7 +87,7 @@ snapshot_roots_replaced += 8;
 type_store_snapshot_deep_copies = 0;
 ```
 
-The code does not enumerate the eight; SCO-010 must first attribute actual materialization sites.
+The code does not enumerate the eight; opt.semantic.persistent-snapshot-roots must first attribute actual materialization sites.
 
 ## Persistence
 
@@ -105,4 +105,4 @@ The code does not enumerate the eight; SCO-010 must first attribute actual mater
 
 ## Observability
 
-Existing counters cover query lifecycle, store forks, semantic undo, scheduler snapshot entries, relation steps, and generic inference visits. SCO-014 extends structural counters; SBUD-003 owns QueryBudget charge attribution by semantic work kind/source region.
+Existing counters cover query lifecycle, store forks, semantic undo, scheduler snapshot entries, relation steps, and generic inference visits. opt.runtime.allocation-and-memory-observability extends structural counters; opt.semantic.work-attribution-and-budget-diagnostics owns QueryBudget charge attribution by semantic work kind/source region.

@@ -33,7 +33,7 @@ The architectural question is not “ban every default budget”; it is “only 
 
 Before body analysis it invokes formal dependency readiness with `Some(budget)`; later it passes `budget` into `CallableBodyRequest`. Because `QueryBudget` is `Copy`, these are independent mutable usage values.
 
-This may be intentional local-query fairness, but it is not a non-bypassable hard resource model. SBUD-002 must replace implicit copy semantics with explicit scope forking that shares the hard ledger.
+This may be intentional local-query fairness, but it is not a non-bypassable hard resource model. opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes must replace implicit copy semantics with explicit scope forking that shares the hard ledger.
 
 ## 3. Verified unbounded relation wrappers
 
@@ -196,7 +196,7 @@ Do not “fix” the dual implementation by merging budgets. Instead audit wheth
 
 ## 9. Required repository guards
 
-After SBUD-011/SBUD-002 migration, CI or focused tests should make the following repository searches intentionally boring:
+After opt.semantic.bounded-authoritative-relation-calls/opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes migration, CI or focused tests should make the following repository searches intentionally boring:
 
 ~~~text
 authoritative checker/flow/conformance modules:

@@ -1,4 +1,4 @@
-# RIF-013 — Guarded complete integer domain
+# opt.runtime.complete-domain-largeint-lanes — Guarded complete integer domain
 
 ## Domain and admission
 
@@ -38,4 +38,4 @@ Commit `474cad3ff`:
 
 ## Remaining acceptance
 
-Fresh release measurements of immediate throughput versus the pre-expansion implementation remain required. The ordinary source and artifact runtime must still pass the full corpus and workspace regressions. Complete-domain equality/hash and any additional legal Int carrier need separate exact semantic authority and lane contracts; neither is inferred from representation. Physical producer/branch batching is now enabled only through the shared RTO-008 service-boundary predicate and has separate RIF-011/RIF-012 structural/source-free evidence; their release performance gate remains open. The M6 cross-binary acceptance gate is still open.
+Fresh release measurements of immediate throughput versus the pre-expansion implementation remain required. The ordinary source and artifact runtime must still pass the full corpus and workspace regressions. Complete-domain equality/hash and any additional legal Int carrier need separate exact semantic authority and lane contracts; neither is inferred from representation. Physical producer/branch batching is now enabled only through the shared opt.runtime.safepoint-polling-fast-path service-boundary predicate and has separate opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion structural/source-free evidence; their release performance gate remains open. The M6 cross-binary acceptance gate is still open.

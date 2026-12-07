@@ -53,7 +53,7 @@ subtype / union / intersection / relation / equality / hash
 
 The same pattern appears in behavioral-surface operations, often with `RuntimeTypes::new_with_recipes`.
 
-This makes a local relation query depend on unrelated installed declarations. General adapters created without a semantic snapshot also preintern every registered parameter. The persistent metadata hierarchy proves that much of this data can be built once; replacing all relation calls with it directly would still be unsound until OPT-001 defines how semantic authority, live edges and viewer-specific behavior compose.
+This makes a local relation query depend on unrelated installed declarations. General adapters created without a semantic snapshot also preintern every registered parameter. The persistent metadata hierarchy proves that much of this data can be built once; replacing all relation calls with it directly would still be unsound until opt.runtime.typing-authority defines how semantic authority, live edges and viewer-specific behavior compose.
 
 ## Call preparation path
 
@@ -65,7 +65,7 @@ This makes a local relation query depend on unrelated installed declarations. Ge
 | All Closed recipes | Check bounded closed-recipe cache; on miss materialize once and cache. |
 | Any Template recipe | Instantiate every binding against the parent and intern the resulting environment; no reusable template result cache. |
 
-That is a substantial improvement over the original broad claim. OPT-002 should now focus on complete Template instantiation and constrained conformance, not closed recipes.
+That is a substantial improvement over the original broad claim. opt.call.preparation-and-conformance-reuse should now focus on complete Template instantiation and constrained conformance, not closed recipes.
 
 Conformance preparation also has an empty-layout fast path. When constraints or trait-default evidence exist, it still constructs proof/evidence nodes and recursively materializes nested environments. Reuse is safe only with a key that includes semantic authority, exact caller/constructor evidence and captured dispatch dependencies.
 

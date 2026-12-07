@@ -1,6 +1,6 @@
-# Rank 8 — SCN-020 / OPT-026: Eliminate Discarded Parser Token Clones
+# Rank 8 — opt.frontend.parser-consumption / opt.frontend.parser-cursor-consume-without-token-clone: Eliminate Discarded Parser Token Clones
 
-- **Tickets:** [SCN-020](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/tasks/closed/semantic-compilation-next-wave/SCN-020-parser-consumption.md), [OPT-026](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/tasks/closed/optimization/OPT-026-parser-cursor-consume-without-token-clone.md)
+- **Tickets:** [opt.frontend.parser-consumption](../../../../workflow/tasks/closed/opt.frontend.parser-consumption.md), [opt.frontend.parser-cursor-consume-without-token-clone](../../../../workflow/tasks/closed/opt.frontend.parser-cursor-consume-without-token-clone.md)
 - **Status:** Implemented & Verified
 
 ## What Changed

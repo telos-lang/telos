@@ -1,8 +1,12 @@
-# SCO-008 — Avoid deep owned-key construction on TypeStore interner hits
+---
+ticket_code: T0123
+---
+
+# opt.semantic.type-store-borrowed-interning — Avoid deep owned-key construction on TypeStore interner hits
 
 Priority: **P1**  
-State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)**  
-Parents: [OPT-005](../../open/optimization/OPT-005-compiler-incremental-query-locality.md), [OPT-006](../../open/optimization/OPT-006-compiler-inference-and-proof-work.md)  
+State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending opt.runtime.observability-and-performance-qualification)**  
+Parents: [opt.compile.incremental-query-locality](../open/opt.compile.incremental-query-locality.md), [opt.compile.inference-and-proof-work](../open/opt.compile.inference-and-proof-work.md)  
 Primary source: `telos-semantic/src/types/store.rs`  
 Related: `types/overlay.rs`
 
@@ -67,7 +71,7 @@ This can avoid general recursive TypeData ownership on the lookup path.
 
 ## Required measurement before broad rewrite
 
-SCO-014 should count interning by coarse TypeData variant:
+opt.runtime.allocation-and-memory-observability should count interning by coarse TypeData variant:
 
 - request;
 - frozen hit;

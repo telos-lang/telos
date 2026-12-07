@@ -1,13 +1,13 @@
-# Rank 16 — RTO-005 Verification & `InvokeAssociatedFamilyPack` Host-Alloc Removal
+# Rank 16 — opt.call.bound-exact-call-fast-path Verification & `InvokeAssociatedFamilyPack` Host-Alloc Removal
 
-- **Ticket:** `RTO-005` (`docs/workflow/tasks/open/runtime-opt/RTO-005-bound-exact-call-fast-path.md`)
-- **Status:** `RTO-005` `DEFERRED_ZERO_ECOM_HITS` / `InvokeAssociatedFamilyPack` `IMPLEMENTED`
+- **Ticket:** `opt.call.bound-exact-call-fast-path` (`docs/workflow/tasks/open/opt.call.bound-exact-call-fast-path.md`)
+- **Status:** `opt.call.bound-exact-call-fast-path` `DEFERRED_ZERO_ECOM_HITS` / `InvokeAssociatedFamilyPack` `IMPLEMENTED`
 - **Measured on:** `feat/const-data` (`7c441349ce+`)
 
-## `RTO-005` Ecom Trace Gate Result
+## `opt.call.bound-exact-call-fast-path` Ecom Trace Gate Result
 Phase 2 instrumented Ecom counters (`--features opcode-histogram,runtime-counters,perf-observability`) across all 3 stress benchmarks (`pricingEnterpriseBatch`, `pricingStressBatch`, `signedFiscalRoundingBatch`):
 - `callable(exact_fam=0, pat_fam=0, bound=0, method_fam=0, decode=0, lookup=0, proxy_rest=0)`
-- `RTO-005` targets `FamilyObject` activation via `Function.call`. Because the Ecom stress workloads record **0** `FamilyObject` / `BoundMethod` / `MethodFamily` calls, `RTO-005` is deferred until a Family-heavy workload justifies it.
+- `opt.call.bound-exact-call-fast-path` targets `FamilyObject` activation via `Function.call`. Because the Ecom stress workloads record **0** `FamilyObject` / `BoundMethod` / `MethodFamily` calls, `opt.call.bound-exact-call-fast-path` is deferred until a Family-heavy workload justifies it.
 
 ## `InvokeAssociatedFamilyPack` Cleanup (`signedFiscalRoundingBatch`: 150,000 calls)
 While `FamilyObject` had 0 hits, `Bytecode::InvokeAssociatedFamilyPack` retired 150,000 times in `signedFiscalRoundingBatch` and previously:

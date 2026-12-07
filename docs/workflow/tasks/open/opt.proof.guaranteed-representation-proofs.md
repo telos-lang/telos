@@ -1,8 +1,12 @@
-# RIF-016 — Guaranteed physical representation proofs
+---
+ticket_code: T0016
+---
+
+# opt.proof.guaranteed-representation-proofs — Guaranteed physical representation proofs
 
 Priority: **P1–P2**  
-State: **PARTIALLY IMPLEMENTED — `CanonicalDomain` admission + checked-entry zero-guard slice for immutable unary `Float`/`Bool`/`Char` entry-local producers pass; general operand provenance and quiet release timing remain open**  
-Depends on: accepted guarded RIF substrate; RIF-008 guaranteed-proof admission shape; RIF-010 for ordinary selected calls.  
+State: **PARTIALLY IMPLEMENTED — `CanonicalDomain` admission implemented; checked-entry zero-guard is DISABLED in production callers (`&[]` entry-domain evidence) pending portable entry-domain certificate (`portable entry-domain certificate follow-up`). Invariant: entry guards require independent entry-slot domain evidence, never a site-local flow proof.**  
+Depends on: accepted guarded RIF substrate; opt.artifact.artifact-validation-and-parity guaranteed-proof admission shape; opt.call.selected-call-intrinsic-lowering for ordinary selected calls.  
 Optional optimization: guarded RIF remains semantically complete without this ticket.
 
 ## 1. Objective
@@ -53,7 +57,7 @@ Guaranteed {
 
 and force the VM to reinterpret a LargeInt as an immediate i64.
 
-Therefore the first RIF-016 slice admits only `CanonicalDomain`.
+Therefore the first opt.proof.guaranteed-representation-proofs slice admits only `CanonicalDomain`.
 
 Any future dataflow/range/producer guarantee requires a separate stable evidence/certificate design and a formal loader verifier. It must not be smuggled under the `CanonicalDomain` label.
 
@@ -61,18 +65,18 @@ Any future dataflow/range/producer guarantee requires a separate stable evidence
 
 ## 3. Normative references
 
-- [../ARCHITECTURE.md](../../../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../DATA-MODEL.md](../../../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
-- [../SEMANTIC-AUTHORITY.md](../../../../plans/runtime-intrinsics-fast-path/SEMANTIC-AUTHORITY.md)
-- [../ARTIFACT-CONTRACT.md](../../../../plans/runtime-intrinsics-fast-path/ARTIFACT-CONTRACT.md)
-- [../VERIFICATION.md](../../../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
-- [../DECISIONS.md](../../../../plans/runtime-intrinsics-fast-path/DECISIONS.md)
+- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
+- [../DATA-MODEL.md](../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
+- [../SEMANTIC-AUTHORITY.md](../../plans/runtime-intrinsics-fast-path/SEMANTIC-AUTHORITY.md)
+- [../ARTIFACT-CONTRACT.md](../../plans/runtime-intrinsics-fast-path/ARTIFACT-CONTRACT.md)
+- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
+- [../DECISIONS.md](../../plans/runtime-intrinsics-fast-path/DECISIONS.md)
 
 ---
 
 ## 4. Trusted representation-domain descriptor
 
-Use the exact-callable `RuntimeIntrinsicBinding.domain_representation` established by RIF-001 to answer:
+Use the exact-callable `RuntimeIntrinsicBinding.domain_representation` established by opt.proof.runtime-intrinsic-identity-and-proof to answer:
 
 ```text
 Does this exact intrinsic semantic domain have one physical representation?
@@ -87,7 +91,7 @@ pub enum RuntimeIntrinsicDomainRepresentation {
 }
 ```
 
-Do not create a second operation/domain representation table in RIF-016.
+Do not create a second operation/domain representation table in opt.proof.guaranteed-representation-proofs.
 
 Examples:
 
@@ -185,7 +189,7 @@ Tests must prove:
 
 ## 9. Char qualification
 
-Char may use `CanonicalDomain` if every legal Char value is the immediate Char tag under the runtime ABI.
+Char may use `CanonicalDomain` if every legal Char value is the immediate Char tag under the runtime ABI. Note: `Value::as_raw_char_unchecked` still validates Unicode-scalar legality (`char::from_u32(...).expect(...)`) in release builds, so Char elides the Value-tag check but is not literally zero-check in release.
 
 Again, the descriptor proves the domain; the call site does not infer from method name or observed tag.
 
@@ -193,7 +197,7 @@ Again, the descriptor proves the domain; the call site does not infer from metho
 
 ## 10. Lowering publication
 
-RIF-016 extends semantic lowering so an already-authorized site can be upgraded:
+opt.proof.guaranteed-representation-proofs extends semantic lowering so an already-authorized site can be upgraded:
 
 ```text
 Guarded(shape)
@@ -275,7 +279,7 @@ Do not persist compiler-internal type IDs as the basis.
 
 ## 14. Formal artifact admission
 
-RIF-008 must independently recompute:
+opt.artifact.artifact-validation-and-parity must independently recompute:
 
 ```text
 exact callable
@@ -425,7 +429,7 @@ remain `Guarded` unless constant evaluation removes the operation entirely.
 
 ## 22. Non-goals
 
-RIF-016 does not:
+opt.proof.guaranteed-representation-proofs does not:
 
 - build SSA;
 - perform range analysis;
@@ -440,7 +444,7 @@ RIF-016 does not:
 
 ## 23. Exit criteria
 
-RIF-016 is complete when:
+opt.proof.guaranteed-representation-proofs is complete when:
 
 1. `Guaranteed` carries an explicit verifiable guarantee basis;
 2. `CanonicalDomain` is trusted-descriptor-driven and source-free admissible;

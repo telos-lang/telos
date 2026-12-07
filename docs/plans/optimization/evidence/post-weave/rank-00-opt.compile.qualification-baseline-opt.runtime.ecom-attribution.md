@@ -1,17 +1,17 @@
-# Rank 0 — SCN-001 + RTO-001: Minimal Baseline & Attribution Counters
+# Rank 0 — opt.compile.qualification-baseline + opt.runtime.ecom-attribution: Minimal Baseline & Attribution Counters
 
-- **Tickets:** [SCN-001](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/tasks/open/semantic-compilation-next-wave/SCN-001-qualification-baseline.md), [RTO-001](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/tasks/open/runtime-opt/RTO-001-ecom-runtime-attribution.md)
+- **Tickets:** [opt.compile.qualification-baseline](../../../../workflow/tasks/open/opt.compile.qualification-baseline.md), [opt.runtime.ecom-attribution](../../../../workflow/tasks/open/opt.runtime.ecom-attribution.md)
 - **Base commit:** `feat/const-data` @ `7c441349ce9c4c81d30d71b4e1709cce09626744`
-- **Rank result:** Ecom baseline and initial runtime counters captured. SCN-001 and RTO-001 remain open: the compilation matrix is incomplete, and callable representation counters are zero.
+- **Rank result:** Ecom baseline and initial runtime counters captured. opt.compile.qualification-baseline and opt.runtime.ecom-attribution remain open: the compilation matrix is incomplete, and callable representation counters are zero.
 
 ## What Changed
 
-1. **Zero-cost-off `runtime-counters` feature & VM/Heap attribution (`RTO-001`):**
+1. **Zero-cost-off `runtime-counters` feature & VM/Heap attribution (`opt.runtime.ecom-attribution`):**
    - Added `runtime-counters = []` to [telos-core/Cargo.toml](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core/Cargo.toml) and forwarded `opcode-histogram`, `runtime-counters`, and `perf-observability` through [telos-cli/Cargo.toml](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/telos-cli/Cargo.toml) and [archon/Cargo.toml](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/archon/Cargo.toml).
    - Created [runtime_counters.rs](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core/src/vm/runtime_counters.rs) with plain VM-local `u64` counters (`SendCounters`, `BilateralCounters`, `CallableCounters`, `ProductCounters`, `RouteCounters`, `StringPrimitiveCounters`, `FrameCounters`, `SafepointCounters`, `HeapCounters`) and `vm_counter!` macro in [lib.rs](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core/src/lib.rs).
    - Added `opcode_stats::reset()` in [opcode_stats.rs](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core/src/opcode_stats.rs) and reset both `opcode_stats` and `vm.runtime_counters` / `vm.heap.counters` **after** the 3 warmup iterations in `execute_bench_direct_entry` ([package_executable.rs](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core/src/modules/package_executable.rs)).
    - Instrumented `invoke_at` ([dispatch.rs](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core/src/vm/dispatch.rs)), `check_execution_control` ([api.rs](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core/src/vm/api.rs)), `service_gc_safepoint` ([gc.rs](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core/src/vm/gc.rs)), `poll_ingress_safepoint_counted` ([reactor/mod.rs](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core/src/reactor/mod.rs)), and `Heap::insert` ([heap/mod.rs](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core/src/heap/mod.rs)).
-2. **Semantic & build observability (`SCN-001`):**
+2. **Semantic & build observability (`opt.compile.qualification-baseline`):**
    - Extended `PerfCounter` in [metric.rs](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/telos-observability/src/metric.rs) with query settlement, admission, dependency-copy, binder-index, relation-cache, CFG-worklist, probe-helper, and product-optimization counters.
    - Added revision-local settlement counters (`green_without_provider`, `evidence_only_green`, `early_cutoff`) to `IncrementalRevision` in [green.rs](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/incremental/green.rs).
    - Populated `BuildStats` on `Disposition::Unchanged` in [engine.rs](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core/src/incremental/engine.rs).
@@ -154,6 +154,6 @@ ReserveScratchLocal -> GetSelf                  150000    1.5% of all instrs
 ```
 
 ## Key Baseline Analysis
-- Both `pricingEnterpriseBatch` and `signedFiscalRoundingBatch` have **100% inline-cache hits** (`ic_miss=0`), yet execute **2 selector decodes**, **1 `InvocationLayout` heap build**, and **1 `send_sites` HashMap lookup** on every single `Invoke` (1.65M decodes / 800k invokes for pricing; 1.01M decodes / 504k invokes for fiscal). This directly validates **Ranks 9–10 (`RTO-002`)**.
+- Both `pricingEnterpriseBatch` and `signedFiscalRoundingBatch` have **100% inline-cache hits** (`ic_miss=0`), yet execute **2 selector decodes**, **1 `InvocationLayout` heap build**, and **1 `send_sites` HashMap lookup** on every single `Invoke` (1.65M decodes / 800k invokes for pricing; 1.01M decodes / 504k invokes for fiscal). This directly validates **Ranks 9–10 (`opt.call.predecoded-call-sites`)**.
 - Every dispatch iteration probes `reactor_try_recv_probes` (~9.8M–10.27M times per 5 iterations).
 - `pricingEnterpriseBatch` allocates `150,015` `DataObject`s (`22.8 MB`) across 5 iterations (`17` GC safepoint triggers).

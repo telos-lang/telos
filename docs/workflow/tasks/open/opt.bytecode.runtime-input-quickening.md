@@ -1,11 +1,15 @@
-# RIF-011 — Runtime input-plan quickening
+---
+ticket_code: T0011
+---
+
+# opt.bytecode.runtime-input-quickening — Runtime input-plan quickening
 
 Priority: **P1**  
 State: **IMPLEMENTED / STRUCTURALLY VERIFIED — source-free and service-control parity pass; release performance gate remains open**  
-Depends on: RIF-002, RIF-008, RIF-009/RIF-010 baseline lowering stability, **RIF-015 complete CFG/branch-transform safety**, and the **RTO-008 execution-control batching contract**.  
+Depends on: opt.bytecode.bytecode-and-vm-execution, opt.artifact.artifact-validation-and-parity, opt.bytecode.scratch-free-hot-lowering/opt.call.selected-call-intrinsic-lowering baseline lowering stability, **opt.bytecode.cfg-transform-safety complete CFG/branch-transform safety**, and the **opt.runtime.safepoint-polling-fast-path execution-control batching contract**.  
 Should begin only after baseline RIF structural/performance acceptance.
 
-The RTO-008 dependency is semantic, not merely a performance preference: the current VM executes `check_execution_control()` and `service_gc_safepoint()` before every opcode. Physically skipping producer opcodes changes those service boundaries unless batching is explicitly legal.
+The opt.runtime.safepoint-polling-fast-path dependency is semantic, not merely a performance preference: the current VM executes `check_execution_control()` and `service_gc_safepoint()` before every opcode. Physically skipping producer opcodes changes those service boundaries unless batching is explicitly legal.
 
 ## 1. Objective
 
@@ -27,11 +31,11 @@ The optimization is runtime-local quickening, not a new portable instruction fam
 
 ## Implementation checkpoint — 2026-12-07
 
-RIF-011 is now active as a runtime-only execution overlay after artifact admission/materialization. Site-specific producer coordinates are intentionally kept separate from the interned semantic proof table: two instructions may share the same admitted intrinsic proof while reading different locals/constants, so operand-source state cannot be attached to `ResolvedRuntimeIntrinsic` by proof index alone.
+opt.bytecode.runtime-input-quickening is now active as a runtime-only execution overlay after artifact admission/materialization. Site-specific producer coordinates are intentionally kept separate from the interned semantic proof table: two instructions may share the same admitted intrinsic proof while reading different locals/constants, so operand-source state cannot be attached to `ResolvedRuntimeIntrinsic` by proof index alone.
 
 The materialized chunk retains canonical logical bytecode and adds a sparse per-IP plan index for the four initial producer forms: `UnaryLocal`, `BinaryLocalLocal`, `BinaryLocalConst`, and `BinaryConstLocal`. Eligible hits read operands directly and skip producer dispatch/pushes. Guarded misses reconstruct the exact logical producer stack before entering the existing cold fallback. Producer-interior independent entries and IP-indexed semantic/provenance metadata remain conservative barriers.
 
-Physical elision consumes the shared RTO-008 `VM::intrinsic_batching_allowed()` policy. Active execution control, pending/stress GC, reactor activity, `vm-trace`, or opcode histograms force ordinary logical execution. Quickened kernel errors publish the intrinsic's logical post-fetch IP before execution so traceback/source attribution remains the same as normal dispatch.
+Physical elision consumes the shared opt.runtime.safepoint-polling-fast-path `VM::intrinsic_batching_allowed()` policy. Active execution control, pending/stress GC, reactor activity, `vm-trace`, or opcode histograms force ordinary logical execution. Quickened kernel errors publish the intrinsic's logical post-fetch IP before execution so traceback/source attribution remains the same as normal dispatch.
 
 Structural/source-free evidence now includes:
 
@@ -50,11 +54,11 @@ The remaining acceptance item is the ticket's release-mode performance gate: loc
 
 ## 2. Normative references
 
-- [../ARCHITECTURE.md](../../../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../DATA-MODEL.md](../../../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
-- [../BYTECODE-CONTRACT.md](../../../../plans/runtime-intrinsics-fast-path/BYTECODE-CONTRACT.md)
-- [../VERIFICATION.md](../../../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
-- [../DECISIONS.md](../../../../plans/runtime-intrinsics-fast-path/DECISIONS.md)
+- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
+- [../DATA-MODEL.md](../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
+- [../BYTECODE-CONTRACT.md](../../plans/runtime-intrinsics-fast-path/BYTECODE-CONTRACT.md)
+- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
+- [../DECISIONS.md](../../plans/runtime-intrinsics-fast-path/DECISIONS.md)
 
 ---
 
@@ -168,10 +172,10 @@ A producer instruction cannot be skipped if any control-flow edge targets it ind
 
 Before quickening:
 
-- use the complete RIF-015 branch/control-flow index, not the pre-RIF partial `Chunk::branch_targets()` implementation;
+- use the complete opt.bytecode.cfg-transform-safety branch/control-flow index, not the pre-RIF partial `Chunk::branch_targets()` implementation;
 - ensure no branch targets the interior of the candidate sequence;
 - ensure no exceptional/provenance edge requires independent execution;
-- ensure every IP-indexed side-table/provenance invariant required by RIF-015 is preserved.
+- ensure every IP-indexed side-table/provenance invariant required by opt.bytecode.cfg-transform-safety is preserved.
 
 If uncertain, leave `Stack` plan.
 
@@ -202,11 +206,11 @@ self.service_gc_safepoint();
 
 before every opcode. A quickened local/local hit that physically skips two producer dispatches therefore also removes two ordinary service opportunities.
 
-RIF-011 may physically elide those opcodes only after RTO-008 provides a shared rule/API establishing when a short run of nonallocating/nonreentrant logical operations may execute between service points.
+opt.bytecode.runtime-input-quickening may physically elide those opcodes only after opt.runtime.safepoint-polling-fast-path provides a shared rule/API establishing when a short run of nonallocating/nonreentrant logical operations may execute between service points.
 
 Until that contract exists, an implementation may discover/materialize quickening candidates for diagnostics, but the default runtime must not physically skip the producer dispatches.
 
-If exact bytecode stepping or instrumentation requires each producer to retire independently, use ordinary `Stack` execution even after RTO-008.
+If exact bytecode stepping or instrumentation requires each producer to retire independently, use ordinary `Stack` execution even after opt.runtime.safepoint-polling-fast-path.
 
 Quickening policy must be able to decline at runtime/materialization depending on execution-control/debug configuration.
 
@@ -358,9 +362,9 @@ Different runtimes/build modes may choose different plans for the same artifact.
 
 Current Telos already has an in-place superinstruction/fusion mechanism for producer/invoke patterns.
 
-However, the pre-RIF implementation's branch-target inventory is incomplete for all live conditional branches. RIF-015 repairs that prerequisite first.
+However, the pre-RIF implementation's branch-target inventory is incomplete for all live conditional branches. opt.bytecode.cfg-transform-safety repairs that prerequisite first.
 
-After RIF-015, RIF-011 should reuse the existing in-place fusion invariants where practical:
+After opt.bytecode.cfg-transform-safety, opt.bytecode.runtime-input-quickening should reuse the existing in-place fusion invariants where practical:
 
 - no control-flow relayout;
 - no branch-offset rewrite when avoidable;
@@ -471,13 +475,13 @@ Quickening is accepted only when reduced dispatch translates into measurable or 
 
 ## 24. Non-goals
 
-RIF-011 does not:
+opt.bytecode.runtime-input-quickening does not:
 
 - perform general SSA/dataflow optimization;
 - eliminate arbitrary stack operations;
 - rewrite portable artifacts;
 - add JIT compilation;
-- fuse branches (RIF-012);
+- fuse branches (opt.bytecode.predicate-branch-fusion);
 - execute multi-intrinsic runs (later ticket);
 - infer semantic authority.
 
@@ -485,4 +489,4 @@ RIF-011 does not:
 
 ## 25. Exit criteria
 
-RIF-011 is complete when validated local/local and local/constant producer sequences execute through resolved input plans with fewer interpreter dispatches, preserve exact miss stack state, require no new portable opcodes, remain optional/runtime-local, use RIF-015's complete independent-entry barrier, and skip main-loop service boundaries only under the shared RTO-008 legality contract.
+opt.bytecode.runtime-input-quickening is complete when validated local/local and local/constant producer sequences execute through resolved input plans with fewer interpreter dispatches, preserve exact miss stack state, require no new portable opcodes, remain optional/runtime-local, use opt.bytecode.cfg-transform-safety's complete independent-entry barrier, and skip main-loop service boundaries only under the shared opt.runtime.safepoint-polling-fast-path legality contract.

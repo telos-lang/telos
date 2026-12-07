@@ -265,7 +265,7 @@ Use QueryId only in hot process-local graph storage. Typed QueryKey remains the 
 
 Parallelism must consume immutable/published inputs and produce independently commit-able outputs.
 
-First candidate: module lowering after SCO-011.
+First candidate: module lowering after opt.semantic.incremental-lowering-query-graph.
 
 Checker/proof parallelism needs a deterministic canonical TypeStore plan such as:
 

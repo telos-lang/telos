@@ -26,7 +26,7 @@ Examples:
 - bilateral operator change -> LANG003;
 - data/product change -> LANG005;
 - DispatchKey -> PERF004;
-- GC -> MEMM001/OPT-013;
+- GC -> MEMM001/opt.heap.guest-allocation-and-collection;
 - source-free metadata -> artifact programs.
 
 Do not implement from RTO prose alone when a canonical program already owns semantics.

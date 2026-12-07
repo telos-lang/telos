@@ -13,12 +13,12 @@ The first forcing operation is already decided: **`NumberMul` on guarded immedia
 | M0–M5 | Complete | Baseline, vocabulary, semantic authority, executor, V37/V38 artifact admission, scratch-free lowering |
 | M6 | Acceptance open | Forcing-slice code complete; blocked on quiet-host + exact historical bundle timing |
 | M7–M8 | Implemented | Int, Float, Bool, Char, Option lanes implemented and source-free tested |
-| M9 | Implemented / perf open | RIF-015 complete; RTO-008 core + `intrinsic_batching_allowed()` pass structural/correctness gates; latency/perf open |
-| M10 | Implemented / perf open | RIF-011 and RIF-012 overlays pass structural/source-free gates; release perf open |
+| M9 | Implemented / perf open | opt.bytecode.cfg-transform-safety complete; opt.runtime.safepoint-polling-fast-path core + `intrinsic_batching_allowed()` pass structural/correctness gates; latency/perf open |
+| M10 | Implemented / perf open | opt.bytecode.runtime-input-quickening and opt.bytecode.predicate-branch-fusion overlays pass structural/source-free gates; release perf open |
 | M11 | Partial | `CanonicalDomain` + checked-entry unary zero-guard slice pass; general operand provenance and quiet timing open |
 | M12–M13 | Implemented | Structural reads/indexing and V38 certified wrapper elision (`Bytes.size` + generic collection `size`) pass source-free tests |
 | M14 | Implemented / perf open | Complete-domain Int/LargeInt add/sub/mul and comparisons pass correctness/source-free tests; release perf open |
-| M15–M16 | Deferred | Protocol kernels (RIF-007) and micro-runs (RIF-014) remain gated on post-quickening profiling |
+| M15–M16 | Deferred | Protocol kernels (opt.runtime.protocol-kernel-specialization) and micro-runs (opt.runtime.intrinsic-micro-runs) remain gated on post-quickening profiling |
 
 ---
 
@@ -59,7 +59,7 @@ The implementation branch records the actual next free compatibility values. No 
 
 ## M1 — Common operation vocabulary and native mapping
 
-Tickets: **RIF-001**
+Tickets: **opt.proof.runtime-intrinsic-identity-and-proof**
 
 ### Deliver
 
@@ -83,7 +83,7 @@ No bytecode changes yet.
 
 ## M2 — Semantic authority publication
 
-Tickets: **RIF-001**
+Tickets: **opt.proof.runtime-intrinsic-identity-and-proof**
 
 ### Deliver
 
@@ -112,7 +112,7 @@ while all hostile/ineligible semantic cases publish no RIF row.
 
 ## M3 — Canonical forcing kernel and pre-bytecode executor core
 
-Tickets: **RIF-003 Phase A**, partial **RIF-002**
+Tickets: **opt.runtime.numeric-int-float-fast-paths Phase A**, partial **opt.bytecode.bytecode-and-vm-execution**
 
 ### Deliver
 
@@ -142,7 +142,7 @@ Those surfaces land atomically at M4.
 
 ## M4 — Atomic executable bytecode + portable artifact/admission substrate
 
-Tickets: **RIF-002 bytecode/pool surface + RIF-008**
+Tickets: **opt.bytecode.bytecode-and-vm-execution bytecode/pool surface + opt.artifact.artifact-validation-and-parity**
 
 ### Why atomic
 
@@ -190,7 +190,7 @@ with malformed authority rejected before execution.
 
 ## M5 — Scratch-free source lowering
 
-Tickets: **RIF-009**
+Tickets: **opt.bytecode.scratch-free-hot-lowering**
 
 ### Deliver
 
@@ -224,7 +224,7 @@ A representation miss executes the unchanged generic bilateral semantics and rej
 
 ## M6 — NumberMul forcing acceptance
 
-Tickets: **RIF-003 forcing gate**
+Tickets: **opt.runtime.numeric-int-float-fast-paths forcing gate**
 
 ### Required gates
 
@@ -247,7 +247,7 @@ No broad catalog expansion before this milestone.
 
 ## M7 — Immediate Int family and ordinary selected-call generalization
 
-Tickets: **RIF-003**, **RIF-010**
+Tickets: **opt.runtime.numeric-int-float-fast-paths**, **opt.call.selected-call-intrinsic-lowering**
 
 ### Deliver
 
@@ -277,7 +277,7 @@ use the same semantic/executable substrate.
 
 ## M8 — Guarded Float and immediate-value expansion
 
-Tickets: **RIF-003**, **RIF-004**
+Tickets: **opt.runtime.numeric-int-float-fast-paths**, **opt.runtime.immediate-value-fast-paths**
 
 ### Deliver
 
@@ -289,7 +289,7 @@ Tickets: **RIF-003**, **RIF-004**
 
 ### Rule
 
-Until RIF-016 publishes a durable physical representation guarantee, use `Guarded`.
+Until opt.proof.guaranteed-representation-proofs publishes a durable physical representation guarantee, use `Guarded`.
 
 Do not infer `Guaranteed` locally merely from semantic type spelling.
 
@@ -301,9 +301,9 @@ All ordinary immediate lanes are source-free portable, exact-callable authorized
 
 ## M9 — Post-emission CFG safety and execution-control batching prerequisite
 
-Tickets: **RIF-015** plus **RTO-008** execution-control contract
+Tickets: **opt.bytecode.cfg-transform-safety** plus **opt.runtime.safepoint-polling-fast-path** execution-control contract
 
-### Deliver RIF-015
+### Deliver opt.bytecode.cfg-transform-safety
 
 - complete in-memory relative branch inventory;
 - `TryInvokeExact`, `JumpIfUnsupported`, `ArmBilateralCandidate`, RIF miss branches, and every other current branch represented;
@@ -311,7 +311,7 @@ Tickets: **RIF-015** plus **RTO-008** execution-control contract
 - post-emission side-table/provenance barriers;
 - existing `fuse_superinstructions` migrated to the complete inventory.
 
-### Deliver/consume RTO-008 contract
+### Deliver/consume opt.runtime.safepoint-polling-fast-path contract
 
 Establish when multiple logical bytecodes may physically execute without returning through the main loop's per-op:
 
@@ -330,7 +330,7 @@ RIF may safely begin physically eliding producer/consumer opcode dispatches with
 
 ## M10 — Producer quickening and predicate/branch fusion
 
-Tickets: **RIF-011**, **RIF-012**
+Tickets: **opt.bytecode.runtime-input-quickening**, **opt.bytecode.predicate-branch-fusion**
 
 Depends on: **M9**
 
@@ -356,7 +356,7 @@ Representative loops retire fewer physical VM dispatches with:
 
 ## M11 — Guaranteed representation proofs
 
-Tickets: **RIF-016**
+Tickets: **opt.proof.guaranteed-representation-proofs**
 
 ### Deliver
 
@@ -395,7 +395,7 @@ with zero release-mode representation eligibility checks and a durable source-fr
 
 ## M12 — Structural read intrinsics
 
-Tickets: **RIF-005**
+Tickets: **opt.data.structural-stdlib-fast-paths**
 
 ### Deliver
 
@@ -418,7 +418,7 @@ Nonallocating read paths skip lookup/activation and allocate zero while preservi
 
 ## M13 — Certified source wrappers
 
-Tickets: **RIF-006**
+Tickets: **opt.runtime.source-wrapper-intrinsics**
 
 ### Deliver
 
@@ -437,7 +437,7 @@ One public canonical wrapper eliminates both source-wrapper and delegated native
 
 ## M14 — Complete-domain Int / LargeInt lanes
 
-Tickets: **RIF-013**
+Tickets: **opt.runtime.complete-domain-largeint-lanes**
 
 ### Deliver
 
@@ -461,7 +461,7 @@ Covered legal Int values no longer redispatch generically on representation mism
 
 ## M15 — Protocol kernel specialization
 
-Tickets: **RIF-007**
+Tickets: **opt.runtime.protocol-kernel-specialization**
 
 Depends on exact conformance/witness target architecture and post-scalar profiling.
 
@@ -480,17 +480,17 @@ Per-element/per-probe protocol activation is removed under formally reconstructe
 
 ## M16 — Micro-run review, not automatic implementation
 
-Tickets: **RIF-014**
+Tickets: **opt.runtime.intrinsic-micro-runs**
 
 Depends on:
 
-- RIF-011/RIF-012 accepted;
-- RTO-008 accepted;
+- opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion accepted;
+- opt.runtime.safepoint-polling-fast-path accepted;
 - profiling showing remaining interpreter dispatch is still material.
 
 ### Decision gate
 
-If dispatch is no longer a material bottleneck, close/defer RIF-014 without implementation.
+If dispatch is no longer a material bottleneck, close/defer opt.runtime.intrinsic-micro-runs without implementation.
 
 If justified, implement bounded nonallocating/nonreentrant runtime-only micro-runs with exact service/bailout/debug semantics.
 

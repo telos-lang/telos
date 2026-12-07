@@ -1,6 +1,6 @@
-# Rank 19 — RIF Phase G (`~/` and `%`) + `ProductStorage` Inline Words (`RTO-009` / `RTO-011`)
+# Rank 19 — RIF Phase G (`~/` and `%`) + `ProductStorage` Inline Words (`opt.data.compact-immutable-values` / `opt.heap.ecom-allocation-gc-pressure`)
 
-- **Tickets:** `RTO-003` / `RIF-003` Phase G (`~/` and `%` for `ImmediateInt`), `RTO-009` / `RTO-011` (`ProductStorage` inline `[u64; 2]`)
+- **Tickets:** `opt.runtime.numeric-operator-specialization` / `opt.runtime.numeric-int-float-fast-paths` Phase G (`~/` and `%` for `ImmediateInt`), `opt.data.compact-immutable-values` / `opt.heap.ecom-allocation-gc-pressure` (`ProductStorage` inline `[u64; 2]`)
 - **Status:** `IMPLEMENTED / MEASURED_VERIFIED`
 - **Measured on:** `feat/const-data` (`d925e0c99+`)
 
@@ -19,7 +19,7 @@
   - `RUSTFLAGS='' cargo test -p telos-core --lib bilateral_int_operators_emit_try_runtime_intrinsic` -> passed (including `(-5 ~/ 2) * 10 + (-5 % 2) == -29`).
 - Timed Release Ecom (`./target/release/archon bench --toolchain . --manifest-path examples/ecom/Archon.toml --lib --offline`, uninstrumented steady-state):
 
-| Benchmark | Phase 0 Baseline | Phase 3 (`RTO-003`) | Phase 4 (Rank 19) | Phase 3 -> 4 Delta | Total Speedup |
+| Benchmark | Phase 0 Baseline | Phase 3 (`opt.runtime.numeric-operator-specialization`) | Phase 4 (Rank 19) | Phase 3 -> 4 Delta | Total Speedup |
 |---|---:|---:|---:|---:|---:|
 | `pricingEnterpriseBatch` | 262.10 ms/iter | 181.73 ms/iter | **166.28 ms/iter** | -15.45 ms (-8.50%) | **1.58x** |
 | `pricingStressBatch` | 2643.83 ms/iter | 1749.46 ms/iter | **1677.84 ms/iter** | -71.62 ms (-4.09%) | **1.58x** |

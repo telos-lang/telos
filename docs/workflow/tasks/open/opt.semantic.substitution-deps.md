@@ -1,31 +1,35 @@
+---
+ticket_code: T0143
+---
+
 # opt.semantic.substitution-deps — Skip unaffected type subtrees and reuse certified specialization
 
-State: **PLANNED / NOT AUTHORIZED**  
+State: **OPEN / PARTIAL — closed and disjoint dependency summaries are structurally verified for certified forms; broader type coverage and release qualification remain.** See [structural slice record](../../logs/opt/2026-12-07-semantic-substitution-closed-disjoint-deps.md).
 Priority rank: **6 of 10** (architectural importance; execution order in plan)  
 Priority: **P1**  
 Estimated effort: **M–L**  
 Expected benefit: **High potential on generic-heavy compilation**  
 Audit baseline: `5e18f8cfc8a3ea3f9d4ba3bcaad6e9fa622e8eff` (`feat/const-data`, 2026-12-07)  
-Plan: [semantic-execution-optimization](../../../plans/semantic-execution-optimization/README.md)  
-Dependencies / activation: SCN-001; coordinate opt.semantic.goal-memoization authority identities.
+Plan: [semantic-execution-optimization](../../plans/semantic-execution-optimization/README.md)  
+Dependencies / activation: opt.compile.qualification-baseline; coordinate opt.semantic.goal-memoization authority identities.
 
 ## Existing ownership
 
-- [SCO-007-substitution-and-projection-rewrite-memoization](../../closed/semantic-compilation-optimization/SCO-007-substitution-and-projection-rewrite-memoization.md)
-- [SBUD-006-inference-relation-projection-proof-work](../../open/semantic-analysis-budget-optimization/SBUD-006-inference-relation-projection-proof-work.md)
+- [opt.semantic.substitution-and-projection-rewrite-memoization](../closed/opt.semantic.substitution-and-projection-rewrite-memoization.md)
+- [opt.semantic.inference-relation-projection-proof-work](opt.semantic.inference-relation-projection-proof-work.md)
 
 This ticket is a coordinated execution slice, not a replacement specification or independent closure authority. Reconcile the owning ticket(s) at implementation HEAD; do not duplicate already-landed infrastructure.
 
 ## Current source state
 
-Substitution already memoizes per top-level application and handles leaves cheaply. Nonleaf data is cloned before recursive rewriting even if its free dependencies do not intersect the substitution. Receiver specialization rebuilds environments, paths and visited sets; repeated calls may repeat this work.
+The 2026-12-07 slice added free-dependency summaries and an early exit for certified closed or disjoint subtrees. Unsupported forms conservatively return Unknown; checked-path parity, receiver-specialization reuse, and release benefit remain outstanding.
 
 Source anchors (verify at implementation HEAD):
 
-- [`telos-semantic/src/types/substitution.rs#L165-L221`](../../../../../telos-semantic/src/types/substitution.rs#L165-L221)
-- [`telos-semantic/src/types/substitution.rs#L582-L655`](../../../../../telos-semantic/src/types/substitution.rs#L582-L655)
-- [`telos-semantic/src/types/specialization.rs#L157-L245`](../../../../../telos-semantic/src/types/specialization.rs#L157-L245)
-- [`telos-semantic/src/types/store.rs#L1596`](../../../../../telos-semantic/src/types/store.rs#L1596)
+- [`telos-semantic/src/types/substitution.rs#L165-L221`](../../../../telos-semantic/src/types/substitution.rs#L165-L221)
+- [`telos-semantic/src/types/substitution.rs#L582-L655`](../../../../telos-semantic/src/types/substitution.rs#L582-L655)
+- [`telos-semantic/src/types/specialization.rs#L157-L245`](../../../../telos-semantic/src/types/specialization.rs#L157-L245)
+- [`telos-semantic/src/types/store.rs#L1596`](../../../../telos-semantic/src/types/store.rs#L1596)
 
 ## Required target
 
@@ -125,4 +129,4 @@ Record which forms are certified rather than marking the entire type algebra opt
 - [ ] Receiver projection tests for canonical Any, unrelated same-name declaration, generic superclass, unsaturated class-side receiver and invalid/cyclic hierarchy; cancellation preserved.
 - [ ] Matched release generic workloads show net benefit including summary retention/build costs.
 
-Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.

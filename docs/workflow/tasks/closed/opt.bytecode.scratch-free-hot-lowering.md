@@ -1,10 +1,14 @@
-# RIF-009 — Scratch-free hot lowering and deferred cold fallback
+---
+ticket_code: T0009
+---
+
+# opt.bytecode.scratch-free-hot-lowering — Scratch-free hot lowering and deferred cold fallback
 
 Priority: **P0**  
 State: **CLOSED / VERIFIED**  
-Depends on: RIF-001, RIF-002, RIF-008.  
-First forcing consumer: RIF-003 `NumberMul`.  
-Blocks: performance acceptance of RIF-003; RIF-010 reuse of deferred fallback infrastructure.
+Depends on: opt.proof.runtime-intrinsic-identity-and-proof, opt.bytecode.bytecode-and-vm-execution, opt.artifact.artifact-validation-and-parity.  
+First forcing consumer: opt.runtime.numeric-int-float-fast-paths `NumberMul`.  
+Blocks: performance acceptance of opt.runtime.numeric-int-float-fast-paths; opt.call.selected-call-intrinsic-lowering reuse of deferred fallback infrastructure.
 
 ## 1. Objective
 
@@ -53,11 +57,11 @@ Therefore scratch-free hot lowering is a baseline acceptance requirement, not a 
 
 ## 3. Normative references
 
-- [../LOWERING-CFG.md](../../../../plans/runtime-intrinsics-fast-path/LOWERING-CFG.md)
-- [../BYTECODE-CONTRACT.md](../../../../plans/runtime-intrinsics-fast-path/BYTECODE-CONTRACT.md)
-- [../ARCHITECTURE.md](../../../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../VERIFICATION.md](../../../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
-- [../RISKS.md](../../../../plans/runtime-intrinsics-fast-path/RISKS.md)
+- [../LOWERING-CFG.md](../../plans/runtime-intrinsics-fast-path/LOWERING-CFG.md)
+- [../BYTECODE-CONTRACT.md](../../plans/runtime-intrinsics-fast-path/BYTECODE-CONTRACT.md)
+- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
+- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
+- [../RISKS.md](../../plans/runtime-intrinsics-fast-path/RISKS.md)
 
 ---
 
@@ -535,12 +539,12 @@ Use default release build for timings.
 
 ## 25. Non-goals
 
-RIF-009 does not:
+opt.bytecode.scratch-free-hot-lowering does not:
 
 - optimize two-candidate bilateral preference;
-- generalize to arbitrary selected calls (RIF-010);
-- add producer quickening (RIF-011);
-- add predicate/branch fusion (RIF-012);
+- generalize to arbitrary selected calls (opt.call.selected-call-intrinsic-lowering);
+- add producer quickening (opt.bytecode.runtime-input-quickening);
+- add predicate/branch fusion (opt.bytecode.predicate-branch-fusion);
 - alter semantic eligibility;
 - add new numeric kernels;
 - change artifact authority model.
@@ -549,7 +553,7 @@ RIF-009 does not:
 
 ## 26. Exit criteria
 
-RIF-009 is complete when the first source-level `NumberMul` intrinsic:
+opt.bytecode.scratch-free-hot-lowering is complete when the first source-level `NumberMul` intrinsic:
 
 1. evaluates operands exactly once;
 2. attempts RIF while operands are stack-resident;

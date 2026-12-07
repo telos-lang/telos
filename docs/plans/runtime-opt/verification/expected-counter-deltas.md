@@ -2,7 +2,7 @@
 
 Wall-clock timing is interpreted only after the mechanism-specific counters move as expected.
 
-## RTO-002
+## opt.call.predecoded-call-sites
 
 Warm fixed ordinary send:
 
@@ -16,7 +16,7 @@ Warm fixed ordinary send:
 | dense IC bytes for non-invoke instructions | removed |
 | invoke-site index bytes | compact per instruction |
 
-## RTO-003
+## opt.runtime.numeric-operator-specialization
 
 Specialized exact single-candidate numeric intrinsic hit:
 
@@ -35,7 +35,7 @@ BigInt promotion/errors              -> same semantic results/errors
 
 The first exact-callable authority does not target a per-hit world-generation compare. Such a guard is introduced only for later virtual/current-world authority classes.
 
-## RTO-004
+## opt.call.statically-selected-direct-invoke
 
 Selected direct Callable:
 
@@ -48,7 +48,7 @@ selected activation         -> 1
 required checked/env work   -> unchanged
 ```
 
-## RTO-005
+## opt.call.bound-exact-call-fast-path
 
 Exact live Family cache hit:
 
@@ -65,7 +65,7 @@ After publication, stale cache must miss and refresh.
 
 BoundMethod current-world lookup remains 0.
 
-## RTO-006
+## opt.data.component-field-access-specialization
 
 Slice A materialized Data:
 
@@ -93,7 +93,7 @@ ProductStorage read          -> 0
 scalar frame-slot read       -> 1
 ```
 
-## RTO-007
+## opt.bytecode.interpreter-frame-registerization
 
 Stage A:
 
@@ -104,7 +104,7 @@ canonical frame.ip update                 -> unchanged
 
 Do not claim fewer IP writes unless Stage B is separately implemented.
 
-## RTO-008
+## opt.runtime.safepoint-polling-fast-path
 
 First reactor patch, pure compute:
 
@@ -116,9 +116,9 @@ GC legal safepoint               -> unchanged
 execution-control semantics      -> unchanged
 ```
 
-Full-heap allocation-budget refresh does **not** target zero until OPT-013 accounting lands.
+Full-heap allocation-budget refresh does **not** target zero until opt.heap.guest-allocation-and-collection accounting lands.
 
-## RTO-009
+## opt.data.compact-immutable-values
 
 Phase A only observes existing LANG005 behavior; it does not expect virtualization to increase.
 
@@ -131,7 +131,7 @@ heap GC edge                     -> 0
 semantic descriptor identity     -> unchanged
 ```
 
-## RTO-010
+## opt.runtime.dispatch-key-inline-cache-guard
 
 For **keyed** warm receiver:
 
@@ -146,7 +146,7 @@ For UNKNOWN-key receiver, slow `Value::class` remains correct.
 
 Wrapper specialization and guest equality/sameness must not change.
 
-## RTO-011
+## opt.heap.ecom-allocation-gc-pressure
 
 If small-arity Data host-buffer optimization lands:
 
@@ -157,7 +157,7 @@ guest DataObject count                           -> unchanged by this slice
 
 Collector metrics are evidence, not an automatic target to reduce.
 
-## RTO-001 / measurement rule
+## opt.runtime.ecom-attribution / measurement rule
 
 Counts come from feature-enabled builds. Timing comes from default builds.
 

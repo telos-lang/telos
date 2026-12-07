@@ -1,6 +1,10 @@
-# OPT-005 — Make semantic compilation and replay dependency-local
+---
+ticket_code: T0038
+---
 
-Priority: P0–P1 | State: OPEN; profile first | Classification: historical scaling failures + source-backed replay complexity; current dominant cost unmeasured | Workstream: T40.1–T40.3, T40.7 | Depends on: OPT-010 instrumentation; coordinate OPT-006 and OPT-009.
+# opt.compile.incremental-query-locality — Make semantic compilation and replay dependency-local
+
+Priority: P0–P1 | State: OPEN; profile first | Classification: historical scaling failures + source-backed replay complexity; current dominant cost unmeasured | Workstream: T40.1–T40.3, T40.7 | Depends on: opt.runtime.observability-and-performance-qualification instrumentation; coordinate opt.compile.inference-and-proof-work and opt.semantic.package-correctness-blockers.
 
 Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 2026-12-02. Source locations refer to that inspection; line numbers may drift. No fresh executable measurements in this audit.
 
@@ -15,7 +19,7 @@ The compiler already has a persistent SemanticDb, frozen type/value prefixes, de
 
 ## Existing evidence
 
-[Finite-enum residual log](../../../logs/opt/2026-12-02-semantic-coverage-incremental-finite-enum-residual.md), [historical wide-enum result](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-typing-followup/wide-enum-test.log), [current package status](../../../../plans/optimization/01-initial-typing-performance/STATUS.md). Existing perf-observability reports record query requests/reuse/recompute/invalidation, semantic callable initial/downstream/final pass work, store forks and physical COW.
+[Finite-enum residual log](../../logs/opt/2026-12-02-semantic-coverage-incremental-finite-enum-residual.md), [historical wide-enum result](../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-typing-followup/wide-enum-test.log), [current package status](../../../plans/optimization/01-initial-typing-performance/STATUS.md). Existing perf-observability reports record query requests/reuse/recompute/invalidation, semantic callable initial/downstream/final pass work, store forks and physical COW.
 
 ## Implementation scope
 
@@ -23,19 +27,19 @@ The compiler already has a persistent SemanticDb, frozen type/value prefixes, de
 - Run retained-session no-change, comment-only, private body, public signature, conformance and layout edit fixtures. For each invalidation, identify changed input fingerprint and dependent output, not just total counts. Preserve source/diagnostic/editor products.
 - Optimize measured repeated work: narrower input dependencies, reusable settled products, convergence queue deduplication, correct fingerprint/revalidation boundaries. Avoid broad replay of unchanged dependency closures.
 - Extend finite-enum residual to a scaling regression (32/128/512) plus guard/or/redundant/uninhabited/nested payload/GADT fallback; use existing proof budgets and deterministic witnesses. Do not confuse artifact root collision correction with speedup.
-- Measure retained generations, ParentMap materialization, store forks/COW and temporary analysis products; release obsolete products when safe. Query-local inference scratch belongs to OPT-006.
+- Measure retained generations, ParentMap materialization, store forks/COW and temporary analysis products; release obsolete products when safe. Query-local inference scratch belongs to opt.compile.inference-and-proof-work.
 
 ## Acceptance
 
 - Identical update reuses completed products; comment edit changes only relevant presentation outputs; private body edit does not recompute unrelated bodies, public/constraint changes invalidate required dependants. Test missed-invalidation negatives including constructor facts and import evidence.
 - Wide-enum work scales with actual cases/arms without original budget collapse; fallback remains semantically complete. Compare query counts, proof steps and memory across input sizes.
-- Show matched counters for each actual improvement and pin source/artifact revisions. Retained-session latency target from ACCEPTANCE.md; release measurements with OPT-010. No global budget increase as an optimization.
+- Show matched counters for each actual improvement and pin source/artifact revisions. Retained-session latency target from ACCEPTANCE.md; release measurements with opt.runtime.observability-and-performance-qualification. No global budget increase as an optimization.
 
 ## Recommended design — dependency-local semantic products and convergence
 
 ### Baseline update and attribution
 
-The newer isolated Universe build report records 211 modules, semantic analysis 90.520 s, encoding 15.899 s and 18,098 recomputed queries (see [phase report](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-post-family-universe-build.txt)). This is a useful absolute debug observation, not a matched baseline or proof that those recomputations were unnecessary. Universe construction is separate from heavy-package compile targets. Measure the distribution of query work, not just the aggregate count.
+The newer isolated Universe build report records 211 modules, semantic analysis 90.520 s, encoding 15.899 s and 18,098 recomputed queries (see [phase report](../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-post-family-universe-build.txt)). This is a useful absolute debug observation, not a matched baseline or proof that those recomputations were unnecessary. Universe construction is separate from heavy-package compile targets. Measure the distribution of query work, not just the aggregate count.
 
 The semantic session already parks tentative reads and revalidates callable bodies. A sound incremental system has two independent properties: every result sees the actual inputs that justified it, and it does not rerun when those inputs have not changed. Optimize the first before the second. Do not replace SemanticDb or introduce a duplicate scheduler.
 
@@ -70,7 +74,7 @@ Run a retained SemanticWorkspaceSession, not merely two independent CLI processe
 
 ### Quantitative closure
 
-Record query executions per body, queue retries, unique input versions, physical COW bytes, retained generations and phase time with the same source snapshot. A useful target is no repeated completed provider execution for unchanged inputs unless required by a documented validation boundary; for changed inputs, actual dependency closure determines work. The 3 s retained-session target belongs to OPT-010. If the largest cost turns out to be within inference/static evaluation rather than scheduling, document that evidence and prioritize OPT-006/007 rather than rewriting the queue.
+Record query executions per body, queue retries, unique input versions, physical COW bytes, retained generations and phase time with the same source snapshot. A useful target is no repeated completed provider execution for unchanged inputs unless required by a documented validation boundary; for changed inputs, actual dependency closure determines work. The 3 s retained-session target belongs to opt.runtime.observability-and-performance-qualification. If the largest cost turns out to be within inference/static evaluation rather than scheduling, document that evidence and prioritize opt.compile.inference-and-proof-work/007 rather than rewriting the queue.
 
 
 ## 2026-12-03 architecture verification
@@ -87,8 +91,8 @@ See `../audits/2026-12-03-architecture-verification/compiler-architecture.md`.
 
 ## 2026-12-05 — residual execution linkage
 
-The [next-wave program](../../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-002](../semantic-compilation-next-wave/SCN-002-pre-provider-query-gates.md), [SCN-003](../semantic-compilation-next-wave/SCN-003-source-syntax-summaries.md), [SCN-004](../semantic-compilation-next-wave/SCN-004-open-world-candidate-buckets.md), [SCN-005](../semantic-compilation-next-wave/SCN-005-callable-body-evidence.md), [SCN-006](../semantic-compilation-next-wave/SCN-006-body-value-reuse.md), [SCN-013](../semantic-compilation-next-wave/SCN-013-scheduler-delta-journal.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+The [next-wave program](../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [opt.compile.pre-provider-query-gates](opt.compile.pre-provider-query-gates.md), [opt.compile.source-syntax-summaries](opt.compile.source-syntax-summaries.md), [opt.semantic.open-world-candidate-buckets](opt.semantic.open-world-candidate-buckets.md), [opt.semantic.callable-body-evidence](opt.semantic.callable-body-evidence.md), [opt.semantic.body-value-reuse](opt.semantic.body-value-reuse.md), [opt.compile.scheduler-delta-journal](opt.compile.scheduler-delta-journal.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
 
 ## Follow-up implementation detail (2026-12-05)
 
-Separate retained-session root costs from process-local scheduler activation. S10 root/revision isolation is explicit. See [SCN-024](../semantic-compilation-next-wave/SCN-024-retained-session-delta-floor.md), [SCN-025](../semantic-compilation-next-wave/SCN-025-live-universe-revisions.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.
+Separate retained-session root costs from process-local scheduler activation. S10 root/revision isolation is explicit. See [opt.semantic.retained-session-delta-floor](opt.semantic.retained-session-delta-floor.md), [opt.semantic.live-universe-revisions](opt.semantic.live-universe-revisions.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.

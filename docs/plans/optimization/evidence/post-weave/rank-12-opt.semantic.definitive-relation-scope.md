@@ -1,6 +1,6 @@
-# Rank 12 — SCN-009: Scoped Relation-Check Memoization
+# Rank 12 — opt.semantic.definitive-relation-scope: Scoped Relation-Check Memoization
 
-- **Ticket:** `SCN-009` (`docs/plans/semantic-compilation-next-wave/`)
+- **Ticket:** `opt.semantic.definitive-relation-scope` (`docs/plans/semantic-compilation-next-wave/`)
 - **Status:** `IMPLEMENTED / FOCUSED_TESTED`
 - **Verified on:** `feat/const-data` (`7c441349ce+`)
 

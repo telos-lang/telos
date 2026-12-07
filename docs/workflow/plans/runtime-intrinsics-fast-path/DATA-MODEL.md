@@ -202,7 +202,7 @@ pub enum RuntimeIntrinsicAuthoritySpec {
 
 First implementation emits only `ExactCallable`.
 
-`CertifiedWrapper` is reserved for RIF-006 once the certificate model is implemented.
+`CertifiedWrapper` is reserved for opt.runtime.source-wrapper-intrinsics once the certificate model is implemented.
 
 Do not include current-world/virtual target authority in the first version. If introduced later, it must be a new explicit variant with a separate materialization/cache contract.
 
@@ -806,7 +806,7 @@ A real canonical error is never converted into fallback.
 
 ## 26. Wrapper certificate model
 
-RIF-006 introduces a separate stable certificate row rather than overloading the intrinsic site.
+opt.runtime.source-wrapper-intrinsics introduces a separate stable certificate row rather than overloading the intrinsic site.
 
 Conceptually:
 

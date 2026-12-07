@@ -1,24 +1,24 @@
 # Status — semantic execution optimization
 
 Date: 2026-12-07  
-State: **PLANNED / NOT AUTHORIZED**  
+State: **WAVE A IMPLEMENTED / FOCUSED_TESTED** (Release gate G3 not run; opt.compile.qualification-baseline release baseline open)  
 Audit baseline: `5e18f8cfc8a3ea3f9d4ba3bcaad6e9fa622e8eff`
 
-No production implementation, benchmark, or qualification is claimed by this planning batch. Activate only after user authorization and G0 baseline, or record an explicit scoped exception for instrumentation. Existing SCO/SBUD/SCN/ARTF003 statuses remain unchanged.
+Wave A bounded slices were authorized and implemented with per-slice structural counters and reference-oracle differential tests. Release-level speedup qualification (G3) remains `NOT_RUN` pending opt.compile.qualification-baseline release baseline.
 
-| Rank | Ticket | State |
-|---:|---|---|
-| 1 | [opt.semantic.cfg-transfer](../../tasks/planned/semantic-execution-optimization/opt.semantic.cfg-transfer.md) | PLANNED |
-| 2 | [opt.semantic.inference-edge-worklist](../../tasks/planned/semantic-execution-optimization/opt.semantic.inference-edge-worklist.md) | PLANNED |
-| 3 | [opt.semantic.candidate-transaction](../../tasks/planned/semantic-execution-optimization/opt.semantic.candidate-transaction.md) | PLANNED |
-| 4 | [opt.semantic.candidate-pruning](../../tasks/planned/semantic-execution-optimization/opt.semantic.candidate-pruning.md) | PLANNED |
-| 5 | [opt.semantic.goal-memoization](../../tasks/planned/semantic-execution-optimization/opt.semantic.goal-memoization.md) | PLANNED |
-| 6 | [opt.semantic.substitution-deps](../../tasks/planned/semantic-execution-optimization/opt.semantic.substitution-deps.md) | PLANNED |
-| 7 | [opt.semantic.candidate-index](../../tasks/planned/semantic-execution-optimization/opt.semantic.candidate-index.md) | PLANNED |
-| 8 | [opt.compile.pre-provider-reuse](../../tasks/planned/semantic-execution-optimization/opt.compile.pre-provider-reuse.md) | PLANNED |
-| 9 | [opt.semantic.snapshot-delta](../../tasks/planned/semantic-execution-optimization/opt.semantic.snapshot-delta.md) | PLANNED |
-| 10 | [opt.compile.lazy-semantic-import](../../tasks/planned/semantic-execution-optimization/opt.compile.lazy-semantic-import.md) | PLANNED |
+| Arch Rank | Exec Order | Ticket | Scope | State |
+|---:|---:|---|---|---|
+| 2 | A1 | [opt.semantic.inference-edge-worklist](../../tasks/open/opt.semantic.inference-edge-worklist.md) | Whole-edge adjacency + `BTreeSet<EdgeId>` worklist + `edge_pairs` O(1) dedup | **IMPLEMENTED / FOCUSED_TESTED** ([log](../../logs/opt/2026-12-07-semantic-inference-edge-worklist.md)) |
+| 7 | A2 | [opt.semantic.candidate-index](../../tasks/open/opt.semantic.candidate-index.md) | `ConformanceSecondary` layered indexes + `TraitSurfaceTable` selector index + opt.semantic.open-world-candidate-buckets bucket authority verification | **IMPLEMENTED / FOCUSED_TESTED** ([log](../../logs/opt/2026-12-07-semantic-candidate-index-and-selector-buckets.md)) |
+| 5 | A3 | [opt.semantic.goal-memoization](../../tasks/open/opt.semantic.goal-memoization.md) | Hit-path slice only (`ScopedRelationCache::get` single lookup, borrow-only hit, precomputed `constraints_hash` on `GenericEvidenceEnvironment`) | **IMPLEMENTED / FOCUSED_TESTED** ([log](../../logs/opt/2026-12-07-semantic-relation-cache-hit-path.md)) |
+| 6 | A4 | [opt.semantic.substitution-deps](../../tasks/open/opt.semantic.substitution-deps.md) | Closed/disjoint slice only (`FreeTypeDeps` summary cache in `TypeStore`, pure `apply_with_arena_memo` fast exit) | **IMPLEMENTED / FOCUSED_TESTED** ([log](../../logs/opt/2026-12-07-semantic-substitution-closed-disjoint-deps.md)) |
+| 1 | B1 | [opt.semantic.cfg-transfer](../../tasks/planned/opt.semantic.cfg-transfer.md) | Full | PLANNED |
+| 3 | B2 | [opt.semantic.candidate-transaction](../../tasks/planned/opt.semantic.candidate-transaction.md) | Full | PLANNED |
+| 4 | B3 | [opt.semantic.candidate-pruning](../../tasks/planned/opt.semantic.candidate-pruning.md) | Full | PLANNED |
+| 8 | C1 | [opt.compile.pre-provider-reuse](../../tasks/planned/opt.compile.pre-provider-reuse.md) | Full | PLANNED |
+| 9 | C2 | [opt.semantic.snapshot-delta](../../tasks/planned/opt.semantic.snapshot-delta.md) | Full | PLANNED |
+| 10 | Gate | [opt.compile.lazy-semantic-import](../../tasks/planned/opt.compile.lazy-semantic-import.md) | Investigation gate | PLANNED |
 
-SCN-001 baseline remains open; SCN-007/008 provide focused infrastructure, not production replay elimination. SCN-004/005/006 remain outstanding; SCN-024 is measure-first. See [README](README.md) for actual execution order and [VERIFICATION](VERIFICATION.md) for gates.
+opt.compile.qualification-baseline baseline remains open; opt.semantic.flow-transfer-identity/008 provide focused infrastructure, not production replay elimination. opt.semantic.open-world-candidate-buckets/005/006 remain outstanding; opt.semantic.retained-session-delta-floor is measure-first. See [README](README.md) for actual execution order and [VERIFICATION](VERIFICATION.md) for gates.
 
-On authorization, maintain lifecycle placement and the task registry according to repository workflow; link each evidence record and reconcile existing owner tickets without double-counting completed work.
+Keep lifecycle placement and task links current as remaining work progresses; link each evidence record and reconcile existing owner tickets without double-counting completed work.

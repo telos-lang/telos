@@ -4,7 +4,7 @@
 
 Runtime optimization is safe only when the VM can state why a fast path remains equivalent to generic Telos semantics.
 
-This document defines the common vocabulary RTO-002 through RTO-012 should use.
+This document defines the common vocabulary opt.call.predecoded-call-sites through opt.runtime.interpreter-tiering-and-jit-readiness should use.
 
 ## Three different identities
 
@@ -42,7 +42,7 @@ These identities can coexist in one guard but must remain conceptually distinct.
 
 ### Class A — shape-only optimization
 
-Example: RTO-002 predecoded invocation layout.
+Example: opt.call.predecoded-call-sites predecoded invocation layout.
 
 Authority:
 
@@ -60,7 +60,7 @@ This is the safest optimization category.
 
 ### Class B — observed cache specialization
 
-Example: ordinary monomorphic inline cache, RTO-010 DispatchKey guard.
+Example: ordinary monomorphic inline cache, opt.runtime.dispatch-key-inline-cache-guard DispatchKey guard.
 
 Authority:
 
@@ -79,7 +79,7 @@ Fallback:
 
 ### Class C — compiler-authorized numeric specialization
 
-First RTO-003 slice.
+First opt.runtime.numeric-operator-specialization slice.
 
 Authority:
 
@@ -102,7 +102,7 @@ A later adaptive two-candidate quickening state, if added, remains disposable.
 
 ### Class D — compiler-selected current-world target
 
-Example: RTO-004 selected direct call.
+Example: opt.call.statically-selected-direct-invoke selected direct call.
 
 Authority:
 
@@ -235,7 +235,7 @@ For a future JIT, deoptimization additionally requires:
 - exception/control state;
 - fiber/frame identity.
 
-RTO-012 should build on the same guard vocabulary rather than invent new invalidation semantics.
+opt.runtime.interpreter-tiering-and-jit-readiness should build on the same guard vocabulary rather than invent new invalidation semantics.
 
 ## Testing invalidation
 

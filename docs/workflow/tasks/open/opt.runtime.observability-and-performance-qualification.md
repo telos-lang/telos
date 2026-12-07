@@ -1,6 +1,10 @@
-# OPT-010 — Establish attributable performance baselines and regression gates
+---
+ticket_code: T0043
+---
 
-Priority: P0 for instrumentation; final qualification last | State: OPEN / PARTIAL — matched Ecom runtime baselines and counters exist; compilation, resource, and package qualification remain | Classification: measurement gap | Workstreams: T00, T60 | Depends on: none for instrumentation; final gate depends on OPT-001–009.
+# opt.runtime.observability-and-performance-qualification — Establish attributable performance baselines and regression gates
+
+Priority: P0 for instrumentation; final qualification last | State: OPEN / PARTIAL — matched Ecom runtime baselines and counters exist; compilation, resource, and package qualification remain | Classification: measurement gap | Workstreams: T00, T60 | Depends on: none for instrumentation; final gate depends on opt.runtime.typing-authority–009.
 
 Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 2026-12-02. Source locations refer to that inspection; line numbers may drift. No fresh executable measurements in this audit.
 
@@ -8,8 +12,8 @@ Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 202
 
 Current evidence demonstrates useful structural improvements and successful earlier packages, but is not a controlled release performance baseline.
 
-- [Parser](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-typing-followup/opt-followup-parser.log): 102/102, 125.53 s, 1,192,083,456 bytes maximum RSS; [HTTP](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-typing-followup/opt-followup-http.log): 6/6, 49.90 s, 955,482,112 bytes RSS. Single earlier debug CLI runs combine compile/install/runtime, not isolated guest phase or matched speedup.
-- [Earlier typing matrix](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-typing-followup/opt-typing-matrix.log) 84/84; [later fresh Universe matrix](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/typing-fresh.log) 84/84 before further semantic edits. No claim these prove current dirty revision. Latest Ecom exits before execution (OPT-009).
+- [Parser](../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-typing-followup/opt-followup-parser.log): 102/102, 125.53 s, 1,192,083,456 bytes maximum RSS; [HTTP](../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-typing-followup/opt-followup-http.log): 6/6, 49.90 s, 955,482,112 bytes RSS. Single earlier debug CLI runs combine compile/install/runtime, not isolated guest phase or matched speedup.
+- [Earlier typing matrix](../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-typing-followup/opt-typing-matrix.log) 84/84; [later fresh Universe matrix](../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/typing-fresh.log) 84/84 before further semantic edits. No claim these prove current dirty revision. Latest Ecom exits before execution (opt.semantic.package-correctness-blockers).
 - Existing `telos-observability/src/metric.rs` and `telos-core/examples/perf_observability_profile.rs` support query/relation/store counters, specialization requests/hits/misses, adapter and hierarchy counts, binding recipe instantiations and environment insertion. Extend current infrastructure. No validated full package phase attribution, native allocation bytes, live metadata plateau, release scaling or observer overhead measurements.
 - Worktree is concurrent; HEAD alone is not the source fingerprint. Distinguish producer, Universe and source hashes. Historical scratch paths are not permanent evidence.
 
@@ -19,7 +23,7 @@ Current evidence demonstrates useful structural improvements and successful earl
 - Record world scans/records visited, actual query executions and reasons, adapter builds, hierarchy builds, specialization/recipe/proof requests and reuse, type/environment/evidence inserts and live bytes, overlay copies/commit, cache occupancy/evictions, class-map copies, guest instruction work, and native/guest allocation attribution. Counters should reflect actual performed work; absent measurements are not zero.
 - Pin branch, HEAD, full dirty-source fingerprint, build features, executable and Universe fingerprints, hardware, input/cases and target cache state. Isolate artifacts and build directories; no canonical Universe mutation. Save stdout/stderr, exit code, wall/user/sys, RSS, allocation and phase output. Note concurrent modifications.
 - Use exact assertions in controlled workloads; vary unrelated installed metadata independently of relevant graph size, distinct specializations and workload length. Run cold/warm and retained-session incremental fixtures. Compare identical input/build policies; use at least five successful trials (three expensive cold with disclosure), median and range.
-- Use current [acceptance](../../../../plans/optimization/01-initial-typing-performance/ACCEPTANCE.md) and [protocol](../../../../plans/optimization/01-initial-typing-performance/verification/protocol.md). Provisional targets: 120 s cold heavy build, 10 s unchanged build, 3 s representative retained-session body edit, 30 s parser/HTTP guest suites, 60 s representative Ecom guest, 2 GiB peak RSS. Do not count host Rust rebuild or initial Universe generation as package timing; measure separately. Revisions to targets require evidence and explicit decision.
+- Use current [acceptance](../../../plans/optimization/01-initial-typing-performance/ACCEPTANCE.md) and [protocol](../../../plans/optimization/01-initial-typing-performance/verification/protocol.md). Provisional targets: 120 s cold heavy build, 10 s unchanged build, 3 s representative retained-session body edit, 30 s parser/HTTP guest suites, 60 s representative Ecom guest, 2 GiB peak RSS. Do not count host Rust rebuild or initial Universe generation as package timing; measure separately. Revisions to targets require evidence and explicit decision.
 
 ## Acceptance
 
@@ -31,7 +35,7 @@ Current evidence demonstrates useful structural improvements and successful earl
 
 ### Measurement contract
 
-Use existing telos-observability recorder and profile harness, adding missing instrumentation rather than an independent telemetry format. An isolated Universe build now reports 90.520 s semantic, 15.899 s encoding and 18,098 recomputed queries (see [newer debug phase report](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-post-family-universe-build.txt)). This is useful for prioritization but not a normal release baseline. Separate toolchain build, Universe preparation, package compile, artifact admission/installation and actual guest execution; account for bootstrap/module initialization where applicable.
+Use existing telos-observability recorder and profile harness, adding missing instrumentation rather than an independent telemetry format. An isolated Universe build now reports 90.520 s semantic, 15.899 s encoding and 18,098 recomputed queries (see [newer debug phase report](../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-post-family-universe-build.txt)). This is useful for prioritization but not a normal release baseline. Separate toolchain build, Universe preparation, package compile, artifact admission/installation and actual guest execution; account for bootstrap/module initialization where applicable.
 
 | Metric kind | Examples | Interpretation |
 |---|---|---|
@@ -83,8 +87,8 @@ See `../audits/2026-12-03-architecture-verification/performance-attribution.md`.
 
 ## 2026-12-05 — residual execution linkage
 
-The [next-wave program](../../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-001](../semantic-compilation-next-wave/SCN-001-qualification-baseline.md), [SCN-023](../semantic-compilation-next-wave/SCN-023-final-qualification.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+The [next-wave program](../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [opt.compile.qualification-baseline](opt.compile.qualification-baseline.md), [opt.compile.final-qualification](opt.compile.final-qualification.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
 
 ## Follow-up implementation detail (2026-12-05)
 
-Green verdict vs actual provider-free settlement vs value service must be separate; no-op stats cannot be default unmeasured. See [SCN-001](../semantic-compilation-next-wave/SCN-001-qualification-baseline.md), [SCN-023](../semantic-compilation-next-wave/SCN-023-final-qualification.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.
+Green verdict vs actual provider-free settlement vs value service must be separate; no-op stats cannot be default unmeasured. See [opt.compile.qualification-baseline](opt.compile.qualification-baseline.md), [opt.compile.final-qualification](opt.compile.final-qualification.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.

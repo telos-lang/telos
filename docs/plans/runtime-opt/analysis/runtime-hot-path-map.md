@@ -20,7 +20,7 @@ Residual work:
 - frame/IP/stack-offset state is read from the frame structure each iteration;
 - dispatch remains a Rust `match` over `Bytecode`.
 
-Owned by RTO-007/RTO-008 after RTO-001 establishes magnitude.
+Owned by opt.bytecode.interpreter-frame-registerization/opt.runtime.safepoint-polling-fast-path after opt.runtime.ecom-attribution establishes magnitude.
 
 ## Ordinary send
 
@@ -44,7 +44,7 @@ Current sequence includes:
 
 The inline cache is real, but it does not by itself make the prefix above cheap.
 
-RTO-002 moves structural call metadata out of this path. RTO-004 adds direct selected execution. RTO-010 makes the receiver cache guard cheaper.
+opt.call.predecoded-call-sites moves structural call metadata out of this path. opt.call.statically-selected-direct-invoke adds direct selected execution. opt.runtime.dispatch-key-inline-cache-guard makes the receiver cache guard cheaper.
 
 ## Selector and invocation shape
 
@@ -58,7 +58,7 @@ Decoding yields owned selector structure. This is appropriate for cold/reflectio
 
 ### `telos-core/src/method/object.rs::InvocationLayout`
 
-This remains the semantic/runtime authority for physical lanes. RTO-002 should create a compact executable form or shared interned layout rather than introducing a conflicting lane model.
+This remains the semantic/runtime authority for physical lanes. opt.call.predecoded-call-sites should create a compact executable form or shared interned layout rather than introducing a conflicting lane model.
 
 ## Call activation
 
@@ -78,7 +78,7 @@ The activation stack carries:
 - selected-send/world context;
 - native reentry context where relevant.
 
-This machinery is semantically necessary in the general case. RTO-004/RTO-005/RTO-007 aim to make the proven-empty/proven-selected common cases cheaper without deleting the general path.
+This machinery is semantically necessary in the general case. opt.call.statically-selected-direct-invoke/opt.call.bound-exact-call-fast-path/opt.bytecode.interpreter-frame-registerization aim to make the proven-empty/proven-selected common cases cheaper without deleting the general path.
 
 ## Bytecode and chunk
 
@@ -88,7 +88,7 @@ Existing fused instructions prove the repository accepts behavior-invariant byte
 
 ### `telos-core/src/chunk.rs::Chunk`
 
-Chunk already stores parallel executable metadata, send-site semantics and inline-cache side tables. RTO-002 should extend this executable metadata rather than create a VM-global side database keyed by source ranges.
+Chunk already stores parallel executable metadata, send-site semantics and inline-cache side tables. opt.call.predecoded-call-sites should extend this executable metadata rather than create a VM-global side database keyed by source ranges.
 
 ## Numeric execution
 
@@ -107,7 +107,7 @@ Current operator lowering already has a dedicated bilateral state machine:
 
 The compiler can remove one candidate when semantic lowering proves it non-executable.
 
-Therefore RTO-003 optimizes the **remaining emitted bilateral execution**, not a hypothetical ordinary-send-only operator path.
+Therefore opt.runtime.numeric-operator-specialization optimizes the **remaining emitted bilateral execution**, not a hypothetical ordinary-send-only operator path.
 
 ### Numeric kernels — `primitive/number.rs`, `primitive/int.rs`
 
@@ -122,7 +122,7 @@ bilateral preference/candidate bytecodes
  -> immediate numeric helper
 ```
 
-BigInt cloning remains separate OPT-019 work.
+BigInt cloning remains separate opt.runtime.numeric-native-boundaries-and-value-operations work.
 
 ## Field/component and product access
 
@@ -149,7 +149,7 @@ Object::Data classification
 
 and some fallback paths repeat classification/lookup.
 
-RTO-006 targets this residual descriptor/layout/projection work and integration with LANG005 virtual products.
+opt.data.component-field-access-specialization targets this residual descriptor/layout/projection work and integration with LANG005 virtual products.
 
 ### Ordinary class fields / ADT payloads
 
@@ -167,7 +167,7 @@ For virtualized Data, the best component read is a scalar local read, not a fast
 ### `telos-core/src/value/repr.rs`
 ### `telos-core/src/chunk.rs::InlineCache`
 
-A warm ordinary send currently needs behavior identity before the IC predicate. PERF004's DispatchKey **concept** remains the starting point, but its old claim that the upper 24 metadata bits are reserved is stale: current `Value` uses them for Some specialization. RTO-010 defines the corrected depth-discriminated layout and semantic-metadata masking.
+A warm ordinary send currently needs behavior identity before the IC predicate. PERF004's DispatchKey **concept** remains the starting point, but its old claim that the upper 24 metadata bits are reserved is stale: current `Value` uses them for Some specialization. opt.runtime.dispatch-key-inline-cache-guard defines the corrected depth-discriminated layout and semantic-metadata masking.
 
 ## Heap and GC
 
@@ -175,7 +175,7 @@ A warm ordinary send currently needs behavior identity before the IC predicate. 
 ### `telos-core/src/vm/gc.rs::service_gc_safepoint`
 ### `VM::force_gc`
 
-Existing OPT-013 documents stale mutation accounting and object-count pressure. RTO-011 narrows the first runtime-opt question to Ecom: what object kinds/bytes are produced per pricing iteration, and what fraction of measured time is allocation/collection?
+Existing opt.heap.guest-allocation-and-collection documents stale mutation accounting and object-count pressure. opt.heap.ecom-allocation-gc-pressure narrows the first runtime-opt question to Ecom: what object kinds/bytes are produced per pricing iteration, and what fraction of measured time is allocation/collection?
 
 ## Family and exact callable capabilities
 
@@ -197,7 +197,7 @@ This is already a frozen binding and activates through `activate_bound_method`.
 
 Captured immutable snapshots with their own semantics.
 
-Pricing's `let apply = &policy.apply(_)` must be traced to one of these runtime representations. RTO-005 optimizes the actual representation without collapsing their semantic differences.
+Pricing's `let apply = &policy.apply(_)` must be traced to one of these runtime representations. opt.call.bound-exact-call-fast-path optimizes the actual representation without collapsing their semantic differences.
 
 ## Compiler/lowering seams
 
@@ -205,7 +205,7 @@ Pricing's `let apply = &policy.apply(_)` must be traced to one of these runtime 
 ### executable semantic lowering under `telos-core/src/modules/semantic_lowering/`
 ### compiler artifact executable prototype schema
 
-RTO-002/RTO-004 require lowering work, not only VM changes. The executable must carry structured call-site identity so loaded artifacts receive the same optimization as source-compiled execution. Any wire/schema change must be versioned and validated; source-only hidden metadata is not sufficient.
+opt.call.predecoded-call-sites/opt.call.statically-selected-direct-invoke require lowering work, not only VM changes. The executable must carry structured call-site identity so loaded artifacts receive the same optimization as source-compiled execution. Any wire/schema change must be versioned and validated; source-only hidden metadata is not sufficient.
 
 
 ## Concrete current ordinary-send trace
@@ -233,7 +233,7 @@ Only at that point can the ordinary direct-method cache hit be used.
 
 Even the cached-rest-method branch decodes the selector again to recover positional and label structure.
 
-This trace should be the baseline against which RTO-002 is implemented. The desired warm fixed-arity non-Family path is closer to:
+This trace should be the baseline against which opt.call.predecoded-call-sites is implemented. The desired warm fixed-arity non-Family path is closer to:
 
 ```text
 stack window
@@ -257,7 +257,7 @@ Every removed step must either move to lowering/admission or remain on the miss/
 - exact trait selection targets;
 - runtime type recipes.
 
-This is important because RTO-002/RTO-004 do not need to invent a parallel metadata subsystem. The preferred direction is to add a small invocation-site projection beside the existing semantic pool and portable artifact representation.
+This is important because opt.call.predecoded-call-sites/opt.call.statically-selected-direct-invoke do not need to invent a parallel metadata subsystem. The preferred direction is to add a small invocation-site projection beside the existing semantic pool and portable artifact representation.
 
 ## Selected-call precedent
 
@@ -269,7 +269,7 @@ semantic proof product
   -> VM consumes exact selection without checker search state
 ```
 
-RTO-004 generalizes this principle to more compiler-proven exact call sites.
+opt.call.statically-selected-direct-invoke generalizes this principle to more compiler-proven exact call sites.
 
 ## Existential requirement path as a warning
 
@@ -289,14 +289,14 @@ Avoid fixing only `invoke_at` while leaving other exact selected paths to rebuil
 | Work | Runtime-dependent? | Move out of hot path? |
 |---|---:|---:|
 | receiver value | yes | no |
-| receiver behavior identity | yes | make cheaper, RTO-010 |
+| receiver behavior identity | yes | make cheaper, opt.runtime.dispatch-key-inline-cache-guard |
 | exact selector identity | no | yes, site metadata |
 | selector base/kind | no | yes |
 | positional/label layout | no | yes |
 | send boundary classification | no | yes |
 | source range | no | already indexed |
 | current/captured dispatch world | yes | cannot remove; can make guard/capture cheaper |
-| exact method target | sometimes compiler-proven | RTO-004 |
+| exact method target | sometimes compiler-proven | opt.call.statically-selected-direct-invoke |
 | generic environment | sometimes runtime-dependent | precompute recipe; materialize only if needed |
 | checked argument/result validation | value-dependent | retain where required |
 | route predicate admission | value-dependent | retain; immutable route-shape validation moves elsewhere |

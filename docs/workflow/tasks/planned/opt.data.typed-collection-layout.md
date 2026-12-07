@@ -1,3 +1,7 @@
+---
+ticket_code: T0033
+---
+
 # opt.data.typed-collection-layout — Specialize homogeneous collection layout for exact transparent Data
 
 State: **PLANNED / NOT AUTHORIZED**  
@@ -5,8 +9,8 @@ Rank: **17 of 17**
 Priority: **P3**  
 Estimated effort: **XL**  
 Expected benefit: **Very high in data-heavy collections**  
-Plan: [evaluate-data-opt](../../../../plans/evaluate-data-opt/README.md)  
-Register: [ticket register](../../../../plans/evaluate-data-opt/tickets/README.md)
+Plan: [evaluate-data-opt](../../../plans/evaluate-data-opt/README.md)  
+Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
 
 ## Objective
 

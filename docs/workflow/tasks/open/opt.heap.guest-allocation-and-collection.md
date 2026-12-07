@@ -1,6 +1,10 @@
-# OPT-013 — Make guest heap accounting and GC proportional to memory pressure
+---
+ticket_code: T0046
+---
 
-Priority: P0 for budget correctness/performance; P1 collector tuning | State: OPEN | Evidence: source-confirmed scans, incomplete size estimates and object-count-only trigger | Dependencies: OPT-003 typing metadata roots; OPT-012 budget consumer. Ownership: MEMM001, PERF004.
+# opt.heap.guest-allocation-and-collection — Make guest heap accounting and GC proportional to memory pressure
+
+Priority: P0 for budget correctness/performance; P1 collector tuning | State: OPEN | Evidence: source-confirmed scans, incomplete size estimates and object-count-only trigger | Dependencies: opt.runtime.metadata-memory-and-resource-lifetime typing metadata roots; opt.runtime.interpreter-safepoints-and-execution-control budget consumer. Ownership: MEMM001, PERF004.
 
 Audit: 2026-12-02, feat/const-data, HEAD b57dc17db6347a6f4e38e36ee6316f52ebc7a471 plus concurrent dirty source (106 status entries at start). Source review only; no new timing or test result. Names/line ranges refer to inspected checkout. Coordinate existing implementation programs; do not duplicate their completed work.
 
@@ -12,9 +16,9 @@ Heap::collect (~856–914) allocates fresh SecondaryMap marks and gray Vec, trac
 
 ## Solution
 
-Establish an explicit logical retained-byte accounting model. Audit allocation and every capacity-changing mutable collection operation (push/splice/clear/reserve/thaw/freeze, map rehash/compaction, buffers, fiber stack/frame storage, bigint limbs, object-specific boxed payload and side-table growth). Update a per-object or aggregate ledger by before/after retained capacity at mutation boundaries; count shared backing once under a documented ownership scheme. Keep guest heap and Rust-side runtime metadata separate (OPT-003). Do not label logical estimates exact allocator bytes; calibrate with allocation profiles.
+Establish an explicit logical retained-byte accounting model. Audit allocation and every capacity-changing mutable collection operation (push/splice/clear/reserve/thaw/freeze, map rehash/compaction, buffers, fiber stack/frame storage, bigint limbs, object-specific boxed payload and side-table growth). Update a per-object or aggregate ledger by before/after retained capacity at mutation boundaries; count shared backing once under a documented ownership scheme. Keep guest heap and Rust-side runtime metadata separate (opt.runtime.metadata-memory-and-resource-lifetime). Do not label logical estimates exact allocator bytes; calibrate with allocation profiles.
 
-Trigger GC on object pressure OR tracked byte pressure with minimum thresholds, live-size-aware growth and existing low-yield backoff. Check hard policy limits on guest-reachable allocation/resize before publication where required; do not force collection during heap allocation, because Rust locals may be unrooted. Latch and service at safepoint; reserve fallibly and return typed limit where existing resource contract demands. Integrate OPT-012 gauge access. Include large object/resize cases and prevent a single enormous allocation bypassing policy simply because object count small.
+Trigger GC on object pressure OR tracked byte pressure with minimum thresholds, live-size-aware growth and existing low-yield backoff. Check hard policy limits on guest-reachable allocation/resize before publication where required; do not force collection during heap allocation, because Rust locals may be unrooted. Latch and service at safepoint; reserve fallibly and return typed limit where existing resource contract demands. Integrate opt.runtime.interpreter-safepoints-and-execution-control gauge access. Include large object/resize cases and prevent a single enormous allocation bypassing policy simply because object count small.
 
 During collection, accumulate survivor estimates in existing sweep/retain traversal or mark traversal as appropriate (ensure shared allocations not double counted). Avoid separate whole-heap recount if ledger exact. Reuse root/gray/mark scratch capacity across collections only if reset/generation safety is proven; SecondaryMap marks keyed by generational ObjRef, stale marks forbidden. Account retained scratch and cap capacity after high-water bursts. Prefer visitor-based tracing if it removes temporary root allocations without losing root coverage. Keep exhaustive VM destructure root audit. Do not introduce moving/generational GC until allocation/trace/sweep data establishes need and write barriers/root model proven.
 

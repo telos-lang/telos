@@ -1,4 +1,8 @@
-# SCN-004 — Partition open-world candidate authority (ARTF003 S8)
+---
+ticket_code: T0093
+---
+
+# opt.semantic.open-world-candidate-buckets — Partition open-world candidate authority (ARTF003 S8)
 
 Priority: **P0 incremental correctness**  
 State: **OPEN — S8 open-world candidate authority remains unimplemented**\
@@ -7,10 +11,10 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 
 ## Existing ownership / references
 
-- [SCO-012-cross-process-body-proof-persistence](../semantic-compilation-optimization/SCO-012-cross-process-body-proof-persistence.md)
-- [OPT-005-compiler-incremental-query-locality](../optimization/OPT-005-compiler-incremental-query-locality.md)
+- [opt.semantic.cross-process-body-proof-persistence](opt.semantic.cross-process-body-proof-persistence.md)
+- [opt.compile.incremental-query-locality](opt.compile.incremental-query-locality.md)
 
-[Program](../../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -30,11 +34,11 @@ Inventory positive, negative and fallback searches: visible names/aliases, inher
 
 OW-01–05: unrelated candidate unchanged, matching addition invalidates, negative hit remains green only under complete unchanged authority, removal/blanket/conditional/import changes invalidate, ambiguity and cold parity. Count bucket reads, candidates and fanout.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Candidate completeness contract
 
-Existing `QueryKey::TraitDispatchBucket` is in [db/key.rs](../../../../../telos-semantic/src/db/key.rs). Audit candidate discovery at [impls.rs](../../../../../telos-semantic/src/impls.rs), [traits.rs](../../../../../telos-semantic/src/traits.rs), [generic_evidence.rs](../../../../../telos-semantic/src/generic_evidence.rs) and [checker context](../../../../../telos-semantic/src/checker/context.rs). Proposed bucket names are not assertions that these variants already exist.
+Existing `QueryKey::TraitDispatchBucket` is in [db/key.rs](../../../../telos-semantic/src/db/key.rs). Audit candidate discovery at [impls.rs](../../../../telos-semantic/src/impls.rs), [traits.rs](../../../../telos-semantic/src/traits.rs), [generic_evidence.rs](../../../../telos-semantic/src/generic_evidence.rs) and [checker context](../../../../telos-semantic/src/checker/context.rs). Proposed bucket names are not assertions that these variants already exist.
 
 For each resolver build a table of lookup input, enumeration universe, candidate filter/order, negative result path, observed keys, producer and mutation sites. For a conformance request on trait T and concrete head H, record all buckets that can contribute: exact (T,H), generic/blanket (T,*), inherited/derived routes if consulted, applicable visibility and dependency authority; for an unresolved head use conservative family completeness. Name lookup must include ordered scope/import shadowing, explicit absent buckets and fallback modules. Fingerprint ordered candidate identity plus selection-relevant product dependencies; generic guard changes may invalidate even when identity list is unchanged. Do not hash only the winning witness. Do not treat an empty bucket as missing query: publish an explicit empty product.
 

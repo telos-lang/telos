@@ -88,7 +88,7 @@ Collect:
 - finite grants, if any;
 - terminal source/work site.
 
-Acceptance after SBUD-004/005: normal policy completes without helper extraction and without raising the baseline global threshold as the fix.
+Acceptance after opt.semantic.cfg-worklist-loop-fixed-point-analysis/005: normal policy completes without helper extraction and without raising the baseline global threshold as the fix.
 
 ## F. Synthetic scaling families
 
@@ -167,11 +167,11 @@ Required budget-specific counters:
 - flow bindings/fields/proofs visited in joins/widens/keys;
 - authoritative relation requests and terminal outcomes.
 
-Reuse SCO-014/OPT-010 counters for solver/allocation details rather than duplicating telemetry.
+Reuse opt.runtime.allocation-and-memory-observability/opt.runtime.observability-and-performance-qualification counters for solver/allocation details rather than duplicating telemetry.
 
 ## J. Repository guard checks
 
-After SBUD-011:
+After opt.semantic.bounded-authoritative-relation-calls:
 
 ~~~text
 rg 'relation::is_subtype\(|\bis_subtype\('   telos-semantic/src/checker   telos-semantic/src/traits.rs   telos-semantic/src/impls.rs   telos-semantic/src/enum_requirements.rs
@@ -179,7 +179,7 @@ rg 'relation::is_subtype\(|\bis_subtype\('   telos-semantic/src/checker   telos-
 
 Every remaining production hit must be explicitly classified as non-authoritative or migrated.
 
-After SBUD-002, audit:
+After opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes, audit:
 
 ~~~text
 rg 'QueryBudget::default\(\)|QueryBudget::new\(|CancellationToken::new\(\)'   telos-semantic/src telos-core/src

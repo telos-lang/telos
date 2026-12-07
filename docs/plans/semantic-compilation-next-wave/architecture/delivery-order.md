@@ -1,6 +1,6 @@
 # Delivery order and integration boundaries
 
-This is a patch ordering contract, not a rival canonical lifecycle. [ARTF003](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md) remains authoritative for promotion. SCN-001A instrument/capture relevant baseline before optimization; 001B completes full campaign independently.
+This is a patch ordering contract, not a rival canonical lifecycle. [ARTF003](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md) remains authoritative for promotion. opt.compile.qualification-baseline (slice A) instrument/capture relevant baseline before optimization; 001B completes full campaign independently.
 
 | Patch group | Hard prerequisite | Coordination / completion gate |
 |---|---|---|
@@ -25,7 +25,7 @@ This is a patch ordering contract, not a rival canonical lifecycle. [ARTF003](..
 | 022 promotion decisions | baseline, after major locality improvements for final ranking | each promoted candidate separate scoped work |
 | 024 retained root floor | 001A | 002/003 delta source; 013 independent |
 | 025 live Universe | 001A, 003 contract | early root isolation possible; canonical S10 integration after S9 |
-| 026 S13 decision | 006 and actual metrics | existing SCO-011 reuse first |
+| 026 S13 decision | 006 and actual metrics | existing opt.semantic.incremental-lowering-query-graph reuse first |
 | 023 integrated qualification | all applicable tasks and explicit conditional decisions | no unresolved correctness gate marked closed |
 
 Do not treat ticket number as topological ordering (023 is terminal). Each patch must preserve existing regression tests, stage atomicity and exact budget behavior. A task that is only partially landed may be used by another task through its explicit completed seam; document exact commit and contract. Avoid concurrent edits to the same source owner (session.rs for 002–006/024; context.rs for 007–012; execute.rs/engine.rs for 014–016). Agree seam first, sequence edits, never overwrite another implementer.

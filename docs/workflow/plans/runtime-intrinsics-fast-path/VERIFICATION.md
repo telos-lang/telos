@@ -314,7 +314,7 @@ Add instrumentation/test hooks sufficient to assert class lookup count stays zer
 
 For a `Guaranteed` site:
 
-- RIF-016 has published an explicit verifiable guarantee basis;
+- opt.proof.guaranteed-representation-proofs has published an explicit verifiable guarantee basis;
 - the first accepted basis is `CanonicalDomain`;
 - artifact admission independently proves the exact operation/callable domain has the claimed unique physical representation;
 - compiler/admission emits `RuntimeIntrinsic`;
@@ -566,7 +566,7 @@ Intrinsic execution must not expose internal helper/native source locations.
 
 ## 28. Wrapper certificate tests
 
-When RIF-006 lands:
+When opt.runtime.source-wrapper-intrinsics lands:
 
 - valid trivial wrapper certifies;
 - body edit invalidates;
@@ -581,7 +581,7 @@ When RIF-006 lands:
 
 ## 29. Post-emission CFG/branch-inventory tests
 
-Before quickening/fusion acceptance, RIF-015 must prove the in-memory independent-entry inventory includes every implementation-time relative branch form.
+Before quickening/fusion acceptance, opt.bytecode.cfg-transform-safety must prove the in-memory independent-entry inventory includes every implementation-time relative branch form.
 
 At the audited baseline this includes at least:
 
@@ -609,15 +609,15 @@ Tests must demonstrate the existing superinstruction pass refuses to fuse across
 For local/local and local/constant input plans:
 
 - only statically adjacent eligible producer patterns quicken;
-- RIF-015 reports no independent entry into the producer/intrinsic interior;
+- opt.bytecode.cfg-transform-safety reports no independent entry into the producer/intrinsic interior;
 - debugger/exact-step mode can disable quickening;
 - stack/provenance remains equivalent;
 - portable artifact unchanged;
 - result/error parity exact;
-- physical producer dispatch is not skipped unless the RTO-008 batching/service-cadence contract authorizes it;
+- physical producer dispatch is not skipped unless the opt.runtime.safepoint-polling-fast-path batching/service-cadence contract authorizes it;
 - when batching is disabled/service is due, execution falls back to ordinary physical opcode boundaries.
 
-Add a control fixture that requests/observes execution-control service between logical producer/intrinsic operations and prove quickening does not make that service observably late under the accepted RTO-008 policy.
+Add a control fixture that requests/observes execution-control service between logical producer/intrinsic operations and prove quickening does not make that service observably late under the accepted opt.runtime.safepoint-polling-fast-path policy.
 
 ---
 
@@ -631,8 +631,8 @@ Verify:
 - source span/error provenance remains at comparison/branch site as specified;
 - NaN/unordered Float predicates preserve semantics;
 - exact stepping disables or expands fusion where required;
-- RIF-015 reports no independent entry into the fused predicate/branch interior;
-- physical branch dispatch is skipped only under the RTO-008 batching/service-cadence contract;
+- opt.bytecode.cfg-transform-safety reports no independent entry into the fused predicate/branch interior;
+- physical branch dispatch is skipped only under the opt.runtime.safepoint-polling-fast-path batching/service-cadence contract;
 - when batching is not legal, the same artifact executes the unfused logical instructions.
 
 ---

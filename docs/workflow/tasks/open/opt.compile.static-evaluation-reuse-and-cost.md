@@ -1,6 +1,10 @@
-# OPT-007 — Make static execution reuse and resource cost explicit
+---
+ticket_code: T0040
+---
 
-Priority: P1; correctness blocker in OPT-009 is P0 | State: OPEN, existing memoization present | Classification: source-confirmed memo infrastructure; cross-root reuse and costs unqualified | Workstream: T40.5–T40.6 | Depends on: OPT-009 for failing const fixtures, OPT-010 for measurements.
+# opt.compile.static-evaluation-reuse-and-cost — Make static execution reuse and resource cost explicit
+
+Priority: P1; correctness blocker in opt.semantic.package-correctness-blockers is P0 | State: OPEN, existing memoization present | Classification: source-confirmed memo infrastructure; cross-root reuse and costs unqualified | Workstream: T40.5–T40.6 | Depends on: opt.semantic.package-correctness-blockers for failing const fixtures, opt.runtime.observability-and-performance-qualification for measurements.
 
 Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 2026-12-02. Source locations refer to that inspection; line numbers may drift. No fresh executable measurements in this audit.
 
@@ -11,11 +15,11 @@ Static evaluation must not repeat expensive canonical computations unnecessarily
 - `static_eval/machine.rs` already has `application_memo` and `call_memo` (~433, 471), `StaticApplicationMemoKey` (~511) distinguishing canonical/checked-source authority, and `StaticCallKey` (~541) including callable, receiver, arguments, type bindings and evidence fingerprints. Existing call memoization is disabled in effectful contexts. `begin_memo_scope`, `replay_memo_cost`, `finish_memo_scope` (~9047–9066) account for cached evaluation cost.
 - `take_application_memo` and `with_application_memo` (~1532) exist; a source search in telos-semantic/src found only those definitions, not consumers. Audit external callers, evaluator root lifetimes, canonical value-store lineage, and query product reuse before concluding there is lost cross-root reuse.
 - Reification, value-classified parameter import and reflected binary operand order have recent correctness changes. Current optimization must preserve their transactional, metered behavior.
-- Earlier Ecom failures `fiscal::staticQuote`, `commercial_units::referenceCharge` were invalid operands, not established performance budget failures. The newer publication blocker is tracked separately in OPT-009; do not treat disappearance of first diagnostic as proof all constants reduce.
+- Earlier Ecom failures `fiscal::staticQuote`, `commercial_units::referenceCharge` were invalid operands, not established performance budget failures. The newer publication blocker is tracked separately in opt.semantic.package-correctness-blockers; do not treat disappearance of first diagnostic as proof all constants reduce.
 
 ## Evidence and scope
 
-[Static callable suite](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/static-callables-final.log), [value parameter reification](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/parameter-reification.log), [source-denied reflected callable](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/reflected-source-denied.log), [previous Ecom failure](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-typing-followup/opt-followup-ecom.log). Existing suite reportedly 44/44 before latest edits; rerun as needed.
+[Static callable suite](../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/static-callables-final.log), [value parameter reification](../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/parameter-reification.log), [source-denied reflected callable](../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/reflected-source-denied.log), [previous Ecom failure](../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-typing-followup/opt-followup-ecom.log). Existing suite reportedly 44/44 before latest edits; rerun as needed.
 
 - Measure evaluations, memo hits, replayed fuel versus actual instructions, node imports, allocations, residual graphs and repeat invocations across static roots and packages. Separate semantic cost accounting from physical compute.
 - Reuse existing memo contracts rather than inventing parallel caches. If sharing across evaluators, require compatible definition/evidence/source authority and canonical value/type lineage; translate portable identities where necessary. Respect observable allocation identity, effectful contexts, fuel and allocation accounting. Do not give unmetered work simply because an earlier evaluation was cached.
@@ -60,7 +64,7 @@ Do not make a program admissible solely because some other evaluation warmed a c
 2. For measured repeated pure work, first use existing memo transfer or query reuse APIs with compatible stores. If no suitable scope exists, propose a bounded session authority-owned memo of exact products, not an unbounded global map.
 3. Audit import/reification churn in value-classified generic arguments and static type descriptors; reuse immutable canonical nodes and avoid redundant graph traversal with local memo. Preserve transactional failure and allocation charges.
 4. Verify repeated pure same-input evaluation with lower physical work and same semantic result/budget. Test distinct receiver, type/value arg, trait evidence, reflected operand order, changed definition, explicit Dynamic, resource limit at cold/warm boundary, effect host, independent store fork and rollback. Run static callable suite and source-denied static/reflected fixture, Ecom fiscal/commercial exact results and portable artifact validation.
-5. Compare paired release compile workloads after OPT-009 correctness. If cross-root cache does not yield measurable benefit, retain existing local memo and document why; do not expand cache merely to satisfy a checklist.
+5. Compare paired release compile workloads after opt.semantic.package-correctness-blockers correctness. If cross-root cache does not yield measurable benefit, retain existing local memo and document why; do not expand cache merely to satisfy a checklist.
 
 
 ## 2026-12-03 architecture verification
@@ -77,4 +81,4 @@ See `../audits/2026-12-03-architecture-verification/compiler-architecture.md`.
 
 ## 2026-12-05 — residual execution linkage
 
-The [next-wave program](../../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-012](../semantic-compilation-next-wave/SCN-012-finite-grant-certification.md), [SCN-022](../semantic-compilation-next-wave/SCN-022-remaining-hotspots-and-deferrals.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+The [next-wave program](../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [opt.semantic.finite-grant-certification](opt.semantic.finite-grant-certification.md), [opt.compile.remaining-hotspots-and-deferrals](opt.compile.remaining-hotspots-and-deferrals.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

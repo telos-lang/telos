@@ -218,7 +218,7 @@ Kernel bypass omits a checked boundary, proxy/interceptor, caller authority, cap
 
 Semantic eligibility excludes sites with activation-dependent semantics unless equivalent behavior is part of the trusted intrinsic contract.
 
-Use RTO-004/direct selected call instead.
+Use opt.call.statically-selected-direct-invoke/direct selected call instead.
 
 ---
 
@@ -514,7 +514,7 @@ Micro-optimization skips cancellation/deadline/GC service in ways inconsistent w
 
 Baseline RIF is one ordinary VM instruction boundary.
 
-RTO-008 owns shared polling optimization.
+opt.runtime.safepoint-polling-fast-path owns shared polling optimization.
 
 Micro-runs are post-baseline and gated on service-due/step state.
 
@@ -572,7 +572,7 @@ This is not hypothetical: the audited pre-RIF `Chunk::branch_targets()` omits li
 
 ### Mitigation
 
-RIF-015 centralizes the complete in-memory relative-branch inventory and migrates existing/RIF transforms to it.
+opt.bytecode.cfg-transform-safety centralizes the complete in-memory relative-branch inventory and migrates existing/RIF transforms to it.
 
 Adding a branch opcode must fail control-flow consistency tests until the inventory/portable manifest are both updated.
 
@@ -586,7 +586,7 @@ Physically skipping `GetLocal`, `Constant`, or branch opcode dispatch also skips
 
 ### Mitigation
 
-RIF-011/RIF-012/RIF-014 consume RTO-008's shared batching/service-cadence contract.
+opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion/opt.runtime.intrinsic-micro-runs consume opt.runtime.safepoint-polling-fast-path's shared batching/service-cadence contract.
 
 Before that contract is available, candidate discovery may exist but physical dispatch elision stays disabled.
 
@@ -600,7 +600,7 @@ An operation ticket treats semantic `Int`, `Float`, or another type spelling as 
 
 ### Mitigation
 
-RIF-016 owns durable physical representation proof, conservative merges/invalidation, and source-free preservation.
+opt.proof.guaranteed-representation-proofs owns durable physical representation proof, conservative merges/invalidation, and source-free preservation.
 
 All other sites remain `Guarded` unless an explicitly equivalent proof product exists.
 
@@ -614,7 +614,7 @@ Finalization-time cold-block emission calls ordinary `reserve_pack_scratch`, whi
 
 ### Mitigation
 
-RIF-009 uses a dedicated low-level deferred scratch emitter:
+opt.bytecode.scratch-free-hot-lowering uses a dedicated low-level deferred scratch emitter:
 
 - historical `num_locals` captured at the source site;
 - raw runtime reserve/release instructions;
@@ -632,7 +632,7 @@ RIF adds `Bytecode` or `ExecutableSemanticPool` variants while live artifact cap
 
 ### Mitigation
 
-Land the executable surface atomically with RIF-008 portable conversion/admission/materialization, or add explicit fail-closed support in the same buildable change.
+Land the executable surface atomically with opt.artifact.artifact-validation-and-parity portable conversion/admission/materialization, or add explicit fail-closed support in the same buildable change.
 
 Do not maintain a long-lived source-only executable representation.
 
@@ -684,7 +684,7 @@ Pause implementation/catalog expansion when any of these holds:
 - deferred cold fallback corrupts locals/upvalues/world state;
 - guard hit rate is materially lower than expected;
 - a post-emission transform cannot prove complete independent-entry safety;
-- dispatch elision would bypass the shared RTO-008 execution-control service contract;
+- dispatch elision would bypass the shared opt.runtime.safepoint-polling-fast-path execution-control service contract;
 - a claimed `Guaranteed` site lacks durable physical representation proof;
 - deferred cold emission mutates lexical compiler state;
 - behavioral optimization flags are derived at operation scope rather than exact execution-lane scope;

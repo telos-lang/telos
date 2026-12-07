@@ -1,10 +1,14 @@
-# SCO-013 — Compact SemanticDb hot graph storage behind process-local QueryId
+---
+ticket_code: T0128
+---
+
+# opt.semantic.compact-query-id-dependency-graph — Compact SemanticDb hot graph storage behind process-local QueryId
 
 Priority: **P2 / measure first**  
 State: **OPEN / representation cost not yet proven dominant**  
-Parent: [OPT-005](../optimization/OPT-005-compiler-incremental-query-locality.md)  
+Parent: [opt.compile.incremental-query-locality](opt.compile.incremental-query-locality.md)  
 Primary sources: `telos-semantic/src/db/key.rs`, `db/mod.rs`, `db/dependency.rs`, `db/scheduler.rs`  
-Prerequisite: SCO-014 evidence.
+Prerequisite: opt.runtime.allocation-and-memory-observability evidence.
 
 ## Verified source context
 
@@ -81,7 +85,7 @@ Do not assume provider order is irrelevant until tests prove it.
 
 ## Transaction integration
 
-SCO-016 may alter scheduler/dirty journaling. Coordinate representation changes so neither ticket creates a second temporary architecture.
+opt.semantic.semantic-db-transaction-delta-journal may alter scheduler/dirty journaling. Coordinate representation changes so neither ticket creates a second temporary architecture.
 
 Dense QueryId membership enables efficient:
 
@@ -113,4 +117,4 @@ Only implement broadly if measured DB representation cost justifies complexity. 
 
 ## 2026-12-05 — residual execution linkage
 
-The [next-wave program](../../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-022](../semantic-compilation-next-wave/SCN-022-remaining-hotspots-and-deferrals.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+The [next-wave program](../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [opt.compile.remaining-hotspots-and-deferrals](opt.compile.remaining-hotspots-and-deferrals.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

@@ -1,9 +1,13 @@
-# SBUD-008 — Bound flow-state structural work and eliminate detached reconciliation
+---
+ticket_code: T0085
+---
+
+# opt.semantic.flow-state-work-and-memory-accounting — Bound flow-state structural work and eliminate detached reconciliation
 
 Priority: **P0–P1**  
-State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)  
-Depends on: SBUD-002, SBUD-003  
-Coordinates: SBUD-004, SBUD-011
+State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending opt.runtime.observability-and-performance-qualification)  
+Depends on: opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes, opt.semantic.work-attribution-and-budget-diagnostics  
+Coordinates: opt.semantic.cfg-worklist-loop-fixed-point-analysis, opt.semantic.bounded-authoritative-relation-calls
 
 ## Problem
 
@@ -44,7 +48,7 @@ This must be corrected before using flow cost to calibrate the main budget.
 
 ## Phase 1 — correctness/control
 
-After SBUD-011:
+After opt.semantic.bounded-authoritative-relation-calls:
 
 - reconciliation receives caller resource control;
 - relation terminal outcomes propagate out of join/widen instead of being converted to a normal BindingConsistency decision;
@@ -78,7 +82,7 @@ Detailed mode attributes these by callable/loop/probe.
 
 ## Phase 3 — work reduction
 
-After SBUD-004 provides block-local scheduling, investigate:
+After opt.semantic.cfg-worklist-loop-fixed-point-analysis provides block-local scheduling, investigate:
 
 - reuse of predecessor key unions when topology/input key sets unchanged;
 - cached `fixpoint_key` for immutable/unchanged FlowState;
@@ -89,7 +93,7 @@ Do not introduce persistent structural complexity without measured benefit.
 
 ## Resource policy decision
 
-SBUD-003/008 evidence should determine whether flow structural work becomes:
+opt.semantic.work-attribution-and-budget-diagnostics/008 evidence should determine whether flow structural work becomes:
 
 1. charged general hard work;
 2. a dedicated flow-entry dimension;
@@ -124,8 +128,8 @@ Collect both semantic charged work and flow structural work.
 - No flow relation reconciliation runs under a fresh hidden budget/token.
 - Parent cancellation reaches join/widen relation work.
 - Structural flow cost is observable and bounded by an explicit policy.
-- SBUD-004 reduces unnecessary join/widen/key work in counters.
+- opt.semantic.cfg-worklist-loop-fixed-point-analysis reduces unnecessary join/widen/key work in counters.
 
 ## Next-wave execution linkage (2026-12-05)
 
-Residual implementation/qualification: [SCN-008](../semantic-compilation-next-wave/SCN-008-cfg-dirty-worklist.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.
+Residual implementation/qualification: [opt.semantic.cfg-dirty-worklist](opt.semantic.cfg-dirty-worklist.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.

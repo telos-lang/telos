@@ -1,6 +1,6 @@
-# Rank 7 — SCN-016: Share Immutable Dependency Artifact Backing
+# Rank 7 — opt.artifact.shared-dependency-artifact-bytes: Share Immutable Dependency Artifact Backing
 
-- **Ticket:** [SCN-016](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/tasks/closed/semantic-compilation-next-wave/SCN-016-shared-dependency-artifact-bytes.md)
+- **Ticket:** [opt.artifact.shared-dependency-artifact-bytes](../../../../workflow/tasks/closed/opt.artifact.shared-dependency-artifact-bytes.md)
 - **Status:** Implemented & Verified
 
 ## What Changed

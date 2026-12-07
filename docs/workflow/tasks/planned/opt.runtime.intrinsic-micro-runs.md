@@ -1,8 +1,12 @@
-# RIF-014 — Runtime intrinsic micro-runs
+---
+ticket_code: T0014
+---
+
+# opt.runtime.intrinsic-micro-runs — Runtime intrinsic micro-runs
 
 Priority: **P2–P3 / deferred**  
-State: **OPEN — DO NOT START before RTO-008 and RIF-011/RIF-012 acceptance**  
-Depends on: stable scalar RIF; RIF-011 input quickening; RIF-012 branch fusion; RTO-008 execution-control/safepoint fast path.
+State: **PLANNED / DEFERRED — DO NOT START before opt.runtime.safepoint-polling-fast-path and opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion acceptance**  
+Depends on: stable scalar RIF; opt.bytecode.runtime-input-quickening input quickening; opt.bytecode.predicate-branch-fusion branch fusion; opt.runtime.safepoint-polling-fast-path execution-control/safepoint fast path.
 
 ## 1. Objective
 
@@ -43,20 +47,20 @@ Baseline RIF already removes:
 - scratch machinery;
 - argument ABI.
 
-RIF-011/RIF-012 may additionally remove producer and branch dispatches.
+opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion may additionally remove producer and branch dispatches.
 
 Only after those changes are measured can we know whether remaining interpreter dispatch is material enough to justify a micro-run engine.
 
-RTO-008 must also settle the common execution-control/safepoint service policy, because batching logical bytecodes changes the frequency of returning to the main loop.
+opt.runtime.safepoint-polling-fast-path must also settle the common execution-control/safepoint service policy, because batching logical bytecodes changes the frequency of returning to the main loop.
 
 ---
 
 ## 3. Normative references
 
-- [../ARCHITECTURE.md](../../../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../BYTECODE-CONTRACT.md](../../../../plans/runtime-intrinsics-fast-path/BYTECODE-CONTRACT.md)
-- [../VERIFICATION.md](../../../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
-- [../RISKS.md](../../../../plans/runtime-intrinsics-fast-path/RISKS.md)
+- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
+- [../BYTECODE-CONTRACT.md](../../plans/runtime-intrinsics-fast-path/BYTECODE-CONTRACT.md)
+- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
+- [../RISKS.md](../../plans/runtime-intrinsics-fast-path/RISKS.md)
 
 ---
 
@@ -98,7 +102,7 @@ AND no cancellation/deadline service is due
 AND exact stepping/tracing does not require per-bytecode execution
 ```
 
-Exact flags/APIs must come from the post-RTO-008 runtime.
+Exact flags/APIs must come from the post-opt.runtime.safepoint-polling-fast-path runtime.
 
 Do not duplicate polling policy inside RIF.
 
@@ -212,7 +216,7 @@ Loops may repeatedly execute a run, but the run itself is one straight-line/basi
 
 ## 11. Branch handling
 
-A run may end with one fused conditional branch if RIF-012 has already validated it.
+A run may end with one fused conditional branch if opt.bytecode.predicate-branch-fusion has already validated it.
 
 Do not include arbitrary internal control flow in the first implementation.
 
@@ -333,7 +337,7 @@ These are development/perf counters.
 
 ## 19. Benchmark targets
 
-Use loops already improved by RIF-011/RIF-012:
+Use loops already improved by opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion:
 
 - integer induction loop;
 - comparison + increment;
@@ -352,11 +356,11 @@ Measure:
 
 ## 20. Acceptance bar
 
-RIF-014 has a high bar because it adds a second runtime execution layer.
+opt.runtime.intrinsic-micro-runs has a high bar because it adds a second runtime execution layer.
 
 Accept only when:
 
-1. post-RIF-011/012 profiling shows dispatch remains a top cost;
+1. post-opt.bytecode.runtime-input-quickening/012 profiling shows dispatch remains a top cost;
 2. the micro-run reduces dispatch materially;
 3. release timing improves beyond layout/noise;
 4. execution-control semantics are unchanged;
@@ -369,7 +373,7 @@ If the remaining dispatch cost is no longer material, leave this ticket unimplem
 
 ## 21. Non-goals
 
-RIF-014 does not implement:
+opt.runtime.intrinsic-micro-runs does not implement:
 
 - tracing JIT;
 - machine code;
@@ -383,4 +387,4 @@ RIF-014 does not implement:
 
 ## 22. Exit criteria
 
-RIF-014 is complete only if short validated nonallocating/nonreentrant intrinsic regions can execute under one interpreter dispatch when shared execution-control state permits, with exact bailout/error/debug semantics and a measured runtime benefit that justifies the added execution layer.
+opt.runtime.intrinsic-micro-runs is complete only if short validated nonallocating/nonreentrant intrinsic regions can execute under one interpreter dispatch when shared execution-control state permits, with exact bailout/error/debug semantics and a measured runtime benefit that justifies the added execution layer.

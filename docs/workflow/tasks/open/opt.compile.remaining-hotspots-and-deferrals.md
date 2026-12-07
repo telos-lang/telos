@@ -1,4 +1,8 @@
-# SCN-022 — Profile remaining solver, static evaluation, query graph and lowering hotspots
+---
+ticket_code: T0111
+---
+
+# opt.compile.remaining-hotspots-and-deferrals — Profile remaining solver, static evaluation, query graph and lowering hotspots
 
 Priority: **P2 conditional**  
 State: **OPEN — remaining hotspot profiling is conditional and incomplete**\
@@ -7,11 +11,11 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 
 ## Existing ownership / references
 
-- [OPT-007-static-evaluation-reuse-and-cost](../optimization/OPT-007-static-evaluation-reuse-and-cost.md)
-- [SCO-013-compact-query-id-dependency-graph](../semantic-compilation-optimization/SCO-013-compact-query-id-dependency-graph.md)
-- [SCO-015-semantic-parallelism-prerequisites](../semantic-compilation-optimization/SCO-015-semantic-parallelism-prerequisites.md)
+- [opt.compile.static-evaluation-reuse-and-cost](opt.compile.static-evaluation-reuse-and-cost.md)
+- [opt.semantic.compact-query-id-dependency-graph](opt.semantic.compact-query-id-dependency-graph.md)
+- [opt.semantic.parallelism-prerequisites](opt.semantic.parallelism-prerequisites.md)
 
-[Program](../../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -31,7 +35,7 @@ Collect attributed data. If dominant, split follow-ups for incident subtype-edge
 
 Each promoted optimization requires source-confirmed defect, matched baseline, bounded correctness and locality test; defer otherwise. Record rejected experiments and reasons.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Promotion rules and candidate backlog
 
@@ -39,11 +43,11 @@ This is a profiling/decision ticket, not permission to bundle unrelated rewrites
 
 | Candidate | Concrete inspection | Promotion evidence |
 |---|---|---|
-| Inference bounds/edges | [inference.rs](../../../../../telos-semantic/src/checker/inference.rs) dirty subtype edges, bound-vector clones, watcher merge | repeated work per dirty variable, cloned bytes; preserve provenance and SCC termination |
-| Substitution | [substitution.rs](../../../../../telos-semantic/src/types/substitution.rs) per-invocation memo | repeated same substitution across roots, exact authority/dependency replay; coordinate 010 |
-| Static evaluator | [machine.rs](../../../../../telos-semantic/src/static_eval/machine.rs) application/call memo and logical fuel | repeated pure application work; preserve effects, authority and logical fuel |
-| Attribute forwarding | [compile.rs](../../../../../telos-core/src/modules/compile.rs) attribute_forward_proofs/prove_receiver_attribute_forwards | signature/declaration scans and fresh control census; selector/side/rest-base and receiver descendant index only if complete |
+| Inference bounds/edges | [inference.rs](../../../../telos-semantic/src/checker/inference.rs) dirty subtype edges, bound-vector clones, watcher merge | repeated work per dirty variable, cloned bytes; preserve provenance and SCC termination |
+| Substitution | [substitution.rs](../../../../telos-semantic/src/types/substitution.rs) per-invocation memo | repeated same substitution across roots, exact authority/dependency replay; coordinate 010 |
+| Static evaluator | [machine.rs](../../../../telos-semantic/src/static_eval/machine.rs) application/call memo and logical fuel | repeated pure application work; preserve effects, authority and logical fuel |
+| Attribute forwarding | [compile.rs](../../../../telos-core/src/modules/compile.rs) attribute_forward_proofs/prove_receiver_attribute_forwards | signature/declaration scans and fresh control census; selector/side/rest-base and receiver descendant index only if complete |
 | Compact QueryId | db/key.rs, dependency.rs, scheduler.rs | rich-key allocation/comparison profile; deterministic stable keys remain external |
 | Semantic parallelism | session/provider graph | actual independent CPU work after locality; worker-local state, deterministic merge, shared worker/memory permits |
 
-For attribute forwarding, audit exact selector matching including rest signatures, receiver hierarchy, generic specialization/authority and negative candidates. Index candidate discovery, not selection semantics. Any default CheckerControl in authoritative proof path is a SCN-011 correctness audit, independent of profiling. For compact graph distinguish local integer IDs from stable portable identity; no serialization of process-local IDs. Parallelism cannot use shared Rc<RefCell<CheckerControl>> across workers; define explicit parent cancellation/resource allocation and deterministic failure semantics before changing concurrency. Defer speculative JIT/runtime-only changes. SCN-024 covers retained-session root copy floor and SCN-026 covers executable caching decision separately.
+For attribute forwarding, audit exact selector matching including rest signatures, receiver hierarchy, generic specialization/authority and negative candidates. Index candidate discovery, not selection semantics. Any default CheckerControl in authoritative proof path is a opt.semantic.remaining-budget-coverage correctness audit, independent of profiling. For compact graph distinguish local integer IDs from stable portable identity; no serialization of process-local IDs. Parallelism cannot use shared Rc<RefCell<CheckerControl>> across workers; define explicit parent cancellation/resource allocation and deterministic failure semantics before changing concurrency. Defer speculative JIT/runtime-only changes. opt.semantic.retained-session-delta-floor covers retained-session root copy floor and opt.artifact.executable-cache-decision covers executable caching decision separately.

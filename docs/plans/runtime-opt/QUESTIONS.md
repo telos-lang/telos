@@ -21,7 +21,7 @@ Open remainder: confirm which representation `&policy.apply(_)` produces in the 
 
 LANG005.C1.P2 explicitly relies on the governing decision that `data` may be rematerialized because allocation identity is not observable.
 
-RTO-009 therefore does not need to re-prove value identity before scalar replacement. General enum/ADT identity remains a separate semantic category.
+opt.data.compact-immutable-values therefore does not need to re-prove value identity before scalar replacement. General enum/ADT identity remains a separate semantic category.
 
 ### Existing exact-target evidence — partially resolved
 
@@ -34,13 +34,13 @@ Current executable metadata already contains:
 
 The module-function plan also defines stable executable target-pool architecture for direct `CallFunction`.
 
-Open remainder: choose which category is the safest first RTO-004 implementation on the current branch.
+Open remainder: choose which category is the safest first opt.call.statically-selected-direct-invoke implementation on the current branch.
 
 ### Data component direct execution — resolved existing mechanism
 
 Current VM already has `ConstructData`, `GetDataComponent`, and `GetDataProductSlot`.
 
-RTO-006 is about reducing descriptor/layout/mapping overhead and integrating product virtualization, not introducing direct component bytecode from scratch.
+opt.data.component-field-access-specialization is about reducing descriptor/layout/mapping overhead and integrating product virtualization, not introducing direct component bytecode from scratch.
 
 
 ## Q1 — Which callable representation does the Ecom exact reference use, and what can be cached?
@@ -74,7 +74,7 @@ Required evidence:
 
 ## Q2 — What invalidates a built-in numeric fast path?
 
-RTO-003 needs a precise answer to whether core numeric behavior can be:
+opt.runtime.numeric-operator-specialization needs a precise answer to whether core numeric behavior can be:
 
 - overridden by subclasses;
 - intercepted;
@@ -93,7 +93,7 @@ Do not implement quickening until one of these is established.
 
 ## Q3 — RESOLVED: do not duplicate ordinary call shape in the first portable schema
 
-RTO-002 keeps the existing durable selector/instruction identity and reconstructs prepared base/kind/positionals/labels once during source-free materialization.
+opt.call.predecoded-call-sites keeps the existing durable selector/instruction identity and reconstructs prepared base/kind/positionals/labels once during source-free materialization.
 
 The in-memory Chunk stores the prepared shape in its sparse invoke-site pool.
 
@@ -110,11 +110,11 @@ Inventory compiler/lowering output for:
 - existential requirements;
 - ordinary nominal calls where checker resolution is exact.
 
-RTO-004 should start with the target category that already has the cleanest stable runtime projection, not force a new proof pipeline into ordinary sends first.
+opt.call.statically-selected-direct-invoke should start with the target category that already has the cleanest stable runtime projection, not force a new proof pipeline into ordinary sends first.
 
 ## Q5 — How expensive is runtime environment materialization on real Ecom hot paths?
 
-The current send path can materialize type and conformance environments before or during activation. RTO-001 must distinguish:
+The current send path can materialize type and conformance environments before or during activation. opt.runtime.ecom-attribution must distinguish:
 
 - recipe present but resolves to empty;
 - non-empty environment materialization;
@@ -125,7 +125,7 @@ If Ecom's hot methods are closed/non-generic, direct-call work should aggressive
 
 ## Q6 — Is call-site dispatch-world capture itself expensive?
 
-RTO-002 does not automatically remove world capture because current-world/historical semantics are dynamic.
+opt.call.predecoded-call-sites does not automatically remove world capture because current-world/historical semantics are dynamic.
 
 Measure:
 
@@ -141,10 +141,10 @@ Do not assume "world capture" means a large clone; inspect the actual representa
 
 The fiscal workload is the primary discriminator between:
 
-- RTO-003 numeric specialization;
-- RTO-007 interpreter/frame work;
-- RTO-008 polling;
-- RTO-006 component reads.
+- opt.runtime.numeric-operator-specialization numeric specialization;
+- opt.bytecode.interpreter-frame-registerization interpreter/frame work;
+- opt.runtime.safepoint-polling-fast-path polling;
+- opt.data.component-field-access-specialization component reads.
 
 Opcode/operator/frame counters should answer this before broad implementation.
 
@@ -159,7 +159,7 @@ The performance question remains:
 - which are forced by reflection/dynamic use;
 - how many materialized allocations remain.
 
-This is the gate for the residual compact-materialized-value part of RTO-009.
+This is the gate for the residual compact-materialized-value part of opt.data.compact-immutable-values.
 
 ## Q9 — How is generic data evidence retained today?
 
@@ -182,12 +182,12 @@ Current `Value.meta` is:
 40..63 Some specialization / SPEC_MASK
 ```
 
-RTO-010's recommended coexistence is:
+opt.runtime.dispatch-key-inline-cache-guard's recommended coexistence is:
 
 - wrapped (`some_depth > 0`): bits 40–63 remain Some specialization;
 - unwrapped: bits 40–63 may contain a nonzero DispatchKey, with zero meaning UNKNOWN.
 
-RTO-009's proposed residual `CompactDataI32` packs descriptor + signed i32 into `payload` and does not consume meta bits.
+opt.data.compact-immutable-values's proposed residual `CompactDataI32` packs descriptor + signed i32 into `payload` and does not consume meta bits.
 
 Remaining open work is implementation verification of every wrapper transition and guest-visible sameness/hash behavior, not bit-budget discovery.
 
@@ -205,11 +205,11 @@ Before splitting `CallFrame`, collect access frequency for:
 - foreign receiver guard;
 - home-frame/nonlocal-return metadata.
 
-RTO-007 should optimize observed cache footprint, not theoretical struct size alone.
+opt.bytecode.interpreter-frame-registerization should optimize observed cache footprint, not theoretical struct size alone.
 
 ## Q12 — What is the required reactor/cancellation latency?
 
-RTO-008 needs explicit latency constraints. An instruction-cadence poll can be optimized only if the replacement has a target bound for:
+opt.runtime.safepoint-polling-fast-path needs explicit latency constraints. An instruction-cadence poll can be optimized only if the replacement has a target bound for:
 
 - worker completion;
 - timers;
@@ -221,7 +221,7 @@ Throughput-only acceptance is insufficient.
 
 ## Q13 — What artifact compatibility policy applies to new executable metadata?
 
-RTO-002/RTO-004 may require schema changes. Clarify whether:
+opt.call.predecoded-call-sites/opt.call.statically-selected-direct-invoke may require schema changes. Clarify whether:
 
 - old artifacts are rejected after schema bump;
 - migration is supported;
@@ -232,7 +232,7 @@ The implementation plan should include the correct compatibility work rather tha
 
 ## Q14 — What profile threshold justifies a JIT?
 
-RTO-012 should define an explicit readiness criterion, for example:
+opt.runtime.interpreter-tiering-and-jit-readiness should define an explicit readiness criterion, for example:
 
 - interpreter dispatch/call activation remains a substantial profile share after M2;
 - hot callables execute enough iterations to amortize compilation;

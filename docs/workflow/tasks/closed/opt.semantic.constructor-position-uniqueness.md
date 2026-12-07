@@ -1,11 +1,15 @@
-# OPT-020 — Replace combinatorial constructor-position enumeration with linear uniqueness detection
+---
+ticket_code: T0053
+---
+
+# opt.semantic.constructor-position-uniqueness — Replace combinatorial constructor-position enumeration with linear uniqueness detection
 
 **Status:** CLOSED
 **Priority:** P0 quick win
 **Classification:** Algorithmic scaling defect  
-**Parent or related ticket:** OPT-006  
-**Owning implementation program:** telos-semantic inference/checker; coordinate OPT-010 measurement  
-**Dependencies:** None for correctness-preserving algorithm replacement; OPT-010 for package-level impact qualification  
+**Parent or related ticket:** opt.compile.inference-and-proof-work  
+**Owning implementation program:** telos-semantic inference/checker; coordinate opt.runtime.observability-and-performance-qualification measurement  
+**Dependencies:** None for correctness-preserving algorithm replacement; opt.runtime.observability-and-performance-qualification for package-level impact qualification  
 **Audited source revision:** `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` plus concurrent dirty source, 2026-12-03
 
 ## 1. Problem statement
@@ -121,7 +125,7 @@ This gives `O(n + k + k*C)` work and `O(k)` memory. A capped dynamic-programming
 5. Implement a backward greedy matcher that finds the latest valid position for each formal while preserving order.
 6. Return the forward vector only when forward and backward embeddings are identical; otherwise return `None`.
 7. Remove production use of `enumerate_constructor_positions`. Retain an exhaustive reference helper only under tests if useful for differential verification.
-8. Add structural counters if OPT-010 needs attribution: formal width, actual width and whether result was unique/ambiguous/no-match. Do not add per-combination counters because combinations should no longer exist.
+8. Add structural counters if opt.runtime.observability-and-performance-qualification needs attribution: formal width, actual width and whether result was unique/ambiguous/no-match. Do not add per-combination counters because combinations should no longer exist.
 9. Do not change constructor selection, type equality, fallback ordering or inference diagnostics outside this helper.
 
 **Non-goals:** global inference caching, conformance proof caching, overload indexing, query scheduling, or changes to higher-kinded application semantics.
@@ -156,7 +160,7 @@ Add a test-only exhaustive reference implementation for small widths and differe
 
 Add an adversarial scaling fixture such as `n=64, k=32` all-unknown and a mixed-known ambiguous case. The test must complete without allocating candidate vectors proportional to `C(n,k)`.
 
-Run the directly affected inference/semantic integration tests and higher-kinded/value-parameter fixtures. Broader package qualification belongs to OPT-010.
+Run the directly affected inference/semantic integration tests and higher-kinded/value-parameter fixtures. Broader package qualification belongs to opt.runtime.observability-and-performance-qualification.
 
 ## 10. Performance acceptance criteria
 
@@ -175,7 +179,7 @@ No numerical wall-clock speedup is required until package profiling establishes 
 
 ## 11. Integration and closure
 
-OPT-020 is a focused child of OPT-006. It can be implemented independently of OPT-005 query scheduling and OPT-007 static evaluation.
+opt.semantic.constructor-position-uniqueness is a focused child of opt.compile.inference-and-proof-work. It can be implemented independently of opt.compile.incremental-query-locality query scheduling and opt.compile.static-evaluation-reuse-and-cost static evaluation.
 
 Mark VERIFIED when:
 
@@ -192,4 +196,4 @@ Mark CLOSED after the correction is integrated into the owning inference workstr
 
 The test-only exhaustive reference agrees with the optimized result for every two-type actual sequence and unknown/first-type/second-type formal pattern through width 5. A width-64/formal-32 regression covers the all-unknown trailing rule, `k > n`, and a mixed-known ambiguous case. Four existing constructor-alignment tests pass, covering binary and higher-order kinds, non-suffix evidence and fixed middle positions. A value-specialized data-constructor integration test also passes. Feature-gated metrics record formal/actual widths and no-evidence, unique, ambiguous and no-match outcomes; a recorder test verifies each category.
 
-See the [verification record](../../../../plans/optimization/evidence/OPT-020/verification.md) and [achieved improvement log](../../../logs/opt/2026-12-05-semantic-inference-linear-constructor-position-selection.md). Formatting and whitespace checks pass. These are debug focused tests; package-level release timing, allocation and workload frequency remain unmeasured.
+See the [verification record](../../../plans/optimization/evidence/OPT-020/verification.md) and [achieved improvement log](../../logs/opt/2026-12-05-semantic-inference-linear-constructor-position-selection.md). Formatting and whitespace checks pass. These are debug focused tests; package-level release timing, allocation and workload frequency remain unmeasured.

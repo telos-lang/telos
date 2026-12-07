@@ -1,12 +1,16 @@
-# OPT-006 — Reduce redundant generic inference, substitution and proof work
+---
+ticket_code: T0039
+---
 
-Priority: P1 (promote based on measured compile hot paths) | State: OPEN, investigation required | Classification: algorithmic risk/source review anchors; no current matched hot-path profile | Workstream: T40.4–T40.6 | Depends on: OPT-010 attribution; coordinate OPT-005 and OPT-007.
+# opt.compile.inference-and-proof-work — Reduce redundant generic inference, substitution and proof work
+
+Priority: P1 (promote based on measured compile hot paths) | State: OPEN, investigation required | Classification: algorithmic risk/source review anchors; no current matched hot-path profile | Workstream: T40.4–T40.6 | Depends on: opt.runtime.observability-and-performance-qualification attribution; coordinate opt.compile.incremental-query-locality and opt.compile.static-evaluation-reuse-and-cost.
 
 Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 2026-12-02. Source locations refer to that inspection; line numbers may drift. No fresh executable measurements in this audit.
 
 ## Problem and grouped findings
 
-Generic constraints, constructor candidate enumeration, substitution, normalization and conformance search are closely coupled. Expensive proof work can be amplified by repeated query replay; OPT-005 owns scheduling, this ticket owns work within one analysis.
+Generic constraints, constructor candidate enumeration, substitution, normalization and conformance search are closely coupled. Expensive proof work can be amplified by repeated query replay; opt.compile.incremental-query-locality owns scheduling, this ticket owns work within one analysis.
 
 - `checker/inference.rs::add_constraint_with_support`, `type_id_to_inference_with_rows`, `enumerate_constructor_positions` (~2374), `synthesize_constructor_candidate`, `solve` (~2722), `solve_with_control` are concrete investigation sites. Candidate enumeration may be combinatorial in ambiguous binder positions; prove actual input/candidate counts and early bounds before optimizing.
 - `types/substitution.rs`, `types/specialization.rs`, `types/projection.rs`, `generic_evidence.rs::prove_constraint` (~1062), `checker/call.rs` repeatedly translate and specialize types in the general algorithm. Existing frozen substitutions and budgeted operations must be reused. The audit does not establish that every translation is redundant.
@@ -19,7 +23,7 @@ Generic constraints, constructor candidate enumeration, substitution, normalizat
 2. Choose measured high-impact cases. Index candidate selection by canonical selector/owner/head/arity before solving, prune impossible positions early with sound constraints, reuse canonical known bindings, deduplicate equivalent obligations while preserving origin/explanation roots.
 3. Reuse unchanged substitution subgraphs, exact associated reductions and proof products within an authority-compatible scope. Separate temporary inference variables from committed canonical results; failed candidate work must not permanently retain scratch unnecessarily.
 4. Bound recursive search, repeated/cyclic edges and intermediate allocations using shared parent budgets and cancellation. Respect semantic outcome categories, relation-invariant diagnostics and exact evidence. Do not turn failed/blocked proofs into negative cached decisions.
-5. Coordinate runtime/shared proof algorithm changes with OPT-002 and OPT-004; no duplicate kernel.
+5. Coordinate runtime/shared proof algorithm changes with opt.call.preparation-and-conformance-reuse and opt.runtime.type-relations-and-membership; no duplicate kernel.
 
 ## Acceptance
 
@@ -54,7 +58,7 @@ Within a candidate, canonicalize obligation keys using solver-local variable ide
 
 Existing types/substitution.rs frozen substitution API and TypeStore persistent prefixes are the anchors. Return the original type ID for unchanged subgraphs where lineage permits, memoize recursive substitution by exact input node + immutable substitution identity + binder scope/shift/renaming mode, and preserve capture avoidance. Include static value/type arguments, row tails, scoped lambda binders, Self, associated projections and exact case payload. A digest is only an accelerator unless collision-safe canonical comparison follows.
 
-ConformanceProofContext is sensitive to trait headers, conformance index, witness plans, derived rules, hierarchy, substitution and assumed evidence. Prefer query-local memoization of definitive proof products first; shared caching only when dependency provenance is explicit. GenericConformanceProof distinguishes Missing, Ambiguous, Incomplete, CoherenceConflict, Unknown, Blocked, Dynamic, Cancelled, BudgetExceeded and InternalFailure. None may be silently collapsed to a successful or negative result. Caching a Missing outcome requires a complete, unchanged search authority; initially cache only proven complete products. OPT-002 owns executable witness reuse.
+ConformanceProofContext is sensitive to trait headers, conformance index, witness plans, derived rules, hierarchy, substitution and assumed evidence. Prefer query-local memoization of definitive proof products first; shared caching only when dependency provenance is explicit. GenericConformanceProof distinguishes Missing, Ambiguous, Incomplete, CoherenceConflict, Unknown, Blocked, Dynamic, Cancelled, BudgetExceeded and InternalFailure. None may be silently collapsed to a successful or negative result. Caching a Missing outcome requires a complete, unchanged search authority; initially cache only proven complete products. opt.call.preparation-and-conformance-reuse owns executable witness reuse.
 
 ### Speculation and resources
 
@@ -77,10 +81,10 @@ Most of the broad inference/proof ticket still NEEDS MEASUREMENT. `ConformancePr
 
 One independent algorithmic defect is source-confirmed: `InferenceSession::select_constructor_positions` calls `enumerate_constructor_positions` to materialize every increasing choice of `formal_len` positions from `actual_len` slots, then filters the complete candidate vector. This has Θ(C(n,k)·k) candidate materialization in the unconstrained shape, with exponential central-binomial growth. The semantic result only distinguishes one viable embedding, multiple/ambiguous embeddings, and the established all-unknown trailing convention.
 
-That defect is split into OPT-020. The remainder of OPT-006 stays measurement-driven; do not generalize OPT-020 into a global proof-cache project.
+That defect is split into opt.semantic.constructor-position-uniqueness. The remainder of opt.compile.inference-and-proof-work stays measurement-driven; do not generalize opt.semantic.constructor-position-uniqueness into a global proof-cache project.
 
 See `../audits/2026-12-03-architecture-verification/compiler-architecture.md`.
 
 ## 2026-12-05 — residual execution linkage
 
-The [next-wave program](../../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-009](../../closed/semantic-compilation-next-wave/SCN-009-definitive-relation-scope.md), [SCN-018](../../closed/semantic-compilation-next-wave/SCN-018-historical-binder-index.md), [SCN-019](../semantic-compilation-next-wave/SCN-019-row-streaming-diff.md), [SCN-022](../semantic-compilation-next-wave/SCN-022-remaining-hotspots-and-deferrals.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+The [next-wave program](../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [opt.semantic.definitive-relation-scope](../closed/opt.semantic.definitive-relation-scope.md), [opt.semantic.historical-binder-index](../closed/opt.semantic.historical-binder-index.md), [opt.semantic.row-streaming-diff](opt.semantic.row-streaming-diff.md), [opt.compile.remaining-hotspots-and-deferrals](opt.compile.remaining-hotspots-and-deferrals.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

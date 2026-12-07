@@ -1,8 +1,12 @@
-# OPT-028: Index active lexical bindings by symbol
+---
+ticket_code: T0061
+---
 
-Priority: P1–P2 | State: OPEN | Parent: [OPT-018](OPT-018-bytecode-lowering-and-executable-footprint.md)
+# opt.semantic.lexical-scope-symbol-index — Index active lexical bindings by symbol
 
-Dependencies: OPT-010 for lookup-work measurement.
+Priority: P1–P2 | State: OPEN | Parent: [opt.bytecode.lowering-and-executable-footprint](opt.bytecode.lowering-and-executable-footprint.md)
+
+Dependencies: opt.runtime.observability-and-performance-qualification for lookup-work measurement.
 
 ## Problem and source evidence
 
@@ -10,7 +14,7 @@ Local and captured-variable lookup repeatedly searches active lexical slots in r
 
 `telos-core/src/compiler/lib/scope.rs`: `resolve_local_in` and `resolve_upvalue_in` use reverse local search and traverse enclosing function scopes.
 
-This ticket isolates a finding from the parent's CONFIRMED audit verdict. See the [live-tree verification matrix](../../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
+This ticket isolates a finding from the parent's CONFIRMED audit verdict. See the [live-tree verification matrix](../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
 
 ## Implementation direction
 
@@ -30,4 +34,4 @@ No change to name-resolution policy or nonlexical symbol lookup.
 
 ## 2026-12-05 — residual execution linkage
 
-The [next-wave program](../../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-021](../semantic-compilation-next-wave/SCN-021-lexical-symbol-index.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+The [next-wave program](../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [opt.semantic.lexical-symbol-index](opt.semantic.lexical-symbol-index.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

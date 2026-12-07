@@ -1,8 +1,12 @@
-# RIF-004 — Immediate-value intrinsic operations
+---
+ticket_code: T0004
+---
+
+# opt.runtime.immediate-value-fast-paths — Immediate-value intrinsic operations
 
 Priority: **P1**  
 State: **CLOSED / VERIFIED**  
-Depends on: stable RIF-001/RIF-002 substrate; RIF-010 for ordinary selected-call publication where applicable.
+Depends on: stable opt.proof.runtime-intrinsic-identity-and-proof/opt.bytecode.bytecode-and-vm-execution substrate; opt.call.selected-call-intrinsic-lowering for ordinary selected-call publication where applicable.
 
 ## 1. Objective
 
@@ -16,7 +20,7 @@ Char
 Option tag/depth predicates
 ```
 
-Float predicates are owned by RIF-003 because they are part of the numeric campaign.
+Float predicates are owned by opt.runtime.numeric-int-float-fast-paths because they are part of the numeric campaign.
 
 The objective is not merely “fewer method calls”; it is a hot path that becomes:
 
@@ -32,11 +36,11 @@ with zero allocation and no callable activation.
 
 ## 2. Normative references
 
-- [../ARCHITECTURE.md](../../../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../DATA-MODEL.md](../../../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
-- [../SEMANTIC-AUTHORITY.md](../../../../plans/runtime-intrinsics-fast-path/SEMANTIC-AUTHORITY.md)
-- [../KERNEL-FACTORIZATION.md](../../../../plans/runtime-intrinsics-fast-path/KERNEL-FACTORIZATION.md)
-- [../VERIFICATION.md](../../../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
+- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
+- [../DATA-MODEL.md](../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
+- [../SEMANTIC-AUTHORITY.md](../../plans/runtime-intrinsics-fast-path/SEMANTIC-AUTHORITY.md)
+- [../KERNEL-FACTORIZATION.md](../../plans/runtime-intrinsics-fast-path/KERNEL-FACTORIZATION.md)
+- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
 
 ---
 
@@ -80,7 +84,7 @@ Guaranteed {
 }
 ```
 
-only where RIF-016's trusted-domain analysis and artifact admission prove it.
+only where opt.proof.guaranteed-representation-proofs's trusted-domain analysis and artifact admission prove it.
 
 Kernel:
 
@@ -125,7 +129,7 @@ as eager scalar calls.
 
 Their evaluation semantics belong to compiler-owned control-flow lowering.
 
-RIF-004 must not cause RHS expressions to evaluate eagerly.
+opt.runtime.immediate-value-fast-paths must not cause RHS expressions to evaluate eagerly.
 
 ---
 
@@ -274,7 +278,7 @@ Guarded(Char)
 
 are valid baseline lanes.
 
-Where RIF-016 proves the exact physical representation and the proof survives lowering/artifact admission, `Guaranteed` may be emitted. This ticket must not mint operation-local guaranteed proofs from semantic type alone.
+Where opt.proof.guaranteed-representation-proofs proves the exact physical representation and the proof survives lowering/artifact admission, `Guaranteed` may be emitted. This ticket must not mint operation-local guaranteed proofs from semantic type alone.
 
 Option predicates require an Option-specific representation contract rather than treating any non-None value as `Some`.
 
@@ -298,7 +302,7 @@ The rule is semantic centralization, not helper proliferation.
 
 ## 16. Artifact contract
 
-Use the same portable runtime-intrinsic site and bytecodes from RIF-008.
+Use the same portable runtime-intrinsic site and bytecodes from opt.artifact.artifact-validation-and-parity.
 
 Do not add:
 
@@ -337,7 +341,7 @@ Successful hit executes zero:
 - argument ABI containers;
 - heap allocation.
 
-If a canonical wrapper is still present, RIF-006 is required to remove that source frame; RIF-004 alone only handles the canonical operation it is authorized for.
+If a canonical wrapper is still present, opt.runtime.source-wrapper-intrinsics is required to remove that source frame; opt.runtime.immediate-value-fast-paths alone only handles the canonical operation it is authorized for.
 
 ---
 
@@ -388,7 +392,7 @@ Cover:
 
 ## 22. Non-goals
 
-RIF-004 does not implement:
+opt.runtime.immediate-value-fast-paths does not implement:
 
 - lazy Bool operators;
 - callbacks;
@@ -402,7 +406,7 @@ RIF-004 does not implement:
 
 ## 23. Exit criteria
 
-RIF-004 is complete when Bool, Char, and Option predicate operations execute through the common RIF substrate with:
+opt.runtime.immediate-value-fast-paths is complete when Bool, Char, and Option predicate operations execute through the common RIF substrate with:
 
 ```text
 exact callable authority

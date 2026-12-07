@@ -1,6 +1,10 @@
-# OPT-017 — Eliminate duplicate artifact byte copies, decoding and admission
+---
+ticket_code: T0050
+---
 
-Priority: P0–P1 | State: OPEN / PARTIAL — [OPT-031](../../closed/optimization/OPT-031-borrowed-artifact-admission-receipt.md) and SCN-014–016 close specific reuse/copy slices; broader artifact I/O and admission work remains | Evidence: linked focused ticket results; release qualification remains open | Dependencies: OPT-008 runtime projection, OPT-016 receipt/scheduling, OPT-001 authority. Ownership: ARTF001/ARTF002/PERF007.
+# opt.artifact.io-and-validation-reuse — Eliminate duplicate artifact byte copies, decoding and admission
+
+Priority: P0–P1 | State: OPEN / PARTIAL — [opt.artifact.borrowed-artifact-admission-receipt](../closed/opt.artifact.borrowed-artifact-admission-receipt.md) and opt.compile.freshness-order-and-projection–016 close specific reuse/copy slices; broader artifact I/O and admission work remains | Evidence: linked focused ticket results; release qualification remains open | Dependencies: opt.artifact.installation-and-runtime-projection runtime projection, opt.compile.package-build-scheduling-and-incrementality receipt/scheduling, opt.runtime.typing-authority authority. Ownership: ARTF001/ARTF002/PERF007.
 
 Audit: 2026-12-02, feat/const-data, HEAD b57dc17db6347a6f4e38e36ee6316f52ebc7a471 plus concurrent dirty source (106 status entries at start). Source review only; no new timing or test result. Names/line ranges refer to inspected checkout. Coordinate existing implementation programs; do not duplicate their completed work.
 
@@ -8,7 +12,7 @@ Audit: 2026-12-02, feat/const-data, HEAD b57dc17db6347a6f4e38e36ee6316f52ebc7a47
 
 - telos-core/src/modules/package_executable.rs::load_package_telosc_from_bytes (~1115): dependencies: &[Vec<u8>] then dependencies.to_vec() deep-clones every dependency blob, bytes.to_vec() clones target. admit_package_set (~593) decodes all blobs and builds admitted composition; after return target StagedTeloscCompilerWire::decode runs again with fresh total budget and TeloscContainerView::parse again solely to identify target/capabilities. Source-confirmed duplicated byte ownership and target decoding; size proportional to artifact set, not guest workload.
 - load_package_telosc (~1099) reads all dependencies and target into Vec first; no borrowed/mapped shared input boundary. execute.rs::build_package_artifact_incremental (~165) clones graph.dependency_artifacts, validates cached prior via load_package_telosc_from_bytes (~241), compile closure can load prior again (~171), reassembled result (~189) and freshly built (~210) load again. Some represent intentional independent trust boundaries; count exact calls per disposition before removing. freeze_full_package rebuild sections via payload.to_vec (~378,403).
-- incremental/engine.rs reads/hashes object/projection; Archon freeze rereads output. Existing validation and allocation-budget hardening PERF007 must remain. OPT-008 owns retained decoded/runtime representation, this ticket owns byte movement/validation duplication.
+- incremental/engine.rs reads/hashes object/projection; Archon freeze rereads output. Existing validation and allocation-budget hardening PERF007 must remain. opt.artifact.installation-and-runtime-projection owns retained decoded/runtime representation, this ticket owns byte movement/validation duplication.
 
 ## Solution
 
@@ -22,7 +26,7 @@ Reuse prior validated bytes/product between engine freshness and compile closure
 
 - Instrument bytes read/copied/hashed, section decode, target decode, validation/admission per digest/context, peak simultaneous raw/decoded buffers and allocation budget. One decode of target per admission; zero deep dependency blob copies at borrowed boundary; exact receipt returned without parse again. Measure large 42MB+ Universe plus package sets and repeated builds, not synthetic empty artifacts only.
 - Existing hostile artifact/limit tests, truncated/malformed sections, changed bytes same path, wrong dependency prefix/producer/profile/limits, duplicate owners, stale receipt and untrusted framework receipt. Rejected admission must not spend/publish unrelated authority; preserve deterministic bytes and source-denied execution.
-- Cold/unchanged/reassembled/changed-source paths each report justified validation count and phase timing; no trust bypass. Match actual header digest vs raw file digest, preserve atomic projection repair and current generation. Coordinate PERF007 accounting and OPT-016.
+- Cold/unchanged/reassembled/changed-source paths each report justified validation count and phase timing; no trust bypass. Match actual header digest vs raw file digest, preserve atomic projection repair and current generation. Coordinate PERF007 accounting and opt.compile.package-build-scheduling-and-incrementality.
 
 
 ## 2026-12-03 architecture verification
@@ -39,4 +43,4 @@ See `../audits/2026-12-03-architecture-verification/build-and-artifact-pipeline.
 
 ## 2026-12-05 — residual execution linkage
 
-The [next-wave program](../../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-014](../../closed/semantic-compilation-next-wave/SCN-014-freshness-order-and-projection.md), [SCN-015](../../closed/semantic-compilation-next-wave/SCN-015-authenticated-admission-reuse.md), [SCN-016](../../closed/semantic-compilation-next-wave/SCN-016-shared-dependency-artifact-bytes.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+The [next-wave program](../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [opt.compile.freshness-order-and-projection](../closed/opt.compile.freshness-order-and-projection.md), [opt.artifact.authenticated-admission-reuse](../closed/opt.artifact.authenticated-admission-reuse.md), [opt.artifact.shared-dependency-artifact-bytes](../closed/opt.artifact.shared-dependency-artifact-bytes.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

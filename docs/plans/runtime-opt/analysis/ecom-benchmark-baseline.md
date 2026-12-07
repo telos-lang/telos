@@ -64,7 +64,7 @@ The hot path therefore includes:
 - final `Money` construction for the accumulator;
 - loop comparison/increment.
 
-Under the current general data representation this is plausibly at least three payload-bearing `Money` materializations per iteration. RTO-001 must count the actual object kinds/allocations rather than relying on this estimate.
+Under the current general data representation this is plausibly at least three payload-bearing `Money` materializations per iteration. opt.runtime.ecom-attribution must count the actual object kinds/allocations rather than relying on this estimate.
 
 ### Fiscal
 
@@ -103,7 +103,7 @@ If a same-revision comparison reproduces a large gap, the correct interpretation
 9. **Warm IC guards still pay `Value::class(vm)`.**
 10. **GC pressure explains part, but not all, of pricing slowdown.**
 
-RTO-001 is responsible for promoting, reordering or falsifying these hypotheses.
+opt.runtime.ecom-attribution is responsible for promoting, reordering or falsifying these hypotheses.
 
 ## Required controlled rerun
 
@@ -168,7 +168,7 @@ This makes it a useful control. If a change targets allocation/GC and fiscal mov
 
 | Hypothesis | Pricing | Fiscal | Best proof |
 |---|---:|---:|---|
-| selector/layout reconstruction | high | medium | RTO-001 decode/layout counts |
+| selector/layout reconstruction | high | medium | opt.runtime.ecom-attribution decode/layout counts |
 | exact bound callable overhead | high | low | Family activation counters |
 | generic bilateral arithmetic | medium | very high | bilateral/native counters |
 | component access | high | high | component descriptor counters |
@@ -180,7 +180,7 @@ This makes it a useful control. If a change targets allocation/GC and fiscal mov
 
 ## Controlled baseline matrix
 
-The first RTO-001 evidence batch should include:
+The first opt.runtime.ecom-attribution evidence batch should include:
 
 | Build | Revision | Instrumentation | Purpose |
 |---|---|---|---|
@@ -224,11 +224,11 @@ Sampling profiles should be interpreted alongside counters.
 
 Examples:
 
-- `invoke_at` high samples + high selector-decode count -> RTO-002 strengthened;
-- `invoke_at` high samples + zero decode/layout after RTO-002 -> inspect class/world/activation;
-- `Heap::collect` high samples + many short-lived Money objects -> RTO-009/RTO-011;
-- `number_add` low samples but bilateral machinery high -> RTO-003;
-- `run_until_inner` branch/control high with low call overhead -> RTO-007/RTO-008.
+- `invoke_at` high samples + high selector-decode count -> opt.call.predecoded-call-sites strengthened;
+- `invoke_at` high samples + zero decode/layout after opt.call.predecoded-call-sites -> inspect class/world/activation;
+- `Heap::collect` high samples + many short-lived Money objects -> opt.data.compact-immutable-values/opt.heap.ecom-allocation-gc-pressure;
+- `number_add` low samples but bilateral machinery high -> opt.runtime.numeric-operator-specialization;
+- `run_until_inner` branch/control high with low call overhead -> opt.bytecode.interpreter-frame-registerization/opt.runtime.safepoint-polling-fast-path.
 
 A profile label alone is not a root cause; source trace and counters determine the mechanism.
 

@@ -1,12 +1,16 @@
-# RTO-006 — Remove redundant work from existing Data component projection
+---
+ticket_code: T0072
+---
+
+# opt.data.component-field-access-specialization — Remove redundant work from existing Data component projection
 
 Priority: **P1**  
 State: **OPEN / PARTIAL — Slice A is focused-tested; Slice B remains measurement-gated**\
 Primary workloads: pricing and fiscal.  
-Depends on: RTO-001.  
+Depends on: opt.runtime.ecom-attribution.  
 Canonical owner: LANG005 Data/ProductStorage runtime.
 
-2026-12-06 reconciliation: [rank 3](../../../../plans/optimization/evidence/post-weave/rank-03-RTO-006A.md) verifies Slice A's one-pass materialized projection bounds. Slice B should proceed only if fresh Ecom/materialized-read measurements show meaningful remaining cost; no such decision is recorded, so the parent ticket remains open.
+2026-12-06 reconciliation: [rank 3](../../../plans/optimization/evidence/post-weave/rank-03-opt.data.component-field-access-specialization-slice-a.md) verifies Slice A's one-pass materialized projection bounds. Slice B should proceed only if fresh Ecom/materialized-read measurements show meaningful remaining cost; no such decision is recorded, so the parent ticket remains open.
 
 ## Problem
 
@@ -39,7 +43,7 @@ fallback helper:
 
 This repeated descriptor/layout/mapping work is multiplied across `Money`, `DiscountPolicy` and `Rate` arithmetic.
 
-LANG005 product virtualization can eliminate some component reads entirely; RTO-006 only optimizes the residual materialized path.
+LANG005 product virtualization can eliminate some component reads entirely; opt.data.component-field-access-specialization only optimizes the residual materialized path.
 
 ## Recommended solution — normative
 
@@ -78,7 +82,7 @@ The opcode then:
 
 Do not add a new bytecode in Slice A.
 
-### Slice B — prepared exact component accessor, only if RTO-001 shows registry/mapping cost remains material
+### Slice B — prepared exact component accessor, only if opt.runtime.ecom-attribution shows registry/mapping cost remains material
 
 For compiler-proven exact Data component sites add an executable prepared accessor.
 
@@ -136,7 +140,7 @@ component projection -> virtual scalar Value frame slot
 
 No `GetDataComponent`, descriptor lookup or `ProductStorage` access should execute.
 
-RTO-001 must count `ProductOptimizationDecision` / `MaterializationReason` so RTO-006 is not blamed for work the compiler should have removed.
+opt.runtime.ecom-attribution must count `ProductOptimizationDecision` / `MaterializationReason` so opt.data.component-field-access-specialization is not blamed for work the compiler should have removed.
 
 ## Trait-selected DataComponent
 

@@ -1,4 +1,8 @@
-# SCN-019 — Avoid unnecessary row shape temporary allocations
+---
+ticket_code: T0108
+---
+
+# opt.semantic.row-streaming-diff — Avoid unnecessary row shape temporary allocations
 
 Priority: **P1/P2 row-heavy**  
 State: **OPEN — row-shape allocation work remains unmeasured and unimplemented**\
@@ -7,10 +11,10 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 
 ## Existing ownership / references
 
-- [SCO-018-row-unification-streaming-diff](../semantic-compilation-optimization/SCO-018-row-unification-streaming-diff.md)
-- [SCO-005-row-solver-transaction-journal](../../closed/semantic-compilation-optimization/SCO-005-row-solver-transaction-journal.md)
+- [opt.semantic.row-unification-streaming-diff](opt.semantic.row-unification-streaming-diff.md)
+- [opt.semantic.row-solver-transaction-journal](../closed/opt.semantic.row-solver-transaction-journal.md)
 
-[Program](../../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -30,10 +34,10 @@ Measure normalized prefix copies and equation/unmatched allocation. Use borrowed
 
 Closed equal rows no unmatched allocations (already true when empty; gate additional saved work), wide overlapping and disjoint open rows, occurs/lacks failure and rollback; compare equations/order, steps and actual allocation bytes.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Transactional streaming constraints
 
-[unify_shape_with_control](../../../../../telos-semantic/src/types/row_solver.rs) already merges sorted normalized rows; avoid promising a new asymptotic improvement where one exists. Measure common equation copies, unmatched fields actually allocated, normalized row copies and temporary peak bytes. First eliminate redundant cloning of normalized views when lifetimes allow. For common-key pairs, pass borrowed/indexed field references or compact type IDs to equation collector; if solving mutates the same row solver, don't hold invalid borrows or change solve order. A two-pass count/allocate may be worse than push; benchmark before adopting.
+[unify_shape_with_control](../../../../telos-semantic/src/types/row_solver.rs) already merges sorted normalized rows; avoid promising a new asymptotic improvement where one exists. Measure common equation copies, unmatched fields actually allocated, normalized row copies and temporary peak bytes. First eliminate redundant cloning of normalized views when lifetimes allow. For common-key pairs, pass borrowed/indexed field references or compact type IDs to equation collector; if solving mutates the same row solver, don't hold invalid borrows or change solve order. A two-pass count/allocate may be worse than push; benchmark before adopting.
 
-Do not solve common equations early if a later mismatch currently determines diagnostic precedence or if caller expects equations to be applied transactionally after successful shape validation. Keep tail-extension construction only for actual unmatched sides; preserve deterministic key ordering and Symbol vs String identity. Journal rollback must restore substitutions/lacks/normalization cache after failure. Charge visited fields/tail traversal per SCN-011, not number of allocations. Differential cases: equal closed, mostly overlapping, open-left/open-right/both-open, conflicting common types, lacks/occurs failures and late budget/cancellation. Count temporary allocated bytes vs old implementation; small rows must not regress materially.
+Do not solve common equations early if a later mismatch currently determines diagnostic precedence or if caller expects equations to be applied transactionally after successful shape validation. Keep tail-extension construction only for actual unmatched sides; preserve deterministic key ordering and Symbol vs String identity. Journal rollback must restore substitutions/lacks/normalization cache after failure. Charge visited fields/tail traversal per opt.semantic.remaining-budget-coverage, not number of allocations. Differential cases: equal closed, mostly overlapping, open-left/open-right/both-open, conflicting common types, lacks/occurs failures and late budget/cancellation. Count temporary allocated bytes vs old implementation; small rows must not regress materially.

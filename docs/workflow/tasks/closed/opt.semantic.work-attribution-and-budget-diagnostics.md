@@ -1,9 +1,13 @@
-# SBUD-003 — Add semantic work attribution and actionable budget diagnostics
+---
+ticket_code: T0080
+---
+
+# opt.semantic.work-attribution-and-budget-diagnostics — Add semantic work attribution and actionable budget diagnostics
 
 Priority: **P0 measurement**  
-State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)  
-Depends on: SBUD-001  
-Coordinates: SCO-014, OPT-010
+State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending opt.runtime.observability-and-performance-qualification)  
+Depends on: opt.semantic.preserve-resource-outcomes-and-budget-provenance  
+Coordinates: opt.runtime.allocation-and-memory-observability, opt.runtime.observability-and-performance-qualification
 
 ## Objective
 
@@ -19,9 +23,9 @@ Make every budget exhaustion answer:
 
 Do not introduce a parallel telemetry framework.
 
-- SCO-014 owns broad compiler work/allocation counters.
-- OPT-010 owns release/performance qualification.
-- SBUD-003 adds **resource-ledger attribution** and loop/source context needed to explain semantic budget exhaustion.
+- opt.runtime.allocation-and-memory-observability owns broad compiler work/allocation counters.
+- opt.runtime.observability-and-performance-qualification owns release/performance qualification.
+- opt.semantic.work-attribution-and-budget-diagnostics adds **resource-ledger attribution** and loop/source context needed to explain semantic budget exhaustion.
 
 ## SemanticWorkKind
 
@@ -73,7 +77,7 @@ Record at minimum:
 - convergence reason;
 - work units per probe;
 - nested loop solver entries per outer probe;
-- CFG block transfers/requeues after SBUD-004.
+- CFG block transfers/requeues after opt.semantic.cfg-worklist-loop-fixed-point-analysis.
 
 ## Grant metrics
 
@@ -165,4 +169,4 @@ Until this evidence exists, do not claim one subalgorithm is the dominant cost.
 
 ## Next-wave execution linkage (2026-12-05)
 
-Residual implementation/qualification: [SCN-001](../../open/semantic-compilation-next-wave/SCN-001-qualification-baseline.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.
+Residual implementation/qualification: [opt.compile.qualification-baseline](../open/opt.compile.qualification-baseline.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.

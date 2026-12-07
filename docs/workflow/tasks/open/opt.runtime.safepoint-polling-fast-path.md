@@ -1,8 +1,12 @@
-# RTO-008 — Make idle safepoints cheap without weakening GC or execution control
+---
+ticket_code: T0074
+---
 
-Priority: **P1 after RTO-001 reprofile**  
+# opt.runtime.safepoint-polling-fast-path — Make idle safepoints cheap without weakening GC or execution control
+
+Priority: **P1 after opt.runtime.ecom-attribution reprofile**  
 State: **IMPLEMENTED CORE + SHARED BATCHING CONTRACT — structural/correctness gates pass; latency/performance acceptance remains open**
-Canonical owners: OPT-012 execution control, reactor concurrency program, OPT-013/MEMM001 for heap accounting.
+Canonical owners: opt.runtime.interpreter-safepoints-and-execution-control execution control, reactor concurrency program, opt.heap.guest-allocation-and-collection/MEMM001 for heap accounting.
 
 ## Problem
 
@@ -59,9 +63,9 @@ execution_control == None -> one predictable branch
 
 Do not add atomics for executions that have no host budget/cancellation.
 
-For the first RTO-008 patch, keep exact step/cancellation/deadline behavior unchanged.
+For the first opt.runtime.safepoint-polling-fast-path patch, keep exact step/cancellation/deadline behavior unchanged.
 
-Allocation-budget scan removal belongs to OPT-013 once continuous mutation-aware byte accounting is correct.
+Allocation-budget scan removal belongs to opt.heap.guest-allocation-and-collection once continuous mutation-aware byte accounting is correct.
 
 ### 2. Keep GC safepoint legality unchanged
 
@@ -102,7 +106,7 @@ Use a lost-wakeup-safe clear-and-recheck protocol.
 
 OS descriptor readiness cannot set the VM's flag without a separate polling thread.
 
-When pollable/timer registrations are active, use a small VM-local countdown, initially e.g. **256 bytecodes**, to bound nonblocking poll cadence.
+When pollable registrations are active, use a small VM-local countdown, initially e.g. **256 bytecodes**, to bound nonblocking OS poll cadence. Timers are serviced at scheduler/idle completion-delivery boundaries (`drain_completions`).
 
 On countdown expiry:
 
@@ -166,12 +170,12 @@ The first reactor-ingress patch is implemented in the live `feat/const-data` wor
 - `WorkerCompletionSender` now owns completion queue publication, the Release `ingress_pending` signal, and the existing `mio::Waker`; callers can no longer obtain a raw completion `Sender` and bypass notification.
 - VM safepoints perform one Acquire signal check. An idle pure-compute or worker-only safepoint performs zero MPSC `try_recv` probes and zero OS polls.
 - `ReactorRegistry` maintains O(1) active counts per source family so worker registrations do not force pollable/timer work.
-- pollable/timer registrations advance a VM-local 256-safepoint countdown; a zero-timeout OS poll occurs only on cadence expiry and only while a pollable source is active.
+- pollable registrations advance a VM-local 256-safepoint countdown; a zero-timeout OS poll occurs only on cadence expiry and only while a pollable source is active. Timers are serviced at scheduler/idle completion-delivery boundaries (`drain_completions`).
 - signaled worker ingress uses an AcqRel clear/drain/recheck loop. A producer racing the consumer clear leaves the signal set for the next drain; a batch-limited drain re-arms the signal before returning.
 - runtime counters now distinguish signal checks, channel probes, OS polls, cadence expiries, drained completions, GC-due checks, active execution-control checks, actual deadline clock reads, allocation-refresh scans, and physical dispatch-loop iterations.
 - `check_execution_control()` remains per logical opcode when ordinary dispatch is required. Cancellation, exact step limits, deadlines, and allocation-budget behavior are unchanged; `deadline_checks` increments only when `Instant::now()` is actually read.
 - `gc_due_at_safepoint()` remains per logical opcode when ordinary dispatch is required, including GC-stress safepoint cadence.
-- `VM::intrinsic_batching_allowed()` is the shared default-deny service-boundary contract consumed by RIF-011/RIF-012. It permits a short physical batch only when execution control is absent, no GC is pending, GC stress is disabled, the reactor has no active/pending progress source, and per-opcode trace/histogram instrumentation is compiled out.
+- `VM::intrinsic_batching_allowed()` is the shared default-deny service-boundary contract consumed by opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion. It permits a short physical batch only when execution control is absent, no GC is pending, GC stress is disabled, the reactor has no active/pending progress source, and per-opcode trace/histogram instrumentation is compiled out.
 
 Focused verification completed locally:
 
@@ -189,11 +193,11 @@ worker_only_idle_safepoint_avoids_channel_and_os_probes                      PAS
 intrinsic_batching_policy_denies_active_execution_control_and_reactor_sources PASS
 ```
 
-This checkpoint authorizes RIF-011/RIF-012 dispatch elision only through the shared `intrinsic_batching_allowed()` predicate above; both optimizations fall back to ordinary logical dispatch when the predicate denies batching. It does **not** by itself authorize RIF-014 multi-intrinsic micro-runs, whose larger execution window remains separately evidence-gated. The quiet reactor latency/throughput benchmark in this ticket is still required before final performance acceptance.
+This checkpoint authorizes opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion dispatch elision only through the shared `intrinsic_batching_allowed()` predicate above; both optimizations fall back to ordinary logical dispatch when the predicate denies batching. It does **not** by itself authorize opt.runtime.intrinsic-micro-runs multi-intrinsic micro-runs, whose larger execution window remains separately evidence-gated. The quiet reactor latency/throughput benchmark in this ticket is still required before final performance acceptance.
 
 ## Execution-control follow-on
 
-After OPT-013 makes `live_estimated_bytes` mutation-aware and O(1), remove the every-256-step full heap refresh from allocation-budget enforcement.
+After opt.heap.guest-allocation-and-collection makes `live_estimated_bytes` mutation-aware and O(1), remove the every-256-step full heap refresh from allocation-budget enforcement.
 
 Then allocation budget becomes:
 
@@ -211,7 +215,7 @@ Do not remove the scan workaround before the byte gauge is correct for mutable c
 
 Do not cadence deadline checks in the first patch.
 
-If RTO-001 shows `Instant::now()` is material under controlled execution, open a bounded-deadline subtask with an explicit maximum overshoot contract. Do not weaken deadlines incidentally while optimizing the reactor.
+If opt.runtime.ecom-attribution shows `Instant::now()` is material under controlled execution, open a bounded-deadline subtask with an explicit maximum overshoot contract. Do not weaken deadlines incidentally while optimizing the reactor.
 
 ## Counters
 
@@ -291,5 +295,5 @@ OS polls -> cadence/event proportional, not opcode proportional
 
 - Do not change GC safepoint legality.
 - Do not make cancellation/deadline approximate in the first implementation.
-- Do not remove allocation refresh until OPT-013 accounting is correct.
+- Do not remove allocation refresh until opt.heap.guest-allocation-and-collection accounting is correct.
 - Do not add a background polling thread merely to avoid zero-timeout polls; that changes the concurrency architecture substantially.

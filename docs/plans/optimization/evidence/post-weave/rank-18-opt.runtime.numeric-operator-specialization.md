@@ -1,6 +1,6 @@
-# Rank 18 — RTO-003: `TryRuntimeIntrinsic` Immediate `Int` Bilateral Fast Path
+# Rank 18 — opt.runtime.numeric-operator-specialization: `TryRuntimeIntrinsic` Immediate `Int` Bilateral Fast Path
 
-- **Tickets:** `RTO-003` (`docs/workflow/tasks/open/runtime-opt/RTO-003-numeric-operator-specialization.md`), `RIF-001` / `RIF-002` / `RIF-003` (`docs/plans/runtime-intrinsics-fast-path/`)
+- **Tickets:** `opt.runtime.numeric-operator-specialization` (`docs/workflow/tasks/open/opt.runtime.numeric-operator-specialization.md`), `opt.proof.runtime-intrinsic-identity-and-proof` / `opt.bytecode.bytecode-and-vm-execution` / `opt.runtime.numeric-int-float-fast-paths` (`docs/plans/runtime-intrinsics-fast-path/`)
 - **Status:** `IMPLEMENTED / MEASURED_VERIFIED`
 - **Measured on:** `feat/const-data` (`7c441349ce+`)
 
@@ -18,7 +18,7 @@
   - `RUSTFLAGS='' cargo test -p telos-core --lib bilateral_int_operators_emit_try_runtime_intrinsic` -> passed.
 - Timed Release Ecom (`./target/release/archon bench --toolchain . --manifest-path examples/ecom/Archon.toml --lib --offline`, uninstrumented):
 
-| Benchmark | Phase 0 Baseline | Phase 2 Baseline | Phase 3 (`RTO-003`) | Phase 2 -> 3 Delta | Total Speedup |
+| Benchmark | Phase 0 Baseline | Phase 2 Baseline | Phase 3 (`opt.runtime.numeric-operator-specialization`) | Phase 2 -> 3 Delta | Total Speedup |
 |---|---:|---:|---:|---:|---:|
 | `pricingEnterpriseBatch` | 262.10 ms/iter | 214.37 ms/iter | **181.73 ms/iter** | -32.64 ms (-15.23%) | **1.44x** |
 | `pricingStressBatch` | 2643.83 ms/iter | 2128.50 ms/iter | **1749.46 ms/iter** | -379.04 ms (-17.81%) | **1.51x** |

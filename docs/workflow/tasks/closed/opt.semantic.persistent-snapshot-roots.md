@@ -1,10 +1,14 @@
-# SCO-010 — Attribute and eliminate whole-map semantic snapshot publication
+---
+ticket_code: T0125
+---
+
+# opt.semantic.persistent-snapshot-roots — Attribute and eliminate whole-map semantic snapshot publication
 
 Priority: **P0/P1**  
-State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)**  
-Parent: [OPT-005](../../open/optimization/OPT-005-compiler-incremental-query-locality.md)  
+State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending opt.runtime.observability-and-performance-qualification)**  
+Parent: [opt.compile.incremental-query-locality](../open/opt.compile.incremental-query-locality.md)  
 Primary sources: `telos-semantic/src/session.rs`, `snapshot.rs`  
-Prerequisite: SCO-014. Coordinate SCO-016.
+Prerequisite: opt.runtime.allocation-and-memory-observability. Coordinate opt.semantic.semantic-db-transaction-delta-journal.
 
 ## Verified source fact
 
@@ -115,4 +119,4 @@ The final goal is **zero actual whole-workspace map materializations** on no-op/
 
 ## Follow-up implementation detail (2026-12-05)
 
-Existing persistent roots remain accepted; census residual container entry copies and scans, not root handle copies. See [SCN-024](../../open/semantic-compilation-next-wave/SCN-024-retained-session-delta-floor.md), [SCN-025](../../open/semantic-compilation-next-wave/SCN-025-live-universe-revisions.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.
+Existing persistent roots remain accepted; census residual container entry copies and scans, not root handle copies. See [opt.semantic.retained-session-delta-floor](../open/opt.semantic.retained-session-delta-floor.md), [opt.semantic.live-universe-revisions](../open/opt.semantic.live-universe-revisions.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.

@@ -1,9 +1,13 @@
-# SBUD-001 — Preserve resource outcomes and exact budget provenance end-to-end
+---
+ticket_code: T0078
+---
+
+# opt.semantic.preserve-resource-outcomes-and-budget-provenance — Preserve resource outcomes and exact budget provenance end-to-end
 
 Priority: **P0 correctness**  
-State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)  
+State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending opt.runtime.observability-and-performance-qualification)  
 Depends on: none  
-Coordinates: SBUD-002, SBUD-011
+Coordinates: opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes, opt.semantic.bounded-authoritative-relation-calls
 
 ## Objective
 
@@ -189,6 +193,6 @@ Zero budget and cancellation each retain their own terminal class.
 
 - No audited operational terminal becomes semantic mismatch.
 - No callable query fabricates `BudgetReport(Steps,max,max)`.
-- Exact terminal cause is available to SBUD-003 attribution.
+- Exact terminal cause is available to opt.semantic.work-attribution-and-budget-diagnostics attribution.
 - Completed semantic product fingerprints remain independent of incidental usage counts.
 - Last-known-good/fail-closed publication behavior remains intact.

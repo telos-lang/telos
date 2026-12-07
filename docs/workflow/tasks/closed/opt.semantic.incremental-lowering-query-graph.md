@@ -1,10 +1,14 @@
-# SCO-011 — Make runtime projection and module lowering incrementally reusable
+---
+ticket_code: T0126
+---
+
+# opt.semantic.incremental-lowering-query-graph — Make runtime projection and module lowering incrementally reusable
 
 Priority: **P1**  
-State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)**  
-Parents: [OPT-016](../../open/optimization/OPT-016-package-build-scheduling-and-incrementality.md), [OPT-024](../optimization/OPT-024-package-owned-semantic-incremental-reconstruction.md)  
+State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending opt.runtime.observability-and-performance-qualification)**  
+Parents: [opt.compile.package-build-scheduling-and-incrementality](../open/opt.compile.package-build-scheduling-and-incrementality.md), [opt.semantic.package-owned-incremental-reconstruction](opt.semantic.package-owned-incremental-reconstruction.md)  
 Primary sources: `telos-core/src/modules/compile.rs`, `semantic_lowering.rs`, incremental build paths  
-Prerequisites: SCO-014; preferably SCO-010.
+Prerequisites: opt.runtime.allocation-and-memory-observability; preferably opt.semantic.persistent-snapshot-roots.
 
 ## Verified source behavior
 
@@ -110,7 +114,7 @@ After retained-session reuse is correct:
 4. rebuild changed modules;
 5. deterministically reassemble.
 
-This integrates with OPT-024 package-owned semantic reconstruction.
+This integrates with opt.semantic.package-owned-incremental-reconstruction package-owned semantic reconstruction.
 
 ## Tests
 
@@ -139,4 +143,4 @@ A body-local change must not invoke module lowering for unrelated runtime module
 
 ## Follow-up implementation detail (2026-12-05)
 
-Preserve existing ModuleLoweringCache; S13 decision requires actual lowering counters and parity, not a second cache. See [SCN-026](../../open/semantic-compilation-next-wave/SCN-026-executable-cache-decision.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.
+Preserve existing ModuleLoweringCache; S13 decision requires actual lowering counters and parity, not a second cache. See [opt.artifact.executable-cache-decision](../open/opt.artifact.executable-cache-decision.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.

@@ -1,10 +1,14 @@
-# SCO-006 — Make row normalization reusable and lacks lookup variable-local
+---
+ticket_code: T0121
+---
+
+# opt.semantic.row-normalization-and-lacks-index — Make row normalization reusable and lacks lookup variable-local
 
 Priority: **P0/P1**  
-State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)**  
-Parent: [OPT-006](../../open/optimization/OPT-006-compiler-inference-and-proof-work.md)  
+State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending opt.runtime.observability-and-performance-qualification)**  
+Parent: [opt.compile.inference-and-proof-work](../open/opt.compile.inference-and-proof-work.md)  
 Primary source: `telos-semantic/src/types/row_solver.rs`  
-Order: after SCO-005 transaction semantics; coordinate SCO-018.
+Order: after opt.semantic.row-solver-transaction-journal transaction semantics; coordinate opt.semantic.row-unification-streaming-diff.
 
 ## Verified source behavior
 
@@ -47,7 +51,7 @@ Safe initial strategy:
 - cache simple unresolved-tail result with the exact substitution-version chain fingerprint;
 - or conservatively cache only direct variable normalizations whose transitive substitution versions are recorded.
 
-Do not return stale normal forms after rollback. SCO-005 must journal version/cache changes or invalidation state.
+Do not return stale normal forms after rollback. opt.semantic.row-solver-transaction-journal must journal version/cache changes or invalidation state.
 
 ## Stage 3 — allocation fast paths
 

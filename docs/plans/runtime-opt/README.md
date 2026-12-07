@@ -1,6 +1,6 @@
 # Runtime optimization
 
-Status: **IN PROGRESS — RTO-002 is measured and closed; RTO-001 attribution and RTO-006 follow-up remain open**\
+Status: **IN PROGRESS — opt.call.predecoded-call-sites is measured and closed; opt.runtime.ecom-attribution attribution and opt.data.component-field-access-specialization follow-up remain open**\
 Branch: `feat/const-data`  
 Planning source audit: refreshed against `71e55f497cb1579cec48e806c7218859d6b5c00d` for the broad ticket solution audit  
 Runtime-intrinsic reconciliation audit: `594637681fde50419da46848b87d3ffde8cc2a02`  
@@ -32,11 +32,11 @@ This workspace is an **implementation decomposition**, not a second optimization
 
 It consumes and refines existing umbrella work:
 
-- [OPT-010](../../workflow/tasks/open/optimization/OPT-010-observability-and-performance-qualification.md): measurement protocol and performance qualification.
-- [OPT-011](../../workflow/tasks/open/optimization/OPT-011-dispatch-route-and-family-execution.md): repeated dispatch/Family preparation.
-- [OPT-012](../../workflow/tasks/open/optimization/OPT-012-interpreter-safepoints-and-execution-control.md): dispatch-loop polling and safepoints.
-- [OPT-013](../../workflow/tasks/open/optimization/OPT-013-guest-heap-allocation-and-collection.md): guest heap accounting and GC pressure.
-- [OPT-019](../../workflow/tasks/open/optimization/OPT-019-numeric-native-boundaries-and-value-operations.md): numeric/value preparation.
+- [opt.runtime.observability-and-performance-qualification](../../workflow/tasks/open/opt.runtime.observability-and-performance-qualification.md): measurement protocol and performance qualification.
+- [opt.runtime.dispatch-route-and-family-execution](../../workflow/tasks/open/opt.runtime.dispatch-route-and-family-execution.md): repeated dispatch/Family preparation.
+- [opt.runtime.interpreter-safepoints-and-execution-control](../../workflow/tasks/open/opt.runtime.interpreter-safepoints-and-execution-control.md): dispatch-loop polling and safepoints.
+- [opt.heap.guest-allocation-and-collection](../../workflow/tasks/open/opt.heap.guest-allocation-and-collection.md): guest heap accounting and GC pressure.
+- [opt.runtime.numeric-native-boundaries-and-value-operations](../../workflow/tasks/open/opt.runtime.numeric-native-boundaries-and-value-operations.md): numeric/value preparation.
 - Existing PERF001/PERF002/PERF004 and MEMM001 implementation programs remain authoritative for accepted implementation work.
 
 When an RTO ticket becomes implementation work, link or promote it into the existing implementation program that owns the subsystem. Do not create parallel runtime mechanisms merely because the plan uses a new ticket identifier.
@@ -56,16 +56,16 @@ The current runtime already has important foundations:
 
 The Post-Weave ranks removed selector/layout reconstruction and dense cache storage, and bounded repeated materialized Data projection work in Slice A. Current residuals remain:
 
-1. callable representation attribution for Ecom `apply` (RTO-001 counters currently report zero for every callable category);
+1. callable representation attribution for Ecom `apply` (opt.runtime.ecom-attribution counters currently report zero for every callable category);
 2. call-site classification and dispatch-world preparation before a warm inline-cache hit;
-3. general bilateral/operator machinery for common immediate numeric operations (RTO-003);
-4. selected target activation and live exact Family lookup costs (RTO-004/005);
-5. a prepared exact Data accessor only if Slice A's remaining cost is measurable (RTO-006);
-6. whole-`CallFrame` source copying and other interpreter-loop mechanics if they survive optimized codegen (RTO-007);
-7. per-opcode reactor ingress polling and controlled-execution work (RTO-008);
+3. general bilateral/operator machinery for common immediate numeric operations (opt.runtime.numeric-operator-specialization);
+4. selected target activation and live exact Family lookup costs (opt.call.statically-selected-direct-invoke/005);
+5. a prepared exact Data accessor only if Slice A's remaining cost is measurable (opt.data.component-field-access-specialization);
+6. whole-`CallFrame` source copying and other interpreter-loop mechanics if they survive optimized codegen (opt.bytecode.interpreter-frame-registerization);
+7. per-opcode reactor ingress polling and controlled-execution work (opt.runtime.safepoint-polling-fast-path);
 8. residual materialized Data after the already-enabled LANG005 optimizer;
-9. `Value::class(vm)` work on keyed inline-cache guards (RTO-010);
-10. guest/host allocation and GC pressure (RTO-011).
+9. `Value::class(vm)` work on keyed inline-cache guards (opt.runtime.dispatch-key-inline-cache-guard);
+10. guest/host allocation and GC pressure (opt.heap.ecom-allocation-gc-pressure).
 
 ## Optimization principles
 
@@ -125,32 +125,32 @@ LargeInt operands are valid Int values but miss the first physical fast lane. Ov
 
 | ID | Work | Priority | State | Primary existing owner |
 |---|---|---:|---|---|
-| [RTO-001](../../workflow/tasks/open/runtime-opt/RTO-001-ecom-runtime-attribution.md) | Ecom guest-runtime attribution harness and counters | P0 | OPEN / PARTIAL — callable representation attribution missing | OPT-010 |
-| [RTO-002](../../workflow/tasks/closed/runtime-opt/RTO-002-predecoded-call-sites.md) | Sparse prepared invoke-site pool; move IC into per-invoke metadata | P0–P1 | CLOSED / MEASURED_VERIFIED | OPT-011 / PERF002 |
-| [RTO-003](../../workflow/tasks/open/runtime-opt/RTO-003-numeric-operator-specialization.md) | Immediate-Int arithmetic, comparison, floor-division and remainder lanes through shared RIF | P0–P1 | OPEN / IMPLEMENTED; artifact and isolated microbenchmark evidence pending | OPT-019 / LANG003 / RIF |
-| [RTO-004](../../workflow/tasks/open/runtime-opt/RTO-004-statically-selected-direct-invoke.md) | Shared stable executable-callable target pool; start with trait-selected Callable | P1 | OPEN | PERF002 / typed dispatch |
-| [RTO-005](../../workflow/tasks/open/runtime-opt/RTO-005-bound-exact-call-fast-path.md) | Exact callable capability fast path; preserve live Family vs frozen BoundMethod | P1 | OPEN / trace-gated | OPT-011 |
-| [RTO-006](../../workflow/tasks/open/runtime-opt/RTO-006-component-field-access-specialization.md) | Optimize existing Data component/product projection | P1 | OPEN / PARTIAL — Slice A verified; Slice B is measurement-gated | LANG005 / data runtime |
-| [RTO-007](../../workflow/tasks/open/runtime-opt/RTO-007-interpreter-frame-registerization.md) | Remove full CallFrame copy first; local IP only after proof | P1 | OPEN / measurement-gated | PERF001 |
-| [RTO-008](../../workflow/tasks/open/runtime-opt/RTO-008-safepoint-polling-fast-path.md) | Event-signal worker ingress + bounded poll cadence | P1 | OPEN | OPT-012 |
-| [RTO-009](../../workflow/tasks/open/runtime-opt/RTO-009-compact-immutable-data-values.md) | Attribute residual materialization; compact Data only if justified after inline ProductStorage words | P1 attr / P2 repr | OPEN / evidence-gated | LANG005 / PERF004 |
-| [RTO-010](../../workflow/tasks/open/runtime-opt/RTO-010-dispatch-key-inline-cache-guard.md) | DispatchKey sharing live SPEC field with Some specialization | P1–P2 | OPEN / representation correction required | PERF004 correction |
-| [RTO-011](../../workflow/tasks/open/runtime-opt/RTO-011-ecom-allocation-gc-pressure.md) | Finish allocation/GC attribution after stack-buffer and inline ProductStorage slices | P1–P2 | OPEN / partial; attribution incomplete | OPT-013 / MEMM001 |
-| [RTO-012](../../workflow/tasks/planned/runtime-opt/RTO-012-tiering-and-jit-readiness.md) | Define interpreter tiering and JIT prerequisites | P2 / deferred | DEFERRED | future PERF program |
+| [opt.runtime.ecom-attribution](../../workflow/tasks/open/opt.runtime.ecom-attribution.md) | Ecom guest-runtime attribution harness and counters | P0 | OPEN / PARTIAL — callable representation attribution missing | opt.runtime.observability-and-performance-qualification |
+| [opt.call.predecoded-call-sites](../../workflow/tasks/closed/opt.call.predecoded-call-sites.md) | Sparse prepared invoke-site pool; move IC into per-invoke metadata | P0–P1 | CLOSED / MEASURED_VERIFIED | opt.runtime.dispatch-route-and-family-execution / PERF002 |
+| [opt.runtime.numeric-operator-specialization](../../workflow/tasks/open/opt.runtime.numeric-operator-specialization.md) | Immediate-Int arithmetic, comparison, floor-division and remainder lanes through shared RIF | P0–P1 | OPEN / IMPLEMENTED; artifact and isolated microbenchmark evidence pending | opt.runtime.numeric-native-boundaries-and-value-operations / LANG003 / RIF |
+| [opt.call.statically-selected-direct-invoke](../../workflow/tasks/open/opt.call.statically-selected-direct-invoke.md) | Shared stable executable-callable target pool; start with trait-selected Callable | P1 | OPEN | PERF002 / typed dispatch |
+| [opt.call.bound-exact-call-fast-path](../../workflow/tasks/open/opt.call.bound-exact-call-fast-path.md) | Exact callable capability fast path; preserve live Family vs frozen BoundMethod | P1 | OPEN / trace-gated | opt.runtime.dispatch-route-and-family-execution |
+| [opt.data.component-field-access-specialization](../../workflow/tasks/open/opt.data.component-field-access-specialization.md) | Optimize existing Data component/product projection | P1 | OPEN / PARTIAL — Slice A verified; Slice B is measurement-gated | LANG005 / data runtime |
+| [opt.bytecode.interpreter-frame-registerization](../../workflow/tasks/open/opt.bytecode.interpreter-frame-registerization.md) | Remove full CallFrame copy first; local IP only after proof | P1 | OPEN / measurement-gated | PERF001 |
+| [opt.runtime.safepoint-polling-fast-path](../../workflow/tasks/open/opt.runtime.safepoint-polling-fast-path.md) | Event-signal worker ingress + bounded poll cadence | P1 | OPEN | opt.runtime.interpreter-safepoints-and-execution-control |
+| [opt.data.compact-immutable-values](../../workflow/tasks/open/opt.data.compact-immutable-values.md) | Attribute residual materialization; compact Data only if justified after inline ProductStorage words | P1 attr / P2 repr | OPEN / evidence-gated | LANG005 / PERF004 |
+| [opt.runtime.dispatch-key-inline-cache-guard](../../workflow/tasks/open/opt.runtime.dispatch-key-inline-cache-guard.md) | DispatchKey sharing live SPEC field with Some specialization | P1–P2 | OPEN / representation correction required | PERF004 correction |
+| [opt.heap.ecom-allocation-gc-pressure](../../workflow/tasks/open/opt.heap.ecom-allocation-gc-pressure.md) | Finish allocation/GC attribution after stack-buffer and inline ProductStorage slices | P1–P2 | OPEN / partial; attribution incomplete | opt.heap.guest-allocation-and-collection / MEMM001 |
+| [opt.runtime.interpreter-tiering-and-jit-readiness](../../workflow/tasks/planned/opt.runtime.interpreter-tiering-and-jit-readiness.md) | Define interpreter tiering and JIT prerequisites | P2 / deferred | DEFERRED | future PERF program |
 
 ## Recommended implementation order
 
-**Phase 0 — evidence:** finish RTO-001 callable representation attribution. The baseline and most counters are recorded; current callable-category counts remain zero.
+**Phase 0 — evidence:** finish opt.runtime.ecom-attribution callable representation attribution. The baseline and most counters are recorded; current callable-category counts remain zero.
 
-**Phase 1 — remove semantic reconstruction:** RTO-002A–D is closed. Continue with RTO-003 and RTO-004 where their callable/authority gates are satisfied.
+**Phase 1 — remove semantic reconstruction:** opt.call.predecoded-call-sites (slice A)–D is closed. Continue with opt.runtime.numeric-operator-specialization and opt.call.statically-selected-direct-invoke where their callable/authority gates are satisfied.
 
-**Phase 2 — make calls/accessors cheap:** trace RTO-005 and implement RTO-006B only if measurement shows residual Data projection work. LANG005 virtualization is already implemented; measure its decisions instead of reimplementing it.
+**Phase 2 — make calls/accessors cheap:** trace opt.call.bound-exact-call-fast-path and implement opt.data.component-field-access-specialization (slice B) only if measurement shows residual Data projection work. LANG005 virtualization is already implemented; measure its decisions instead of reimplementing it.
 
-**Phase 3 — reprofile whole-loop tax:** RTO-008, RTO-007 Stage A and RTO-010 only according to fresh evidence. RTO-010 first reconciles the live Some-specialization bit layout.
+**Phase 3 — reprofile whole-loop tax:** opt.runtime.safepoint-polling-fast-path, opt.bytecode.interpreter-frame-registerization Stage A and opt.runtime.dispatch-key-inline-cache-guard only according to fresh evidence. opt.runtime.dispatch-key-inline-cache-guard first reconciles the live Some-specialization bit layout.
 
-**Phase 4 — residual representation and memory:** RTO-011, then RTO-009 compact materialization only if existing LANG005 decisions leave a dominant one-field Data allocation stream.
+**Phase 4 — residual representation and memory:** opt.heap.ecom-allocation-gc-pressure, then opt.data.compact-immutable-values compact materialization only if existing LANG005 decisions leave a dominant one-field Data allocation stream.
 
-**Phase 5 — tiering:** RTO-012 only after the executable representation is stable enough to serve as a JIT/baseline compiler input.
+**Phase 5 — tiering:** opt.runtime.interpreter-tiering-and-jit-readiness only after the executable representation is stable enough to serve as a JIT/baseline compiler input.
 
 ## Non-goals
 
@@ -221,7 +221,7 @@ This plan uses the following maturity model when deciding whether a ticket is wo
 |---|---|---|
 | M0 — correctness interpreter | generic lookup/boxing/allocation for nearly every operation | surpassed |
 | M1 — cached interpreter | monomorphic ICs, shared callables, fused opcodes, trace gates | substantially present |
-| M2 — structured executable interpreter | predecoded sites, selected targets, cheap activation, specialization state | **primary target of RTO-002 through RTO-010** |
+| M2 — structured executable interpreter | predecoded sites, selected targets, cheap activation, specialization state | **primary target of opt.call.predecoded-call-sites through opt.runtime.dispatch-key-inline-cache-guard** |
 | M3 — representation-specialized interpreter | compact values, descriptor-specialized fields, allocation-aware execution | partial/future target |
 | M4 — tiered native execution | baseline/optimizing native tiers with deoptimization | deliberately deferred |
 
@@ -249,7 +249,7 @@ A pricing improvement can therefore come from several mechanisms. Structural cou
 
 `signedFiscalRoundingBatch` is much more useful for isolating execution-core cost. It repeatedly executes integer operators, branches, a method call, component reads and enum matching while avoiding the same stream of `Money` materialization.
 
-If fiscal remains expensive after RTO-003/RTO-006/RTO-007, the remaining interpreter-loop and activation costs become much easier to rank.
+If fiscal remains expensive after opt.runtime.numeric-operator-specialization/opt.data.component-field-access-specialization/opt.bytecode.interpreter-frame-registerization, the remaining interpreter-loop and activation costs become much easier to rank.
 
 ### Cross-benchmark interpretation
 

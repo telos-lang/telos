@@ -1,8 +1,12 @@
-# OPT-025: Borrow string and join operands
+---
+ticket_code: T0058
+---
 
-Priority: P1 | State: CLOSED / STRUCTURAL_VERIFIED — [achieved log](../../../logs/opt/2026-12-06-runtime-borrowed-string-primitives.md), [rank 4 evidence](../../../../plans/optimization/evidence/post-weave/rank-04-OPT-025.md); unrelated package baseline failures are documented there | Parent: [OPT-014](../../open/optimization/OPT-014-collections-text-and-iterator-allocation.md)
+# opt.data.borrowed-string-primitive-access — Borrow string and join operands
 
-Dependencies: OPT-010 for allocation measurement.
+Priority: P1 | State: CLOSED / STRUCTURAL_VERIFIED — [achieved log](../../logs/opt/2026-12-06-runtime-borrowed-string-primitives.md), [rank 4 evidence](../../../plans/optimization/evidence/post-weave/rank-04-opt.data.borrowed-string-primitive-access.md); unrelated package baseline failures are documented there | Parent: [opt.data.collections-text-and-iterator-allocation](../open/opt.data.collections-text-and-iterator-allocation.md)
+
+Dependencies: opt.runtime.observability-and-performance-qualification for allocation measurement.
 
 ## Problem and source evidence
 
@@ -10,7 +14,7 @@ Read-only string primitives copy input buffers, and join copies the list before 
 
 `telos-core/src/primitive/mod.rs`: `expect_string` returns `String`; `telos-core/src/heap/string.rs`: `StringObject::value` clones; `telos-core/src/primitive/string.rs`: concat and `rawJoin` use owned inputs, including a list `.to_vec()`.
 
-This ticket isolates a finding from the parent's CONFIRMED audit verdict. See the [live-tree verification matrix](../../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
+This ticket isolates a finding from the parent's CONFIRMED audit verdict. See the [live-tree verification matrix](../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
 
 ## Implementation direction
 

@@ -1,9 +1,13 @@
-# RIF-005 — Structural String and collection read intrinsics
+---
+ticket_code: T0005
+---
+
+# opt.data.structural-stdlib-fast-paths — Structural String and collection read intrinsics
 
 Priority: **P1**  
 State: **CLOSED / VERIFIED**  
-Depends on: stable RIF-001/RIF-002 substrate; RIF-010 for ordinary selected-call publication.  
-Wrapper elimination depends on: RIF-006.
+Depends on: stable opt.proof.runtime-intrinsic-identity-and-proof/opt.bytecode.bytecode-and-vm-execution substrate; opt.call.selected-call-intrinsic-lowering for ordinary selected-call publication.  
+Wrapper elimination depends on: opt.runtime.source-wrapper-intrinsics.
 
 ## 1. Objective
 
@@ -33,10 +37,10 @@ without:
 
 ## 2. Normative references
 
-- [../ARCHITECTURE.md](../../../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../KERNEL-FACTORIZATION.md](../../../../plans/runtime-intrinsics-fast-path/KERNEL-FACTORIZATION.md)
-- [../INTRINSIC-CATALOG.md](../../../../plans/runtime-intrinsics-fast-path/INTRINSIC-CATALOG.md)
-- [../VERIFICATION.md](../../../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
+- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
+- [../KERNEL-FACTORIZATION.md](../../plans/runtime-intrinsics-fast-path/KERNEL-FACTORIZATION.md)
+- [../INTRINSIC-CATALOG.md](../../plans/runtime-intrinsics-fast-path/INTRINSIC-CATALOG.md)
+- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
 
 ---
 
@@ -94,7 +98,7 @@ Mutation is not part of this ticket.
 
 ## 4. Exact callable authority
 
-RIF-005 handles the exact underlying canonical structural operation.
+opt.data.structural-stdlib-fast-paths handles the exact underlying canonical structural operation.
 
 For example:
 
@@ -110,9 +114,9 @@ A source wrapper:
 List.size -> self.rawLength
 ```
 
-is **not** automatically authorized by RIF-005.
+is **not** automatically authorized by opt.data.structural-stdlib-fast-paths.
 
-Removing the wrapper frame requires RIF-006 certification.
+Removing the wrapper frame requires opt.runtime.source-wrapper-intrinsics certification.
 
 No method-name matching.
 
@@ -320,7 +324,7 @@ Do not report this operation as zero-allocation.
 
 ## 15. Mutation exclusion
 
-Do not add in RIF-005:
+Do not add in opt.data.structural-stdlib-fast-paths:
 
 ```text
 ListSet
@@ -476,13 +480,13 @@ A successful nonallocating structural hit must execute zero:
 - iterator construction;
 - accidental result allocation.
 
-A certified public source wrapper may still require RIF-006 before its own frame disappears.
+A certified public source wrapper may still require opt.runtime.source-wrapper-intrinsics before its own frame disappears.
 
 ---
 
 ## 24. Non-goals
 
-RIF-005 does not own:
+opt.data.structural-stdlib-fast-paths does not own:
 
 - wrapper certification;
 - mutation;
@@ -495,7 +499,7 @@ RIF-005 does not own:
 
 ## 25. Exit criteria
 
-RIF-005 is complete when the implemented structural read families:
+opt.data.structural-stdlib-fast-paths is complete when the implemented structural read families:
 
 1. execute through exact callable authority;
 2. use canonical shared storage helpers;

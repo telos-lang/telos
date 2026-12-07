@@ -1,3 +1,7 @@
+---
+ticket_code: T0139
+---
+
 # opt.semantic.cfg-transfer — Replace production loop source replay with semantic transfers
 
 State: **PLANNED / NOT AUTHORIZED**  
@@ -6,31 +10,31 @@ Priority: **P0**
 Estimated effort: **L–XL**  
 Expected benefit: **Very high on flow-heavy code; unmeasured**  
 Audit baseline: `5e18f8cfc8a3ea3f9d4ba3bcaad6e9fa622e8eff` (`feat/const-data`, 2026-12-07)  
-Plan: [semantic-execution-optimization](../../../plans/semantic-execution-optimization/README.md)  
-Dependencies / activation: SCN-001 baseline; coordinate SBUD-004/005; independent of persistent values.
+Plan: [semantic-execution-optimization](../../plans/semantic-execution-optimization/README.md)  
+Dependencies / activation: opt.compile.qualification-baseline baseline; coordinate opt.semantic.cfg-worklist-loop-fixed-point-analysis/005; independent of persistent values.
 
 ## Existing ownership
 
-- [SBUD-004-cfg-worklist-loop-fixed-point-analysis](../../open/semantic-analysis-budget-optimization/SBUD-004-cfg-worklist-loop-fixed-point-analysis.md)
-- [SBUD-005-probe-local-semantic-reuse](../../open/semantic-analysis-budget-optimization/SBUD-005-probe-local-semantic-reuse.md)
-- [SCN-007-flow-transfer-identity](../../closed/semantic-compilation-next-wave/SCN-007-flow-transfer-identity.md)
-- [SCN-008-cfg-dirty-worklist](../../closed/semantic-compilation-next-wave/SCN-008-cfg-dirty-worklist.md)
+- [opt.semantic.cfg-worklist-loop-fixed-point-analysis](../open/opt.semantic.cfg-worklist-loop-fixed-point-analysis.md)
+- [opt.semantic.probe-local-semantic-reuse](../open/opt.semantic.probe-local-semantic-reuse.md)
+- [opt.semantic.flow-transfer-identity](../closed/opt.semantic.flow-transfer-identity.md)
+- [opt.semantic.cfg-dirty-worklist](../closed/opt.semantic.cfg-dirty-worklist.md)
 
 This ticket is a coordinated execution slice, not a replacement specification or independent closure authority. Reconcile the owning ticket(s) at implementation HEAD; do not duplicate already-landed infrastructure.
 
 ## Current source state
 
-The attachment stores AST references; the generic graph solver takes `_attachment` but delegates evaluation to a callback. Four production loop paths still invoke source-level probes. The `for` path runs a final real pass. `TransferInputSnapshot` also builds whole-flow keys and clones local constraints/types. Focused closure of SCN-007/008 is infrastructure evidence, not removal of production replay.
+The attachment stores AST references; the generic graph solver takes `_attachment` but delegates evaluation to a callback. Four production loop paths still invoke source-level probes. The `for` path runs a final real pass. `TransferInputSnapshot` also builds whole-flow keys and clones local constraints/types. Focused closure of opt.semantic.flow-transfer-identity/008 is infrastructure evidence, not removal of production replay.
 
 Source anchors (verify at implementation HEAD):
 
-- [`telos-semantic/src/checker/flow/graph.rs#L65-L120`](../../../../../telos-semantic/src/checker/flow/graph.rs#L65-L120)
-- [`telos-semantic/src/checker/flow/worklist.rs#L92-L161`](../../../../../telos-semantic/src/checker/flow/worklist.rs#L92-L161)
-- [`telos-semantic/src/checker/statement.rs#L596-L613`](../../../../../telos-semantic/src/checker/statement.rs#L596-L613)
-- [`telos-semantic/src/checker/expression.rs#L1548`](../../../../../telos-semantic/src/checker/expression.rs#L1548)
-- [`telos-semantic/src/checker/expression.rs#L5969`](../../../../../telos-semantic/src/checker/expression.rs#L5969)
-- [`telos-semantic/src/checker/expression.rs#L6088`](../../../../../telos-semantic/src/checker/expression.rs#L6088)
-- [`telos-semantic/src/checker/flow/state.rs#L1050`](../../../../../telos-semantic/src/checker/flow/state.rs#L1050)
+- [`telos-semantic/src/checker/flow/graph.rs#L65-L120`](../../../../telos-semantic/src/checker/flow/graph.rs#L65-L120)
+- [`telos-semantic/src/checker/flow/worklist.rs#L92-L161`](../../../../telos-semantic/src/checker/flow/worklist.rs#L92-L161)
+- [`telos-semantic/src/checker/statement.rs#L596-L613`](../../../../telos-semantic/src/checker/statement.rs#L596-L613)
+- [`telos-semantic/src/checker/expression.rs#L1548`](../../../../telos-semantic/src/checker/expression.rs#L1548)
+- [`telos-semantic/src/checker/expression.rs#L5969`](../../../../telos-semantic/src/checker/expression.rs#L5969)
+- [`telos-semantic/src/checker/expression.rs#L6088`](../../../../telos-semantic/src/checker/expression.rs#L6088)
+- [`telos-semantic/src/checker/flow/state.rs#L1050`](../../../../telos-semantic/src/checker/flow/state.rs#L1050)
 
 ## Required target
 
@@ -55,9 +59,9 @@ No new language flow semantics, no budget increase to hide replay, no second CFG
 
 ### Why the current optimization stops short
 
-The closed SCN-007/008 slices established transfer identity and scheduling primitives. They did not turn the checker into a flow-transfer interpreter. The distinction matters: putting an AST callback into a worklist merely changes the order of expensive source re-entry. Reconstructing scopes, binding facts, contextual argument inference and call obligations for every loop iteration repeats work even if the corresponding source operation has no changed semantic inputs.
+The closed opt.semantic.flow-transfer-identity/008 slices established transfer identity and scheduling primitives. They did not turn the checker into a flow-transfer interpreter. The distinction matters: putting an AST callback into a worklist merely changes the order of expensive source re-entry. Reconstructing scopes, binding facts, contextual argument inference and call obligations for every loop iteration repeats work even if the corresponding source operation has no changed semantic inputs.
 
-The existing [predicate transfer implementation](../../../../../telos-semantic/src/checker/flow/transfer.rs#L20-L82) already provides a bounded semantic operation, including explicit contradiction and resource terminals. Reuse `apply_predicate_with_control`, not the compatibility wrapper that creates its own control. The source attachment is a useful bridge for mapping operations to source IDs, not the final executable representation.
+The existing [predicate transfer implementation](../../../../telos-semantic/src/checker/flow/transfer.rs#L20-L82) already provides a bounded semantic operation, including explicit contradiction and resource terminals. Reuse `apply_predicate_with_control`, not the compatibility wrapper that creates its own control. The source attachment is a useful bridge for mapping operations to source IDs, not the final executable representation.
 
 ### Patch A — production-path inventory and contract tests
 
@@ -131,6 +135,6 @@ Separate evidence for transfer arena, bounded evaluator, production frontend cut
 - [ ] Optimized/reference canonical types, dispatch, flow facts, diagnostics, abrupt edges, static products and lowering agree; include nested loops, GADT patterns, field initialization, opaque calls, closures and unreachable-edge retraction.
 - [ ] Cancellation, exact resource terminal, widening and exhausted iterations do not publish partial ready products; test finite iteration and nested resource grants.
 - [ ] With fixed changed facts and growing invariant loop work, source replay and affected transfer counts are measured separately; no whole-body probe for certified lanes; final pass counted explicitly.
-- [ ] Original monolithic CLI scanner and synthetic scaling matrix pass under normal agreed policy; SBUD-010 and SCN-023 integrated release qualification remain authoritative.
+- [ ] Original monolithic CLI scanner and synthetic scaling matrix pass under normal agreed policy; opt.semantic.scaling-regression-and-qualification and opt.compile.final-qualification integrated release qualification remain authoritative.
 
-Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.

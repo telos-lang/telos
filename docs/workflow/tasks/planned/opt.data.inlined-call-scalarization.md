@@ -1,3 +1,7 @@
+---
+ticket_code: T0026
+---
+
 # opt.data.inlined-call-scalarization — Carry virtual product structure through inlined call regions
 
 State: **PLANNED / NOT AUTHORIZED**  
@@ -5,8 +9,8 @@ Rank: **10 of 17**
 Priority: **P0–P1**  
 Estimated effort: **L–XL**  
 Expected benefit: **Very high / primary compiler-level Data target**  
-Plan: [evaluate-data-opt](../../../../plans/evaluate-data-opt/README.md)  
-Register: [ticket register](../../../../plans/evaluate-data-opt/tickets/README.md)
+Plan: [evaluate-data-opt](../../../plans/evaluate-data-opt/README.md)  
+Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
 
 ## Executive target
 

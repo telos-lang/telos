@@ -1,3 +1,7 @@
+---
+ticket_code: T0137
+---
+
 # opt.semantic.candidate-pruning — Filter candidates by definitive cheap contradictions before solving
 
 State: **PLANNED / NOT AUTHORIZED**  
@@ -6,13 +10,13 @@ Priority: **P1**
 Estimated effort: **M–L**  
 Expected benefit: **High for search-heavy applications; frequency unmeasured**  
 Audit baseline: `5e18f8cfc8a3ea3f9d4ba3bcaad6e9fa622e8eff` (`feat/const-data`, 2026-12-07)  
-Plan: [semantic-execution-optimization](../../../plans/semantic-execution-optimization/README.md)  
-Dependencies / activation: SCN-001; opt.semantic.candidate-index for discovery; transaction work desirable but not required for structural filtering.
+Plan: [semantic-execution-optimization](../../plans/semantic-execution-optimization/README.md)  
+Dependencies / activation: opt.compile.qualification-baseline; opt.semantic.candidate-index for discovery; transaction work desirable but not required for structural filtering.
 
 ## Existing ownership
 
-- [SBUD-006-inference-relation-projection-proof-work](../../open/semantic-analysis-budget-optimization/SBUD-006-inference-relation-projection-proof-work.md)
-- [SCN-004-open-world-candidate-buckets](../../open/semantic-compilation-next-wave/SCN-004-open-world-candidate-buckets.md)
+- [opt.semantic.inference-relation-projection-proof-work](../open/opt.semantic.inference-relation-projection-proof-work.md)
+- [opt.semantic.open-world-candidate-buckets](../open/opt.semantic.open-world-candidate-buckets.md)
 
 This ticket is a coordinated execution slice, not a replacement specification or independent closure authority. Reconcile the owning ticket(s) at implementation HEAD; do not duplicate already-landed infrastructure.
 
@@ -22,10 +26,10 @@ Contextual variant resolution probes multiple candidates and checks diagnostics/
 
 Source anchors (verify at implementation HEAD):
 
-- [`telos-semantic/src/checker/expression.rs#L6166-L6225`](../../../../../telos-semantic/src/checker/expression.rs#L6166-L6225)
-- [`telos-semantic/src/checker/context.rs#L2538-L2556`](../../../../../telos-semantic/src/checker/context.rs#L2538-L2556)
-- [`telos-semantic/src/checker/call.rs`](../../../../../telos-semantic/src/checker/call.rs)
-- [`telos-semantic/src/trait_dispatch.rs#L523`](../../../../../telos-semantic/src/trait_dispatch.rs#L523)
+- [`telos-semantic/src/checker/expression.rs#L6166-L6225`](../../../../telos-semantic/src/checker/expression.rs#L6166-L6225)
+- [`telos-semantic/src/checker/context.rs#L2538-L2556`](../../../../telos-semantic/src/checker/context.rs#L2538-L2556)
+- [`telos-semantic/src/checker/call.rs`](../../../../telos-semantic/src/checker/call.rs)
+- [`telos-semantic/src/trait_dispatch.rs#L523`](../../../../telos-semantic/src/trait_dispatch.rs#L523)
 
 ## Required target
 
@@ -50,7 +54,7 @@ No heuristic rejection, first-success selection, changed overload semantics, or 
 
 ### Context: applicability is not selection
 
-The production contextual-variant probe is explicit about incomplete analysis: Blocked, Suppressed, DynamicBoundary, Cancelled, BudgetExceeded and InternalFailure are not established contradiction. Preserve that rule through the new prefilter. The [call application target](../../../../../telos-semantic/src/checker/call.rs#L61-L84) carries signature, selected callable/target, authority, specialization, fixed generics, declaration generics, data-constructor shape and access-denied state. These existing products distinguish different application lanes; derive descriptors from them rather than introducing an alternate dispatch model.
+The production contextual-variant probe is explicit about incomplete analysis: Blocked, Suppressed, DynamicBoundary, Cancelled, BudgetExceeded and InternalFailure are not established contradiction. Preserve that rule through the new prefilter. The [call application target](../../../../telos-semantic/src/checker/call.rs#L61-L84) carries signature, selected callable/target, authority, specialization, fixed generics, declaration generics, data-constructor shape and access-denied state. These existing products distinguish different application lanes; derive descriptors from them rather than introducing an alternate dispatch model.
 
 An index decides which declarations must be considered. A prefilter proves which discovered candidates cannot work. A scheduler chooses when to explore remaining candidates. A selector applies the language's normative rules. These four steps must not collapse into a heuristic first-success mechanism.
 
@@ -115,4 +119,4 @@ Benchmark with many definitely incompatible candidates and fixed viable set; req
 - [ ] For growing definitely incompatible candidates, full speculative solves stay bounded by viable alternatives; preserve dependency observations for absent/matching additions.
 - [ ] Release measurements on confirmed candidate-heavy workloads; defer additional heuristics if benefit is not material.
 
-Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.

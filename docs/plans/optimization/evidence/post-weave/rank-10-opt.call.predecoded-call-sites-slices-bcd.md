@@ -1,6 +1,6 @@
-# Rank 10 — RTO-002B/C/D (+ OPT-027): Prepared Invocation Sites & Zero-Decode Fast Path
+# Rank 10 — opt.call.predecoded-call-sites (slice B)/C/D (+ opt.bytecode.compact-bytecode-cache-site-storage): Prepared Invocation Sites & Zero-Decode Fast Path
 
-- **Tickets:** `RTO-002B`, `RTO-002C`, `RTO-002D`, `OPT-027` (`docs/plans/runtime-opt/`)
+- **Tickets:** `opt.call.predecoded-call-sites (slice B)`, `opt.call.predecoded-call-sites (slice C)`, `opt.call.predecoded-call-sites (slice D)`, `opt.bytecode.compact-bytecode-cache-site-storage` (`docs/plans/runtime-opt/`)
 - **Status:** `IMPLEMENTED / MEASURED_VERIFIED`
 - **Measured on:** `feat/const-data` (`7c441349ce+`)
 

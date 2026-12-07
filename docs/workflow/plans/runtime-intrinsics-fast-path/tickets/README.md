@@ -21,24 +21,24 @@ If a ticket conflicts with a ratified parent specification, the parent specifica
 
 ## Ticket register
 
-| ID | Work | Priority | Main exit |
+| Ticket | Work | Priority | Main exit |
 |---|---|---:|---|
-| [RIF-001](../../../workflow/tasks/closed/runtime-intrinsics-fast-path/RIF-001-runtime-intrinsic-identity-and-proof.md) | operation vocabulary, native metadata, trusted descriptor, exact semantic proof | P0 | exact `NumberMul` site publishes guarded fast-shape proof |
-| [RIF-002](../../../workflow/tasks/closed/runtime-intrinsics-fast-path/RIF-002-bytecode-and-vm-execution.md) | executable proof, compact resolved executor, bytecodes, stack-resident VM execution | P0 | hand-built hit executes kernel with zero dispatch/activation; miss preserves stack |
-| [RIF-003](../../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-003-numeric-int-float-fast-paths.md) | canonical Int/Float kernels and numeric rollout | P0 | `NumberMul` forcing slice accepted, then Int/Float families |
-| [RIF-004](../../../workflow/tasks/closed/runtime-intrinsics-fast-path/RIF-004-immediate-value-fast-paths.md) | Bool/Char/Option immediate operations | P1 | immediate operations execute zero-allocation through common RIF substrate |
-| [RIF-005](../../../workflow/tasks/closed/runtime-intrinsics-fast-path/RIF-005-structural-stdlib-fast-paths.md) | String/collection read-only structural kernels | P1 | raw structural reads skip lookup/activation with exact storage semantics |
-| [RIF-006](../../../workflow/tasks/closed/runtime-intrinsics-fast-path/RIF-006-source-wrapper-intrinsics.md) | durable source-wrapper certificates | P1–P2 | one canonical wrapper eliminates both source and delegated native activation |
-| [RIF-007](../../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-007-protocol-kernel-specialization.md) | iterator/hash/equality witness specialization | P2 | exact witness kernels remove repeated protocol dispatch |
-| [RIF-008](../../../workflow/tasks/closed/runtime-intrinsics-fast-path/RIF-008-artifact-validation-and-parity.md) | portable proof, formal admission, source-free parity | P0 cross-cutting | first intrinsic survives capture/load without source; forged authority rejected |
-| [RIF-009](../../../workflow/tasks/closed/runtime-intrinsics-fast-path/RIF-009-scratch-free-hot-lowering.md) | deferred cold fallback and scratch-free bilateral hit CFG | P0 | successful `NumberMul` hit executes zero scratch/candidate machinery |
-| [RIF-010](../../../workflow/tasks/closed/runtime-intrinsics-fast-path/RIF-010-selected-call-intrinsic-lowering.md) | generic selected-call RIF lowering | P1 | comparisons/unary/structural calls use one selected-call intrinsic hook |
-| [RIF-011](../../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-011-runtime-input-quickening.md) | runtime local/constant input plans | P1 | producer dispatches removed under CFG + execution-control legality |
-| [RIF-012](../../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-012-predicate-branch-fusion.md) | predicate + conditional branch runtime fusion | P1 | compare/predicate branches without transient Bool under CFG + service-cadence legality |
-| [RIF-013](../../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-013-complete-domain-largeint-lanes.md) | complete-domain Int/LargeInt semantic slow lanes | P1–P2 | covered LargeInt/mixed Int operations stay inside intrinsic authority |
-| [RIF-014](../../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-014-intrinsic-micro-runs.md) | short runtime-only intrinsic micro-runs | P2–P3 deferred | multiple validated nonallocating operations amortize one dispatch when justified |
-| [RIF-015](../../../workflow/tasks/closed/runtime-intrinsics-fast-path/RIF-015-cfg-transform-safety.md) | complete branch inventory and post-emission transform safety | P1 correctness prerequisite | no transform can skip an independently reachable instruction |
-| [RIF-016](../../../workflow/tasks/open/runtime-intrinsics-fast-path/RIF-016-guaranteed-representation-proofs.md) | formally admissible canonical-domain representation guarantees | P1–P2 | one canonical domain uses `RuntimeIntrinsic` with zero representation guard |
+| [opt.proof.runtime-intrinsic-identity-and-proof](../../../tasks/closed/opt.proof.runtime-intrinsic-identity-and-proof.md) | operation vocabulary, native metadata, trusted descriptor, exact semantic proof | P0 | exact `NumberMul` site publishes guarded fast-shape proof |
+| [opt.bytecode.bytecode-and-vm-execution](../../../tasks/closed/opt.bytecode.bytecode-and-vm-execution.md) | executable proof, compact resolved executor, bytecodes, stack-resident VM execution | P0 | hand-built hit executes kernel with zero dispatch/activation; miss preserves stack |
+| [opt.runtime.numeric-int-float-fast-paths](../../../tasks/open/opt.runtime.numeric-int-float-fast-paths.md) | canonical Int/Float kernels and numeric rollout | P0 | `NumberMul` forcing slice accepted, then Int/Float families |
+| [opt.runtime.immediate-value-fast-paths](../../../tasks/closed/opt.runtime.immediate-value-fast-paths.md) | Bool/Char/Option immediate operations | P1 | immediate operations execute zero-allocation through common RIF substrate |
+| [opt.data.structural-stdlib-fast-paths](../../../tasks/closed/opt.data.structural-stdlib-fast-paths.md) | String/collection read-only structural kernels | P1 | raw structural reads skip lookup/activation with exact storage semantics |
+| [opt.runtime.source-wrapper-intrinsics](../../../tasks/closed/opt.runtime.source-wrapper-intrinsics.md) | durable source-wrapper certificates | P1–P2 | one canonical wrapper eliminates both source and delegated native activation |
+| [opt.runtime.protocol-kernel-specialization](../../../tasks/open/opt.runtime.protocol-kernel-specialization.md) | iterator/hash/equality witness specialization | P2 | exact witness kernels remove repeated protocol dispatch |
+| [opt.artifact.artifact-validation-and-parity](../../../tasks/closed/opt.artifact.artifact-validation-and-parity.md) | portable proof, formal admission, source-free parity | P0 cross-cutting | first intrinsic survives capture/load without source; forged authority rejected |
+| [opt.bytecode.scratch-free-hot-lowering](../../../tasks/closed/opt.bytecode.scratch-free-hot-lowering.md) | deferred cold fallback and scratch-free bilateral hit CFG | P0 | successful `NumberMul` hit executes zero scratch/candidate machinery |
+| [opt.call.selected-call-intrinsic-lowering](../../../tasks/closed/opt.call.selected-call-intrinsic-lowering.md) | generic selected-call RIF lowering | P1 | comparisons/unary/structural calls use one selected-call intrinsic hook |
+| [opt.bytecode.runtime-input-quickening](../../../tasks/open/opt.bytecode.runtime-input-quickening.md) | runtime local/constant input plans | P1 | producer dispatches removed under CFG + execution-control legality |
+| [opt.bytecode.predicate-branch-fusion](../../../tasks/open/opt.bytecode.predicate-branch-fusion.md) | predicate + conditional branch runtime fusion | P1 | compare/predicate branches without transient Bool under CFG + service-cadence legality |
+| [opt.runtime.complete-domain-largeint-lanes](../../../tasks/open/opt.runtime.complete-domain-largeint-lanes.md) | complete-domain Int/LargeInt semantic slow lanes | P1–P2 | covered LargeInt/mixed Int operations stay inside intrinsic authority |
+| [opt.runtime.intrinsic-micro-runs](../../../tasks/planned/opt.runtime.intrinsic-micro-runs.md) | short runtime-only intrinsic micro-runs | P2–P3 deferred | multiple validated nonallocating operations amortize one dispatch when justified |
+| [opt.bytecode.cfg-transform-safety](../../../tasks/closed/opt.bytecode.cfg-transform-safety.md) | complete branch inventory and post-emission transform safety | P1 correctness prerequisite | no transform can skip an independently reachable instruction |
+| [opt.proof.guaranteed-representation-proofs](../../../tasks/open/opt.proof.guaranteed-representation-proofs.md) | formally admissible canonical-domain representation guarantees | P1–P2 | one canonical domain uses `RuntimeIntrinsic` with zero representation guard |
 
 ---
 
@@ -47,56 +47,56 @@ If a ticket conflicts with a ratified parent specification, the parent specifica
 The **forcing/core substrate** is:
 
 ```text
-RIF-001
+opt.proof.runtime-intrinsic-identity-and-proof
    │
    ├──────────────┐
    ▼              ▼
-RIF-002 helpers   RIF-003A canonical NumberMul kernel
+opt.bytecode.bytecode-and-vm-execution helpers   opt.runtime.numeric-int-float-fast-paths Phase A canonical NumberMul kernel
    │              │
    └──────┬───────┘
           ▼
-RIF-002 bytecode/pool surface
-+ RIF-008 artifact/admission
+opt.bytecode.bytecode-and-vm-execution bytecode/pool surface
++ opt.artifact.artifact-validation-and-parity artifact/admission
       (atomic landing seam)
           ▼
-       RIF-009
+       opt.bytecode.scratch-free-hot-lowering
           ▼
 NumberMul forcing acceptance
           ▼
-       RIF-010
+       opt.call.selected-call-intrinsic-lowering
 ```
 
 After the guarded scalar substrate is accepted:
 
 ```text
-RIF-010
-  ├─→ RIF-004 immediate values
-  ├─→ RIF-005 structural reads
-  ├─→ RIF-006 certified wrappers
-  ├─→ RIF-013 complete-domain Int
-  ├─→ RIF-016 guaranteed representation proofs
-  └─→ RIF-007 protocol specialization (after witness architecture/profile)
+opt.call.selected-call-intrinsic-lowering
+  ├─→ opt.runtime.immediate-value-fast-paths immediate values
+  ├─→ opt.data.structural-stdlib-fast-paths structural reads
+  ├─→ opt.runtime.source-wrapper-intrinsics certified wrappers
+  ├─→ opt.runtime.complete-domain-largeint-lanes complete-domain Int
+  ├─→ opt.proof.guaranteed-representation-proofs guaranteed representation proofs
+  └─→ opt.runtime.protocol-kernel-specialization protocol specialization (after witness architecture/profile)
 ```
 
 Dispatch-eliding runtime transformations have an additional correctness spine:
 
 ```text
-RIF-002 + stable bytecode
+opt.bytecode.bytecode-and-vm-execution + stable bytecode
         ↓
-     RIF-015
+     opt.bytecode.cfg-transform-safety
         +
-      RTO-008
+      opt.runtime.safepoint-polling-fast-path
         ↓
    ┌────┴────┐
    ▼         ▼
-RIF-011   RIF-012
+opt.bytecode.runtime-input-quickening   opt.bytecode.predicate-branch-fusion
    └────┬────┘
-        + RTO-008
+        + opt.runtime.safepoint-polling-fast-path
         ↓
-RIF-014 only if remaining dispatch is still material
+opt.runtime.intrinsic-micro-runs only if remaining dispatch is still material
 ```
 
-### Why RTO-008 is a dependency for RIF-011/012
+### Why opt.runtime.safepoint-polling-fast-path is a dependency for opt.bytecode.runtime-input-quickening/012
 
 The live VM currently executes:
 
@@ -107,11 +107,11 @@ service_gc_safepoint
 
 before every opcode.
 
-Physically skipping `GetLocal`/`Constant`/branch bytecodes therefore changes service cadence. RIF-011/RIF-012 may not enable that physical elision until the shared runtime has a legal batching contract.
+Physically skipping `GetLocal`/`Constant`/branch bytecodes therefore changes service cadence. opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion may not enable that physical elision until the shared runtime has a legal batching contract.
 
-### Why RIF-015 is a dependency
+### Why opt.bytecode.cfg-transform-safety is a dependency
 
-The live `Chunk::branch_targets()` inventory is incomplete for all current conditional branches. RIF-015 repairs that substrate before any optimizer relies on “not a branch target” to skip an instruction.
+The live `Chunk::branch_targets()` inventory is incomplete for all current conditional branches. opt.bytecode.cfg-transform-safety repairs that substrate before any optimizer relies on “not a branch target” to skip an instruction.
 
 ---
 
@@ -120,28 +120,28 @@ The live `Chunk::branch_targets()` inventory is incomplete for all current condi
 The first complete campaign remains deliberately narrow:
 
 ```text
-RIF-001
+opt.proof.runtime-intrinsic-identity-and-proof
   operation identity
   native NumberMul mapping
   semantic exact-callable proof
 
-RIF-003A
+opt.runtime.numeric-int-float-fast-paths Phase A
   canonical int_mul_i64 kernel
   i128 overflow normalization
 
-RIF-002 preparatory runtime work
+opt.bytecode.bytecode-and-vm-execution preparatory runtime work
   cold/hot site types
   IntMulI64 executor helper
   stack-resident hit/miss logic
 
-ATOMIC RIF-002 + RIF-008 landing
+ATOMIC opt.bytecode.bytecode-and-vm-execution + opt.artifact.artifact-validation-and-parity landing
   executable proof/pool surface
   TryRuntimeIntrinsic / RuntimeIntrinsic
   next portable tags/ABI/schema
   capture/admission/materialization
   source-free parity
 
-RIF-009
+opt.bytecode.scratch-free-hot-lowering
   operand stack hot path
   deferred cold bilateral fallback
   zero scratch on hit
@@ -166,7 +166,7 @@ Avoid a single mega-PR, but also avoid artificial seams that cannot compile beca
 ### PR A — identity and semantic authority
 
 ```text
-RIF-001
+opt.proof.runtime-intrinsic-identity-and-proof
 ```
 
 No bytecode/schema changes.
@@ -174,8 +174,8 @@ No bytecode/schema changes.
 ### PR B — forcing kernel and pre-surface runtime helpers
 
 ```text
-RIF-003 Phase A kernel factoring
-RIF-002 compact executor/helper types that do not yet add unsupported
+opt.runtime.numeric-int-float-fast-paths Phase A kernel factoring
+opt.bytecode.bytecode-and-vm-execution compact executor/helper types that do not yet add unsupported
 Bytecode/ExecutableSemanticPool variants
 ```
 
@@ -184,12 +184,12 @@ Direct kernel/runtime helper tests.
 ### PR C — atomic executable + portable surface
 
 ```text
-RIF-002:
+opt.bytecode.bytecode-and-vm-execution:
   executable semantic proof/pool surface
   TryRuntimeIntrinsic / RuntimeIntrinsic
   VM dispatch integration
 
-RIF-008:
+opt.artifact.artifact-validation-and-parity:
   portable semantic rows
   portable instruction tags
   capture
@@ -205,7 +205,7 @@ Do not merge a source-only bytecode/pool surface that the executable artifact ca
 ### PR D — scratch-free compiler forcing integration
 
 ```text
-RIF-009
+opt.bytecode.scratch-free-hot-lowering
 ```
 
 First source-level `NumberMul` end-to-end path.
@@ -213,7 +213,7 @@ First source-level `NumberMul` end-to-end path.
 ### PR E — forcing measurements and Int family expansion
 
 ```text
-RIF-003 remaining immediate Int arithmetic/comparisons
+opt.runtime.numeric-int-float-fast-paths remaining immediate Int arithmetic/comparisons
 ```
 
 Only after forcing gate.
@@ -221,7 +221,7 @@ Only after forcing gate.
 ### PR F — generic selected-call integration
 
 ```text
-RIF-010
+opt.call.selected-call-intrinsic-lowering
 ```
 
 Unlock unary/predicate/structural/wrapper families.
@@ -231,12 +231,12 @@ Unlock unary/predicate/structural/wrapper families.
 Measured combinations of:
 
 ```text
-RIF-004
-RIF-005
-RIF-013
-RIF-016
-RIF-006
-RIF-007
+opt.runtime.immediate-value-fast-paths
+opt.data.structural-stdlib-fast-paths
+opt.runtime.complete-domain-largeint-lanes
+opt.proof.guaranteed-representation-proofs
+opt.runtime.source-wrapper-intrinsics
+opt.runtime.protocol-kernel-specialization
 ```
 
 Do not bundle unrelated semantic families merely because they share the RIF executor.
@@ -244,18 +244,18 @@ Do not bundle unrelated semantic families merely because they share the RIF exec
 ### PR H — transform-safety substrate
 
 ```text
-RIF-015
+opt.bytecode.cfg-transform-safety
 ```
 
 This can land independently and also repairs the existing superinstruction branch-target blind spot.
 
 ### PR I — dispatch-elision optimizations
 
-Only after RIF-015 + RTO-008:
+Only after opt.bytecode.cfg-transform-safety + opt.runtime.safepoint-polling-fast-path:
 
 ```text
-RIF-011
-RIF-012
+opt.bytecode.runtime-input-quickening
+opt.bytecode.predicate-branch-fusion
 ```
 
 They may land separately.
@@ -263,10 +263,10 @@ They may land separately.
 ### PR J — optional micro-runs
 
 ```text
-RIF-014
+opt.runtime.intrinsic-micro-runs
 ```
 
-Only if post-RIF-011/012 profiling justifies another execution layer.
+Only if post-opt.bytecode.runtime-input-quickening/012 profiling justifies another execution layer.
 
 ---
 
@@ -284,7 +284,7 @@ Every ticket that adds an operation/executor inherits:
 ### Representation
 
 - semantic type is not physical representation;
-- `Guaranteed` only through RIF-016's formally admissible `CanonicalDomain` basis (or a later separately ratified evidence basis);
+- `Guaranteed` only through opt.proof.guaranteed-representation-proofs's formally admissible `CanonicalDomain` basis (or a later separately ratified evidence basis);
 - Int remains guarded under `CanonicalDomain` because LargeInt is legal;
 - compiler-local range/dataflow certainty is not enough for a hostile-artifact boundary;
 - ambiguous/wrapped/multi-representation domains remain guarded.
@@ -310,8 +310,8 @@ Every ticket that adds an operation/executor inherits:
 
 ### Post-emission transforms
 
-- complete independent-entry/branch barrier from RIF-015;
-- no physical dispatch skipping outside the RTO-008 service-cadence contract;
+- complete independent-entry/branch barrier from opt.bytecode.cfg-transform-safety;
+- no physical dispatch skipping outside the opt.runtime.safepoint-polling-fast-path service-cadence contract;
 - no portable opcode explosion.
 
 ### Performance
@@ -327,7 +327,7 @@ Every ticket that adds an operation/executor inherits:
 
 ### Mutation intrinsics
 
-Do not create a mutation implementation ticket until heap accounting/write-barrier/rooting/resource contracts are ratified. RIF-005 records the blockers.
+Do not create a mutation implementation ticket until heap accounting/write-barrier/rooting/resource contracts are ratified. opt.data.structural-stdlib-fast-paths records the blockers.
 
 ### Two-live-candidate bilateral intrinsic selection
 
@@ -348,12 +348,12 @@ These must not leak into P0/P1 work as “small follow-ups.”
 Implementation-complete when:
 
 ```text
-RIF-001
-RIF-002
-RIF-003 core guarded numeric scope
-RIF-008
-RIF-009
-RIF-010
+opt.proof.runtime-intrinsic-identity-and-proof
+opt.bytecode.bytecode-and-vm-execution
+opt.runtime.numeric-int-float-fast-paths core guarded numeric scope
+opt.artifact.artifact-validation-and-parity
+opt.bytecode.scratch-free-hot-lowering
+opt.call.selected-call-intrinsic-lowering
 ```
 
 are accepted with their verification gates.
@@ -361,11 +361,11 @@ are accepted with their verification gates.
 ### Advanced scalar/domain expansion
 
 ```text
-RIF-004
-RIF-005
-RIF-006
-RIF-013
-RIF-016
+opt.runtime.immediate-value-fast-paths
+opt.data.structural-stdlib-fast-paths
+opt.runtime.source-wrapper-intrinsics
+opt.runtime.complete-domain-largeint-lanes
+opt.proof.guaranteed-representation-proofs
 ```
 
 extend the same substrate.
@@ -373,12 +373,12 @@ extend the same substrate.
 ### Post-emission dispatch-elision layer
 
 ```text
-RIF-015 + RTO-008
--> RIF-011 / RIF-012
+opt.bytecode.cfg-transform-safety + opt.runtime.safepoint-polling-fast-path
+-> opt.bytecode.runtime-input-quickening / opt.bytecode.predicate-branch-fusion
 ```
 
 ### Protocol/micro-run expansion
 
-RIF-007 is profile/witness-architecture gated.
+opt.runtime.protocol-kernel-specialization is profile/witness-architecture gated.
 
-RIF-014 remains optional and evidence-gated.
+opt.runtime.intrinsic-micro-runs remains optional and evidence-gated.

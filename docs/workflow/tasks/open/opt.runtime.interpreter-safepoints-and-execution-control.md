@@ -1,6 +1,10 @@
-# OPT-012 — Reduce interpreter polling and execution-control overhead
+---
+ticket_code: T0045
+---
 
-Priority: P0 for bounded execution; P1 for remaining loop throughput | State: OPEN | Evidence: source-confirmed periodic world scan and per-opcode polling | Dependencies: OPT-013 accounting, OPT-010 metrics. Ownership: PERF001/PERF003, reactor and resource governance.
+# opt.runtime.interpreter-safepoints-and-execution-control — Reduce interpreter polling and execution-control overhead
+
+Priority: P0 for bounded execution; P1 for remaining loop throughput | State: OPEN | Evidence: source-confirmed periodic world scan and per-opcode polling | Dependencies: opt.heap.guest-allocation-and-collection accounting, opt.runtime.observability-and-performance-qualification metrics. Ownership: PERF001/PERF003, reactor and resource governance.
 
 Audit: 2026-12-02, feat/const-data, HEAD b57dc17db6347a6f4e38e36ee6316f52ebc7a471 plus concurrent dirty source (106 status entries at start). Source review only; no new timing or test result. Names/line ranges refer to inspected checkout. Coordinate existing implementation programs; do not duplicate their completed work.
 
@@ -13,7 +17,7 @@ Audit: 2026-12-02, feat/const-data, HEAD b57dc17db6347a6f4e38e36ee6316f52ebc7a47
 
 ## Solution
 
-First eliminate full-heap refresh from the budgeted hot path using OPT-013 incremental accounted mutations and a precise limit contract. Check a cheap live-byte gauge and pending pressure latch at legal safepoints; if threshold exceeded, collect once, then read updated gauge, not another full traversal. Preserve baseline and exact resource termination semantics; if a sampled approximate gauge is intended, document bounded error and enforce hard limits on admitted allocations where specified. Retain slow debug audit recomputation for tests, not each 256th production opcode.
+First eliminate full-heap refresh from the budgeted hot path using opt.heap.guest-allocation-and-collection incremental accounted mutations and a precise limit contract. Check a cheap live-byte gauge and pending pressure latch at legal safepoints; if threshold exceeded, collect once, then read updated gauge, not another full traversal. Preserve baseline and exact resource termination semantics; if a sampled approximate gauge is intended, document bounded error and enforce hard limits on admitted allocations where specified. Retain slow debug audit recomputation for tests, not each 256th production opcode.
 
 For reactor, split lightweight pending notification from actual poll/drain. Use a race-safe atomic/wakeup protocol for worker ingress (producer enqueue then publish pending; consumer drain and recheck without lost wakeups). Poll OS readiness at bounded instruction cadence or wall deadline when active, plus mandatory scheduler/blocking/idle/external-progress boundaries. Do not change event ordering, timer or cancellation semantics; measure event latency and fairness. Stale completions still drained, and no permanent sleep if completion arrives between flag clearing and queue read. Preserve exact GC pending check at each legal safepoint (cheap branch); decouple reactor cadence from GC eligibility.
 

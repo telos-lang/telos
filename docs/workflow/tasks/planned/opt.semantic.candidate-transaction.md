@@ -1,3 +1,7 @@
+---
+ticket_code: T0138
+---
+
 # opt.semantic.candidate-transaction — Replace detached inference forks with rollback-local speculation
 
 State: **PLANNED / NOT AUTHORIZED**  
@@ -6,13 +10,13 @@ Priority: **P0**
 Estimated effort: **L**  
 Expected benefit: **High when inherited solver size and speculative frequency are material**  
 Audit baseline: `5e18f8cfc8a3ea3f9d4ba3bcaad6e9fa622e8eff` (`feat/const-data`, 2026-12-07)  
-Plan: [semantic-execution-optimization](../../../plans/semantic-execution-optimization/README.md)  
-Dependencies / activation: SCN-001 baseline; opt.semantic.inference-edge-worklist; verify production caller census.
+Plan: [semantic-execution-optimization](../../plans/semantic-execution-optimization/README.md)  
+Dependencies / activation: opt.compile.qualification-baseline baseline; opt.semantic.inference-edge-worklist; verify production caller census.
 
 ## Existing ownership
 
-- [SCO-005-row-solver-transaction-journal](../../closed/semantic-compilation-optimization/SCO-005-row-solver-transaction-journal.md)
-- [SBUD-006-inference-relation-projection-proof-work](../../open/semantic-analysis-budget-optimization/SBUD-006-inference-relation-projection-proof-work.md)
+- [opt.semantic.row-solver-transaction-journal](../closed/opt.semantic.row-solver-transaction-journal.md)
+- [opt.semantic.inference-relation-projection-proof-work](../open/opt.semantic.inference-relation-projection-proof-work.md)
 
 This ticket is a coordinated execution slice, not a replacement specification or independent closure authority. Reconcile the owning ticket(s) at implementation HEAD; do not duplicate already-landed infrastructure.
 
@@ -22,10 +26,10 @@ This ticket is a coordinated execution slice, not a replacement specification or
 
 Source anchors (verify at implementation HEAD):
 
-- [`telos-semantic/src/checker/context.rs#L2538-L2556`](../../../../../telos-semantic/src/checker/context.rs#L2538-L2556)
-- [`telos-semantic/src/checker/inference.rs#L6265-L6280`](../../../../../telos-semantic/src/checker/inference.rs#L6265-L6280)
-- [`telos-semantic/src/checker/expression.rs#L6166-L6225`](../../../../../telos-semantic/src/checker/expression.rs#L6166-L6225)
-- [`telos-semantic/src/types/row_solver.rs`](../../../../../telos-semantic/src/types/row_solver.rs)
+- [`telos-semantic/src/checker/context.rs#L2538-L2556`](../../../../telos-semantic/src/checker/context.rs#L2538-L2556)
+- [`telos-semantic/src/checker/inference.rs#L6265-L6280`](../../../../telos-semantic/src/checker/inference.rs#L6265-L6280)
+- [`telos-semantic/src/checker/expression.rs#L6166-L6225`](../../../../telos-semantic/src/checker/expression.rs#L6166-L6225)
+- [`telos-semantic/src/types/row_solver.rs`](../../../../telos-semantic/src/types/row_solver.rs)
 
 ## Required target
 
@@ -50,7 +54,7 @@ No speculative semantic publication, no rollback of resource expenditure, no req
 
 ### Why coordinator-level transactions are needed
 
-The current coordinator owns a type inference session plus an Rc<RefCell<RecordRowSolver<InferenceTerm>>>; the session uses a Weak link to that row solver. Its fork explicitly detaches both. A type-only snapshot would therefore not preserve speculation isolation. The [row solver](../../../../../telos-semantic/src/types/row_solver.rs#L218-L285) already has RowSolverRollback, begin/commit/rollback_transaction and nested merge behavior. It journals substitutions, allocation lengths and lacks additions. Those methods are private and operation-scoped; assess how to compose them with a coordinator checkpoint rather than assume a public nested checkpoint API exists.
+The current coordinator owns a type inference session plus an Rc<RefCell<RecordRowSolver<InferenceTerm>>>; the session uses a Weak link to that row solver. Its fork explicitly detaches both. A type-only snapshot would therefore not preserve speculation isolation. The [row solver](../../../../telos-semantic/src/types/row_solver.rs#L218-L285) already has RowSolverRollback, begin/commit/rollback_transaction and nested merge behavior. It journals substitutions, allocation lengths and lacks additions. Those methods are private and operation-scoped; assess how to compose them with a coordinator checkpoint rather than assume a public nested checkpoint API exists.
 
 The confirmed contextual variant caller obtains inherited expression identities and rejects only definitive diagnostics without a blocked/terminal condition. This is broader than solving a single type relation. The first transaction slice must preserve the existing CheckingContext isolation; it replaces inherited solver copying, not every context clone.
 
@@ -117,4 +121,4 @@ Measure fixed mutations with inherited solver size N = 16, 128, 1024 and a reali
 - [ ] Fixed candidate-local mutations with growing inherited state: checkpoint/rollback entries and allocation scale locally; record any remaining context copies.
 - [ ] Measure actual production candidate workloads; do not claim ordinary calls benefit without caller evidence.
 
-Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.

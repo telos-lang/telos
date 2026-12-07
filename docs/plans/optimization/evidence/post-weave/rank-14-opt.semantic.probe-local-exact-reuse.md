@@ -1,6 +1,6 @@
-# Rank 14 — SCN-010: Sound Probe-Local Exact Semantic Helper Reuse
+# Rank 14 — opt.semantic.probe-local-exact-reuse: Sound Probe-Local Exact Semantic Helper Reuse
 
-- **Ticket:** `SCN-010` (`docs/plans/semantic-compilation-next-wave/`)
+- **Ticket:** `opt.semantic.probe-local-exact-reuse` (`docs/plans/semantic-compilation-next-wave/`)
 - **Status:** `IMPLEMENTED / FOCUSED_TESTED`
 - **Verified on:** `feat/const-data` (`7c441349ce+`)
 

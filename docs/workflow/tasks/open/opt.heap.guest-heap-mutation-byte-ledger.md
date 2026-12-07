@@ -1,8 +1,12 @@
-# OPT-029: Account for retained guest bytes on mutation
+---
+ticket_code: T0062
+---
 
-Priority: P0–P1 | State: OPEN | Parent: [OPT-013](OPT-013-guest-heap-allocation-and-collection.md)
+# opt.heap.guest-heap-mutation-byte-ledger — Account for retained guest bytes on mutation
 
-Dependencies: OPT-010 for counters; removes an accounting prerequisite for OPT-012.
+Priority: P0–P1 | State: OPEN | Parent: [opt.heap.guest-allocation-and-collection](opt.heap.guest-allocation-and-collection.md)
+
+Dependencies: opt.runtime.observability-and-performance-qualification for counters; removes an accounting prerequisite for opt.runtime.interpreter-safepoints-and-execution-control.
 
 ## Problem and source evidence
 
@@ -10,7 +14,7 @@ Retained-byte estimates can lag capacity-changing mutation, so allocation-limite
 
 `telos-core/src/heap/mod.rs` updates `live_estimated_bytes` on insertion, collection and refresh. `telos-core/src/vm/api.rs` uses periodic full refresh during limited execution.
 
-This ticket isolates a finding from the parent's CONFIRMED audit verdict. See the [live-tree verification matrix](../../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
+This ticket isolates a finding from the parent's CONFIRMED audit verdict. See the [live-tree verification matrix](../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
 
 ## Implementation direction
 

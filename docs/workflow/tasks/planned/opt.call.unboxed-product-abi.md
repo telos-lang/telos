@@ -1,3 +1,7 @@
+---
+ticket_code: T0031
+---
+
 # opt.call.unboxed-product-abi — Pass transparent product leaves across exact internal calls without boxing
 
 State: **PLANNED / NOT AUTHORIZED**  
@@ -5,8 +9,8 @@ Rank: **15 of 17**
 Priority: **P2**  
 Estimated effort: **XL**  
 Expected benefit: **Potentially very high**  
-Plan: [evaluate-data-opt](../../../../plans/evaluate-data-opt/README.md)  
-Register: [ticket register](../../../../plans/evaluate-data-opt/tickets/README.md)
+Plan: [evaluate-data-opt](../../../plans/evaluate-data-opt/README.md)  
+Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
 
 ## Objective
 

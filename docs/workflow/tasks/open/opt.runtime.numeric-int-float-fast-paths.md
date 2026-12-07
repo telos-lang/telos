@@ -1,14 +1,18 @@
-# RIF-003 — Numeric Int/Float intrinsic kernels and rollout
+---
+ticket_code: T0003
+---
+
+# opt.runtime.numeric-int-float-fast-paths — Numeric Int/Float intrinsic kernels and rollout
 
 Priority: **P0**  
 State: **IMPLEMENTED / ACCEPTANCE-OPEN — immediate-Int (A–C, G) and Float binary/comparison/unary lanes (D–E) are implemented and source-free tested; formal M6 performance acceptance remains open**  
-Relationship: generalized implementation of runtime-opt RTO-003.  
-Depends on: RIF-001, RIF-002.  
-Source-level forcing integration depends on: RIF-008 and RIF-009.  
-Generic predicate/unary expansion depends on: RIF-010.  
-Complete-domain LargeInt expansion is split to: RIF-013.
+Relationship: generalized implementation of runtime-opt opt.runtime.numeric-operator-specialization.  
+Depends on: opt.proof.runtime-intrinsic-identity-and-proof, opt.bytecode.bytecode-and-vm-execution.  
+Source-level forcing integration depends on: opt.artifact.artifact-validation-and-parity and opt.bytecode.scratch-free-hot-lowering.  
+Generic predicate/unary expansion depends on: opt.call.selected-call-intrinsic-lowering.  
+Complete-domain LargeInt expansion is split to: opt.runtime.complete-domain-largeint-lanes.
 
-Current immediate-Int implementation evidence: [rank 18](../../../../plans/optimization/evidence/post-weave/rank-18-RTO-003.md) and [rank 19](../../../../plans/optimization/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md).
+Current immediate-Int implementation evidence: [rank 18](../../../plans/optimization/evidence/post-weave/rank-18-opt.runtime.numeric-operator-specialization.md) and [rank 19](../../../plans/optimization/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md).
 
 ## 1. Objective
 
@@ -26,16 +30,16 @@ F. mixed immediate Int/Float only if measured
 G. richer division/modulo/pow only after explicit canonical kernel work
 ```
 
-This ticket owns numeric kernels and executor registration. Scratch-free compiler CFG is RIF-009. Generic selected-call publication is RIF-010.
+This ticket owns numeric kernels and executor registration. Scratch-free compiler CFG is opt.bytecode.scratch-free-hot-lowering. Generic selected-call publication is opt.call.selected-call-intrinsic-lowering.
 
 ---
 
 ## 2. Normative references
 
-- [../KERNEL-FACTORIZATION.md](../../../../plans/runtime-intrinsics-fast-path/KERNEL-FACTORIZATION.md)
-- [../INTRINSIC-CATALOG.md](../../../../plans/runtime-intrinsics-fast-path/INTRINSIC-CATALOG.md)
-- [../ARCHITECTURE.md](../../../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../VERIFICATION.md](../../../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
+- [../KERNEL-FACTORIZATION.md](../../plans/runtime-intrinsics-fast-path/KERNEL-FACTORIZATION.md)
+- [../INTRINSIC-CATALOG.md](../../plans/runtime-intrinsics-fast-path/INTRINSIC-CATALOG.md)
+- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
+- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
 
 ---
 
@@ -228,7 +232,7 @@ fn int_less_equal_i64(lhs: i64, rhs: i64) -> bool;
 
 Normal RIF execution wraps host bool as Telos Bool.
 
-RIF-012 may later consume the host bool directly for branch fusion.
+opt.bytecode.predicate-branch-fusion may later consume the host bool directly for branch fusion.
 
 ---
 
@@ -269,11 +273,11 @@ For baseline sites, validate the raw Float tag through `Guarded(FloatFloat)`.
 
 Baseline Number-owned Float arithmetic remains guarded.
 
-The current `Number.*(_)` typed Float arm constrains the argument but is still owned by `Number`; that exact callable domain is not automatically canonical `FloatFloat`. RIF-016 may emit a guaranteed binary Float lane only if a future exact callable/domain proof independently establishes both operand representations.
+The current `Number.*(_)` typed Float arm constrains the argument but is still owned by `Number`; that exact callable domain is not automatically canonical `FloatFloat`. opt.proof.guaranteed-representation-proofs may emit a guaranteed binary Float lane only if a future exact callable/domain proof independently establishes both operand representations.
 
 The first expected `CanonicalDomain` Float sites are Float-owned unary predicates such as `Float::isFinite`, not Number arithmetic.
 
-For any genuinely guaranteed site admitted by RIF-016, perform no release-mode representation eligibility check.
+For any genuinely guaranteed site admitted by opt.proof.guaranteed-representation-proofs, perform no release-mode representation eligibility check.
 
 ---
 
@@ -304,7 +308,7 @@ Ordinary predicates and total-order operations must remain distinct if their NaN
 
 ## 16. Operations
 
-After RIF-010 provides ordinary selected-call lowering, add:
+After opt.call.selected-call-intrinsic-lowering provides ordinary selected-call lowering, add:
 
 ```text
 FloatIsFinite
@@ -338,7 +342,7 @@ Do not:
 - bypass canonical precision/range rules;
 - introduce mixed lanes merely for catalog completeness.
 
-LargeInt mixed handling belongs to RIF-013 if complete-domain coverage is justified.
+LargeInt mixed handling belongs to opt.runtime.complete-domain-largeint-lanes if complete-domain coverage is justified.
 
 ---
 
@@ -387,7 +391,7 @@ For the forcing slice also compare:
 - `TryInvokeExact`;
 - native activations;
 - method lookup;
-- scratch operations after RIF-009.
+- scratch operations after opt.bytecode.scratch-free-hot-lowering.
 
 ---
 
@@ -418,8 +422,8 @@ Control interpreter-layout effects when adding the two new VM arms.
 Do not expand beyond `NumberMul` until:
 
 - semantic differential passes;
-- source-free artifact path passes via RIF-008;
-- scratch-free compiler path passes via RIF-009;
+- source-free artifact path passes via opt.artifact.artifact-validation-and-parity;
+- scratch-free compiler path passes via opt.bytecode.scratch-free-hot-lowering;
 - structural counters prove dispatch/activation/scratch removal;
 - release timing shows no material whole-program regression.
 
@@ -435,7 +439,7 @@ Float expansion requires the same source-free and structural criteria, plus the 
 
 ## 22. Non-goals
 
-RIF-003 does not own:
+opt.runtime.numeric-int-float-fast-paths does not own:
 
 - runtime-intrinsic authority publication;
 - bytecode schema/admission;
@@ -451,7 +455,7 @@ RIF-003 does not own:
 
 ## 23. Exit criteria
 
-RIF-003 is complete when:
+opt.runtime.numeric-int-float-fast-paths is complete when:
 
 1. the forcing `NumberMul` path is accepted end-to-end;
 2. immediate Int add/sub/mul use shared canonical kernels;

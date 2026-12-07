@@ -1,6 +1,10 @@
-# OPT-003 — Establish bounded runtime metadata ownership and lifetime
+---
+ticket_code: T0036
+---
 
-Priority: P0 | State: OPEN, partially mitigated | Classification: source-confirmed ownership and resource-policy gaps, unmeasured retention risk | Workstreams: T30, T50.3 | Depends on: OPT-001 for authority/handle contract; coordinate OPT-002 and OPT-004.
+# opt.runtime.metadata-memory-and-resource-lifetime — Establish bounded runtime metadata ownership and lifetime
+
+Priority: P0 | State: OPEN, partially mitigated | Classification: source-confirmed ownership and resource-policy gaps, unmeasured retention risk | Workstreams: T30, T50.3 | Depends on: opt.runtime.typing-authority for authority/handle contract; coordinate opt.call.preparation-and-conformance-reuse and opt.runtime.type-relations-and-membership.
 
 Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 2026-12-02. Source locations refer to that inspection; line numbers may drift. No fresh executable measurements in this audit.
 
@@ -15,7 +19,7 @@ Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 202
 
 ## Existing evidence
 
-[Overlay transaction](../../../logs/opt/2026-12-02-runtime-type-overlay-transactional-publication.md) verifies provisional IDs, deduplication and abandoned delta no-growth; [type environment sharing](../../../logs/opt/2026-12-02-runtime-type-environment-share-interned-payloads.md); [evidence payload sharing](../../../logs/opt/2026-12-02-runtime-evidence-share-interned-payloads.md) 2/2 focused tests. No retained-memory or release speedup claim.
+[Overlay transaction](../../logs/opt/2026-12-02-runtime-type-overlay-transactional-publication.md) verifies provisional IDs, deduplication and abandoned delta no-growth; [type environment sharing](../../logs/opt/2026-12-02-runtime-type-environment-share-interned-payloads.md); [evidence payload sharing](../../logs/opt/2026-12-02-runtime-evidence-share-interned-payloads.md) 2/2 focused tests. No retained-memory or release speedup claim.
 
 ## Implementation scope
 
@@ -31,7 +35,7 @@ Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 202
 - Identical warm operations plateau for ten batches in type/environment/witness counts and live bytes. Novel-type/evidence and failed-transaction stress must either reclaim or return documented typed limits; no panic/wraparound/partial publication under low-limit fixture.
 - Forced GC tests verify live reflective descriptors, classifier, closure, witness, captured method and context-local handles survive, while eligible stale cache roots are released. Check exact authority across contexts.
 - Transaction rollback under resource failure preserves base lengths, interner, bytes and handle identities. No whole overlay copies on normal specialization; explicit reflection cost scales with requested graph rather than accumulated unrelated overlay.
-- Quantify RSS, live metadata, native allocation churn and guest heap separately using OPT-010. Do not claim Arc sharing halves total memory.
+- Quantify RSS, live metadata, native allocation churn and guest heap separately using opt.runtime.observability-and-performance-qualification. Do not claim Arc sharing halves total memory.
 
 ## Recommended design — bounded append-only first, explicit reachability before reclamation
 

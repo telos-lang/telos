@@ -1,6 +1,10 @@
-# OPT-014 — Eliminate avoidable collection, text and iteration allocation
+---
+ticket_code: T0047
+---
 
-Priority: P1 (P0 if parser profile implicates) | State: OPEN / PARTIAL — string and join borrowing is closed under [OPT-025](../../closed/optimization/OPT-025-borrowed-string-primitive-access.md); other collection and iterator costs remain | Evidence: remaining per-entry products and repeated hash traversal | Dependencies: OPT-002 call prep, OPT-013 accounting. Ownership: COLL004/COLL007 and reusable iterator modernization.
+# opt.data.collections-text-and-iterator-allocation — Eliminate avoidable collection, text and iteration allocation
+
+Priority: P1 (P0 if parser profile implicates) | State: OPEN / PARTIAL — string and join borrowing is closed under [opt.data.borrowed-string-primitive-access](../closed/opt.data.borrowed-string-primitive-access.md); other collection and iterator costs remain | Evidence: remaining per-entry products and repeated hash traversal | Dependencies: opt.call.preparation-and-conformance-reuse call prep, opt.heap.guest-allocation-and-collection accounting. Ownership: COLL004/COLL007 and reusable iterator modernization.
 
 Audit: 2026-12-02, feat/const-data, HEAD b57dc17db6347a6f4e38e36ee6316f52ebc7a471 plus concurrent dirty source (106 status entries at start). Source review only; no new timing or test result. Names/line ranges refer to inspected checkout. Coordinate existing implementation programs; do not duplicate their completed work.
 

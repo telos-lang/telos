@@ -1,6 +1,6 @@
 # Compiler architecture verification
 
-## Query locality — OPT-005
+## Query locality — opt.compile.incremental-query-locality
 
 **Verdict: NEEDS MEASUREMENT.**
 
@@ -8,9 +8,9 @@ The semantic database already records query requests, direct reuse, revalidated 
 
 Those mechanisms are not evidence of redundant execution. A cold Universe build reporting 18,098 recomputed queries includes legitimate first evaluation. This audit has not yet captured a retained-session trace showing the same completed query key/body rerunning with unchanged effective inputs.
 
-OPT-005 should remain a measurement-first ticket. The discriminating experiment is a retained semantic session subjected to no-change, span/comment-only, private-body, exported-signature, conformance and constructor-lifecycle edits. Each recomputation must be attributable to a changed input/dependency fingerprint or identified as redundant/no-progress replay.
+opt.compile.incremental-query-locality should remain a measurement-first ticket. The discriminating experiment is a retained semantic session subjected to no-change, span/comment-only, private-body, exported-signature, conformance and constructor-lifecycle edits. Each recomputation must be attributable to a changed input/dependency fingerprint or identified as redundant/no-progress replay.
 
-## Inference and proof work — OPT-006
+## Inference and proof work — opt.compile.inference-and-proof-work
 
 **Verdict: PARTIALLY CONFIRMED.**
 
@@ -23,9 +23,9 @@ candidate count = C(n, k)
 retained positions = Θ(C(n,k) * k)
 ```
 
-This work is unnecessary because the semantic result only needs zero, unique or multiple embeddings plus the established all-unknown trailing convention. The defect is split into OPT-020.
+This work is unnecessary because the semantic result only needs zero, unique or multiple embeddings plus the established all-unknown trailing convention. The defect is split into opt.semantic.constructor-position-uniqueness.
 
-### OPT-020 replacement model
+### opt.semantic.constructor-position-uniqueness replacement model
 
 Precompute each formal's known exact type once. If all are unknown, return the trailing positions directly.
 
@@ -37,7 +37,7 @@ For mixed known/unknown formals, interpret the formals as an ordered subsequence
 
 The current predicate structure is independent per formal position, so the extremal-embedding test is sufficient. Complexity becomes linear in argument width after known-formal resolution. If future semantics add cross-position constraints, use capped dynamic programming rather than returning to combination enumeration.
 
-## Static evaluation — OPT-007
+## Static evaluation — opt.compile.static-evaluation-reuse-and-cost
 
 **Verdict: NEEDS MEASUREMENT.**
 
@@ -60,21 +60,21 @@ Do not extend memo lifetime until the repeated work and compatible authority/sto
 
 ## Priority after this batch
 
-1. Implement or schedule OPT-020 independently; its scaling defect is proven from the algorithm.
-2. Instrument retained-session query replay for OPT-005 before redesigning convergence.
-3. Profile candidate/proof/substitution work for the remainder of OPT-006.
-4. Profile evaluator-root static reuse for OPT-007; retain current memo architecture unless cross-root repetition is material.
+1. Implement or schedule opt.semantic.constructor-position-uniqueness independently; its scaling defect is proven from the algorithm.
+2. Instrument retained-session query replay for opt.compile.incremental-query-locality before redesigning convergence.
+3. Profile candidate/proof/substitution work for the remainder of opt.compile.inference-and-proof-work.
+4. Profile evaluator-root static reuse for opt.compile.static-evaluation-reuse-and-cost; retain current memo architecture unless cross-root repetition is material.
 
 
 ## Frontend and lowering follow-up
 
-### Native and guest parser — OPT-015
+### Native and guest parser — opt.frontend.tokenization-and-parser-locality
 
 The native parser has one concrete copy defect independent of parser-wide redesign: `Parser::advance` clones the current token, and `eat` immediately discards that returned value. Since the parser keeps an immutable token buffer for checkpoint restoration, a dedicated cursor-only consume operation can preserve rewind semantics while avoiding unnecessary owned-token cloning at discard sites.
 
 Payload-bearing `peek().clone()` sites need case-by-case ownership analysis. The guest parser's `typeArgumentsAhead` is an explicit forward scan with nested delimiter accounting, but this audit has not shown how often the same cursor/mode is rescanned. Treat guest memoization as measurement-dependent.
 
-### Bytecode side tables and lexical lookup — OPT-018
+### Bytecode side tables and lexical lookup — opt.bytecode.lowering-and-executable-footprint
 
 `Chunk` currently stores two cache cells parallel to every instruction:
 
@@ -89,6 +89,6 @@ That is a clear executable-footprint trade-off: constant-time direct index at el
 
 Lexical resolution remains reverse-linear in active locals, and upvalue resolution repeats that search recursively through enclosing compiler functions. A scope-local symbol index can remove that scaling while preserving the current slot order, shadowing and capture flags, but it should be a separate patch from side-table representation.
 
-### Native numeric boundaries — OPT-019
+### Native numeric boundaries — opt.runtime.numeric-native-boundaries-and-value-operations
 
 Large integer extraction returns owned `BigInt` values, cloning heap-backed operands even for operations that only need read access. This is a concrete local optimization surface. The VM's argument-buffer copies are not equivalent: they may be required to keep arguments stable/rooted across native reentry, and this audit does not classify them as waste.

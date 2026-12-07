@@ -1,6 +1,6 @@
-# Rank 4 — OPT-025: Borrow String and Join Operands
+# Rank 4 — opt.data.borrowed-string-primitive-access: Borrow String and Join Operands
 
-- **Ticket:** [OPT-025](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/tasks/closed/optimization/OPT-025-borrowed-string-primitive-access.md)
+- **Ticket:** [opt.data.borrowed-string-primitive-access](../../../../workflow/tasks/closed/opt.data.borrowed-string-primitive-access.md)
 - **Status:** Implemented & Verified
 
 ## What Changed
@@ -19,4 +19,4 @@ Command:
 ```sh
 RUSTFLAGS='' cargo test -p telos-core --test core language::strings_text_model
 ```
-Result: 4 passed (`substring_slicing`, `lazy_splitting_and_lines`, `text_cursor_and_line_map`, `text_pattern_matching`), 4 pre-existing baseline failures unrelated to `OPT-025` (`string_builder_and_writer`, `string_index_and_counts`, `parsing_and_formatting`, `search_trim_strip` trailing-space index `22` vs `19`).
+Result: 4 passed (`substring_slicing`, `lazy_splitting_and_lines`, `text_cursor_and_line_map`, `text_pattern_matching`), 4 pre-existing baseline failures unrelated to `opt.data.borrowed-string-primitive-access` (`string_builder_and_writer`, `string_index_and_counts`, `parsing_and_formatting`, `search_trim_strip` trailing-space index `22` vs `19`).

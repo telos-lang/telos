@@ -1,14 +1,18 @@
-# SCO-005 — Replace row-solver clone-and-commit with a delta rollback journal
+---
+ticket_code: T0120
+---
+
+# opt.semantic.row-solver-transaction-journal — Replace row-solver clone-and-commit with a delta rollback journal
 
 Priority: **P0**  
-State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)**  
-Parent: [OPT-006](../../open/optimization/OPT-006-compiler-inference-and-proof-work.md)  
-Resource correctness sibling: [SBUD-001](../semantic-analysis-budget-optimization/SBUD-001-preserve-resource-outcomes-and-budget-provenance.md)  
+State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending opt.runtime.observability-and-performance-qualification)**  
+Parent: [opt.compile.inference-and-proof-work](../open/opt.compile.inference-and-proof-work.md)  
+Resource correctness sibling: [opt.semantic.preserve-resource-outcomes-and-budget-provenance](opt.semantic.preserve-resource-outcomes-and-budget-provenance.md)  
 Primary source: `types/row_solver.rs`
 
 ## Critical ownership note
 
-SBUD-001 owns correction of the current convenience API that collapses cancellation/budget failure into semantic KindMismatch. SCO-005 must preserve the corrected terminal distinctions if SBUD-001 lands first, and must not make that correction harder if this ticket lands first.
+opt.semantic.preserve-resource-outcomes-and-budget-provenance owns correction of the current convenience API that collapses cancellation/budget failure into semantic KindMismatch. opt.semantic.row-solver-transaction-journal must preserve the corrected terminal distinctions if opt.semantic.preserve-resource-outcomes-and-budget-provenance lands first, and must not make that correction harder if this ticket lands first.
 
 Transaction optimization is not permission to change error classification.
 
@@ -28,7 +32,7 @@ Checkpoint stores append-state boundaries:
 
 Per-key substitution old values are logged once.
 
-SCO-006 cache/index mutations join the journal later.
+opt.semantic.row-normalization-and-lacks-index cache/index mutations join the journal later.
 
 ## Rollback
 
@@ -40,7 +44,7 @@ Cancellation/BudgetExceeded/semantic rejection all roll back identically in stat
 
 Failure after mutation, fresh-var then failure, lacks propagation then failure, multi-equation late failure, cancellation, budget exhaustion, exact state restoration.
 
-Add explicit assertions from SBUD-001 that resource terminals never become semantic mismatch.
+Add explicit assertions from opt.semantic.preserve-resource-outcomes-and-budget-provenance that resource terminals never become semantic mismatch.
 
 ## Closure
 
@@ -48,4 +52,4 @@ No whole solver clone in ordinary speculative solving; exact state rollback and 
 
 ## Next-wave execution linkage (2026-12-05)
 
-Residual implementation/qualification: [SCN-019](../../open/semantic-compilation-next-wave/SCN-019-row-streaming-diff.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.
+Residual implementation/qualification: [opt.semantic.row-streaming-diff](../open/opt.semantic.row-streaming-diff.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.

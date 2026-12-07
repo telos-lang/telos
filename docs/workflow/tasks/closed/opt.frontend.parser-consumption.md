@@ -1,16 +1,20 @@
-# SCN-020 — Eliminate discarded native parser token clones
+---
+ticket_code: T0109
+---
+
+# opt.frontend.parser-consumption — Eliminate discarded native parser token clones
 
 Priority: **P2 measure first**  
-State: **CLOSED / FOCUSED_TESTED — [rank 8 evidence](../../../../plans/optimization/evidence/post-weave/rank-08-SCN-020.md); two unrelated parser baseline failures remain recorded there**\
+State: **CLOSED / FOCUSED_TESTED — [rank 8 evidence](../../../plans/optimization/evidence/post-weave/rank-08-opt.frontend.parser-consumption.md); two unrelated parser baseline failures remain recorded there**\
 Dependencies: 001  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
 ## Existing ownership / references
 
-- [OPT-026-parser-cursor-consume-without-token-clone](../optimization/OPT-026-parser-cursor-consume-without-token-clone.md)
-- [OPT-015-frontend-tokenization-and-parser-locality](../../open/optimization/OPT-015-frontend-tokenization-and-parser-locality.md)
+- [opt.frontend.parser-cursor-consume-without-token-clone](opt.frontend.parser-cursor-consume-without-token-clone.md)
+- [opt.frontend.tokenization-and-parser-locality](../open/opt.frontend.tokenization-and-parser-locality.md)
 
-[Program](../../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -30,10 +34,10 @@ Introduce bump/consume_without_value maintaining prev_end and EOF sentinel, use 
 
 Parser AST/spans/errors and checkpoint restore parity including EOF, nested generic speculation and recovery; count clone payload bytes and release parser time before/after.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Native cursor migration
 
-Inspect [parser.rs](../../../../../telos-ast/src/parser.rs) and actual token payload ownership. Add a private cursor bump that updates prev_end and cursor exactly as advance, including EOF sentinel, without cloning token. Keep owned advance for callers that use token; change eat/expect and discard-only paths individually. When a caller clones peek to extract payload, use bump after extraction rather than another full clone. Do not move tokens out of rewindable storage. Review checkpoints restore both cursor and previous-end, error recovery and trivia handling; separate lexer last-significant-token change into a measured follow-up. Guest Telos parser package is not the native compiler frontend.
+Inspect [parser.rs](../../../../telos-ast/src/parser.rs) and actual token payload ownership. Add a private cursor bump that updates prev_end and cursor exactly as advance, including EOF sentinel, without cloning token. Keep owned advance for callers that use token; change eat/expect and discard-only paths individually. When a caller clones peek to extract payload, use bump after extraction rather than another full clone. Do not move tokens out of rewindable storage. Review checkpoints restore both cursor and previous-end, error recovery and trivia handling; separate lexer last-significant-token change into a measured follow-up. Guest Telos parser package is not the native compiler frontend.
 
 Test token stream and AST/span equality, invalid syntax diagnostics, empty/EOF, speculative generic syntax and rollback. Use token-clone count AND heap payload bytes; punctuation clone can be trivial. Measure native parser stage in cold/one-changed-module workloads, not whole build speed inferred from microbench. If no material improvement, keep minimal clean cursor change or defer.

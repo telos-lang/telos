@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document ties the benchmark source to current compiler/runtime mechanisms. It is not a disassembly claim; exact emitted bytecode must be captured by RTO-001.
+This document ties the benchmark source to current compiler/runtime mechanisms. It is not a disassembly claim; exact emitted bytecode must be captured by opt.runtime.ecom-attribution.
 
 The point is to tell an implementer where to look when a benchmark counter moves.
 
@@ -42,8 +42,8 @@ unless LANG005 P2 virtualizes the construction.
 
 Relevant tickets:
 
-- RTO-009/LANG005 P2;
-- RTO-011.
+- opt.data.compact-immutable-values/LANG005 P2;
+- opt.heap.ecom-allocation-gc-pressure.
 
 #### `DiscountPolicy(...)`
 
@@ -61,8 +61,8 @@ Important runtime facts:
 
 Relevant tickets:
 
-- RTO-005;
-- RTO-002 for predecoded exact selector shape.
+- opt.call.bound-exact-call-fast-path;
+- opt.call.predecoded-call-sites for predecoded exact selector shape.
 
 ## Pricing loop
 
@@ -72,7 +72,7 @@ Relational/operator lowering. Determine whether this uses bilateral machinery or
 
 Count emitted operator bytecodes before assuming cost.
 
-Relevant ticket: RTO-003 only if this path uses bilateral numeric execution.
+Relevant ticket: opt.runtime.numeric-operator-specialization only if this path uses bilateral numeric execution.
 
 ### `index % 10 * 10`
 
@@ -85,7 +85,7 @@ Current bilateral lowering may emit:
 - candidate arm/disarm;
 - ordinary Invoke for environment-bearing selected members.
 
-Relevant ticket: RTO-003.
+Relevant ticket: opt.runtime.numeric-operator-specialization.
 
 ### `Money(...)`
 
@@ -93,12 +93,12 @@ Likely one Data materialization per iteration unless product virtualization or l
 
 Relevant:
 
-- LANG005 P2 / RTO-009;
-- RTO-011.
+- LANG005 P2 / opt.data.compact-immutable-values;
+- opt.heap.ecom-allocation-gc-pressure.
 
 ### `apply(...)`
 
-This is the strongest RTO-005 discriminator.
+This is the strongest opt.call.bound-exact-call-fast-path discriminator.
 
 If `apply` is a live exact Family, each call should currently enter Function/Family activation and resolve the live target under current world semantics.
 
@@ -132,9 +132,9 @@ Hot runtime mechanisms:
 
 Relevant:
 
-- RTO-006;
-- RTO-003;
-- RTO-009/RTO-011.
+- opt.data.component-field-access-specialization;
+- opt.runtime.numeric-operator-specialization;
+- opt.data.compact-immutable-values/opt.heap.ecom-allocation-gc-pressure.
 
 ### `total.plus(...)`
 
@@ -155,12 +155,12 @@ Invoke
 
 Relevant:
 
-- RTO-002;
-- RTO-010;
-- RTO-007;
-- RTO-006;
-- RTO-003;
-- RTO-009.
+- opt.call.predecoded-call-sites;
+- opt.runtime.dispatch-key-inline-cache-guard;
+- opt.bytecode.interpreter-frame-registerization;
+- opt.data.component-field-access-specialization;
+- opt.runtime.numeric-operator-specialization;
+- opt.data.compact-immutable-values.
 
 This call is valuable because it combines nearly every major RTO mechanism.
 
@@ -188,11 +188,11 @@ Unlike pricing, there should be little repeated positive-arity domain Data alloc
 
 That makes fiscal the control for:
 
-- RTO-002 call-site cost;
-- RTO-003 bilateral arithmetic;
-- RTO-006 component cost;
-- RTO-007 frame/interpreter cost;
-- RTO-008 per-opcode polling.
+- opt.call.predecoded-call-sites call-site cost;
+- opt.runtime.numeric-operator-specialization bilateral arithmetic;
+- opt.data.component-field-access-specialization component cost;
+- opt.bytecode.interpreter-frame-registerization frame/interpreter cost;
+- opt.runtime.safepoint-polling-fast-path per-opcode polling.
 
 ## Benchmark attribution table
 
@@ -208,7 +208,7 @@ That makes fiscal the control for:
 
 ## Required evidence artifact
 
-RTO-001 should preserve one disassembly per benchmark callable and annotate it with:
+opt.runtime.ecom-attribution should preserve one disassembly per benchmark callable and annotate it with:
 
 - opcode counts;
 - which source operation each hot region corresponds to;

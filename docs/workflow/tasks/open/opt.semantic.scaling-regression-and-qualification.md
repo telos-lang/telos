@@ -1,9 +1,13 @@
-# SBUD-010 — Qualify large functions, scaling, and cold/incremental resource behavior
+---
+ticket_code: T0087
+---
+
+# opt.semantic.scaling-regression-and-qualification — Qualify large functions, scaling, and cold/incremental resource behavior
 
 Priority: **P0 qualification**  
 State: OPEN; build fixtures early, close last  
-Depends on: SBUD-003 for meaningful baseline; implementation tickets as applicable  
-Coordinates: OPT-010, SCO verification matrix
+Depends on: opt.semantic.work-attribution-and-budget-diagnostics for meaningful baseline; implementation tickets as applicable  
+Coordinates: opt.runtime.observability-and-performance-qualification, SCO verification matrix
 
 ## Objective
 
@@ -116,7 +120,7 @@ Track:
 ## Scaling expectations
 
 - ordinary straight-line work approximately tracks source semantic operations;
-- one loop does not replay the entire unchanged body for arbitrary convergence rounds after SBUD-004;
+- one loop does not replay the entire unchanged body for arbitrary convergence rounds after opt.semantic.cfg-worklist-loop-fixed-point-analysis;
 - nested loop depth does not multiply invariant semantic work by all enclosing probe counts;
 - flow-state work scales with relevant live state and is explicitly bounded;
 - pathological proof/search can terminate with attributable BudgetExceeded.
@@ -134,7 +138,7 @@ Use the complete edit matrix in the shared verification document.
 
 ## Performance qualification
 
-OPT-010 owns controlled release timing protocol.
+opt.runtime.observability-and-performance-qualification owns controlled release timing protocol.
 
 SBUD adds:
 
@@ -146,7 +150,7 @@ Do not claim a percentage speedup from debug builds or failed/censored runs.
 
 ## Closure
 
-SBUD-010 closes only when:
+opt.semantic.scaling-regression-and-qualification closes only when:
 
 - scanner passes normal policy;
 - hard-authority bypass tests pass;
@@ -157,4 +161,4 @@ SBUD-010 closes only when:
 
 ## 2026-12-05 — residual execution linkage
 
-The [next-wave program](../../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-001](../semantic-compilation-next-wave/SCN-001-qualification-baseline.md), [SCN-023](../semantic-compilation-next-wave/SCN-023-final-qualification.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+The [next-wave program](../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [opt.compile.qualification-baseline](opt.compile.qualification-baseline.md), [opt.compile.final-qualification](opt.compile.final-qualification.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

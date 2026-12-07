@@ -1,6 +1,6 @@
-# Rank 2 — SCN-018 / SCO-009: Historical Type-Parameter Semantic Identity Index
+# Rank 2 — opt.semantic.historical-binder-index / opt.semantic.type-parameter-history-index: Historical Type-Parameter Semantic Identity Index
 
-- **Tickets:** [SCN-018](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/tasks/closed/semantic-compilation-next-wave/SCN-018-historical-binder-index.md), [SCO-009](file:///Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/tasks/closed/semantic-compilation-optimization/SCO-009-type-parameter-history-index.md)
+- **Tickets:** [opt.semantic.historical-binder-index](../../../../workflow/tasks/closed/opt.semantic.historical-binder-index.md), [opt.semantic.type-parameter-history-index](../../../../workflow/tasks/closed/opt.semantic.type-parameter-history-index.md)
 - **Status:** Implemented & Verified
 
 ## What Changed

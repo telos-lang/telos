@@ -1,3 +1,7 @@
+---
+ticket_code: T0017
+---
+
 # opt.bytecode.scratch-free-intrinsic — Make successful runtime-intrinsic execution scratch-free
 
 State: **PLANNED / NOT AUTHORIZED**  
@@ -5,8 +9,8 @@ Rank: **1 of 17**
 Priority: **P0**  
 Estimated effort: **M**  
 Expected benefit: **Very high**  
-Plan: [evaluate-data-opt](../../../../plans/evaluate-data-opt/README.md)  
-Register: [ticket register](../../../../plans/evaluate-data-opt/tickets/README.md)
+Plan: [evaluate-data-opt](../../../plans/evaluate-data-opt/README.md)  
+Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
 
 ## Executive target
 

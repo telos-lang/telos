@@ -161,7 +161,7 @@ An escaping exact Family may own an `Arc<PreparedInvocationShape>` at acquisitio
 
 ## Selected targets
 
-RTO-004 target identity remains a separate executable pool.
+opt.call.statically-selected-direct-invoke target identity remains a separate executable pool.
 
 A direct instruction logically combines:
 
@@ -175,7 +175,7 @@ Do not put every possible target category into the ordinary site record merely f
 
 ## DispatchKey
 
-If RTO-010 lands, `InlineCache` inside the sparse site uses `DispatchKey` rather than ClassId.
+If opt.runtime.dispatch-key-inline-cache-guard lands, `InlineCache` inside the sparse site uses `DispatchKey` rather than ClassId.
 
 UNKNOWN-key Values retain class derivation/fallback.
 

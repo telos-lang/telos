@@ -1,11 +1,15 @@
-# SCO-001 — Replace inference full-scan fixed point with a dirty-constraint worklist
+---
+ticket_code: T0116
+---
+
+# opt.semantic.inference-worklist-solver — Replace inference full-scan fixed point with a dirty-constraint worklist
 
 Priority: **P0**  
-State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)**  
-Parent: [OPT-006](../../open/optimization/OPT-006-compiler-inference-and-proof-work.md)  
-Budget siblings: [SBUD-002](../semantic-analysis-budget-optimization/SBUD-002-budget-ownership-scopes-and-fresh-budget-escapes.md), [SBUD-003](../semantic-analysis-budget-optimization/SBUD-003-semantic-work-attribution-and-budget-diagnostics.md), [SBUD-006](../../open/semantic-analysis-budget-optimization/SBUD-006-inference-relation-projection-proof-work.md)  
+State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending opt.runtime.observability-and-performance-qualification)**  
+Parent: [opt.compile.inference-and-proof-work](../open/opt.compile.inference-and-proof-work.md)  
+Budget siblings: [opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes](opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes.md), [opt.semantic.work-attribution-and-budget-diagnostics](opt.semantic.work-attribution-and-budget-diagnostics.md), [opt.semantic.inference-relation-projection-proof-work](../open/opt.semantic.inference-relation-projection-proof-work.md)  
 Primary source: `telos-semantic/src/checker/inference.rs`  
-Prerequisite: SCO-014 structural counters.
+Prerequisite: opt.runtime.allocation-and-memory-observability structural counters.
 
 ## Verified source anchors
 
@@ -26,7 +30,7 @@ rounds × (all constraints + all variables + all bound validation)
 
 even when only one dependency island changed.
 
-SBUD-006 identifies this as budgeted repeated work; SCO-001 defines the concrete scheduler implementation.
+opt.semantic.inference-relation-projection-proof-work identifies this as budgeted repeated work; opt.semantic.inference-worklist-solver defines the concrete scheduler implementation.
 
 ## Target
 
@@ -66,10 +70,10 @@ Only actual change enqueues.
 
 Do not mint/reset parent resource authority.
 
-Coordinate with SBUD-002:
+Coordinate with opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes:
 - CheckerControl/parent QueryBudget semantics remain authoritative.
 
-Coordinate with SBUD-003:
+Coordinate with opt.semantic.work-attribution-and-budget-diagnostics:
 - every evaluated/requeued constraint should be attributable as inference work without creating duplicate counters.
 
 Replace round-specific charging only when equivalent hard-work bounds exist. No budget increase.

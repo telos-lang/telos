@@ -145,7 +145,7 @@ tagged!(PortableRuntimeIntrinsicAuthorityV1 {
 });
 ```
 
-Do not include `CertifiedWrapper` in the accepted wire enum until RIF-006's certificate row and validator exist, unless both land atomically in the same schema.
+Do not include `CertifiedWrapper` in the accepted wire enum until opt.runtime.source-wrapper-intrinsics's certificate row and validator exist, unless both land atomically in the same schema.
 
 Adding a new authority class later is an executable-schema change.
 
@@ -592,7 +592,7 @@ No quickening state is serialized back into the executable artifact.
 
 ## 25. Source-wrapper artifact extension
 
-RIF-006 adds a stable wrapper-certificate row in a later schema unless it lands atomically with the baseline.
+opt.runtime.source-wrapper-intrinsics adds a stable wrapper-certificate row in a later schema unless it lands atomically with the baseline.
 
 The certificate must include at least:
 

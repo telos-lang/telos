@@ -1,8 +1,12 @@
-# OPT-026: Consume discarded parser tokens without cloning
+---
+ticket_code: T0059
+---
 
-Priority: P2 | State: CLOSED / STRUCTURAL_VERIFIED — [achieved log](../../../logs/opt/2026-12-06-frontend-parser-cursor-consumption.md), [rank 8 evidence](../../../../plans/optimization/evidence/post-weave/rank-08-SCN-020.md); two unrelated parser baseline failures are documented there | Parent: [OPT-015](../../open/optimization/OPT-015-frontend-tokenization-and-parser-locality.md)
+# opt.frontend.parser-cursor-consume-without-token-clone — Consume discarded parser tokens without cloning
 
-Dependencies: OPT-010 for clone attribution; profile before implementation.
+Priority: P2 | State: CLOSED / STRUCTURAL_VERIFIED — [achieved log](../../logs/opt/2026-12-06-frontend-parser-cursor-consumption.md), [rank 8 evidence](../../../plans/optimization/evidence/post-weave/rank-08-opt.frontend.parser-consumption.md); two unrelated parser baseline failures are documented there | Parent: [opt.frontend.tokenization-and-parser-locality](../open/opt.frontend.tokenization-and-parser-locality.md)
+
+Dependencies: opt.runtime.observability-and-performance-qualification for clone attribution; profile before implementation.
 
 ## Problem and source evidence
 
@@ -10,7 +14,7 @@ Parser consumers clone the current token even when they only need to move the cu
 
 `telos-ast/src/parser.rs`: `Parser::advance` clones; `eat` calls it and discards the result.
 
-This ticket isolates a finding from the parent's PARTIALLY CONFIRMED audit verdict. See the [live-tree verification matrix](../../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
+This ticket isolates a finding from the parent's PARTIALLY CONFIRMED audit verdict. See the [live-tree verification matrix](../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
 
 ## Implementation direction
 
@@ -30,4 +34,4 @@ No token representation, lexer, grammar or guest parser redesign.
 
 ## 2026-12-05 — residual execution linkage
 
-The [next-wave program](../../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-020](../semantic-compilation-next-wave/SCN-020-parser-consumption.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+The [next-wave program](../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [opt.frontend.parser-consumption](opt.frontend.parser-consumption.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

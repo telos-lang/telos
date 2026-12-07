@@ -1,4 +1,8 @@
-# SCN-026 — Qualify incremental lowering and reconsider executable persistence (ARTF003 S13)
+---
+ticket_code: T0115
+---
+
+# opt.artifact.executable-cache-decision — Qualify incremental lowering and reconsider executable persistence (ARTF003 S13)
 
 Priority: **P2 decision gate; P0 parity**  
 State: **OPEN — incremental lowering qualification and S13 decision remain**\
@@ -7,11 +11,11 @@ Review baseline: `2c6cce5e0994daae51f56980eff5a280ebaa32bf` (2026-12-05).
 
 ## Existing ownership
 
-- [SCO-011](../../closed/semantic-compilation-optimization/SCO-011-incremental-lowering-query-graph.md)
-- [OPT-016](../optimization/OPT-016-package-build-scheduling-and-incrementality.md)
-- [OPT-024](../../closed/optimization/OPT-024-package-owned-semantic-incremental-reconstruction.md)
+- [opt.semantic.incremental-lowering-query-graph](../closed/opt.semantic.incremental-lowering-query-graph.md)
+- [opt.compile.package-build-scheduling-and-incrementality](opt.compile.package-build-scheduling-and-incrementality.md)
+- [opt.semantic.package-owned-incremental-reconstruction](../closed/opt.semantic.package-owned-incremental-reconstruction.md)
 
-[Program](../../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../../plans/semantic-compilation-next-wave/verification/README.md).
+[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md).
 
 ## Defect and context
 
@@ -19,14 +23,14 @@ Existing lowering reuse is not a blank slate. compile_session.rs has ModuleLower
 
 ## Source and implementation scope
 
-[compile_session.rs](../../../../../telos-core/src/modules/compile_session.rs), [compile.rs](../../../../../telos-core/src/modules/compile.rs), [semantic_lowering.rs](../../../../../telos-core/src/modules/semantic_lowering.rs), [package_image.rs](../../../../../telos-core/src/modules/package_image.rs), [package_executable.rs](../../../../../telos-core/src/modules/package_executable.rs), [execute.rs](../../../../../telos-core/src/toolchain/execute.rs). Inventory exact current cache key and reused module products, retained-session versus new-process behavior, dependency image/authority, relocation, lowering producer, target/profile, compiler schema and source attachment sensitivity.
+[compile_session.rs](../../../../telos-core/src/modules/compile_session.rs), [compile.rs](../../../../telos-core/src/modules/compile.rs), [semantic_lowering.rs](../../../../telos-core/src/modules/semantic_lowering.rs), [package_image.rs](../../../../telos-core/src/modules/package_image.rs), [package_executable.rs](../../../../telos-core/src/modules/package_executable.rs), [execute.rs](../../../../telos-core/src/toolchain/execute.rs). Inventory exact current cache key and reused module products, retained-session versus new-process behavior, dependency image/authority, relocation, lowering producer, target/profile, compiler schema and source attachment sensitivity.
 
 ## Patch sequence
 
-1. Correct actual lowering metrics (SCN-001) and run clean/one-body/signature/import/dependency-implementation/dependency-interface edits after semantic locality; distinguish lowering, projection/capture, encoding and admission.
+1. Correct actual lowering metrics (opt.compile.qualification-baseline) and run clean/one-body/signature/import/dependency-implementation/dependency-interface edits after semantic locality; distinguish lowering, projection/capture, encoding and admission.
 2. Prove existing cache invalidates on all consumed checked products, referenced runtime identities, capabilities, static values, source maps and producer changes. If a correctness gap exists, fix and add parity regression independent of measured benefit.
 3. Evaluate whether admitted prior executable modules can be reused safely under exact authority without extra private cache. Preserve source-denied and admission checks; current runtime artifacts remain authoritative. Measure read/decode/relocation and reassembly overhead versus fresh lowering. Verify no-op and relowered/reassembled disposition distinctions.
-4. Only if material cost remains, propose bounded compiler-private module-value persistence with complete key, relocation inventory, producer invalidation, immutable bytes, admission/authority and atomic fallback; review with ARTF003/SCO-011 before implementation. Do not weaken exact final artifact validation or duplicate module lowering cache.
+4. Only if material cost remains, propose bounded compiler-private module-value persistence with complete key, relocation inventory, producer invalidation, immutable bytes, admission/authority and atomic fallback; review with ARTF003/opt.semantic.incremental-lowering-query-graph before implementation. Do not weaken exact final artifact validation or duplicate module lowering cache.
 
 ## Acceptance
 

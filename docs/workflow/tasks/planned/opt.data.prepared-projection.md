@@ -1,3 +1,7 @@
+---
+ticket_code: T0028
+---
+
 # opt.data.prepared-projection — Prepare exact projection metadata for unavoidable materialized Data
 
 State: **PLANNED / NOT AUTHORIZED**  
@@ -5,8 +9,8 @@ Rank: **12 of 17**
 Priority: **P1**  
 Estimated effort: **M**  
 Expected benefit: **Medium–high residual**  
-Plan: [evaluate-data-opt](../../../../plans/evaluate-data-opt/README.md)  
-Register: [ticket register](../../../../plans/evaluate-data-opt/tickets/README.md)
+Plan: [evaluate-data-opt](../../../plans/evaluate-data-opt/README.md)  
+Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
 
 ## Objective
 
@@ -18,7 +22,7 @@ After one-pass access and product scalarization, unavoidable materialized exact 
 
 ## Dependencies
 
-Post-rank-10 re-profile; existing RTO-006A one-pass resolver.
+Post-rank-10 re-profile; existing opt.data.component-field-access-specialization (slice A) one-pass resolver.
 
 ## Planned implementation slices
 

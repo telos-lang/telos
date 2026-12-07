@@ -46,7 +46,7 @@ A live `FamilyObject` retains contract/publication authority and observes live d
 
 A `BoundMethodObject` retains a frozen method/route binding.
 
-RTO-005 must preserve this distinction.
+opt.call.bound-exact-call-fast-path must preserve this distinction.
 
 ### Data allocation identity
 
@@ -83,7 +83,7 @@ Before merging an optimization:
 
 ## DispatchKey metadata invisibility
 
-RTO-010 adds an invariant not captured by the original table: optimization metadata must not become guest value state.
+opt.runtime.dispatch-key-inline-cache-guard adds an invariant not captured by the original table: optimization metadata must not become guest value state.
 
 For unwrapped Values:
 
@@ -99,8 +99,8 @@ Audit `Value::same_bits`, semantic `===`, equality, Hash, rendering, wrapper tra
 
 When `some_depth > 0`, bits 40–63 retain their existing Some-specialization meaning and are not DispatchKey metadata.
 
-## RTO-007 staged invariant
+## opt.bytecode.interpreter-frame-registerization staged invariant
 
-RTO-007 Stage A does **not** change canonical-IP synchronization. It only removes the source-level full `CallFrame` copy.
+opt.bytecode.interpreter-frame-registerization Stage A does **not** change canonical-IP synchronization. It only removes the source-level full `CallFrame` copy.
 
 The stronger frame-transition synchronization rows apply only if Stage B local-IP work is separately authorized by profile/assembly evidence.

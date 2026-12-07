@@ -8,7 +8,7 @@ Two inspected Archon library-build paths remain serial.
 
 `Builder::build_libraries` likewise iterates the resolved normal topological order and calls `freeze` synchronously for each required package.
 
-This establishes lack of package-level overlap for independent DAG siblings in these paths. It does not establish that every CLI command reaches `WorkspaceBuildExecutor`; command routing and memory-safe worker policy remain part of OPT-016 acceptance.
+This establishes lack of package-level overlap for independent DAG siblings in these paths. It does not establish that every CLI command reaches `WorkspaceBuildExecutor`; command routing and memory-safe worker policy remain part of opt.compile.package-build-scheduling-and-incrementality acceptance.
 
 ## Changed-source incrementality
 
@@ -20,7 +20,7 @@ This establishes lack of package-level overlap for independent DAG siblings in t
 | Valid prior but missing executable products | Reject prior reuse and cold compile. |
 | Other valid executable prior after source change | Reject with `package-owned mutable query reconstruction is not yet available`, then full compile. |
 
-The third path is the critical distinction: current persistence can reuse unchanged/reassembled products, but edited package-owned source does not yet retain and mutate the package semantic query state. OPT-016 should not report reassembly as source-level incremental compilation.
+The third path is the critical distinction: current persistence can reuse unchanged/reassembled products, but edited package-owned source does not yet retain and mutate the package semantic query state. opt.compile.package-build-scheduling-and-incrementality should not report reassembly as source-level incremental compilation.
 
 ## Artifact admission and byte movement
 
@@ -39,7 +39,7 @@ dependencies: &[Vec<u8>], target: &[u8]
     -> locate admitted project
 ```
 
-The duplicate ownership and target decode are independent of whether the later semantic products are retained by runtime installation. OPT-017 owns this raw-byte/admission boundary; OPT-008 owns the runtime projection retained after admission.
+The duplicate ownership and target decode are independent of whether the later semantic products are retained by runtime installation. opt.artifact.io-and-validation-reuse owns this raw-byte/admission boundary; opt.artifact.installation-and-runtime-projection owns the runtime projection retained after admission.
 
 The narrow first correction is structural: accept borrowed slices or shared immutable buffers at `admit_package_set`, and return an authenticated target receipt containing the root project/owner and capabilities already established during admission. This removes copies and the second target decode without weakening producer, dependency-prefix, schema or validation-limit checks.
 

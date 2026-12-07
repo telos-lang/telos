@@ -1,6 +1,6 @@
 # Target semantic resource-control model
 
-This document defines the architecture required by SBUD-001/002/003/009/011/012. Exact private Rust type names may change, but the ownership semantics are fixed.
+This document defines the architecture required by opt.semantic.preserve-resource-outcomes-and-budget-provenance/002/003/009/011/012. Exact private Rust type names may change, but the ownership semantics are fixed.
 
 ## 1. Problem with the current shape
 
@@ -51,7 +51,7 @@ SemanticResourceAuthority
 
 All child queries and algorithm scopes share this authority.
 
-The current checker is single-threaded; `Rc<RefCell<_>>`-style ownership is acceptable initially. Do not force `Arc<Atomic*>` merely for hypothetical parallelism. SCO-015 can adapt the synchronization strategy later without changing semantics.
+The current checker is single-threaded; `Rc<RefCell<_>>`-style ownership is acceptable initially. Do not force `Arc<Atomic*>` merely for hypothetical parallelism. opt.semantic.parallelism-prerequisites can adapt the synchronization strategy later without changing semantics.
 
 ### Layer C — query-local meter
 
@@ -128,7 +128,7 @@ QueryResidualConstruction
 Other
 ~~~
 
-Keep each existing step at weight 1 during the first instrumentation phase. Structural flow counters can initially be observational rather than charged until SBUD-008 chooses a cost model.
+Keep each existing step at weight 1 during the first instrumentation phase. Structural flow counters can initially be observational rather than charged until opt.semantic.flow-state-work-and-memory-accounting chooses a cost model.
 
 ## 5. Terminal result
 

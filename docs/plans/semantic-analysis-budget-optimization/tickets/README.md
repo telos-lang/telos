@@ -9,56 +9,56 @@ SBUD owns semantic resource authority and budget correctness. It does not duplic
 
 | SBUD area | Existing implementation owner to reuse |
 |---|---|
-| inference scheduling | SCO-001 |
-| relation memo/traversal | SCO-003 / SCO-004 |
-| row transaction/normalization | SCO-005 / SCO-006 |
-| substitution/projection reuse | SCO-007 |
-| broad performance/allocation telemetry | SCO-014 / OPT-010 |
+| inference scheduling | opt.semantic.inference-worklist-solver |
+| relation memo/traversal | opt.semantic.relation-context-memoization / opt.semantic.borrowed-relation-views-and-scratch-elision |
+| row transaction/normalization | opt.semantic.row-solver-transaction-journal / opt.semantic.row-normalization-and-lacks-index |
+| substitution/projection reuse | opt.semantic.substitution-and-projection-rewrite-memoization |
+| broad performance/allocation telemetry | opt.runtime.allocation-and-memory-observability / opt.runtime.observability-and-performance-qualification |
 | static guest resource model | SEMA010 |
 
 ## Register
 
 | ID | Broad issue | Priority | State | Dependencies |
 |---|---|---:|---|---|
-| [SBUD-001](../../../workflow/tasks/closed/semantic-analysis-budget-optimization/SBUD-001-preserve-resource-outcomes-and-budget-provenance.md) | End-to-end resource terminal/report preservation | P0 | Structural; release qualification pending | none |
-| [SBUD-002](../../../workflow/tasks/closed/semantic-analysis-budget-optimization/SBUD-002-budget-ownership-scopes-and-fresh-budget-escapes.md) | Root/query/algorithm scope and fresh authority escapes | P0 | Structural; release qualification pending | 001 |
-| [SBUD-003](../../../workflow/tasks/closed/semantic-analysis-budget-optimization/SBUD-003-semantic-work-attribution-and-budget-diagnostics.md) | Charge attribution and exhaustion diagnostics | P0 | Structural; release qualification pending | 001; coordinate SCO-014 |
-| [SBUD-004](../../../workflow/tasks/open/semantic-analysis-budget-optimization/SBUD-004-cfg-worklist-loop-fixed-point-analysis.md) | Executable CFG dirty-worklist loop stabilization | P0–P1 | PARTIAL; Rank 13 worklist slice landed, full transfer/publication acceptance open | 002, 003 |
-| [SBUD-005](../../../workflow/tasks/open/semantic-analysis-budget-optimization/SBUD-005-probe-local-semantic-reuse.md) | Exact reuse across changed/unchanged loop probes | P1 | PARTIAL; SCN-009/010 helper slices landed, broader probe reuse open | 003; uses SCO-003/007 |
-| [SBUD-006](../../../workflow/tasks/open/semantic-analysis-budget-optimization/SBUD-006-inference-relation-projection-proof-work.md) | Budget integration requirements for solver/proof optimizations | P1 | OPEN | 002, 003; uses SCO work |
-| [SBUD-007](../../../workflow/tasks/open/semantic-analysis-budget-optimization/SBUD-007-coverage-gadt-row-budget-scaling.md) | Coverage/GADT search and row resource gates | P1 | OPEN | 001, 003 |
-| [SBUD-008](../../../workflow/tasks/closed/semantic-analysis-budget-optimization/SBUD-008-flow-state-work-and-memory-accounting.md) | Flow structural work + detached reconciliation | P0–P1 | Structural; release qualification pending | 002, 003 |
-| [SBUD-009](../../../workflow/tasks/open/semantic-analysis-budget-optimization/SBUD-009-finite-grants-and-static-budget-boundary.md) | Repeated finite grants and static budget boundary | P0 | Partial; certification → SCN-012 | 002 |
-| [SBUD-010](../../../workflow/tasks/open/semantic-analysis-budget-optimization/SBUD-010-scaling-regression-and-qualification.md) | Scanner/scaling/cold-warm qualification | P0 | OPEN | instrumentation first |
-| [SBUD-011](../../../workflow/tasks/closed/semantic-analysis-budget-optimization/SBUD-011-bounded-authoritative-relation-calls.md) | Unbounded boolean relation wrappers in authoritative code | P0 correctness | Structural; release qualification pending | 001, coordinate 002 |
-| [SBUD-012](../../../workflow/tasks/open/semantic-analysis-budget-optimization/SBUD-012-budget-dimension-ownership-and-enforcement.md) | Inert/ambiguous budget dimensions | P0–P1 policy | OPEN | 002, 003, 009 |
+| [opt.semantic.preserve-resource-outcomes-and-budget-provenance](../../../workflow/tasks/closed/opt.semantic.preserve-resource-outcomes-and-budget-provenance.md) | End-to-end resource terminal/report preservation | P0 | Structural; release qualification pending | none |
+| [opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes](../../../workflow/tasks/closed/opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes.md) | Root/query/algorithm scope and fresh authority escapes | P0 | Structural; release qualification pending | 001 |
+| [opt.semantic.work-attribution-and-budget-diagnostics](../../../workflow/tasks/closed/opt.semantic.work-attribution-and-budget-diagnostics.md) | Charge attribution and exhaustion diagnostics | P0 | Structural; release qualification pending | 001; coordinate opt.runtime.allocation-and-memory-observability |
+| [opt.semantic.cfg-worklist-loop-fixed-point-analysis](../../../workflow/tasks/open/opt.semantic.cfg-worklist-loop-fixed-point-analysis.md) | Executable CFG dirty-worklist loop stabilization | P0–P1 | PARTIAL; Rank 13 worklist slice landed, full transfer/publication acceptance open | 002, 003 |
+| [opt.semantic.probe-local-semantic-reuse](../../../workflow/tasks/open/opt.semantic.probe-local-semantic-reuse.md) | Exact reuse across changed/unchanged loop probes | P1 | PARTIAL; opt.semantic.definitive-relation-scope/010 helper slices landed, broader probe reuse open | 003; uses opt.semantic.relation-context-memoization/007 |
+| [opt.semantic.inference-relation-projection-proof-work](../../../workflow/tasks/open/opt.semantic.inference-relation-projection-proof-work.md) | Budget integration requirements for solver/proof optimizations | P1 | OPEN | 002, 003; uses SCO work |
+| [opt.semantic.coverage-gadt-row-budget-scaling](../../../workflow/tasks/open/opt.semantic.coverage-gadt-row-budget-scaling.md) | Coverage/GADT search and row resource gates | P1 | OPEN | 001, 003 |
+| [opt.semantic.flow-state-work-and-memory-accounting](../../../workflow/tasks/closed/opt.semantic.flow-state-work-and-memory-accounting.md) | Flow structural work + detached reconciliation | P0–P1 | Structural; release qualification pending | 002, 003 |
+| [opt.semantic.finite-grants-and-static-budget-boundary](../../../workflow/tasks/open/opt.semantic.finite-grants-and-static-budget-boundary.md) | Repeated finite grants and static budget boundary | P0 | Partial; certification → opt.semantic.finite-grant-certification | 002 |
+| [opt.semantic.scaling-regression-and-qualification](../../../workflow/tasks/open/opt.semantic.scaling-regression-and-qualification.md) | Scanner/scaling/cold-warm qualification | P0 | OPEN | instrumentation first |
+| [opt.semantic.bounded-authoritative-relation-calls](../../../workflow/tasks/closed/opt.semantic.bounded-authoritative-relation-calls.md) | Unbounded boolean relation wrappers in authoritative code | P0 correctness | Structural; release qualification pending | 001, coordinate 002 |
+| [opt.semantic.budget-dimension-ownership-and-enforcement](../../../workflow/tasks/open/opt.semantic.budget-dimension-ownership-and-enforcement.md) | Inert/ambiguous budget dimensions | P0–P1 policy | OPEN | 002, 003, 009 |
 
 ## Original recommended patch order
 
 ### Patch group 1 — correctness
 
-1. SBUD-001
-2. SBUD-011
-3. SBUD-002
-4. SBUD-009
+1. opt.semantic.preserve-resource-outcomes-and-budget-provenance
+2. opt.semantic.bounded-authoritative-relation-calls
+3. opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes
+4. opt.semantic.finite-grants-and-static-budget-boundary
 
 These should be reviewable without changing solver algorithms or numeric defaults.
 
 ### Patch group 2 — measurement
 
-5. SBUD-003 plus SCO-014 extensions
+5. opt.semantic.work-attribution-and-budget-diagnostics plus opt.runtime.allocation-and-memory-observability extensions
 6. Baseline the monolithic scanner
 
 ### Patch group 3 — work removal
 
-7. SBUD-004
-8. SBUD-005
-9. SBUD-006/007/008 according to measured hot paths
+7. opt.semantic.cfg-worklist-loop-fixed-point-analysis
+8. opt.semantic.probe-local-semantic-reuse
+9. opt.semantic.inference-relation-projection-proof-work/007/008 according to measured hot paths
 
 ### Patch group 4 — policy closeout
 
-10. SBUD-012
-11. SBUD-010 final qualification
+10. opt.semantic.budget-dimension-ownership-and-enforcement
+11. opt.semantic.scaling-regression-and-qualification final qualification
 
 ## Common invariants
 
@@ -72,4 +72,4 @@ These should be reviewable without changing solver algorithms or numeric default
 
 ## 2026-12-06 — next-wave reconciliation (supersedes historical planning-state descriptions)
 
-The [semantic compilation next-wave program](../../semantic-compilation-next-wave/README.md) now records focused Rank 12–14 execution evidence. SBUD-004 and SBUD-005 remain partial for the broader acceptance criteria described in their tickets; SBUD-009 remains partial after the Rank 1 atomic-grant fix. SBUD-006/007/010/012 remain open. Historical findings and evidence retain their original date and scope; see each ticket and the next-wave verification matrix for current ownership and gates. No release benchmark is claimed here.
+The [semantic compilation next-wave program](../../semantic-compilation-next-wave/README.md) now records focused Rank 12–14 execution evidence. opt.semantic.cfg-worklist-loop-fixed-point-analysis and opt.semantic.probe-local-semantic-reuse remain partial for the broader acceptance criteria described in their tickets; opt.semantic.finite-grants-and-static-budget-boundary remains partial after the Rank 1 atomic-grant fix. opt.semantic.inference-relation-projection-proof-work/007/010/012 remain open. Historical findings and evidence retain their original date and scope; see each ticket and the next-wave verification matrix for current ownership and gates. No release benchmark is claimed here.

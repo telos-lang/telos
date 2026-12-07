@@ -1,14 +1,18 @@
-# SCO-017 — Make inference alias merges local to the merged variables' bound provenance
+---
+ticket_code: T0132
+---
+
+# opt.semantic.inference-provenance-local-merge — Make inference alias merges local to the merged variables' bound provenance
 
 Priority: **P0/P1**  
 State: **STRUCTURALLY IMPLEMENTED / release qualification and focused evidence pending**  
-Parent: [OPT-006](../optimization/OPT-006-compiler-inference-and-proof-work.md)  
+Parent: [opt.compile.inference-and-proof-work](opt.compile.inference-and-proof-work.md)  
 Primary source: `telos-semantic/src/checker/inference.rs`  
-Coordinates with SCO-001 and SCO-002.
+Coordinates with opt.semantic.inference-worklist-solver and opt.semantic.dense-inference-variable-storage.
 
 ## Current source reconciliation — 2026-12-05
 
-Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Current VarSlot owns bound_origins and bound_roles, and alias union takes and merges only representative-local buckets. Do not redo global-map removal; certify local merge, watcher dedup and diagnostics. Residual execution/qualification: [SCN-001](../semantic-compilation-next-wave/SCN-001-qualification-baseline.md), [SCN-023](../semantic-compilation-next-wave/SCN-023-final-qualification.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
+Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Current VarSlot owns bound_origins and bound_roles, and alias union takes and merges only representative-local buckets. Do not redo global-map removal; certify local merge, watcher dedup and diagnostics. Residual execution/qualification: [opt.compile.qualification-baseline](opt.compile.qualification-baseline.md), [opt.compile.final-qualification](opt.compile.final-qualification.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
 
 ## Verified source behavior
 
@@ -38,7 +42,7 @@ Make representative union cost proportional to provenance on the two merged clas
 
 ## Recommended ownership
 
-Preferred with SCO-002:
+Preferred with opt.semantic.dense-inference-variable-storage:
 
 ```rust
 struct VarSlot {
@@ -87,7 +91,7 @@ Origins use `or_insert`, preserving existing target origin when both classes hav
 
 ## Watcher interaction
 
-`variable_constraint_indices` also merges on alias. SCO-001 may relocate watchers to VarSlot. Merge:
+`variable_constraint_indices` also merges on alias. opt.semantic.inference-worklist-solver may relocate watchers to VarSlot. Merge:
 
 - watcher lists;
 - provenance buckets;

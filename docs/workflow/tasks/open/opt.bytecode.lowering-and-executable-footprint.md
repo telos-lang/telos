@@ -1,6 +1,10 @@
-# OPT-018 — Reduce compiler lowering lookup work and executable side-table footprint
+---
+ticket_code: T0051
+---
 
-Priority: P1–P2 | State: OPEN / PARTIAL — eligible-site cache storage is closed under [OPT-027](../../closed/optimization/OPT-027-compact-bytecode-cache-site-storage.md); lexical indexing and other footprint findings remain | Evidence: OPT-027 structural evidence is recorded; integrated timing combines ranks 9–11; remaining items require profiling | Dependencies: OPT-005/008/010; OPT-011/012 hot path. Ownership: compiler backend, PERF001/PERF002/PERF004.
+# opt.bytecode.lowering-and-executable-footprint — Reduce compiler lowering lookup work and executable side-table footprint
+
+Priority: P1–P2 | State: OPEN / PARTIAL — eligible-site cache storage is closed under [opt.bytecode.compact-bytecode-cache-site-storage](../closed/opt.bytecode.compact-bytecode-cache-site-storage.md); lexical indexing and other footprint findings remain | Evidence: opt.bytecode.compact-bytecode-cache-site-storage structural evidence is recorded; integrated timing combines ranks 9–11; remaining items require profiling | Dependencies: opt.compile.incremental-query-locality/008/010; opt.runtime.dispatch-route-and-family-execution/012 hot path. Ownership: compiler backend, PERF001/PERF002/PERF004.
 
 Audit: 2026-12-02, feat/const-data, HEAD b57dc17db6347a6f4e38e36ee6316f52ebc7a471 plus concurrent dirty source (106 status entries at start). Source review only; no new timing or test result. Names/line ranges refer to inspected checkout. Coordinate existing implementation programs; do not duplicate their completed work.
 
@@ -40,4 +44,4 @@ See `../audits/2026-12-03-architecture-verification/compiler-architecture.md`.
 
 ## Next-wave execution linkage (2026-12-05)
 
-Residual implementation/qualification: [SCN-021](../semantic-compilation-next-wave/SCN-021-lexical-symbol-index.md), [SCN-026](../semantic-compilation-next-wave/SCN-026-executable-cache-decision.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.
+Residual implementation/qualification: [opt.semantic.lexical-symbol-index](opt.semantic.lexical-symbol-index.md), [opt.artifact.executable-cache-decision](opt.artifact.executable-cache-decision.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.

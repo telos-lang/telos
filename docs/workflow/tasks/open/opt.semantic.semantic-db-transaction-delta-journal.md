@@ -1,14 +1,18 @@
-# SCO-016 — Remove whole scheduler/dirty-set snapshots from SemanticDb transaction setup
+---
+ticket_code: T0131
+---
+
+# opt.semantic.semantic-db-transaction-delta-journal — Remove whole scheduler/dirty-set snapshots from SemanticDb transaction setup
 
 Priority: **P1**  
 State: **PARTIAL / scheduler snapshot remains**  
-Parent: [OPT-005](../optimization/OPT-005-compiler-incremental-query-locality.md)  
+Parent: [opt.compile.incremental-query-locality](opt.compile.incremental-query-locality.md)  
 Primary source: `telos-semantic/src/db/mod.rs`, `db/scheduler.rs`  
-Prerequisite: SCO-014.
+Prerequisite: opt.runtime.allocation-and-memory-observability.
 
 ## Current source reconciliation — 2026-12-05
 
-Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Current journal uses dirty membership deltas and mem::take revision sets. scheduler_mut still clones the queue on first mutation. Implement only residual scheduler delta journal. Residual execution/qualification: [SCN-013](../semantic-compilation-next-wave/SCN-013-scheduler-delta-journal.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
+Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Current journal uses dirty membership deltas and mem::take revision sets. scheduler_mut still clones the queue on first mutation. Implement only residual scheduler delta journal. Residual execution/qualification: [opt.compile.scheduler-delta-journal](opt.compile.scheduler-delta-journal.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
 
 ## Verified source behavior
 
@@ -133,4 +137,4 @@ Normal transaction start must not clone scheduler or dirty_current. Work should 
 
 ## Follow-up implementation detail (2026-12-05)
 
-Scheduler clone is conditional on production use; session.rs has no scheduler_mut invocation in the inspected snapshot. Audit actual retained roots independently. See [SCN-024](../semantic-compilation-next-wave/SCN-024-retained-session-delta-floor.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.
+Scheduler clone is conditional on production use; session.rs has no scheduler_mut invocation in the inspected snapshot. Audit actual retained roots independently. See [opt.semantic.retained-session-delta-floor](opt.semantic.retained-session-delta-floor.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.

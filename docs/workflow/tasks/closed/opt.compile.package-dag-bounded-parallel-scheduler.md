@@ -1,12 +1,16 @@
-# OPT-023: Schedule the package DAG with bounded parallelism
+---
+ticket_code: T0056
+---
 
-Priority: P0 | State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010) | Parent: [OPT-016](../../open/optimization/OPT-016-package-build-scheduling-and-incrementality.md)
+# opt.compile.package-dag-bounded-parallel-scheduler — Schedule the package DAG with bounded parallelism
 
-Dependencies: OPT-010 for stage counters; independent of OPT-024.
+Priority: P0 | State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending opt.runtime.observability-and-performance-qualification) | Parent: [opt.compile.package-build-scheduling-and-incrementality](../open/opt.compile.package-build-scheduling-and-incrementality.md)
+
+Dependencies: opt.runtime.observability-and-performance-qualification for stage counters; independent of opt.semantic.package-owned-incremental-reconstruction.
 
 ## Current source reconciliation — 2026-12-05
 
-Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Keep functional structural closure; residual task narrows worker receipt injection and coordinates memory-aware scheduling. Residual execution/qualification: [SCN-017](../../open/semantic-compilation-next-wave/SCN-017-package-dag-locality.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
+Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Keep functional structural closure; residual task narrows worker receipt injection and coordinates memory-aware scheduling. Residual execution/qualification: [opt.compile.package-dag-locality](../open/opt.compile.package-dag-locality.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
 
 ## Problem and source evidence
 
@@ -14,7 +18,7 @@ Independent dependency subgraphs build serially even when more than one job is c
 
 `archon/src/scheduler.rs`: `WorkspaceBuildExecutor::compile_libraries`; `archon/src/build.rs`: `Builder::build_libraries`. Both iterate build work serially.
 
-This ticket isolates a finding from the parent's CONFIRMED audit verdict. See the [live-tree verification matrix](../../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
+This ticket isolates a finding from the parent's CONFIRMED audit verdict. See the [live-tree verification matrix](../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
 
 ## Implementation direction
 

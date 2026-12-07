@@ -1,8 +1,12 @@
-# OPT-030: Bound runtime metadata arena growth
+---
+ticket_code: T0063
+---
 
-Priority: P0–P1 | State: OPEN | Parent: [OPT-003](OPT-003-runtime-metadata-memory-and-resource-lifetime.md)
+# opt.runtime.metadata-arena-resource-policy — Bound runtime metadata arena growth
 
-Dependencies: OPT-010 for counters; coordinate OPT-002 and OPT-021.
+Priority: P0–P1 | State: OPEN | Parent: [opt.runtime.metadata-memory-and-resource-lifetime](opt.runtime.metadata-memory-and-resource-lifetime.md)
+
+Dependencies: opt.runtime.observability-and-performance-qualification for counters; coordinate opt.call.preparation-and-conformance-reuse and opt.proof.runtime-authority-composition.
 
 ## Problem and source evidence
 
@@ -10,7 +14,7 @@ Runtime metadata arenas intern append-only entries without one consistent per-VM
 
 `telos-core/src/typing/environment.rs`, `conformance_environment.rs`, `overlay.rs` and `registry.rs` hold environment, evidence and overlay interning and allocation paths.
 
-This ticket isolates a finding from the parent's CONFIRMED audit verdict. See the [live-tree verification matrix](../../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
+This ticket isolates a finding from the parent's CONFIRMED audit verdict. See the [live-tree verification matrix](../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
 
 ## Implementation direction
 
