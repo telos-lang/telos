@@ -1,0 +1,59 @@
+# opt.semantic.snapshot-delta — Eliminate retained-session global copy and scan floors
+
+State: **PLANNED / NOT AUTHORIZED**  
+Priority rank: **9 of 10** (architectural importance; execution order in plan)  
+Priority: **P1**  
+Estimated effort: **M–L**  
+Expected benefit: **High for small edits in large workspaces**  
+Audit baseline: `5e18f8cfc8a3ea3f9d4ba3bcaad6e9fa622e8eff` (`feat/const-data`, 2026-12-07)  
+Plan: [semantic-execution-optimization](../../../plans/semantic-execution-optimization/README.md)  
+Dependencies / activation: SCN-001; coordinate SCN-013 and SCN-024; independent of portable body values.
+
+## Existing ownership
+
+- [SCN-013-scheduler-delta-journal](../../open/semantic-compilation-next-wave/SCN-013-scheduler-delta-journal.md)
+- [SCN-024-retained-session-delta-floor](../../open/semantic-compilation-next-wave/SCN-024-retained-session-delta-floor.md)
+- [SCO-016-semantic-db-transaction-delta-journal](../../open/semantic-compilation-optimization/SCO-016-semantic-db-transaction-delta-journal.md)
+- [SCO-010-persistent-snapshot-roots](../../closed/semantic-compilation-optimization/SCO-010-persistent-snapshot-roots.md)
+
+This ticket is a coordinated execution slice, not a replacement specification or independent closure authority. Reconcile the owning ticket(s) at implementation HEAD; do not duplicate already-landed infrastructure.
+
+## Current source state
+
+Retained session clones several maps/roots; actual cost varies between Arc/root handle, entry clone and deep copy. Scheduler clone is conditional in scheduler_mut; production caller census is required. Existing persistent roots and dirty journals must be preserved.
+
+Source anchors (verify at implementation HEAD):
+
+- [`telos-semantic/src/session.rs#L2232`](../../../../../telos-semantic/src/session.rs#L2232)
+- [`telos-semantic/src/session.rs#L2818`](../../../../../telos-semantic/src/session.rs#L2818)
+- [`telos-semantic/src/session.rs#L4357-L4360`](../../../../../telos-semantic/src/session.rs#L4357-L4360)
+- [`telos-semantic/src/session.rs#L5511-L5512`](../../../../../telos-semantic/src/session.rs#L5511-L5512)
+- [`telos-semantic/src/session.rs#L11671`](../../../../../telos-semantic/src/session.rs#L11671)
+- [`telos-semantic/src/db/mod.rs#L679-L700`](../../../../../telos-semantic/src/db/mod.rs#L679-L700)
+
+## Required target
+
+Small edits touch only contribution-local state; previous snapshots remain immutable and rollback/publication atomic. Select representation per measured collection, not a blanket persistent-map conversion.
+
+## Implementation sequence
+
+1. Inventory each transaction-entry, comparison, freeze and publication clone/scan: concrete container, ownership, entries, bytes, previous-reader lifetime and measured time. Census scheduler_mut production callers before activating its residual work.
+2. Use existing contribution delta and mutation sites to identify changed/retired modules/declarations/callables and dependency edges. Eliminate rediscovery by full scans only where complete removal/readd and diagnostics authority proven.
+3. For measured dominant roots select existing per-key journal, persistent root or per-module shared shard; preserve deterministic ordering and old snapshot readers. Avoid mutable published snapshots and keep retained TypeStore identity semantics.
+4. Where scheduler clone is exercised materially, replace open-ended mutable exposure with journaled operations and restore membership/order on rollback. If no material production path, record deferral under SCN-013.
+5. Exercise failpoints for each root and stage, cancellation and edit/revert; measure retained-history growth independently of workspace size. Reconcile SCN-024 rather than creating parallel snapshot authority.
+
+## Invariants and non-goals
+
+Preserve normative semantic authority, dependency completeness, deterministic canonical outputs, exact resource terminals, shared cancellation, rollback and publication atomicity. Do not conflate focused structural tests with release performance qualification.
+
+No wholesale map conversion, no rollback by mutating old readers, no replacement of existing incremental invalidation engine.
+
+## Verification and acceptance
+
+- [ ] Fixed one-body change with growing unrelated modules: optimized root has no full-entry scan/copy, recorded provider counts and copied entries stay local.
+- [ ] Held previous snapshot, failpoints, deletion/readdition, cancellation, diagnostic retirement and cold/warm canonical parity.
+- [ ] Track peak and retained RSS over repeated edit/revert; distinguish cheap root handles from deep copies and avoid regression in normal reads.
+- [ ] Defer unmeasured/immaterial roots with evidence; no false closure of SCN-024 based on scheduler alone.
+
+Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.

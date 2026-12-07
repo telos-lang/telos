@@ -17,5 +17,6 @@ The structured ticket system in `docs/tasks/` remains separate and retains its o
 | `semantic-analysis-budget-optimization` | [7](open/semantic-analysis-budget-optimization/) | [5](closed/semantic-analysis-budget-optimization/) | — | [register](../../plans/semantic-analysis-budget-optimization/tickets/README.md) |
 | `semantic-compilation-next-wave` | [17](open/semantic-compilation-next-wave/) | [9](closed/semantic-compilation-next-wave/) | — | [register](../../plans/semantic-compilation-next-wave/tickets/README.md) |
 | `semantic-compilation-optimization` | [6](open/semantic-compilation-optimization/) | [12](closed/semantic-compilation-optimization/) | — | [register](../../plans/semantic-compilation-optimization/tickets/README.md) |
+| `semantic-execution-optimization` | — | — | [10](planned/semantic-execution-optimization/) | [plan and register](../plans/semantic-execution-optimization/README.md) |
 
-Total: **134 plan tickets**.
+Total: **144 plan tickets**.
