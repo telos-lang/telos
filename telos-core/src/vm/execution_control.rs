@@ -69,7 +69,7 @@ impl ExecutionControl {
     }
 
     #[inline]
-    pub(crate) fn charge_step(&mut self) -> Result<(), crate::error::VmResourceTermination> {
+    pub(crate) fn charge_step(&mut self, deadline_clock_read: &mut bool) -> Result<(), crate::error::VmResourceTermination> {
         if self.cancellation.is_cancelled() {
             return Err(crate::error::VmResourceTermination::Cancelled);
         }
@@ -79,10 +79,11 @@ impl ExecutionControl {
         {
             return Err(crate::error::VmResourceTermination::StepBudgetExceeded { limit, used: self.steps });
         }
-        if let Some(deadline) = self.budget.deadline
-            && Instant::now() >= deadline
-        {
-            return Err(crate::error::VmResourceTermination::DeadlineExceeded);
+        if let Some(deadline) = self.budget.deadline {
+            *deadline_clock_read = true;
+            if Instant::now() >= deadline {
+                return Err(crate::error::VmResourceTermination::DeadlineExceeded);
+            }
         }
         Ok(())
     }

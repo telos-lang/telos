@@ -328,15 +328,18 @@ impl VM {
     pub(crate) fn service_gc_safepoint(&mut self) {
         crate::vm_counter!(self, safepoint.service_gc_safepoint);
         #[cfg(feature = "runtime-counters")]
-        let (probes, os_polls, drained) = self.reactor.poll_ingress_safepoint_counted(32);
+        let (signal_checks, probes, os_polls, countdown_polls, drained) = self.reactor.poll_ingress_safepoint_counted(32);
         #[cfg(not(feature = "runtime-counters"))]
         self.reactor.poll_ingress_safepoint(32);
         #[cfg(feature = "runtime-counters")]
         {
+            self.runtime_counters.safepoint.reactor_signal_checks += signal_checks;
             self.runtime_counters.safepoint.reactor_try_recv_probes += probes;
             self.runtime_counters.safepoint.reactor_os_polls += os_polls;
+            self.runtime_counters.safepoint.reactor_countdown_polls += countdown_polls;
             self.runtime_counters.safepoint.reactor_completions_drained += drained;
         }
+        crate::vm_counter!(self, safepoint.gc_due_checks);
         if self.heap.gc_due_at_safepoint() {
             crate::vm_counter!(self, safepoint.gc_due);
             crate::vm_counter!(self, safepoint.gc_taken);

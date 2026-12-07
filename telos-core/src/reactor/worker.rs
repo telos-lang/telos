@@ -7,7 +7,8 @@
 //! `ObjRef`, `Heap`, or `VM`.
 
 use super::registry::ReactorToken;
-use std::sync::mpsc::{Sender, channel};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{SendError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::{JoinHandle, spawn};
 
@@ -66,6 +67,31 @@ enum WorkerMessage {
     Shutdown,
 }
 
+/// Completion sender that couples queue publication with the reactor ingress
+/// signal. Keeping the raw `Sender` private prevents external producers from
+/// enqueueing work without making it visible to the VM safepoint fast path.
+#[derive(Clone)]
+pub struct WorkerCompletionSender {
+    tx: Sender<WorkerCompletion>,
+    pending: Arc<AtomicBool>,
+    waker: Option<Arc<mio::Waker>>,
+}
+
+impl WorkerCompletionSender {
+    pub(crate) fn new(tx: Sender<WorkerCompletion>, pending: Arc<AtomicBool>, waker: Option<Arc<mio::Waker>>) -> Self {
+        Self { tx, pending, waker }
+    }
+
+    pub fn send(&self, completion: WorkerCompletion) -> Result<(), SendError<WorkerCompletion>> {
+        self.tx.send(completion)?;
+        self.pending.store(true, Ordering::Release);
+        if let Some(waker) = &self.waker {
+            let _ = waker.wake();
+        }
+        Ok(())
+    }
+}
+
 /// Default number of background worker threads.
 pub const DEFAULT_WORKER_THREADS: usize = 4;
 
@@ -76,9 +102,9 @@ pub struct WorkerPool {
 }
 
 impl WorkerPool {
-    /// Creates a new worker pool with `num_threads` workers, sending completions
-    /// back through `completion_tx` and waking `waker` if provided.
-    pub fn new(num_threads: usize, completion_tx: Sender<WorkerCompletion>, waker: Option<Arc<mio::Waker>>) -> Self {
+    /// Creates a new worker pool with `num_threads` workers. `completion_tx`
+    /// owns both queue publication and cross-thread reactor notification.
+    pub fn new(num_threads: usize, completion_tx: WorkerCompletionSender) -> Self {
         let (job_tx, job_rx) = channel::<WorkerMessage>();
         let job_rx = Arc::new(Mutex::new(job_rx));
         let mut workers = Vec::with_capacity(num_threads);
@@ -86,7 +112,6 @@ impl WorkerPool {
         for _ in 0..num_threads {
             let rx = Arc::clone(&job_rx);
             let tx = completion_tx.clone();
-            let thread_waker = waker.clone();
             let handle = spawn(move || {
                 loop {
                     let msg = {
@@ -105,9 +130,6 @@ impl WorkerPool {
                             let outcome = (job.work)();
                             let completion = WorkerCompletion { token: job.token, outcome };
                             let _ = tx.send(completion);
-                            if let Some(w) = &thread_waker {
-                                let _ = w.wake();
-                            }
                         }
                         WorkerMessage::Shutdown => break,
                     }

@@ -23,11 +23,13 @@ pub mod worker;
 pub use poller::{PollInterest, PollReadiness, Poller, WAKER_TOKEN};
 pub use registry::{ReactorRegistration, ReactorRegistry, ReactorSource, ReactorToken, RegistrationState};
 pub use timer::{TimerEntry, TimerQueue};
-pub use worker::{DEFAULT_WORKER_THREADS, WorkerCompletion, WorkerJob, WorkerOutcome, WorkerPool, WorkerResult};
+pub use worker::{DEFAULT_WORKER_THREADS, WorkerCompletion, WorkerCompletionSender, WorkerJob, WorkerOutcome, WorkerPool, WorkerResult};
 
 use crate::heap::ObjRef;
 use std::io;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
 /// A completed reactor event ready to be materialized and delivered to its target on the VM thread.
@@ -50,6 +52,10 @@ pub enum PollOpResult<T> {
     Err(String),
 }
 
+/// Number of dispatch safepoints between nonblocking poller checks while
+/// pollable or timer sources are active (`RTO-008`).
+const REACTOR_POLL_SAFEPOINT_CADENCE: u16 = 256;
+
 /// The core reactor managing external completions, timers, workers, and descriptor readiness.
 pub struct Reactor {
     /// Generational table of live registrations.
@@ -60,8 +66,10 @@ pub struct Reactor {
     pub poller: Poller,
     /// Bounded background worker pool.
     pub worker_pool: WorkerPool,
-    completion_tx: Sender<WorkerCompletion>,
+    completion_tx: WorkerCompletionSender,
     completion_rx: Receiver<WorkerCompletion>,
+    ingress_pending: Arc<AtomicBool>,
+    poll_safepoint_countdown: u16,
     pending_worker_completions: Vec<WorkerCompletion>,
     pending_poll_events: Vec<(u32, PollReadiness)>,
 }
@@ -76,8 +84,10 @@ impl Reactor {
     /// Creates a new reactor with `worker_threads` background worker threads and OS poller.
     pub fn new(worker_threads: usize) -> Self {
         let poller = Poller::new().expect("Failed to initialize reactor OS poller");
-        let (completion_tx, completion_rx) = channel::<WorkerCompletion>();
-        let worker_pool = WorkerPool::new(worker_threads, completion_tx.clone(), Some(poller.waker()));
+        let (raw_completion_tx, completion_rx) = channel::<WorkerCompletion>();
+        let ingress_pending = Arc::new(AtomicBool::new(false));
+        let completion_tx = WorkerCompletionSender::new(raw_completion_tx, Arc::clone(&ingress_pending), Some(poller.waker()));
+        let worker_pool = WorkerPool::new(worker_threads, completion_tx.clone());
 
         Self {
             registry: ReactorRegistry::new(),
@@ -86,13 +96,15 @@ impl Reactor {
             worker_pool,
             completion_tx,
             completion_rx,
+            ingress_pending,
+            poll_safepoint_countdown: REACTOR_POLL_SAFEPOINT_CADENCE,
             pending_worker_completions: Vec::new(),
             pending_poll_events: Vec::new(),
         }
     }
 
     /// Returns a clone of the completion sender for registering external completion sources.
-    pub fn completion_sender(&self) -> Sender<WorkerCompletion> {
+    pub fn completion_sender(&self) -> WorkerCompletionSender {
         self.completion_tx.clone()
     }
 
@@ -168,6 +180,9 @@ impl Reactor {
     /// Non-blockingly drains due timers, descriptor readiness, and worker completions up to a bounded batch size.
     pub fn drain_completions(&mut self, max_batch: usize) -> Vec<ReactorCompletionEvent> {
         let mut events = Vec::new();
+        // A caller may drain directly after a worker wakes the VM, without an
+        // intervening dispatch safepoint. Honor the same signaled-ingress rule.
+        let _ = self.drain_signaled_worker_ingress(max_batch);
 
         // 1. Drain expired timers.
         let now = Instant::now();
@@ -206,82 +221,91 @@ impl Reactor {
             }
         }
 
-        // 4. Drain incoming worker completions up to batch limit.
-        let mut drained = 0;
-        while drained < max_batch {
-            match self.completion_rx.try_recv() {
-                Ok(completion) => {
-                    drained += 1;
-                    if let Some(target) = self.registry.complete(completion.token) {
-                        events.push(ReactorCompletionEvent {
-                            target,
-                            outcome: completion.outcome,
-                        });
-                    }
-                }
-                Err(_) => break,
-            }
-        }
-
         events
     }
 
-    /// Polls cross-thread completion ingress and poller events non-blockingly into internal buffers.
-    /// Safe to call from safepoints without allocating Telos objects.
-    pub fn poll_ingress_safepoint(&mut self, max_batch: usize) {
-        #[cfg(feature = "runtime-counters")]
-        {
-            let _ = self.poll_ingress_safepoint_counted(max_batch);
-            return;
-        }
-        #[cfg(not(feature = "runtime-counters"))]
-        {
-            if self.registry.has_active()
-                && let Ok(ready_events) = self.poller.poll(Some(Duration::ZERO))
-            {
-                self.pending_poll_events.extend(ready_events);
-            }
+    #[inline]
+    fn has_cadenced_ingress_sources(&self) -> bool {
+        self.registry.has_active_source(ReactorSource::Timer) || self.registry.has_active_source(ReactorSource::Pollable)
+    }
 
-            let mut drained = 0;
-            while drained < max_batch {
+    #[inline]
+    fn poll_cadence_due(&mut self) -> bool {
+        if !self.has_cadenced_ingress_sources() {
+            self.poll_safepoint_countdown = REACTOR_POLL_SAFEPOINT_CADENCE;
+            return false;
+        }
+        if self.poll_safepoint_countdown > 1 {
+            self.poll_safepoint_countdown -= 1;
+            return false;
+        }
+        self.poll_safepoint_countdown = REACTOR_POLL_SAFEPOINT_CADENCE;
+        true
+    }
+
+    /// Drains only signaled worker/external ingress. Producers publish to the
+    /// queue before setting the Release flag, so an Acquire observation of the
+    /// flag makes all preceding queue writes visible. The outer swap/recheck
+    /// loop closes the clear-vs-producer race without probing an idle channel.
+    fn drain_signaled_worker_ingress(&mut self, max_batch: usize) -> (u64, u64) {
+        let mut probes = 0u64;
+        let mut drained = 0usize;
+        while drained < max_batch && self.ingress_pending.swap(false, Ordering::AcqRel) {
+            loop {
+                if drained == max_batch {
+                    // We deliberately stopped before proving the queue empty.
+                    self.ingress_pending.store(true, Ordering::Release);
+                    break;
+                }
+                probes += 1;
                 match self.completion_rx.try_recv() {
                     Ok(completion) => {
                         drained += 1;
                         self.pending_worker_completions.push(completion);
                     }
-                    Err(_) => break,
+                    Err(TryRecvError::Empty) => break,
+                    Err(TryRecvError::Disconnected) => return (probes, drained as u64),
                 }
             }
         }
+        (probes, drained as u64)
     }
 
-    #[cfg(feature = "runtime-counters")]
-    pub fn poll_ingress_safepoint_counted(&mut self, max_batch: usize) -> (u64, u64, u64) {
+    /// Polls cross-thread completion ingress and descriptor readiness from a VM
+    /// safepoint. Worker-only workloads perform one cheap atomic signal check and
+    /// never probe the channel or OS poller while idle. Pollable/timer sources
+    /// drive a bounded nonblocking poll cadence.
+    pub fn poll_ingress_safepoint(&mut self, max_batch: usize) {
+        let _ = self.poll_ingress_safepoint_counted(max_batch);
+    }
+
+    pub fn poll_ingress_safepoint_counted(&mut self, max_batch: usize) -> (u64, u64, u64, u64, u64) {
+        let signal_checks = 1u64;
+        let worker_due = self.ingress_pending.load(Ordering::Acquire);
+        let cadence_due = self.poll_cadence_due();
+
         let mut os_polls = 0u64;
-        if self.registry.has_active() {
-            os_polls += 1;
-            if let Ok(ready_events) = self.poller.poll(Some(Duration::ZERO)) {
-                self.pending_poll_events.extend(ready_events);
-            }
-        }
-        let mut try_recv_probes = 0u64;
-        let mut drained = 0usize;
-        while drained < max_batch {
-            try_recv_probes += 1;
-            match self.completion_rx.try_recv() {
-                Ok(completion) => {
-                    drained += 1;
-                    self.pending_worker_completions.push(completion);
+        let mut countdown_polls = 0u64;
+        if cadence_due {
+            countdown_polls = 1;
+            if self.registry.has_active_source(ReactorSource::Pollable) {
+                os_polls = 1;
+                if let Ok(ready_events) = self.poller.poll(Some(Duration::ZERO)) {
+                    self.pending_poll_events.extend(ready_events);
                 }
-                Err(_) => break,
             }
         }
-        (try_recv_probes, os_polls, drained as u64)
+
+        let (try_recv_probes, drained) = if worker_due { self.drain_signaled_worker_ingress(max_batch) } else { (0, 0) };
+        (signal_checks, try_recv_probes, os_polls, countdown_polls, drained)
     }
 
     /// Returns `true` if there is any pending external progress source (timers, workers, or pollables).
     pub fn has_pending_progress(&self) -> bool {
-        self.registry.has_active() || !self.pending_worker_completions.is_empty() || !self.pending_poll_events.is_empty()
+        self.registry.has_active()
+            || self.ingress_pending.load(Ordering::Acquire)
+            || !self.pending_worker_completions.is_empty()
+            || !self.pending_poll_events.is_empty()
     }
 
     /// Returns the number of active reactor registrations.
@@ -324,10 +348,9 @@ impl Reactor {
             self.pending_poll_events.extend(ready_events);
         }
 
-        // Non-blockingly drain worker channel on wakeup
-        while let Ok(completion) = self.completion_rx.try_recv() {
-            self.pending_worker_completions.push(completion);
-        }
+        // Worker producers set the ingress flag before waking this poller.
+        // Drain via the same race-safe path used by dispatch safepoints.
+        let _ = self.drain_signaled_worker_ingress(usize::MAX);
     }
 
     /// Traces all completion targets for active registrations as GC roots.
@@ -341,6 +364,8 @@ impl Reactor {
         self.timers.clear();
         self.worker_pool.shutdown();
         while self.completion_rx.try_recv().is_ok() {}
+        self.ingress_pending.store(false, Ordering::Release);
+        self.poll_safepoint_countdown = REACTOR_POLL_SAFEPOINT_CADENCE;
         self.pending_worker_completions.clear();
         self.pending_poll_events.clear();
     }
@@ -375,11 +400,14 @@ mod tests {
         assert_eq!(token1.generation, 1);
         assert!(registry.is_active(token1));
         assert_eq!(registry.active_count(), 1);
+        assert!(registry.has_active_source(ReactorSource::Timer));
+        assert!(!registry.has_active_source(ReactorSource::Worker));
 
         // Completing token1 works
         assert_eq!(registry.complete(token1), Some(obj1));
         assert!(!registry.is_active(token1));
         assert_eq!(registry.active_count(), 0);
+        assert!(!registry.has_active_source(ReactorSource::Timer));
 
         // Double completion is a harmless no-op
         assert_eq!(registry.complete(token1), None);
@@ -390,6 +418,7 @@ mod tests {
         assert_eq!(token2.generation, 2);
         assert!(registry.is_active(token2));
         assert_eq!(registry.active_count(), 1);
+        assert!(registry.has_active_source(ReactorSource::Worker));
 
         // Stale token1 cannot complete slot 0
         assert_eq!(registry.complete(token1), None);
@@ -399,6 +428,7 @@ mod tests {
         assert!(registry.cancel(token2));
         assert!(!registry.is_active(token2));
         assert_eq!(registry.active_count(), 0);
+        assert!(!registry.has_active_source(ReactorSource::Worker));
     }
 
     #[test]
@@ -469,6 +499,105 @@ mod tests {
         }
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].target, target);
+    }
+
+    #[test]
+    fn pure_compute_safepoint_avoids_channel_and_os_probes() {
+        let mut reactor = Reactor::new(1);
+        let (signal_checks, probes, os_polls, countdown_polls, drained) = reactor.poll_ingress_safepoint_counted(8);
+        assert_eq!(signal_checks, 1);
+        assert_eq!(probes, 0);
+        assert_eq!(os_polls, 0);
+        assert_eq!(countdown_polls, 0);
+        assert_eq!(drained, 0);
+    }
+
+    #[test]
+    fn worker_only_idle_safepoint_avoids_channel_and_os_probes() {
+        let mut reactor = Reactor::new(1);
+        let token = reactor.registry.allocate(ObjRef::from_opaque_u64(44), ReactorSource::Worker);
+
+        let (signal_checks, probes, os_polls, countdown_polls, drained) = reactor.poll_ingress_safepoint_counted(8);
+        assert_eq!(signal_checks, 1);
+        assert_eq!(probes, 0);
+        assert_eq!(os_polls, 0);
+        assert_eq!(countdown_polls, 0);
+        assert_eq!(drained, 0);
+
+        assert!(reactor.registry.cancel(token));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn pollable_ingress_uses_bounded_safepoint_cadence() {
+        let mut reactor = Reactor::new(1);
+        let target = ObjRef::from_opaque_u64(45);
+        let (mut tx, mut rx) = mio::unix::pipe::new().unwrap();
+        reactor.register_pollable(&mut rx, target, PollInterest::Readable).unwrap();
+        tx.write_all(b"ready").unwrap();
+
+        for _ in 1..REACTOR_POLL_SAFEPOINT_CADENCE {
+            let (_, probes, os_polls, countdown_polls, drained) = reactor.poll_ingress_safepoint_counted(1);
+            assert_eq!(probes, 0);
+            assert_eq!(os_polls, 0);
+            assert_eq!(countdown_polls, 0);
+            assert_eq!(drained, 0);
+            assert!(reactor.pending_poll_events.is_empty());
+        }
+
+        let (_, probes, os_polls, countdown_polls, drained) = reactor.poll_ingress_safepoint_counted(1);
+        assert_eq!(probes, 0);
+        assert_eq!(os_polls, 1);
+        assert_eq!(countdown_polls, 1);
+        assert_eq!(drained, 0);
+        assert!(!reactor.pending_poll_events.is_empty());
+
+        let events = reactor.drain_completions(1);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].target, target);
+    }
+
+    #[test]
+    fn worker_ingress_signal_race_does_not_lose_completions() {
+        const COMPLETIONS: usize = 4096;
+        let mut reactor = Reactor::new(1);
+        let sender = reactor.completion_sender();
+        let tokens: Vec<_> = (0..COMPLETIONS)
+            .map(|index| reactor.registry.allocate(ObjRef::from_opaque_u64(10_000 + index as u64), ReactorSource::Worker))
+            .collect();
+
+        let producer = std::thread::spawn(move || {
+            for (index, token) in tokens.into_iter().enumerate() {
+                sender
+                    .send(WorkerCompletion {
+                        token,
+                        outcome: WorkerOutcome::Success(WorkerResult::Int(index as i64)),
+                    })
+                    .unwrap();
+                if index % 17 == 0 {
+                    std::thread::yield_now();
+                }
+            }
+        });
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut completed = 0usize;
+        while completed < COMPLETIONS && Instant::now() < deadline {
+            reactor.poll_ingress_safepoint(64);
+            completed += reactor.drain_completions(64).len();
+            std::thread::yield_now();
+        }
+        producer.join().unwrap();
+
+        let drain_deadline = Instant::now() + Duration::from_secs(2);
+        while completed < COMPLETIONS && Instant::now() < drain_deadline {
+            reactor.poll_ingress_safepoint(64);
+            completed += reactor.drain_completions(64).len();
+        }
+
+        assert_eq!(completed, COMPLETIONS);
+        assert_eq!(reactor.active_count(), 0);
+        assert!(!reactor.ingress_pending.load(Ordering::Acquire));
     }
 
     #[test]

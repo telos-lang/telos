@@ -100,10 +100,13 @@ pub struct SafepointCounters {
     pub deadline_checks: u64,
     pub refresh_live_estimated_bytes: u64,
     pub service_gc_safepoint: u64,
+    pub gc_due_checks: u64,
     pub gc_due: u64,
     pub gc_taken: u64,
+    pub reactor_signal_checks: u64,
     pub reactor_try_recv_probes: u64,
     pub reactor_os_polls: u64,
+    pub reactor_countdown_polls: u64,
     pub reactor_completions_drained: u64,
 }
 
@@ -142,6 +145,7 @@ pub struct OperationIntrinsicCounters {
     pub wrapper_policy_denials: u64,
     pub branch_fusions: u64,
     pub quickened_sites: u64,
+    pub guaranteed_guard_elisions: u64,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -157,6 +161,7 @@ pub struct RuntimeIntrinsicCounters {
     pub wrapper_policy_denials: u64,
     pub branch_fusions: u64,
     pub quickened_sites: u64,
+    pub guaranteed_guard_elisions: u64,
     pub scratch_reserve_ops: u64,
     pub scratch_release_ops: u64,
     pub by_operation: BTreeMap<&'static str, OperationIntrinsicCounters>,
@@ -225,6 +230,11 @@ impl RuntimeIntrinsicCounters {
         self.quickened_sites += 1;
         self.by_operation.entry(operation).or_default().quickened_sites += 1;
     }
+
+    pub fn record_guaranteed_guard_elision(&mut self, operation: &'static str) {
+        self.guaranteed_guard_elisions += 1;
+        self.by_operation.entry(operation).or_default().guaranteed_guard_elisions += 1;
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -256,8 +266,8 @@ impl RuntimeCounters {
              route(sel={},sorts={},scans={},fast_hits={}) \
              string(borrowed={},copied_bytes={},join_clones={}) \
              frame(iters={},push={},ret={},native={},reentry={},unwind={},nlr={},fiber={}) \
-             safepoint(exec_ctrl={},refresh_bytes={},gc_safe={},gc_taken={},try_recv={},os_poll={}) \
-             rif(attempts={},fast={},slow={},miss={},fallback={},overflow={},alloc={},wrap_elide={},wrap_deny={},branch_fuse={},quicken={},scratch_res={},scratch_rel={}) \
+             safepoint(exec_ctrl={},active_ctrl={},deadline={},refresh_bytes={},gc_safe={},gc_checks={},gc_taken={},signal={},try_recv={},os_poll={},cadence={}) \
+             rif(attempts={},fast={},slow={},miss={},fallback={},overflow={},alloc={},wrap_elide={},wrap_deny={},branch_fuse={},quicken={},guard_elide={},scratch_res={},scratch_rel={}) \
              heap(allocs={},bytes={},data={},str={},list={},gc_runs={},gc_ns={}) \
              per_iter(invoke={:.2},decode={:.2},allocs={:.2})",
             self.send.invoke_total,
@@ -308,11 +318,16 @@ impl RuntimeCounters {
             self.frame.non_local_returns,
             self.frame.fiber_switches,
             self.safepoint.check_execution_control_entries,
+            self.safepoint.active_execution_control_entries,
+            self.safepoint.deadline_checks,
             self.safepoint.refresh_live_estimated_bytes,
             self.safepoint.service_gc_safepoint,
+            self.safepoint.gc_due_checks,
             self.safepoint.gc_taken,
+            self.safepoint.reactor_signal_checks,
             self.safepoint.reactor_try_recv_probes,
             self.safepoint.reactor_os_polls,
+            self.safepoint.reactor_countdown_polls,
             self.runtime_intrinsic.attempts,
             self.runtime_intrinsic.fast_hits,
             self.runtime_intrinsic.slow_lane_hits,
@@ -324,6 +339,7 @@ impl RuntimeCounters {
             self.runtime_intrinsic.wrapper_policy_denials,
             self.runtime_intrinsic.branch_fusions,
             self.runtime_intrinsic.quickened_sites,
+            self.runtime_intrinsic.guaranteed_guard_elisions,
             self.runtime_intrinsic.scratch_reserve_ops,
             self.runtime_intrinsic.scratch_release_ops,
             heap.total_allocations,
@@ -359,6 +375,7 @@ mod tests {
         assert_eq!(counters.runtime_intrinsic.wrapper_policy_denials, 0);
         assert_eq!(counters.runtime_intrinsic.branch_fusions, 0);
         assert_eq!(counters.runtime_intrinsic.quickened_sites, 0);
+        assert_eq!(counters.runtime_intrinsic.guaranteed_guard_elisions, 0);
         assert_eq!(counters.runtime_intrinsic.scratch_reserve_ops, 0);
         assert_eq!(counters.runtime_intrinsic.scratch_release_ops, 0);
         assert!(counters.runtime_intrinsic.by_operation.is_empty());
@@ -383,6 +400,7 @@ mod tests {
         rif.record_wrapper_policy_denial("NumberAdd");
         rif.record_branch_fusion("NumberLess");
         rif.record_quickened_site("NumberMul");
+        rif.record_guaranteed_guard_elision("NumberMul");
         rif.scratch_reserve_ops += 2;
         rif.scratch_release_ops += 2;
 
@@ -397,6 +415,7 @@ mod tests {
         assert_eq!(rif.wrapper_policy_denials, 1);
         assert_eq!(rif.branch_fusions, 1);
         assert_eq!(rif.quickened_sites, 1);
+        assert_eq!(rif.guaranteed_guard_elisions, 1);
         assert_eq!(rif.scratch_reserve_ops, 2);
         assert_eq!(rif.scratch_release_ops, 2);
 
@@ -407,6 +426,7 @@ mod tests {
         assert_eq!(mul.overflow_promotions, 1);
         assert_eq!(mul.allocations, 1);
         assert_eq!(mul.quickened_sites, 1);
+        assert_eq!(mul.guaranteed_guard_elisions, 1);
         assert_eq!(mul.representation_misses, 0);
 
         let add = rif.operation("NumberAdd").expect("NumberAdd operation bucket");

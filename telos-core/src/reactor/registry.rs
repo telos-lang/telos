@@ -55,9 +55,19 @@ pub struct ReactorRegistry {
     generations: Vec<u32>,
     free_slots: Vec<u32>,
     active_count: usize,
+    active_by_source: [usize; 3],
 }
 
 impl ReactorRegistry {
+    #[inline]
+    const fn source_index(source: ReactorSource) -> usize {
+        match source {
+            ReactorSource::Timer => 0,
+            ReactorSource::Worker => 1,
+            ReactorSource::Pollable => 2,
+        }
+    }
+
     /// Creates a new empty registry.
     pub fn new() -> Self {
         Self {
@@ -65,6 +75,7 @@ impl ReactorRegistry {
             generations: Vec::new(),
             free_slots: Vec::new(),
             active_count: 0,
+            active_by_source: [0; 3],
         }
     }
 
@@ -84,6 +95,7 @@ impl ReactorRegistry {
                 source,
             });
             self.active_count += 1;
+            self.active_by_source[Self::source_index(source)] += 1;
             ReactorToken { slot, generation }
         } else {
             let slot = self.entries.len() as u32;
@@ -96,6 +108,7 @@ impl ReactorRegistry {
                 source,
             }));
             self.active_count += 1;
+            self.active_by_source[Self::source_index(source)] += 1;
             ReactorToken { slot, generation }
         }
     }
@@ -121,7 +134,10 @@ impl ReactorRegistry {
 
         entry.state = RegistrationState::Completed;
         let target = entry.target;
+        let source = entry.source;
         self.active_count = self.active_count.saturating_sub(1);
+        let source_index = Self::source_index(source);
+        self.active_by_source[source_index] = self.active_by_source[source_index].saturating_sub(1);
         self.free_slots.push(token.slot);
         Some(target)
     }
@@ -142,7 +158,10 @@ impl ReactorRegistry {
         }
 
         entry.state = RegistrationState::Cancelled;
+        let source = entry.source;
         self.active_count = self.active_count.saturating_sub(1);
+        let source_index = Self::source_index(source);
+        self.active_by_source[source_index] = self.active_by_source[source_index].saturating_sub(1);
         self.free_slots.push(token.slot);
         true
     }
@@ -181,6 +200,12 @@ impl ReactorRegistry {
         self.active_count > 0
     }
 
+    /// Returns whether at least one live registration of `source` remains.
+    #[inline]
+    pub fn has_active_source(&self, source: ReactorSource) -> bool {
+        self.active_by_source[Self::source_index(source)] > 0
+    }
+
     /// Traces all completion targets for active registrations as GC roots.
     pub fn trace_roots(&self, tracer: &mut dyn FnMut(ObjRef)) {
         for entry in self.entries.iter().flatten() {
@@ -201,6 +226,7 @@ impl ReactorRegistry {
             }
         }
         self.active_count = 0;
+        self.active_by_source = [0; 3];
     }
 
     /// Returns diagnostic information for any unclosed/active registrations.

@@ -381,6 +381,18 @@ impl Heap {
         self.gc_pending
     }
 
+    /// Returns whether deterministic GC-stress cadence is enabled.
+    #[inline]
+    pub(crate) fn gc_stress_enabled(&self) -> bool {
+        self.gc_stress_interval.is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_gc_stress_interval_for_test(&mut self, interval: Option<usize>) {
+        self.gc_stress_interval = interval;
+        self.gc_stress_safepoints = 0;
+    }
+
     /// Returns whether collection is due at this legal VM safepoint.
     ///
     /// Normal threshold latching and stress cadence are independent: stress

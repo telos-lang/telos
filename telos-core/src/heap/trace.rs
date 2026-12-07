@@ -672,13 +672,7 @@ mod tests {
         let checked_viewer = heap.alloc_string("checked viewer".into());
         let callee_viewer = heap.alloc_string("callee viewer".into());
 
-        let mut frame = CallFrame::new(
-            closure,
-            CallContext::Immediate { value: Value::nil() },
-            0,
-            0,
-            None,
-        );
+        let mut frame = CallFrame::new(closure, CallContext::Immediate { value: Value::nil() }, 0, 0, None);
         frame.checked_return = Some(CheckedReturnBoundary {
             selector: crate::interner::Symbol(0),
             expected: crate::typing::RuntimeTypeRef::Overlay(crate::typing::RuntimeOverlayTypeId(0)),
