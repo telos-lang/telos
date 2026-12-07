@@ -608,7 +608,7 @@ arithmetic                          = scalar/RIF operations
 
 Residual materialization is acceptable only at a real observing boundary such as returning the final Money to a caller that needs a universal `Value`.
 
-## Mandatory post-rank-10 re-profile
+## Mandatory post-rank-13 re-profile
 
 This is a **hard planning gate**.
 
@@ -638,7 +638,7 @@ Then rerank:
 - numeric guards dominate -> revisit numeric-range proof;
 - Data allocation/projection largely disappears -> explicitly deprioritize residual representation tickets.
 
-Do not automatically proceed to rank 12 because it was pre-ranked before the new profile.
+Do not automatically proceed to the residual queue merely because it was pre-ranked before the new profile.
 
 ## Correctness matrix
 
@@ -696,7 +696,7 @@ One microbenchmark win is insufficient if pricing/fiscal workloads regress.
 
 ## Non-goals
 
-- universal interprocedural unboxed ABI for non-inlined calls (rank 15);
+- universal interprocedural unboxed ABI for non-inlined calls (`opt.call.unboxed-product-abi`);
 - arbitrary escape analysis across the whole program;
 - mutable class scalar replacement;
 - general SSA optimizer replacement;
@@ -706,6 +706,6 @@ One microbenchmark win is insufficient if pricing/fiscal workloads regress.
 
 ## Start/finish gate
 
-Start after the stable exact-inline lane exists. Integrate rank 7–9 capabilities incrementally.
+Start after the stable exact-inline lane exists. Integrate virtual-callable, alias, mutable-local, lazy-materialization, and CFG-join capabilities incrementally.
 
-The ticket closes only when transparent product receiver/arguments/results can remain virtual through an exact inline region, Ecom's targeted loops demonstrate the expected structural elimination, and the mandatory post-rank-10 profile has been captured and used to rerank the residual queue.
+The ticket closes only when transparent product receiver/arguments/results can remain virtual through an exact inline region, the reassigned Ecom `total: Money` accumulator can remain leaf-resident through the hot loop, Ecom's targeted loops demonstrate the expected structural elimination, and the mandatory post-rank-13 profile has been captured and used to rerank the residual queue.
