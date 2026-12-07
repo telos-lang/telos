@@ -1,7 +1,7 @@
 # RIF-013 — Complete-domain Int execution and LargeInt slow lanes
 
 Priority: **P1–P2**  
-State: **OPEN**  
+State: **IMPLEMENTED FOR SELECTED FAMILY — complete-domain `Int`/`LargeInt` add/sub/mul and comparisons pass correctness and source-free tests; release performance acceptance remains open**  
 Depends on: accepted RIF-003 immediate Int family; RIF-002 executor substrate; RIF-008 artifact coverage model.  
 Should begin when profiling shows LargeInt/mixed representation misses materially re-enter generic dispatch.
 

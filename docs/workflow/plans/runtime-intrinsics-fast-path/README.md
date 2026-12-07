@@ -1,6 +1,6 @@
 # Runtime intrinsic fast-path plan
 
-Status: **RATIFIED SPECIFICATION — M6 forcing-slice verification in progress**
+Status: **CORE SUBSTRATE, WRAPPER ELISION, QUICKENING/FUSION, AND CHECKED-ENTRY UNARY ZERO-GUARD IMPLEMENTED (STRUCTURALLY VERIFIED) — M6 historical timing and M10/M11/RTO-008 release performance acceptance remain open**
 
 Branch: `feat/const-data`  
 Source implementation baseline audited: `7c441349ce9c4c81d30d71b4e1709cce09626744`  

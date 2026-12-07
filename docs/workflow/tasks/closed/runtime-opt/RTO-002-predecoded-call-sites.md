@@ -1,7 +1,7 @@
 # RTO-002 — Build sparse prepared invocation sites and remove warm-call reconstruction
 
 Priority: **P0–P1**  
-State: **CLOSED / MEASURED_VERIFIED — [achieved log](../../../../plans/optimization/logs/2026-12-06-runtime-prepared-invoke-sites.md), [rank 9](../../../../plans/optimization/evidence/post-weave/rank-09-RTO-002A.md), [rank 10](../../../../plans/optimization/evidence/post-weave/rank-10-RTO-002BCD.md)**\
+State: **CLOSED / MEASURED_VERIFIED — [achieved log](../../../logs/opt/2026-12-06-runtime-prepared-invoke-sites.md), [rank 9](../../../../plans/optimization/evidence/post-weave/rank-09-RTO-002A.md), [rank 10](../../../../plans/optimization/evidence/post-weave/rank-10-RTO-002BCD.md)**\
 Primary workloads: pricing and fiscal; broadly applicable to all sends.  
 Depends on: RTO-001 for before/after counters.  
 Canonical owners: PERF002 inline caches, executable artifact/materialization architecture.

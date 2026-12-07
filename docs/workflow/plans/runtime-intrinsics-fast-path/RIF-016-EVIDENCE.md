@@ -14,15 +14,25 @@ Consequently the unconditional opcode retains the physical tag/depth check in re
 
 Removing that last check requires independently establishing operand-domain membership at each opcode use. The next design must cover parameter admission (including host and native entry), instruction producers, local/upvalue aliasing, branch merges, resumed frames, wrappers/existentials, and formal source-free verification or explicit runtime boundary checks. A portable canonical callable row alone cannot serve as that certificate. Do not silently substitute a producer/range proof under the CanonicalDomain label.
 
+## Checked-entry zero-guard slice (2026-12-07)
+
+A narrow zero-guard execution slice now runs for unary `Float`, `Bool`, and `Char` `Guaranteed(CanonicalDomain)` sites whose operand is loaded by `GetLocal(slot)` from an immutable callable entry local.
+
+- **Scope and fail-closed rules**: `materialize_runtime_intrinsic_entry_guards` authorizes a site only when `entry_slots > 0` (module initializers use `0`), the chunk contains no `Bytecode::Closure`, the intrinsic IP is not an independent CFG entry (`ip > 0 && !cfg.is_independent_entry(ip)`), the preceding instruction is `GetLocal(slot)` inside `callable_entry_slots()`, and `slot` has no `SetLocal(slot)` or `ReserveScratchLocal`/`ReleaseScratchLocal` at `<= slot`. It runs after `fuse_superinstructions()`, `prepare_invoke_sites()`, and `materialize_runtime_intrinsics()` in both source compilation and source-free artifact materialization. No portable schema or certificate was added.
+- **Activation boundary and per-IP privilege**: `VM::push_frame` calls `validate_runtime_intrinsic_entry_guards(&frame)` before appending the frame and rejects mismatched host carriers with `RuntimeError::Type`. `execute_runtime_intrinsic_at` (and RIF-012 fused execution) checks `chunk.runtime_intrinsic_unchecked_shape_at(ip)` before calling the allowlisted unchecked unary extractors (`FloatIsFinite`, `FloatIsNaN`, `FloatIsInfinite`, `FloatAbs`, `BoolNot`, and the 12 `Char` operations). Calling `execute_runtime_intrinsic` without IP provenance keeps the defensive carrier check.
+- **Safety audit**: `ParameterShape::callable_entry_slots()` (`1 + fixed_positionals + fixed_labels.len() + rest.is_some()`) matches receiver/argument slot layout; slot `0` is always reserved for the receiver in `compiler/lib/mod.rs`; `bytecode.rs` has no other slot-mutating or slot-shifting opcodes besides `SetLocal`, `ReserveScratchLocal`, and `ReleaseScratchLocal`; `Bytecode::Closure` prototypes are excluded conservatively; jumping to `ip - 1` (`GetLocal(slot)`) still loads the immutable entry local.
+
 ## Verification
 
-- Float unary selected-getter differential: passed, all four operations compared with both explicitly guarded and generic execution across IEEE edge values; unconditional opcode emitted and no cold Invoke block.
-- Bool/Char immediate differential: passed, all thirteen operations compared with both explicitly guarded and generic execution across Unicode and Boolean edge values; unconditional opcode emitted.
-- Float source-free package: passed, four unary Guaranteed rows and eight guarded Number-owned binary rows with corresponding opcodes.
-- Bool/Char source-free package: passed, thirteen Guaranteed rows/opcodes, source removed before load, exact result and counter parity.
-- Direct VM wrong-carrier regression: passed, Int, None and Some operands rejected for canonical Float/Bool/Char sites without modifying the operand window; wrong shapes and Int canonical-immediate proofs rejected.
-- Package hostile admission matrix: passed, canonical Float domain accepted, wrong shape, forged Int guarantee and opcode/proof mismatch rejected.
+- `rif_016_entry_local_provenance_is_narrow_and_fail_closed`: passed (constant, `SetLocal`, `ReserveScratchLocal`, `Closure`, non-entry local, and independent CFG entry all fail closed).
+- `rif_016_entry_guard_rejects_wrong_host_carrier_before_frame_execution`: passed (`push_frame` rejects `Int` on `Bool` entry slot with `Runtime(Type { expected: "Bool", found: "int" })`; valid `Bool` records `guaranteed_guard_elisions == 1`).
+- `canonical_domain_unconditional_execution_rejects_wrong_operand_carriers`: passed (direct `execute_runtime_intrinsic` without per-IP provenance still rejects wrong carriers).
+- Float unary selected-getter differential (`m8_float_unary_selected_getters_differential`): passed (`guaranteed_guard_elisions == attempts` across all four getters).
+- Bool/Char immediate differential (`m8_bool_char_immediate_differential`): passed (`guaranteed_guard_elisions == attempts` across all 13 operations).
+- Float source-free package (`m8_float_intrinsics_survive_source_free_package_loading`): passed (4 unary operations show `guaranteed_guard_elisions == 1`; binary operations stay `0`).
+- Bool/Char source-free package (`canonical_bool_char_intrinsics_survive_source_free_package_loading`): passed (`attempts == 13`, `fast_hits == 13`, `representation_misses == 0`, `generic_fallbacks == 0`, `allocations == 0`, `guaranteed_guard_elisions == 13` for both source and source-free artifact execution).
+- Hostile admission matrix: canonical Float domain accepted; wrong shape, forged Int guarantee, and opcode/proof mismatch rejected.
 
 ## Remaining
 
-Independent producer/domain-membership proof or equivalent checked activation boundary; release-mode guard elimination; hostile operand-provenance rejection before execution; optimized assembly and guarded/unconditional timing on a quiet machine. Keep the RIF-016 ticket open and do not claim the M11/M6 performance gates are closed.
+General arbitrary-producer operand provenance (non-entry locals, constants, upvalues, branch merges, resumed frames) is still open. Release-mode assembly inspection and guarded/unconditional timing on a quiet host remain open. Keep RIF-016 open and do not claim M11 or M6 performance gates are closed.

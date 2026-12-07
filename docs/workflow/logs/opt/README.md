@@ -38,3 +38,7 @@ Workspace setup itself claims no achieved improvements. Verified records are ind
 - [2026-12-06-frontend-parser-cursor-consumption.md](2026-12-06-frontend-parser-cursor-consumption.md)
 - [2026-12-06-runtime-prepared-invoke-sites.md](2026-12-06-runtime-prepared-invoke-sites.md)
 - [2026-12-06-runtime-prevalidated-route-plans.md](2026-12-06-runtime-prevalidated-route-plans.md)
+
+## 2026-12-07 — Runtime Intrinsics Fast-Path (RIF-004 / RIF-005 / RIF-006)
+
+- [2026-12-07-runtime-intrinsics-certified-wrappers-and-indexing.md](2026-12-07-runtime-intrinsics-certified-wrappers-and-indexing.md)

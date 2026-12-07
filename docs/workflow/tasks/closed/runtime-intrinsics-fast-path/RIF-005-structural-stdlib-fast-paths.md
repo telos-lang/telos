@@ -1,7 +1,7 @@
 # RIF-005 — Structural String and collection read intrinsics
 
 Priority: **P1**  
-State: **OPEN**  
+State: **CLOSED / VERIFIED**  
 Depends on: stable RIF-001/RIF-002 substrate; RIF-010 for ordinary selected-call publication.  
 Wrapper elimination depends on: RIF-006.
 

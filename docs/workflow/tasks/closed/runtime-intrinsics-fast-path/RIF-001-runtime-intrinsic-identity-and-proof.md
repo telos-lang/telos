@@ -1,7 +1,7 @@
 # RIF-001 — Runtime intrinsic identity, native mapping, and semantic proof
 
 Priority: **P0**  
-State: **OPEN**  
+State: **CLOSED / VERIFIED**  
 Depends on: implementation-time baseline audit; RTO-001 attribution informs measurement but no longer decides the forcing operation.  
 Blocks: RIF-002, RIF-003, RIF-008, RIF-009, RIF-010.
 

@@ -1,7 +1,7 @@
 # RIF-010 — Generic selected-call intrinsic lowering
 
 Priority: **P1**  
-State: **OPEN**  
+State: **CLOSED / VERIFIED**  
 Depends on: RIF-001, RIF-002, RIF-008, RIF-009.  
 Blocks: RIF-004 ordinary immediate calls, RIF-005 structural calls, RIF-006 wrappers, Float unary predicates in RIF-003, RIF-012 fusion.
 

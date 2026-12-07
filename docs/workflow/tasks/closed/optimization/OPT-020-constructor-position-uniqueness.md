@@ -184,7 +184,7 @@ Mark VERIFIED when:
 - directly affected semantic tests pass;
 - no production caller retains `enumerate_constructor_positions`.
 
-Mark CLOSED after the correction is integrated into the owning inference workstream and, if it produces a measurable package improvement, record that improvement separately under `docs/plans/optimization/logs/`.
+Mark CLOSED after the correction is integrated into the owning inference workstream and, if it produces a measurable package improvement, record that improvement separately under `docs/workflow/logs/opt/`.
 
 ## 12. Implementation and verification — 2026-12-05
 
@@ -192,4 +192,4 @@ Mark CLOSED after the correction is integrated into the owning inference workstr
 
 The test-only exhaustive reference agrees with the optimized result for every two-type actual sequence and unknown/first-type/second-type formal pattern through width 5. A width-64/formal-32 regression covers the all-unknown trailing rule, `k > n`, and a mixed-known ambiguous case. Four existing constructor-alignment tests pass, covering binary and higher-order kinds, non-suffix evidence and fixed middle positions. A value-specialized data-constructor integration test also passes. Feature-gated metrics record formal/actual widths and no-evidence, unique, ambiguous and no-match outcomes; a recorder test verifies each category.
 
-See the [verification record](../../../../plans/optimization/evidence/OPT-020/verification.md) and [achieved improvement log](../../../../plans/optimization/logs/2026-12-05-semantic-inference-linear-constructor-position-selection.md). Formatting and whitespace checks pass. These are debug focused tests; package-level release timing, allocation and workload frequency remain unmeasured.
+See the [verification record](../../../../plans/optimization/evidence/OPT-020/verification.md) and [achieved improvement log](../../../logs/opt/2026-12-05-semantic-inference-linear-constructor-position-selection.md). Formatting and whitespace checks pass. These are debug focused tests; package-level release timing, allocation and workload frequency remain unmeasured.

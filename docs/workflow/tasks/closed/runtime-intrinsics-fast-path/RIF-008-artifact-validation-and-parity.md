@@ -1,7 +1,7 @@
 # RIF-008 — Artifact persistence, formal admission, and source-free parity
 
 Priority: **P0 cross-cutting**  
-State: **OPEN**  
+State: **CLOSED / VERIFIED**  
 Depends on: RIF-001 data model; RIF-002 executable/bytecode structures.  
 Blocks source-free completion of: RIF-003, RIF-004, RIF-005, RIF-006, RIF-007, RIF-009, RIF-010, RIF-011, RIF-012, RIF-013.
 

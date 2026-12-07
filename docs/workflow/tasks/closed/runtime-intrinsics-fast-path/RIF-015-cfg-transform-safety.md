@@ -1,7 +1,7 @@
 # RIF-015 — Post-emission CFG and transformation safety substrate
 
 Priority: **P1 correctness prerequisite**  
-State: **OPEN**  
+State: **CLOSED / VERIFIED**  
 Depends on: stable baseline bytecode model; RIF-002 once `TryRuntimeIntrinsic` exists.  
 Blocks physical dispatch-eliding forms of: RIF-011, RIF-012, RIF-014.
 

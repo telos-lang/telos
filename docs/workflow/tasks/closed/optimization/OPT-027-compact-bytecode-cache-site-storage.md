@@ -1,6 +1,6 @@
 # OPT-027: Store caches only for eligible bytecode sites
 
-Priority: P1–P2 | State: CLOSED / STRUCTURAL_VERIFIED — [achieved log](../../../../plans/optimization/logs/2026-12-06-runtime-prepared-invoke-sites.md), [rank 9](../../../../plans/optimization/evidence/post-weave/rank-09-RTO-002A.md), [rank 10](../../../../plans/optimization/evidence/post-weave/rank-10-RTO-002BCD.md) | Parent: [OPT-018](../../open/optimization/OPT-018-bytecode-lowering-and-executable-footprint.md)
+Priority: P1–P2 | State: CLOSED / STRUCTURAL_VERIFIED — [achieved log](../../../logs/opt/2026-12-06-runtime-prepared-invoke-sites.md), [rank 9](../../../../plans/optimization/evidence/post-weave/rank-09-RTO-002A.md), [rank 10](../../../../plans/optimization/evidence/post-weave/rank-10-RTO-002BCD.md) | Parent: [OPT-018](../../open/optimization/OPT-018-bytecode-lowering-and-executable-footprint.md)
 
 Dependencies: OPT-010 for opcode density and memory measurement.
 

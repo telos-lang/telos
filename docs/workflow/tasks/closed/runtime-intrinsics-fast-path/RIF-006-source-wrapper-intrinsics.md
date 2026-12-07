@@ -1,7 +1,7 @@
 # RIF-006 — Certified source-wrapper intrinsics
 
 Priority: **P1–P2**  
-State: **OPEN**  
+State: **CLOSED / VERIFIED** ([evidence](../../../../plans/runtime-intrinsics-fast-path/RIF-006-EVIDENCE.md))  
 Depends on: RIF-001, RIF-002, RIF-005, RIF-008, RIF-010.
 
 ## 1. Objective

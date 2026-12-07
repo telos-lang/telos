@@ -15,7 +15,7 @@ Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 202
 
 ## Existing evidence
 
-[Overlay transaction](../../../../plans/optimization/logs/2026-12-02-runtime-type-overlay-transactional-publication.md) verifies provisional IDs, deduplication and abandoned delta no-growth; [type environment sharing](../../../../plans/optimization/logs/2026-12-02-runtime-type-environment-share-interned-payloads.md); [evidence payload sharing](../../../../plans/optimization/logs/2026-12-02-runtime-evidence-share-interned-payloads.md) 2/2 focused tests. No retained-memory or release speedup claim.
+[Overlay transaction](../../../logs/opt/2026-12-02-runtime-type-overlay-transactional-publication.md) verifies provisional IDs, deduplication and abandoned delta no-growth; [type environment sharing](../../../logs/opt/2026-12-02-runtime-type-environment-share-interned-payloads.md); [evidence payload sharing](../../../logs/opt/2026-12-02-runtime-evidence-share-interned-payloads.md) 2/2 focused tests. No retained-memory or release speedup claim.
 
 ## Implementation scope
 

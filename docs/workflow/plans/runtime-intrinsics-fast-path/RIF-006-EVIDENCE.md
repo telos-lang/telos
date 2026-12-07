@@ -1,5 +1,8 @@
 # RIF-006 — Forwarding-wrapper evidence substrate
 
+> [!NOTE]
+> Sections above `End-to-end Bytes.size admission and execution (RIF-006.A–G)` are historical checkpoints recorded before V38, `CertifiedWrapper`, and frame elision landed.
+
 ## First target and reason
 
 The first implementation target is the non-generic `Bytes.size -> Bytes.rawSize` wrapper, delegating to the existing `BytesSize` storage kernel. The current canonical executable proves the actual installed wrapper identity through method-installation provenance. Its prototype is nested beneath the module initializer, not directly owned by a Callable prototype row. Its normalized instruction body is:

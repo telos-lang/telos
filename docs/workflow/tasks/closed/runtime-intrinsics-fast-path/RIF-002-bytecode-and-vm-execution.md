@@ -1,7 +1,7 @@
 # RIF-002 — Executable proof, bytecode, and VM execution substrate
 
 Priority: **P0**  
-State: **OPEN**  
+State: **CLOSED / VERIFIED**  
 Depends on: RIF-001.  
 Blocks: RIF-003, RIF-009, RIF-011, RIF-012, RIF-013.  
 Artifact completion: RIF-008.

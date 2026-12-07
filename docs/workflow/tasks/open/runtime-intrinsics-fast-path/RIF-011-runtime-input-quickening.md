@@ -1,7 +1,7 @@
 # RIF-011 — Runtime input-plan quickening
 
 Priority: **P1**  
-State: **OPEN**  
+State: **IMPLEMENTED / STRUCTURALLY VERIFIED — source-free and service-control parity pass; release performance gate remains open**  
 Depends on: RIF-002, RIF-008, RIF-009/RIF-010 baseline lowering stability, **RIF-015 complete CFG/branch-transform safety**, and the **RTO-008 execution-control batching contract**.  
 Should begin only after baseline RIF structural/performance acceptance.
 
@@ -24,6 +24,27 @@ may execute as one resolved intrinsic plan that reads the two locals directly.
 Portable bytecode remains canonical and unchanged.
 
 The optimization is runtime-local quickening, not a new portable instruction family.
+
+## Implementation checkpoint — 2026-12-07
+
+RIF-011 is now active as a runtime-only execution overlay after artifact admission/materialization. Site-specific producer coordinates are intentionally kept separate from the interned semantic proof table: two instructions may share the same admitted intrinsic proof while reading different locals/constants, so operand-source state cannot be attached to `ResolvedRuntimeIntrinsic` by proof index alone.
+
+The materialized chunk retains canonical logical bytecode and adds a sparse per-IP plan index for the four initial producer forms: `UnaryLocal`, `BinaryLocalLocal`, `BinaryLocalConst`, and `BinaryConstLocal`. Eligible hits read operands directly and skip producer dispatch/pushes. Guarded misses reconstruct the exact logical producer stack before entering the existing cold fallback. Producer-interior independent entries and IP-indexed semantic/provenance metadata remain conservative barriers.
+
+Physical elision consumes the shared RTO-008 `VM::intrinsic_batching_allowed()` policy. Active execution control, pending/stress GC, reactor activity, `vm-trace`, or opcode histograms force ordinary logical execution. Quickened kernel errors publish the intrinsic's logical post-fetch IP before execution so traceback/source attribution remains the same as normal dispatch.
+
+Structural/source-free evidence now includes:
+
+- all four producer shapes execute directly;
+- hit/miss stack-transfer parity, including guarded fallback reconstruction;
+- active execution-control policy denial;
+- error attribution to the intrinsic logical IP;
+- exact physical-dispatch evidence: binary local/local quickening removes two interpreter-loop iterations;
+- source-free M7 Int predicate/Ordering package execution, including complete-domain fast/slow lanes;
+- source-free M8 Float intrinsic package execution;
+- portable artifacts remain unchanged and reconstruct plans after admission.
+
+The remaining acceptance item is the ticket's release-mode performance gate: local-heavy arithmetic/comparison loops and representative Ecom workloads must show that the saved dispatches outweigh the runtime plan lookup and branch cost. This is a performance acceptance requirement, not an implementation/correctness blocker.
 
 ---
 

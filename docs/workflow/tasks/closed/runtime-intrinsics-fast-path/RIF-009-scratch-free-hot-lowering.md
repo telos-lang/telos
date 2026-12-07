@@ -1,7 +1,7 @@
 # RIF-009 — Scratch-free hot lowering and deferred cold fallback
 
 Priority: **P0**  
-State: **OPEN**  
+State: **CLOSED / VERIFIED**  
 Depends on: RIF-001, RIF-002, RIF-008.  
 First forcing consumer: RIF-003 `NumberMul`.  
 Blocks: performance acceptance of RIF-003; RIF-010 reuse of deferred fallback infrastructure.

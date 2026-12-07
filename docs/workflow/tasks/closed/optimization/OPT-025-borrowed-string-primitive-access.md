@@ -1,6 +1,6 @@
 # OPT-025: Borrow string and join operands
 
-Priority: P1 | State: CLOSED / STRUCTURAL_VERIFIED — [achieved log](../../../../plans/optimization/logs/2026-12-06-runtime-borrowed-string-primitives.md), [rank 4 evidence](../../../../plans/optimization/evidence/post-weave/rank-04-OPT-025.md); unrelated package baseline failures are documented there | Parent: [OPT-014](../../open/optimization/OPT-014-collections-text-and-iterator-allocation.md)
+Priority: P1 | State: CLOSED / STRUCTURAL_VERIFIED — [achieved log](../../../logs/opt/2026-12-06-runtime-borrowed-string-primitives.md), [rank 4 evidence](../../../../plans/optimization/evidence/post-weave/rank-04-OPT-025.md); unrelated package baseline failures are documented there | Parent: [OPT-014](../../open/optimization/OPT-014-collections-text-and-iterator-allocation.md)
 
 Dependencies: OPT-010 for allocation measurement.
 

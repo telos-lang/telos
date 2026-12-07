@@ -1,7 +1,7 @@
 # RIF-016 — Guaranteed physical representation proofs
 
 Priority: **P1–P2**  
-State: **OPEN**  
+State: **PARTIALLY IMPLEMENTED — `CanonicalDomain` admission + checked-entry zero-guard slice for immutable unary `Float`/`Bool`/`Char` entry-local producers pass; general operand provenance and quiet release timing remain open**  
 Depends on: accepted guarded RIF substrate; RIF-008 guaranteed-proof admission shape; RIF-010 for ordinary selected calls.  
 Optional optimization: guarded RIF remains semantically complete without this ticket.
 

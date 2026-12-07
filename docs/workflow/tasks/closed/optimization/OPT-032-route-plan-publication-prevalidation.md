@@ -1,6 +1,6 @@
 # OPT-032: Prevalidate immutable route plans at publication
 
-Priority: P1 | State: CLOSED / MEASURED_VERIFIED — [achieved log](../../../../plans/optimization/logs/2026-12-06-runtime-prevalidated-route-plans.md), [rank 11 evidence](../../../../plans/optimization/evidence/post-weave/rank-11-OPT-032.md) | Parent: [OPT-011](../../open/optimization/OPT-011-dispatch-route-and-family-execution.md)
+Priority: P1 | State: CLOSED / MEASURED_VERIFIED — [achieved log](../../../logs/opt/2026-12-06-runtime-prevalidated-route-plans.md), [rank 11 evidence](../../../../plans/optimization/evidence/post-weave/rank-11-OPT-032.md) | Parent: [OPT-011](../../open/optimization/OPT-011-dispatch-route-and-family-execution.md)
 
 Dependencies: OPT-010 for per-call work counters; coordinate OPT-022.
 

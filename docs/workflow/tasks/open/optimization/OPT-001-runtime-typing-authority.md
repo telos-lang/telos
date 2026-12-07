@@ -13,7 +13,7 @@ Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 202
 
 ## Existing work and evidence
 
-- [Metadata hierarchy reuse log](../../../../plans/optimization/logs/2026-12-02-runtime-specialization-reuse-metadata-hierarchy.md): focused fixture observed one hierarchy build for five receiver requests (2 hits, 3 misses); later pool/module publication and static-value template isolation tests 3/3. Retain these improvements.
+- [Metadata hierarchy reuse log](../../../logs/opt/2026-12-02-runtime-specialization-reuse-metadata-hierarchy.md): focused fixture observed one hierarchy build for five receiver requests (2 hits, 3 misses); later pool/module publication and static-value template isolation tests 3/3. Retain these improvements.
 - [Ordinary source-denied inheritance](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-source-denied.txt): passes, not proof of reflective path.
 - [Failed reflective invocation](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-reflection-failure.txt), [edge diagnostic](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-reflection-edge.txt), [snapshot coverage diagnostic](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-reflection-snapshots.txt), [rejected joint-coverage candidate](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/inherited-reflection-coverage-candidate.txt). The failing test does not reach its performance assertions.
 

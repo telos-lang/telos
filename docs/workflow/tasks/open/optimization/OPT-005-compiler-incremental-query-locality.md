@@ -15,7 +15,7 @@ The compiler already has a persistent SemanticDb, frozen type/value prefixes, de
 
 ## Existing evidence
 
-[Finite-enum residual log](../../../../plans/optimization/logs/2026-12-02-semantic-coverage-incremental-finite-enum-residual.md), [historical wide-enum result](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-typing-followup/wide-enum-test.log), [current package status](../../../../plans/optimization/01-initial-typing-performance/STATUS.md). Existing perf-observability reports record query requests/reuse/recompute/invalidation, semantic callable initial/downstream/final pass work, store forks and physical COW.
+[Finite-enum residual log](../../../logs/opt/2026-12-02-semantic-coverage-incremental-finite-enum-residual.md), [historical wide-enum result](../../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-typing-followup/wide-enum-test.log), [current package status](../../../../plans/optimization/01-initial-typing-performance/STATUS.md). Existing perf-observability reports record query requests/reuse/recompute/invalidation, semantic callable initial/downstream/final pass work, store forks and physical COW.
 
 ## Implementation scope
 

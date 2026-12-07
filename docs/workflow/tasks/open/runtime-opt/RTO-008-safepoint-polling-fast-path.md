@@ -1,7 +1,7 @@
 # RTO-008 — Make idle safepoints cheap without weakening GC or execution control
 
 Priority: **P1 after RTO-001 reprofile**  
-State: **OPEN — source-confirmed per-opcode service work**  
+State: **IMPLEMENTED CORE + SHARED BATCHING CONTRACT — structural/correctness gates pass; latency/performance acceptance remains open**
 Canonical owners: OPT-012 execution control, reactor concurrency program, OPT-013/MEMM001 for heap accounting.
 
 ## Problem
@@ -158,6 +158,38 @@ if raced work exists -> drain again
 or equivalent ordering proven for the chosen channel/waker design.
 
 Add a high-iteration producer/consumer race test.
+
+## Implementation checkpoint — 2026-12-07
+
+The first reactor-ingress patch is implemented in the live `feat/const-data` worktree without changing execution-control or GC safepoint semantics:
+
+- `WorkerCompletionSender` now owns completion queue publication, the Release `ingress_pending` signal, and the existing `mio::Waker`; callers can no longer obtain a raw completion `Sender` and bypass notification.
+- VM safepoints perform one Acquire signal check. An idle pure-compute or worker-only safepoint performs zero MPSC `try_recv` probes and zero OS polls.
+- `ReactorRegistry` maintains O(1) active counts per source family so worker registrations do not force pollable/timer work.
+- pollable/timer registrations advance a VM-local 256-safepoint countdown; a zero-timeout OS poll occurs only on cadence expiry and only while a pollable source is active.
+- signaled worker ingress uses an AcqRel clear/drain/recheck loop. A producer racing the consumer clear leaves the signal set for the next drain; a batch-limited drain re-arms the signal before returning.
+- runtime counters now distinguish signal checks, channel probes, OS polls, cadence expiries, drained completions, GC-due checks, active execution-control checks, actual deadline clock reads, allocation-refresh scans, and physical dispatch-loop iterations.
+- `check_execution_control()` remains per logical opcode when ordinary dispatch is required. Cancellation, exact step limits, deadlines, and allocation-budget behavior are unchanged; `deadline_checks` increments only when `Instant::now()` is actually read.
+- `gc_due_at_safepoint()` remains per logical opcode when ordinary dispatch is required, including GC-stress safepoint cadence.
+- `VM::intrinsic_batching_allowed()` is the shared default-deny service-boundary contract consumed by RIF-011/RIF-012. It permits a short physical batch only when execution control is absent, no GC is pending, GC stress is disabled, the reactor has no active/pending progress source, and per-opcode trace/histogram instrumentation is compiled out.
+
+Focused verification completed locally:
+
+```text
+cargo check -p telos-core --features runtime-counters                         PASS
+cargo check -p telos-core --features runtime-counters,vm-trace,opcode-histogram PASS
+reactor::tests::*                                                            20 passed
+heap::gc_stress_tests::*                                                     5 passed
+vm_execution_control::*                                                      5 passed
+vm::runtime_counters::tests::*                                               2 passed
+worker_ingress_signal_race_does_not_lose_completions                         PASS (4096 completions)
+pollable_ingress_uses_bounded_safepoint_cadence                             PASS (256-safepoint boundary)
+pure_compute_safepoint_avoids_channel_and_os_probes                          PASS
+worker_only_idle_safepoint_avoids_channel_and_os_probes                      PASS
+intrinsic_batching_policy_denies_active_execution_control_and_reactor_sources PASS
+```
+
+This checkpoint authorizes RIF-011/RIF-012 dispatch elision only through the shared `intrinsic_batching_allowed()` predicate above; both optimizations fall back to ordinary logical dispatch when the predicate denies batching. It does **not** by itself authorize RIF-014 multi-intrinsic micro-runs, whose larger execution window remains separately evidence-gated. The quiet reactor latency/throughput benchmark in this ticket is still required before final performance acceptance.
 
 ## Execution-control follow-on
 

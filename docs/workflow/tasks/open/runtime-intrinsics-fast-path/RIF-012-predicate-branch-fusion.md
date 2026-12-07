@@ -1,7 +1,7 @@
 # RIF-012 — Predicate + branch fusion
 
 Priority: **P1**  
-State: **OPEN**  
+State: **IMPLEMENTED / STRUCTURALLY VERIFIED — host-bool fusion and source-free parity pass; release performance gate remains open**  
 Depends on: RIF-002, RIF-003 comparison kernels, RIF-010 selected-call lowering, **RIF-015 complete CFG/branch-transform safety**, and the **RTO-008 execution-control batching contract**.  
 May compose with: RIF-011 input quickening.  
 Should begin only after unfused comparison intrinsics are accepted.
@@ -29,6 +29,27 @@ guard
 ```
 
 without adding a family of comparison-specific branch bytecodes.
+
+## Implementation checkpoint — 2026-12-07
+
+RIF-012 is now active as a runtime-only overlay over the admitted logical `RuntimeIntrinsic/TryRuntimeIntrinsic + JumpIfFalse` sequence. The portable branch remains present and independently executable; the optimized hit simply advances the live frame IP past it. That distinction allows a separate predecessor to enter the real `JumpIfFalse` safely while still rejecting producer-interior entries and branch-local semantic/provenance metadata that would be physically skipped.
+
+Fusion is materialized only for trusted lanes that are `BRANCH_FUSIBLE` and also explicitly nonallocating, nonraising, nondeclining, and nonreentrant. This defensive conjunction prevents a future lane-catalog edit from widening batching semantics merely by setting the fusion capability bit.
+
+The fused execution path uses a dedicated host-`bool` kernel interface rather than constructing `Value::bool` and decoding it again. Current coverage includes Int relational predicates (including the complete-domain borrowed LargeInt slow lane), Float relational predicates, Float finite/NaN/infinite predicates, `Bool.not`, Char predicates, Option presence predicates, `String.isCharBoundary`, and `String.rawEquals`. When fused with a RIF-016 checked-entry unary predicate, execution runs directly from the checked activation through direct local acquisition, unchecked raw extraction, host `bool`, and branch target selection without reintroducing a carrier check. Ordinary unfused RIF continues to use the canonical Value-returning kernel path.
+
+Structural/source-free evidence now includes:
+
+- true/false fused branches and guarded-miss fallback parity;
+- Float NaN, signed-zero, infinity, and subnormal behavior;
+- complete-domain LargeInt predicate slow-lane parity;
+- host-bool coverage for every currently branch-fusible executor family;
+- branch-only fusion and composition with RIF-011 direct producer acquisition;
+- exact physical-dispatch evidence: branch-only fusion removes one `JumpIfFalse` interpreter-loop iteration;
+- active execution-control policy denial through the shared RTO-008 batching contract;
+- source-free package reconstruction with unchanged portable logical bytecode and matching source/artifact counters.
+
+The remaining acceptance item is release-mode performance evidence on tight comparison loops, induction-variable control flow, Float predicates, and representative Ecom/control-heavy workloads. The runtime overlay adds a per-IP plan lookup only in chunks with transform candidates; performance acceptance must demonstrate that saved dispatch/stack traffic dominates that lookup cost.
 
 ---
 

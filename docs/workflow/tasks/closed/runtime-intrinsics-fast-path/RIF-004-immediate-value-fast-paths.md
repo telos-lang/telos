@@ -1,7 +1,7 @@
 # RIF-004 — Immediate-value intrinsic operations
 
 Priority: **P1**  
-State: **OPEN**  
+State: **CLOSED / VERIFIED**  
 Depends on: stable RIF-001/RIF-002 substrate; RIF-010 for ordinary selected-call publication where applicable.
 
 ## 1. Objective

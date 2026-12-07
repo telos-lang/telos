@@ -1,6 +1,6 @@
 # OPT-026: Consume discarded parser tokens without cloning
 
-Priority: P2 | State: CLOSED / STRUCTURAL_VERIFIED — [achieved log](../../../../plans/optimization/logs/2026-12-06-frontend-parser-cursor-consumption.md), [rank 8 evidence](../../../../plans/optimization/evidence/post-weave/rank-08-SCN-020.md); two unrelated parser baseline failures are documented there | Parent: [OPT-015](../../open/optimization/OPT-015-frontend-tokenization-and-parser-locality.md)
+Priority: P2 | State: CLOSED / STRUCTURAL_VERIFIED — [achieved log](../../../logs/opt/2026-12-06-frontend-parser-cursor-consumption.md), [rank 8 evidence](../../../../plans/optimization/evidence/post-weave/rank-08-SCN-020.md); two unrelated parser baseline failures are documented there | Parent: [OPT-015](../../open/optimization/OPT-015-frontend-tokenization-and-parser-locality.md)
 
 Dependencies: OPT-010 for clone attribution; profile before implementation.
 

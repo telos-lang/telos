@@ -1,7 +1,7 @@
 # RIF-003 — Numeric Int/Float intrinsic kernels and rollout
 
 Priority: **P0**  
-State: **OPEN — immediate-Int phases A–C and Phase G are implemented and Ecom measured; Float kernels and full exit criteria remain**\
+State: **IMPLEMENTED / ACCEPTANCE-OPEN — immediate-Int (A–C, G) and Float binary/comparison/unary lanes (D–E) are implemented and source-free tested; formal M6 performance acceptance remains open**  
 Relationship: generalized implementation of runtime-opt RTO-003.  
 Depends on: RIF-001, RIF-002.  
 Source-level forcing integration depends on: RIF-008 and RIF-009.  

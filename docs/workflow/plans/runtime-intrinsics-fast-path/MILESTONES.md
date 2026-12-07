@@ -6,6 +6,20 @@ Milestones are acceptance gates, not calendar estimates. A later milestone may b
 
 The first forcing operation is already decided: **`NumberMul` on guarded immediate Int × immediate Int**.
 
+## Current status summary (2026-12-07)
+
+| Milestone | State | Notes |
+|---|---|---|
+| M0–M5 | Complete | Baseline, vocabulary, semantic authority, executor, V37/V38 artifact admission, scratch-free lowering |
+| M6 | Acceptance open | Forcing-slice code complete; blocked on quiet-host + exact historical bundle timing |
+| M7–M8 | Implemented | Int, Float, Bool, Char, Option lanes implemented and source-free tested |
+| M9 | Implemented / perf open | RIF-015 complete; RTO-008 core + `intrinsic_batching_allowed()` pass structural/correctness gates; latency/perf open |
+| M10 | Implemented / perf open | RIF-011 and RIF-012 overlays pass structural/source-free gates; release perf open |
+| M11 | Partial | `CanonicalDomain` + checked-entry unary zero-guard slice pass; general operand provenance and quiet timing open |
+| M12–M13 | Implemented | Structural reads/indexing and V38 certified wrapper elision (`Bytes.size` + generic collection `size`) pass source-free tests |
+| M14 | Implemented / perf open | Complete-domain Int/LargeInt add/sub/mul and comparisons pass correctness/source-free tests; release perf open |
+| M15–M16 | Deferred | Protocol kernels (RIF-007) and micro-runs (RIF-014) remain gated on post-quickening profiling |
+
 ---
 
 ## M0 — Live baseline and reservation audit
