@@ -1,9 +1,9 @@
 # Native parser — consume discarded tokens without cloning
 
 Date: 2026-12-06  
-Subplan/task: [OPT-026](../../../workflow/tasks/closed/optimization/OPT-026-parser-cursor-consume-without-token-clone.md), [SCN-020](../../../workflow/tasks/closed/semantic-compilation-next-wave/SCN-020-parser-consumption.md)  
+Subplan/task: [opt.frontend.parser-cursor-consume-without-token-clone](../../tasks/closed/opt.frontend.parser-cursor-consume-without-token-clone.md), [opt.frontend.parser-consumption](../../tasks/closed/opt.frontend.parser-consumption.md)  
 Status: STRUCTURAL_VERIFIED  
-Source: `feat/const-data` at `7c441349ce9c4c81d30d71b4e1709cce09626744` plus uncommitted worktree changes; detailed rank evidence is [rank 8](../evidence/post-weave/rank-08-SCN-020.md).
+Source: `feat/const-data` at `7c441349ce9c4c81d30d71b4e1709cce09626744` plus uncommitted worktree changes; detailed rank evidence is [rank 8](../evidence/post-weave/rank-08-opt.frontend.parser-consumption.md).
 
 ## Problem and baseline
 
@@ -25,4 +25,4 @@ Recorded result: 75/75 unit tests passed and 441/443 integration tests passed. T
 
 ## Remaining risks and follow-up
 
-The two integration failures remain documented as unrelated baseline failures. Broader frontend scanning and AST locality remain open under OPT-015.
+The two integration failures remain documented as unrelated baseline failures. Broader frontend scanning and AST locality remain open under opt.frontend.tokenization-and-parser-locality.

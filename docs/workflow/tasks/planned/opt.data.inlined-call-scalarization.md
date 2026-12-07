@@ -5,7 +5,7 @@ ticket_code: T0026
 # opt.data.inlined-call-scalarization — Carry virtual product structure through inlined call regions
 
 State: **PLANNED / NOT AUTHORIZED**  
-Rank: **10 of 17**  
+Rank: **13 of 26**  
 Priority: **P0–P1**  
 Estimated effort: **L–XL**  
 Expected benefit: **Very high / primary compiler-level Data target**  

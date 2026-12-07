@@ -5,7 +5,7 @@ ticket_code: T0018
 # opt.bytecode.store-pop-fusion — Fuse mechanically paired SetLocal and Pop bytecodes
 
 State: **PLANNED / NOT AUTHORIZED**  
-Rank: **2 of 17**  
+Rank: **2 of 26**  
 Priority: **P0**  
 Estimated effort: **S–M**  
 Expected benefit: **High**  

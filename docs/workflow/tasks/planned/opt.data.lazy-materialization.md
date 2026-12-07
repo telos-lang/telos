@@ -5,7 +5,7 @@ ticket_code: T0025
 # opt.data.lazy-materialization — Sink and cache transparent-product materialization at the first real boundary
 
 State: **PLANNED / NOT AUTHORIZED**  
-Rank: **9 of 17**  
+Rank: **11 of 26**  
 Priority: **P1**  
 Estimated effort: **M–L**  
 Expected benefit: **High where whole-value uses remain**  

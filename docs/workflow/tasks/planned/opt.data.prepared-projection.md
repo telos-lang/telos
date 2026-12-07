@@ -5,7 +5,7 @@ ticket_code: T0028
 # opt.data.prepared-projection — Prepare exact projection metadata for unavoidable materialized Data
 
 State: **PLANNED / NOT AUTHORIZED**  
-Rank: **12 of 17**  
+Rank: **20 of 26**  
 Priority: **P1**  
 Estimated effort: **M**  
 Expected benefit: **Medium–high residual**  

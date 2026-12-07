@@ -5,7 +5,7 @@ ticket_code: T0022
 # opt.call.exact-inline — Inline small exact Telos callables under explicit authority
 
 State: **PLANNED / NOT AUTHORIZED**  
-Rank: **6 of 17**  
+Rank: **7 of 26**  
 Priority: **P0**  
 Estimated effort: **L**  
 Expected benefit: **Very high**  

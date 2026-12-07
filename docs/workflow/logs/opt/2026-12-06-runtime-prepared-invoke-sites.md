@@ -1,9 +1,9 @@
 # Runtime calls — sparse prepared invoke sites
 
 Date: 2026-12-06  
-Subplan/task: [RTO-002](../../../workflow/tasks/closed/runtime-opt/RTO-002-predecoded-call-sites.md), [OPT-027](../../../workflow/tasks/closed/optimization/OPT-027-compact-bytecode-cache-site-storage.md)  
+Subplan/task: [opt.call.predecoded-call-sites](../../tasks/closed/opt.call.predecoded-call-sites.md), [opt.bytecode.compact-bytecode-cache-site-storage](../../tasks/closed/opt.bytecode.compact-bytecode-cache-site-storage.md)  
 Status: MEASURED_VERIFIED  
-Source: `feat/const-data` at `7c441349ce9c4c81d30d71b4e1709cce09626744` plus uncommitted worktree changes; detailed evidence: [rank 9](../evidence/post-weave/rank-09-RTO-002A.md) and [rank 10](../evidence/post-weave/rank-10-RTO-002BCD.md).
+Source: `feat/const-data` at `7c441349ce9c4c81d30d71b4e1709cce09626744` plus uncommitted worktree changes; detailed evidence: [rank 9](../evidence/post-weave/rank-09-opt.call.predecoded-call-sites-slice-a.md) and [rank 10](../evidence/post-weave/rank-10-opt.call.predecoded-call-sites-slices-bcd.md).
 
 ## Problem and baseline
 
@@ -15,7 +15,7 @@ Moved invocation caches to sparse executable invoke sites, added a four-byte per
 
 ## Verification
 
-Recorded focused checks: `RUSTFLAGS='' cargo test -p telos-core --lib chunk::tests` passed; `RUSTFLAGS='' cargo test -p telos-core --test core language::typed_interception` recorded 60 passed, 0 failed, 1 ignored. Rank 10 reports five measured release iterations for each Ecom benchmark and instrumented warm-call counters. Those timings combine ranks 9–11, so they are not an isolated causal estimate for RTO-002.
+Recorded focused checks: `RUSTFLAGS='' cargo test -p telos-core --lib chunk::tests` passed; `RUSTFLAGS='' cargo test -p telos-core --test core language::typed_interception` recorded 60 passed, 0 failed, 1 ignored. Rank 10 reports five measured release iterations for each Ecom benchmark and instrumented warm-call counters. Those timings combine ranks 9–11, so they are not an isolated causal estimate for opt.call.predecoded-call-sites.
 
 | Metric (unit) | Before | After | Delta | Evidence |
 |---|---:|---:|---:|---|
@@ -26,4 +26,4 @@ Recorded focused checks: `RUSTFLAGS='' cargo test -p telos-core --lib chunk::tes
 
 ## Remaining risks and follow-up
 
-RTO-002 is closed for the implemented A–D slices and their recorded parity checks. Broader artifact/malformed-site coverage should be preserved when executable metadata changes again. The integrated timing includes OPT-032 and does not isolate each ticket's contribution. Ecom callable attribution remains open under RTO-001.
+opt.call.predecoded-call-sites is closed for the implemented A–D slices and their recorded parity checks. Broader artifact/malformed-site coverage should be preserved when executable metadata changes again. The integrated timing includes opt.runtime.route-plan-publication-prevalidation and does not isolate each ticket's contribution. Ecom callable attribution remains open under opt.runtime.ecom-attribution.

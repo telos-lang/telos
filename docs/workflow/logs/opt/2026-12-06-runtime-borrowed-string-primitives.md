@@ -1,9 +1,9 @@
 # Runtime strings — borrow primitive operands
 
 Date: 2026-12-06  
-Subplan/task: [OPT-025](../../../workflow/tasks/closed/optimization/OPT-025-borrowed-string-primitive-access.md)  
+Subplan/task: [opt.data.borrowed-string-primitive-access](../../tasks/closed/opt.data.borrowed-string-primitive-access.md)  
 Status: STRUCTURAL_VERIFIED  
-Source: `feat/const-data` at `7c441349ce9c4c81d30d71b4e1709cce09626744` plus uncommitted worktree changes; detailed rank evidence is [rank 4](../evidence/post-weave/rank-04-OPT-025.md).
+Source: `feat/const-data` at `7c441349ce9c4c81d30d71b4e1709cce09626744` plus uncommitted worktree changes; detailed rank evidence is [rank 4](../evidence/post-weave/rank-04-opt.data.borrowed-string-primitive-access.md).
 
 ## Problem and baseline
 
@@ -26,4 +26,4 @@ Recorded result: 4 passed; 4 unrelated baseline failures are listed in rank 4 (`
 
 ## Remaining risks and follow-up
 
-The four package baseline failures remain unrelated as classified in the rank evidence. No release timing or allocation-byte result is claimed. Broader collection and iterator costs remain under OPT-014.
+The four package baseline failures remain unrelated as classified in the rank evidence. No release timing or allocation-byte result is claimed. Broader collection and iterator costs remain under opt.data.collections-text-and-iterator-allocation.

@@ -5,7 +5,7 @@ ticket_code: T0030
 # opt.data.compact-i32 — Use a compact immediate representation for residual eligible one-field Data
 
 State: **PLANNED / NOT AUTHORIZED**  
-Rank: **14 of 17**  
+Rank: **22 of 26**  
 Priority: **P2**  
 Estimated effort: **L**  
 Expected benefit: **Medium residual**  

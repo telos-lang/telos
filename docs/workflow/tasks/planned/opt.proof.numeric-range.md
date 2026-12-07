@@ -5,7 +5,7 @@ ticket_code: T0032
 # opt.proof.numeric-range — Carry physical integer/range proofs for safe guard elimination
 
 State: **PLANNED / NOT AUTHORIZED**  
-Rank: **16 of 17**  
+Rank: **14 of 26**  
 Priority: **P2**  
 Estimated effort: **L**  
 Expected benefit: **Medium–high in numeric kernels**  

@@ -1,9 +1,9 @@
 # Runtime dispatch — prevalidate immutable route plans
 
 Date: 2026-12-06  
-Subplan/task: [OPT-032](../../../workflow/tasks/closed/optimization/OPT-032-route-plan-publication-prevalidation.md)  
+Subplan/task: [opt.runtime.route-plan-publication-prevalidation](../../tasks/closed/opt.runtime.route-plan-publication-prevalidation.md)  
 Status: MEASURED_VERIFIED  
-Source: `feat/const-data` at `7c441349ce9c4c81d30d71b4e1709cce09626744` plus uncommitted worktree changes; detailed evidence is [rank 11](../evidence/post-weave/rank-11-OPT-032.md).
+Source: `feat/const-data` at `7c441349ce9c4c81d30d71b4e1709cce09626744` plus uncommitted worktree changes; detailed evidence is [rank 11](../evidence/post-weave/rank-11-opt.runtime.route-plan-publication-prevalidation.md).
 
 ## Problem and baseline
 
@@ -15,7 +15,7 @@ Added an immutable `ValidatedRoutePlan` compiled when route-arm population compl
 
 ## Verification
 
-Recorded checks: `RUSTFLAGS='' cargo test -p telos-core --lib vm::dispatch::tests`, the captured-world route-arm unit test, and `RUSTFLAGS='' cargo test -p telos-core --test core typed_dispatch` (13 passed). Instrumented Ecom route counters report zero sorts/scans and 100% prevalidated-plan hits. Matched Phase 0 to Phase 2 Ecom gains include ranks 9–11 together, so they are not attributed to OPT-032 alone.
+Recorded checks: `RUSTFLAGS='' cargo test -p telos-core --lib vm::dispatch::tests`, the captured-world route-arm unit test, and `RUSTFLAGS='' cargo test -p telos-core --test core typed_dispatch` (13 passed). Instrumented Ecom route counters report zero sorts/scans and 100% prevalidated-plan hits. Matched Phase 0 to Phase 2 Ecom gains include ranks 9–11 together, so they are not attributed to opt.runtime.route-plan-publication-prevalidation alone.
 
 | Metric (unit) | Before | After | Delta | Evidence |
 |---|---:|---:|---:|---|
@@ -25,4 +25,4 @@ Recorded checks: `RUSTFLAGS='' cargo test -p telos-core --lib vm::dispatch::test
 
 ## Remaining risks and follow-up
 
-Value-dependent predicates remain runtime work by design. Broader dispatch and Family execution remain open under OPT-011. The integrated Ecom timing is a campaign result, not an isolated OPT-032 estimate.
+Value-dependent predicates remain runtime work by design. Broader dispatch and Family execution remain open under opt.runtime.dispatch-route-and-family-execution. The integrated Ecom timing is a campaign result, not an isolated opt.runtime.route-plan-publication-prevalidation estimate.

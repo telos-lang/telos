@@ -5,7 +5,7 @@ ticket_code: T0029
 # opt.data.static-folding — Fold statically established Data construction, const calls, and projections
 
 State: **PLANNED / NOT AUTHORIZED**  
-Rank: **13 of 17**  
+Rank: **21 of 26**  
 Priority: **P1**  
 Estimated effort: **M**  
 Expected benefit: **Medium**  

@@ -5,7 +5,7 @@ ticket_code: T0033
 # opt.data.typed-collection-layout — Specialize homogeneous collection layout for exact transparent Data
 
 State: **PLANNED / NOT AUTHORIZED**  
-Rank: **17 of 17**  
+Rank: **26 of 26**  
 Priority: **P3**  
 Estimated effort: **XL**  
 Expected benefit: **Very high in data-heavy collections**  

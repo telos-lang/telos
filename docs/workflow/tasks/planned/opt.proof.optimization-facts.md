@@ -5,7 +5,7 @@ ticket_code: T0020
 # opt.proof.optimization-facts — Project semantic authority into optimizer-consumable facts
 
 State: **PLANNED / NOT AUTHORIZED**  
-Rank: **4 of 17**  
+Rank: **5 of 26**  
 Priority: **P0**  
 Estimated effort: **M–L**  
 Expected benefit: **Strategic enabler**  

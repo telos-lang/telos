@@ -5,7 +5,7 @@ ticket_code: T0024
 # opt.data.alias-propagation — Propagate virtual transparent products through immutable aliases
 
 State: **PLANNED / NOT AUTHORIZED**  
-Rank: **8 of 17**  
+Rank: **10 of 26**  
 Priority: **P1**  
 Estimated effort: **M–L**  
 Expected benefit: **High where alias boundaries are material**  
@@ -167,7 +167,7 @@ Normalize to one root/storage reference. Do not create chains that make every re
 
 ### A4 — inline receiver/parameter aliases
 
-After rank 10, a callee parameter may already refer to caller virtual product leaves. An immutable local alias inside the inlined body should reuse the same mechanism.
+After `opt.data.inlined-call-scalarization`, a callee parameter may already refer to caller virtual product leaves. An immutable local alias inside the inlined body should reuse the same mechanism.
 
 This is one reason to make alias propagation a generic `BindingId -> VirtualProductRef` facility rather than an AST-only peephole.
 
@@ -182,7 +182,7 @@ Initially reject/materialize for:
 - global/module binding;
 - field/collection/index storage;
 - dynamic expansion;
-- branch/phi-like value where incoming aliases differ;
+- branch/phi-like value where incoming aliases differ (owned by `opt.data.cfg-product-joins`);
 - type/shape disagreement;
 - alias that outlives the virtual storage's legal lexical lifetime.
 
@@ -336,9 +336,9 @@ Defer/materialize:
 - branch-local root whose storage does not dominate the alias use;
 - control flow requiring a virtual-product phi not yet represented.
 
-A later SSA/CFG-aware extension may represent product phis, but rank 8 does not require it.
+`opt.data.cfg-product-joins` owns the later leaf-level join representation. This ticket must expose reusable `VirtualProductRef`/storage identity rather than inventing a competing alias-only representation.
 
-## Interaction with rank 9 lazy materialization
+## Interaction with `opt.data.lazy-materialization`
 
 Aliases in the same equivalence class should share materialization state.
 
@@ -354,11 +354,11 @@ q -> storage
 r -> storage + subshape offset
 ```
 
-If `p` and `q` both reach opaque whole-value uses, rank 9 should materialize the root once when semantically sufficient and reuse it.
+If `p` and `q` both reach opaque whole-value uses, `opt.data.lazy-materialization` should materialize the root once when semantically sufficient and reuse it.
 
 A subproduct alias may need its own nested-materialization cache because materializing the outer product is not always required to pass the nested value.
 
-## Interaction with rank 6/10
+## Interaction with exact inlining and inlined-call scalarization
 
 Exact inlining introduces synthetic callee binding instances.
 
@@ -405,7 +405,7 @@ Do not make debug local presentation a hidden language-semantic alias identity.
 
 ### Phase A — attribution gate
 
-Use rank 3 evidence to confirm alias-induced whole-value materialization is material. If negligible, keep this ticket P1/deferred.
+Use `opt.data.materialization-attribution` evidence to confirm alias-induced whole-value materialization is material. If negligible, keep this ticket P1/deferred.
 
 ### Phase B — introduce binding-to-virtual-ref abstraction
 
@@ -431,13 +431,13 @@ Recognize exact component path whose target is `NestedProduct`; bind alias with 
 
 Flatten chains and test many aliases without compile-time lookup blowup.
 
-### Phase G — integrate rank 9 materialization state
+### Phase G — integrate lazy-materialization state
 
 Make root aliases share cached materialization where applicable.
 
 ### Phase H — inline-region aliases
 
-Allow rank 10's callee parameters/locals to use the same virtual reference machinery.
+Allow `opt.data.inlined-call-scalarization` callee parameters/locals to use the same virtual reference machinery.
 
 ## Telemetry
 
@@ -505,14 +505,14 @@ projection                                    = GetLocal leaf
 
 - mutable reference alias analysis;
 - general SSA value numbering;
-- virtual product phi nodes across arbitrary CFG joins;
+- virtual product phi nodes across arbitrary CFG joins (`opt.data.cfg-product-joins` owns that extension);
 - enum whole-value aliasing in the first slice;
 - escaping closure capture;
 - changing product equality/identity semantics;
-- materialization caching itself (rank 9).
+- materialization caching itself (`opt.data.lazy-materialization`).
 
 ## Start/finish gate
 
-Begin after rank 3 confirms alias boundaries matter, or as a prerequisite when rank 10 requires the abstraction.
+Begin after `opt.data.materialization-attribution` confirms alias boundaries matter, or as a prerequisite for `opt.data.inlined-call-scalarization`.
 
 The ticket closes when immutable direct/subproduct aliases can share one virtual product storage safely, all alias uses contribute to root materialization decisions, and no runtime materialization is introduced solely to copy a transparent value between local names.

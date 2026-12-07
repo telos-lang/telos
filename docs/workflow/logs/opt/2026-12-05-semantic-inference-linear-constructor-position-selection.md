@@ -2,11 +2,11 @@
 
 Date: 2026-12-05
 
-Subplan/task: [OPT-020](../../../workflow/tasks/closed/optimization/OPT-020-constructor-position-uniqueness.md)
+Subplan/task: [opt.semantic.constructor-position-uniqueness](../../tasks/closed/opt.semantic.constructor-position-uniqueness.md)
 
 Status: STRUCTURAL_VERIFIED
 
-Source: `feat/const-data`, base `ee2353800356419d94cbba071c1b23b6056637da`, with the uncommitted `inference.rs` fingerprint recorded below. Debug test binaries are fingerprinted in the [verification record](../evidence/OPT-020/verification.md).
+Source: `feat/const-data`, base `ee2353800356419d94cbba071c1b23b6056637da`, with the uncommitted `inference.rs` fingerprint recorded below. Debug test binaries are fingerprinted in the [verification record](../evidence/opt.semantic.constructor-position-uniqueness/verification.md).
 
 ## Problem and baseline
 
@@ -30,8 +30,8 @@ The default-feature debug run passed two focused unit tests, four constructor-al
 | Matcher work, fixed lookup cost | `Θ(C(n,k) * k)` | `O(n + k)` | Two linear scans |
 | Position storage | `O(C(n,k) * k)` | `O(k)` | One known-type vector and two embeddings |
 
-The source and test-binary hashes, commands and raw output are in the [verification record](../evidence/OPT-020/verification.md). No release timing, package allocation profile or workload frequency was measured.
+The source and test-binary hashes, commands and raw output are in the [verification record](../evidence/opt.semantic.constructor-position-uniqueness/verification.md). No release timing, package allocation profile or workload frequency was measured.
 
 ## Remaining risks and follow-up
 
-The semantic result is differentially checked for small inputs, and the former combinatorial case is bounded structurally. Package arities and total package impact remain unmeasured. OPT-010 owns that qualification. The next solver optimization, SCO-001, still needs SCO-014 work counters and a budget rule that preserves the current non-convergence bound.
+The semantic result is differentially checked for small inputs, and the former combinatorial case is bounded structurally. Package arities and total package impact remain unmeasured. opt.runtime.observability-and-performance-qualification owns that qualification. The next solver optimization, opt.semantic.inference-worklist-solver, still needs opt.runtime.allocation-and-memory-observability work counters and a budget rule that preserves the current non-convergence bound.

@@ -5,7 +5,7 @@ ticket_code: T0031
 # opt.call.unboxed-product-abi — Pass transparent product leaves across exact internal calls without boxing
 
 State: **PLANNED / NOT AUTHORIZED**  
-Rank: **15 of 17**  
+Rank: **17 of 26**  
 Priority: **P2**  
 Estimated effort: **XL**  
 Expected benefit: **Potentially very high**  

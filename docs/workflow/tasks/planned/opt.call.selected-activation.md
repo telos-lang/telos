@@ -5,7 +5,7 @@ ticket_code: T0021
 # opt.call.selected-activation — Activate already-selected callable targets without redundant dispatch
 
 State: **PLANNED / NOT AUTHORIZED**  
-Rank: **5 of 17**  
+Rank: **6 of 26**  
 Priority: **P0**  
 Estimated effort: **M–L**  
 Expected benefit: **High / foundational for exact inlining**  
