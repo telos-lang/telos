@@ -138,7 +138,7 @@ Keep serialized/artifact CFG semantics stable unless an intentional schema chang
 5. Add break/continue/return/throw.
 6. Add `while let` and refutable pattern setup.
 7. Add runtime `for`.
-8. Handle finite static `for` with opt.semantic.finite-grants-and-static-budget-boundary grant semantics.
+8. Handle finite static `for` with opt.semantic.finite-grant-certification grant semantics.
 9. Remove legacy loop source replay only after parity.
 
 ## Correctness invariants

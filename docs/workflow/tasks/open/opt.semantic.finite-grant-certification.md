@@ -13,8 +13,6 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 
 ## Existing ownership / references
 
-- [opt.semantic.finite-grants-and-static-budget-boundary](opt.semantic.finite-grants-and-static-budget-boundary.md)
-
 [Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
@@ -33,7 +31,7 @@ Verify grant identity across probes, nested iteration paths, callable identity a
 
 ## Invariants and acceptance
 
-Repeated/nested probe grant once, distinct extent/path separate or rejected, overflow and failed grant leaves no false success, cancel/retry semantics explicit, static fuel replay unchanged. Close opt.semantic.finite-grants-and-static-budget-boundary only with full criteria.
+Repeated/nested probe grant once, distinct extent/path separate or rejected, overflow and failed grant leaves no false success, cancel/retry semantics explicit, static fuel replay unchanged. Close opt.semantic.finite-grant-certification only with full criteria.
 
 All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
 
@@ -43,4 +41,4 @@ At the audit revision [context.rs](../../../../telos-semantic/src/checker/contex
 
 Proposed sequence: check cancellation; validate extent conversion/multiplication and root/local allowance; look up exact key and certified amount (same identity but different amount is an explicit inconsistency); apply checked quota update transactionally; insert successful grant record only after success, with no reentrant operation between check and insert. If ledger allocation is fallible under resource policy, reserve/charge before committing quota or roll back on failure. Keep failure leaves ledger and quota unchanged. Inspect `QueryBudget::checked_grant_steps` itself for mutation-before-error. Replace unrestricted grant_steps call sites or document their legitimate authority.
 
-Separate hard root consumption cap from authorized per-finite-instance allowance; don't silently let nested grants create unbounded root policy. This is a policy decision requiring opt.semantic.budget-dimension-ownership-and-enforcement agreement, not license to change normative static semantics. Static interpreter fuel/allocation logical replay remains separate. Tests: multiplication overflow, cumulative cap overflow after valid multiplication, retry after failure, duplicate same amount, mismatched amount, nested distinct paths, probe/final identity, cancellation and distinct callables. Assert exact max_steps and ledger state before/after failed grants.
+Separate hard root consumption cap from authorized per-finite-instance allowance; don't silently let nested grants create unbounded root policy. This is a policy decision requiring opt.semantic.remaining-budget-coverage agreement, not license to change normative static semantics. Static interpreter fuel/allocation logical replay remains separate. Tests: multiplication overflow, cumulative cap overflow after valid multiplication, retry after failure, duplicate same amount, mismatched amount, nested distinct paths, probe/final identity, cancellation and distinct callables. Assert exact max_steps and ledger state before/after failed grants.

@@ -11,7 +11,6 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 
 ## Existing ownership / references
 
-- [opt.semantic.row-unification-streaming-diff](opt.semantic.row-unification-streaming-diff.md)
 - [opt.semantic.row-solver-transaction-journal](../closed/opt.semantic.row-solver-transaction-journal.md)
 
 [Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.

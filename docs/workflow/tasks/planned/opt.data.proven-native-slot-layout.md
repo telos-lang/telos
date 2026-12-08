@@ -199,7 +199,7 @@ Required:
 
 - `opt.proof.numeric-range` produces the authority.
 - `opt.product.small-word-arena-storage` can benefit even when proof is unavailable.
-- `opt.data.compact-i32` is a separate immediate one-field residual representation.
+- `opt.data.compact-immutable-values` is a separate immediate one-field residual representation.
 - `opt.runtime.typed-scalar-locals` may later keep these physical values untagged in frames as well as in materialized storage.
 
 ## Finish gate

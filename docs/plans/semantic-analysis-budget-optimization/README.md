@@ -31,7 +31,7 @@ The broader semantic compilation plan already owns generic compiler efficiency:
 
 - opt.semantic.inference-worklist-solver/opt.semantic.inference-provenance-local-merge — inference worklist and provenance-local merge;
 - opt.semantic.relation-context-memoization/opt.semantic.borrowed-relation-views-and-scratch-elision — relation memoization and relation traversal;
-- opt.semantic.row-solver-transaction-journal/opt.semantic.row-normalization-and-lacks-index/opt.semantic.row-unification-streaming-diff — row solver transaction, normalization/lacks indexing, and row-shape temporary reduction;
+- opt.semantic.row-solver-transaction-journal/opt.semantic.row-normalization-and-lacks-index/opt.semantic.row-streaming-diff — row solver transaction, normalization/lacks indexing, and row-shape temporary reduction;
 - opt.semantic.substitution-and-projection-rewrite-memoization — substitution/projection rewrite reuse;
 - opt.runtime.allocation-and-memory-observability — allocation/work observability.
 
@@ -108,13 +108,13 @@ The same static iteration site can therefore increase `max_steps` repeatedly as 
 
 `QueryBudget` defaults `max_diagnostic_notes` to 32 and `BudgetKind` exposes `DiagnosticNotes`, but the audited production source has no read/charge of `max_diagnostic_notes`.
 
-A configured limit must either have a defined owner/scope/charge path or be retired from the active query policy. opt.semantic.budget-dimension-ownership-and-enforcement owns the full dimension inventory.
+A configured limit must either have a defined owner/scope/charge path or be retired from the active query policy. opt.semantic.remaining-budget-coverage owns the full dimension inventory.
 
 ### 10. Static guest resource accounting remains separate
 
 SEMA010 established `StaticEvalBudget` for guest fuel, semantic bytes, static call depth and guest residual construction. `StaticEvaluator` uses its `static_budget` for residual interning.
 
-The shared `StaticResidualStore` also supports `QueryBudget` through the `ResidualBudget` abstraction for query-backed residual operations. That dual abstraction must be documented by domain, not collapsed into one budget. opt.semantic.finite-grants-and-static-budget-boundary/opt.semantic.budget-dimension-ownership-and-enforcement own boundary verification; SEMA010 remains authoritative for guest execution.
+The shared `StaticResidualStore` also supports `QueryBudget` through the `ResidualBudget` abstraction for query-backed residual operations. That dual abstraction must be documented by domain, not collapsed into one budget. opt.semantic.finite-grant-certification/opt.semantic.remaining-budget-coverage own boundary verification; SEMA010 remains authoritative for guest execution.
 
 ## Reading order
 
@@ -142,14 +142,14 @@ The shared `StaticResidualStore` also supports `QueryBudget` through the `Residu
 | [opt.semantic.inference-relation-projection-proof-work](../../workflow/tasks/open/opt.semantic.inference-relation-projection-proof-work.md) | Resource-contract requirements for solver/proof optimizations | P1 | opt.semantic.inference-worklist-solver/003/004/007/017 implementation |
 | [opt.semantic.coverage-gadt-row-budget-scaling](../../workflow/tasks/open/opt.semantic.coverage-gadt-row-budget-scaling.md) | Coverage/GADT budget scaling; row resource gates | P1 | SBUD; row algorithms opt.semantic.row-solver-transaction-journal/006/018 |
 | [opt.semantic.flow-state-work-and-memory-accounting](../../workflow/tasks/closed/opt.semantic.flow-state-work-and-memory-accounting.md) | Bound flow-state structural work and detached reconciliation | P0–P1 | SBUD |
-| [opt.semantic.finite-grants-and-static-budget-boundary](../../workflow/tasks/open/opt.semantic.finite-grants-and-static-budget-boundary.md) | Make finite grants idempotent and preserve StaticEvalBudget ownership | P0 | SBUD + SEMA010 boundary |
+| [opt.semantic.finite-grant-certification](../../workflow/tasks/open/opt.semantic.finite-grant-certification.md) | Make finite grants idempotent and preserve StaticEvalBudget ownership | P0 | SBUD + SEMA010 boundary |
 | [opt.semantic.scaling-regression-and-qualification](../../workflow/tasks/open/opt.semantic.scaling-regression-and-qualification.md) | Large-function/scaling/cold-warm qualification | P0 | SBUD + opt.runtime.observability-and-performance-qualification |
 | [opt.semantic.bounded-authoritative-relation-calls](../../workflow/tasks/closed/opt.semantic.bounded-authoritative-relation-calls.md) | Remove boolean/unbounded relation wrappers from authoritative paths | P0 correctness | SBUD |
-| [opt.semantic.budget-dimension-ownership-and-enforcement](../../workflow/tasks/open/opt.semantic.budget-dimension-ownership-and-enforcement.md) | Give every budget dimension an owner, scope and enforcement path | P0–P1 policy | SBUD |
+| [opt.semantic.remaining-budget-coverage](../../workflow/tasks/open/opt.semantic.remaining-budget-coverage.md) | Give every budget dimension an owner, scope and enforcement path | P0–P1 policy | SBUD |
 
 ## Original implementation order
 
-**First correction batch:** opt.semantic.preserve-resource-outcomes-and-budget-provenance, opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes, opt.semantic.bounded-authoritative-relation-calls, opt.semantic.finite-grants-and-static-budget-boundary. These are correctness/resource-authority defects and should not wait for performance tuning.
+**First correction batch:** opt.semantic.preserve-resource-outcomes-and-budget-provenance, opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes, opt.semantic.bounded-authoritative-relation-calls, opt.semantic.finite-grant-certification. These are correctness/resource-authority defects and should not wait for performance tuning.
 
 **Measurement batch:** opt.semantic.work-attribution-and-budget-diagnostics plus the relevant opt.runtime.allocation-and-memory-observability counters. Measure the original scanner before restructuring loop analysis.
 
@@ -157,7 +157,7 @@ The shared `StaticResidualStore` also supports `QueryBudget` through the `Residu
 
 **Specialized scaling batch:** opt.semantic.inference-relation-projection-proof-work, opt.semantic.coverage-gadt-row-budget-scaling and opt.semantic.flow-state-work-and-memory-accounting according to measured dominance.
 
-**Policy cleanup and qualification:** opt.semantic.budget-dimension-ownership-and-enforcement and opt.semantic.scaling-regression-and-qualification. Threshold recalibration is allowed only after structural work removal and complete resource ownership are demonstrated.
+**Policy cleanup and qualification:** opt.semantic.remaining-budget-coverage and opt.semantic.scaling-regression-and-qualification. Threshold recalibration is allowed only after structural work removal and complete resource ownership are demonstrated.
 
 ## Non-goals
 
@@ -171,4 +171,4 @@ The shared `StaticResidualStore` also supports `QueryBudget` through the `Residu
 
 ## 2026-12-06 — next-wave reconciliation (supersedes historical planning-state descriptions)
 
-The [semantic compilation next-wave program](../semantic-compilation-next-wave/README.md) records current focused slices. opt.semantic.cfg-worklist-loop-fixed-point-analysis and opt.semantic.probe-local-semantic-reuse remain partial: Rank 13 supplies worklist machinery, and Ranks 12/14 supply exact relation and helper reuse, while their broader transfer, publication, changing-input, and scanner criteria remain open. opt.semantic.finite-grants-and-static-budget-boundary remains partial after the Rank 1 atomic-grant fix; opt.semantic.inference-relation-projection-proof-work/007/010/012 remain open. Historical findings retain their original scope. See the ticket register and next-wave verification matrix for current ownership. No release benchmark is claimed here.
+The [semantic compilation next-wave program](../semantic-compilation-next-wave/README.md) records current focused slices. opt.semantic.cfg-worklist-loop-fixed-point-analysis and opt.semantic.probe-local-semantic-reuse remain partial: Rank 13 supplies worklist machinery, and Ranks 12/14 supply exact relation and helper reuse, while their broader transfer, publication, changing-input, and scanner criteria remain open. opt.semantic.finite-grant-certification remains partial after the Rank 1 atomic-grant fix; opt.semantic.inference-relation-projection-proof-work/007/010/012 remain open. Historical findings retain their original scope. See the ticket register and next-wave verification matrix for current ownership. No release benchmark is claimed here.

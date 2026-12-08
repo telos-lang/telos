@@ -22,7 +22,7 @@ Compile-time-known immutable Data can still enter runtime construction/projectio
 
 ## Dependencies
 
-Existing static-value/const evaluator authority; post-rank-10 profile.
+Existing static-value/const evaluator authority; post-rank-13 profile.
 
 ## Planned implementation slices
 

@@ -22,7 +22,7 @@ Non-inlined exact calls may still require universal materialized `Value` argumen
 
 ## Dependencies
 
-`opt.proof.optimization-facts`; `opt.call.selected-activation`; product-use summaries; exact-inline evidence.
+`opt.proof.optimization-facts`; `opt.call.statically-selected-direct-invoke`; `opt.data.inlined-call-scalarization` product-use/shape summaries; mandatory post-rank-13 profiling. Coordinate with `opt.proof.numeric-range` and `opt.runtime.typed-scalar-locals` so leaf ABI descriptors can later carry native scalar lanes without redesign.
 
 ## Planned implementation slices
 
@@ -41,7 +41,7 @@ Non-inlined exact calls may still require universal materialized `Value` argumen
 
 ## Start gate
 
-Deferred until post-rank-10 profiling proves residual exact calls dominate.
+Deferred until post-rank-13 profiling proves residual exact non-inlined calls dominate after the compiler virtualization wave.
 
 ## Planning discipline
 

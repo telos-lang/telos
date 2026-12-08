@@ -261,11 +261,11 @@ Report dynamic counts/orders of magnitude, not only number of static sites.
 
 The report must explicitly route follow-up work:
 
-- call receiver/argument/result boundaries dominate -> ranks 5–10;
-- alias/whole-use policy dominates -> ranks 8–9;
+- call receiver/argument/result boundaries dominate -> prioritize selected activation, exact inlining, virtual callable capability, mutable-local scalarization, and inlined-call scalarization;
+- alias/whole-use policy dominates -> prioritize `opt.data.alias-propagation` and `opt.data.lazy-materialization`;
 - little residual allocation remains -> narrow/close representation tickets;
-- substantial one-field allocation remains after rank 10 -> reconsider `opt.data.compact-i32`;
-- materialized projection dominates -> reconsider `opt.data.prepared-projection`.
+- substantial one-field allocation remains after the rank-13 virtualization wave -> reconsider residual representation tickets such as `opt.data.compact-immutable-values`;
+- materialized projection dominates -> reconsider `opt.data.component-field-access-specialization`.
 
 ## Zero-cost-off requirement
 
@@ -348,7 +348,7 @@ Include at least one product that stays virtual and allocates zero objects. The 
 3. materialization-site report;
 4. runtime correlation counters;
 5. Ecom attribution evidence under `docs/plans/evaluate-data-opt/analysis/` or `evidence/`;
-6. explicit recommendation for ranks 4–10 and residual ranks 12–15.
+6. explicit recommendation for the proof/call/virtualization wave and the residual representation/ABI queue.
 
 ## Non-goals
 

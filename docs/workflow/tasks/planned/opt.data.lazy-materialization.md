@@ -100,7 +100,7 @@ or equivalent compiler planning metadata.
 
 ## Materialization cache ownership
 
-Rank 8 should establish a root `VirtualProductStorage` shared by aliases.
+`opt.data.alias-propagation` should establish a root `VirtualProductStorage` shared by aliases.
 
 The materialization cache belongs to that storage/value identity, not to one source alias.
 
@@ -310,7 +310,7 @@ Do not keep cached `ObjRef`s only in untraced compiler/VM side structures.
 
 ## Interaction with aliases
 
-Rank 8 alias equivalence must feed one materialization owner.
+`opt.data.alias-propagation` alias equivalence must feed one materialization owner.
 
 Example:
 
@@ -325,7 +325,7 @@ Target: one materialization when both uses execute along the same reusable path.
 
 ## Interaction with exact inlining
 
-Rank 6/10 may expose whole-value boundaries inside an inline body.
+Exact inlining plus `opt.data.inlined-call-scalarization` may expose whole-value boundaries inside an inline body.
 
 Example:
 

@@ -17,7 +17,7 @@ Rank status describes the result verified for that rank; it does not automatical
 | Rank | Ticket(s) | Log | Status |
 |---:|---|---|---|
 | 0 | `opt.compile.qualification-baseline` + `opt.runtime.ecom-attribution` | [rank-00-opt.compile.qualification-baseline-opt.runtime.ecom-attribution.md](rank-00-opt.compile.qualification-baseline-opt.runtime.ecom-attribution.md) | `MEASURED_VERIFIED` |
-| 1 | `opt.semantic.finite-grant-certification` / `opt.semantic.finite-grants-and-static-budget-boundary` | [rank-01-opt.semantic.finite-grant-certification.md](rank-01-opt.semantic.finite-grant-certification.md) | `FOCUSED_TESTED` |
+| 1 | `opt.semantic.finite-grant-certification` / `opt.semantic.finite-grant-certification` | [rank-01-opt.semantic.finite-grant-certification.md](rank-01-opt.semantic.finite-grant-certification.md) | `FOCUSED_TESTED` |
 | 2 | `opt.semantic.historical-binder-index` / `opt.semantic.type-parameter-history-index` | [rank-02-opt.semantic.historical-binder-index.md](rank-02-opt.semantic.historical-binder-index.md) | `FOCUSED_TESTED` |
 | 3 | `opt.data.component-field-access-specialization (slice A)` | [rank-03-opt.data.component-field-access-specialization-slice-a.md](rank-03-opt.data.component-field-access-specialization-slice-a.md) | `FOCUSED_TESTED` |
 | 4 | `opt.data.borrowed-string-primitive-access` | [rank-04-opt.data.borrowed-string-primitive-access.md](rank-04-opt.data.borrowed-string-primitive-access.md) | `FOCUSED_TESTED` |

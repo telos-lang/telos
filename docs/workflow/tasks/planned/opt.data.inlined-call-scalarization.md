@@ -68,7 +68,7 @@ The loop should not need:
 Required foundations:
 
 - `opt.proof.optimization-facts`;
-- `opt.call.selected-activation` as canonical fallback;
+- `opt.call.statically-selected-direct-invoke` as canonical fallback;
 - `opt.call.exact-inline`;
 - existing LANG005 virtual product optimizer.
 
@@ -125,7 +125,7 @@ enum InlineValueRef {
 
 or an equivalent typed destination/source model.
 
-Rank 8's `VirtualProductRef` should be reusable here so product aliases and inline parameters use one representation.
+`opt.data.alias-propagation`'s `VirtualProductRef` should be reusable here so product aliases and inline parameters use one representation.
 
 ## Do not clone AST and hope the existing planner discovers everything
 
@@ -242,11 +242,11 @@ Map:
 
 Fresh product locals inside the callee use caller frame slots but retain their own semantic binding identity.
 
-Rank 8 aliases inside the callee should point to these same virtual products.
+`opt.data.alias-propagation` aliases inside the callee should point to these same virtual products.
 
 ## Product-valued return representation
 
-Rank 6's inline result destination must become representation-aware.
+`opt.call.exact-inline`'s inline result destination must become representation-aware.
 
 Conceptual destination:
 
@@ -323,7 +323,7 @@ Current-world inlining or virtual live Family inlining may need:
 ```text
 guard
   hit  -> virtual inline result
-  miss -> rank-5 selected/live activation -> materialized Value result
+  miss -> `opt.call.statically-selected-direct-invoke` / live activation -> materialized Value result
 ```
 
 The two paths must join in one representation.
@@ -354,7 +354,7 @@ Never inspect raw Data storage words on the fallback bridge when represented com
 Nested calls are classified independently.
 
 - exact tiny call -> may recursively inline within depth/code budget;
-- selected non-inlined call -> `opt.call.selected-activation`;
+- selected non-inlined call -> `opt.call.statically-selected-direct-invoke`;
 - dynamic/opaque call receiving product -> `opt.data.lazy-materialization` boundary;
 - callable capability acquisition -> `opt.call.virtual-callable-capability`;
 - constructor/projection -> normal LANG005 product machinery.
@@ -413,7 +413,7 @@ Preserve:
 - caller call-site chain;
 - materialization attribution cause/site.
 
-Rank 6 inline-origin metadata should therefore be attached to product operations too.
+Exact-inline origin metadata should therefore be attached to product operations too.
 
 ## Exact type and generic specialization
 
@@ -495,7 +495,7 @@ Use `opt.data.lazy-materialization` for nested opaque calls instead of materiali
 
 ### Phase H — guarded fallback bridge
 
-On guard miss, use `opt.call.selected-activation`/live Family fallback and decompose exact materialized results into virtual leaves when the caller continuation wants virtual representation.
+On guard miss, use `opt.call.statically-selected-direct-invoke`/live Family fallback and decompose exact materialized results into virtual leaves when the caller continuation wants virtual representation.
 
 ### Phase I — liveness/slot reuse
 
@@ -631,8 +631,8 @@ Collect at minimum:
 
 Then rerank:
 
-- projection remains dominant -> promote `opt.data.prepared-projection`;
-- one-field Data allocation remains large -> reconsider `opt.data.compact-i32`;
+- projection remains dominant -> promote `opt.data.component-field-access-specialization`;
+- one-field Data allocation remains large -> reconsider `opt.data.compact-immutable-values`;
 - non-inlined exact calls dominate -> promote `opt.call.unboxed-product-abi`;
 - service/safepoint cost dominates -> prioritize runtime ticket;
 - numeric guards dominate -> revisit numeric-range proof;

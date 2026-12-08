@@ -28,10 +28,10 @@ SBUD owns semantic resource authority and budget correctness. It does not duplic
 | [opt.semantic.inference-relation-projection-proof-work](../../../workflow/tasks/open/opt.semantic.inference-relation-projection-proof-work.md) | Budget integration requirements for solver/proof optimizations | P1 | OPEN | 002, 003; uses SCO work |
 | [opt.semantic.coverage-gadt-row-budget-scaling](../../../workflow/tasks/open/opt.semantic.coverage-gadt-row-budget-scaling.md) | Coverage/GADT search and row resource gates | P1 | OPEN | 001, 003 |
 | [opt.semantic.flow-state-work-and-memory-accounting](../../../workflow/tasks/closed/opt.semantic.flow-state-work-and-memory-accounting.md) | Flow structural work + detached reconciliation | P0–P1 | Structural; release qualification pending | 002, 003 |
-| [opt.semantic.finite-grants-and-static-budget-boundary](../../../workflow/tasks/open/opt.semantic.finite-grants-and-static-budget-boundary.md) | Repeated finite grants and static budget boundary | P0 | Partial; certification → opt.semantic.finite-grant-certification | 002 |
+| [opt.semantic.finite-grant-certification](../../../workflow/tasks/open/opt.semantic.finite-grant-certification.md) | Repeated finite grants and static budget boundary | P0 | Partial; certification → opt.semantic.finite-grant-certification | 002 |
 | [opt.semantic.scaling-regression-and-qualification](../../../workflow/tasks/open/opt.semantic.scaling-regression-and-qualification.md) | Scanner/scaling/cold-warm qualification | P0 | OPEN | instrumentation first |
 | [opt.semantic.bounded-authoritative-relation-calls](../../../workflow/tasks/closed/opt.semantic.bounded-authoritative-relation-calls.md) | Unbounded boolean relation wrappers in authoritative code | P0 correctness | Structural; release qualification pending | 001, coordinate 002 |
-| [opt.semantic.budget-dimension-ownership-and-enforcement](../../../workflow/tasks/open/opt.semantic.budget-dimension-ownership-and-enforcement.md) | Inert/ambiguous budget dimensions | P0–P1 policy | OPEN | 002, 003, 009 |
+| [opt.semantic.remaining-budget-coverage](../../../workflow/tasks/open/opt.semantic.remaining-budget-coverage.md) | Inert/ambiguous budget dimensions | P0–P1 policy | OPEN | 002, 003, 009 |
 
 ## Original recommended patch order
 
@@ -40,7 +40,7 @@ SBUD owns semantic resource authority and budget correctness. It does not duplic
 1. opt.semantic.preserve-resource-outcomes-and-budget-provenance
 2. opt.semantic.bounded-authoritative-relation-calls
 3. opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes
-4. opt.semantic.finite-grants-and-static-budget-boundary
+4. opt.semantic.finite-grant-certification
 
 These should be reviewable without changing solver algorithms or numeric defaults.
 
@@ -57,7 +57,7 @@ These should be reviewable without changing solver algorithms or numeric default
 
 ### Patch group 4 — policy closeout
 
-10. opt.semantic.budget-dimension-ownership-and-enforcement
+10. opt.semantic.remaining-budget-coverage
 11. opt.semantic.scaling-regression-and-qualification final qualification
 
 ## Common invariants
@@ -72,4 +72,4 @@ These should be reviewable without changing solver algorithms or numeric default
 
 ## 2026-12-06 — next-wave reconciliation (supersedes historical planning-state descriptions)
 
-The [semantic compilation next-wave program](../../semantic-compilation-next-wave/README.md) now records focused Rank 12–14 execution evidence. opt.semantic.cfg-worklist-loop-fixed-point-analysis and opt.semantic.probe-local-semantic-reuse remain partial for the broader acceptance criteria described in their tickets; opt.semantic.finite-grants-and-static-budget-boundary remains partial after the Rank 1 atomic-grant fix. opt.semantic.inference-relation-projection-proof-work/007/010/012 remain open. Historical findings and evidence retain their original date and scope; see each ticket and the next-wave verification matrix for current ownership and gates. No release benchmark is claimed here.
+The [semantic compilation next-wave program](../../semantic-compilation-next-wave/README.md) now records focused Rank 12–14 execution evidence. opt.semantic.cfg-worklist-loop-fixed-point-analysis and opt.semantic.probe-local-semantic-reuse remain partial for the broader acceptance criteria described in their tickets; opt.semantic.finite-grant-certification remains partial after the Rank 1 atomic-grant fix. opt.semantic.inference-relation-projection-proof-work/007/010/012 remain open. Historical findings and evidence retain their original date and scope; see each ticket and the next-wave verification matrix for current ownership and gates. No release benchmark is claimed here.

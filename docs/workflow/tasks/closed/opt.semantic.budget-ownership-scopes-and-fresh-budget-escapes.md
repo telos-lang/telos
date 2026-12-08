@@ -7,7 +7,7 @@ ticket_code: T0079
 Priority: **P0 architecture**  
 State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending opt.runtime.observability-and-performance-qualification)  
 Depends on: opt.semantic.preserve-resource-outcomes-and-budget-provenance  
-Coordinates: opt.semantic.finite-grants-and-static-budget-boundary, opt.semantic.bounded-authoritative-relation-calls
+Coordinates: opt.semantic.finite-grant-certification, opt.semantic.bounded-authoritative-relation-calls
 
 ## Objective
 

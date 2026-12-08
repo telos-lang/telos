@@ -1,0 +1,4 @@
+exit 0
+ACQ035C manufacturing requirements(_,quantity) elapsed_ms=1031.150 result=Err(Validation(ReferentialIntegrity("reconstructed stored dependency fingerprint mismatch: 9d33bba47854a8b4c0e8dcdfe122dafb != 7a506038ec2eda372e21b4fffc720602")))
+ACQ035C query sortOrders(_,by) elapsed_ms=451.918 result=Err(Validation(ReferentialIntegrity("reconstructed stored dependency fingerprint mismatch: 0385a4a1212ed53cbe80085cc5b05df8 != 8f5b9e6da73b7e210ad52f4ec651509e")))
+ACQ035C properties reserveThenReleaseRestoresEverySmallStockState() elapsed_ms=1021.003 result=Err(Validation(ReferentialIntegrity("reconstructed stored dependency fingerprint mismatch: 383ab65007bc90fcff0db5a60786d412 != c919ce338261899a2d76a8941a098459")))

@@ -110,6 +110,6 @@ The sequence below refines the parent priorities without changing their verdicts
 13. [opt.runtime.dispatch-world-batched-publication](../../../../workflow/tasks/open/opt.runtime.dispatch-world-batched-publication.md): Batch dispatch-world publication.
 14. [opt.data.borrowed-string-primitive-access](../../../../workflow/tasks/closed/opt.data.borrowed-string-primitive-access.md): Borrow string and join operands.
 15. [opt.bytecode.compact-bytecode-cache-site-storage](../../../../workflow/tasks/closed/opt.bytecode.compact-bytecode-cache-site-storage.md): Store caches only for eligible bytecode sites.
-16. [opt.semantic.lexical-scope-symbol-index](../../../../workflow/tasks/open/opt.semantic.lexical-scope-symbol-index.md): Index active lexical bindings by symbol.
+16. [opt.semantic.lexical-symbol-index](../../../../workflow/tasks/open/opt.semantic.lexical-symbol-index.md): Index active lexical bindings by symbol.
 17. [opt.frontend.parser-cursor-consume-without-token-clone](../../../../workflow/tasks/closed/opt.frontend.parser-cursor-consume-without-token-clone.md): Consume discarded parser tokens without cloning.
 18. [opt.runtime.borrowed-bigint-native-operands](../../../../workflow/tasks/open/opt.runtime.borrowed-bigint-native-operands.md): Borrow heap-backed BigInt operands.

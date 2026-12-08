@@ -1,6 +1,6 @@
-# Rank 1 — opt.semantic.finite-grant-certification / opt.semantic.finite-grants-and-static-budget-boundary: Atomic Finite Grant Publication
+# Rank 1 — opt.semantic.finite-grant-certification / opt.semantic.finite-grant-certification: Atomic Finite Grant Publication
 
-- **Tickets:** [opt.semantic.finite-grant-certification](../../../../workflow/tasks/open/opt.semantic.finite-grant-certification.md), [opt.semantic.finite-grants-and-static-budget-boundary](../../../../workflow/tasks/open/opt.semantic.finite-grants-and-static-budget-boundary.md)
+- **Tickets:** [opt.semantic.finite-grant-certification](../../../../workflow/tasks/open/opt.semantic.finite-grant-certification.md), [opt.semantic.finite-grant-certification](../../../../workflow/tasks/open/opt.semantic.finite-grant-certification.md)
 - **Rank result:** Grant-publication correction implemented and focused-tested. opt.semantic.finite-grant-certification remains open pending full probe/final identity, cancellation/retry, and static-fuel certification.
 
 ## What Changed

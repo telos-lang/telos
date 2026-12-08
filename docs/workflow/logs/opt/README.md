@@ -7,7 +7,7 @@ One Markdown file per independently achieved improvement, named after the optimi
 
 These are naming examples, **not completed entries**. Do not create placeholder achievement records. Use a suffix when multiple independent improvements share a date/system. Do not use vague names such as `optimization-progress-01.md`.
 
-Create a record only after an implementation and its relevant correctness and performance/structural checks have completed. Use [the template](../log-template.md). If only structural evidence exists, label it STRUCTURAL_VERIFIED and state which timing/memory measurements are pending; if matched workload measurements exist, label MEASURED_VERIFIED and give units, build configuration and variation. A partial package pass is not a full package certification.
+Create a record only after an implementation and its relevant correctness and performance/structural checks have completed. Use [the template](../../../plans/optimization/log-template.md). If only structural evidence exists, label it STRUCTURAL_VERIFIED and state which timing/memory measurements are pending; if matched workload measurements exist, label MEASURED_VERIFIED and give units, build configuration and variation. A partial package pass is not a full package certification.
 
 Update the applicable task and subplan status with a relative link to its log. Retain raw evidence in the subplan evidence area, with reproducible commands and source/artifact fingerprints. Later corrections append an erratum or link a superseding log, rather than silently rewriting earlier numbers. Include all relevant regressions, negative findings and trade-offs.
 
@@ -54,3 +54,117 @@ Workspace setup itself claims no achieved improvements. Verified records are ind
 - [2026-12-07-semantic-candidate-index-and-selector-buckets.md](2026-12-07-semantic-candidate-index-and-selector-buckets.md)
 - [2026-12-07-semantic-relation-cache-hit-path.md](2026-12-07-semantic-relation-cache-hit-path.md)
 - [2026-12-07-semantic-substitution-closed-disjoint-deps.md](2026-12-07-semantic-substitution-closed-disjoint-deps.md)
+
+## 2026-12-07 — archon check structural optimization
+
+- [2026-12-07-archon-check-skip-discarded-compiler-image.md](2026-12-07-archon-check-skip-discarded-compiler-image.md)
+- [2026-12-07-semantic-module-value-body-staging.md](2026-12-07-semantic-module-value-body-staging.md)
+- [2026-12-07-archon-check-exact-noop-freshness.md](2026-12-07-archon-check-exact-noop-freshness.md)
+
+## 2026-12-08 — artifact runtime authority validation
+
+- [2026-12-08-artifact-index-runtime-execution-authority.md](2026-12-08-artifact-index-runtime-execution-authority.md)
+
+## 2026-12-08 — native signature context reuse
+
+- [2026-12-08-semantic-reuse-native-signature-context.md](2026-12-08-semantic-reuse-native-signature-context.md)
+
+## 2026-12-08 — wrapper bootstrap, provenance and native availability
+
+- [2026-12-08-check-wrapper-bootstrap-provenance-availability.md](2026-12-08-check-wrapper-bootstrap-provenance-availability.md)
+
+## 2026-12-08 — incremental graph source revision reuse
+
+- [2026-12-08-incremental-graph-source-revision-reuse.md](2026-12-08-incremental-graph-source-revision-reuse.md)
+
+## 2026-12-08 — incremental artifact reversion parity
+
+- [2026-12-08-incremental-artifact-reversion-parity.md](2026-12-08-incremental-artifact-reversion-parity.md)
+
+## 2026-12-08 — exact historical generation restoration
+
+- [2026-12-08-historical-generation-restoration.md](2026-12-08-historical-generation-restoration.md)
+
+## 2026-12-08 — canonical runtime intrinsic registry projection
+
+- [2026-12-08-runtime-intrinsic-registry-projection.md](2026-12-08-runtime-intrinsic-registry-projection.md)
+
+## 2026-12-08 — executable provenance indexes and storage reclamation
+
+- [2026-12-08-executable-provenance-indexes.md](2026-12-08-executable-provenance-indexes.md)
+
+## 2026-12-08 — retrospective ACQ result reconciliation
+
+- [2026-12-07-semantic-borrow-current-callable-signatures.md](2026-12-07-semantic-borrow-current-callable-signatures.md) — ACQ-004
+- [2026-12-08-universe-single-authenticated-container-load.md](2026-12-08-universe-single-authenticated-container-load.md) — ACQ-006
+- [2026-12-08-semantic-single-source-callable-identity-resolution.md](2026-12-08-semantic-single-source-callable-identity-resolution.md) — ACQ-007
+- [2026-12-08-artifact-index-wrapper-body-provenance.md](2026-12-08-artifact-index-wrapper-body-provenance.md) — ACQ-010
+- [2026-12-08-runtime-wrapper-narrow-catalog-authority.md](2026-12-08-runtime-wrapper-narrow-catalog-authority.md) — ACQ-011
+- [2026-12-08-executable-provenance-in-place-transfer.md](2026-12-08-executable-provenance-in-place-transfer.md) — ACQ-012
+- [2026-12-08-semantic-native-owner-availability-receipts.md](2026-12-08-semantic-native-owner-availability-receipts.md) — ACQ-013
+- [2026-12-08-executable-forwarded-conformance-caller-index.md](2026-12-08-executable-forwarded-conformance-caller-index.md) — ACQ-018
+- [2026-12-08-executable-nested-prototype-capture-adjacency.md](2026-12-08-executable-nested-prototype-capture-adjacency.md) — ACQ-019
+
+Existing dedicated results remain indexed above. Combined records link to standalone slices; structural-only records do not assert isolated timing gains. See [complete ACQ register](../../plans/archon-check-performance-qualification/tickets/README.md).
+
+## 2026-12-08 — artifact admission attribution and transport reuse
+
+- [2026-12-08-artifact-reuse-authenticated-package-transport.md](2026-12-08-artifact-reuse-authenticated-package-transport.md) — ACQ-021; ACQ-020 analysis linked in the ticket register.
+
+
+## 2026-12-08 — callable-analysis importer
+
+- [2026-12-08-artifact-elide-duplicate-binding-denotation-import.md](2026-12-08-artifact-elide-duplicate-binding-denotation-import.md)
+
+The negative changed-source acquisition experiment and dependency separation gate are recorded in the qualification analysis, not as achieved speedups.
+
+
+## 2026-12-08 — generic conformance candidate matching
+
+- [2026-12-08-semantic-share-conformance-exact-match-slice.md](2026-12-08-semantic-share-conformance-exact-match-slice.md)
+
+## 2026-12-08 — guarded dispatch candidate authority
+
+- [2026-12-08-semantic-guarded-dispatch-candidate-authority.md](2026-12-08-semantic-guarded-dispatch-candidate-authority.md)
+
+
+## 2026-12-08 — prepared guarded discovery authority
+
+- [2026-12-08-semantic-prepare-guarded-discovery-authority.md](2026-12-08-semantic-prepare-guarded-discovery-authority.md)
+
+
+- [2026-12-08-semantic-contextual-dispatch-proof-read-frontier.md](2026-12-08-semantic-contextual-dispatch-proof-read-frontier.md)
+
+
+- [2026-12-08-semantic-live-conformance-discovery-partitions.md](2026-12-08-semantic-live-conformance-discovery-partitions.md)
+
+
+- [2026-12-08-semantic-contextual-rejected-supertrait-contract-authority.md](2026-12-08-semantic-contextual-rejected-supertrait-contract-authority.md)
+
+
+- [2026-12-08-semantic-contextual-rejected-witness-plan-authority.md](2026-12-08-semantic-contextual-rejected-witness-plan-authority.md)
+
+
+- [2026-12-08-semantic-prior-body-value-acquisition-and-exact-prefix-reuse.md](2026-12-08-semantic-prior-body-value-acquisition-and-exact-prefix-reuse.md)
+
+
+- [2026-12-08-semantic-callable-body-acquisition-eligibility-census.md](2026-12-08-semantic-callable-body-acquisition-eligibility-census.md)
+
+
+- [2026-12-08-semantic-checked-body-send-facts-roundtrip.md](2026-12-08-semantic-checked-body-send-facts-roundtrip.md)
+
+
+- [2026-12-08-semantic-checked-body-ecom-roundtrip-and-authority-blockers.md](2026-12-08-semantic-checked-body-ecom-roundtrip-and-authority-blockers.md)
+
+
+- [2026-12-08-semantic-source-native-binding-relocation.md](2026-12-08-semantic-source-native-binding-relocation.md)
+
+
+- [2026-12-08-semantic-checked-body-source-attachment-receipt.md](2026-12-08-semantic-checked-body-source-attachment-receipt.md)
+
+
+- [2026-12-08-semantic-portable-data-declaration-fingerprints.md](2026-12-08-semantic-portable-data-declaration-fingerprints.md)
+
+
+- [2026-12-08-semantic-portable-observed-dependency-frontier.md](2026-12-08-semantic-portable-observed-dependency-frontier.md) — ACQ-037 B.1/B.2 typed 15-family frontier and receiving currentness.
+- [2026-12-08-semantic-portable-enum-declaration-fingerprints.md](2026-12-08-semantic-portable-enum-declaration-fingerprints.md) — ACQ-037 C enum portability/completeness.

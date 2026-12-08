@@ -4,8 +4,8 @@ Each optimization ticket lives directly in `planned/`, `open/`, or `closed/`. Na
 
 | Lifecycle | Tickets | Meaning |
 |---|---:|---|
-| [Planned](planned/) | 25 | Deferred or not yet authorized to start. |
-| [Open](open/) | 75 | Work or acceptance evidence remains. Partly implemented tickets stay open until their stated completion criteria are met. |
+| [Planned](planned/) | 27 | Deferred or not yet authorized to start. |
+| [Open](open/) | 72 | Work or acceptance evidence remains. Partly implemented tickets stay open until their stated completion criteria are met. |
 | [Closed](closed/) | 44 | Ticket completion criteria are met and recorded as closed. |
 
 The structured task system at `docs/tasks/` keeps its own lifecycle and tooling.

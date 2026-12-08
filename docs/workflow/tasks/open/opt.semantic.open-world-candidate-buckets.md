@@ -45,3 +45,30 @@ For each resolver build a table of lookup input, enumeration universe, candidate
 **Example:** checking a previously unimplemented T for H records the empty exact bucket and applicable fallback buckets. Adding T for K must not invalidate the H query unless a shared generic candidate actually changes; adding a matching blanket implementation must invalidate it. Changing constraint on an existing matching candidate must invalidate the proof through its signature/guard product.
 
 Patch order: instrument existing reads → introduce producer and reverse update index → audit empty/fallback paths → add stable keys/fingerprint canonicalization → classify certified families in persistence policy → run matching/unrelated/ambiguity/visibility/deletion tests. Keep uncertified families SessionOnly; a global authority fallback may be correct but is not a locality win. Explicitly test shadowed candidate becoming visible after deletion.
+
+
+## 2026-12-08 — explicit candidate observation slice
+
+[ACQ-025/026](../../plans/archon-check-performance-qualification/analysis/open-world-dispatch-observations-and-exact-match-reuse.md): ordinary fallback now observes existing explicit candidate buckets before selection; six-revision incremental/cold test passes. Share exact match slice within generic proof dependency capture. Guarded rule selector discovery, competing proof prerequisites, associated selector base and trait/target catalog partition remain open. No persistence-policy change.
+
+
+## 2026-12-08 — guarded selector discovery
+
+[ACQ-027](../../plans/archon-check-performance-qualification/analysis/guarded-dispatch-selector-authority.md) adds live selector/side guarded discovery root (including empty); eight-revision regression passes. Separate root preserves explicit bucket contract and wire format. Rejected proof antecedents and other lookup families remain open.
+
+
+## 2026-12-08 — prepared guarded discovery authority
+
+[ACQ-028](../../plans/archon-check-performance-qualification/analysis/prepared-guarded-discovery-authority.md): exact parity with uncached ACQ-027 discovery, prepared once per revision, direct empty lookup. 19/19 incremental integration tests and Ecom smoke pass; no qualified speedup. Rejected candidate prerequisites and other families remain uncertified.
+
+
+[ACQ-029](../../plans/archon-check-performance-qualification/analysis/contextual-dispatch-proof-read-frontier.md): observe contextual attempted propositions and source owner catalogs. Exact/target-wide discovery, witness and contract completeness remain open.
+
+
+[ACQ-030](../../plans/archon-check-performance-qualification/analysis/live-conformance-discovery-partitions.md): actual exact and target-wide discovery roots cover implied-parent emergence from third module. Existing coarse catalogs retained; complete witness/contract and other authority before partition promotion.
+
+
+[ACQ-031](../../plans/archon-check-performance-qualification/analysis/contextual-rejected-supertrait-contract-authority.md): existing rejected child-contract implication reads now recorded through TraitSurface; baseline stale dispatch reproduced, candidate cold parity and 23/23 integration. Finite read-family backlog recorded; rejected witness/absence, nested resolver, projections and portable certification remain open.
+
+
+[ACQ-032](../../plans/archon-check-performance-qualification/analysis/contextual-rejected-witness-plan-authority.md): existing exact witness plan observed even when rejected by completeness/constraints; baseline cold parity passes, candidate exact dependency and 24/24 incremental. Missing/provisional/retired plans and other read families still unverified. No persistence promotion or coarse authority removal.

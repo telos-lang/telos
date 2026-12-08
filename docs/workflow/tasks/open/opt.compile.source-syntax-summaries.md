@@ -50,3 +50,9 @@ Use [structural_hash.rs](../../../../telos-ast/src/structural_hash.rs), [module 
 Keep body digest and attachment/range digest separately. A body edit can affect inferred return products despite unchanged signature syntax. Whitespace edits may shift every range: don't serve old diagnostic spans unless remapped or rebuilt. Include schema/producer version in durable encoding and distinguish absent optional value from empty. Use canonical stable identity even when overload insertion moves ordinal positions; if existing owner discriminator cannot disambiguate overloads safely, invalidate the affected owner bucket rather than guessing.
 
 Build summaries in changed parse/link modules, compare previous by stable key, emit added/changed/retired sets. Wire to opt.compile.pre-provider-query-gates (slice B). Demonstrate declaration-local work on a wide module, not only modules without structural changes. Avoid persisting duplicate entire ASTs.
+
+## 2026-12-08 — plan-local ACQ implementation record reconciliation
+
+- [ACQ-007 — Resolve declaration contract source identities once](../../plans/archon-check-performance-qualification/tickets/ACQ-007-single-source-callable-identity-resolution.md) · [result](../../logs/opt/2026-12-08-semantic-single-source-callable-identity-resolution.md) — STRUCTURAL_VERIFIED — focused; isolated timing benefit unproven.
+
+Existing lifecycle and acceptance gates remain unchanged; these are retrospective scoped records, not new global tasks.

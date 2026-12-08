@@ -70,13 +70,13 @@ Verified correction:
 - the callback is replayed by fixed-point analysis;
 - repeated grant is a concrete current defect.
 
-opt.semantic.finite-grants-and-static-budget-boundary now requires idempotent site-scoped grants and a non-increasable hard ledger.
+opt.semantic.finite-grant-certification now requires idempotent site-scoped grants and a non-increasable hard ledger.
 
 ### DiagnosticNotes dimension
 
 New verification found `max_diagnostic_notes` configured but not read/charged in production source.
 
-New opt.semantic.budget-dimension-ownership-and-enforcement owns budget-dimension inventory and cleanup.
+New opt.semantic.remaining-budget-coverage owns budget-dimension inventory and cleanup.
 
 ### CFG capability
 
@@ -96,7 +96,7 @@ Resolved boundary:
 
 - SBUD owns resource semantics, loop replay, terminal correctness and budget qualification;
 - SCO owns concrete solver/data-structure optimization.
-- New opt.semantic.inference-provenance-local-merge and opt.semantic.row-unification-streaming-diff are included in SBUD coordination.
+- New opt.semantic.inference-provenance-local-merge and opt.semantic.row-streaming-diff are included in SBUD coordination.
 
 ## Workspace structure verification
 
@@ -118,7 +118,7 @@ The workspace intentionally does not create empty probes/scripts/evidence/journa
 Ticket sequence is contiguous:
 
 ~~~text
-opt.semantic.preserve-resource-outcomes-and-budget-provenance .. opt.semantic.budget-dimension-ownership-and-enforcement
+opt.semantic.preserve-resource-outcomes-and-budget-provenance .. opt.semantic.remaining-budget-coverage
 ~~~
 
 P0 correctness tickets are separated from measurement and algorithmic work.
@@ -178,7 +178,7 @@ tickets/
 verification/
 ~~~
 
-The ticket register contains a contiguous **opt.semantic.preserve-resource-outcomes-and-budget-provenance through opt.semantic.budget-dimension-ownership-and-enforcement** sequence plus its README.
+The ticket register contains a contiguous **opt.semantic.preserve-resource-outcomes-and-budget-provenance through opt.semantic.remaining-budget-coverage** sequence plus its README.
 
 ### Relative-link check
 
@@ -199,7 +199,7 @@ The final plan consistently records:
 
 - opt.semantic.inference-worklist-solver/opt.semantic.inference-provenance-local-merge for inference worklist/provenance locality;
 - opt.semantic.relation-context-memoization/opt.semantic.borrowed-relation-views-and-scratch-elision for relation optimization;
-- opt.semantic.row-solver-transaction-journal/opt.semantic.row-normalization-and-lacks-index/opt.semantic.row-unification-streaming-diff for row transaction/normalization/shape-temporary optimization;
+- opt.semantic.row-solver-transaction-journal/opt.semantic.row-normalization-and-lacks-index/opt.semantic.row-streaming-diff for row transaction/normalization/shape-temporary optimization;
 - opt.semantic.substitution-and-projection-rewrite-memoization for substitution/projection reuse;
 - opt.runtime.allocation-and-memory-observability/opt.runtime.observability-and-performance-qualification for broad structural/performance observability;
 - opt.semantic.work-attribution-and-budget-diagnostics for query-budget work/source/loop attribution;

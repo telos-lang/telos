@@ -61,7 +61,7 @@ The target solver may cache/reuse semantic subwork during stabilization, but fin
 
 - inference worklist/provenance locality: opt.semantic.inference-worklist-solver/opt.semantic.inference-provenance-local-merge;
 - relation memoization/traversal: opt.semantic.relation-context-memoization/opt.semantic.borrowed-relation-views-and-scratch-elision;
-- row transaction/normalization/shape temporaries: opt.semantic.row-solver-transaction-journal/opt.semantic.row-normalization-and-lacks-index/opt.semantic.row-unification-streaming-diff;
+- row transaction/normalization/shape temporaries: opt.semantic.row-solver-transaction-journal/opt.semantic.row-normalization-and-lacks-index/opt.semantic.row-streaming-diff;
 - substitution/projection reuse: opt.semantic.substitution-and-projection-rewrite-memoization;
 - broad observability: opt.runtime.allocation-and-memory-observability/opt.runtime.observability-and-performance-qualification.
 

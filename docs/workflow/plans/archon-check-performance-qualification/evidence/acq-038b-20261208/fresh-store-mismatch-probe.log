@@ -1,0 +1,4 @@
+exit 0
+ACQ035C properties reserveThenReleaseRestoresEverySmallStockState() elapsed_ms=8.178 result=Err(Validation(ReferentialIntegrity("exact checked-body dependency frontier was not captured")))
+ACQ035C manufacturing requirements(_,quantity) elapsed_ms=7.626 result=Err(Validation(ReferentialIntegrity("exact checked-body dependency frontier was not captured")))
+ACQ035C query sortOrders(_,by) elapsed_ms=7.721 result=Err(Validation(ReferentialIntegrity("exact checked-body dependency frontier was not captured")))

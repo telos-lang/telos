@@ -1,0 +1,9 @@
+    Finished `test` profile [unoptimized] target(s) in 0.25s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/telos_semantic-a56b77083e71a996)
+
+running 1 test
+live source-only send facts: proven=2, checked=2, receiver_surfaces=2, base_omission_sites=4, bilateral=1, validity_dependencies=11
+test artifact::export::checked_body_roundtrip::source_send_facts_roundtrip_through_fresh_type_store ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 807 filtered out; finished in 3.51s
+

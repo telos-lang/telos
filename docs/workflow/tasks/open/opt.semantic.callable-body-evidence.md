@@ -45,3 +45,53 @@ Create a dependency census per body path: direct syntax, checked signature/defin
 Persisted graph is an advisory cache, not independent semantic authority. Schema validation and content digests alone do not certify that an arbitrary persisted graph lists every dependency. Bind evidence to the admitted prior semantic products, producer, project and dependency world; document trusted local-cache assumptions or independently revalidate proof/dependency completeness. If evidence is corrupt, inconsistent or untrusted under the applicable threat model, reject it and recompute. Do not permit cache rows to mint a witness or executable authority. Coordinate opt.artifact.authenticated-admission-reuse trust policy without conflating semantic cache and executable admission.
 
 Add a regression where a previously absent candidate becomes available, a stale graph omits that bucket edge, and warm result must match clean under the stated threat model. Fuzz malformed keys, duplicate/unsorted edges, unknown versions and budget limits. Keep graph/value evidence isolated in transactional generation; cancellation must not publish a partial graph.
+
+
+## 2026-12-08 — explicit candidate discovery edge
+
+[ACQ-025/026](../../plans/archon-check-performance-qualification/analysis/open-world-dispatch-observations-and-exact-match-reuse.md) adds ordinary explicit bucket observations and removes duplicate exact matching during generic-conformance dependency recording. This is only one dependency family; no cross-process CallableBody evidence certification or policy promotion.
+
+
+## 2026-12-08 — guarded selector body observation
+
+[ACQ-027](../../plans/archon-check-performance-qualification/analysis/guarded-dispatch-selector-authority.md) records guarded discovery read in live body graph, validates publication, replay and tentative read. No portable dependency row, no persistence-policy promotion. Complete rejected candidate prerequisite/lexical evidence contract before cross-process body certification.
+
+
+## 2026-12-08 — guarded observation fixed-cost reduction
+
+[ACQ-028](../../plans/archon-check-performance-qualification/analysis/prepared-guarded-discovery-authority.md) preserves live observations with bounded prepared authority; no portable or cross-process promotion. Next capture rejected proof dependencies under contextual/global authority distinction.
+
+
+[ACQ-029](../../plans/archon-check-performance-qualification/analysis/contextual-dispatch-proof-read-frontier.md): scoped rejected-candidate catalog observations, no portable promotion.
+
+
+[ACQ-030](../../plans/archon-check-performance-qualification/analysis/live-conformance-discovery-partitions.md): live contextual discovery observations now include actual index partitions, including negatives. 22/22 integration; no portable promotion. T0094 remains partial.
+
+
+[ACQ-031](../../plans/archon-check-performance-qualification/analysis/contextual-rejected-supertrait-contract-authority.md): existing rejected child-contract implication reads now recorded through TraitSurface; baseline stale dispatch reproduced, candidate cold parity and 23/23 integration. Finite read-family backlog recorded; rejected witness/absence, nested resolver, projections and portable certification remain open.
+
+
+[ACQ-032](../../plans/archon-check-performance-qualification/analysis/contextual-rejected-witness-plan-authority.md): existing exact witness plan observed even when rejected by completeness/constraints; baseline cold parity passes, candidate exact dependency and 24/24 incremental. Missing/provisional/retired plans and other read families still unverified. No persistence promotion or coarse authority removal.
+
+
+[ACQ-034](../../plans/archon-check-performance-qualification/analysis/callable-body-acquisition-eligibility-census.md): observed Ecom root edit 298 bodies, no strict literal getter candidates; relaxed no-known-omission/structural-only frontier 2 bodies/0.74 ms, module functions 1653/1943 ms. Diagnostic screen is not certification. Prioritize source-complete module-function checked value/observed edge roundtrip, then measured pre-provider acquisition. No task gate closed.
+
+
+[ACQ-035 A/B](../../plans/archon-check-performance-qualification/analysis/checked-body-send-facts-roundtrip.md): test-only source-only send and bilateral facts canonical relocation roundtrip passed, 3/3 focused unit tests. No full checked value, observed fingerprint frontier, source-movement relocation, provider avoidance or persistence. ACQ-035 partial.
+
+
+[ACQ-035 C](../../plans/archon-check-performance-qualification/analysis/checked-body-ecom-roundtrip-and-authority-blockers.md): real Ecom source-owned diagnostic roundtrip V1 base/sidecar/phase 3/3, original product fingerprint 1/3 due suspected dense binding-ID relocation mismatch. Native edge sets same, six changed DataDeclaration fingerprints. No cache admission. T0094/T0095 remain open.
+
+
+[ACQ-036 A](../../plans/archon-check-performance-qualification/analysis/source-native-binding-relocation.md): source-native binding relocation resolves observed Ecom body FP mismatch (3/3 cold and edited, V2/base/supplement parity). Explicit diagnostic map, ordinary dense unchanged. T0094/T0095 remain open: authenticated completeness, complete source fields, portable exact frontier, provider avoidance and costs.
+
+
+[ACQ-036 B](../../plans/archon-check-performance-qualification/analysis/checked-body-source-attachment-receipt.md): exact-module in-memory trusted receipt and independent formal attachment reconstruction 6/6 on selected Ecom bodies. Durable producer and source relocation authority, complete source facts and portable observed edges outstanding. No admission or provider avoidance.
+
+
+[ACQ-037 A](../../plans/archon-check-performance-qualification/analysis/portable-data-declaration-fingerprints.md): portable DataDeclaration fingerprints repair reproduced raw-slot false-red/false-green; real Ecom selected observed edges stable 219/219 across edit, six prior changed observations eliminated. Exact portable edge codec, full source facts and durable value authority open. No provider avoidance.
+
+
+## 2026-12-08 — ACQ-037 B/C portable frontier/currentness and enum authority
+
+[ACQ-037 B](../../plans/archon-check-performance-qualification/analysis/portable-observed-callable-dependency-frontier.md) now transports the exact selected CallableBody observation frontier through typed stable keys: 15/15 families, 219/219 Ecom observations, no lost/added/changed rows, fail-closed duplicate/conflict/incomplete/unsupported handling. Receiving currentness reuses SemanticDb live-publication validation and distinguishes current empty authority from missing/noncurrent authority. [ACQ-037 C](../../plans/archon-check-performance-qualification/analysis/portable-enum-declaration-fingerprints.md) repairs EnumDeclaration arena-local fingerprints and audited completeness omissions. No cross-process cache or body installation yet; T0094 remains open.

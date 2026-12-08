@@ -204,6 +204,7 @@ Every build reports exactly one disposition and its cause:
 | Disposition | Meaning |
 |---|---|
 | `Unchanged` | Current generation is fresh. Nothing compiled, nothing written. |
+| `Restored` | A retained exact-input generation was independently admitted and made current; no compilation or new object. |
 | `Reassembled` | Only `container` changed. Products reused; container re-encoded. |
 | `Relowered` | Only `lowering` (and possibly `container`) changed. Semantic world reused; executable products rebuilt. |
 | `Incremental` | Some sources or dependencies changed. Warm start; only invalidated products recomputed. |
@@ -221,7 +222,12 @@ ordinary source edit when a usable previous generation exists.
 2. read current pointer -> previous generation (absent, invalid -> none)
 3. compute inputs: source fingerprints (via sources.idx), producer
    fingerprints, BuildKey
-4. fresh?                              -> Unchanged; release; done
+4. current fresh?                      -> Unchanged; release; done
+   retained exact BuildKey candidate?  -> compare complete manifest inputs,
+                                          verify object digest, ordinary admission;
+                                          if admitted, perform steps 11–13,
+                                          report Restored; release; done
+   missing/rejected candidate          -> continue normal stage selection
 5. choose disposition from the differences
 6. create staging/<txn>/
 7. build (warm start from previous generation where allowed)
@@ -235,6 +241,15 @@ ordinary source edit when a usable previous generation exists.
 13. refresh output projection: write sibling temp, fsync, rename
 14. release lock
 ```
+
+A historical generation is not trusted because its directory name matches.
+The same full input identity and ordinary artifact validation used for a current
+hit apply before promotion. Force-cold bypasses history. Missing or rejected
+history is advisory and must not prevent the current generation's warm start.
+The exact lookup does not enumerate history, change retention policy, or require
+an incremental evidence graph. An independently admitted, fully written
+candidate left before a previous commit can be promoted only by a new explicit
+matching build request; it does not become current merely by existing on disk.
 
 Step 11 is the commit point. Before it, the previous generation is current;
 after it, the new one is, even if step 13 has not happened.

@@ -155,5 +155,5 @@ If inlining either payload expands `Object` above 48 bytes, reject that conversi
 ## Relationship to later work
 
 - `opt.product.small-word-arena-storage` explores a stronger specialized representation for larger small products.
-- `opt.data.compact-i32` is a distinct immediate-Value representation.
+- `opt.data.compact-immutable-values` is a distinct immediate-Value representation.
 - `opt.data.materialization-attribution` determines how much residual materialization remains after compiler elimination.

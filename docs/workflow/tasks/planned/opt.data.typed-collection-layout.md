@@ -22,15 +22,18 @@ Exact transparent collection elements may still occupy universal boxed `Value` s
 
 ## Dependencies
 
-Mature product-layout facts; exact generic specialization; GC/layout contract design.
+Mature product-layout facts; exact generic specialization; `opt.data.materialized-nested-flattening` logical/physical leaf mapping; precise GC/layout contract design; `opt.data.proven-native-slot-layout` where native scalar lanes are used. The first prototype does not require native i64 arrays: flattening product wrappers while retaining universal `Value` leaves is already useful.
 
 ## Planned implementation slices
 
-1. Define eligibility and specialization identity.
-2. Design packed element layout and precise GC maps for reference-containing leaves.
-3. Specify mutation, growth, iteration, reflection, and dynamic bridges.
-4. Prototype one fixed-layout specialization before generalizing.
-5. Measure memory density and iteration throughput against canonical `Value` storage.
+1. Define exact homogeneous-element eligibility and specialization identity.
+2. Reuse the flattened logical product layout from materialized nested products.
+3. Design element stride plus precise GC offsets within each element.
+4. Prototype one fixed-layout AoS specialization before generalizing; do not introduce SoA without profile evidence.
+5. Specify mutation, growth, iteration, reflection, slicing, and dynamic bridges.
+6. Materialize a canonical element `Value` only when an API boundary requires it.
+7. Add native scalar lanes only where numeric/representation facts authorize them.
+8. Measure retained bytes, guest objects per element, and iteration throughput against canonical `Value` storage.
 
 ## Acceptance evidence
 
@@ -41,7 +44,7 @@ Mature product-layout facts; exact generic specialization; GC/layout contract de
 
 ## Start gate
 
-Long-term P3; outside the first execution wave.
+Long-term P3. Begin only after the rank-13 virtualization wave and residual materialized-layout work establish that homogeneous product collections remain a dominant memory/locality cost.
 
 ## Planning discipline
 

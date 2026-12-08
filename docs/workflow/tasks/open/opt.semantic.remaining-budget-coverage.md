@@ -13,7 +13,6 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 
 - [opt.semantic.inference-relation-projection-proof-work](opt.semantic.inference-relation-projection-proof-work.md)
 - [opt.semantic.coverage-gadt-row-budget-scaling](opt.semantic.coverage-gadt-row-budget-scaling.md)
-- [opt.semantic.budget-dimension-ownership-and-enforcement](opt.semantic.budget-dimension-ownership-and-enforcement.md)
 
 [Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 

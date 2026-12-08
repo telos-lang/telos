@@ -45,3 +45,8 @@ The [canonical S6 notes](../../../implementation/ARTF003-incremental-compilation
 Do not skip effective definitions when superclass/member changes alter the inherited surface. Module-level prepass still needs correct addition/removal and name-resolution input; use per-declaration dirty keys with conservative fallback when unknown. If a valid green value is absent, request it and record a provider execution even if evidence remains green. No arbitrary provider execution through an oracle that cannot access current inputs safely.
 
 Test changed declaration signature with unchanged body, superclass edit, constructor field lifecycle, imported alias rebinding, module deletion, and cold-equivalent diagnostics with stale prior source ranges. Inspect both direct query metrics and enclosing structural-pass metrics.
+
+
+## 2026-12-08 — typed prior acquisition and dependency classification
+
+[ACQ-023/024 analysis](../../plans/archon-check-performance-qualification/analysis/selected-importer-and-prior-acquisition.md): typed exact/changed-source acquisition and CheckOnly seed experiment implemented. Ecom edited root reduces body recomputes 362 -> 329 but total debug wall regresses 13.13%; changed-source route remains opt-in, not default. Dependency module-world equality is not semantic authority; exact reuse gate preserved. Existing S8/S9/S12 completion/qualification criteria remain open.

@@ -1,0 +1,24 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+error[E0425]: cannot find function `qualify_reconstructed_callable_body_in_shadow_receiver` in this scope
+    --> telos-semantic/src/db/query.rs:8836:20
+     |
+7027 | / pub(crate) fn qualify_detached_callable_body_in_shadow_receiver(
+7028 | |     callable: &CallableId,
+7029 | |     store: &TypeStore,
+7030 | | ) -> Result<(usize, usize), String> {
+...    |
+7088 | |     ))
+7089 | | }
+     | |_- similarly named function `qualify_detached_callable_body_in_shadow_receiver` defined here
+...
+8836 |           let rows = qualify_reconstructed_callable_body_in_shadow_receiver(
+     |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: a function with a similar name exists
+     |
+8836 -         let rows = qualify_reconstructed_callable_body_in_shadow_receiver(
+8836 +         let rows = qualify_detached_callable_body_in_shadow_receiver(
+     |
+
+For more information about this error, try `rustc --explain E0425`.
+error: could not compile `telos-semantic` (lib test) due to 1 previous error

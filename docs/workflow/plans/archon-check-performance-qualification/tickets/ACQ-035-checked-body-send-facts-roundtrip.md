@@ -1,0 +1,9 @@
+# ACQ-035 — Complete checked module-function value contract
+
+P0, T0094/T0095. PARTIAL_TEST_VERIFIED. A/B test-only prototype restores call_boundary, caller_surface and bilateral_dispatch through existing canonical expression ordinals, stable owner/type references and fresh TypeStore relocation. Live module-function fixture recovers 2 proven, 2 checked, 2 surfaces, 1 bilateral plan/11 dependency identities; canonical re-export and selected negative tests pass; neighboring suite 3/3. Full value equality, source attachment certificate, observed fingerprints, production installation and performance remain outstanding. [Analysis](../analysis/checked-body-send-facts-roundtrip.md) · [Evidence](../evidence/acq-035-20261208/).
+
+
+ACQ-035 C — REAL_WORKLOAD_PARTIAL: [analysis](../analysis/checked-body-ecom-roundtrip-and-authority-blockers.md) and [evidence](../evidence/acq-035c-20261208/). All 3 real Ecom V1 base/sidecar/phase roundtrips pass; body fingerprint 1/3; sparse/dense binding identity mismatch localized, six DataDeclaration observed fingerprints differ across edit despite stable keys. No installation.
+
+
+ACQ-036 A resolves the observed binding relocation fingerprint blocker: real Ecom V1/V2, supplement, native IDs and product fingerprint 3/3 in cold and edited debug builds. [Analysis](../analysis/source-native-binding-relocation.md). Remaining source-only products and authenticated completeness open.

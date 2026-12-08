@@ -48,7 +48,7 @@ Do not create duplicate counters or competing scheduler designs. SCO counters sh
 
 1. `opt.semantic.inference-provenance-local-merge`: obtain focused evidence for the already-landed provenance-local merge; release qualification remains with opt.runtime.observability-and-performance-qualification.
 2. `opt.semantic.semantic-db-transaction-delta-journal`: remove the remaining conditional scheduler snapshot through the opt.compile.scheduler-delta-journal residual slice.
-3. `opt.semantic.row-unification-streaming-diff`: measure and remove avoidable row-unification temporary storage through the opt.semantic.row-streaming-diff residual slice.
+3. `opt.semantic.row-streaming-diff`: measure and remove avoidable row-unification temporary storage through the opt.semantic.row-streaming-diff residual slice.
 4. `opt.semantic.cross-process-body-proof-persistence`: revisit cross-process proof persistence only after candidate-authority and checked-value availability are established.
 5. `opt.semantic.compact-query-id-dependency-graph` and `opt.semantic.parallelism-prerequisites`: retain their measure-first/readiness gates.
 
@@ -60,7 +60,7 @@ Every implementation records exact source identity, tests, structural counters, 
 
 ## 2026-12-06 — next-wave reconciliation (supersedes historical planning-state descriptions)
 
-The [semantic compilation next-wave program](../semantic-compilation-next-wave/README.md) records current residual slices. opt.semantic.type-parameter-history-index's historical binder scan is resolved and focused-tested in Rank 2. opt.semantic.semantic-db-transaction-delta-journal remains partial because the scheduler clone remains; opt.semantic.inference-provenance-local-merge needs focused evidence; opt.semantic.cross-process-body-proof-persistence still requires candidate authority and checked-value availability. opt.semantic.row-unification-streaming-diff row allocation remains open. opt.semantic.definitive-relation-scope/010 relation and helper reuse are focused-tested, and the remaining deferred work is listed in the ticket register. See the next-wave status and verification matrix for exact ownership and gates. No release benchmark is claimed here.
+The [semantic compilation next-wave program](../semantic-compilation-next-wave/README.md) records current residual slices. opt.semantic.type-parameter-history-index's historical binder scan is resolved and focused-tested in Rank 2. opt.semantic.semantic-db-transaction-delta-journal remains partial because the scheduler clone remains; opt.semantic.inference-provenance-local-merge needs focused evidence; opt.semantic.cross-process-body-proof-persistence still requires candidate authority and checked-value availability. opt.semantic.row-streaming-diff row allocation remains open. opt.semantic.definitive-relation-scope/010 relation and helper reuse are focused-tested, and the remaining deferred work is listed in the ticket register. See the next-wave status and verification matrix for exact ownership and gates. No release benchmark is claimed here.
 
 ### Next-wave follow-up review
 

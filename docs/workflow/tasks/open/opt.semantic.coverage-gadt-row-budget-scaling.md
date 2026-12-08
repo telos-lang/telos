@@ -7,7 +7,7 @@ ticket_code: T0084
 Priority: **P1**  
 State: OPEN  
 Depends on: opt.semantic.preserve-resource-outcomes-and-budget-provenance, opt.semantic.work-attribution-and-budget-diagnostics  
-Coordinates: opt.compile.incremental-query-locality finite-enum work; opt.semantic.row-solver-transaction-journal/opt.semantic.row-normalization-and-lacks-index/opt.semantic.row-unification-streaming-diff for row algorithms
+Coordinates: opt.compile.incremental-query-locality finite-enum work; opt.semantic.row-solver-transaction-journal/opt.semantic.row-normalization-and-lacks-index/opt.semantic.row-streaming-diff for row algorithms
 
 ## Scope correction
 
@@ -18,7 +18,7 @@ This ticket owns:
 - GADT local proof resource behavior;
 - budget-specific acceptance for row solving.
 
-It does **not** own row solver transaction/normalization/shape-allocation algorithms; opt.semantic.row-solver-transaction-journal, opt.semantic.row-normalization-and-lacks-index and opt.semantic.row-unification-streaming-diff do.
+It does **not** own row solver transaction/normalization/shape-allocation algorithms; opt.semantic.row-solver-transaction-journal, opt.semantic.row-normalization-and-lacks-index and opt.semantic.row-streaming-diff do.
 
 ## Coverage current anchors
 
@@ -68,7 +68,7 @@ Algorithm ownership:
 
 - transactional clone removal: opt.semantic.row-solver-transaction-journal;
 - normalization/lacks indexing: opt.semantic.row-normalization-and-lacks-index;
-- proportional row-difference temporary reduction: opt.semantic.row-unification-streaming-diff.
+- proportional row-difference temporary reduction: opt.semantic.row-streaming-diff.
 
 SBUD gates:
 

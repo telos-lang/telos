@@ -1,0 +1,7 @@
+exit 0
+ACQ035C properties reserveThenReleaseRestoresEverySmallStockState() elapsed_ms=2592.765 result=Err(Validation(ReferentialIntegrity("ready dependency authority incomplete: 50/69")))
+ACQ035C query sortOrders(_,by) elapsed_ms=506.850 result=Err(Validation(ReferentialIntegrity("ready dependency authority incomplete: 36/55")))
+ACQ035C manufacturing requirements(_,quantity) elapsed_ms=1114.215 result=Err(Validation(ReferentialIntegrity("ready dependency authority incomplete: 69/95")))
+Traceback (most recent call last):
+  File "<stdin>", line 21, in <module>
+AssertionError: ACQ035C properties reserveThenReleaseRestoresEverySmallStockState() elapsed_ms=2592.765 result=Err(Validation(ReferentialIntegrity("ready dependency authority incomplete: 50/69")))

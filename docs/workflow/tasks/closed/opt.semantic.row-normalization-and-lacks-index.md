@@ -8,7 +8,7 @@ Priority: **P0/P1**
 State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending opt.runtime.observability-and-performance-qualification)**  
 Parent: [opt.compile.inference-and-proof-work](../open/opt.compile.inference-and-proof-work.md)  
 Primary source: `telos-semantic/src/types/row_solver.rs`  
-Order: after opt.semantic.row-solver-transaction-journal transaction semantics; coordinate opt.semantic.row-unification-streaming-diff.
+Order: after opt.semantic.row-solver-transaction-journal transaction semantics; coordinate opt.semantic.row-streaming-diff.
 
 ## Verified source behavior
 

@@ -9,6 +9,10 @@ State: **OPEN — partial attribution captured; compilation qualification remain
 Dependencies: —  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
+Current execution plan: [archon-check-performance-qualification](../../plans/archon-check-performance-qualification/README.md). Its corrected protocol separates fresh-process state from package compiler state and supersedes the earlier target-dir-only cold/warm terminology for final qualification.
+
+2026-12-07 Q2 progress: real-CLI perf reports are now wired through observability-enabled Archon builds; two retained instrumentation generations produced successful cold/warm reports for `cli`, `measure`, `weave-composable-api`, `weave`, and `ecom`. The current drill-down evidence is [OVERVIEW.md](../../plans/archon-check-performance-qualification/evidence/2026-12-07-phase-attribution-drilldown-release/OVERVIEW.md). Package-level ownership is established, including a large incremental-graph portable-identity cost; semantic-update internal attribution and the edited-source matrix remain open. No optimization task has been activated.
+
 2026-12-06 reconciliation: the [rank 0 evidence](../../../plans/optimization/evidence/post-weave/rank-00-opt.compile.qualification-baseline-opt.runtime.ecom-attribution.md) captures matched Ecom runtime timings and runtime counters. It does not yet establish the required clean/no-op/edited/retained compilation matrix, repeated phase attribution, or provider-free value reuse. Keep opt.compile.qualification-baseline open; do not treat opt.runtime.ecom-attribution runtime evidence as the semantic compilation baseline.
 
 ## Existing ownership / references

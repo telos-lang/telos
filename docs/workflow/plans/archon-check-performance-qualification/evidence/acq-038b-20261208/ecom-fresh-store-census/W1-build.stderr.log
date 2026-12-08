@@ -1,0 +1,3 @@
+ACQ035C properties reserveThenReleaseRestoresEverySmallStockState() elapsed_ms=938.286 result=Err(Validation(ReferentialIntegrity("reconstructed checked body does not match detached producer authority")))
+ACQ035C query sortOrders(_,by) elapsed_ms=428.972 result=Err(Validation(ReferentialIntegrity("reconstructed checked body does not match detached producer authority")))
+ACQ035C manufacturing requirements(_,quantity) elapsed_ms=1058.814 result=Err(Validation(ReferentialIntegrity("reconstructed checked body does not match detached producer authority")))

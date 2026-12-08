@@ -96,3 +96,11 @@ The [next-wave program](../../../plans/semantic-compilation-next-wave/README.md)
 ## Follow-up implementation detail (2026-12-05)
 
 Separate retained-session root costs from process-local scheduler activation. S10 root/revision isolation is explicit. See [opt.semantic.retained-session-delta-floor](opt.semantic.retained-session-delta-floor.md), [opt.semantic.live-universe-revisions](opt.semantic.live-universe-revisions.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.
+
+## 2026-12-08 — plan-local ACQ implementation record reconciliation
+
+- [ACQ-004 — Eliminate per-body deep callable signature snapshots](../../plans/archon-check-performance-qualification/tickets/ACQ-004-borrow-current-callable-signatures.md) · [result](../../logs/opt/2026-12-07-semantic-borrow-current-callable-signatures.md) — MEASURED_VERIFIED — historical repeated release comparison; broader qualification open.
+- [ACQ-009 — Reuse native-only signature dispatch within one semantic phase](../../plans/archon-check-performance-qualification/tickets/ACQ-009-scoped-native-signature-dispatch-reuse.md) · [result](../../logs/opt/2026-12-08-semantic-reuse-native-signature-context.md) — MEASURED_VERIFIED — focused debug; release qualification open.
+- [ACQ-013 — Reuse native-owner availability under exact resolver scope](../../plans/archon-check-performance-qualification/tickets/ACQ-013-native-owner-availability-receipts.md) · [result](../../logs/opt/2026-12-08-semantic-native-owner-availability-receipts.md) — MEASURED_VERIFIED — focused debug; release qualification open.
+
+Existing lifecycle and acceptance gates remain unchanged; these are retrospective scoped records, not new global tasks.

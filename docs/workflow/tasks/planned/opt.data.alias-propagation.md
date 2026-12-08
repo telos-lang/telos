@@ -57,7 +57,7 @@ Therefore a semantically trivial immutable alias can simultaneously:
 2. fail to become a virtual candidate itself;
 3. force a materialized product solely to copy the value into `q`.
 
-Rank 8 removes that artificial boundary.
+This ticket removes that artificial boundary.
 
 ## Semantic basis
 
@@ -121,7 +121,7 @@ Using `BindingId` for virtual-value lookup:
 - avoids variable-spelling heuristics;
 - naturally supports aliases;
 - composes with inline callee binding remapping;
-- gives rank 3 attribution stable semantic ownership.
+- gives `opt.data.materialization-attribution` stable semantic ownership.
 
 Local slots remain a physical storage implementation detail.
 
@@ -288,7 +288,7 @@ Resolve the read's semantic `BindingId`, then:
 
 - projection -> load exact leaf;
 - nested-product projection -> produce subshape ref/materialize only if required;
-- whole-value observation -> delegate to rank 9 materialization policy;
+- whole-value observation -> delegate to `opt.data.lazy-materialization`;
 - unsupported observation -> canonical materialization.
 
 ## Lexical lifetime and storage ownership
@@ -370,7 +370,7 @@ InlineBindingId = (inline_instance, original BindingId)
 
 or equivalent remapping.
 
-Rank 10 can then treat:
+`opt.data.inlined-call-scalarization` can then treat:
 
 ```telos
 fn f(p: Money) {

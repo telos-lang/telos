@@ -268,7 +268,7 @@ opt.semantic.bounded-authoritative-relation-calls is a P0 correctness ticket ind
 
 `RecordRowSolver<TypeId>::unify` has a controlled internal solver but wraps it with fresh control and maps both cancellation and budget exhaustion to `RecordRowFailure::KindMismatch`.
 
-This must be corrected in opt.semantic.preserve-resource-outcomes-and-budget-provenance. opt.semantic.row-solver-transaction-journal/opt.semantic.row-normalization-and-lacks-index/opt.semantic.row-unification-streaming-diff still own the separate performance work of replacing whole-solver clones, optimizing row normalization/lacks handling, and reducing proportional row-shape temporaries.
+This must be corrected in opt.semantic.preserve-resource-outcomes-and-budget-provenance. opt.semantic.row-solver-transaction-journal/opt.semantic.row-normalization-and-lacks-index/opt.semantic.row-streaming-diff still own the separate performance work of replacing whole-solver clones, optimizing row normalization/lacks handling, and reducing proportional row-shape temporaries.
 
 ## 12. Finite static iteration currently multiplies allowance
 
@@ -284,7 +284,7 @@ The closure is invoked by the loop solver and the final pass, so one source site
 
 This undermines any attempt to interpret `max_steps` as a stable hard ceiling and means convergence behavior changes available capacity.
 
-opt.semantic.finite-grants-and-static-budget-boundary requires one idempotent grant per semantic static-iteration instance and a separate non-increasable hard ledger.
+opt.semantic.finite-grant-certification requires one idempotent grant per semantic static-iteration instance and a separate non-increasable hard ledger.
 
 ## 13. Static evaluation is a separate resource domain
 
@@ -353,7 +353,7 @@ The key semantic property is:
 - opt.semantic.preserve-resource-outcomes-and-budget-provenance terminal/report preservation;
 - opt.semantic.bounded-authoritative-relation-calls bounded authoritative relations;
 - opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes explicit resource scope;
-- opt.semantic.finite-grants-and-static-budget-boundary idempotent finite grants.
+- opt.semantic.finite-grant-certification idempotent finite grants.
 
 ### Phase B — observability
 
@@ -375,7 +375,7 @@ Run the unsplit scanner and establish an actual work breakdown.
 
 ### Phase E — policy cleanup and qualification
 
-- opt.semantic.budget-dimension-ownership-and-enforcement dimension cleanup;
+- opt.semantic.remaining-budget-coverage dimension cleanup;
 - opt.semantic.scaling-regression-and-qualification scaling/cold-warm qualification;
 - only then reconsider defaults.
 

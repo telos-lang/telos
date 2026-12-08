@@ -44,3 +44,37 @@ See `../audits/2026-12-03-architecture-verification/build-and-artifact-pipeline.
 ## 2026-12-05 — residual execution linkage
 
 The [next-wave program](../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [opt.compile.freshness-order-and-projection](../closed/opt.compile.freshness-order-and-projection.md), [opt.artifact.authenticated-admission-reuse](../closed/opt.artifact.authenticated-admission-reuse.md), [opt.artifact.shared-dependency-artifact-bytes](../closed/opt.artifact.shared-dependency-artifact-bytes.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+
+## 2026-12-08 — indexed runtime execution authority
+
+Focused implementation and debug measurement recorded in [the opt log](../../logs/opt/2026-12-08-artifact-index-runtime-execution-authority.md). WCA runtime authority validation 692.202 → 10.750 ms warm (64.4×); broader hostile, package and release qualification remain open. Task remains OPEN / PARTIAL.
+
+## 2026-12-08 — wrapper bootstrap and provenance
+
+See [opt log](../../logs/opt/2026-12-08-check-wrapper-bootstrap-provenance-availability.md). Wrapper validation no longer initializes the full canonical registry for six exact catalog delegates; WCA warm debug 1004.037 -> 4.097 ms. In-place provenance transfer/join reduces WCA phase 889.645 -> 670.584 ms. Focused hostile and differential regressions pass; Ecom full registry initialization and remaining provenance traversal, broad release qualification remain open.
+
+## 2026-12-08 — forwarded authority and capture adjacency
+
+See [opt log](../../logs/opt/2026-12-08-executable-provenance-indexes.md). Ecom unchanged debug provenance 674.376 -> 284.881 ms; forwarded authority 290.903 -> 29.283 ms. Both bounded validation-local indexes preserve exact scan fallback and hostile-input rejection; focused core and registry suite passed with isolated producer-state rerun documented. Remaining leading fixed cost: 9 callable-analysis imports / 980.825 ms. Attribute exact artifact digest, ordered prefix, publisher, limits and relocation lineage before command-local admitted prefix reuse. Existing closed T0104 typed prior receipt is not a general command-level prefix cache. Keep task OPEN / PARTIAL; no release claim.
+
+## 2026-12-08 — plan-local ACQ implementation record reconciliation
+
+- [ACQ-006 — Remove redundant Universe container digest read](../../plans/archon-check-performance-qualification/tickets/ACQ-006-universe-single-authenticated-load.md) · [result](../../logs/opt/2026-12-08-universe-single-authenticated-container-load.md) — STRUCTURAL_VERIFIED — focused; isolated timing benefit unproven.
+- [ACQ-008 — Index runtime execution-authority requirements and witnesses](../../plans/archon-check-performance-qualification/tickets/ACQ-008-indexed-runtime-execution-authority.md) · [result](../../logs/opt/2026-12-08-artifact-index-runtime-execution-authority.md) — MEASURED_VERIFIED — focused debug; release qualification open.
+- [ACQ-010 — Index eligible runtime wrapper body candidates](../../plans/archon-check-performance-qualification/tickets/ACQ-010-index-wrapper-body-provenance.md) · [result](../../logs/opt/2026-12-08-artifact-index-wrapper-body-provenance.md) — STRUCTURAL_VERIFIED — focused; isolated timing benefit unproven.
+- [ACQ-011 — Avoid canonical semantic bootstrap for six exact wrapper delegates](../../plans/archon-check-performance-qualification/tickets/ACQ-011-narrow-wrapper-catalog-authority.md) · [result](../../logs/opt/2026-12-08-runtime-wrapper-narrow-catalog-authority.md) — MEASURED_VERIFIED — focused debug; release qualification open.
+- [ACQ-012 — Consume working provenance state and join in place](../../plans/archon-check-performance-qualification/tickets/ACQ-012-in-place-executable-provenance-transfer.md) · [result](../../logs/opt/2026-12-08-executable-provenance-in-place-transfer.md) — MEASURED_VERIFIED — focused debug; release qualification open.
+- [ACQ-017 — Project exact canonical runtime intrinsic identities without semantic bootstrap](../../plans/archon-check-performance-qualification/tickets/ACQ-017-verified-runtime-intrinsic-registry-projection.md) · [result](../../logs/opt/2026-12-08-runtime-intrinsic-registry-projection.md) — MEASURED_VERIFIED — focused debug; release qualification open.
+- [ACQ-018 — Index exact forwarding caller signature cardinality](../../plans/archon-check-performance-qualification/tickets/ACQ-018-indexed-forwarded-conformance-caller-authority.md) · [result](../../logs/opt/2026-12-08-executable-forwarded-conformance-caller-index.md) — MEASURED_VERIFIED — focused debug; release qualification open.
+- [ACQ-019 — Index lexical child prototypes for captured-cell mutation proof](../../plans/archon-check-performance-qualification/tickets/ACQ-019-indexed-nested-prototype-capture-adjacency.md) · [result](../../logs/opt/2026-12-08-executable-nested-prototype-capture-adjacency.md) — MEASURED_VERIFIED — focused debug; release qualification open.
+
+Existing lifecycle and acceptance gates remain unchanged; these are retrospective scoped records, not new global tasks.
+
+## 2026-12-08 — ACQ-020 / ACQ-021
+
+[Admission attribution and transport reuse](../../plans/archon-check-performance-qualification/analysis/artifact-admission-import-attribution.md): exact-hit Ecom four admissions, nine callable-analysis imports; no repeated full recorded context. Two portable-prefix candidates remain unproven. Same-transaction borrowed authenticated slices remove eight second container parses in exact hit; four Ecom commands and strict attribution pass, no demonstrated wall-time gain. Seven focused tests passed; feature-off gate remains open; command-scoped prefix reuse remains unimplemented. T0050 remains OPEN / PARTIAL.
+
+
+## 2026-12-08 — ACQ-022
+
+[Structural result](../../logs/opt/2026-12-08-artifact-elide-duplicate-binding-denotation-import.md): remove repeated binding denotation reconstruction; focused allocation and malformed-binding tests pass. Import-family attribution and isolated release benefit remain open.

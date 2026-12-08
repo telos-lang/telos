@@ -2,46 +2,49 @@
 ticket_code: T0032
 ---
 
-# opt.proof.numeric-range — Carry physical integer/range proofs for safe guard elimination
+# opt.proof.numeric-range — Carry physical integer/range proofs across optimization consumers
 
 State: **PLANNED / NOT AUTHORIZED**  
 Rank: **14 of 26**  
-Priority: **P2**  
+Priority: **P1–P2**
 Estimated effort: **L**  
-Expected benefit: **Medium–high in numeric kernels**  
+Expected benefit: **High cross-layer enabler for numeric kernels and product layout**
 Plan: [evaluate-data-opt](../../../plans/evaluate-data-opt/README.md)  
 Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
 
 ## Objective
 
-Add a conservative numeric fact lattice that can prove immediate compatibility or bounded ranges without narrowing Telos integer semantics.
+Add a conservative numeric fact lattice that can prove immediate compatibility or bounded ranges without narrowing Telos integer semantics, and expose those facts to runtime-intrinsic guard elimination, `opt.data.proven-native-slot-layout`, residual compact-Data decisions, and later typed scalar local lanes.
 
 ## Problem
 
-Semantic `Int` does not imply immediate machine representation or bounded range, so intrinsic guards must remain without separate physical proof.
+Semantic `Int` does not imply immediate machine representation or bounded range. Current product lowering therefore correctly keeps ordinary `Int` components in `ProductSlotRepr::Value`: `Money(Int)` commonly occupies two physical words and `Rate(Int, Int)` four. The same missing proof that keeps intrinsic guards also prevents safe native product-slot selection.
 
 ## Dependencies
 
-`opt.proof.optimization-facts`; existing immediate-Int RIF lanes.
+`opt.proof.optimization-facts`; existing immediate-Int RIF lanes. `opt.data.proven-native-slot-layout` is a primary proof consumer and must not duplicate range analysis.
 
 ## Planned implementation slices
 
-1. Define unknown/immediate-compatible/exact/range facts with conservative join/widening.
-2. Propagate through a minimal arithmetic subset first.
+1. Define unknown/immediate-compatible/FitsI64/exact/range facts with conservative join and loop widening.
+2. Propagate through the hot arithmetic subset and exact-inline argument/result flow first.
 3. Remove only guards whose full physical invariant is proven.
-4. Expose compact-Data eligibility only when value and descriptor proofs both exist.
-5. Add LargeInt/overflow adversarial fixtures.
+4. Expose physical-compatibility queries to `opt.data.proven-native-slot-layout`; semantic `Int` alone must never authorize `Int64` storage.
+5. Expose `fits_i32`/equivalent to compact-Data profitability without making CompactDataI32 compile-time-only.
+6. Add LargeInt, overflow, branch-join, and loop-widening adversarial fixtures.
 
 ## Acceptance evidence
 
-- `Int` annotation alone never removes an immediate guard.
-- Only proven physical/range facts eliminate checks.
+- `Int` annotation alone never removes an immediate guard or selects an `Int64` product slot.
+- Only proven physical/range facts eliminate checks or authorize native storage.
 - Overflow/BigInt promotion remains exact.
+- Branch/loop joins widen conservatively.
+- Product-layout consumers reuse this proof rather than rebuilding interval analysis.
 - No host-width integer semantics leak into Telos `Int`.
 
 ## Start gate
 
-Defer until residual guard cost is measured.
+Promote after the rank-13 re-profile if either arithmetic guard cost **or residual multiword Int-product storage** is material. Do not defer solely because arithmetic guard cost is low; product-layout width is now a verified consumer.
 
 ## Planning discipline
 

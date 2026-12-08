@@ -31,6 +31,10 @@ Fixture tests run in the ordinary lane; each case is seconds, not minutes.
 | ID | Edit / condition | Expected |
 |---|---|---|
 | IC-01 | none | `Unchanged`; zero recomputed; no write (mtime and inode of projection unchanged) |
+| History restore | A → B → A with retained exact generation | `Restored`; original generation and artifact; no provider work; independent admission; atomic pointer/projection |
+| History fallback | A → B → A with missing, corrupt, evicted, incompatible or rejected A | Current warm prior still available; successful ordinary rebuild or safe cold fallback |
+| History crash recovery | Inject before/after restore commit point | Previous current/projection before commit; current restored and projection recoverable after commit |
+| History-independent parity | Evict exact A manifest before A → B → A reconstruction | Recomputed output equals independent cold bytes; historical hit must not conceal incremental serialization divergence |
 | IC-02 | comment-only in `lib_a` | `Incremental`; ParsedModule recomputed; every downstream product revalidated, none recomputed |
 | IC-03 | body-only edit of one `lib_a` callable | its CallableBody + its executable module rebuilt; `lib_b`/`app` semantic products reused |
 | IC-04 | public signature edit in `lib_a` | signature and consumers in `lib_b`/`app` recomputed |

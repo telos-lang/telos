@@ -14,7 +14,7 @@ Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
 
 ## Executive target
 
-Add a general-purpose, semantics-preserving exact-call inliner for small Telos-bodied callables whose target authority is already established by ranks 4–5.
+Add a general-purpose, semantics-preserving exact-call inliner for small Telos-bodied callables whose target authority is already established by `opt.proof.optimization-facts` and `opt.call.statically-selected-direct-invoke`.
 
 The inliner should remove a call frame and expose the callee's computations to ordinary caller optimization. It must **not** become a new dispatch resolver and it must **not** infer call legality from selector spelling.
 
@@ -54,8 +54,8 @@ The repository already exposes several useful call products:
 - trait-selected invocation products;
 - associated resolved invocation products;
 - `StaticCallSite`, which demonstrates retaining exact checked target, specialization, dispatch, result type, and source range;
-- rank 4 optimization facts;
-- rank 5 selected activation as the canonical non-inline/fallback execution seam.
+- `opt.proof.optimization-facts`;
+- `opt.call.statically-selected-direct-invoke` as the canonical non-inline/fallback execution seam.
 
 The exact inliner consumes those products. It must never rediscover the target by walking a class hierarchy during compilation.
 
@@ -106,7 +106,7 @@ Executable runtime artifacts need only contain the resulting bytecode/provenance
 
 ## Exact target authority classes
 
-Rank 6 operates only after rank 4/5 classify target authority.
+This ticket operates only after optimization facts and selected activation classify target authority.
 
 ### Lane A — closed/stable exact target
 
@@ -138,7 +138,7 @@ Initially decline:
 - unresolved overload/family selection;
 - pattern Family routing;
 - opaque interception where inline semantics are not modeled;
-- target authority that cannot be represented by rank 4 facts.
+- target authority that cannot be represented by `opt.proof.optimization-facts`.
 
 ## Argument and receiver evaluation
 
@@ -163,11 +163,11 @@ Use the cheapest representation compatible with use:
 
 - single-use immutable scalar -> may stay stack/temporary;
 - repeated scalar -> caller scratch/local slot;
-- transparent product -> rank 10 may bind directly to virtual leaves;
+- transparent product -> `opt.data.inlined-call-scalarization` may bind directly to virtual leaves;
 - mutable/reassigned parameter -> dedicated caller local;
 - captured parameter -> initially ineligible unless closure semantics are implemented.
 
-Rank 6 itself may conservatively use ordinary caller locals; rank 10 removes product materialization across the boundary.
+Exact inlining itself may conservatively use ordinary caller locals; `opt.data.inlined-call-scalarization` removes product materialization across the boundary.
 
 ## Return rewriting — load-bearing requirement
 
@@ -222,7 +222,7 @@ Initially ineligible:
 
 This keeps the first slice focused on small arithmetic/value methods such as the Ecom targets.
 
-A later extension may inline non-escaping blocks with explicit environment lowering, but it is not required for rank 6.
+A later extension may inline non-escaping blocks with explicit environment lowering, but it is not required for this ticket.
 
 ## Generic and conformance environment semantics
 
@@ -269,7 +269,7 @@ Do not inline a route head merely because its head method object is known. Inlin
 
 ### Publication/current world
 
-Guarded inlining must use the same dispatch-world snapshot semantics as rank 5. A guard must validate the actual authority dependency, not just receiver class.
+Guarded inlining must use the same dispatch-world snapshot semantics as `opt.call.statically-selected-direct-invoke`. A guard must validate the actual authority dependency, not just receiver class.
 
 ## Exceptions, errors, and traceback provenance
 
@@ -388,7 +388,7 @@ Inline a tiny closed/stable non-generic callable with:
 - one normal result;
 - no closure capture.
 
-Use rank 5 selected activation as the control path in differential tests.
+Use `opt.call.statically-selected-direct-invoke` as the control path in differential tests.
 
 ### Phase D — multiple returns and branches
 
@@ -408,7 +408,7 @@ Arguments are evaluated once before the guard and shared by both paths.
 
 ### Phase G — product integration handoff
 
-Expose inline receiver/parameter/result identities and regions to rank 10. Rank 6 does not itself need to solve product leaf propagation.
+Expose inline receiver/parameter/result identities and regions to `opt.data.inlined-call-scalarization`. Exact inlining does not itself need to solve product leaf propagation.
 
 ## Structural telemetry
 
@@ -468,7 +468,7 @@ UnsupportedNode
 
 ### `Money.plus`
 
-Expected first-class target: receiver and argument projections plus one `Money(...)` result. Rank 6 should eliminate the call; rank 10 should eliminate the product materialization.
+Expected first-class target: receiver and argument projections plus one `Money(...)` result. Exact inlining should eliminate the call; `opt.data.inlined-call-scalarization` should eliminate the product materialization.
 
 ### `DiscountPolicy.apply`
 
@@ -514,12 +514,12 @@ A benchmark win without semantic/provenance parity is not acceptance.
 - JIT/profile-guided native inlining;
 - inlining large methods;
 - inlining dynamic pattern-Family applications;
-- product scalarization itself (rank 10);
-- unboxed non-inlined ABI (rank 15);
+- product scalarization itself (`opt.data.inlined-call-scalarization`);
+- unboxed non-inlined ABI (`opt.call.unboxed-product-abi`);
 - replacing the sacred-selector inliner.
 
 ## Start/finish gate
 
-Requires rank 4 authority projection and rank 5 selected activation.
+Requires `opt.proof.optimization-facts` authority projection and `opt.call.statically-selected-direct-invoke`.
 
 The first implementation is complete when a bounded class of small, stable exact Telos bodies is inlined with correct receiver/parameter/return semantics, explicit provenance, no source/semantic re-resolution, and a canonical selected-activation control path.

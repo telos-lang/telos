@@ -59,7 +59,7 @@ The design must preserve diagnostic constraint/origin lookup and role de-duplica
 
 ## Q8 — How much row shape allocation remains after the rollback journal?
 
-opt.semantic.row-unification-streaming-diff should measure field-equation and left/right-difference element counts separately. If payload-equation ownership requires a returned vector, only eliminate the avoidable difference buffers rather than forcing an overcomplicated iterator API.
+opt.semantic.row-streaming-diff should measure field-equation and left/right-difference element counts separately. If payload-equation ownership requires a returned vector, only eliminate the avoidable difference buffers rather than forcing an overcomplicated iterator API.
 
 ## Q9 — Which snapshot structures are actually responsible for the coarse “8” counter?
 

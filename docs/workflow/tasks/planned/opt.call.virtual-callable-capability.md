@@ -202,7 +202,7 @@ Key virtual capability state by semantic `BindingId`, not source variable spelli
 
 An immutable alias may point to the same virtual capability if both bindings remain non-escaping/invoke-only. Do not allocate a second capability merely because the source creates another immutable name.
 
-Do not conflate this with rank 8 product alias propagation; share a generic binding-to-virtual-value concept if one emerges, but keep callable semantics separate.
+Do not conflate this with `opt.data.alias-propagation`; share a generic binding-to-virtual-value concept if one emerges, but keep callable semantics separate.
 
 ## Receiver representation
 
@@ -211,7 +211,7 @@ The receiver may be:
 - an ordinary materialized `Value` local;
 - a constant/static value;
 - a virtual transparent product from LANG005;
-- an inline receiver/parameter from rank 6/10.
+- an inline receiver/parameter from exact inlining / inlined-call scalarization.
 
 Use a representation-neutral `VirtualValueRef`/equivalent.
 
@@ -227,7 +227,7 @@ DiscountPolicy
 
 without ever constructing either the `DiscountPolicy` object or the `FamilyObject`.
 
-This is why rank 7 is upstream of rank 10.
+This is why virtual callable capability elimination is upstream of the full inlined-call scalarization acceptance target.
 
 ## Live Family invocation semantics
 
@@ -237,7 +237,7 @@ Two execution lanes are valid.
 
 ### Lane A — exact inline fast path
 
-If rank 6 authorizes guarded or stable exact inlining:
+If `opt.call.exact-inline` authorizes guarded or stable exact inlining:
 
 ```text
 virtual capability
@@ -253,7 +253,7 @@ On guard miss or when not inlined:
 virtual capability authority
  -> capture current dispatch world
  -> run the same authoritative live resolver
- -> rank-5 selected activation
+ -> `opt.call.statically-selected-direct-invoke`
 ```
 
 The fallback does not necessarily need to allocate a `FamilyObject` if runtime helpers can consume the same acquisition authority directly.
@@ -381,15 +381,15 @@ At acquisition:
 - bind virtual capability metadata;
 - emit no `Object::Family` allocation.
 
-### Phase D — invoke through rank 5
+### Phase D — invoke through selected activation
 
 Compile invocation of the virtual capability directly from retained authority and receiver source.
 
-First prove parity without inlining; this isolates capability elision from rank 6.
+First prove parity without inlining; this isolates capability elision from exact inlining.
 
 ### Phase E — integrate exact inlining
 
-Allow the receiver source to flow into rank 6. If receiver is a virtual product, rank 10 will consume its leaves.
+Allow the receiver source to flow into `opt.call.exact-inline`. If receiver is a virtual product, `opt.data.inlined-call-scalarization` will consume its leaves.
 
 ### Phase F — aliases and additional exact Family kinds
 
@@ -433,7 +433,7 @@ live/current-world semantics = preserved
 selected/inline activation   = 1 per invocation
 ```
 
-If rank 10 also succeeds, the captured transparent receiver may remain unmaterialized.
+If `opt.data.inlined-call-scalarization` also succeeds, the captured transparent receiver may remain unmaterialized.
 
 ## Correctness matrix
 
@@ -462,7 +462,7 @@ For pricing:
 1. prove which capability `&policy.apply(_)` creates;
 2. eliminate its heap allocation if eligible;
 3. prove all 10k/100k calls use virtual invocation;
-4. measure whether receiver `DiscountPolicy` remains virtual after rank 10;
+4. measure whether receiver `DiscountPolicy` remains virtual after the rank-13 virtualization wave;
 5. compare call/invoke/Data allocation counters before timing claims.
 
 ## Failure modes
@@ -485,7 +485,7 @@ For pricing:
 - removing all first-class callable allocations globally;
 - escaping capability virtualization;
 - dynamic pack specialization;
-- replacing rank 5 selected activation.
+- replacing `opt.call.statically-selected-direct-invoke`.
 
 ## Start/finish gate
 

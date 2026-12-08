@@ -236,7 +236,7 @@ without copying large semantic structures for every expression.
 
 ### Phase A — authority/duplication inventory
 
-For ranks 5–10, list every fact consumers currently derive manually.
+For selected activation, exact inlining, virtual callable capability, and product-virtualization consumers, list every fact currently derived manually.
 
 At minimum inspect:
 
@@ -285,7 +285,7 @@ Project:
 - interception/route semantics;
 - source range.
 
-This is the direct input to rank 5.
+This is a direct input to `opt.call.statically-selected-direct-invoke`.
 
 ### Phase D — persistence classification
 
@@ -315,10 +315,10 @@ An optimizer must not run method lookup or conformance proof to compensate for m
 
 Required first consumers:
 
-1. `opt.call.selected-activation`;
+1. `opt.call.statically-selected-direct-invoke`;
 2. one existing product-planner construction/representation path.
 
-Then verify rank 6 exact inlining can consume the same call facts without prematurely expanding the model.
+Then verify `opt.call.exact-inline` can consume the same call facts without prematurely expanding the model.
 
 ## Validity and invalidation rules
 
@@ -419,7 +419,7 @@ Reject:
 
 ### Consumer regression
 
-Run existing product-optimization and trait-selected invocation tests before/after migration. Rank 4 itself should not alter runtime semantics.
+Run existing product-optimization and trait-selected invocation tests before/after migration. This ticket itself should not alter runtime semantics.
 
 ## Runtime cost requirement
 
@@ -446,6 +446,6 @@ If a hot selected call now performs a BTreeMap/hash lookup solely to fetch optim
 
 ## Start/finish gate
 
-Start after rank 3 identifies the first materialization boundaries and confirms the highest-value fact consumers.
+Start after `opt.data.materialization-attribution` identifies the first materialization boundaries and confirms the highest-value fact consumers.
 
-The ticket closes when rank 5 and at least one product-optimizer path consume projected authority without re-deriving semantics, and source-free artifacts preserve the required stable recipes without VM-local state.
+The ticket closes when `opt.call.statically-selected-direct-invoke` and at least one product-optimizer path consume projected authority without re-deriving semantics, and source-free artifacts preserve the required stable recipes without VM-local state.

@@ -21,7 +21,7 @@ These are implementation slices for algorithmic locality, allocation, incrementa
 | [opt.semantic.parallelism-prerequisites](../../../workflow/tasks/open/opt.semantic.parallelism-prerequisites.md) | P2 | compiler-internal parallelism | coordinate opt.compile.package-build-scheduling-and-incrementality/023 |
 | [opt.semantic.semantic-db-transaction-delta-journal](../../../workflow/tasks/open/opt.semantic.semantic-db-transaction-delta-journal.md) | P1 | transaction membership delta undo | opt.compile.incremental-query-locality |
 | [opt.semantic.inference-provenance-local-merge](../../../workflow/tasks/open/opt.semantic.inference-provenance-local-merge.md) | P0/P1 | local provenance merge | opt.compile.inference-and-proof-work |
-| [opt.semantic.row-unification-streaming-diff](../../../workflow/tasks/open/opt.semantic.row-unification-streaming-diff.md) | P1 | row shape temporary reduction | opt.compile.inference-and-proof-work |
+| [opt.semantic.row-streaming-diff](../../../workflow/tasks/open/opt.semantic.row-streaming-diff.md) | P1 | row shape temporary reduction | opt.compile.inference-and-proof-work |
 
 ## Dependency graph
 
@@ -32,7 +32,7 @@ opt.runtime.allocation-and-memory-observability + opt.semantic.work-attribution-
   |
   +--> opt.semantic.relation-context-memoization --> opt.semantic.borrowed-relation-views-and-scratch-elision
   |
-  +--> opt.semantic.row-solver-transaction-journal --> opt.semantic.row-unification-streaming-diff --> opt.semantic.row-normalization-and-lacks-index
+  +--> opt.semantic.row-solver-transaction-journal --> opt.semantic.row-streaming-diff --> opt.semantic.row-normalization-and-lacks-index
   |
   +--> opt.semantic.substitution-and-projection-rewrite-memoization
   +--> opt.semantic.type-store-borrowed-interning --> opt.semantic.type-parameter-history-index

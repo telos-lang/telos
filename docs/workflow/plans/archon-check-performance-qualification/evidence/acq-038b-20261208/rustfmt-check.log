@@ -1,0 +1,1943 @@
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:3069:
+     let mut hasher = StableHasher::new();
+     key.hash(&mut hasher);
+     let input = InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()));
+[31m-    if let Err(error) = db.publish_observed_ready(key.clone(), db.revision(), input, fingerprint,
+(B[m[31m-        crate::db::state::QueryValue::from_bytes([]), Vec::<crate::db::SemanticObservation>::new()) {
+(B[m[32m+    if let Err(error) = db.publish_observed_ready(
+(B[m[32m+        key.clone(),
+(B[m[32m+        db.revision(),
+(B[m[32m+        input,
+(B[m[32m+        fingerprint,
+(B[m[32m+        crate::db::state::QueryValue::from_bytes([]),
+(B[m[32m+        Vec::<crate::db::SemanticObservation>::new(),
+(B[m[32m+    ) {
+(B[m         return query_failure(db, key, error);
+     }
+     QueryOutcome::Ready(())
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:3077:
+ }
+ 
+ /// Publish session-local discovery membership, independent of proof results.
+[31m-pub(crate) fn refresh_conformance_discovery_root(db: &mut SemanticDb, discovery: &crate::impls::ConformanceDiscoveryKey, fingerprint: ProductFingerprint) -> QueryOutcome<()> {
+(B[m[32m+pub(crate) fn refresh_conformance_discovery_root(
+(B[m[32m+    db: &mut SemanticDb,
+(B[m[32m+    discovery: &crate::impls::ConformanceDiscoveryKey,
+(B[m[32m+    fingerprint: ProductFingerprint,
+(B[m[32m+) -> QueryOutcome<()> {
+(B[m     let key = QueryKey::ConformanceDiscovery(discovery.clone());
+     if db.ready_product_fingerprint(&key) == Some(fingerprint) && db.validate_ready(&key) {
+         return QueryOutcome::Ready(());
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:3085:
+     let mut hasher = StableHasher::new();
+     key.hash(&mut hasher);
+     let input = InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()));
+[31m-    if let Err(error) = db.publish_observed_ready(key.clone(), db.revision(), input, fingerprint,
+(B[m[31m-        crate::db::state::QueryValue::from_bytes([]), Vec::<crate::db::SemanticObservation>::new()) {
+(B[m[32m+    if let Err(error) = db.publish_observed_ready(
+(B[m[32m+        key.clone(),
+(B[m[32m+        db.revision(),
+(B[m[32m+        input,
+(B[m[32m+        fingerprint,
+(B[m[32m+        crate::db::state::QueryValue::from_bytes([]),
+(B[m[32m+        Vec::<crate::db::SemanticObservation>::new(),
+(B[m[32m+    ) {
+(B[m         return query_failure(db, key, error);
+     }
+     QueryOutcome::Ready(())
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:4790:
+         };
+         db.metrics().record_provider_execution(crate::db::QueryKind::CallableDeclarationContract);
+         signature_stage!(perf_stage, SignatureContextSetup);
+[31m-        let mut context = crate::checker::CheckingContext::new_for_signature(store, hierarchy, resolver, name_resolver, declarations, callable.module().clone(), native_cache);
+(B[m[32m+        let mut context = crate::checker::CheckingContext::new_for_signature(
+(B[m[32m+            store,
+(B[m[32m+            hierarchy,
+(B[m[32m+            resolver,
+(B[m[32m+            name_resolver,
+(B[m[32m+            declarations,
+(B[m[32m+            callable.module().clone(),
+(B[m[32m+            native_cache,
+(B[m[32m+        );
+(B[m         signature_stage!(perf_stage, SignatureFormation);
+         if let Some(table) = trait_surfaces {
+             context.attach_trait_surface_table(table);
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:4805:
+         if let Some(member) = source_member {
+             db.metrics().record_provider_execution(crate::db::QueryKind::CallableDeclarationContract);
+             signature_stage!(perf_stage, SignatureContextSetup);
+[31m-            let mut context =
+(B[m[31m-                crate::checker::CheckingContext::new_for_signature(store, hierarchy, resolver, name_resolver, declarations, callable.module().clone(), native_cache);
+(B[m[32m+            let mut context = crate::checker::CheckingContext::new_for_signature(
+(B[m[32m+                store,
+(B[m[32m+                hierarchy,
+(B[m[32m+                resolver,
+(B[m[32m+                name_resolver,
+(B[m[32m+                declarations,
+(B[m[32m+                callable.module().clone(),
+(B[m[32m+                native_cache,
+(B[m[32m+            );
+(B[m             signature_stage!(perf_stage, SignatureFormation);
+             if let Some(table) = trait_surfaces {
+                 context.attach_trait_surface_table(table);
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:5336:
+     let mut context = if let Some(inference) = initializer_inference.as_ref() {
+         crate::checker::CheckingContext::new_with_dispatch_ref(store, hierarchy, resolver, declarations, inference.dispatch, field.owner.module.clone())
+     } else {
+[31m-        crate::checker::CheckingContext::new_for_signature(store, hierarchy, resolver, name_resolver, declarations, field.owner.module.clone(), native_cache)
+(B[m[32m+        crate::checker::CheckingContext::new_for_signature(
+(B[m[32m+            store,
+(B[m[32m+            hierarchy,
+(B[m[32m+            resolver,
+(B[m[32m+            name_resolver,
+(B[m[32m+            declarations,
+(B[m[32m+            field.owner.module.clone(),
+(B[m[32m+            native_cache,
+(B[m[32m+        )
+(B[m     };
+     signature_stage!(perf_stage, SignatureFormation);
+     if let Some(table) = trait_surfaces {
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6167:
+             reads.insert(key.clone(), (current, db.ready_product_fingerprint(&key)));
+         }
+         for (key, fingerprint) in observations {
+[31m-            if matches!(key, QueryKey::DerivedDispatchCandidates(..) | QueryKey::ConformanceCandidateCatalog(_) | QueryKey::ConformanceDiscovery(_)) {
+(B[m[32m+            if matches!(
+(B[m[32m+                key,
+(B[m[32m+                QueryKey::DerivedDispatchCandidates(..) | QueryKey::ConformanceCandidateCatalog(_) | QueryKey::ConformanceDiscovery(_)
+(B[m[32m+            ) {
+(B[m                 let current = db.dependency_fingerprint(key);
+[31m-                if current != Some(*fingerprint) { return None; }
+(B[m[32m+                if current != Some(*fingerprint) {
+(B[m[32m+                    return None;
+(B[m[32m+                }
+(B[m                 reads.insert(key.clone(), (current, db.ready_product_fingerprint(key)));
+             }
+         }
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6610:
+         scope.span.tag("callable_key", format!("{:?}", query.callable));
+         if callable_acquisition_census_enabled() {
+             scope.span.tag("acq_shape", callable_acquisition_source_shape(query.body, expression_body));
+[31m-            let definition = db.product(&QueryKey::CallableDefinition(query.callable.clone())).and_then(|product| product.as_callable_definition());
+(B[m[32m+            let definition = db
+(B[m[32m+                .product(&QueryKey::CallableDefinition(query.callable.clone()))
+(B[m[32m+                .and_then(|product| product.as_callable_definition());
+(B[m             let primary_source = definition.is_none_or(|definition| {
+                 matches!(&definition.origin, crate::impls::CallableDefinitionOrigin::PrimaryDeclaration)
+                     && matches!(&definition.body_provenance, crate::impls::CallableDefinitionBodyProvenance::SourceBody)
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6617:
+             });
+[31m-            scope.span.tag("acq_primary_getter", ((family == "declaration" || family == "definition_backed")
+(B[m[31m-                && primary_source
+(B[m[31m-                && matches!(&query.callable.owner, crate::identity::CallableOwnerId::Declaration(_))
+(B[m[31m-                && query.callable.local.is_primary()
+(B[m[31m-                && query.callable.selector.kind == telos_common::selector::SelectorKind::Getter).to_string());
+(B[m[32m+            scope.span.tag(
+(B[m[32m+                "acq_primary_getter",
+(B[m[32m+                ((family == "declaration" || family == "definition_backed")
+(B[m[32m+                    && primary_source
+(B[m[32m+                    && matches!(&query.callable.owner, crate::identity::CallableOwnerId::Declaration(_))
+(B[m[32m+                    && query.callable.local.is_primary()
+(B[m[32m+                    && query.callable.selector.kind == telos_common::selector::SelectorKind::Getter)
+(B[m[32m+                    .to_string(),
+(B[m[32m+            );
+(B[m             scope.span.tag("acq_class_side", query.callable.side.is_class().to_string());
+             let generic = |signature: &crate::types::parameter::GenericSignature| !signature.parameters.is_empty() || !signature.constraints.is_empty();
+             let owner_generic = query.owner_generic_signature.is_some_and(generic)
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6626:
+[31m-                || query.callable.try_declaration_owner().and_then(|owner| query.declarations.generic_signature(owner)).is_some_and(generic);
+(B[m[32m+                || query
+(B[m[32m+                    .callable
+(B[m[32m+                    .try_declaration_owner()
+(B[m[32m+                    .and_then(|owner| query.declarations.generic_signature(owner))
+(B[m[32m+                    .is_some_and(generic);
+(B[m             scope.span.tag("acq_owner_generic", owner_generic.to_string());
+[31m-            scope.span.tag("acq_source_context", (query.formal_inputs.is_some()
+(B[m[31m-                && query.receiver_value_override.is_none()
+(B[m[31m-                && query.instance_self_override.is_none()
+(B[m[31m-                && query.trait_surface.is_none()).to_string());
+(B[m[32m+            scope.span.tag(
+(B[m[32m+                "acq_source_context",
+(B[m[32m+                (query.formal_inputs.is_some()
+(B[m[32m+                    && query.receiver_value_override.is_none()
+(B[m[32m+                    && query.instance_self_override.is_none()
+(B[m[32m+                    && query.trait_surface.is_none())
+(B[m[32m+                .to_string(),
+(B[m[32m+            );
+(B[m             scope.span.tag("acq_module", format!("{:?}", query.module));
+         }
+         scope
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6729:
+ }
+ 
+ #[cfg(feature = "perf-observability")]
+[31m-fn checked_body_frontier_probe_store(
+(B[m[31m-) -> &'static std::sync::Mutex<BTreeMap<CallableId, Vec<crate::db::dependency::SemanticObservation>>> {
+(B[m[31m-    static STORE: std::sync::OnceLock<
+(B[m[31m-        std::sync::Mutex<BTreeMap<CallableId, Vec<crate::db::dependency::SemanticObservation>>>,
+(B[m[31m-    > = std::sync::OnceLock::new();
+(B[m[32m+fn checked_body_frontier_probe_store() -> &'static std::sync::Mutex<BTreeMap<CallableId, Vec<crate::db::dependency::SemanticObservation>>> {
+(B[m[32m+    static STORE: std::sync::OnceLock<std::sync::Mutex<BTreeMap<CallableId, Vec<crate::db::dependency::SemanticObservation>>>> = std::sync::OnceLock::new();
+(B[m     STORE.get_or_init(|| std::sync::Mutex::new(BTreeMap::new()))
+ }
+ 
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6740:
+ #[cfg(feature = "perf-observability")]
+[31m-pub(crate) fn checked_body_observations_for_probe(
+(B[m[31m-    callable: &CallableId,
+(B[m[31m-) -> Option<Vec<crate::db::dependency::SemanticObservation>> {
+(B[m[32m+pub(crate) fn checked_body_observations_for_probe(callable: &CallableId) -> Option<Vec<crate::db::dependency::SemanticObservation>> {
+(B[m     checked_body_frontier_probe_store().lock().ok()?.get(callable).cloned()
+ }
+ 
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6762:
+         ("proof_predicates", analysis.proof_predicates.len()),
+         ("internal_incidents", analysis.internal_incidents.len()),
+     ] {
+[31m-        if count != 0 { omitted.insert(name, count); }
+(B[m[32m+        if count != 0 {
+(B[m[32m+            omitted.insert(name, count);
+(B[m[32m+        }
+(B[m     }
+     for expression in analysis.expressions.values() {
+         for (name, present) in [
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6774:
+             ("call_boundary", expression.call_boundary.is_some()),
+             ("caller_surface", expression.caller_surface.is_some()),
+         ] {
+[31m-            if present { *omitted.entry(name).or_default() += 1; }
+(B[m[32m+            if present {
+(B[m[32m+                *omitted.entry(name).or_default() += 1;
+(B[m[32m+            }
+(B[m         }
+     }
+[31m-    span.tag("acq_omitted_fields", omitted.iter().map(|(name, count)| format!("{name}:{count}")).collect::<Vec<_>>().join(","));
+(B[m[31m-    let contract = db.product(&QueryKey::CallableDeclarationContract(analysis.callable.clone()))
+(B[m[32m+    span.tag(
+(B[m[32m+        "acq_omitted_fields",
+(B[m[32m+        omitted.iter().map(|(name, count)| format!("{name}:{count}")).collect::<Vec<_>>().join(","),
+(B[m[32m+    );
+(B[m[32m+    let contract = db
+(B[m[32m+        .product(&QueryKey::CallableDeclarationContract(analysis.callable.clone()))
+(B[m         .and_then(|product| product.as_callable_declaration_contract());
+[31m-    let explicit_contract = contract.is_some_and(|contract| contract.declared_return.basis == DeclaredTypeBasis::SourceAnnotation
+(B[m[31m-        && contract.declared_return.canonical_type().is_some()
+(B[m[31m-        && contract.generics.as_ref().is_none_or(|signature| signature.parameters.is_empty() && signature.constraints.is_empty())
+(B[m[31m-        && contract.parameters.is_empty()
+(B[m[31m-        && contract.implementation == telos_common::modifier::ImplementationKind::Telos
+(B[m[31m-        && !contract.is_intrinsic);
+(B[m[32m+    let explicit_contract = contract.is_some_and(|contract| {
+(B[m[32m+        contract.declared_return.basis == DeclaredTypeBasis::SourceAnnotation
+(B[m[32m+            && contract.declared_return.canonical_type().is_some()
+(B[m[32m+            && contract
+(B[m[32m+                .generics
+(B[m[32m+                .as_ref()
+(B[m[32m+                .is_none_or(|signature| signature.parameters.is_empty() && signature.constraints.is_empty())
+(B[m[32m+            && contract.parameters.is_empty()
+(B[m[32m+            && contract.implementation == telos_common::modifier::ImplementationKind::Telos
+(B[m[32m+            && !contract.is_intrinsic
+(B[m[32m+    });
+(B[m     span.tag("acq_explicit_contract", explicit_contract.to_string());
+     let edges = db.index().dependencies_of(&key).unwrap_or(&[]);
+     let mut families = BTreeMap::new();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6794:
+     for edge in edges {
+         let kind = edge.dependency.kind();
+         *families.entry(kind).or_insert(0usize) += 1;
+[31m-        if canonical_query_persistence(kind) != CanonicalQueryPersistence::EligibleStructural { nonstructural += 1; }
+(B[m[31m-        if db.dependency_fingerprint(&edge.dependency) != Some(edge.observed_fingerprint) { stale += 1; }
+(B[m[32m+        if canonical_query_persistence(kind) != CanonicalQueryPersistence::EligibleStructural {
+(B[m[32m+            nonstructural += 1;
+(B[m[32m+        }
+(B[m[32m+        if db.dependency_fingerprint(&edge.dependency) != Some(edge.observed_fingerprint) {
+(B[m[32m+            stale += 1;
+(B[m[32m+        }
+(B[m     }
+     if std::env::var_os("TELOS_CHECKED_BODY_ROUNDTRIP").is_some_and(|v| v == "1")
+         && analysis.callable.is_module_function()
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6802:
+[31m-        && matches!((analysis.callable.module().path.to_string().as_str(), analysis.callable.selector.encode().as_str()),
+(B[m[31m-            ("manufacturing", "requirements(_,quantity)") | ("query", "sortOrders(_,by)") |
+(B[m[31m-            ("properties", "reserveThenReleaseRestoresEverySmallStockState()"))
+(B[m[32m+        && matches!(
+(B[m[32m+            (
+(B[m[32m+                analysis.callable.module().path.to_string().as_str(),
+(B[m[32m+                analysis.callable.selector.encode().as_str()
+(B[m[32m+            ),
+(B[m[32m+            ("manufacturing", "requirements(_,quantity)") | ("query", "sortOrders(_,by)") | ("properties", "reserveThenReleaseRestoresEverySmallStockState()")
+(B[m[32m+        )
+(B[m     {
+[31m-        span.tag("acq_exact_native_edges", edges.iter().map(|edge| {
+(B[m[31m-            format!("{:?} | observed={} | current={:?}", edge.dependency, edge.observed_fingerprint.fingerprint(), db.dependency_fingerprint(&edge.dependency).map(|fp| fp.fingerprint()))
+(B[m[31m-        }).collect::<Vec<_>>().join("\n"));
+(B[m[31m-        let observations = edges.iter().map(|edge| crate::db::dependency::SemanticObservation {
+(B[m[31m-            dependency: edge.dependency.clone(),
+(B[m[31m-            observed_fingerprint: edge.observed_fingerprint,
+(B[m[31m-        }).collect::<Vec<_>>();
+(B[m[32m+        span.tag(
+(B[m[32m+            "acq_exact_native_edges",
+(B[m[32m+            edges
+(B[m[32m+                .iter()
+(B[m[32m+                .map(|edge| {
+(B[m[32m+                    format!(
+(B[m[32m+                        "{:?} | observed={} | current={:?}",
+(B[m[32m+                        edge.dependency,
+(B[m[32m+                        edge.observed_fingerprint.fingerprint(),
+(B[m[32m+                        db.dependency_fingerprint(&edge.dependency).map(|fp| fp.fingerprint())
+(B[m[32m+                    )
+(B[m[32m+                })
+(B[m[32m+                .collect::<Vec<_>>()
+(B[m[32m+                .join("\n"),
+(B[m[32m+        );
+(B[m[32m+        let observations = edges
+(B[m[32m+            .iter()
+(B[m[32m+            .map(|edge| crate::db::dependency::SemanticObservation {
+(B[m[32m+                dependency: edge.dependency.clone(),
+(B[m[32m+                observed_fingerprint: edge.observed_fingerprint,
+(B[m[32m+            })
+(B[m[32m+            .collect::<Vec<_>>();
+(B[m         let frontier_current = db.validate_observations_for_acquisition(&key, observations.iter().cloned()).is_ok();
+         span.tag("acq_frontier_current", frontier_current.to_string());
+[31m-        if frontier_current
+(B[m[31m-            && let Ok(mut store) = checked_body_frontier_probe_store().lock()
+(B[m[31m-        {
+(B[m[32m+        if frontier_current && let Ok(mut store) = checked_body_frontier_probe_store().lock() {
+(B[m             store.insert(analysis.callable.clone(), observations);
+         }
+         if let Some(source) = db.callable_body_source(&key) {
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6821:
+[31m-            span.tag("acq_retained_source_digest", telos_compiler_artifact::ArtifactDigest::digest(source.as_bytes()).to_string());
+(B[m[32m+            span.tag(
+(B[m[32m+                "acq_retained_source_digest",
+(B[m[32m+                telos_compiler_artifact::ArtifactDigest::digest(source.as_bytes()).to_string(),
+(B[m[32m+            );
+(B[m         }
+     }
+     span.tag("acq_edge_count", edges.len().to_string());
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6825:
+     span.tag("acq_nonstructural_edges", nonstructural.to_string());
+     span.tag("acq_stale_edges", stale.to_string());
+[31m-    span.tag("acq_edge_families", families.iter().map(|(kind, count)| format!("{kind:?}:{count}")).collect::<Vec<_>>().join(","));
+(B[m[31m-    if let Some(QueryState::Ready { input_fingerprint, product_fingerprint, .. }) = db.query_state(&key) {
+(B[m[32m+    span.tag(
+(B[m[32m+        "acq_edge_families",
+(B[m[32m+        families.iter().map(|(kind, count)| format!("{kind:?}:{count}")).collect::<Vec<_>>().join(","),
+(B[m[32m+    );
+(B[m[32m+    if let Some(QueryState::Ready {
+(B[m[32m+        input_fingerprint,
+(B[m[32m+        product_fingerprint,
+(B[m[32m+        ..
+(B[m[32m+    }) = db.query_state(&key)
+(B[m[32m+    {
+(B[m         span.tag("acq_input_fingerprint", input_fingerprint.fingerprint().to_string());
+         span.tag("acq_product_fingerprint", product_fingerprint.fingerprint().to_string());
+     }
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6832:
+ }
+ 
+[31m-
+(B[m #[cfg(any(test, feature = "perf-observability"))]
+ #[derive(Clone)]
+ struct DetachedDependencyAuthority {
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6854:
+ }
+ 
+ #[cfg(any(test, feature = "perf-observability"))]
+[31m-fn detached_callable_body_candidate_store(
+(B[m[31m-) -> &'static std::sync::Mutex<BTreeMap<CallableId, DetachedCallableBodyCandidate>> {
+(B[m[31m-    static STORE: std::sync::OnceLock<
+(B[m[31m-        std::sync::Mutex<BTreeMap<CallableId, DetachedCallableBodyCandidate>>,
+(B[m[31m-    > = std::sync::OnceLock::new();
+(B[m[32m+fn detached_callable_body_candidate_store() -> &'static std::sync::Mutex<BTreeMap<CallableId, DetachedCallableBodyCandidate>> {
+(B[m[32m+    static STORE: std::sync::OnceLock<std::sync::Mutex<BTreeMap<CallableId, DetachedCallableBodyCandidate>>> = std::sync::OnceLock::new();
+(B[m     STORE.get_or_init(|| std::sync::Mutex::new(BTreeMap::new()))
+ }
+ 
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6865:
+ #[cfg(feature = "perf-observability")]
+ fn checked_body_acquisition_enabled() -> bool {
+     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+[31m-    *ENABLED.get_or_init(|| {
+(B[m[31m-        std::env::var_os("TELOS_CHECKED_BODY_ACQUISITION")
+(B[m[31m-            .is_some_and(|value| value == "1")
+(B[m[31m-    })
+(B[m[32m+    *ENABLED.get_or_init(|| std::env::var_os("TELOS_CHECKED_BODY_ACQUISITION").is_some_and(|value| value == "1"))
+(B[m }
+ 
+ #[cfg(any(test, feature = "perf-observability"))]
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6875:
+[31m-fn detached_callable_body_candidate(
+(B[m[31m-    callable: &CallableId,
+(B[m[31m-) -> Option<DetachedCallableBodyCandidate> {
+(B[m[32m+fn detached_callable_body_candidate(callable: &CallableId) -> Option<DetachedCallableBodyCandidate> {
+(B[m     #[cfg(all(not(test), feature = "perf-observability"))]
+     if !checked_body_acquisition_enabled() {
+         return None;
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6881:
+     }
+[31m-    detached_callable_body_candidate_store()
+(B[m[31m-        .lock()
+(B[m[31m-        .ok()?
+(B[m[31m-        .get(callable)
+(B[m[31m-        .cloned()
+(B[m[32m+    detached_callable_body_candidate_store().lock().ok()?.get(callable).cloned()
+(B[m }
+ 
+ #[cfg(any(test, feature = "perf-observability"))]
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6890:
+[31m-fn capture_ready_callable_body_candidate(
+(B[m[31m-    db: &SemanticDb,
+(B[m[31m-    callable: &CallableId,
+(B[m[31m-) -> Option<DetachedCallableBodyCandidate> {
+(B[m[32m+fn capture_ready_callable_body_candidate(db: &SemanticDb, callable: &CallableId) -> Option<DetachedCallableBodyCandidate> {
+(B[m     let key = QueryKey::CallableBody(callable.clone());
+     let (input_fingerprint, product_fingerprint) = match db.query_state(&key)? {
+         QueryState::Ready {
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6901:
+         _ => return None,
+     };
+     let analysis = db.product(&key)?.as_callable_body()?.clone();
+[31m-    if analysis.callable != *callable
+(B[m[31m-        || analysis.dependency_fingerprint != product_fingerprint
+(B[m[31m-        || !analysis.status.is_complete()
+(B[m[31m-    {
+(B[m[32m+    if analysis.callable != *callable || analysis.dependency_fingerprint != product_fingerprint || !analysis.status.is_complete() {
+(B[m         return None;
+     }
+     let observations = db
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6920:
+     let dependency_authority = observations
+         .iter()
+         .filter_map(|observation| {
+[31m-            if !db.is_current(&observation.dependency)
+(B[m[31m-                || db.dependency_fingerprint(&observation.dependency)
+(B[m[31m-                    != Some(observation.observed_fingerprint)
+(B[m[31m-            {
+(B[m[32m+            if !db.is_current(&observation.dependency) || db.dependency_fingerprint(&observation.dependency) != Some(observation.observed_fingerprint) {
+(B[m                 return None;
+             }
+             match db.query_state(&observation.dependency) {
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6932:
+                     product_fingerprint,
+                     value,
+                     ..
+[31m-                }) if *product_fingerprint == observation.observed_fingerprint => {
+(B[m[31m-                    Some(DetachedDependencyAuthority {
+(B[m[31m-                        key: observation.dependency.clone(),
+(B[m[31m-                        input_fingerprint: *input_fingerprint,
+(B[m[31m-                        product_fingerprint: *product_fingerprint,
+(B[m[31m-                        value: value.clone(),
+(B[m[31m-                        fingerprint_only: false,
+(B[m[31m-                    })
+(B[m[31m-                }
+(B[m[32m+                }) if *product_fingerprint == observation.observed_fingerprint => Some(DetachedDependencyAuthority {
+(B[m[32m+                    key: observation.dependency.clone(),
+(B[m[32m+                    input_fingerprint: *input_fingerprint,
+(B[m[32m+                    product_fingerprint: *product_fingerprint,
+(B[m[32m+                    value: value.clone(),
+(B[m[32m+                    fingerprint_only: false,
+(B[m[32m+                }),
+(B[m                 // Canonical artifact authority can be current without a local
+                 // QueryState. The shadow receiver only needs its authenticated
+                 // current fingerprint to validate the detached body's original
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6968:
+ }
+ 
+ #[cfg(any(test, feature = "perf-observability"))]
+[31m-fn remember_ready_callable_body_candidate(
+(B[m[31m-    db: &SemanticDb,
+(B[m[31m-    callable: &CallableId,
+(B[m[31m-) -> bool {
+(B[m[32m+fn remember_ready_callable_body_candidate(db: &SemanticDb, callable: &CallableId) -> bool {
+(B[m     let Some(candidate) = capture_ready_callable_body_candidate(db, callable) else {
+         return false;
+     };
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:6985:
+ }
+ 
+ #[cfg(test)]
+[31m-fn register_ready_callable_body_candidate_for_acquisition(
+(B[m[31m-    db: &SemanticDb,
+(B[m[31m-    callable: &CallableId,
+(B[m[31m-) -> bool {
+(B[m[32m+fn register_ready_callable_body_candidate_for_acquisition(db: &SemanticDb, callable: &CallableId) -> bool {
+(B[m     remember_ready_callable_body_candidate(db, callable)
+ }
+ 
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:7005:
+         return false;
+     }
+     matches!(
+[31m-        (
+(B[m[31m-            callable.module().path.to_string().as_str(),
+(B[m[31m-            callable.selector.encode().as_str(),
+(B[m[31m-        ),
+(B[m[31m-        ("manufacturing", "requirements(_,quantity)")
+(B[m[31m-            | ("query", "sortOrders(_,by)")
+(B[m[31m-            | ("properties", "reserveThenReleaseRestoresEverySmallStockState()")
+(B[m[32m+        (callable.module().path.to_string().as_str(), callable.selector.encode().as_str(),),
+(B[m[32m+        ("manufacturing", "requirements(_,quantity)") | ("query", "sortOrders(_,by)") | ("properties", "reserveThenReleaseRestoresEverySmallStockState()")
+(B[m     )
+ }
+ 
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:7080:
+     }
+     Ok((
+         published.len(),
+[31m-        candidate
+(B[m[31m-            .dependency_authority
+(B[m[31m-            .iter()
+(B[m[31m-            .filter(|authority| authority.fingerprint_only)
+(B[m[31m-            .count(),
+(B[m[32m+        candidate.dependency_authority.iter().filter(|authority| authority.fingerprint_only).count(),
+(B[m     ))
+ }
+ 
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:7091:
+ #[cfg(feature = "perf-observability")]
+[31m-pub(crate) fn qualify_detached_callable_body_in_shadow_receiver(
+(B[m[31m-    callable: &CallableId,
+(B[m[31m-    store: &TypeStore,
+(B[m[31m-) -> Result<(usize, usize), String> {
+(B[m[31m-    let candidate = detached_callable_body_candidate(callable)
+(B[m[31m-        .ok_or_else(|| "detached candidate was not captured".to_string())?;
+(B[m[32m+pub(crate) fn qualify_detached_callable_body_in_shadow_receiver(callable: &CallableId, store: &TypeStore) -> Result<(usize, usize), String> {
+(B[m[32m+    let candidate = detached_callable_body_candidate(callable).ok_or_else(|| "detached candidate was not captured".to_string())?;
+(B[m     qualify_callable_body_candidate_in_shadow_receiver(callable, &candidate, store)
+ }
+ 
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:7104:
+     reconstructed: Arc<CallableAnalysis>,
+     store: &TypeStore,
+ ) -> Result<(usize, usize), String> {
+[31m-    let mut candidate = detached_callable_body_candidate(callable)
+(B[m[31m-        .ok_or_else(|| "detached candidate was not captured".to_string())?;
+(B[m[32m+    let mut candidate = detached_callable_body_candidate(callable).ok_or_else(|| "detached candidate was not captured".to_string())?;
+(B[m     if reconstructed.callable != *callable
+         || reconstructed.body_range != candidate.analysis.body_range
+         || !reconstructed.status.is_complete()
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:7112:
+         || reconstructed.dependency_fingerprint != candidate.product_fingerprint
+[31m-        || crate::db::fingerprint::callable_body_product_fingerprint(
+(B[m[31m-            reconstructed.as_ref(),
+(B[m[31m-            store,
+(B[m[31m-        ) != candidate.product_fingerprint
+(B[m[32m+        || crate::db::fingerprint::callable_body_product_fingerprint(reconstructed.as_ref(), store) != candidate.product_fingerprint
+(B[m     {
+         return Err("reconstructed checked body does not match detached producer authority".to_string());
+     }
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:7138:
+         || candidate.source.as_deref() != current_source
+         || !candidate.analysis.status.is_complete()
+         || candidate.analysis.dependency_fingerprint != candidate.product_fingerprint
+[31m-        || crate::db::fingerprint::callable_body_product_fingerprint(
+(B[m[31m-            candidate.analysis.as_ref(),
+(B[m[31m-            store,
+(B[m[31m-        ) != candidate.product_fingerprint
+(B[m[31m-        || db
+(B[m[31m-            .validate_observations_for_acquisition(
+(B[m[31m-                key,
+(B[m[31m-                candidate.observations.iter().cloned(),
+(B[m[31m-            )
+(B[m[31m-            .is_err()
+(B[m[32m+        || crate::db::fingerprint::callable_body_product_fingerprint(candidate.analysis.as_ref(), store) != candidate.product_fingerprint
+(B[m[32m+        || db.validate_observations_for_acquisition(key, candidate.observations.iter().cloned()).is_err()
+(B[m     {
+         return None;
+     }
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:7182:
+     store: &TypeStore,
+ ) -> Option<Arc<CallableAnalysis>> {
+     let candidate = detached_callable_body_candidate(callable)?;
+[31m-    try_acquire_callable_body_candidate(
+(B[m[31m-        db,
+(B[m[31m-        key,
+(B[m[31m-        callable,
+(B[m[31m-        input_fingerprint,
+(B[m[31m-        current_source,
+(B[m[31m-        body_range,
+(B[m[31m-        store,
+(B[m[31m-        &candidate,
+(B[m[31m-    )
+(B[m[32m+    try_acquire_callable_body_candidate(db, key, callable, input_fingerprint, current_source, body_range, store, &candidate)
+(B[m }
+ 
+ #[cfg(feature = "perf-observability")]
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:7611:
+     }
+     #[cfg(any(test, feature = "perf-observability"))]
+     if retained_definition_observation == current_definition_observation
+[31m-        && let Some(acquired) = try_acquire_detached_callable_body(
+(B[m[31m-            db,
+(B[m[31m-            &key,
+(B[m[31m-            &callable,
+(B[m[31m-            input_fingerprint,
+(B[m[31m-            current_source,
+(B[m[31m-            body_range,
+(B[m[31m-            store,
+(B[m[31m-        )
+(B[m[32m+        && let Some(acquired) = try_acquire_detached_callable_body(db, &key, &callable, input_fingerprint, current_source, body_range, store)
+(B[m     {
+         db.record_time_before_reuse(key.kind(), query_start.elapsed().as_nanos() as u64);
+         db.metrics().record_hit();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:7920:
+                         db.remember_published_callable_body_source(&key, source);
+                     }
+                     #[cfg(feature = "perf-observability")]
+[31m-                    if checked_body_acquisition_enabled()
+(B[m[31m-                        && selected_checked_body_acquisition_target(&callable)
+(B[m[31m-                    {
+(B[m[32m+                    if checked_body_acquisition_enabled() && selected_checked_body_acquisition_target(&callable) {
+(B[m                         let _ = remember_ready_callable_body_candidate(db, &callable);
+                     }
+                     QueryOutcome::Ready(arc_analysis)
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:8506:
+     #[cfg(feature = "perf-observability")]
+     #[test]
+     fn generic_conformance_fingerprint_and_dependency_capture_share_exact_matches() {
+[31m-        use crate::impls::{ConformanceContribution, ConformanceTarget};
+(B[m         use crate::identity::{ConformanceHeadId, ImplId, ImplLocalId};
+[32m+        use crate::impls::{ConformanceContribution, ConformanceTarget};
+(B[m         use telos_observability::{ObservabilityLevel, PerfCounter, PerfRecorder, PerfRunMetadata};
+         let module = ModuleId::universe_root();
+         let declaration = DeclarationId::new(module.clone(), "PreparedSubject".into());
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:8520:
+         let head = ConformanceHeadId::new(impl_id.clone(), 0);
+         let mut index = ConformanceIndex::new();
+         index.insert(ConformanceContribution {
+[31m-            head_id: head.clone(), impl_id, source_module: module.clone(), trait_ref,
+(B[m[31m-            target: ConformanceTarget::Declaration(declaration), target_head: target,
+(B[m[31m-            generic_signature: None, authorized: true, eligible: true,
+(B[m[31m-            source: crate::diagnostic::SemanticSourceSpan::new(module, telos_common::range::SourceRange::new(0, 0)), diagnostics: Box::new([]),
+(B[m[32m+            head_id: head.clone(),
+(B[m[32m+            impl_id,
+(B[m[32m+            source_module: module.clone(),
+(B[m[32m+            trait_ref,
+(B[m[32m+            target: ConformanceTarget::Declaration(declaration),
+(B[m[32m+            target_head: target,
+(B[m[32m+            generic_signature: None,
+(B[m[32m+            authorized: true,
+(B[m[32m+            eligible: true,
+(B[m[32m+            source: crate::diagnostic::SemanticSourceSpan::new(module, telos_common::range::SourceRange::new(0, 0)),
+(B[m[32m+            diagnostics: Box::new([]),
+(B[m         });
+         let dispatch = TraitDispatchIndex::default();
+         let plans = ConformanceWitnessPlans::default();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:8530:
+         let surfaces = TraitSurfaceTable::new();
+         let rules = DerivedConformanceRuleIndex::new();
+[31m-        let view = ConformanceSemanticView { trait_dispatch: &dispatch, conformance_index: &index, witness_plans: &plans, trait_surfaces: &surfaces, derived_conformance_rules: &rules, derived_candidates: None, callable_signatures: None };
+(B[m[32m+        let view = ConformanceSemanticView {
+(B[m[32m+            trait_dispatch: &dispatch,
+(B[m[32m+            conformance_index: &index,
+(B[m[32m+            witness_plans: &plans,
+(B[m[32m+            trait_surfaces: &surfaces,
+(B[m[32m+            derived_conformance_rules: &rules,
+(B[m[32m+            derived_candidates: None,
+(B[m[32m+            callable_signatures: None,
+(B[m[32m+        };
+(B[m         let mut db = SemanticDb::new();
+         db.begin_revision();
+         let recorder = PerfRecorder::new(PerfRunMetadata::new("shared-exact-match-slice", ObservabilityLevel::Summary));
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:8542:
+         let dependent = QueryKey::GenericConformance(key.clone());
+         // Matching head has no witness plan: preserve exact unavailability,
+         // without rescanning the bucket or creating a synthetic proof.
+[31m-        assert!(matches!(generic_conformance_direct_dependency_edges_with_matches(&mut db, &key, &view, &mut store, &dependent, &matches),
+(B[m[31m-            Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner))) if *owner == QueryKey::ConformanceDispatch(head)));
+(B[m[32m+        assert!(
+(B[m[32m+            matches!(generic_conformance_direct_dependency_edges_with_matches(&mut db, &key, &view, &mut store, &dependent, &matches),
+(B[m[32m+            Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner))) if *owner == QueryKey::ConformanceDispatch(head))
+(B[m[32m+        );
+(B[m         assert_eq!(generic_conformance_input_fingerprint(&key, &view, &store, &matches), fingerprint);
+         let after = recorder.report().counters;
+         assert_eq!(before.get(&PerfCounter::ConformanceContributionsExamined), Some(&1));
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:8550:
+         assert_eq!(after.get(&PerfCounter::ConformanceContributionsExamined), Some(&1));
+[31m-        assert_eq!(before.get(&PerfCounter::ConformanceBucketReads), after.get(&PerfCounter::ConformanceBucketReads));
+(B[m[32m+        assert_eq!(
+(B[m[32m+            before.get(&PerfCounter::ConformanceBucketReads),
+(B[m[32m+            after.get(&PerfCounter::ConformanceBucketReads)
+(B[m[32m+        );
+(B[m         // Independently matching for the older dependency capture boundary
+         // would inspect the contribution a second time.
+         let _ = generic_conformance_direct_dependency_edges(&mut db, &key, &view, &mut store, &dependent);
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:8773:
+     use telos_common::selector::Selector;
+     use telos_observability::{ObservabilityLevel, PerfCounter, PerfRecorder, PerfRunMetadata};
+ 
+[31m-    fn run_body(
+(B[m[31m-        db: &mut SemanticDb,
+(B[m[31m-        store: &mut TypeStore,
+(B[m[31m-        callable: CallableId,
+(B[m[31m-    ) -> QueryOutcome<Arc<CallableAnalysis>> {
+(B[m[32m+    fn run_body(db: &mut SemanticDb, store: &mut TypeStore, callable: CallableId) -> QueryOutcome<Arc<CallableAnalysis>> {
+(B[m         let parsed = telos_ast::parse("1", 0);
+         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+         let hierarchy = MapTypeHierarchy::new();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:8813:
+     fn detached_ready_candidate_is_served_before_callable_body_provider() {
+         clear_detached_callable_body_candidates_for_test();
+         let owner = DeclarationId::new(ModuleId::universe_root(), "DetachedAcquisition".into());
+[31m-        let callable = CallableId::new(
+(B[m[31m-            owner,
+(B[m[31m-            Selector::method("value", Vec::new()).expect("selector"),
+(B[m[31m-            DispatchSide::Instance,
+(B[m[31m-        );
+(B[m[32m+        let callable = CallableId::new(owner, Selector::method("value", Vec::new()).expect("selector"), DispatchSide::Instance);
+(B[m         let mut store = TypeStore::new();
+ 
+         let mut producer = SemanticDb::new();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:8829:
+         assert!(produced.status.is_complete());
+         assert!(register_ready_callable_body_candidate_for_acquisition(&producer, &callable));
+ 
+[31m-        let recorder = PerfRecorder::new(PerfRunMetadata::new(
+(B[m[31m-            "detached-body-acquisition",
+(B[m[31m-            ObservabilityLevel::Detailed,
+(B[m[31m-        ));
+(B[m[32m+        let recorder = PerfRecorder::new(PerfRunMetadata::new("detached-body-acquisition", ObservabilityLevel::Detailed));
+(B[m         let _guard = recorder.context().install_current_thread();
+ 
+         let mut receiver = SemanticDb::new();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:8861:
+     fn reconstructed_candidate_from_independent_type_store_installs_in_shadow_receiver() {
+         clear_detached_callable_body_candidates_for_test();
+         let owner = DeclarationId::new(ModuleId::universe_root(), "DetachedReconstructedStore".into());
+[31m-        let callable = CallableId::new(
+(B[m[31m-            owner,
+(B[m[31m-            Selector::method("value", Vec::new()).expect("selector"),
+(B[m[31m-            DispatchSide::Instance,
+(B[m[31m-        );
+(B[m[32m+        let callable = CallableId::new(owner, Selector::method("value", Vec::new()).expect("selector"), DispatchSide::Instance);
+(B[m 
+         let mut producer_store = TypeStore::new();
+         let mut producer = SemanticDb::new();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:8889:
+             crate::db::fingerprint::callable_body_product_fingerprint(&reconstructed, &receiving_store),
+         );
+ 
+[31m-        let (rows, fingerprint_only) = qualify_reconstructed_callable_body_in_shadow_receiver(
+(B[m[31m-            &callable,
+(B[m[31m-            reconstructed.clone(),
+(B[m[31m-            &receiving_store,
+(B[m[31m-        )
+(B[m[31m-        .expect("fresh-store reconstructed body must install");
+(B[m[32m+        let (rows, fingerprint_only) = qualify_reconstructed_callable_body_in_shadow_receiver(&callable, reconstructed.clone(), &receiving_store)
+(B[m[32m+            .expect("fresh-store reconstructed body must install");
+(B[m         assert_eq!(rows, 0);
+         assert_eq!(fingerprint_only, 0);
+         clear_detached_callable_body_candidates_for_test();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:8904:
+     fn detached_candidate_with_invalid_product_fingerprint_falls_back_without_partial_install() {
+         clear_detached_callable_body_candidates_for_test();
+         let owner = DeclarationId::new(ModuleId::universe_root(), "DetachedInvalidProduct".into());
+[31m-        let callable = CallableId::new(
+(B[m[31m-            owner,
+(B[m[31m-            Selector::method("value", Vec::new()).expect("selector"),
+(B[m[31m-            DispatchSide::Instance,
+(B[m[31m-        );
+(B[m[32m+        let callable = CallableId::new(owner, Selector::method("value", Vec::new()).expect("selector"), DispatchSide::Instance);
+(B[m         let mut store = TypeStore::new();
+         let mut producer = SemanticDb::new();
+         producer.begin_revision();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:8923:
+             candidates.get_mut(&callable).unwrap().product_fingerprint = invalid;
+         }
+ 
+[31m-        let recorder = PerfRecorder::new(PerfRunMetadata::new(
+(B[m[31m-            "detached-body-invalid-product",
+(B[m[31m-            ObservabilityLevel::Detailed,
+(B[m[31m-        ));
+(B[m[32m+        let recorder = PerfRecorder::new(PerfRunMetadata::new("detached-body-invalid-product", ObservabilityLevel::Detailed));
+(B[m         let _guard = recorder.context().install_current_thread();
+         let mut receiver = SemanticDb::new();
+         receiver.begin_revision();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:8946:
+     fn detached_candidate_with_missing_dependency_authority_falls_back_to_provider() {
+         clear_detached_callable_body_candidates_for_test();
+         let owner = DeclarationId::new(ModuleId::universe_root(), "DetachedMissingAuthority".into());
+[31m-        let callable = CallableId::new(
+(B[m[31m-            owner,
+(B[m[31m-            Selector::method("value", Vec::new()).expect("selector"),
+(B[m[31m-            DispatchSide::Instance,
+(B[m[31m-        );
+(B[m[32m+        let callable = CallableId::new(owner, Selector::method("value", Vec::new()).expect("selector"), DispatchSide::Instance);
+(B[m         let mut store = TypeStore::new();
+         let mut producer = SemanticDb::new();
+         producer.begin_revision();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:8957:
+[31m-        assert!(matches!(
+(B[m[31m-            run_body(&mut producer, &mut store, callable.clone()),
+(B[m[31m-            QueryOutcome::Ready(_)
+(B[m[31m-        ));
+(B[m[32m+        assert!(matches!(run_body(&mut producer, &mut store, callable.clone()), QueryOutcome::Ready(_)));
+(B[m         assert!(register_ready_callable_body_candidate_for_acquisition(&producer, &callable));
+         {
+             let mut candidates = detached_callable_body_candidate_store().lock().unwrap();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:8964:
+             let candidate = candidates.get_mut(&callable).unwrap();
+             candidate.observations = Arc::from(
+                 vec![crate::db::dependency::SemanticObservation {
+[31m-                    dependency: QueryKey::PublicExport(
+(B[m[31m-                        ModuleId::universe_root(),
+(B[m[31m-                        "missing-acquisition-authority".into(),
+(B[m[31m-                    ),
+(B[m[32m+                    dependency: QueryKey::PublicExport(ModuleId::universe_root(), "missing-acquisition-authority".into()),
+(B[m                     observed_fingerprint: ProductFingerprint::new(0xACE),
+                 }]
+                 .into_boxed_slice(),
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:8974:
+             );
+         }
+ 
+[31m-        let recorder = PerfRecorder::new(PerfRunMetadata::new(
+(B[m[31m-            "detached-body-missing-authority",
+(B[m[31m-            ObservabilityLevel::Detailed,
+(B[m[31m-        ));
+(B[m[32m+        let recorder = PerfRecorder::new(PerfRunMetadata::new("detached-body-missing-authority", ObservabilityLevel::Detailed));
+(B[m         let _guard = recorder.context().install_current_thread();
+         let mut receiver = SemanticDb::new();
+         receiver.begin_revision();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/db/query.rs:8984:
+[31m-        assert!(matches!(
+(B[m[31m-            run_body(&mut receiver, &mut store, callable.clone()),
+(B[m[31m-            QueryOutcome::Ready(_)
+(B[m[31m-        ));
+(B[m[32m+        assert!(matches!(run_body(&mut receiver, &mut store, callable.clone()), QueryOutcome::Ready(_)));
+(B[m         let counters = recorder.report().counters;
+         assert_eq!(counters.get(&PerfCounter::CallableBodyAcquiredPriorValue), None);
+         assert_eq!(counters.get(&PerfCounter::CallableBodyRecomputed), Some(&1));
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:3:
+ //! This is deliberately diagnostic-only. It is neither a persistent cache format
+ //! nor permission to publish an imported analysis as a source-checker value.
+ 
+[31m-use super::*;
+(B[m use super::checked_body_frontier::CheckedBodyDependencyFrontier;
+[32m+use super::*;
+(B[m use crate::bilateral::{self, BilateralDispatchPlan, OrientationPlan, ResultEvidence};
+ use crate::caller_contract::{CallBoundaryAnalysis, CallerSendContract, ProvenSendContract};
+ use crate::checker::analysis::{CallableAnalysis, ExpressionAnalysisIndex};
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:11:
+ #[cfg(test)]
+ use crate::identity::ExpressionId;
+[31m-use crate::types::store::artifact::TypeRelocation;
+(B[m use crate::types::TypeId;
+[31m-use telos_compiler_artifact::semantic::type_store::ArtifactTypeId;
+(B[m[32m+use crate::types::store::artifact::TypeRelocation;
+(B[m use telos_common::range::SourceRange;
+[31m-use telos_type_meta::identity::StableDeclarationRef;
+(B[m[32m+use telos_compiler_artifact::semantic::type_store::ArtifactTypeId;
+(B[m use telos_compiler_artifact::semantic::world::StaticSemanticDependencyV1;
+[32m+use telos_type_meta::identity::StableDeclarationRef;
+(B[m 
+ #[derive(Clone, Debug, Eq, PartialEq)]
+ enum Boundary {
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:22:
+[31m-    Proven { arguments: Option<ArtifactTypeId>, result: Option<ArtifactTypeId> },
+(B[m[31m-    Checked { message: ArtifactTypeId, arguments: ArtifactTypeId, result: ArtifactTypeId },
+(B[m[32m+    Proven {
+(B[m[32m+        arguments: Option<ArtifactTypeId>,
+(B[m[32m+        result: Option<ArtifactTypeId>,
+(B[m[32m+    },
+(B[m[32m+    Checked {
+(B[m[32m+        message: ArtifactTypeId,
+(B[m[32m+        arguments: ArtifactTypeId,
+(B[m[32m+        result: ArtifactTypeId,
+(B[m[32m+    },
+(B[m }
+ 
+ impl Boundary {
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:70:
+     fn relocate(&self, relocation: &TypeRelocation) -> Result<ResultEvidence, ArtifactError> {
+         Ok(match *self {
+             Self::Proven(ty) => ResultEvidence::StaticallyProven(relocation.ty(ty)?),
+[31m-            Self::Checked(expected) => ResultEvidence::RuntimeChecked { expected: expected.map(|ty| relocation.ty(ty)).transpose()? },
+(B[m[32m+            Self::Checked(expected) => ResultEvidence::RuntimeChecked {
+(B[m[32m+                expected: expected.map(|ty| relocation.ty(ty)).transpose()?,
+(B[m[32m+            },
+(B[m         })
+     }
+ }
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:99:
+     fn capture(value: &OrientationPlan, types: &TypeExportContext<'_>) -> Result<Self, ArtifactError> {
+         use bilateral::{CandidateBinding, RefutationEvidence};
+         Ok(match value {
+[31m-            OrientationPlan::Refuted { proof: RefutationEvidence::NoOrientationInRegistry } => Self::Absent,
+(B[m[31m-            OrientationPlan::Refuted { proof: RefutationEvidence::ClosedReceiverMiss { receiver } } =>
+(B[m[31m-                Self::ClosedMiss(to_stable_declaration_with_context(receiver, types.identity_context())),
+(B[m[31m-            OrientationPlan::Admitted { selector, binding, entry, result, decline } => Self::Admitted {
+(B[m[32m+            OrientationPlan::Refuted {
+(B[m[32m+                proof: RefutationEvidence::NoOrientationInRegistry,
+(B[m[32m+            } => Self::Absent,
+(B[m[32m+            OrientationPlan::Refuted {
+(B[m[32m+                proof: RefutationEvidence::ClosedReceiverMiss { receiver },
+(B[m[32m+            } => Self::ClosedMiss(to_stable_declaration_with_context(receiver, types.identity_context())),
+(B[m[32m+            OrientationPlan::Admitted {
+(B[m[32m+                selector,
+(B[m[32m+                binding,
+(B[m[32m+                entry,
+(B[m[32m+                result,
+(B[m[32m+                decline,
+(B[m[32m+            } => Self::Admitted {
+(B[m                 selector: export_exact_selector(selector),
+                 callable: to_stable_callable_with_context(binding.callable(), types.identity_context()),
+                 exact: matches!(binding, CandidateBinding::Exact(_)),
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:110:
+                 result: ResultFact::capture(*result, types)?,
+                 decline: *decline,
+             },
+[31m-            OrientationPlan::Residual { selector, reason, result, decline } => Self::Residual {
+(B[m[32m+            OrientationPlan::Residual {
+(B[m[32m+                selector,
+(B[m[32m+                reason,
+(B[m[32m+                result,
+(B[m[32m+                decline,
+(B[m[32m+            } => Self::Residual {
+(B[m                 selector: export_exact_selector(selector),
+                 reason: *reason,
+                 result: ResultFact::capture(*result, types)?,
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:120:
+     }
+ 
+     fn relocate(&self, relocation: &TypeRelocation, budget: &mut AllocationBudget) -> Result<OrientationPlan, ArtifactError> {
+[32m+        use crate::artifact::import::{
+(B[m[32m+            import_exact_selector_with_budget, import_stable_callable_with_allocation_budget, import_stable_declaration_with_allocation_budget,
+(B[m[32m+        };
+(B[m         use bilateral::{CandidateBinding, RefutationEvidence};
+[31m-        use crate::artifact::import::{import_exact_selector_with_budget, import_stable_callable_with_allocation_budget, import_stable_declaration_with_allocation_budget};
+(B[m         Ok(match self {
+[31m-            Self::Absent => OrientationPlan::Refuted { proof: RefutationEvidence::NoOrientationInRegistry },
+(B[m[31m-            Self::ClosedMiss(receiver) => OrientationPlan::Refuted { proof: RefutationEvidence::ClosedReceiverMiss {
+(B[m[31m-                receiver: import_stable_declaration_with_allocation_budget(receiver, budget)?,
+(B[m[31m-            }},
+(B[m[31m-            Self::Admitted { selector, callable, exact, entry, result, decline } => {
+(B[m[32m+            Self::Absent => OrientationPlan::Refuted {
+(B[m[32m+                proof: RefutationEvidence::NoOrientationInRegistry,
+(B[m[32m+            },
+(B[m[32m+            Self::ClosedMiss(receiver) => OrientationPlan::Refuted {
+(B[m[32m+                proof: RefutationEvidence::ClosedReceiverMiss {
+(B[m[32m+                    receiver: import_stable_declaration_with_allocation_budget(receiver, budget)?,
+(B[m[32m+                },
+(B[m[32m+            },
+(B[m[32m+            Self::Admitted {
+(B[m[32m+                selector,
+(B[m[32m+                callable,
+(B[m[32m+                exact,
+(B[m[32m+                entry,
+(B[m[32m+                result,
+(B[m[32m+                decline,
+(B[m[32m+            } => {
+(B[m                 let callable = import_stable_callable_with_allocation_budget(callable, budget)?;
+                 OrientationPlan::Admitted {
+                     selector: import_exact_selector_with_budget(selector, budget)?,
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:134:
+[31m-                    binding: if *exact { CandidateBinding::Exact(callable) } else { CandidateBinding::Virtual { declared: callable } },
+(B[m[32m+                    binding: if *exact {
+(B[m[32m+                        CandidateBinding::Exact(callable)
+(B[m[32m+                    } else {
+(B[m[32m+                        CandidateBinding::Virtual { declared: callable }
+(B[m[32m+                    },
+(B[m                     entry: *entry,
+                     result: result.relocate(relocation)?,
+                     decline: *decline,
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:138:
+                 }
+             }
+[31m-            Self::Residual { selector, reason, result, decline } => OrientationPlan::Residual {
+(B[m[32m+            Self::Residual {
+(B[m[32m+                selector,
+(B[m[32m+                reason,
+(B[m[32m+                result,
+(B[m[32m+                decline,
+(B[m[32m+            } => OrientationPlan::Residual {
+(B[m                 selector: import_exact_selector_with_budget(selector, budget)?,
+                 reason: *reason,
+                 result: result.relocate(relocation)?,
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:182:
+     }
+ 
+     fn relocate(&self, relocation: &TypeRelocation, budget: &mut AllocationBudget) -> Result<BilateralDispatchPlan, ArtifactError> {
+[31m-        let dependencies = self.dependencies.iter().map(|dependency|
+(B[m[31m-            crate::artifact::import::import_checked_body_probe_dependency(dependency, relocation, budget)
+(B[m[31m-        ).collect::<Result<Vec<_>, _>>()?;
+(B[m[32m+        let dependencies = self
+(B[m[32m+            .dependencies
+(B[m[32m+            .iter()
+(B[m[32m+            .map(|dependency| crate::artifact::import::import_checked_body_probe_dependency(dependency, relocation, budget))
+(B[m[32m+            .collect::<Result<Vec<_>, _>>()?;
+(B[m         let validity = bilateral::PlanValidity::from_dependencies(dependencies);
+         if validity.dependencies.len() != self.dependencies.len() {
+             return Err(referential("duplicate bilateral validity dependency"));
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:227:
+ impl SendFacts {
+     fn capture(source: &CallableAnalysis, types: &TypeExportContext<'_>) -> Result<Self, ArtifactError> {
+         // Unsupported source-only products must not silently disappear.
+[31m-        if !source.proof_predicates.is_empty() || !source.internal_incidents.is_empty()
+(B[m[31m-            || source.expressions.values().any(|e| e.call.is_some() || e.alternate_conditional_capability.is_some()) {
+(B[m[32m+        if !source.proof_predicates.is_empty()
+(B[m[32m+            || !source.internal_incidents.is_empty()
+(B[m[32m+            || source
+(B[m[32m+                .expressions
+(B[m[32m+                .values()
+(B[m[32m+                .any(|e| e.call.is_some() || e.alternate_conditional_capability.is_some())
+(B[m[32m+        {
+(B[m             return Err(referential("unsupported proof-predicate, incident, call handle or alternate capability"));
+         }
+         let ordinals = callable_analysis_identity_ordinals(&source.callable, source)?;
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:235:
+[31m-        let rows = source.expressions.iter().filter_map(|(id, expression)| {
+(B[m[31m-            if expression.call_boundary.is_none() && expression.caller_surface.is_none() && expression.bilateral_dispatch.is_none() && expression.interpolation_site.is_none() && expression.bottom_intrinsic.is_none() {
+(B[m[31m-                return None;
+(B[m[31m-            }
+(B[m[31m-            Some((|| {
+(B[m[31m-                Ok(SendRow {
+(B[m[31m-                    ordinal: ordinals.expression(*id).ok_or_else(|| referential("missing source expression ordinal"))?,
+(B[m[31m-                    range: expression.range,
+(B[m[31m-                    boundary: expression.call_boundary.map(|boundary| Boundary::capture(boundary, types)).transpose()?,
+(B[m[31m-                    caller_surface: expression.caller_surface.map(|ty| types.ty(ty)).transpose()?,
+(B[m[31m-                    bilateral: expression.bilateral_dispatch.as_deref().map(|plan| BilateralFact::capture(plan, types)).transpose()?,
+(B[m[31m-                    interpolation: expression.interpolation_site,
+(B[m[31m-                    bottom: expression.bottom_intrinsic,
+(B[m[31m-                })
+(B[m[31m-            })())
+(B[m[31m-        }).collect::<Result<Vec<_>, ArtifactError>>()?;
+(B[m[32m+        let rows = source
+(B[m[32m+            .expressions
+(B[m[32m+            .iter()
+(B[m[32m+            .filter_map(|(id, expression)| {
+(B[m[32m+                if expression.call_boundary.is_none()
+(B[m[32m+                    && expression.caller_surface.is_none()
+(B[m[32m+                    && expression.bilateral_dispatch.is_none()
+(B[m[32m+                    && expression.interpolation_site.is_none()
+(B[m[32m+                    && expression.bottom_intrinsic.is_none()
+(B[m[32m+                {
+(B[m[32m+                    return None;
+(B[m[32m+                }
+(B[m[32m+                Some((|| {
+(B[m[32m+                    Ok(SendRow {
+(B[m[32m+                        ordinal: ordinals.expression(*id).ok_or_else(|| referential("missing source expression ordinal"))?,
+(B[m[32m+                        range: expression.range,
+(B[m[32m+                        boundary: expression.call_boundary.map(|boundary| Boundary::capture(boundary, types)).transpose()?,
+(B[m[32m+                        caller_surface: expression.caller_surface.map(|ty| types.ty(ty)).transpose()?,
+(B[m[32m+                        bilateral: expression
+(B[m[32m+                            .bilateral_dispatch
+(B[m[32m+                            .as_deref()
+(B[m[32m+                            .map(|plan| BilateralFact::capture(plan, types))
+(B[m[32m+                            .transpose()?,
+(B[m[32m+                        interpolation: expression.interpolation_site,
+(B[m[32m+                        bottom: expression.bottom_intrinsic,
+(B[m[32m+                    })
+(B[m[32m+                })())
+(B[m[32m+            })
+(B[m[32m+            .collect::<Result<Vec<_>, ArtifactError>>()?;
+(B[m         Ok(Self {
+             owner: to_stable_callable_with_context(&source.callable, types.identity_context()),
+             expression_count: source.expressions.len(),
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:266:
+         identity: &crate::metadata::stable_identity::StableIdentityContext<'_>,
+     ) -> Result<ExpressionAnalysisIndex, ArtifactError> {
+         relocation.verify_store(receiving)?;
+[31m-        if self.owner != to_stable_callable_with_context(&imported.callable, identity)
+(B[m[31m-            || self.expression_count != imported.expressions.len()
+(B[m[31m-        {
+(B[m[32m+        if self.owner != to_stable_callable_with_context(&imported.callable, identity) || self.expression_count != imported.expressions.len() {
+(B[m             return Err(referential("send-fact owner or expression count mismatch"));
+         }
+         let ordinals = callable_analysis_identity_ordinals(&imported.callable, imported)?;
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:275:
+         let by_ordinal = ordinals.expressions().map(|(id, ordinal)| (ordinal, id)).collect::<BTreeMap<_, _>>();
+[31m-        let mut expressions = imported.expressions.iter().map(|(id, expression)| (*id, expression.clone())).collect::<BTreeMap<_, _>>();
+(B[m[32m+        let mut expressions = imported
+(B[m[32m+            .expressions
+(B[m[32m+            .iter()
+(B[m[32m+            .map(|(id, expression)| (*id, expression.clone()))
+(B[m[32m+            .collect::<BTreeMap<_, _>>();
+(B[m         let mut previous = None;
+         let mut budget = AllocationBudget::new(64 << 20);
+         for row in &self.rows {
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:280:
+[31m-            if previous.is_some_and(|ordinal| row.ordinal <= ordinal) || (row.boundary.is_none() && row.caller_surface.is_none() && row.bilateral.is_none() && row.interpolation.is_none() && row.bottom.is_none()) {
+(B[m[32m+            if previous.is_some_and(|ordinal| row.ordinal <= ordinal)
+(B[m[32m+                || (row.boundary.is_none() && row.caller_surface.is_none() && row.bilateral.is_none() && row.interpolation.is_none() && row.bottom.is_none())
+(B[m[32m+            {
+(B[m                 return Err(referential("noncanonical send-fact row"));
+             }
+             previous = Some(row.ordinal);
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:284:
+             let id = by_ordinal.get(&row.ordinal).ok_or_else(|| referential("send-fact expression ordinal absent"))?;
+             let expression = expressions.get_mut(id).ok_or_else(|| referential("send-fact expression missing"))?;
+[31m-            if expression.range != row.range || expression.call_boundary.is_some() || expression.caller_surface.is_some() || expression.bilateral_dispatch.is_some() || expression.interpolation_site.is_some() || expression.bottom_intrinsic.is_some() {
+(B[m[32m+            if expression.range != row.range
+(B[m[32m+                || expression.call_boundary.is_some()
+(B[m[32m+                || expression.caller_surface.is_some()
+(B[m[32m+                || expression.bilateral_dispatch.is_some()
+(B[m[32m+                || expression.interpolation_site.is_some()
+(B[m[32m+                || expression.bottom_intrinsic.is_some()
+(B[m[32m+            {
+(B[m                 return Err(referential("send-fact attachment mismatch or already populated"));
+             }
+             expression.call_boundary = row.boundary.as_ref().map(|value| value.relocate(relocation)).transpose()?;
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:290:
+             expression.caller_surface = row.caller_surface.map(|ty| relocation.ty(ty)).transpose()?;
+[31m-            expression.bilateral_dispatch = row.bilateral.as_ref().map(|plan| plan.relocate(relocation, &mut budget)).transpose()?.map(Box::new);
+(B[m[32m+            expression.bilateral_dispatch = row
+(B[m[32m+                .bilateral
+(B[m[32m+                .as_ref()
+(B[m[32m+                .map(|plan| plan.relocate(relocation, &mut budget))
+(B[m[32m+                .transpose()?
+(B[m[32m+                .map(Box::new);
+(B[m             expression.interpolation_site = row.interpolation;
+             expression.bottom_intrinsic = row.bottom;
+         }
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:324:
+         Ok(telos_compiler_artifact::ArtifactDigest::digest(slice.as_bytes()))
+     }
+ 
+[31m-    fn function_coordinates(
+(B[m[31m-        snapshot: &SemanticSnapshot,
+(B[m[31m-        callable: &crate::identity::CallableId,
+(B[m[31m-    ) -> Result<(SourceRange, SourceRange), ArtifactError> {
+(B[m[32m+    fn function_coordinates(snapshot: &SemanticSnapshot, callable: &crate::identity::CallableId) -> Result<(SourceRange, SourceRange), ArtifactError> {
+(B[m         let unit = snapshot.sources().get(callable.module()).ok_or_else(|| referential("parsed source missing"))?;
+         let mut candidates = unit.program.statements.iter().filter_map(|statement| {
+[31m-            let telos_ast::ast::Statement::Function(function) = statement else { return None; };
+(B[m[32m+            let telos_ast::ast::Statement::Function(function) = statement else {
+(B[m[32m+                return None;
+(B[m[32m+            };
+(B[m             (crate::module_functions::callable_id_for_function_in(unit.id.clone(), &unit.program.statements, function).as_ref() == Some(callable)
+[31m-                && function.behavior.body().is_executable()).then_some(function)
+(B[m[32m+                && function.behavior.body().is_executable())
+(B[m[32m+            .then_some(function)
+(B[m         });
+         let function = candidates.next().ok_or_else(|| referential("exact source module function absent"))?;
+         if candidates.next().is_some() {
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:350:
+         graph_bytes: &[u8],
+     ) -> Result<Self, ArtifactError> {
+         let callable = &source.callable;
+[31m-        if !callable.is_module_function() || !callable.local.is_primary()
+(B[m[31m-            || !source.status.is_complete() || !source.diagnostics.is_empty() {
+(B[m[32m+        if !callable.is_module_function() || !callable.local.is_primary() || !source.status.is_complete() || !source.diagnostics.is_empty() {
+(B[m             return Err(referential("source attachment probe requires complete primary module function"));
+         }
+         let (declaration_range, name_range) = Self::function_coordinates(snapshot, callable)?;
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:360:
+         if declaration_range != source.body_range {
+             return Err(referential("source body range is not current"));
+         }
+[31m-        let attachment = snapshot.source_index.formal_attachment(callable).ok_or_else(|| referential("formal source attachment missing"))?.clone();
+(B[m[32m+        let attachment = snapshot
+(B[m[32m+            .source_index
+(B[m[32m+            .formal_attachment(callable)
+(B[m[32m+            .ok_or_else(|| referential("formal source attachment missing"))?
+(B[m[32m+            .clone();
+(B[m         let stable_owner = to_stable_callable_with_context(callable, identity);
+[31m-        if record.callable != stable_owner || supplement.owner != stable_owner
+(B[m[31m-            || attachment.formal_expressions.len() != source.expressions.len() {
+(B[m[32m+        if record.callable != stable_owner || supplement.owner != stable_owner || attachment.formal_expressions.len() != source.expressions.len() {
+(B[m             return Err(referential("source owner or expression attachment census mismatch"));
+         }
+         let mut binding_sites = Vec::new();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:370:
+         for (id, site_id) in &attachment.formal_bindings {
+[31m-            let site = snapshot.source_index.source_site(site_id).ok_or_else(|| referential("formal binding source site missing"))?;
+(B[m[32m+            let site = snapshot
+(B[m[32m+                .source_index
+(B[m[32m+                .source_site(site_id)
+(B[m[32m+                .ok_or_else(|| referential("formal binding source site missing"))?;
+(B[m             if !source.bindings.contains_key(id) || site.kind != crate::source_index::site::SourceSiteKind::BindingDeclaration {
+                 return Err(referential("formal binding source site invalid"));
+             }
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:379:
+             Self::digest(text, site.range)?;
+         }
+         let receipt = Self {
+[31m-            callable: callable.clone(), stable_owner,
+(B[m[32m+            callable: callable.clone(),
+(B[m[32m+            stable_owner,
+(B[m             module_digest: telos_compiler_artifact::ArtifactDigest::digest(text.as_bytes()),
+             declaration_range,
+             name_range,
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:405:
+         identity: &crate::metadata::stable_identity::StableIdentityContext<'_>,
+         text: &str,
+     ) -> Result<(), ArtifactError> {
+[31m-        let module = snapshot.source_index.module(self.callable.module()).ok_or_else(|| referential("current source scope missing"))?;
+(B[m[32m+        let module = snapshot
+(B[m[32m+            .source_index
+(B[m[32m+            .module(self.callable.module())
+(B[m[32m+            .ok_or_else(|| referential("current source scope missing"))?;
+(B[m         let (declaration_range, name_range) = Self::function_coordinates(snapshot, &self.callable)?;
+         if to_stable_callable_with_context(&self.callable, identity) != self.stable_owner
+             || telos_compiler_artifact::ArtifactDigest::digest(text.as_bytes()) != self.module_digest
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:412:
+             || Self::digest(text, self.body_range)? != self.body_digest
+             || declaration_range != self.declaration_range
+             || name_range != self.name_range
+[31m-            || declaration_range != self.body_range {
+(B[m[32m+            || declaration_range != self.body_range
+(B[m[32m+        {
+(B[m             return Err(referential("checked body source attachment is not current"));
+         }
+         for (_, expected) in &self.binding_sites {
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:430:
+         graph_bytes: &[u8],
+         bindings: &[crate::identity::BindingId],
+     ) -> Result<(), ArtifactError> {
+[31m-        if record != &self.record || supplement != &self.supplement || bindings != self.bindings.as_slice()
+(B[m[31m-            || telos_compiler_artifact::ArtifactDigest::digest_domain("telos.checked-body.probe.type-graph.v1", graph_bytes) != self.graph_digest {
+(B[m[32m+        if record != &self.record
+(B[m[32m+            || supplement != &self.supplement
+(B[m[32m+            || bindings != self.bindings.as_slice()
+(B[m[32m+            || telos_compiler_artifact::ArtifactDigest::digest_domain("telos.checked-body.probe.type-graph.v1", graph_bytes) != self.graph_digest
+(B[m[32m+        {
+(B[m             return Err(referential("checked body payload disagrees with trusted receipt"));
+         }
+         Ok(())
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:438:
+     }
+ 
+[31m-    fn verify_recovered(
+(B[m[31m-        &self,
+(B[m[31m-        snapshot: &SemanticSnapshot,
+(B[m[31m-        recovered: &CallableAnalysis,
+(B[m[31m-        receiving: &TypeStore,
+(B[m[31m-    ) -> Result<(), ArtifactError> {
+(B[m[32m+    fn verify_recovered(&self, snapshot: &SemanticSnapshot, recovered: &CallableAnalysis, receiving: &TypeStore) -> Result<(), ArtifactError> {
+(B[m         let mut index = (*snapshot.source_index).clone();
+[31m-        index.attach_formal_analysis_with_source_owner(
+(B[m[31m-            self.callable.module(), recovered, &crate::identity::SourceOwner::Module(self.callable.module().clone()),
+(B[m[31m-        ).map_err(|_| referential("could not rebuild formal source attachments"))?;
+(B[m[31m-        let rebuilt = index.formal_attachment(&self.callable).ok_or_else(|| referential("rebuilt formal attachment absent"))?;
+(B[m[31m-        if recovered.callable != self.callable || recovered.body_range != self.body_range
+(B[m[32m+        index
+(B[m[32m+            .attach_formal_analysis_with_source_owner(
+(B[m[32m+                self.callable.module(),
+(B[m[32m+                recovered,
+(B[m[32m+                &crate::identity::SourceOwner::Module(self.callable.module().clone()),
+(B[m[32m+            )
+(B[m[32m+            .map_err(|_| referential("could not rebuild formal source attachments"))?;
+(B[m[32m+        let rebuilt = index
+(B[m[32m+            .formal_attachment(&self.callable)
+(B[m[32m+            .ok_or_else(|| referential("rebuilt formal attachment absent"))?;
+(B[m[32m+        if recovered.callable != self.callable
+(B[m[32m+            || recovered.body_range != self.body_range
+(B[m             || rebuilt.callable != self.attachment.callable
+             || rebuilt.formal_bindings != self.attachment.formal_bindings
+             || rebuilt.formal_expressions != self.attachment.formal_expressions
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:455:
+             || rebuilt.expression_sites != self.attachment.expression_sites
+             || rebuilt.exact_targets != self.attachment.exact_targets
+[31m-            || crate::db::fingerprint::callable_body_product_fingerprint(recovered, receiving) != self.product {
+(B[m[32m+            || crate::db::fingerprint::callable_body_product_fingerprint(recovered, receiving) != self.product
+(B[m[32m+        {
+(B[m             return Err(referential("recovered source attachment or product mismatch"));
+         }
+         Ok(())
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:467:
+     let owner = StableOwnerRef::Callable(to_stable_callable_with_context(&source.callable, types.identity_context()));
+     let mut ordinal = 1u32 << 30;
+     let mut register = |ty: TypeId| -> Result<(), ArtifactError> {
+[31m-        types.register_type_root(types.expected_lineage(), CanonicalTypeRootKey {
+(B[m[31m-            family_tag: CanonicalRootFamilyTag::CallableAnalysis,
+(B[m[31m-            owner: owner.clone(),
+(B[m[31m-            product_subkey: ordinal,
+(B[m[31m-        }, ty)?;
+(B[m[32m+        types.register_type_root(
+(B[m[32m+            types.expected_lineage(),
+(B[m[32m+            CanonicalTypeRootKey {
+(B[m[32m+                family_tag: CanonicalRootFamilyTag::CallableAnalysis,
+(B[m[32m+                owner: owner.clone(),
+(B[m[32m+                product_subkey: ordinal,
+(B[m[32m+            },
+(B[m[32m+            ty,
+(B[m[32m+        )?;
+(B[m         ordinal = ordinal.checked_add(1).ok_or_else(|| referential("send-fact root ordinal overflow"))?;
+         Ok(())
+     };
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:478:
+     fn boundary_roots(boundary: Option<CallBoundaryAnalysis>, register: &mut impl FnMut(TypeId) -> Result<(), ArtifactError>) -> Result<(), ArtifactError> {
+         match boundary {
+             Some(CallBoundaryAnalysis::Proven(contract)) => {
+[31m-                for ty in [contract.arguments, contract.result].into_iter().flatten() { register(ty)?; }
+(B[m[32m+                for ty in [contract.arguments, contract.result].into_iter().flatten() {
+(B[m[32m+                    register(ty)?;
+(B[m[32m+                }
+(B[m             }
+             Some(CallBoundaryAnalysis::Checked(contract)) => {
+[31m-                for ty in [contract.message_type, contract.arguments, contract.result] { register(ty)?; }
+(B[m[32m+                for ty in [contract.message_type, contract.arguments, contract.result] {
+(B[m[32m+                    register(ty)?;
+(B[m[32m+                }
+(B[m             }
+             None => {}
+         }
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:488:
+         Ok(())
+     }
+     for expression in source.expressions.values() {
+[31m-        if let Some(ty) = expression.caller_surface { register(ty)?; }
+(B[m[32m+        if let Some(ty) = expression.caller_surface {
+(B[m[32m+            register(ty)?;
+(B[m[32m+        }
+(B[m         boundary_roots(expression.call_boundary, &mut register)?;
+         if let Some(plan) = expression.bilateral_dispatch.as_deref() {
+             // The existing ordinary body root collector owns all of these
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:496:
+             if !plan.validity.dependencies.iter().all(|dep| source.semantic_dependencies.contains(dep)) {
+                 return Err(referential("bilateral validity dependency absent from body dependency set"));
+             }
+[31m-            for ty in [plan.left_type, plan.right_type, plan.result_type].into_iter().flatten() { register(ty)?; }
+(B[m[32m+            for ty in [plan.left_type, plan.right_type, plan.result_type].into_iter().flatten() {
+(B[m[32m+                register(ty)?;
+(B[m[32m+            }
+(B[m             for orientation in [&plan.direct, &plan.reflected] {
+                 match orientation {
+                     OrientationPlan::Admitted { result, .. } | OrientationPlan::Residual { result, .. } => match result {
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:503:
+                         ResultEvidence::StaticallyProven(ty) => register(*ty)?,
+                         ResultEvidence::RuntimeChecked { expected: Some(ty) } => register(*ty)?,
+[31m-                        ResultEvidence::RuntimeChecked { expected: None } => {},
+(B[m[32m+                        ResultEvidence::RuntimeChecked { expected: None } => {}
+(B[m                     },
+[31m-                    OrientationPlan::Refuted { .. } => {},
+(B[m[32m+                    OrientationPlan::Refuted { .. } => {}
+(B[m                 }
+             }
+             boundary_roots(plan.direct_boundary, &mut register)?;
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:517:
+ fn binding_authorities(snapshot: &SemanticSnapshot, source: &CallableAnalysis) -> BTreeMap<crate::identity::BindingId, CallableBindingSourceAuthority> {
+     let callable = &source.callable;
+     let source_callable = snapshot.callable_signatures.id_for_body(callable).unwrap_or_else(|| callable.clone());
+[31m-    source.bindings.iter().filter_map(|(binding, state)| {
+(B[m[31m-        if !matches!(source.binding_origins.get(binding), Some(crate::checker::analysis::CallableBindingOrigin::BodyLocal)) {
+(B[m[31m-            return None;
+(B[m[31m-        }
+(B[m[31m-        if let Some(site) = snapshot.source_index.source_site_for_binding(callable, *binding) {
+(B[m[31m-            return Some((*binding, CallableBindingSourceAuthority::Source { site: site.id.clone(), range: site.range }));
+(B[m[31m-        }
+(B[m[31m-        assert!(state.parameter.as_ref().is_some_and(|parameter|
+(B[m[31m-            snapshot.source_index.parameter_source_site_is_indexed(&source_callable, parameter) == Some(false)),
+(B[m[31m-            "body local lacks source authority: {binding:?} {state:?}");
+(B[m[31m-        Some((*binding, CallableBindingSourceAuthority::GeneratedReceiver))
+(B[m[31m-    }).collect()
+(B[m[32m+    source
+(B[m[32m+        .bindings
+(B[m[32m+        .iter()
+(B[m[32m+        .filter_map(|(binding, state)| {
+(B[m[32m+            if !matches!(
+(B[m[32m+                source.binding_origins.get(binding),
+(B[m[32m+                Some(crate::checker::analysis::CallableBindingOrigin::BodyLocal)
+(B[m[32m+            ) {
+(B[m[32m+                return None;
+(B[m[32m+            }
+(B[m[32m+            if let Some(site) = snapshot.source_index.source_site_for_binding(callable, *binding) {
+(B[m[32m+                return Some((
+(B[m[32m+                    *binding,
+(B[m[32m+                    CallableBindingSourceAuthority::Source {
+(B[m[32m+                        site: site.id.clone(),
+(B[m[32m+                        range: site.range,
+(B[m[32m+                    },
+(B[m[32m+                ));
+(B[m[32m+            }
+(B[m[32m+            assert!(
+(B[m[32m+                state
+(B[m[32m+                    .parameter
+(B[m[32m+                    .as_ref()
+(B[m[32m+                    .is_some_and(|parameter| snapshot.source_index.parameter_source_site_is_indexed(&source_callable, parameter) == Some(false)),
+(B[m[32m+                "body local lacks source authority: {binding:?} {state:?}"
+(B[m[32m+            );
+(B[m[32m+            Some((*binding, CallableBindingSourceAuthority::GeneratedReceiver))
+(B[m[32m+        })
+(B[m[32m+        .collect()
+(B[m }
+ 
+ #[cfg(test)]
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:535:
+ fn live_module_functions() -> std::sync::Arc<SemanticSnapshot> {
+     use std::sync::Arc;
+     use telos_modules::{ModuleComponent, ModuleId, ModulePath, ProjectUniverse};
+[31m-    let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("checked_body_probe").unwrap()]));
+(B[m[32m+    let module = ModuleId::universe(ModulePath::from_components(vec![
+(B[m[32m+        ModuleComponent::from_identifier("checked_body_probe").unwrap(),
+(B[m[32m+    ]));
+(B[m     let source = "fn helper(_ value: Int) -> Int = value\nfn applyHelper(_ value: Int) -> Int = module.helper(value)\nfn known(_ value: Int) -> String = value.toString()\nfn checked(_ value: Dynamic) -> Int = value.answer\nfn plus(_ left: Int, _ right: Int) -> Int = left + right\n";
+     let parsed = telos_ast::parse(source, 0);
+     assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:542:
+     let linked_module = telos_modules::linker::LinkedModule {
+         interface: telos_modules::interface::LinkedModuleInterface {
+[31m-            module: module.clone(), kind: telos_modules::source::ModuleKind::Module,
+(B[m[32m+            module: module.clone(),
+(B[m[32m+            kind: telos_modules::source::ModuleKind::Module,
+(B[m             routes: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+             metadata: telos_modules::metadata::ModuleMetadata::default(),
+         },
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:548:
+         bindings: telos_modules::linker::ModuleBindingLayout::default(),
+[31m-        linked_reads: Vec::new(), runtime_dependencies: Vec::new(),
+(B[m[32m+        linked_reads: Vec::new(),
+(B[m[32m+        runtime_dependencies: Vec::new(),
+(B[m     };
+     let linked = Arc::new(telos_modules::linker::LinkedProgram {
+         universe: Arc::new(ProjectUniverse::new()),
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:553:
+         modules: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(module.clone(), linked_module)])),
+[31m-        graphs: telos_modules::graph::ModuleGraphs::default(), entry: module.clone(), initialization_order: vec![module.clone()],
+(B[m[32m+        graphs: telos_modules::graph::ModuleGraphs::default(),
+(B[m[32m+        entry: module.clone(),
+(B[m[32m+        initialization_order: vec![module.clone()],
+(B[m     });
+[31m-    let unit = Arc::new(crate::source::ParsedModuleUnit::new(module.clone(), telos_modules::source::ModuleKind::Module, None, Arc::from(source), Arc::new(parsed.program)));
+(B[m[32m+    let unit = Arc::new(crate::source::ParsedModuleUnit::new(
+(B[m[32m+        module.clone(),
+(B[m[32m+        telos_modules::source::ModuleKind::Module,
+(B[m[32m+        None,
+(B[m[32m+        Arc::from(source),
+(B[m[32m+        Arc::new(parsed.program),
+(B[m[32m+    ));
+(B[m     let interface = telos_modules::interface::UnlinkedModuleInterface {
+[31m-        id: module.clone(), kind: telos_modules::source::ModuleKind::Module,
+(B[m[31m-        declarations: Default::default(), routes: Default::default(), route_patterns: Vec::new(),
+(B[m[31m-        imports: Vec::new(), exposed_children: Default::default(), metadata: telos_modules::metadata::ModuleMetadata::default(),
+(B[m[32m+        id: module.clone(),
+(B[m[32m+        kind: telos_modules::source::ModuleKind::Module,
+(B[m[32m+        declarations: Default::default(),
+(B[m[32m+        routes: Default::default(),
+(B[m[32m+        route_patterns: Vec::new(),
+(B[m[32m+        imports: Vec::new(),
+(B[m[32m+        exposed_children: Default::default(),
+(B[m[32m+        metadata: telos_modules::metadata::ModuleMetadata::default(),
+(B[m     };
+     let interfaces = BTreeMap::from([(module.clone(), interface)]);
+[31m-    let mut input = crate::workspace::SemanticWorkspaceInput::new(linked, BTreeMap::from([(module, unit)]), 1)
+(B[m[31m-        .with_interfaces(interfaces.iter().map(|(module, interface)| (module.clone(), Arc::new(interface.clone()))).collect());
+(B[m[32m+    let mut input = crate::workspace::SemanticWorkspaceInput::new(linked, BTreeMap::from([(module, unit)]), 1).with_interfaces(
+(B[m[32m+        interfaces
+(B[m[32m+            .iter()
+(B[m[32m+            .map(|(module, interface)| (module.clone(), Arc::new(interface.clone())))
+(B[m[32m+            .collect(),
+(B[m[32m+    );
+(B[m     input.topology = Some(Arc::new(telos_modules::topology::ModuleTopology::from_parts(
+[31m-        telos_modules::stabilization::ResolverGeneration(input.generation), &input.linked.universe, &interfaces, &BTreeMap::new(),
+(B[m[32m+        telos_modules::stabilization::ResolverGeneration(input.generation),
+(B[m[32m+        &input.linked.universe,
+(B[m[32m+        &interfaces,
+(B[m[32m+        &BTreeMap::new(),
+(B[m     )));
+[31m-    crate::session::SemanticWorkspaceSession::new().update(input).expect("module function fixture").snapshot
+(B[m[32m+    crate::session::SemanticWorkspaceSession::new()
+(B[m[32m+        .update(input)
+(B[m[32m+        .expect("module function fixture")
+(B[m[32m+        .snapshot
+(B[m }
+ 
+[31m-
+(B[m #[test]
+ fn portable_observed_frontier_roundtrips_selected_query_families() {
+     use crate::db::dependency::SemanticObservation;
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:590:
+ 
+     let fingerprint = |n: u128| ProductFingerprint::from_fingerprint(QueryFingerprint::from_u128(n));
+     let observations = vec![
+[31m-        SemanticObservation { dependency: QueryKey::HierarchyEdge(declaration.clone()), observed_fingerprint: fingerprint(1) },
+(B[m[31m-        SemanticObservation { dependency: QueryKey::CallableSignature(callable.clone()), observed_fingerprint: fingerprint(2) },
+(B[m[31m-        SemanticObservation { dependency: QueryKey::DeclarationShell(declaration.clone()), observed_fingerprint: fingerprint(3) },
+(B[m[31m-        SemanticObservation { dependency: QueryKey::DeclarationSurface(declaration.clone()), observed_fingerprint: fingerprint(4) },
+(B[m[31m-        SemanticObservation { dependency: QueryKey::LinkedName(module.clone(), "portableName".into()), observed_fingerprint: fingerprint(5) },
+(B[m         SemanticObservation {
+[32m+            dependency: QueryKey::HierarchyEdge(declaration.clone()),
+(B[m[32m+            observed_fingerprint: fingerprint(1),
+(B[m[32m+        },
+(B[m[32m+        SemanticObservation {
+(B[m[32m+            dependency: QueryKey::CallableSignature(callable.clone()),
+(B[m[32m+            observed_fingerprint: fingerprint(2),
+(B[m[32m+        },
+(B[m[32m+        SemanticObservation {
+(B[m[32m+            dependency: QueryKey::DeclarationShell(declaration.clone()),
+(B[m[32m+            observed_fingerprint: fingerprint(3),
+(B[m[32m+        },
+(B[m[32m+        SemanticObservation {
+(B[m[32m+            dependency: QueryKey::DeclarationSurface(declaration.clone()),
+(B[m[32m+            observed_fingerprint: fingerprint(4),
+(B[m[32m+        },
+(B[m[32m+        SemanticObservation {
+(B[m[32m+            dependency: QueryKey::LinkedName(module.clone(), "portableName".into()),
+(B[m[32m+            observed_fingerprint: fingerprint(5),
+(B[m[32m+        },
+(B[m[32m+        SemanticObservation {
+(B[m             dependency: QueryKey::TraitDispatchBucket(TraitDispatchBucketKey {
+                 target_family: TraitDispatchTargetFamily::Declaration(declaration.clone()),
+                 selector: selector.clone(),
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:603:
+             }),
+             observed_fingerprint: fingerprint(6),
+         },
+[31m-        SemanticObservation { dependency: QueryKey::ModuleBehaviorRoute(module.clone(), selector.clone()), observed_fingerprint: fingerprint(7) },
+(B[m[31m-        SemanticObservation { dependency: QueryKey::DataDeclaration(declaration.clone()), observed_fingerprint: fingerprint(8) },
+(B[m[31m-        SemanticObservation { dependency: QueryKey::DerivedDispatchCandidates(selector.clone(), DispatchSide::Class), observed_fingerprint: fingerprint(9) },
+(B[m[31m-        SemanticObservation { dependency: QueryKey::EnumDeclaration(enum_declaration), observed_fingerprint: fingerprint(10) },
+(B[m[31m-        SemanticObservation { dependency: QueryKey::CallableDeclarationContract(callable.clone()), observed_fingerprint: fingerprint(11) },
+(B[m[31m-        SemanticObservation { dependency: QueryKey::ModuleStaticBindingCatalog(module.clone()), observed_fingerprint: fingerprint(12) },
+(B[m[31m-        SemanticObservation { dependency: QueryKey::AssociatedSurface(associated), observed_fingerprint: fingerprint(13) },
+(B[m[31m-        SemanticObservation { dependency: QueryKey::PublicExport(module.clone(), "PortableExport".into()), observed_fingerprint: fingerprint(14) },
+(B[m[31m-        SemanticObservation { dependency: QueryKey::ModuleStaticBindings(module.clone()), observed_fingerprint: fingerprint(15) },
+(B[m[32m+        SemanticObservation {
+(B[m[32m+            dependency: QueryKey::ModuleBehaviorRoute(module.clone(), selector.clone()),
+(B[m[32m+            observed_fingerprint: fingerprint(7),
+(B[m[32m+        },
+(B[m[32m+        SemanticObservation {
+(B[m[32m+            dependency: QueryKey::DataDeclaration(declaration.clone()),
+(B[m[32m+            observed_fingerprint: fingerprint(8),
+(B[m[32m+        },
+(B[m[32m+        SemanticObservation {
+(B[m[32m+            dependency: QueryKey::DerivedDispatchCandidates(selector.clone(), DispatchSide::Class),
+(B[m[32m+            observed_fingerprint: fingerprint(9),
+(B[m[32m+        },
+(B[m[32m+        SemanticObservation {
+(B[m[32m+            dependency: QueryKey::EnumDeclaration(enum_declaration),
+(B[m[32m+            observed_fingerprint: fingerprint(10),
+(B[m[32m+        },
+(B[m[32m+        SemanticObservation {
+(B[m[32m+            dependency: QueryKey::CallableDeclarationContract(callable.clone()),
+(B[m[32m+            observed_fingerprint: fingerprint(11),
+(B[m[32m+        },
+(B[m[32m+        SemanticObservation {
+(B[m[32m+            dependency: QueryKey::ModuleStaticBindingCatalog(module.clone()),
+(B[m[32m+            observed_fingerprint: fingerprint(12),
+(B[m[32m+        },
+(B[m[32m+        SemanticObservation {
+(B[m[32m+            dependency: QueryKey::AssociatedSurface(associated),
+(B[m[32m+            observed_fingerprint: fingerprint(13),
+(B[m[32m+        },
+(B[m[32m+        SemanticObservation {
+(B[m[32m+            dependency: QueryKey::PublicExport(module.clone(), "PortableExport".into()),
+(B[m[32m+            observed_fingerprint: fingerprint(14),
+(B[m[32m+        },
+(B[m[32m+        SemanticObservation {
+(B[m[32m+            dependency: QueryKey::ModuleStaticBindings(module.clone()),
+(B[m[32m+            observed_fingerprint: fingerprint(15),
+(B[m[32m+        },
+(B[m     ];
+ 
+     let projects = telos_modules::ProjectUniverse::new();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:645:
+         semantic_rows: Vec::new(),
+         external_projects: Vec::new(),
+         topology_fingerprint: 0,
+[31m-    }.into();
+(B[m[32m+    }
+(B[m[32m+    .into();
+(B[m     let owners = crate::artifact::StableOwnerCatalog::new(&module_world, &projects).unwrap();
+ 
+     let frontier = CheckedBodyDependencyFrontier::capture(&callable, &observations, &identity).unwrap();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:673:
+     let projects = telos_modules::ProjectUniverse::new();
+     let identity = crate::metadata::stable_identity::StableIdentityContext::new(&projects);
+ 
+[31m-    let exact = SemanticObservation { dependency: QueryKey::DeclarationShell(declaration.clone()), observed_fingerprint: fp(1) };
+(B[m[32m+    let exact = SemanticObservation {
+(B[m[32m+        dependency: QueryKey::DeclarationShell(declaration.clone()),
+(B[m[32m+        observed_fingerprint: fp(1),
+(B[m[32m+    };
+(B[m     let duplicate = exact.clone();
+     let frontier = CheckedBodyDependencyFrontier::capture(&callable, &[exact.clone(), duplicate], &identity).unwrap();
+     assert_eq!(frontier.len(), 1);
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:680:
+ 
+[31m-    let conflicting = SemanticObservation { dependency: QueryKey::DeclarationShell(declaration), observed_fingerprint: fp(2) };
+(B[m[32m+    let conflicting = SemanticObservation {
+(B[m[32m+        dependency: QueryKey::DeclarationShell(declaration),
+(B[m[32m+        observed_fingerprint: fp(2),
+(B[m[32m+    };
+(B[m     assert!(CheckedBodyDependencyFrontier::capture(&callable, &[exact.clone(), conflicting], &identity).is_err());
+ 
+[31m-    let unsupported = SemanticObservation { dependency: QueryKey::ParsedModule(callable.module().clone()), observed_fingerprint: fp(3) };
+(B[m[32m+    let unsupported = SemanticObservation {
+(B[m[32m+        dependency: QueryKey::ParsedModule(callable.module().clone()),
+(B[m[32m+        observed_fingerprint: fp(3),
+(B[m[32m+    };
+(B[m     assert!(CheckedBodyDependencyFrontier::capture(&callable, &[unsupported], &identity).is_err());
+ 
+     let empty = CheckedBodyDependencyFrontier::capture(&callable, &[], &identity).unwrap();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:701:
+     let mut bilateral_count = 0;
+     let mut validity_count = 0;
+     for (callable, source) in snapshot.callable_analyses.iter().filter(|(id, _)| id.is_module_function()) {
+[31m-        if !source.expressions.values().any(|e| e.call_boundary.is_some() || e.caller_surface.is_some() || e.bilateral_dispatch.is_some()) { continue; }
+(B[m[32m+        if !source
+(B[m[32m+            .expressions
+(B[m[32m+            .values()
+(B[m[32m+            .any(|e| e.call_boundary.is_some() || e.caller_surface.is_some() || e.bilateral_dispatch.is_some())
+(B[m[32m+        {
+(B[m[32m+            continue;
+(B[m[32m+        }
+(B[m         assert!(source.status.is_complete(), "{callable:?}: {:?}", source.diagnostics);
+         let mut types = TypeExportContext::new(&snapshot.store, identity);
+         crate::artifact::roots::register_callable_analysis_roots(&mut types, source, &snapshot.store).unwrap();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:713:
+         let graph = types.project_graph(&snapshot.store, &limits).unwrap();
+         let graph_bytes = graph.encode().unwrap();
+         let receipt = SourceAttachmentReceipt::capture(&snapshot, source, &identity, &record, &sidecar, &graph_bytes).unwrap();
+[31m-        let ids = callable_analysis_identity_ordinals(callable, source).unwrap().bindings().map(|(id, _)| id).collect::<Vec<_>>();
+(B[m[32m+        let ids = callable_analysis_identity_ordinals(callable, source)
+(B[m[32m+            .unwrap()
+(B[m[32m+            .bindings()
+(B[m[32m+            .map(|(id, _)| id)
+(B[m[32m+            .collect::<Vec<_>>();
+(B[m         receipt.verify_payload(&record, &sidecar, &graph_bytes, &ids).unwrap();
+         let text = snapshot.sources().get(callable.module()).unwrap().text.as_ref();
+         receipt.verify_source(&snapshot, &identity, text).unwrap();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:736:
+             let mut altered = ids.clone();
+             altered[0].0 = altered[0].0.wrapping_add(100);
+             assert!(receipt.verify_payload(&record, &sidecar, &graph_bytes, &altered).is_err());
+[31m-            assert!(receipt.verify_payload(&record, &sidecar, &graph_bytes, &ids[..ids.len()-1]).is_err());
+(B[m[32m+            assert!(receipt.verify_payload(&record, &sidecar, &graph_bytes, &ids[..ids.len() - 1]).is_err());
+(B[m         }
+         let (receiving, relocation) = TypeStore::import_type_graph(&graph, &limits).unwrap();
+         assert_ne!(receiving.id(), snapshot.store.id());
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:743:
+         let mut budget = AllocationBudget::new(64 << 20);
+         let (table, _) = crate::artifact::import::import_checked_body_probe_records(
+[31m-            std::slice::from_ref(&record), &relocation, &receiving, &[], None, &BTreeMap::new(), None, &limits, &ids, &mut budget,
+(B[m[31m-        ).unwrap();
+(B[m[32m+            std::slice::from_ref(&record),
+(B[m[32m+            &relocation,
+(B[m[32m+            &receiving,
+(B[m[32m+            &[],
+(B[m[32m+            None,
+(B[m[32m+            &BTreeMap::new(),
+(B[m[32m+            None,
+(B[m[32m+            &limits,
+(B[m[32m+            &ids,
+(B[m[32m+            &mut budget,
+(B[m[32m+        )
+(B[m[32m+        .unwrap();
+(B[m         let imported = table.get(callable).unwrap();
+[31m-        assert!(imported.expressions.values().all(|e| e.call_boundary.is_none() && e.caller_surface.is_none() && e.bilateral_dispatch.is_none()));
+(B[m[32m+        assert!(
+(B[m[32m+            imported
+(B[m[32m+                .expressions
+(B[m[32m+                .values()
+(B[m[32m+                .all(|e| e.call_boundary.is_none() && e.caller_surface.is_none() && e.bilateral_dispatch.is_none())
+(B[m[32m+        );
+(B[m         let rebuilt = sidecar.reconstruct(imported, &receiving, &relocation, &identity).unwrap();
+         let source_ordinals = callable_analysis_identity_ordinals(callable, source).unwrap();
+         let imported_ordinals = callable_analysis_identity_ordinals(callable, imported).unwrap();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:752:
+[31m-        let imported_ids = imported_ordinals.expressions().map(|(id, ordinal)| (ordinal,id)).collect::<BTreeMap<_,ExpressionId>>();
+(B[m[32m+        let imported_ids = imported_ordinals
+(B[m[32m+            .expressions()
+(B[m[32m+            .map(|(id, ordinal)| (ordinal, id))
+(B[m[32m+            .collect::<BTreeMap<_, ExpressionId>>();
+(B[m         for (id, ordinal) in source_ordinals.expressions() {
+             let before = &source.expressions[&id];
+             let after = &rebuilt[&imported_ids[&ordinal]];
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:757:
+             let expected = before.call_boundary.map(|boundary| match boundary {
+                 CallBoundaryAnalysis::Proven(contract) => {
+                     proven += 1;
+[31m-                    CallBoundaryAnalysis::Proven(ProvenSendContract { arguments: contract.arguments.map(relocate_ty), result: contract.result.map(relocate_ty) })
+(B[m[32m+                    CallBoundaryAnalysis::Proven(ProvenSendContract {
+(B[m[32m+                        arguments: contract.arguments.map(relocate_ty),
+(B[m[32m+                        result: contract.result.map(relocate_ty),
+(B[m[32m+                    })
+(B[m                 }
+                 CallBoundaryAnalysis::Checked(contract) => {
+                     checked += 1;
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:764:
+[31m-                    CallBoundaryAnalysis::Checked(CallerSendContract { message_type: relocate_ty(contract.message_type), arguments: relocate_ty(contract.arguments), result: relocate_ty(contract.result) })
+(B[m[32m+                    CallBoundaryAnalysis::Checked(CallerSendContract {
+(B[m[32m+                        message_type: relocate_ty(contract.message_type),
+(B[m[32m+                        arguments: relocate_ty(contract.arguments),
+(B[m[32m+                        result: relocate_ty(contract.result),
+(B[m[32m+                    })
+(B[m                 }
+             });
+             surfaces += usize::from(before.caller_surface.is_some());
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:778:
+                     assert_eq!(before.result_type.map(relocate_ty), after.result_type);
+                     assert_eq!(before.validity.dependencies.len(), after.validity.dependencies.len());
+                 }
+[31m-                (None, None) => {},
+(B[m[32m+                (None, None) => {}
+(B[m                 _ => panic!("bilateral presence did not roundtrip"),
+             }
+             assert_eq!(after.call_boundary, expected);
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:796:
+         crate::artifact::roots::register_callable_analysis_roots(&mut relocated_types, &recovered, &receiving).unwrap();
+         register_send_roots(&mut relocated_types, &recovered).unwrap();
+         relocated_types.close_graph(&receiving, &limits).unwrap();
+[31m-        assert_eq!(SendFacts::capture(&recovered, &relocated_types).unwrap(), sidecar, "canonical send fact roundtrip for {callable:?}");
+(B[m[32m+        assert_eq!(
+(B[m[32m+            SendFacts::capture(&recovered, &relocated_types).unwrap(),
+(B[m[32m+            sidecar,
+(B[m[32m+            "canonical send fact roundtrip for {callable:?}"
+(B[m[32m+        );
+(B[m         // A detached rebuild never mutates canonical imported authority.
+[31m-        assert!(imported.expressions.values().all(|e| e.call_boundary.is_none() && e.caller_surface.is_none() && e.bilateral_dispatch.is_none()));
+(B[m[32m+        assert!(
+(B[m[32m+            imported
+(B[m[32m+                .expressions
+(B[m[32m+                .values()
+(B[m[32m+                .all(|e| e.call_boundary.is_none() && e.caller_surface.is_none() && e.bilateral_dispatch.is_none())
+(B[m[32m+        );
+(B[m         let mut invalid = sidecar.clone();
+         invalid.rows[0].ordinal = u32::MAX;
+         assert!(invalid.reconstruct(imported, &receiving, &relocation, &identity).is_err());
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:810:
+         assert!(invalid.reconstruct(imported, &receiving, &relocation, &identity).is_err());
+         assert!(sidecar.reconstruct(imported, &snapshot.store, &relocation, &identity).is_err());
+     }
+[31m-    eprintln!("live source-only send facts: proven={proven}, checked={checked}, receiver_surfaces={surfaces}, base_omission_sites={lost_by_base}, bilateral={bilateral_count}, validity_dependencies={validity_count}");
+(B[m[31m-    assert!(proven > 0 && checked > 0 && surfaces > 0 && bilateral_count > 0 && validity_count > 0, "fixture must exercise both boundaries and receiver surfaces: {:?}", snapshot.diagnostics);
+(B[m[32m+    eprintln!(
+(B[m[32m+        "live source-only send facts: proven={proven}, checked={checked}, receiver_surfaces={surfaces}, base_omission_sites={lost_by_base}, bilateral={bilateral_count}, validity_dependencies={validity_count}"
+(B[m[32m+    );
+(B[m[32m+    assert!(
+(B[m[32m+        proven > 0 && checked > 0 && surfaces > 0 && bilateral_count > 0 && validity_count > 0,
+(B[m[32m+        "fixture must exercise both boundaries and receiver surfaces: {:?}",
+(B[m[32m+        snapshot.diagnostics
+(B[m[32m+    );
+(B[m }
+ 
+ /// Opt-in diagnostic only; no returned value is installed or serialized.
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:826:
+     let publishing_identity = *projection.identity_context();
+     let snapshot = projection.snapshot();
+     let target = |id: &crate::identity::CallableId| {
+[31m-        if !id.is_module_function() { return false; }
+(B[m[31m-        let name = match &id.selector.base { SelectorBase::Named(name) => name.as_ref(), _ => return false };
+(B[m[32m+        if !id.is_module_function() {
+(B[m[32m+            return false;
+(B[m[32m+        }
+(B[m[32m+        let name = match &id.selector.base {
+(B[m[32m+            SelectorBase::Named(name) => name.as_ref(),
+(B[m[32m+            _ => return false,
+(B[m[32m+        };
+(B[m         let path = id.module().path.to_string();
+[31m-        matches!((path.as_str(), name),
+(B[m[31m-            ("manufacturing", "requirements") | ("query", "sortOrders") |
+(B[m[31m-            ("properties", "reserveThenReleaseRestoresEverySmallStockState"))
+(B[m[32m+        matches!(
+(B[m[32m+            (path.as_str(), name),
+(B[m[32m+            ("manufacturing", "requirements") | ("query", "sortOrders") | ("properties", "reserveThenReleaseRestoresEverySmallStockState")
+(B[m[32m+        )
+(B[m     };
+[31m-    let plan_fingerprints = snapshot.conformance_witness_plans.iter().map(|(id, plan)| (id.clone(), plan.fingerprint)).collect::<Vec<_>>();
+(B[m[31m-    for (callable, source) in snapshot.callable_analyses.iter().filter(|(id, _)| projection.scope().owns_callable(id) && target(id)) {
+(B[m[32m+    let plan_fingerprints = snapshot
+(B[m[32m+        .conformance_witness_plans
+(B[m[32m+        .iter()
+(B[m[32m+        .map(|(id, plan)| (id.clone(), plan.fingerprint))
+(B[m[32m+        .collect::<Vec<_>>();
+(B[m[32m+    for (callable, source) in snapshot
+(B[m[32m+        .callable_analyses
+(B[m[32m+        .iter()
+(B[m[32m+        .filter(|(id, _)| projection.scope().owns_callable(id) && target(id))
+(B[m[32m+    {
+(B[m         let start = std::time::Instant::now();
+         let result = (|| -> Result<String, ArtifactError> {
+             // Resolve actual published row first, then use a distinct source
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:841:
+             // identity for this in-memory diagnostic. Never issue a receipt
+             // for the not-yet-finalized package artifact.
+             let stable = to_stable_callable_with_context(callable, &publishing_identity);
+[31m-            let phases = world.callable_analyses.iter().find(|record| record.callable == stable)
+(B[m[31m-                .ok_or_else(|| referential("probe missing canonical callable record"))?.observed_import_phases.clone();
+(B[m[32m+            let phases = world
+(B[m[32m+                .callable_analyses
+(B[m[32m+                .iter()
+(B[m[32m+                .find(|record| record.callable == stable)
+(B[m[32m+                .ok_or_else(|| referential("probe missing canonical callable record"))?
+(B[m[32m+                .observed_import_phases
+(B[m[32m+                .clone();
+(B[m             let _scope = crate::metadata::stable_identity::artifact_scope::ArtifactIdentityScope::enter(publishing_identity.projects, None);
+             let revisions = crate::metadata::stable_identity::SourceRevisionReceipt::default();
+             let identity = crate::metadata::stable_identity::StableIdentityContext::new(publishing_identity.projects).with_source_revisions(&revisions);
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:850:
+             let prior = crate::metadata::stable_identity::to_stable_project_with_context(&callable.module().project, &publishing_identity);
+             let current = crate::metadata::stable_identity::to_stable_project_with_context(&callable.module().project, &identity);
+             if !matches!(&current, telos_type_meta::identity::StableProjectRef::SourceArtifact { .. })
+[31m-                || identity.projects.resolve_stable_project(&current) != Some(callable.module().project.clone()) {
+(B[m[32m+                || identity.projects.resolve_stable_project(&current) != Some(callable.module().project.clone())
+(B[m[32m+            {
+(B[m                 return Err(referential("source revision lacks exact project authority"));
+             }
+             for row in &mut diagnostic_world.modules {
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:857:
+[31m-                if row.identity.project == prior { row.identity.project = current.clone(); }
+(B[m[32m+                if row.identity.project == prior {
+(B[m[32m+                    row.identity.project = current.clone();
+(B[m[32m+                }
+(B[m             }
+             let catalog = crate::artifact::StableOwnerCatalog::new(&diagnostic_world, identity.projects)?;
+             let native_frontier = crate::db::query::checked_body_observations_for_probe(callable)
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:866:
+             let mut expected_frontier = native_frontier.clone();
+             expected_frontier.sort_unstable();
+             expected_frontier.dedup();
+[31m-            let frontier_equal = relocated_frontier.owner == *callable
+(B[m[31m-                && relocated_frontier.observations == expected_frontier;
+(B[m[32m+            let frontier_equal = relocated_frontier.owner == *callable && relocated_frontier.observations == expected_frontier;
+(B[m             if !frontier_equal {
+                 return Err(referential("portable checked-body dependency frontier did not relocate exactly"));
+             }
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:874:
+[31m-            let frontier_family_count = relocated_frontier.observations.iter()
+(B[m[32m+            let frontier_family_count = relocated_frontier
+(B[m[32m+                .observations
+(B[m[32m+                .iter()
+(B[m                 .map(|observation| observation.dependency.kind())
+                 .collect::<std::collections::BTreeSet<_>>()
+                 .len();
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:883:
+             let ordinals = CallableAnalysisOrdinalMap::new(callable, source, &identity)?;
+             let bindings = binding_authorities(snapshot, source);
+             let base = export_callable_analysis_record(callable, source, &bindings, &types, &snapshot.store, limits)?;
+[31m-            let mut record = telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(base.clone(), phases.clone());
+(B[m[31m-            record.case_trait_dispatches.rows_mut().extend(export_callable_case_trait_dispatches(callable, source, &ordinals, &types)?);
+(B[m[32m+            let mut record =
+(B[m[32m+                telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(base.clone(), phases.clone());
+(B[m[32m+            record
+(B[m[32m+                .case_trait_dispatches
+(B[m[32m+                .rows_mut()
+(B[m[32m+                .extend(export_callable_case_trait_dispatches(callable, source, &ordinals, &types)?);
+(B[m             record.checked_case_operators.rows = export_callable_case_operators(source, &ordinals)?;
+             let (calls, results) = export_callable_checked_case_calls(source, &ordinals, &types)?;
+             record.checked_case_calls.0 = calls;
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:894:
+             let receipt = SourceAttachmentReceipt::capture(snapshot, source, &identity, &record, &sidecar, &graph_bytes)?;
+             let graph = telos_compiler_artifact::semantic::type_store::TypeGraphV1::decode(&graph_bytes, limits)?;
+             let mut budget = AllocationBudget::new(256 << 20);
+[31m-            let (receiving, relocation) = TypeStore::import_type_graph_with_owner_catalog_and_allocation_budget(
+(B[m[31m-                &graph, Some(&catalog), limits, &mut budget,
+(B[m[31m-            )?;
+(B[m[32m+            let (receiving, relocation) = TypeStore::import_type_graph_with_owner_catalog_and_allocation_budget(&graph, Some(&catalog), limits, &mut budget)?;
+(B[m             let source_ordinals = callable_analysis_identity_ordinals(callable, source)?;
+             let source_bindings = source_ordinals.bindings().map(|(id, _)| id).collect::<Vec<_>>();
+             receipt.verify_payload(&record, &sidecar, &graph_bytes, &source_bindings)?;
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:903:
+             let (table, binding_ranges) = crate::artifact::identity::ambient::with_owner_scope(&diagnostic_world, identity.projects, || {
+                 crate::artifact::import::import_checked_body_probe_records(
+[31m-                    std::slice::from_ref(&record), &relocation, &receiving, &plan_fingerprints, Some(&diagnostic_world), snapshot.import_phase_products.as_ref(), None, limits, &source_bindings, &mut budget,
+(B[m[32m+                    std::slice::from_ref(&record),
+(B[m[32m+                    &relocation,
+(B[m[32m+                    &receiving,
+(B[m[32m+                    &plan_fingerprints,
+(B[m[32m+                    Some(&diagnostic_world),
+(B[m[32m+                    snapshot.import_phase_products.as_ref(),
+(B[m[32m+                    None,
+(B[m[32m+                    limits,
+(B[m[32m+                    &source_bindings,
+(B[m[32m+                    &mut budget,
+(B[m                 )
+             })?;
+             let imported = table.get(callable).ok_or_else(|| referential("probe imported callable missing"))?;
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:919:
+             // Body-local binding ordinals are rebased by the ordinary importer.
+             let old_ids = callable_analysis_identity_ordinals(callable, source)?;
+             let new_ids = callable_analysis_identity_ordinals(callable, &recovered)?;
+[31m-            let old_by_ordinal = old_ids.bindings().map(|(id, o)| (o,id)).collect::<BTreeMap<_,_>>();
+(B[m[31m-            let relocated_bindings = new_ids.bindings().filter_map(|(id, o)| bindings.get(&old_by_ordinal[&o]).map(|authority| (id, authority.clone()))).collect();
+(B[m[32m+            let old_by_ordinal = old_ids.bindings().map(|(id, o)| (o, id)).collect::<BTreeMap<_, _>>();
+(B[m[32m+            let relocated_bindings = new_ids
+(B[m[32m+                .bindings()
+(B[m[32m+                .filter_map(|(id, o)| bindings.get(&old_by_ordinal[&o]).map(|authority| (id, authority.clone())))
+(B[m[32m+                .collect();
+(B[m             let recovered_base = export_callable_analysis_record(callable, &recovered, &relocated_bindings, &relocated_types, &receiving, limits)?;
+             let base_equal = recovered_base == base;
+             let recovered_ordinals = CallableAnalysisOrdinalMap::new(callable, &recovered, &identity)?;
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:927:
+[31m-            let mut recovered_record = telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(recovered_base, phases);
+(B[m[31m-            recovered_record.case_trait_dispatches.rows_mut().extend(export_callable_case_trait_dispatches(callable, &recovered, &recovered_ordinals, &relocated_types)?);
+(B[m[32m+            let mut recovered_record =
+(B[m[32m+                telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(recovered_base, phases);
+(B[m[32m+            recovered_record.case_trait_dispatches.rows_mut().extend(export_callable_case_trait_dispatches(
+(B[m[32m+                callable,
+(B[m[32m+                &recovered,
+(B[m[32m+                &recovered_ordinals,
+(B[m[32m+                &relocated_types,
+(B[m[32m+            )?);
+(B[m             recovered_record.checked_case_operators.rows = export_callable_case_operators(&recovered, &recovered_ordinals)?;
+             let (calls, results) = export_callable_checked_case_calls(&recovered, &recovered_ordinals, &relocated_types)?;
+             recovered_record.checked_case_calls.0 = calls;
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:937:
+             let phases_equal = source.observed_import_phases == recovered.observed_import_phases;
+             let original_components = crate::db::fingerprint::callable_body_fingerprint_components(source, &snapshot.store);
+             let recovered_components = crate::db::fingerprint::callable_body_fingerprint_components(&recovered, &receiving);
+[31m-            let differing_components = original_components.iter().filter_map(|(name, digest)| (recovered_components.get(name) != Some(digest)).then_some(*name)).collect::<Vec<_>>();
+(B[m[32m+            let differing_components = original_components
+(B[m[32m+                .iter()
+(B[m[32m+                .filter_map(|(name, digest)| (recovered_components.get(name) != Some(digest)).then_some(*name))
+(B[m[32m+                .collect::<Vec<_>>();
+(B[m             let expression_ids_equal = source.expressions.keys().eq(recovered.expressions.keys());
+             let binding_ids_equal = source.bindings.keys().eq(recovered.bindings.keys());
+[31m-            let shadow_acquisition = if std::env::var_os("TELOS_CHECKED_BODY_ACQUISITION")
+(B[m[31m-                .is_some_and(|value| value == "1")
+(B[m[31m-            {
+(B[m[32m+            let shadow_acquisition = if std::env::var_os("TELOS_CHECKED_BODY_ACQUISITION").is_some_and(|value| value == "1") {
+(B[m                 Some(
+[31m-                    crate::db::query::qualify_reconstructed_callable_body_in_shadow_receiver(
+(B[m[31m-                        callable,
+(B[m[31m-                        std::sync::Arc::new(recovered.clone()),
+(B[m[31m-                        &receiving,
+(B[m[31m-                    )
+(B[m[31m-                    .map_err(referential)?,
+(B[m[32m+                    crate::db::query::qualify_reconstructed_callable_body_in_shadow_receiver(callable, std::sync::Arc::new(recovered.clone()), &receiving)
+(B[m[32m+                        .map_err(referential)?,
+(B[m                 )
+             } else {
+                 None
+Diff in /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic/src/artifact/export/checked_body_roundtrip.rs:957:
+             if !revisions.is_current(identity.projects) {
+                 return Err(referential("source revision changed during diagnostic"));
+             }
+[31m-            let module_source = snapshot.sources().get(callable.module()).map(|unit| unit.text.as_ref())
+(B[m[32m+            let module_source = snapshot
+(B[m[32m+                .sources()
+(B[m[32m+                .get(callable.module())
+(B[m[32m+                .map(|unit| unit.text.as_ref())
+(B[m                 .or_else(|| snapshot.presentation_source(callable.module()));
+[31m-            let attachment = module_source.and_then(|text| text.get(source.body_range.start..source.body_range.end))
+(B[m[32m+            let attachment = module_source
+(B[m[32m+                .and_then(|text| text.get(source.body_range.start..source.body_range.end))
+(B[m                 .map(|text| telos_compiler_artifact::ArtifactDigest::digest(text.as_bytes()).to_string());
+[31m-            Ok(format!("expressions={} bindings={} supplemental_rows={} graph_bytes={} sidecar_equal={} base_equal={} v2_equal={} body_fp_equal={} phases_equal={} binding_attachments={} source_receipt=true formal_attachment_equal=true frontier_equal={} frontier_rows={} frontier_families={} shadow_acquisition={:?} source_attachment={:?} differing_components={:?} expression_ids_equal={} binding_ids_equal={}",
+(B[m[31m-                source.expressions.len(), source.bindings.len(), sidecar.rows.len(), graph_bytes.len(), sidecar_equal, base_equal, v2_equal, body_fp_equal, phases_equal, binding_attachments,
+(B[m[31m-                frontier_equal, portable_frontier.len(), frontier_family_count, shadow_acquisition, attachment, differing_components, expression_ids_equal, binding_ids_equal))
+(B[m[32m+            Ok(format!(
+(B[m[32m+                "expressions={} bindings={} supplemental_rows={} graph_bytes={} sidecar_equal={} base_equal={} v2_equal={} body_fp_equal={} phases_equal={} binding_attachments={} source_receipt=true formal_attachment_equal=true frontier_equal={} frontier_rows={} frontier_families={} shadow_acquisition={:?} source_attachment={:?} differing_components={:?} expression_ids_equal={} binding_ids_equal={}",
+(B[m[32m+                source.expressions.len(),
+(B[m[32m+                source.bindings.len(),
+(B[m[32m+                sidecar.rows.len(),
+(B[m[32m+                graph_bytes.len(),
+(B[m[32m+                sidecar_equal,
+(B[m[32m+                base_equal,
+(B[m[32m+                v2_equal,
+(B[m[32m+                body_fp_equal,
+(B[m[32m+                phases_equal,
+(B[m[32m+                binding_attachments,
+(B[m[32m+                frontier_equal,
+(B[m[32m+                portable_frontier.len(),
+(B[m[32m+                frontier_family_count,
+(B[m[32m+                shadow_acquisition,
+(B[m[32m+                attachment,
+(B[m[32m+                differing_components,
+(B[m[32m+                expression_ids_equal,
+(B[m[32m+                binding_ids_equal
+(B[m[32m+            ))
+(B[m         })();
+[31m-        eprintln!("ACQ035C {} {} elapsed_ms={:.3} result={:?}", callable.module().path, callable.selector.encode(), start.elapsed().as_secs_f64()*1000.0, result);
+(B[m[32m+        eprintln!(
+(B[m[32m+            "ACQ035C {} {} elapsed_ms={:.3} result={:?}",
+(B[m[32m+            callable.module().path,
+(B[m[32m+            callable.selector.encode(),
+(B[m[32m+            start.elapsed().as_secs_f64() * 1000.0,
+(B[m[32m+            result
+(B[m[32m+        );
+(B[m     }
+ }
+ 

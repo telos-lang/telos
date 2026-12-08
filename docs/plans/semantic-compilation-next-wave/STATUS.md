@@ -10,7 +10,7 @@
 | opt.semantic.probe-local-semantic-reuse | Reopened: whole-region cache explicitly disabled for under-keying | opt.semantic.definitive-relation-scope/010 |
 | opt.semantic.inference-provenance-local-merge | Structurally implemented: provenance per VarSlot | No duplicate task; qualification 001/023 |
 | opt.semantic.semantic-db-transaction-delta-journal | Partial: dirty delta journal, lazy scheduler clone remains | opt.compile.scheduler-delta-journal |
-| opt.semantic.finite-grants-and-static-budget-boundary | Keyed finite grants present; remaining certification | opt.semantic.finite-grant-certification |
+| opt.semantic.finite-grant-certification | Keyed finite grants present; remaining certification | opt.semantic.finite-grant-certification |
 | opt.compile.package-dag-bounded-parallel-scheduler | Functional DAG scheduler; dependency closure and memory cap residual | opt.compile.package-dag-locality |
 | opt.semantic.package-owned-incremental-reconstruction | Package-owned resumption implemented structurally; body portability separate | opt.semantic.callable-body-evidence/006 |
 | opt.artifact.borrowed-artifact-admission-receipt | Borrowed loader and target info implemented; higher ownership seam copies | opt.artifact.authenticated-admission-reuse/016 |

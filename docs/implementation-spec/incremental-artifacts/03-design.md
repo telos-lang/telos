@@ -57,7 +57,7 @@ pub struct BuildRequest<'a> {
 }
 
 pub struct BuildReport {
-    pub disposition: Disposition,        // Unchanged | Reassembled | Relowered | Incremental | Cold(ColdCause)
+    pub disposition: Disposition,        // Unchanged | Restored | Reassembled | Relowered | Incremental | Cold(ColdCause)
     pub generation: ArtifactDigest,
     pub stats: BuildStats,               // counts only; timings separate
     pub explanation: Option<Explanation>,
@@ -115,6 +115,18 @@ Publication follows the spec's 14-step protocol; the commit point is the
 rename of `current/<profile>`. The Universe output projection reuses the
 existing atomic write in `write_full_universe_telosc` (temp + rename) and is
 re-projected when its digest disagrees with the current generation.
+
+Exact historical restoration uses a direct manifest lookup by the computed
+BuildKey when a different current generation exists. The typed validated
+builder path admits a candidate using the same manifest/input checks,
+content-addressed object hash and ordinary reader as the current-hit path.
+On success it atomically updates the current pointer, index and projection
+without seeding a semantic session, loading the advisory query graph or
+writing another artifact object. The typed validator is reusable (`FnMut`)
+because a rejected historical candidate may be followed by independent
+validation of the current generation. No history scan or retention extension
+is required. The check-only semantic probe remains current-generation-only.
+
 
 The Universe package lock moves from `artifacts/universe.telosc.lock` to
 `packages/universe/.telos/lock`. Consumers find the state directory through

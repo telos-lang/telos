@@ -38,7 +38,7 @@ All changes preserve normative language semantics, exact evidence and resource t
 
 ## Operational solver design
 
-The current [loop solver](../../../../telos-semantic/src/checker/loop_analysis.rs) has MAX_LOOP_FIXPOINT_ITERATIONS = 8; exhaustion performs another probe and weakens unstable facts. A generic queue must preserve that semantic approximation and convergence boundary, not substitute a visit-count cap. Charge queue operations, joins, transfers and widening through existing shared control. Maintain loop-header/SCC round state separately from node execution counts; consult opt.semantic.budget-dimension-ownership-and-enforcement before changing caps.
+The current [loop solver](../../../../telos-semantic/src/checker/loop_analysis.rs) has MAX_LOOP_FIXPOINT_ITERATIONS = 8; exhaustion performs another probe and weakens unstable facts. A generic queue must preserve that semantic approximation and convergence boundary, not substitute a visit-count cap. Charge queue operations, joins, transfers and widening through existing shared control. Maintain loop-header/SCC round state separately from node execution counts; consult opt.semantic.remaining-budget-coverage before changing caps.
 
 Illustrative algorithm (not production API):
 

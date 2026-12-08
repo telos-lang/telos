@@ -1,0 +1,189 @@
+--- /tmp/telos-acq038b-before/query.rs	2026-12-08 15:01:56
++++ telos-semantic/src/db/query.rs	2026-12-08 15:04:08
+@@ -7024,12 +7024,11 @@
+ /// installation and frontier replay from cross-generation dependency
+ /// reconstruction.
+ #[cfg(feature = "perf-observability")]
+-pub(crate) fn qualify_detached_callable_body_in_shadow_receiver(
++fn qualify_callable_body_candidate_in_shadow_receiver(
+     callable: &CallableId,
++    candidate: &DetachedCallableBodyCandidate,
+     store: &TypeStore,
+ ) -> Result<(usize, usize), String> {
+-    let candidate = detached_callable_body_candidate(callable)
+-        .ok_or_else(|| "detached candidate was not captured".to_string())?;
+     if candidate.dependency_authority.len() != candidate.observations.len() {
+         return Err(format!(
+             "ready dependency authority incomplete: {}/{}",
+@@ -7054,7 +7053,7 @@
+     }
+ 
+     let key = QueryKey::CallableBody(callable.clone());
+-    let acquired = try_acquire_detached_callable_body(
++    let acquired = try_acquire_callable_body_candidate(
+         &mut receiving,
+         &key,
+         callable,
+@@ -7062,6 +7061,7 @@
+         candidate.source.as_deref(),
+         candidate.analysis.body_range,
+         store,
++        candidate,
+     )
+     .ok_or_else(|| "detached candidate failed shadow receiving installation".to_string())?;
+     if acquired.dependency_fingerprint != candidate.product_fingerprint {
+@@ -7086,10 +7086,43 @@
+             .filter(|authority| authority.fingerprint_only)
+             .count(),
+     ))
++}
++
++#[cfg(feature = "perf-observability")]
++pub(crate) fn qualify_detached_callable_body_in_shadow_receiver(
++    callable: &CallableId,
++    store: &TypeStore,
++) -> Result<(usize, usize), String> {
++    let candidate = detached_callable_body_candidate(callable)
++        .ok_or_else(|| "detached candidate was not captured".to_string())?;
++    qualify_callable_body_candidate_in_shadow_receiver(callable, &candidate, store)
++}
++
++#[cfg(feature = "perf-observability")]
++pub(crate) fn qualify_reconstructed_callable_body_in_shadow_receiver(
++    callable: &CallableId,
++    reconstructed: Arc<CallableAnalysis>,
++    store: &TypeStore,
++) -> Result<(usize, usize), String> {
++    let mut candidate = detached_callable_body_candidate(callable)
++        .ok_or_else(|| "detached candidate was not captured".to_string())?;
++    if reconstructed.callable != *callable
++        || reconstructed.body_range != candidate.analysis.body_range
++        || !reconstructed.status.is_complete()
++        || reconstructed.dependency_fingerprint != candidate.product_fingerprint
++        || crate::db::fingerprint::callable_body_product_fingerprint(
++            reconstructed.as_ref(),
++            store,
++        ) != candidate.product_fingerprint
++    {
++        return Err("reconstructed checked body does not match detached producer authority".to_string());
++    }
++    candidate.analysis = reconstructed;
++    qualify_callable_body_candidate_in_shadow_receiver(callable, &candidate, store)
+ }
+ 
+ #[cfg(any(test, feature = "perf-observability"))]
+-fn try_acquire_detached_callable_body(
++fn try_acquire_callable_body_candidate(
+     db: &mut SemanticDb,
+     key: &QueryKey,
+     callable: &CallableId,
+@@ -7097,8 +7130,8 @@
+     current_source: Option<&str>,
+     body_range: SourceRange,
+     store: &TypeStore,
++    candidate: &DetachedCallableBodyCandidate,
+ ) -> Option<Arc<CallableAnalysis>> {
+-    let candidate = detached_callable_body_candidate(callable)?;
+     if candidate.input_fingerprint != input_fingerprint
+         || candidate.analysis.callable != *callable
+         || candidate.analysis.body_range != body_range
+@@ -7135,9 +7168,32 @@
+     if let Some(source) = current_source {
+         db.remember_published_callable_body_source(key, source);
+     }
+-    Some(candidate.analysis)
++    Some(candidate.analysis.clone())
+ }
+ 
++#[cfg(any(test, feature = "perf-observability"))]
++fn try_acquire_detached_callable_body(
++    db: &mut SemanticDb,
++    key: &QueryKey,
++    callable: &CallableId,
++    input_fingerprint: InputFingerprint,
++    current_source: Option<&str>,
++    body_range: SourceRange,
++    store: &TypeStore,
++) -> Option<Arc<CallableAnalysis>> {
++    let candidate = detached_callable_body_candidate(callable)?;
++    try_acquire_callable_body_candidate(
++        db,
++        key,
++        callable,
++        input_fingerprint,
++        current_source,
++        body_range,
++        store,
++        &candidate,
++    )
++}
++
+ #[cfg(feature = "perf-observability")]
+ #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+ enum CallableBodyLifecycleKind {
+@@ -8797,7 +8853,50 @@
+         assert_eq!(
+             receiver.ready_product_fingerprint(&QueryKey::CallableBody(callable)),
+             Some(produced.dependency_fingerprint),
++        );
++        clear_detached_callable_body_candidates_for_test();
++    }
++
++    #[test]
++    fn reconstructed_candidate_from_independent_type_store_installs_in_shadow_receiver() {
++        clear_detached_callable_body_candidates_for_test();
++        let owner = DeclarationId::new(ModuleId::universe_root(), "DetachedReconstructedStore".into());
++        let callable = CallableId::new(
++            owner,
++            Selector::method("value", Vec::new()).expect("selector"),
++            DispatchSide::Instance,
++        );
++
++        let mut producer_store = TypeStore::new();
++        let mut producer = SemanticDb::new();
++        producer.begin_revision();
++        let produced = match run_body(&mut producer, &mut producer_store, callable.clone()) {
++            QueryOutcome::Ready(value) => value,
++            other => panic!("producer query did not complete: {other:?}"),
++        };
++        assert!(register_ready_callable_body_candidate_for_acquisition(&producer, &callable));
++
++        let mut receiving_store = TypeStore::new();
++        let mut reconstruction_db = SemanticDb::new();
++        reconstruction_db.begin_revision();
++        let reconstructed = match run_body(&mut reconstruction_db, &mut receiving_store, callable.clone()) {
++            QueryOutcome::Ready(value) => value,
++            other => panic!("independent reconstruction did not complete: {other:?}"),
++        };
++        assert_ne!(producer_store.id(), receiving_store.id());
++        assert_eq!(
++            crate::db::fingerprint::callable_body_product_fingerprint(&produced, &producer_store),
++            crate::db::fingerprint::callable_body_product_fingerprint(&reconstructed, &receiving_store),
+         );
++
++        let (rows, fingerprint_only) = qualify_reconstructed_callable_body_in_shadow_receiver(
++            &callable,
++            reconstructed.clone(),
++            &receiving_store,
++        )
++        .expect("fresh-store reconstructed body must install");
++        assert_eq!(rows, 0);
++        assert_eq!(fingerprint_only, 0);
+         clear_detached_callable_body_candidates_for_test();
+     }
+ 
+--- /tmp/telos-acq038b-before/checked_body_roundtrip.rs	2026-12-08 15:01:56
++++ telos-semantic/src/artifact/export/checked_body_roundtrip.rs	2026-12-08 15:04:55
+@@ -944,9 +944,10 @@
+                 .is_some_and(|value| value == "1")
+             {
+                 Some(
+-                    crate::db::query::qualify_detached_callable_body_in_shadow_receiver(
++                    crate::db::query::qualify_reconstructed_callable_body_in_shadow_receiver(
+                         callable,
+-                        &snapshot.store,
++                        std::sync::Arc::new(recovered.clone()),
++                        &receiving,
+                     )
+                     .map_err(referential)?,
+                 )

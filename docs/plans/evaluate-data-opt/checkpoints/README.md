@@ -6,21 +6,23 @@
 - [ ] Reproduce current benchmark/counter baseline on implementation HEAD.
 
 ## C1 — bytecode and attribution
-- [ ] `opt.bytecode.scratch-free-intrinsic`
+- [x] `opt.bytecode.scratch-free-hot-lowering` — closed/verified existing substrate
 - [ ] `opt.bytecode.store-pop-fusion`
 - [ ] `opt.data.materialization-attribution`
 
 ## C2 — proof/call substrate
 - [ ] `opt.proof.optimization-facts`
-- [ ] `opt.call.selected-activation`
+- [ ] `opt.call.statically-selected-direct-invoke` — existing owner
 
 ## C3 — exact-call exposure
 - [ ] `opt.call.exact-inline`
 - [ ] `opt.call.virtual-callable-capability`
 
 ## C4 — product continuation
+- [ ] `opt.data.mutable-local-scalarization`
 - [ ] `opt.data.alias-propagation`
 - [ ] `opt.data.lazy-materialization`
+- [ ] `opt.data.cfg-product-joins`
 - [ ] `opt.data.inlined-call-scalarization`
 
 ## C5 — mandatory re-profile

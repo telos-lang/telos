@@ -41,7 +41,7 @@ opt.semantic.parallelism-prerequisites is compiler-internal semantic/lowering pa
 
 - **opt.semantic.semantic-db-transaction-delta-journal** — `SemanticDbUndoJournal::new` clones the scheduler and `dirty_current` at transaction start.
 - **opt.semantic.inference-provenance-local-merge** — inference variable union rebuilds complete `bound_origins` and `bound_roles` maps even when only one representative changes.
-- **opt.semantic.row-unification-streaming-diff** — row shape unification allocates `field_equations`, `only_left`, and `only_right` proportional temporary vectors.
+- **opt.semantic.row-streaming-diff** — row shape unification allocates `field_equations`, `only_left`, and `only_right` proportional temporary vectors.
 
 These findings raised the focused ticket count from 15 to 18.
 
@@ -66,7 +66,7 @@ Resolved boundary:
 Repository checks after `c4a9498…` confirmed:
 
 - workspace root contains `README.md`, `STATUS.md`, `DECISIONS.md`, `QUESTIONS.md`, `analysis/`, `architecture/`, `tickets/`, and `verification/`;
-- the ticket directory contains a contiguous `opt.semantic.inference-worklist-solver` through `opt.semantic.row-unification-streaming-diff` sequence;
+- the ticket directory contains a contiguous `opt.semantic.inference-worklist-solver` through `opt.semantic.row-streaming-diff` sequence;
 - focused ticket count is exactly **18**;
 - rewritten tickets contain no obsolete `StableBlocked` memo design;
 - row tickets no longer describe nonexistent row union-find parent/rank state;
@@ -80,7 +80,7 @@ A repository-tree-backed Markdown link check was run over:
 - 8 workspace-level/support documents;
 - opt.semantic.inference-worklist-solver through opt.semantic.type-store-borrowed-interning;
 - opt.semantic.type-parameter-history-index through opt.semantic.semantic-db-transaction-delta-journal;
-- opt.semantic.inference-provenance-local-merge, opt.semantic.row-unification-streaming-diff, the ticket register, and the consistency audit.
+- opt.semantic.inference-provenance-local-merge, opt.semantic.row-streaming-diff, the ticket register, and the consistency audit.
 
 **Result: 28 documents checked, 0 unresolved relative links.**
 
