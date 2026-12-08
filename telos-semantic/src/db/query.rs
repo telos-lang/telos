@@ -7698,6 +7698,11 @@ fn query_callable_body_with_requirement_inner(
     };
     #[cfg(feature = "perf-observability")]
     let checker_span = CallableBodyPerfScope::new(telos_observability::PerfPhase::CallableBodyChecker);
+    #[cfg(feature = "perf-observability")]
+    telos_observability::PerfContext::current_thread().record_counter(
+        telos_observability::PerfCounter::CallableBodyProviderInvocations,
+        1,
+    );
     let crate::checker::body::ObservedCallableAnalysis {
         mut analysis,
         mut observations,
@@ -8787,12 +8792,27 @@ mod detached_callable_body_acquisition_tests {
     use telos_common::selector::Selector;
     use telos_observability::{ObservabilityLevel, PerfCounter, PerfRecorder, PerfRunMetadata};
 
+    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn lock_candidate_store() -> std::sync::MutexGuard<'static, ()> {
+        TEST_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     fn run_body(
         db: &mut SemanticDb,
         store: &mut TypeStore,
         callable: CallableId,
     ) -> QueryOutcome<Arc<CallableAnalysis>> {
-        let parsed = telos_ast::parse("1", 0);
+        run_body_with_source(db, store, callable, "1")
+    }
+
+    fn run_body_with_source(
+        db: &mut SemanticDb,
+        store: &mut TypeStore,
+        callable: CallableId,
+        source: &str,
+    ) -> QueryOutcome<Arc<CallableAnalysis>> {
+        let parsed = telos_ast::parse(source, 0);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
         let hierarchy = MapTypeHierarchy::new();
         let resolver = SimpleTypeResolver::new();
@@ -8804,7 +8824,7 @@ mod detached_callable_body_acquisition_tests {
             CallableBodyQuery {
                 callable,
                 body: &parsed.program.statements,
-                body_range: SourceRange::new(0, 1),
+                body_range: SourceRange::new(0, source.len()),
                 declared_contract: None,
                 owner_generic_signature: None,
                 receiver_value_override: None,
@@ -8823,8 +8843,58 @@ mod detached_callable_body_acquisition_tests {
         )
     }
 
+    fn aggregate_only_dependency(
+        image: &crate::canonical_image::CanonicalUniverseFormalImage,
+    ) -> (QueryKey, ProductFingerprint) {
+        image
+            .dependency_fingerprints()
+            .iter()
+            .find(|(dependency, _)| !image.query_image().entries().any(|(root, _)| root == *dependency))
+            .map(|(dependency, fingerprint)| (dependency.clone(), *fingerprint))
+            .expect("Universe image retains dependency-only aggregate fingerprints")
+    }
+
+    fn capture_candidate_with_dependency(
+        callable: CallableId,
+        image: Arc<crate::canonical_image::CanonicalUniverseFormalImage>,
+        dependency: QueryKey,
+        observed_fingerprint: ProductFingerprint,
+    ) -> (Arc<CallableAnalysis>, TypeStore, DetachedCallableBodyCandidate) {
+        let mut store = image.snapshot().store.as_ref().clone();
+        let mut producer = SemanticDb::with_canonical_image(crate::identity::WorkspaceId::from_raw(1), image);
+        producer.begin_revision();
+        let produced = match run_body(&mut producer, &mut store, callable.clone()) {
+            QueryOutcome::Ready(value) => value,
+            other => panic!("producer query did not complete: {other:?}"),
+        };
+        let key = QueryKey::CallableBody(callable.clone());
+        let (input_fingerprint, product_fingerprint) = match producer.query_state(&key) {
+            Some(QueryState::Ready { input_fingerprint, product_fingerprint, .. }) => (*input_fingerprint, *product_fingerprint),
+            other => panic!("producer body state is not ready: {other:?}"),
+        };
+        producer
+            .publish_trusted_product_ready(
+                key.clone(),
+                producer.revision(),
+                input_fingerprint,
+                product_fingerprint,
+                SemanticProduct::CallableBody(produced.clone()),
+                [DependencyEdge {
+                    dependent: key,
+                    dependency,
+                    observed_fingerprint,
+                }],
+            )
+            .expect("fixture publishes its exact observed dependency");
+        let candidate = capture_ready_callable_body_candidate(&producer, &callable)
+            .expect("ready body captures as an acquisition candidate");
+        assert!(register_ready_callable_body_candidate_for_acquisition(&producer, &callable));
+        (produced, store, candidate)
+    }
+
     #[test]
     fn detached_ready_candidate_is_served_before_callable_body_provider() {
+        let _serial = lock_candidate_store();
         clear_detached_callable_body_candidates_for_test();
         let owner = DeclarationId::new(ModuleId::universe_root(), "DetachedAcquisition".into());
         let callable = CallableId::new(
@@ -8864,6 +8934,7 @@ mod detached_callable_body_acquisition_tests {
         let counters = recorder.report().counters;
         assert_eq!(counters.get(&PerfCounter::CallableBodyAcquiredPriorValue), Some(&1));
         assert_eq!(counters.get(&PerfCounter::CallableBodyRecomputed), None);
+        assert_eq!(counters.get(&PerfCounter::CallableBodyProviderInvocations), None);
         assert_eq!(
             receiver.ready_product_fingerprint(&QueryKey::CallableBody(callable)),
             Some(produced.dependency_fingerprint),
@@ -8873,6 +8944,7 @@ mod detached_callable_body_acquisition_tests {
 
     #[test]
     fn reconstructed_candidate_from_independent_type_store_installs_in_shadow_receiver() {
+        let _serial = lock_candidate_store();
         clear_detached_callable_body_candidates_for_test();
         let owner = DeclarationId::new(ModuleId::universe_root(), "DetachedReconstructedStore".into());
         let callable = CallableId::new(
@@ -8916,6 +8988,7 @@ mod detached_callable_body_acquisition_tests {
 
     #[test]
     fn detached_candidate_with_invalid_product_fingerprint_falls_back_without_partial_install() {
+        let _serial = lock_candidate_store();
         clear_detached_callable_body_candidates_for_test();
         let owner = DeclarationId::new(ModuleId::universe_root(), "DetachedInvalidProduct".into());
         let callable = CallableId::new(
@@ -8951,6 +9024,7 @@ mod detached_callable_body_acquisition_tests {
         let counters = recorder.report().counters;
         assert_eq!(counters.get(&PerfCounter::CallableBodyAcquiredPriorValue), None);
         assert_eq!(counters.get(&PerfCounter::CallableBodyRecomputed), Some(&1));
+        assert_eq!(counters.get(&PerfCounter::CallableBodyProviderInvocations), Some(&1));
         assert_eq!(recomputed.dependency_fingerprint, produced.dependency_fingerprint);
         assert_ne!(receiver.ready_product_fingerprint(&QueryKey::CallableBody(callable)), Some(invalid));
         clear_detached_callable_body_candidates_for_test();
@@ -8958,8 +9032,62 @@ mod detached_callable_body_acquisition_tests {
 
     #[test]
     fn detached_candidate_with_missing_dependency_authority_falls_back_to_provider() {
+        let _serial = lock_candidate_store();
         clear_detached_callable_body_candidates_for_test();
+        let image = crate::canonical_image::canonical_universe_formal_image().expect("canonical Universe image").clone();
+        let (dependency, observed_fingerprint) = aggregate_only_dependency(&image);
         let owner = DeclarationId::new(ModuleId::universe_root(), "DetachedMissingAuthority".into());
+        let callable = CallableId::new(
+            owner,
+            Selector::method("value", Vec::new()).expect("selector"),
+            DispatchSide::Instance,
+        );
+        let (produced, mut store, candidate) = capture_candidate_with_dependency(
+            callable.clone(),
+            image,
+            dependency.clone(),
+            observed_fingerprint,
+        );
+        assert_eq!(candidate.dependency_authority.len(), 1);
+        assert!(candidate.dependency_authority[0].fingerprint_only);
+
+        let recorder = PerfRecorder::new(PerfRunMetadata::new(
+            "detached-body-missing-authority",
+            ObservabilityLevel::Detailed,
+        ));
+        let _guard = recorder.context().install_current_thread();
+        // The producer's aggregate-only authority is intentionally absent in
+        // this receiver. The candidate must fall back to ordinary analysis.
+        let mut receiver = SemanticDb::new();
+        receiver.begin_revision();
+        let recomputed = match run_body(&mut receiver, &mut store, callable.clone()) {
+            QueryOutcome::Ready(value) => value,
+            other => panic!("missing authority did not fall back to provider: {other:?}"),
+        };
+        let counters = recorder.report().counters;
+        assert_eq!(counters.get(&PerfCounter::CallableBodyAcquiredPriorValue), None);
+        assert_eq!(counters.get(&PerfCounter::CallableBodyRecomputed), Some(&1));
+        assert_eq!(counters.get(&PerfCounter::CallableBodyProviderInvocations), Some(&1));
+        assert_eq!(recomputed.dependency_fingerprint, produced.dependency_fingerprint);
+        let body_key = QueryKey::CallableBody(callable.clone());
+        assert_eq!(receiver.ready_product_fingerprint(&body_key), Some(recomputed.dependency_fingerprint));
+        assert!(receiver
+            .index()
+            .dependencies_of(&body_key)
+            .is_none_or(|edges| edges.iter().all(|edge| edge.dependency != dependency)));
+        assert_eq!(
+            detached_callable_body_candidate(&callable).map(|candidate| candidate.product_fingerprint),
+            Some(produced.dependency_fingerprint),
+            "rejected process-local candidate remains available only as non-authoritative diagnostic state",
+        );
+        clear_detached_callable_body_candidates_for_test();
+    }
+
+    #[test]
+    fn detached_candidate_for_changed_body_is_rejected_and_remains_non_authoritative() {
+        let _serial = lock_candidate_store();
+        clear_detached_callable_body_candidates_for_test();
+        let owner = DeclarationId::new(ModuleId::universe_root(), "DetachedStaleSource".into());
         let callable = CallableId::new(
             owner,
             Selector::method("value", Vec::new()).expect("selector"),
@@ -8968,41 +9096,139 @@ mod detached_callable_body_acquisition_tests {
         let mut store = TypeStore::new();
         let mut producer = SemanticDb::new();
         producer.begin_revision();
-        assert!(matches!(
-            run_body(&mut producer, &mut store, callable.clone()),
-            QueryOutcome::Ready(_)
-        ));
+        let stale = match run_body_with_source(&mut producer, &mut store, callable.clone(), "1") {
+            QueryOutcome::Ready(value) => value,
+            other => panic!("producer query did not complete: {other:?}"),
+        };
         assert!(register_ready_callable_body_candidate_for_acquisition(&producer, &callable));
-        {
-            let mut candidates = detached_callable_body_candidate_store().lock().unwrap();
-            let candidate = candidates.get_mut(&callable).unwrap();
-            candidate.observations = Arc::from(
-                vec![crate::db::dependency::SemanticObservation {
-                    dependency: QueryKey::PublicExport(
-                        ModuleId::universe_root(),
-                        "missing-acquisition-authority".into(),
-                    ),
-                    observed_fingerprint: ProductFingerprint::new(0xACE),
-                }]
-                .into_boxed_slice(),
-            );
-        }
+        let stale_input_fingerprint = detached_callable_body_candidate(&callable)
+            .expect("candidate remains in the diagnostic store")
+            .input_fingerprint;
 
         let recorder = PerfRecorder::new(PerfRunMetadata::new(
-            "detached-body-missing-authority",
+            "detached-body-stale-source",
             ObservabilityLevel::Detailed,
         ));
         let _guard = recorder.context().install_current_thread();
         let mut receiver = SemanticDb::new();
         receiver.begin_revision();
-        assert!(matches!(
-            run_body(&mut receiver, &mut store, callable.clone()),
-            QueryOutcome::Ready(_)
-        ));
+        let recomputed = match run_body_with_source(&mut receiver, &mut store, callable.clone(), "2") {
+            QueryOutcome::Ready(value) => value,
+            other => panic!("changed source did not fall back to provider: {other:?}"),
+        };
         let counters = recorder.report().counters;
         assert_eq!(counters.get(&PerfCounter::CallableBodyAcquiredPriorValue), None);
+        assert_eq!(counters.get(&PerfCounter::CallableBodyProviderInvocations), Some(&1));
         assert_eq!(counters.get(&PerfCounter::CallableBodyRecomputed), Some(&1));
-        assert!(receiver.ready_product_fingerprint(&QueryKey::CallableBody(callable)).is_some());
+        let body_key = QueryKey::CallableBody(callable.clone());
+        let current_input_fingerprint = match receiver.query_state(&body_key) {
+            Some(QueryState::Ready { input_fingerprint, .. }) => *input_fingerprint,
+            other => panic!("provider result was not published ready: {other:?}"),
+        };
+        assert_ne!(current_input_fingerprint, stale_input_fingerprint);
+        assert_eq!(receiver.ready_product_fingerprint(&body_key), Some(recomputed.dependency_fingerprint));
+        assert_eq!(
+            recomputed.dependency_fingerprint,
+            stale.dependency_fingerprint,
+            "literal-value changes can require provider execution without changing this semantic product",
+        );
+        assert_eq!(
+            detached_callable_body_candidate(&callable).map(|candidate| candidate.product_fingerprint),
+            Some(stale.dependency_fingerprint),
+            "the stale global candidate remains physically present but cannot become authoritative",
+        );
+        clear_detached_callable_body_candidates_for_test();
+    }
+
+    #[test]
+    fn detached_candidate_accepts_current_aggregate_only_dependency_authority() {
+        let _serial = lock_candidate_store();
+        clear_detached_callable_body_candidates_for_test();
+        let image = crate::canonical_image::canonical_universe_formal_image().expect("canonical Universe image").clone();
+        let (dependency, observed_fingerprint) = aggregate_only_dependency(&image);
+        let owner = DeclarationId::new(ModuleId::universe_root(), "DetachedAggregateAuthority".into());
+        let callable = CallableId::new(
+            owner,
+            Selector::method("value", Vec::new()).expect("selector"),
+            DispatchSide::Instance,
+        );
+        let (produced, mut store, candidate) = capture_candidate_with_dependency(
+            callable.clone(),
+            image.clone(),
+            dependency.clone(),
+            observed_fingerprint,
+        );
+        assert_eq!(candidate.observations.len(), 1);
+        assert_eq!(candidate.dependency_authority.len(), 1);
+        assert!(candidate.dependency_authority[0].fingerprint_only);
+        assert_eq!(candidate.dependency_authority[0].product_fingerprint, observed_fingerprint);
+
+        let recorder = PerfRecorder::new(PerfRunMetadata::new(
+            "detached-body-aggregate-only-authority",
+            ObservabilityLevel::Detailed,
+        ));
+        let _guard = recorder.context().install_current_thread();
+        let mut receiver = SemanticDb::with_canonical_image(crate::identity::WorkspaceId::from_raw(1), image);
+        receiver.begin_revision();
+        assert_eq!(receiver.dependency_fingerprint(&dependency), Some(observed_fingerprint));
+        let acquired = match run_body(&mut receiver, &mut store, callable.clone()) {
+            QueryOutcome::Ready(value) => value,
+            other => panic!("current aggregate-only authority did not admit candidate: {other:?}"),
+        };
+        let counters = recorder.report().counters;
+        assert_eq!(counters.get(&PerfCounter::CallableBodyAcquiredPriorValue), Some(&1));
+        assert_eq!(counters.get(&PerfCounter::CallableBodyProviderInvocations), None);
+        assert_eq!(counters.get(&PerfCounter::CallableBodyRecomputed), None);
+        assert_eq!(acquired.dependency_fingerprint, produced.dependency_fingerprint);
+        assert_eq!(
+            receiver.ready_product_fingerprint(&QueryKey::CallableBody(callable)),
+            Some(produced.dependency_fingerprint),
+        );
+        clear_detached_callable_body_candidates_for_test();
+    }
+
+    #[test]
+    fn detached_candidate_with_stale_aggregate_only_authority_falls_back_to_provider() {
+        let _serial = lock_candidate_store();
+        clear_detached_callable_body_candidates_for_test();
+        let image = crate::canonical_image::canonical_universe_formal_image().expect("canonical Universe image").clone();
+        let (dependency, current_fingerprint) = aggregate_only_dependency(&image);
+        let stale_fingerprint = ProductFingerprint::new(0x5A1E);
+        assert_ne!(stale_fingerprint, current_fingerprint);
+        let owner = DeclarationId::new(ModuleId::universe_root(), "DetachedStaleAggregateAuthority".into());
+        let callable = CallableId::new(
+            owner,
+            Selector::method("value", Vec::new()).expect("selector"),
+            DispatchSide::Instance,
+        );
+        let (produced, mut store, candidate) =
+            capture_candidate_with_dependency(callable.clone(), image.clone(), dependency.clone(), stale_fingerprint);
+        assert_eq!(candidate.observations.len(), 1);
+        assert!(candidate.dependency_authority.is_empty(), "stale aggregate authority must not be captured");
+
+        let recorder = PerfRecorder::new(PerfRunMetadata::new(
+            "detached-body-stale-aggregate-authority",
+            ObservabilityLevel::Detailed,
+        ));
+        let _guard = recorder.context().install_current_thread();
+        let mut receiver = SemanticDb::with_canonical_image(crate::identity::WorkspaceId::from_raw(1), image);
+        receiver.begin_revision();
+        assert_eq!(receiver.dependency_fingerprint(&dependency), Some(current_fingerprint));
+        let recomputed = match run_body(&mut receiver, &mut store, callable.clone()) {
+            QueryOutcome::Ready(value) => value,
+            other => panic!("stale aggregate authority did not fall back: {other:?}"),
+        };
+        let counters = recorder.report().counters;
+        assert_eq!(counters.get(&PerfCounter::CallableBodyAcquiredPriorValue), None);
+        assert_eq!(counters.get(&PerfCounter::CallableBodyProviderInvocations), Some(&1));
+        assert_eq!(counters.get(&PerfCounter::CallableBodyRecomputed), Some(&1));
+        assert_eq!(recomputed.dependency_fingerprint, produced.dependency_fingerprint);
+        let body_key = QueryKey::CallableBody(callable.clone());
+        assert_eq!(receiver.ready_product_fingerprint(&body_key), Some(recomputed.dependency_fingerprint));
+        assert!(receiver
+            .index()
+            .dependencies_of(&body_key)
+            .is_none_or(|edges| edges.iter().all(|edge| edge.dependency != dependency)));
         clear_detached_callable_body_candidates_for_test();
     }
 }

@@ -327,6 +327,8 @@ pub enum PerfCounter {
     /// A detached prior checked value was validated and installed before its provider.
     CallableBodyAcquiredPriorValue,
     CallableBodyRecomputed,
+    /// Semantic body analysis provider execution, after reuse/acquisition have failed.
+    CallableBodyProviderInvocations,
     CallableBodyBlocked,
     CallableBodyBudgetExceeded,
     CallableBodyCancelled,

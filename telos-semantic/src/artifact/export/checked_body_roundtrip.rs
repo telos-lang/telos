@@ -791,8 +791,14 @@ fn source_send_facts_roundtrip_through_fresh_type_store() {
         let mut recovered = imported.as_ref().clone();
         recovered.expressions = rebuilt;
         recovered.unreachable_statements = std::sync::Arc::new(sidecar.unreachable.clone());
-        recovered.dependency_fingerprint =
+        let final_product_fingerprint =
             crate::db::fingerprint::callable_body_product_fingerprint(&recovered, &receiving);
+        recovered.dependency_fingerprint = final_product_fingerprint;
+        assert_eq!(
+            recovered.dependency_fingerprint,
+            crate::db::fingerprint::callable_body_product_fingerprint(&recovered, &receiving),
+        );
+        assert_eq!(recovered.dependency_fingerprint, source.dependency_fingerprint);
         receipt.verify_recovered(&snapshot, &recovered, &receiving).unwrap();
         let mut relocated_types = TypeExportContext::new(&receiving, identity);
         crate::artifact::roots::register_callable_analysis_roots(&mut relocated_types, &recovered, &receiving).unwrap();
