@@ -1,0 +1,9 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-cli v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-cli)
+    Checking telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+    Checking telos-doc-site v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-doc-site)
+   Compiling archon v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/archon)
+    Checking telos-toolchain-info v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-toolchain-info)
+    Checking telos-interactive v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-interactive)
+    Checking telos-repl v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-repl)
+    Finished `dev` profile [unoptimized] target(s) in 22.33s

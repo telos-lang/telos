@@ -1,0 +1,82 @@
+{
+  "binary": "/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/archon",
+  "binary_sha256": "b9e62b7878b0afdc37f5aca987b2263340137f9499ae97cdca3e2d0489733df3",
+  "universe_sha256": "d5b6d06fdc98dfbdf1febcb8c705aeb64b782d90ec56056d8c67a853b459743d",
+  "diagnostics": {
+    "TELOS_CHECKED_BODY_ROUNDTRIP": "1",
+    "TELOS_CHECKED_BODY_ACQUISITION": "1",
+    "TELOS_CALLABLE_ACQUISITION_CENSUS": "1"
+  },
+  "runs": [
+    {
+      "scenario": "ecom-w1-build",
+      "command": [
+        "/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/archon",
+        "--perf-report",
+        "/Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/plans/archon-check-performance-qualification/evidence/acq-039-20261208/ecom-w1-build.perf.json",
+        "--perf-level",
+        "detailed",
+        "--perf-run-id",
+        "ecom-w1-build",
+        "build",
+        "--toolchain",
+        "/Users/altunhasanli/telos-lang/.worktrees/const-data",
+        "--manifest-path",
+        "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/acq039-ecom-w1e1-ysaii6c1/workspace/examples/ecom/Archon.toml",
+        "--target-dir",
+        "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/acq039-ecom-w1e1-ysaii6c1/target",
+        "--offline",
+        "--plain"
+      ],
+      "exit_code": 0,
+      "edit": null,
+      "perf_report": "ecom-w1-build.perf.json",
+      "perf_sha256": "f63847314c0d453970eeea5046ebba14392acbb805ac776ed8ae62a4e5cc0423",
+      "stdout_log": "ecom-w1-build.stdout.log",
+      "stderr_log": "ecom-w1-build.stderr.log",
+      "package_roots": [
+        "examples/ecom",
+        "packages/hypothesis",
+        "packages/measure",
+        "packages/testkit"
+      ]
+    },
+    {
+      "scenario": "ecom-e1-root-body-edit-build",
+      "command": [
+        "/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/archon",
+        "--perf-report",
+        "/Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/plans/archon-check-performance-qualification/evidence/acq-039-20261208/ecom-e1-root-body-edit-build.perf.json",
+        "--perf-level",
+        "detailed",
+        "--perf-run-id",
+        "ecom-e1-root-body-edit-build",
+        "build",
+        "--toolchain",
+        "/Users/altunhasanli/telos-lang/.worktrees/const-data",
+        "--manifest-path",
+        "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/acq039-ecom-w1e1-ysaii6c1/workspace/examples/ecom/Archon.toml",
+        "--target-dir",
+        "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/acq039-ecom-w1e1-ysaii6c1/target",
+        "--offline",
+        "--plain"
+      ],
+      "exit_code": 0,
+      "edit": {
+        "file": "examples/ecom/src/stress.telos",
+        "old": "let _ = priceBatch(10000)",
+        "new": "let _ = priceBatch(10001)"
+      },
+      "perf_report": "ecom-e1-root-body-edit-build.perf.json",
+      "perf_sha256": "09157e3cfe56f5bc3f708ead421d2de77af5b575c89e8aef3396f5de6345c2c2",
+      "stdout_log": "ecom-e1-root-body-edit-build.stdout.log",
+      "stderr_log": "ecom-e1-root-body-edit-build.stderr.log",
+      "package_roots": [
+        "examples/ecom",
+        "packages/hypothesis",
+        "packages/measure",
+        "packages/testkit"
+      ]
+    }
+  ]
+}

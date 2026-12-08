@@ -1,0 +1,33 @@
+{
+  "command": [
+    "/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/archon",
+    "check",
+    "--toolchain",
+    "/Users/altunhasanli/telos-lang/.worktrees/const-data",
+    "--manifest-path",
+    "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/acq039-ecom-ordinary-rn7u6ihh/workspace/examples/ecom/Archon.toml",
+    "--target-dir",
+    "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/acq039-ecom-ordinary-rn7u6ihh/target",
+    "--offline",
+    "--plain"
+  ],
+  "exit_code": 0,
+  "diagnostics_unset": {
+    "TELOS_CHECKED_BODY_ROUNDTRIP": true,
+    "TELOS_CHECKED_BODY_ACQUISITION": true,
+    "TELOS_CALLABLE_ACQUISITION_CENSUS": true
+  },
+  "diagnostics_were_set_before_unset": {
+    "TELOS_CHECKED_BODY_ROUNDTRIP": false,
+    "TELOS_CHECKED_BODY_ACQUISITION": false,
+    "TELOS_CALLABLE_ACQUISITION_CENSUS": false
+  },
+  "isolated_package_roots": [
+    "examples/ecom",
+    "packages/hypothesis",
+    "packages/measure",
+    "packages/testkit"
+  ],
+  "stdout_log": "ordinary-ecom.stdout.log",
+  "stderr_log": "ordinary-ecom.stderr.log"
+}

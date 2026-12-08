@@ -1,0 +1,15 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 16.37s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/telos_semantic-a56b77083e71a996)
+
+running 7 tests
+test db::query::detached_callable_body_acquisition_tests::detached_candidate_accepts_current_aggregate_only_dependency_authority ... ok
+test db::query::detached_callable_body_acquisition_tests::reconstructed_candidate_from_independent_type_store_installs_in_shadow_receiver ... ok
+test db::query::detached_callable_body_acquisition_tests::detached_ready_candidate_is_served_before_callable_body_provider ... ok
+test db::query::detached_callable_body_acquisition_tests::detached_candidate_with_invalid_product_fingerprint_falls_back_without_partial_install ... ok
+test db::query::detached_callable_body_acquisition_tests::detached_candidate_with_stale_aggregate_only_authority_falls_back_to_provider ... ok
+test db::query::detached_callable_body_acquisition_tests::detached_candidate_for_changed_body_is_rejected_and_remains_non_authoritative ... ok
+test db::query::detached_callable_body_acquisition_tests::detached_candidate_with_missing_dependency_authority_falls_back_to_provider ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 804 filtered out; finished in 26.56s
+

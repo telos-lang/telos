@@ -90,7 +90,7 @@ Evidence is retained in `../evidence/acq-038b-20261208/`, including focused test
 
 ## Remaining acceptance gates
 
-- Add a direct real-Ecom provider invocation counter or equivalent measurement.
+- Direct query-boundary provider invocation evidence is recorded by [ACQ-039](ACQ-039-provider-avoidance-and-acquisition-stabilization.md). The Ecom shadow helper remains distinct from an ordinary receiving query.
 - Reconstruct dependency authority in the receiving generation instead of cloning producer `Ready` state for diagnostics.
 - Complete source-only checked-value authority for unsupported fields.
 - Define compact producer/source/payload authority for non-diagnostic reuse.

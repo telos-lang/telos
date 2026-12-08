@@ -1,0 +1,161 @@
+## feat/const-data...origin/feat/const-data
+ M Archon.lock
+ M docs/plans/telos-semantic/README.md
+ M docs/plans/telos-semantic/STATUS.md
+ M docs/plans/telos-semantic/architecture/package-layout.md
+ M docs/plans/telos-semantic/modernization/README.md
+ M docs/plans/telos-semantic/modernization/verification.md
+ M docs/plans/telos-semantic/source/README.md
+ D docs/plans/telos-semantic/source/packages/telos-semantic/Archon.lock
+ D docs/plans/telos-semantic/source/packages/telos-semantic/Archon.toml
+ D docs/plans/telos-semantic/source/packages/telos-semantic/README.md
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/analysis.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/conformance/.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/conformance/implementation.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/conformance/proof.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/conformance/trait_ref.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/conformance/witness.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/constraint/.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/constraint/source.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/diagnostic.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/identity.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/index.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/module_link.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/query/.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/query/key.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/query/result.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/signature/.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/signature/authority.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/signature/callable.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/signature/constraint.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/signature/constraint_semantic.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/signature/context.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/signature/function.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/signature/member.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/source.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/symbol/.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/symbol/declaration.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/symbol/generic.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/symbol/index.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/symbol/scope.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/types/.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/types/alias.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/types/alias_template.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/types/context.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/types/elaborate.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/types/hierarchy.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/types/key_encoding.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/types/parameter_domain.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/types/relation.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/types/row.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/types/store.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/types/substitution.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/types/type.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/types/workspace_query.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/workspace.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/workspace_authority.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/src/workspace_graph.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/tests/.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/tests/alias_test.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/tests/analysis_test.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/tests/authority_test.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/tests/conformance_proof_test.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/tests/conformance_test.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/tests/identity_test.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/tests/index_test.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/tests/main.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/tests/member_signature_test.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/tests/relation_test.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/tests/semantic_constraint_test.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/tests/signature_test.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/tests/substitution_test.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/tests/type_elaboration_test.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/tests/type_model_test.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/tests/witness_test.telos
+ D docs/plans/telos-semantic/source/packages/telos-semantic/tests/workspace_test.telos
+ M docs/plans/telos-semantic/verification/results.md
+ M docs/workflow/plans/archon-check-performance-qualification/STATUS.md
+ M docs/workflow/plans/archon-check-performance-qualification/tickets/ACQ-038-reconstructed-checked-body-acquisition.md
+ M docs/workflow/plans/archon-check-performance-qualification/tickets/README.md
+ M packages/telos-parser/Archon.toml
+AM packages/telos-parser/src/main.telos
+ M telos-observability/src/metric.rs
+ M telos-semantic/src/artifact/export/checked_body_roundtrip.rs
+ M telos-semantic/src/db/query.rs
+?? docs/workflow/logs/opt/2026-12-08-checked-body-acquisition-stabilization.md
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-attribution/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-walltime/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-002-phase-a-release-ecom/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-004-debug/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-baseline-release-walltime/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-callable-body-initial-attribution-debug-corrected/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-callable-body-session-drilldown-debug/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-ecom-module-body-attribution-release/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-ecom-semantic-attribution-release/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-initial-body-attribution-release/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-invalid-detached-worktree-attempt/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-isolated-state-release/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-phase-attribution-drilldown-release/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-phase-attribution-release-v2/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-phase-attribution-release/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-semantic-module-body-attribution-release/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-semantic-update-attribution-release/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-08-context-executable-authority-debug/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-08-native-context-wrapper-index-debug/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-08-post-acq004-priorities-debug/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-08-release-0808-followup/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-08-release-0808/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-08-wrapper-bootstrap-provenance-availability-debug/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-004-release-2026-12-07-235913/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-020-attribution-20261208-071824/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-020-transport-reuse-20261208-072221/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-022-024-selected-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-025-026-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-027-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-028-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-029-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-030-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-031-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-032-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-033-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-034-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-035-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-035c-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-036a-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-036b-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-037a-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-037b-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-037c-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-038a-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-038b-20261208/ecom-final-w1/W1-build.json
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-038b-20261208/ecom-final/E1-root-body-edit-build.json
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-038b-20261208/ecom-final/W1-build.json
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-038b-20261208/ecom-fresh-store-census/E1-root-body-edit-build.json
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-038b-20261208/ecom-fresh-store-census/W1-build.json
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-038b-20261208/ecom-fresh-store/E1-root-body-edit-build.json
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-038b-20261208/ecom-fresh-store/W1-build.json
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-038b-20261208/fresh-store-mismatch-probe-detailed.json
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-038b-20261208/post-fix-w1-detailed.json
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/acq-039-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/ecom-dependency-edits-20261208-021719/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/ecom-dependency-reversion-candidate-20261208-061804/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/ecom-release-drilldown-20261208-020140/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/ecom-source-revision-reuse-20261208-020537/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/ecom-state-matrix-20261208-021434/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/historical-generation-reuse-20261208-062527/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/intrinsic-registry-20261208-063924/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/measure-artifact-parity-20261208-060831/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/measure-artifact-parity-candidate-20261208-061633/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/storage-admission-20261208-065034/
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/storage-cleanup-20261208/
+?? docs/workflow/plans/archon-check-performance-qualification/tickets/ACQ-039-provider-avoidance-and-acquisition-stabilization.md
+?? docs/workflow/plans/archon-check-performance-qualification/tickets/ACQ-040-portable-checked-body-candidate-payload.md
+?? docs/workflow/plans/archon-check-performance-qualification/tickets/ACQ-041-cross-process-candidate-transport.md
+?? docs/workflow/plans/archon-check-performance-qualification/tickets/ACQ-042-receiving-generation-dependency-reconstruction.md
+?? docs/workflow/plans/archon-check-performance-qualification/tickets/ACQ-043-checked-body-acquisition-economics.md
+?? docs/workflow/plans/archon-check-performance-qualification/tickets/ACQ-044-checked-body-eligibility-and-production-policy.md
+?? packages/telos-semantic/
+?? packages/telos/
+?? research/optimization/

@@ -1,0 +1,112 @@
+{
+  "runs": [
+    {
+      "scenario": "ecom-w1-build",
+      "probe_count": 3,
+      "results": [
+        {
+          "callable": "properties reserveThenReleaseRestoresEverySmallStockState()",
+          "frontier_rows": 69,
+          "fingerprint_only_authority": 33,
+          "checks": {
+            "body_fp_equal": true,
+            "frontier_equal": true,
+            "phases_equal": true,
+            "source_receipt": true,
+            "formal_attachment_equal": true,
+            "expression_ids_equal": true,
+            "binding_ids_equal": true,
+            "differing_components_empty": true
+          }
+        },
+        {
+          "callable": "manufacturing requirements(_,quantity)",
+          "frontier_rows": 95,
+          "fingerprint_only_authority": 51,
+          "checks": {
+            "body_fp_equal": true,
+            "frontier_equal": true,
+            "phases_equal": true,
+            "source_receipt": true,
+            "formal_attachment_equal": true,
+            "expression_ids_equal": true,
+            "binding_ids_equal": true,
+            "differing_components_empty": true
+          }
+        },
+        {
+          "callable": "query sortOrders(_,by)",
+          "frontier_rows": 55,
+          "fingerprint_only_authority": 45,
+          "checks": {
+            "body_fp_equal": true,
+            "frontier_equal": true,
+            "phases_equal": true,
+            "source_receipt": true,
+            "formal_attachment_equal": true,
+            "expression_ids_equal": true,
+            "binding_ids_equal": true,
+            "differing_components_empty": true
+          }
+        }
+      ],
+      "whole_process_provider_invocations": 1183,
+      "perf_report": "ecom-w1-build.perf.json"
+    },
+    {
+      "scenario": "ecom-e1-root-body-edit-build",
+      "probe_count": 3,
+      "results": [
+        {
+          "callable": "properties reserveThenReleaseRestoresEverySmallStockState()",
+          "frontier_rows": 69,
+          "fingerprint_only_authority": 33,
+          "checks": {
+            "body_fp_equal": true,
+            "frontier_equal": true,
+            "phases_equal": true,
+            "source_receipt": true,
+            "formal_attachment_equal": true,
+            "expression_ids_equal": true,
+            "binding_ids_equal": true,
+            "differing_components_empty": true
+          }
+        },
+        {
+          "callable": "manufacturing requirements(_,quantity)",
+          "frontier_rows": 95,
+          "fingerprint_only_authority": 51,
+          "checks": {
+            "body_fp_equal": true,
+            "frontier_equal": true,
+            "phases_equal": true,
+            "source_receipt": true,
+            "formal_attachment_equal": true,
+            "expression_ids_equal": true,
+            "binding_ids_equal": true,
+            "differing_components_empty": true
+          }
+        },
+        {
+          "callable": "query sortOrders(_,by)",
+          "frontier_rows": 55,
+          "fingerprint_only_authority": 45,
+          "checks": {
+            "body_fp_equal": true,
+            "frontier_equal": true,
+            "phases_equal": true,
+            "source_receipt": true,
+            "formal_attachment_equal": true,
+            "expression_ids_equal": true,
+            "binding_ids_equal": true,
+            "differing_components_empty": true
+          }
+        }
+      ],
+      "whole_process_provider_invocations": 329,
+      "perf_report": "ecom-e1-root-body-edit-build.perf.json"
+    }
+  ],
+  "passed": 6,
+  "expected": 6
+}
