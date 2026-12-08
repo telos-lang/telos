@@ -1,0 +1,629 @@
+//! Local package module-surface fixpoint and lexical import linking.
+
+from .frozen_list import FrozenList
+from .ordering import insertSortedUniqueInt(_, _)
+from telos_parser import (
+  ItemId,
+  ModuleDirective,
+  ModuleSelection,
+  TokenIndex,
+)
+from .identity import ModuleId
+from .source import PackageInput, ModuleInput
+from .diagnostic import (
+  DiagnosticSeverity,
+  DiagnosticCode,
+  DiagnosticLocation,
+  SemanticDiagnostic,
+)
+from .symbol import (
+  SymbolNamespace,
+  SymbolTarget,
+  BindingOrigin,
+  ScopeBinding,
+  Scope,
+  Resolution,
+  resolveLocal(_, _, _),
+  ModuleDependencyTarget,
+  ModuleIndex,
+)
+
+/// Published names of one module after explicit export/reexport/expose rules.
+export data ModuleSurface(
+  _ moduleId: ModuleId,
+  _ bindings: FrozenList<ScopeBinding>,
+)
+
+export data ModuleLinkResult(
+  _ modules: List<ModuleIndex>,
+  _ surfaces: List<ModuleSurface>,
+)
+
+fn targetEqual(_ left: SymbolTarget, _ right: SymbolTarget) -> Bool {
+  match (left, right) {
+    (SymbolTarget::Declaration(a), SymbolTarget::Declaration(b)) =>
+      a.raw == b.raw
+    (SymbolTarget::Module(a), SymbolTarget::Module(b)) =>
+      a.raw == b.raw
+    _ => false
+  }
+}
+
+fn bindingEqual(_ left: ScopeBinding, _ right: ScopeBinding) -> Bool {
+  left.name == right.name and
+    left.namespace === right.namespace and
+    targetEqual(left.target, right.target)
+}
+
+fn containsBinding(
+  _ bindings: List<ScopeBinding>,
+  _ candidate: ScopeBinding,
+) -> Bool {
+  bindings.any(where: |binding| bindingEqual(binding, candidate))
+}
+
+fn appendUnique(
+  _ bindings: List<ScopeBinding>,
+  _ candidate: ScopeBinding,
+) -> Bool {
+  if containsBinding(bindings, candidate) {
+    return false
+  }
+  bindings.append(candidate)
+  true
+}
+
+/// Raw module/source directories are stable across all propagation rounds.
+class LinkDirectory {
+  _inputs: IndexedDict<Int, ModuleInput>
+  _paths: IndexedDict<String, ModuleIndex>
+
+  init Self(_ input: PackageInput, _ modules: List<ModuleIndex>) {
+    _inputs = IndexedDict<Int, ModuleInput>()
+    _paths = IndexedDict<String, ModuleIndex>()
+    for source in input.modules {
+      if not _inputs.hasKey(source.id.raw) { _inputs.insert(source, for: source.id.raw) }
+    }
+    for moduleIndex in modules {
+      const path = moduleIndex.path.display
+      if not _paths.hasKey(path) { _paths.insert(moduleIndex, for: path) }
+    }
+  }
+
+  input(_ id: ModuleId) -> Option<ModuleInput> = _inputs.get(id.raw)
+
+  module(_ path: String) -> Option<ModuleIndex> = _paths.get(path)
+}
+
+/// Each round reads one previous-surface snapshot. The directory never
+/// publishes a partially derived round.
+class SurfaceDirectory {
+  _byId: IndexedDict<Int, ModuleSurface>
+  _firstOrdinal: IndexedDict<Int, Int>
+
+  init Self(_ surfaces: List<ModuleSurface>) {
+    _byId = IndexedDict<Int, ModuleSurface>()
+    _firstOrdinal = IndexedDict<Int, Int>()
+    for surface at ordinal in surfaces {
+      if not _byId.hasKey(surface.moduleId.raw) {
+        _byId.insert(surface, for: surface.moduleId.raw)
+        _firstOrdinal.insert(ordinal, for: surface.moduleId.raw)
+      }
+    }
+  }
+
+  get(_ id: ModuleId) -> Option<ModuleSurface> = _byId.get(id.raw)
+
+  /// Only mutate at a round barrier, after all derivations have completed.
+  publish(_ ordinal: Int, _ surface: ModuleSurface) -> Unit {
+    if _firstOrdinal.get(surface.moduleId.raw).unwrap == ordinal {
+      _byId.insert(surface, for: surface.moduleId.raw)
+    }
+  }
+}
+
+/// Conservative reverse dependency directory, including identity-only edges.
+class LinkDependents {
+  _byTarget: IndexedDict<Int, List<Int>>
+
+  init Self(_ modules: List<ModuleIndex>, _ directory: LinkDirectory) {
+    _byTarget = IndexedDict<Int, List<Int>>()
+    for importer at ordinal in modules {
+      const seen = IndexedDict<Int, Bool>()
+      for dependencyTarget in importer.dependencies.iter.map(|dependency| dependency.target) {
+        match dependencyTarget {
+          Local(path) => {
+            if let Some(target) = directory.module(path.display) {
+              if not seen.hasKey(target.moduleId.raw) {
+                seen.insert(true, for: target.moduleId.raw)
+                match _byTarget.get(target.moduleId.raw) {
+                  Some(bucket) => { bucket.append(ordinal) }
+                  None => {
+                    _byTarget.insert([ordinal], for: target.moduleId.raw)
+                    ()
+                  }
+                }
+              }
+            }
+          }
+          _ => {}
+        }
+      }
+    }
+  }
+
+  schedule(_ target: ModuleId, _ queue: List<Int>) -> Unit {
+    if let Some(dependents) = _byTarget.get(target.raw) {
+      for ordinal in dependents { insertSortedUniqueInt(queue, ordinal) }
+    }
+  }
+}
+
+fn tokenText(_ input: ModuleInput, _ token: TokenIndex) -> String {
+  const span = input.parsed.tokens.at(token).span
+  span.text(input.parsed.source.text).unwrapOr("")
+}
+
+fn targetForDirective(
+  _ importer: ModuleIndex,
+  _ source: ItemId,
+  _ directory: LinkDirectory,
+) -> Option<ModuleIndex> {
+  for dependency in importer.dependencies {
+    if dependency.source.raw == source.raw {
+      match dependency.target {
+        External(_) => return None
+        Local(path) =>
+          return directory.module(path.display)
+      }
+    }
+  }
+  None
+}
+
+fn report(
+  _ diagnostics: List<SemanticDiagnostic>,
+  _ enabled: Bool,
+  _ importer: ModuleIndex,
+  _ code: String,
+  _ message: String,
+) -> Unit {
+  if enabled {
+    diagnostics.append(SemanticDiagnostic(
+      DiagnosticCode(code),
+      DiagnosticSeverity::Error,
+      message,
+      DiagnosticLocation::Module(importer.moduleId),
+    ))
+  }
+}
+
+fn appendSelectionFromSurface(
+  _ sourceInput: ModuleInput,
+  _ importer: ModuleIndex,
+  _ target: ModuleIndex,
+  _ surface: ModuleSurface,
+  _ selection: ModuleSelection,
+  _ destination: List<ScopeBinding>,
+  _ diagnostics: List<SemanticDiagnostic>,
+  _ reportMissing: Bool,
+) -> Unit {
+  if selection.selector.isSome {
+    report(
+      diagnostics,
+      reportMissing,
+      importer,
+      "semantic.import.selector_unsupported",
+      "selector-qualified module selections are not yet supported",
+    )
+    return
+  }
+
+  const sourceName = tokenText(sourceInput, selection.name)
+  const publishedName = match selection.alias {
+    Some(alias) => tokenText(sourceInput, alias)
+    None => sourceName
+  }
+
+  let mut matched = false
+  for exported in surface.bindings {
+    if exported.name == sourceName {
+      appendUnique(destination, ScopeBinding(
+        publishedName,
+        exported.namespace,
+        exported.target,
+        BindingOrigin::Imported,
+      ))
+      matched = true
+    }
+  }
+
+  if not matched {
+    report(
+      diagnostics,
+      reportMissing,
+      importer,
+      "semantic.import.missing_export",
+      "module '" + target.path.display +
+        "' does not export '" + sourceName + "'",
+    )
+  }
+}
+
+fn appendLocalExportSelection(
+  _ sourceInput: ModuleInput,
+  _ moduleIndex: ModuleIndex,
+  _ selection: ModuleSelection,
+  _ destination: List<ScopeBinding>,
+  _ diagnostics: List<SemanticDiagnostic>,
+  _ reportMissing: Bool,
+) -> Unit {
+  if selection.selector.isSome {
+    report(
+      diagnostics,
+      reportMissing,
+      moduleIndex,
+      "semantic.export.selector_unsupported",
+      "selector-qualified exports are not yet supported",
+    )
+    return
+  }
+
+  const sourceName = tokenText(sourceInput, selection.name)
+  const publishedName = match selection.alias {
+    Some(alias) => tokenText(sourceInput, alias)
+    None => sourceName
+  }
+  const root = moduleIndex.scopes.at(0)
+  const namespaces = [
+    SymbolNamespace::Value,
+    SymbolNamespace::Type,
+    SymbolNamespace::Member,
+    SymbolNamespace::Module,
+  ]
+
+  let mut matched = false
+  for namespace in namespaces {
+    match resolveLocal(root, sourceName, namespace) {
+      Missing => {}
+
+      Found(target) => {
+        appendUnique(destination, ScopeBinding(
+          publishedName,
+          namespace,
+          target,
+          BindingOrigin::Declared,
+        ))
+        matched = true
+      }
+
+      Ambiguous(_) => {
+        report(
+          diagnostics,
+          reportMissing,
+          moduleIndex,
+          "semantic.export.ambiguous_binding",
+          "cannot export ambiguous binding '" + sourceName + "'",
+        )
+        matched = true
+      }
+    }
+  }
+
+  if not matched {
+    report(
+      diagnostics,
+      reportMissing,
+      moduleIndex,
+      "semantic.export.missing_binding",
+      "cannot export unresolved binding '" + sourceName + "'",
+    )
+  }
+}
+
+fn initialSurfaces(_ modules: List<ModuleIndex>) -> List<ModuleSurface> {
+  const result = List<ModuleSurface>()
+  for moduleIndex in modules {
+    result.append(ModuleSurface(
+      moduleIndex.moduleId,
+      moduleIndex.exports,
+    ))
+  }
+  result
+}
+
+fn defaultModuleAlias(_ target: ModuleIndex) -> String {
+  if target.path.components.size == 0 {
+    return target.path.display
+  }
+  target.path.components.at(target.path.components.size - 1)
+}
+
+fn linkOne(
+  _ directory: LinkDirectory,
+  _ importer: ModuleIndex,
+  _ surfaces: SurfaceDirectory,
+  _ diagnostics: List<SemanticDiagnostic>,
+  _ reportMissing: Bool,
+) -> ModuleIndex {
+  const sourceInput = match directory.input(importer.moduleId) {
+    Some(value) => value
+    None => return importer
+  }
+
+  const root = importer.scopes.at(0)
+  const bindings = root.bindings.toList
+
+  for use in importer.directives {
+    match use.directive {
+      ModuleDirective::SelectiveImport(_, selections) => {
+        match targetForDirective(importer, use.source, directory) {
+          Some(target) => {
+            match surfaces.get(target.moduleId) {
+              Some(surface) => {
+                for selection in selections {
+                  appendSelectionFromSurface(
+                    sourceInput,
+                    importer,
+                    target,
+                    surface,
+                    selection,
+                    bindings,
+                    diagnostics,
+                    reportMissing,
+                  )
+                }
+              }
+              None => {}
+            }
+          }
+          None => {}
+        }
+      }
+
+      ModuleDirective::WholeImport(_, alias) => {
+        match targetForDirective(importer, use.source, directory) {
+          Some(target) => {
+            const localName = match alias {
+              Some(aliasToken) => tokenText(sourceInput, aliasToken)
+              None => defaultModuleAlias(target)
+            }
+            appendUnique(bindings, ScopeBinding(
+              localName,
+              SymbolNamespace::Module,
+              SymbolTarget::Module(target.moduleId),
+              BindingOrigin::Imported,
+            ))
+          }
+          None => {}
+        }
+      }
+
+      ModuleDirective::Export(_) |
+      ModuleDirective::Reexport(_, _) |
+      ModuleDirective::Expose(_) => {}
+    }
+  }
+
+  const scopes = List<Scope>()
+  scopes.append(Scope(root.id, root.parent, bindings))
+  for scope in importer.scopes.iter.skip(1) { scopes.append(scope) }
+
+  ModuleIndex(
+    importer.moduleId,
+    importer.moduleKind,
+    importer.path,
+    importer.rootScope,
+    FrozenList<Scope>(scopes),
+    importer.declarations,
+    importer.exports,
+    importer.directives,
+    importer.dependencies,
+    importer.syntaxDiagnostics,
+    importer.diagnostics,
+  )
+}
+
+fn linkAll(
+  _ directory: LinkDirectory,
+  _ modules: List<ModuleIndex>,
+  _ surfaces: SurfaceDirectory,
+  _ diagnostics: List<SemanticDiagnostic>,
+  _ reportMissing: Bool,
+) -> List<ModuleIndex> {
+  const result = List<ModuleIndex>()
+  for moduleIndex in modules {
+    result.append(linkOne(
+      directory,
+      moduleIndex,
+      surfaces,
+      diagnostics,
+      reportMissing,
+    ))
+  }
+  result
+}
+
+fn deriveSurface(
+  _ directory: LinkDirectory,
+  _ moduleIndex: ModuleIndex,
+  _ surfaces: SurfaceDirectory,
+  _ diagnostics: List<SemanticDiagnostic>,
+  _ reportMissing: Bool,
+) -> ModuleSurface {
+  const sourceInput = match directory.input(moduleIndex.moduleId) {
+    Some(value) => value
+    None => return ModuleSurface(moduleIndex.moduleId, moduleIndex.exports)
+  }
+
+  const bindings = moduleIndex.exports.toList
+  for use in moduleIndex.directives {
+    match use.directive {
+      ModuleDirective::Export(selections) => {
+        for selection in selections {
+          appendLocalExportSelection(
+            sourceInput,
+            moduleIndex,
+            selection,
+            bindings,
+            diagnostics,
+            reportMissing,
+          )
+        }
+      }
+
+      ModuleDirective::Reexport(selections, _) => {
+        match targetForDirective(moduleIndex, use.source, directory) {
+          Some(target) => {
+            match surfaces.get(target.moduleId) {
+              Some(surface) => {
+                for selection in selections {
+                  appendSelectionFromSurface(
+                    sourceInput,
+                    moduleIndex,
+                    target,
+                    surface,
+                    selection,
+                    bindings,
+                    diagnostics,
+                    reportMissing,
+                  )
+                }
+              }
+              None => {}
+            }
+          }
+          None => {}
+        }
+      }
+
+      ModuleDirective::Expose(_) => {
+        match targetForDirective(moduleIndex, use.source, directory) {
+          Some(target) => {
+            appendUnique(bindings, ScopeBinding(
+              defaultModuleAlias(target),
+              SymbolNamespace::Module,
+              SymbolTarget::Module(target.moduleId),
+              BindingOrigin::Imported,
+            ))
+          }
+          None => {}
+        }
+      }
+
+      ModuleDirective::WholeImport(_, _) |
+      ModuleDirective::SelectiveImport(_, _) => {}
+    }
+  }
+
+  ModuleSurface(moduleIndex.moduleId, FrozenList<ScopeBinding>(bindings))
+}
+
+fn deriveAllSurfaces(
+  _ directory: LinkDirectory,
+  _ linkedModules: List<ModuleIndex>,
+  _ surfaces: SurfaceDirectory,
+  _ diagnostics: List<SemanticDiagnostic>,
+  _ reportMissing: Bool,
+) -> List<ModuleSurface> {
+  const result = List<ModuleSurface>()
+  for linkedModule in linkedModules {
+    result.append(deriveSurface(
+      directory,
+      linkedModule,
+      surfaces,
+      diagnostics,
+      reportMissing,
+    ))
+  }
+  result
+}
+
+fn surfaceEqual(_ left: ModuleSurface, _ right: ModuleSurface) -> Bool {
+  if left.moduleId.raw != right.moduleId.raw or
+    left.bindings.size != right.bindings.size {
+    return false
+  }
+
+  for binding in left.bindings {
+    if not right.bindings.any(where: |candidate| bindingEqual(candidate, binding)) {
+      return false
+    }
+  }
+  true
+}
+
+/// Stronger than historical convergence: order and provenance can affect consumers.
+fn surfaceSnapshotEqual(_ left: ModuleSurface, _ right: ModuleSurface) -> Bool {
+  if left.moduleId.raw != right.moduleId.raw or left.bindings.size != right.bindings.size {
+    return false
+  }
+  for l in left.bindings, r in right.bindings {
+    if not bindingEqual(l, r) or not (l.origin === r.origin) { return false }
+  }
+  true
+}
+
+/// Dependency-directed synchronous surface propagation. Preserve the prior
+/// bounded-round convergence predicate and full final diagnostic pass.
+/// Explicit exports of imported names can become ambiguous, so this is not
+/// a general monotone set-union solver.
+export fn linkSemanticModules(
+  _ input: PackageInput,
+  _ rawModules: List<ModuleIndex>,
+  _ diagnostics: List<SemanticDiagnostic>,
+) -> ModuleLinkResult {
+  const directory = LinkDirectory(input, rawModules)
+  const dependents = LinkDependents(rawModules, directory)
+  const surfaces = initialSurfaces(rawModules)
+  const previous = SurfaceDirectory(surfaces)
+  const scratch = List<SemanticDiagnostic>()
+  let mut current = List<Int>()
+
+  for _ at ordinal in rawModules { current.append(ordinal) }
+
+  for _ in 0..=rawModules.size {
+    const changes = List<(ordinal: Int, surface: ModuleSurface)>()
+    let mut equivalent = true
+
+    // All reads use the prior round. Do not publish inside this loop.
+    for ordinal in current {
+      const linked = linkOne(directory, rawModules.at(ordinal), previous, scratch, false)
+      const derived = deriveSurface(directory, linked, previous, scratch, false)
+      const old = surfaces.at(ordinal)
+      if not surfaceEqual(old, derived) { equivalent = false }
+      if not surfaceSnapshotEqual(old, derived) {
+        changes.append((ordinal: ordinal, surface: derived))
+      }
+    }
+
+    const next = List<Int>()
+    for change in changes {
+      surfaces.at(change.ordinal, put: change.surface)
+      previous.publish(change.ordinal, change.surface)
+      dependents.schedule(change.surface.moduleId, next)
+    }
+
+    // Preserve set-based convergence even when ordering or origin changed.
+    // The final pass observes the newly published snapshot.
+    if equivalent {
+      const finalModules = linkAll(directory, rawModules, previous, diagnostics, true)
+      const finalSurfaces = deriveAllSurfaces(directory, finalModules, previous, diagnostics, true)
+      return ModuleLinkResult(finalModules, finalSurfaces)
+    }
+
+    current = next
+  }
+
+  diagnostics.append(SemanticDiagnostic(
+    DiagnosticCode("semantic.module.surface_fixpoint_exhausted"),
+    DiagnosticSeverity::Error,
+    "module export/import surface did not stabilize",
+    DiagnosticLocation::Package,
+  ))
+
+  ModuleLinkResult(
+    linkAll(directory, rawModules, previous, diagnostics, true),
+    surfaces,
+  )
+}

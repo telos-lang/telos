@@ -4,21 +4,33 @@
 
 **C1 package/workspace indexing is materially implemented through owned member identity; C2 canonical type/signature formation is materially implemented; the first C3 relation/hierarchy slice supports generic superclass templates.**
 
-All candidate source remains staged under `docs/plans/telos-semantic/source/packages/telos-semantic`. Production `packages/telos-semantic` has not been created.
+The semantic implementation is promoted to `packages/telos-semantic`. The
+standalone `packages/telos-parser` remains available, and `packages/telos`
+provides a unified `telos.parser` / `telos.semantic` facade over both packages.
 
-## Current staged inventory
+## Promotion and package checks — 2026-12-08
 
-The staged package currently contains **63 Telos source/test files**.
+The promoted semantic package contains **68 Telos source/test files**. The
+standalone parser remains at `packages/telos-parser`, and the unified
+`packages/telos` facade exposes both APIs under `telos.parser` and
+`telos.semantic`.
 
-The last actually executed parser audit remains the earlier local checkpoint:
+Focused package checks:
 
-    30 files, 0 syntax diagnostics
+- `packages/telos-parser/Archon.toml`: **passed**.
+- `packages/telos-semantic/Archon.toml`: **passed** with no errors.
+- `packages/telos/src/{.telos,parser.telos,semantic.telos}`: parser audit
+  **passed**, 3 files and 0 syntax diagnostics.
+- `packages/telos/Archon.toml`: **blocked during dependency resolution** by
+  `artifact.canonical_image.invalid`: the semantic dependency's
+  `PackageIndex.metrics` call to `Iterate.fold` lacks a runtime conformance
+  recipe for `Iter.chain` in the selected Universe artifact. The same error
+  occurred with both a symbol re-export facade and a module-alias facade.
+- Runtime test suites were not run.
 
-That executable audit predates workspace authority, parameter-domain derivation, alias templates, substitution, generic hierarchy templates, signature products and owned member indexing.
-
-Current GitHub-side work has received structural review only. No workflow/CI result is attached to the latest commits. The previous local semantic-check blocker also remains relevant until reverified: the checkout Universe artifact reported semantic_model_version 1 while the compiler expected 2.
-
-Therefore no claim is made that the current 63-file staged state parses or typechecks until command execution is available again.
+The historical 30-file parser audit and earlier Universe semantic-model
+version mismatch below describe prior checkpoints; they are not current
+verification of the promoted source.
 
 ## Style modernization — M0–M3
 

@@ -79,6 +79,10 @@
       "status": "preview"
     },
     {
+      "folder": "telos-semantic",
+      "status": "preview"
+    },
+    {
       "folder": "testkit",
       "status": "preview"
     },
@@ -88,6 +92,10 @@
     },
     {
       "folder": "weave",
+      "status": "preview"
+    },
+    {
+      "folder": "weave-composable-api",
       "status": "preview"
     }
   ]

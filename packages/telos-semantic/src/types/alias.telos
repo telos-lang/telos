@@ -1,0 +1,186 @@
+//! Transparent type-alias source authority.
+//!
+//! Alias indexing records semantic owner identity plus source body provenance.
+//! It does not eagerly expand aliases or copy parser syntax.
+
+from ..frozen_list import FrozenList
+from telos_parser import (
+  Item,
+  StaticDefinitionBody,
+  TypeId,
+)
+from ..identity import (
+  PackageId,
+  ModuleId,
+  DeclarationId,
+  SemanticTypeId,
+  TypeParameterId,
+)
+from ..query import (
+  AnalysisBlock,
+  Analysis,
+)
+from ..symbol import (
+  DeclarationKind,
+  DeclarationSource,
+  DeclarationHead,
+)
+from ..workspace_graph import WorkspaceIndex
+
+export data TypeAliasDefinition(
+  _ declaration: DeclarationId,
+  _ packageId: PackageId,
+  _ moduleId: ModuleId,
+  _ parameters: FrozenList<TypeParameterId>,
+  _ body: TypeId,
+)
+
+export data TypeAliasEntry(
+  _ declaration: DeclarationId,
+  _ result: Analysis<TypeAliasDefinition>,
+)
+
+export class TypeAliasAuthority {
+  _entries: FrozenList<TypeAliasEntry>
+  _byId: IndexedDict<Int, Analysis<TypeAliasDefinition>>
+
+  init Self(_ entries: List<TypeAliasEntry>) {
+    _entries = FrozenList<TypeAliasEntry>(entries)
+    _byId = IndexedDict<Int, Analysis<TypeAliasDefinition>>()
+    for entry in _entries {
+      if not _byId.hasKey(entry.declaration.raw) {
+        _byId.insert(entry.result, for: entry.declaration.raw)
+      }
+    }
+  }
+
+  entries -> List<TypeAliasEntry> = _entries.toList
+
+  definition(_ declaration: DeclarationId) -> Analysis<TypeAliasDefinition> =
+    _byId.get(declaration.raw).unwrapOr(Analysis::Blocked(
+      AnalysisBlock::MissingAuthority("type alias definition"),
+    ))
+}
+
+export data TypeAliasTemplate(
+  _ declaration: DeclarationId,
+  _ parameters: FrozenList<TypeParameterId>,
+  _ body: SemanticTypeId,
+)
+
+export data TypeAliasTemplateEntry(
+  _ declaration: DeclarationId,
+  _ result: Analysis<TypeAliasTemplate>,
+)
+
+export class TypeAliasTemplateAuthority {
+  _entries: FrozenList<TypeAliasTemplateEntry>
+  _byId: IndexedDict<Int, Analysis<TypeAliasTemplate>>
+
+  init Self(_ entries: List<TypeAliasTemplateEntry>) {
+    _entries = FrozenList<TypeAliasTemplateEntry>(entries)
+    _byId = IndexedDict<Int, Analysis<TypeAliasTemplate>>()
+    for entry in _entries {
+      if not _byId.hasKey(entry.declaration.raw) {
+        _byId.insert(entry.result, for: entry.declaration.raw)
+      }
+    }
+  }
+
+  entries -> List<TypeAliasTemplateEntry> = _entries.toList
+
+  template(_ declaration: DeclarationId) -> Analysis<TypeAliasTemplate> =
+    _byId.get(declaration.raw).unwrapOr(Analysis::Blocked(
+      AnalysisBlock::MissingAuthority("type alias template"),
+    ))
+}
+
+fn parameterIds(
+  _ declaration: DeclarationHead,
+) -> List<TypeParameterId> {
+  declaration.typeParameters.iter.map(|parameter| parameter.id).toList
+}
+
+fn definitionFor(
+  _ workspace: WorkspaceIndex,
+  _ packageId: PackageId,
+  _ declaration: DeclarationHead,
+) -> Analysis<TypeAliasDefinition> {
+  const input = match workspace.moduleInput(
+    packageId,
+    declaration.moduleId,
+  ) {
+    Some(value) => value
+    None => {
+      return Analysis::Blocked(AnalysisBlock::MissingAuthority(
+        "type alias module input",
+      ))
+    }
+  }
+
+  match declaration.source {
+    DeclarationSource::Item(declarationItem, _) => {
+      match input.parsed.arena.get(declarationItem).value {
+        Item::TypeDefinition(syntax) => {
+          match syntax.body {
+            StaticDefinitionBody::TypeForm(body) => {
+              Analysis::Ready(TypeAliasDefinition(
+                declaration.id,
+                packageId,
+                declaration.moduleId,
+                FrozenList<TypeParameterId>(parameterIds(declaration)),
+                body,
+              ))
+            }
+
+            _ => {
+              Analysis::Blocked(AnalysisBlock::Unsupported(
+                "non-type-form static definition alias",
+              ))
+            }
+          }
+        }
+
+        _ => {
+          Analysis::Blocked(AnalysisBlock::MissingAuthority(
+            "type alias declaration syntax",
+          ))
+        }
+      }
+    }
+
+    _ => {
+      Analysis::Blocked(AnalysisBlock::MissingAuthority(
+        "type alias declaration source",
+      ))
+    }
+  }
+}
+
+/// Publishes source-backed alias definitions without expanding them.
+///
+/// Alias cycles are therefore harmless at this phase; cycle detection belongs
+/// to the later alias-template elaboration query.
+export fn buildTypeAliasAuthority(
+  _ workspace: WorkspaceIndex,
+) -> TypeAliasAuthority {
+  const entries = List<TypeAliasEntry>()
+
+  for workspacePackage in workspace.packages {
+    for declaration in workspacePackage.index.declarations {
+
+      if declaration.declarationKind === DeclarationKind::Type {
+        entries.append(TypeAliasEntry(
+          declaration.id,
+          definitionFor(
+            workspace,
+            workspacePackage.index.packageId,
+            declaration,
+          ),
+        ))
+      }
+    }
+  }
+
+  TypeAliasAuthority(entries)
+}

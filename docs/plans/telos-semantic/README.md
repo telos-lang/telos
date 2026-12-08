@@ -7,7 +7,7 @@ Branch at baseline: `feat/const-data`
 Baseline HEAD: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471`  
 Baseline dirty entries: 124
 
-No production package is created by this planning checkpoint. Candidate source lives under `source/packages/telos-semantic/` until architecture and C0 verification are accepted.
+The implementation has been promoted to `packages/telos-semantic`. This plan remains the design, implementation and verification record for that package; the unified parser and semantic entry point is `packages/telos`.
 
 ## Mission
 
@@ -95,7 +95,7 @@ The first useful version is a whole-package semantic index. It loads parsed modu
 
 ## Source modernization
 
-Follow [the modernization workstream](modernization/README.md) alongside the semantic checkpoints. New feature work must use idiomatic, typed Telos rather than propagate mechanical indexed traversal. All changes remain staged here until the existing promotion gates pass.
+Follow [the modernization workstream](modernization/README.md) alongside the semantic checkpoints. New feature work must use idiomatic, typed Telos rather than propagate mechanical indexed traversal. Package source changes now land in `packages/telos-semantic`; this plan records the remaining gates and evidence.
 
 ## Completion definition
 

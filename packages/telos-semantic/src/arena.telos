@@ -1,0 +1,37 @@
+//! Typed append-only storage local to the semantic package.
+
+from universe.diagnostic.argument import IndexError
+
+export class Arena<I, T> {
+  _values: List<T>
+  _identity: (Int) -> I
+  _index: (I) -> Int
+
+  init Self(identity identity: (Int) -> I, index index: (I) -> Int) {
+    _values = List<T>()
+    _identity = identity
+    _index = index
+  }
+
+  size -> Int = self._values.size
+
+  append(_ value: T) -> I {
+    const id = self._identity.call(self.size)
+    self._values.append(value)
+    id
+  }
+
+  at(_ id: I) -> T {
+    const index = self._index.call(id)
+    if index < 0 or index >= self.size {
+      throw IndexError("Arena identity out of range")
+    }
+    self._values.at(index)
+  }
+
+  get(_ id: I) -> Option<T> {
+    const index = self._index.call(id)
+    if index < 0 or index >= self.size { return None }
+    Some(self._values.at(index))
+  }
+}

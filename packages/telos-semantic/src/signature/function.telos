@@ -1,0 +1,243 @@
+//! Canonical top-level function signature formation.
+
+from ..frozen_list import FrozenList
+from telos_parser import Item
+from ..identity import (
+  DeclarationId,
+  ModuleId,
+  SemanticTypeId,
+)
+from ..source import ModuleInput
+from ..query import AnalysisBlock, Analysis
+from ..symbol import (
+  DeclarationKind,
+  DeclarationSource,
+  DeclarationHead,
+  ModuleIndex,
+)
+from ..workspace_graph import (
+  WorkspacePackageIndex,
+  WorkspaceIndex,
+)
+from ..workspace_authority import WorkspaceAuthority
+from ..types.store import TypeStore
+from ..types.elaborate import (
+  TypeElaborationAuthority,
+)
+from .constraint import ConstraintObligationSource
+from .callable import formCallableSignatureBody(_, _, _, _, _, _, _, _, _, _)
+from .context import (
+  WorkspaceTypeAuthority,
+  buildWorkspaceTypeAuthority(_, _, _),
+  typeElaborationAuthorityFor(_, _, _, _, _),
+)
+
+export data FunctionSignature(
+  _ declaration: DeclarationId,
+  _ callable: SemanticTypeId,
+  _ constraints: FrozenList<ConstraintObligationSource>,
+)
+
+export data FunctionSignatureEntry(
+  _ declaration: DeclarationId,
+  _ result: Analysis<FunctionSignature>,
+)
+
+export data FunctionSignatureMetrics(
+  _ totalCount: Int,
+  _ readyCount: Int,
+  _ blockedCount: Int,
+  _ invalidCount: Int,
+  _ constraintCount: Int,
+)
+
+export class FunctionSignatureAuthority {
+  _entries: FrozenList<FunctionSignatureEntry>
+  _byId: IndexedDict<Int, Analysis<FunctionSignature>>
+
+  init Self(_ entries: List<FunctionSignatureEntry>) {
+    _entries = FrozenList<FunctionSignatureEntry>(entries)
+    _byId = IndexedDict<Int, Analysis<FunctionSignature>>()
+    for entry in _entries {
+      if not _byId.hasKey(entry.declaration.raw) {
+        _byId.insert(entry.result, for: entry.declaration.raw)
+      }
+    }
+  }
+
+  entries -> List<FunctionSignatureEntry> = _entries.toList
+
+  metrics -> FunctionSignatureMetrics {
+    let mut ready = 0
+    let mut blocked = 0
+    let mut invalid = 0
+    let mut constraints = 0
+    for entry in _entries {
+      match entry.result {
+        Analysis::Ready(signature) => {
+          ready = ready + 1
+          constraints = constraints + signature.constraints.size
+        }
+        Analysis::Blocked(_) => blocked = blocked + 1
+        Analysis::Invalid(_) => invalid = invalid + 1
+      }
+    }
+
+    FunctionSignatureMetrics(
+      _entries.size,
+      ready,
+      blocked,
+      invalid,
+      constraints,
+    )
+  }
+
+  signature(_ declaration: DeclarationId) -> Analysis<FunctionSignature> {
+    _byId.get(declaration.raw)
+      .unwrapOr(Analysis::Blocked(
+        AnalysisBlock::MissingAuthority(
+          "function signature",
+        ),
+      ))
+  }
+
+  readyCount -> Int {
+    _entries.count(where: |entry| entry.result.isReady)
+  }
+}
+
+fn moduleInput(
+  _ workspacePackage: WorkspacePackageIndex,
+  _ moduleId: ModuleId,
+) -> Option<ModuleInput> {
+  workspacePackage.input.source.modules.find(where: |candidate| candidate.id.raw == moduleId.raw)
+}
+
+fn formFunctionSignature(
+  _ workspace: WorkspaceIndex,
+  _ workspacePackage: WorkspacePackageIndex,
+  _ moduleIndex: ModuleIndex,
+  _ declaration: DeclarationHead,
+  _ store: TypeStore,
+  _ authority: TypeElaborationAuthority,
+) -> Analysis<FunctionSignature> {
+  const input = match moduleInput(
+    workspacePackage,
+    declaration.moduleId,
+  ) {
+    Some(value) => value
+    None => {
+      return Analysis::Blocked(
+        AnalysisBlock::MissingAuthority(
+          "function signature module input",
+        ),
+      )
+    }
+  }
+
+  const declarationItem = match declaration.source {
+    DeclarationSource::Item(item, _) => item
+    _ => {
+      return Analysis::Blocked(
+        AnalysisBlock::MissingAuthority(
+          "function declaration item source",
+        ),
+      )
+    }
+  }
+
+  const syntax = match input.parsed.arena.get(declarationItem).value {
+    Item::Function(value) => value
+    _ => {
+      return Analysis::Blocked(
+        AnalysisBlock::MissingAuthority(
+          "function declaration syntax",
+        ),
+      )
+    }
+  }
+
+  match formCallableSignatureBody(
+    input,
+    moduleIndex,
+    workspace.declarationIndex,
+    store,
+    declaration.typeParameters.toList,
+    authority,
+    syntax.parameters,
+    syntax.result,
+    syntax.header.constraints,
+    declaration.span,
+  ) {
+    Analysis::Ready(body) => {
+      Analysis::Ready(FunctionSignature(
+        declaration.id,
+        body.callable,
+        body.constraints,
+      ))
+    }
+    Analysis::Blocked(reason) => Analysis::Blocked(reason)
+    Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+  }
+}
+
+/// Forms top-level function callables using already-shared type authority.
+export fn buildFunctionSignatureAuthorityWithTypes(
+  _ workspace: WorkspaceIndex,
+  _ workspaceAuthority: WorkspaceAuthority,
+  _ store: TypeStore,
+  _ signatureTypes: WorkspaceTypeAuthority,
+) -> FunctionSignatureAuthority {
+  const entries = List<FunctionSignatureEntry>()
+
+  for workspacePackage in workspace.packages {
+    for moduleIndex in workspacePackage.index.modules {
+      const authority = typeElaborationAuthorityFor(
+        workspace,
+        workspaceAuthority,
+        signatureTypes,
+        workspacePackage.index.packageId,
+        moduleIndex.moduleId,
+      )
+
+      for declaration in moduleIndex.declarations {
+        if declaration.declarationKind === DeclarationKind::Function {
+          entries.append(FunctionSignatureEntry(
+            declaration.id,
+            formFunctionSignature(
+              workspace,
+              workspacePackage,
+              moduleIndex,
+              declaration,
+              store,
+              authority,
+            ),
+          ))
+        }
+      }
+    }
+  }
+
+  FunctionSignatureAuthority(entries)
+}
+
+/// Convenience builder for callers that only need function signatures.
+///
+/// Corpus analysis should prefer a shared WorkspaceTypeAuthority when function
+/// and member inventories are both required.
+export fn buildFunctionSignatureAuthority(
+  _ workspace: WorkspaceIndex,
+  _ workspaceAuthority: WorkspaceAuthority,
+  _ store: TypeStore,
+) -> FunctionSignatureAuthority {
+  buildFunctionSignatureAuthorityWithTypes(
+    workspace,
+    workspaceAuthority,
+    store,
+    buildWorkspaceTypeAuthority(
+      workspace,
+      workspaceAuthority,
+      store,
+    ),
+  )
+}

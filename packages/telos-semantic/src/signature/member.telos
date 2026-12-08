@@ -1,0 +1,271 @@
+//! Owned behavior-member signature formation.
+
+from ..frozen_list import FrozenList
+from telos_parser import Member
+from ..identity import (
+  DeclarationId,
+  ModuleId,
+  SemanticTypeId,
+)
+from ..source import ModuleInput
+from ..query import AnalysisBlock, Analysis
+from ..symbol import (
+  DeclarationKind,
+  DeclarationSource,
+  DeclarationHead,
+  TypeParameterHead,
+  ModuleIndex,
+)
+from ..workspace_graph import (
+  WorkspacePackageIndex,
+  WorkspaceIndex,
+)
+from ..workspace_authority import WorkspaceAuthority
+from ..types.store import TypeStore
+from ..types.elaborate import TypeElaborationAuthority
+from .constraint import ConstraintObligationSource
+from .callable import formCallableSignatureBody(_, _, _, _, _, _, _, _, _, _)
+from .context import (
+  WorkspaceTypeAuthority,
+  buildWorkspaceTypeAuthority(_, _, _),
+  typeElaborationAuthorityFor(_, _, _, _, _),
+)
+
+export data MemberSignature(
+  _ declaration: DeclarationId,
+  _ owner: DeclarationId,
+  _ callable: SemanticTypeId,
+  _ constraints: FrozenList<ConstraintObligationSource>,
+)
+
+export data MemberSignatureEntry(
+  _ declaration: DeclarationId,
+  _ result: Analysis<MemberSignature>,
+)
+
+export data MemberSignatureMetrics(
+  _ totalCount: Int,
+  _ readyCount: Int,
+  _ blockedCount: Int,
+  _ invalidCount: Int,
+  _ constraintCount: Int,
+)
+
+export class MemberSignatureAuthority {
+  _entries: FrozenList<MemberSignatureEntry>
+  _byId: IndexedDict<Int, Analysis<MemberSignature>>
+
+  init Self(_ entries: List<MemberSignatureEntry>) {
+    _entries = FrozenList<MemberSignatureEntry>(entries)
+    _byId = IndexedDict<Int, Analysis<MemberSignature>>()
+    for entry in _entries {
+      if not _byId.hasKey(entry.declaration.raw) {
+        _byId.insert(entry.result, for: entry.declaration.raw)
+      }
+    }
+  }
+
+  entries -> List<MemberSignatureEntry> = _entries.toList
+
+  signature(_ declaration: DeclarationId) -> Analysis<MemberSignature> {
+    _byId.get(declaration.raw)
+      .unwrapOr(Analysis::Blocked(AnalysisBlock::MissingAuthority(
+        "member signature",
+      )))
+  }
+
+  metrics -> MemberSignatureMetrics {
+    let mut ready = 0
+    let mut blocked = 0
+    let mut invalid = 0
+    let mut constraints = 0
+    for entry in _entries {
+      match entry.result {
+        Analysis::Ready(signature) => {
+          ready = ready + 1
+          constraints = constraints + signature.constraints.size
+        }
+        Analysis::Blocked(_) => blocked = blocked + 1
+        Analysis::Invalid(_) => invalid = invalid + 1
+      }
+    }
+
+    MemberSignatureMetrics(
+      _entries.size,
+      ready,
+      blocked,
+      invalid,
+      constraints,
+    )
+  }
+}
+
+fn moduleInput(
+  _ workspacePackage: WorkspacePackageIndex,
+  _ moduleId: ModuleId,
+) -> Option<ModuleInput> {
+  workspacePackage.input.source.modules.find(where: |candidate| candidate.id.raw == moduleId.raw)
+}
+
+fn declarationFor(
+  _ workspace: WorkspaceIndex,
+  _ declarationId: DeclarationId,
+) -> Option<DeclarationHead> {
+  workspace.declaration(declarationId)
+}
+
+fn visibleTypeParameters(
+  _ owner: DeclarationHead,
+  _ member: DeclarationHead,
+) -> List<TypeParameterHead> {
+  owner.typeParameters.iter.chain(member.typeParameters.iter).toList
+}
+
+fn formMemberSignature(
+  _ workspace: WorkspaceIndex,
+  _ workspacePackage: WorkspacePackageIndex,
+  _ moduleIndex: ModuleIndex,
+  _ declaration: DeclarationHead,
+  _ store: TypeStore,
+  _ authority: TypeElaborationAuthority,
+) -> Analysis<MemberSignature> {
+  const ownerId = match declaration.owner {
+    Some(value) => value
+    None => {
+      return Analysis::Blocked(AnalysisBlock::MissingAuthority(
+        "member owner declaration",
+      ))
+    }
+  }
+
+  const owner = match declarationFor(workspace, ownerId) {
+    Some(value) => value
+    None => {
+      return Analysis::Blocked(AnalysisBlock::MissingAuthority(
+        "member owner declaration head",
+      ))
+    }
+  }
+
+  const input = match moduleInput(
+    workspacePackage,
+    declaration.moduleId,
+  ) {
+    Some(value) => value
+    None => {
+      return Analysis::Blocked(AnalysisBlock::MissingAuthority(
+        "member signature module input",
+      ))
+    }
+  }
+
+  const memberId = match declaration.source {
+    DeclarationSource::Member(member, _) => member
+    _ => {
+      return Analysis::Blocked(AnalysisBlock::MissingAuthority(
+        "member declaration source",
+      ))
+    }
+  }
+
+  match input.parsed.arena.get(memberId).value {
+    Member::Behavior(syntax) => {
+      match formCallableSignatureBody(
+        input,
+        moduleIndex,
+        workspace.declarationIndex,
+        store,
+        visibleTypeParameters(owner, declaration),
+        authority,
+        syntax.parameters,
+        syntax.result,
+        syntax.header.constraints,
+        declaration.span,
+      ) {
+        Analysis::Ready(body) => {
+          Analysis::Ready(MemberSignature(
+            declaration.id,
+            owner.id,
+            body.callable,
+            body.constraints,
+          ))
+        }
+        Analysis::Blocked(reason) => Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+      }
+    }
+
+    Member::Storage(_) |
+    Member::TypeMember(_) |
+    Member::NestedData(_) |
+    Member::OptionalRequirement(_) |
+    Member::Error => {
+      Analysis::Blocked(AnalysisBlock::Unsupported(
+        "non-behavior member signature",
+      ))
+    }
+  }
+}
+
+/// Forms semantic signatures for owned member declarations using shared
+/// type authority.
+///
+/// Member indexing deliberately includes storage/type members too; unsupported
+/// member kinds remain explicit Blocked entries until their signature products
+/// are defined.
+export fn buildMemberSignatureAuthorityWithTypes(
+  _ workspace: WorkspaceIndex,
+  _ workspaceAuthority: WorkspaceAuthority,
+  _ store: TypeStore,
+  _ signatureTypes: WorkspaceTypeAuthority,
+) -> MemberSignatureAuthority {
+  const entries = List<MemberSignatureEntry>()
+
+  for workspacePackage in workspace.packages {
+    for moduleIndex in workspacePackage.index.modules {
+      const authority = typeElaborationAuthorityFor(
+        workspace,
+        workspaceAuthority,
+        signatureTypes,
+        workspacePackage.index.packageId,
+        moduleIndex.moduleId,
+      )
+
+      for declaration in moduleIndex.declarations {
+        if declaration.declarationKind === DeclarationKind::Member {
+          entries.append(MemberSignatureEntry(
+            declaration.id,
+            formMemberSignature(
+              workspace,
+              workspacePackage,
+              moduleIndex,
+              declaration,
+              store,
+              authority,
+            ),
+          ))
+        }
+      }
+    }
+  }
+
+  MemberSignatureAuthority(entries)
+}
+
+/// Convenience builder for member-only callers.
+export fn buildMemberSignatureAuthority(
+  _ workspace: WorkspaceIndex,
+  _ workspaceAuthority: WorkspaceAuthority,
+  _ store: TypeStore,
+) -> MemberSignatureAuthority {
+  buildMemberSignatureAuthorityWithTypes(
+    workspace,
+    workspaceAuthority,
+    store,
+    buildWorkspaceTypeAuthority(
+      workspace,
+      workspaceAuthority,
+      store,
+    ),
+  )
+}

@@ -1,0 +1,332 @@
+//! Canonical Universe-backed prelude and core declaration authority.
+//!
+//! Policy enters through source locators supplied by the compiler/package
+//! adapter. This layer resolves those locators to declarations already indexed
+//! in the workspace; it never manufactures semantic identities from spellings.
+
+from .frozen_list import FrozenList
+from .identity import DeclarationId, ModuleId
+from .source import SemanticModulePath
+from .diagnostic import (
+  DiagnosticSeverity,
+  DiagnosticCode,
+  DiagnosticLocation,
+  SemanticDiagnostic,
+)
+from .symbol import (
+  DeclarationKind,
+  DeclarationName,
+  DeclarationHead,
+  SymbolNamespace,
+  SymbolTarget,
+  BindingOrigin,
+  ScopeBinding,
+  BindingIndex,
+  ModuleIndex,
+)
+from .workspace_graph import (
+  WorkspacePackageKind,
+  WorkspacePackageIndex,
+  WorkspaceIndex,
+)
+
+/// Stable source locator supplied by external policy.
+///
+/// The locator is resolved against the already indexed canonical Universe
+/// package. It is not itself semantic identity.
+export data CanonicalDeclarationLocator(
+  _ modulePath: SemanticModulePath,
+  _ declarationName: String,
+)
+
+/// Curated implicit name policy. This mirrors the compiler-side prelude
+/// catalog without coupling the pure Telos package to native metadata.
+export data PreludeBindingInput(
+  _ visibleName: String,
+  _ namespace: SymbolNamespace,
+  _ target: CanonicalDeclarationLocator,
+)
+
+/// Roles whose declaration identity changes type formation semantics.
+export data CoreDeclarationRole {
+  Any
+  Never
+  Dynamic
+  TypeClassifier
+  Unit
+  Symbol
+  String
+  Int
+  Bool
+}
+
+export data CoreDeclarationInput(
+  _ role: CoreDeclarationRole,
+  _ target: CanonicalDeclarationLocator,
+)
+
+export data WorkspaceAuthorityInput(
+  _ prelude: List<PreludeBindingInput>,
+  _ core: List<CoreDeclarationInput>,
+)
+
+export data CoreDeclarationEntry(
+  _ role: CoreDeclarationRole,
+  _ declaration: DeclarationId,
+)
+
+export data CoreDeclarationAuthority(
+  _ entries: List<CoreDeclarationEntry>,
+)
+
+impl CoreDeclarationAuthority {
+  declaration(_ role: CoreDeclarationRole) -> Option<DeclarationId> {
+    self.entries.find(where: |entry| entry.role === role).map(|entry| entry.declaration)
+  }
+
+  hasRole(
+    _ declaration: DeclarationId,
+    _ role: CoreDeclarationRole,
+  ) -> Bool {
+    match self.declaration(role) {
+      Some(expected) => expected.raw == declaration.raw
+      None => false
+    }
+  }
+}
+
+export class WorkspaceAuthority {
+  _prelude: BindingIndex
+  _core: CoreDeclarationAuthority
+  _diagnostics: FrozenList<SemanticDiagnostic>
+
+  init Self(_ preludeBindings: List<ScopeBinding>, _ core: CoreDeclarationAuthority, _ diagnostics: List<SemanticDiagnostic>) {
+    _prelude = BindingIndex(preludeBindings)
+    _core = core
+    _diagnostics = FrozenList<SemanticDiagnostic>(diagnostics)
+  }
+
+  preludeIndex -> BindingIndex = _prelude
+  preludeBindings -> List<ScopeBinding> = _prelude.bindings.toList
+  core -> CoreDeclarationAuthority = _core
+  diagnostics -> List<SemanticDiagnostic> = _diagnostics.toList
+}
+
+fn universePackage(
+  _ workspace: WorkspaceIndex,
+) -> Option<WorkspacePackageIndex> {
+  workspace.packages.find(where: |candidate| candidate.input.packageKind === WorkspacePackageKind::Universe)
+}
+
+fn moduleForPath(
+  _ universe: WorkspacePackageIndex,
+  _ path: SemanticModulePath,
+) -> Option<ModuleIndex> {
+  universe.index.modules.find(where: |candidate| candidate.path.display == path.display)
+}
+
+fn namedDeclaration(
+  _ moduleIndex: ModuleIndex,
+  _ name: String,
+) -> Option<DeclarationHead> {
+  let mut found: Option<DeclarationHead> = None
+  for declaration in moduleIndex.declarations {
+    match declaration.declarationName {
+      DeclarationName::Named(candidate) => {
+        if candidate == name {
+          if found.isSome {
+            return None
+          }
+          found = Some(declaration)
+        }
+      }
+      DeclarationName::Anonymous => {}
+    }
+  }
+
+  found
+}
+
+fn supportsNamespace(
+  _ declarationKind: DeclarationKind,
+  _ namespace: SymbolNamespace,
+) -> Bool {
+  match declarationKind {
+    DeclarationKind::Class |
+    DeclarationKind::Data |
+    DeclarationKind::Object =>
+      namespace === SymbolNamespace::Type or
+        namespace === SymbolNamespace::Value
+
+    DeclarationKind::Trait |
+    DeclarationKind::Protocol |
+    DeclarationKind::Type =>
+      namespace === SymbolNamespace::Type
+
+    DeclarationKind::Function |
+    DeclarationKind::Variant =>
+      namespace === SymbolNamespace::Value
+
+    DeclarationKind::Member =>
+      namespace === SymbolNamespace::Member
+
+    DeclarationKind::Implementation =>
+      false
+  }
+}
+
+fn resolveLocator(
+  _ universe: WorkspacePackageIndex,
+  _ locator: CanonicalDeclarationLocator,
+  _ diagnostics: List<SemanticDiagnostic>,
+) -> Option<DeclarationHead> {
+  match moduleForPath(universe, locator.modulePath) {
+    None => {
+      diagnostics.append(SemanticDiagnostic(
+        DiagnosticCode("semantic.authority.module_not_found"),
+        DiagnosticSeverity::Error,
+        "canonical authority module '" + locator.modulePath.display +
+          "' was not found in Universe",
+        DiagnosticLocation::Package,
+      ))
+      None
+    }
+
+    Some(moduleIndex) => {
+      match namedDeclaration(moduleIndex, locator.declarationName) {
+        Some(declaration) => Some(declaration)
+        None => {
+          diagnostics.append(SemanticDiagnostic(
+            DiagnosticCode("semantic.authority.declaration_not_found"),
+            DiagnosticSeverity::Error,
+            "canonical declaration '" + locator.declarationName +
+              "' was not found uniquely in module '" +
+              locator.modulePath.display + "'",
+            DiagnosticLocation::Module(moduleIndex.moduleId),
+          ))
+          None
+        }
+      }
+    }
+  }
+}
+
+fn hasPreludeBinding(
+  _ bindings: List<ScopeBinding>,
+  _ name: String,
+  _ namespace: SymbolNamespace,
+) -> Bool {
+  bindings.any(where: |binding| binding.name == name and binding.namespace === namespace)
+}
+
+fn hasCoreRole(
+  _ entries: List<CoreDeclarationEntry>,
+  _ role: CoreDeclarationRole,
+) -> Bool {
+  entries.any(where: |entry| entry.role === role)
+}
+
+/// Resolves adapter-supplied policy to actual declarations in the indexed
+/// Universe package.
+///
+/// Passing an empty authority input is valid and yields an empty authority.
+export fn buildWorkspaceAuthority(
+  _ workspace: WorkspaceIndex,
+  _ input: WorkspaceAuthorityInput,
+) -> WorkspaceAuthority {
+  const diagnostics = List<SemanticDiagnostic>()
+  const prelude = List<ScopeBinding>()
+  const coreEntries = List<CoreDeclarationEntry>()
+
+  if input.prelude.size == 0 and input.core.size == 0 {
+    return WorkspaceAuthority(
+      prelude,
+      CoreDeclarationAuthority(coreEntries),
+      diagnostics,
+    )
+  }
+
+  const universe = match universePackage(workspace) {
+    Some(value) => value
+    None => {
+      diagnostics.append(SemanticDiagnostic(
+        DiagnosticCode("semantic.authority.missing_universe"),
+        DiagnosticSeverity::Error,
+        "workspace authority policy requires an indexed Universe package",
+        DiagnosticLocation::Package,
+      ))
+      return WorkspaceAuthority(
+        prelude,
+        CoreDeclarationAuthority(coreEntries),
+        diagnostics,
+      )
+    }
+  }
+
+  for candidate in input.prelude {
+    if hasPreludeBinding(
+      prelude,
+      candidate.visibleName,
+      candidate.namespace,
+    ) {
+      diagnostics.append(SemanticDiagnostic(
+        DiagnosticCode("semantic.authority.duplicate_prelude_name"),
+        DiagnosticSeverity::Error,
+        "duplicate prelude binding '" + candidate.visibleName + "'",
+        DiagnosticLocation::Package,
+      ))
+    } else {
+      match resolveLocator(universe, candidate.target, diagnostics) {
+        Some(declaration) => {
+          if supportsNamespace(
+            declaration.declarationKind,
+            candidate.namespace,
+          ) {
+            prelude.append(ScopeBinding(
+              candidate.visibleName,
+              candidate.namespace,
+              SymbolTarget::Declaration(declaration.id),
+              BindingOrigin::Prelude,
+            ))
+          } else {
+            diagnostics.append(SemanticDiagnostic(
+              DiagnosticCode("semantic.authority.invalid_prelude_namespace"),
+              DiagnosticSeverity::Error,
+              "prelude binding '" + candidate.visibleName +
+                "' is incompatible with its declaration namespace",
+              DiagnosticLocation::Module(declaration.moduleId),
+            ))
+          }
+        }
+        None => {}
+      }
+    }
+  }
+
+  for candidate in input.core {
+    if hasCoreRole(coreEntries, candidate.role) {
+      diagnostics.append(SemanticDiagnostic(
+        DiagnosticCode("semantic.authority.duplicate_core_role"),
+        DiagnosticSeverity::Error,
+        "duplicate canonical core declaration role",
+        DiagnosticLocation::Package,
+      ))
+    } else {
+      match resolveLocator(universe, candidate.target, diagnostics) {
+        Some(declaration) => {
+          coreEntries.append(CoreDeclarationEntry(
+            candidate.role,
+            declaration.id,
+          ))
+        }
+        None => {}
+      }
+    }
+  }
+
+  WorkspaceAuthority(
+    prelude,
+    CoreDeclarationAuthority(coreEntries),
+    diagnostics,
+  )
+}

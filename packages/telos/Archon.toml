@@ -1,0 +1,10 @@
+[package]
+name = "telos"
+namespace = "telos"
+version = "0.1.0"
+
+[dependencies]
+telos-parser = { path = "../telos-parser" }
+telos-semantic = { path = "../telos-semantic" }
+
+[lib]

@@ -1,5 +1,11 @@
 # Qualification and blockers
 
+This verification plan predates promotion. The current package is
+`packages/telos-semantic`; the latest direct package checks and the unified
+facade dependency blocker are recorded in [`STATUS.md`](../STATUS.md) and
+[`results.md`](../verification/results.md). The remaining feature gates below
+are still open.
+
 ## Evidence classes
 
 - Source-observed: branch declarations and existing fixtures inspected.

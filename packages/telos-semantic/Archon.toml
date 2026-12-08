@@ -1,0 +1,20 @@
+[package]
+name = "telos-semantic"
+namespace = "telos_semantic"
+version = "0.1.0"
+
+[lib]
+
+[dependencies]
+telos-parser = { path = "../telos-parser" }
+
+[dev-dependencies]
+testkit = { path = "../testkit" }
+
+[tests]
+namespace = "telos_semantic_tests"
+path = "tests"
+
+[[test]]
+name = "runtime"
+entry = "telos_semantic_tests.main"

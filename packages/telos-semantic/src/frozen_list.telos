@@ -1,0 +1,66 @@
+//! Package-local immutable snapshot of a runtime-sized list.
+//!
+//! Storage is copied on construction and never exposed. `toList` returns a
+//! fresh mutable copy; element values are shallowly shared.
+
+from universe.diagnostic.argument import IndexError
+from universe.iteration import Iter, Iterate
+
+export class FrozenList<T> {
+  _values: List<T>
+
+  init Self(_ source: List<T>) {
+    const snapshot = List<T>()
+    for value in source { snapshot.append(value) }
+    _values = snapshot
+  }
+
+  size -> Int = self._values.size
+
+  at(_ index: Int) -> T {
+    if index < 0 or index >= self.size {
+      throw IndexError("FrozenList index out of range")
+    }
+    self._values.at(index)
+  }
+
+  get(_ index: Int) -> Option<T> {
+    if index < 0 or index >= self.size { return None }
+    Some(self._values.at(index))
+  }
+
+  toList -> List<T> {
+    const result = List<T>()
+    for value in self._values { result.append(value) }
+    result
+  }
+
+  iter -> FrozenListIter<T> = FrozenListIter<T>(self)
+}
+
+export class FrozenListIter<T> {
+  _source: FrozenList<T>
+  mut _index: Int
+
+  init Self(_ source: FrozenList<T>) {
+    _source = source
+    _index = 0
+  }
+
+  next -> Option<T> {
+    if self._index >= self._source.size { return None }
+    const value = self._source.at(self._index)
+    self._index = self._index + 1
+    Some(value)
+  }
+}
+
+impl<T> Iter for FrozenListIter<T> {
+  type Item = T
+}
+
+impl<T> Iterate for FrozenList<T> {
+  type Item = T
+  type Cursor = FrozenListIter<T>
+  iter -> FrozenListIter<T> = FrozenListIter<T>(self)
+}

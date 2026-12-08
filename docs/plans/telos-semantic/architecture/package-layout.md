@@ -1,4 +1,4 @@
-# Planned and current staged package layout
+# Current and planned package layout
 
 ```text
 packages/telos-semantic/
@@ -54,9 +54,10 @@ packages/telos-semantic/
     ...
 ```
 
-The actual candidate source currently lives under:
-
-`docs/plans/telos-semantic/source/packages/telos-semantic/`
+The semantic package source now lives at `packages/telos-semantic/`. The
+`packages/telos` package provides the combined `telos.parser` and
+`telos.semantic` public modules while depending on the standalone parser and
+semantic packages.
 
 ## Ownership rules
 

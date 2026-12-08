@@ -1,0 +1,353 @@
+//! One structural grammar, multiple representations: local IDs, legacy
+//! rendered strings and compressed order keys.
+
+from universe.text import StringBuilder
+from ..frozen_list import FrozenList
+from ..ordering import compareStringBytes(_, _)
+from ..identity import (
+  SemanticTypeId,
+  RecordRowId,
+)
+from .type import (
+  TupleRemainder,
+  TupleType,
+  CallableRest,
+  CallableType,
+  SemanticType,
+)
+from .row import (
+  SemanticFieldKey,
+  RecordFieldPresence,
+  AnonymousRecordRemainder,
+  RecordRowTail,
+  RecordRow,
+)
+
+
+export fn renderKeyFrame(_ tag: String, _ parts: List<String>) -> String {
+  const result = StringBuilder()
+  result.append(tag)
+  result.append("{")
+  for part in parts {
+    result.append(part.byteCount.toString)
+    result.append(":")
+    result.append(part)
+  }
+  result.append("}")
+  result.toString
+}
+
+/// Adds nonnegative decimal lengths exactly, without a machine-size bound on
+/// the expanded encoding. Only the digit strings themselves occupy memory.
+fn addLength(_ left: String, _ right: String) -> String {
+  let mut i = left.byteCount
+  let mut j = right.byteCount
+  let mut carry = 0
+  const digits = List<Int>()
+  while i > 0 or j > 0 or carry != 0 {
+    let mut sum = carry
+    if i > 0 {
+      i = i - 1
+      sum = sum + left.byte(at: i).unwrap - 48
+    }
+    if j > 0 {
+      j = j - 1
+      sum = sum + right.byte(at: j).unwrap - 48
+    }
+    carry = if sum >= 10 then 1 else 0
+    digits.append(if carry == 1 then sum - 10 else sum)
+  }
+  const result = StringBuilder()
+  while let Some(digit) = digits.popLast { result.append(digit.toString) }
+  result.toString
+}
+
+/// Owns compressed encodings for one comparison domain. Keys are stable
+/// factory-local indexes, so comparing two keys never reads another key
+/// instance's private fields.
+export class CanonicalOrderFactory {
+  _heads: List<String>
+  _parts: List<Option<FrozenList<Int>>>
+  _byteLengths: List<String>
+
+  init Self() {
+    _heads = List<String>()
+    _parts = List<Option<FrozenList<Int>>>()
+    _byteLengths = List<String>()
+  }
+
+  atom(_ value: String) -> Int {
+    const key = self._heads.size
+    self._heads.append(value)
+    self._parts.append(None)
+    self._byteLengths.append(value.byteCount.toString)
+    key
+  }
+
+  frame(_ tag: String, _ parts: List<Int>) -> Int {
+    let mut length = (tag.byteCount + 2).toString
+    for part in parts {
+      const partLength = self._byteLengths.at(part)
+      length = addLength(length, (partLength.byteCount + 1).toString)
+      length = addLength(length, partLength)
+    }
+    const key = self._heads.size
+    self._heads.append(tag + "{")
+    self._parts.append(Some(FrozenList<Int>(parts)))
+    self._byteLengths.append(length)
+    key
+  }
+
+  byteLength(_ key: Int) -> String = self._byteLengths.at(key)
+
+  /// Check the exact expanded length without converting it to a machine Int.
+  fits(_ key: Int, _ maxBytes: Int) -> Bool {
+    if maxBytes < 0 { return false }
+    const length = self.byteLength(key)
+    const limit = maxBytes.toString
+    if length.byteCount != limit.byteCount {
+      return length.byteCount < limit.byteCount
+    }
+    not (compareStringBytes(length, limit) === Ordering::Greater)
+  }
+
+  /// Bounded, iterative expansion. Never allocate output for an over-budget key.
+  renderWithin(_ key: Int, _ maxBytes: Int) -> Option<String> {
+    if not self.fits(key, maxBytes) { return None }
+    const result = StringBuilder()
+    const stack = List<(key: Int, next: Int)>()
+    stack.append((key: key, next: -1))
+    while let Some(task) = stack.popLast {
+      if task.next == -1 { result.append(self._heads.at(task.key)) }
+      if let Some(parts) = self._parts.at(task.key) {
+        const index = if task.next == -1 then 0 else task.next
+        if index == parts.size {
+          result.append("}")
+        } else {
+          const child = parts.at(index)
+          result.append(self.byteLength(child))
+          result.append(":")
+          stack.append((key: task.key, next: index + 1))
+          stack.append((key: child, next: -1))
+        }
+      }
+    }
+    Some(result.toString)
+  }
+
+  /// Exact byte order in the canonical framing grammar, without expanding keys.
+  compare(_ leftKey: Int, _ rightKey: Int) -> Ordering {
+    const stack = List<(left: Int, right: Int, next: Int)>()
+    stack.append((left: leftKey, right: rightKey, next: -1))
+    while let Some(task) = stack.popLast {
+      if task.next == -1 {
+        if task.left == task.right { continue }
+        const heads = compareStringBytes(self._heads.at(task.left), self._heads.at(task.right))
+        if not (heads === Ordering::Equal) { return heads }
+      }
+      match self._parts.at(task.left) {
+        None => {
+          match self._parts.at(task.right) {
+            None => {}
+            Some(_) => return Ordering::Less
+          }
+        }
+        Some(leftParts) => {
+          match self._parts.at(task.right) {
+            None => return Ordering::Greater
+            Some(rightParts) => {
+              const index = if task.next == -1 then 0 else task.next
+              if index == leftParts.size or index == rightParts.size {
+                // '}' sorts after every decimal digit opening another framed part.
+                if leftParts.size < rightParts.size { return Ordering::Greater }
+                if leftParts.size > rightParts.size { return Ordering::Less }
+              } else {
+                const leftChildKey = leftParts.at(index)
+                const rightChildKey = rightParts.at(index)
+                const leftLength = self.byteLength(leftChildKey)
+                const rightLength = self.byteLength(rightChildKey)
+                const lengths = compareStringBytes(leftLength + ":", rightLength + ":")
+                if not (lengths === Ordering::Equal) { return lengths }
+                stack.append((left: task.left, right: task.right, next: index + 1))
+                stack.append((left: leftChildKey, right: rightChildKey, next: -1))
+              }
+            }
+          }
+        }
+      }
+    }
+    Ordering::Equal
+  }
+}
+
+/// Parametric encoding algebra; only one place defines tags and field order.
+export class TypeKeyCodec<K> {
+  _atom: (String) -> K
+  _frame: (String, List<K>) -> K
+
+  init Self(atom atom: (String) -> K, frame frame: (String, List<K>) -> K) {
+    _atom = atom
+    _frame = frame
+  }
+
+  atom(_ value: String) -> K = _atom.call(value)
+  frame(_ tag: String, _ parts: List<K>) -> K = _frame.call(tag, parts)
+
+  labelKey(_ label: Option<String>) -> K {
+    match label {
+      None => self.atom("0")
+      Some(value) => self.frame("L", [self.atom(value)])
+    }
+  }
+
+  tupleRemainderKey(_ remainder: TupleRemainder, typeKey keyOf: (SemanticTypeId) -> K) -> K {
+    match remainder {
+      None => self.atom("0")
+      Unconstrained => self.atom("1")
+      Typed(elementType) =>
+        self.frame("2", [keyOf.call(elementType)])
+    }
+  }
+
+  callableRestKey(_ rest: CallableRest) -> K {
+    match rest {
+      None => self.atom("0")
+      Positional => self.atom("1")
+      Labeled => self.atom("2")
+      Complete => self.atom("3")
+    }
+  }
+
+  tupleKey(_ shape: TupleType, typeKey keyOf: (SemanticTypeId) -> K) -> K {
+    const parts = List<K>()
+    for element in shape.elements {
+      parts.append(self.frame("e", [
+        self.labelKey(element.label),
+        keyOf.call(element.elementType),
+      ]))
+    }
+    parts.append(self.frame("p", [
+      self.tupleRemainderKey(shape.positionalRemainder, typeKey: keyOf),
+    ]))
+    parts.append(self.frame("l", [
+      self.tupleRemainderKey(shape.labeledRemainder, typeKey: keyOf),
+    ]))
+    self.frame("T", parts)
+  }
+
+  callableKey(_ shape: CallableType, typeKey keyOf: (SemanticTypeId) -> K) -> K {
+    const parts = List<K>()
+    for parameter in shape.parameters {
+      parts.append(self.frame("p", [
+        self.labelKey(parameter.label),
+        self.callableRestKey(parameter.rest),
+        keyOf.call(parameter.parameterType),
+      ]))
+    }
+    parts.append(self.frame("r", [
+      keyOf.call(shape.resultType),
+    ]))
+    self.frame("F", parts)
+  }
+
+  fieldKey(_ key: SemanticFieldKey) -> K {
+    match key {
+      SemanticFieldKey::Symbol(name) => self.frame("s", [self.atom(name)])
+    }
+  }
+
+  fieldPresenceKey(_ presence: RecordFieldPresence) -> K {
+    match presence {
+      RecordFieldPresence::Required => self.atom("r")
+      RecordFieldPresence::Optional => self.atom("o")
+    }
+  }
+
+  rowTailKey(_ tail: RecordRowTail, typeKey keyOf: (SemanticTypeId) -> K) -> K {
+    match tail {
+      RecordRowTail::Closed => self.atom("c")
+      RecordRowTail::Anonymous(remainder) => {
+        match remainder {
+          AnonymousRecordRemainder::Unconstrained(keyType) =>
+            self.frame("u", [keyOf.call(keyType)])
+          AnonymousRecordRemainder::Typed(keyType, valueType) =>
+            self.frame("t", [
+              keyOf.call(keyType),
+              keyOf.call(valueType),
+            ])
+        }
+      }
+      RecordRowTail::Parameter(parameter) =>
+        self.frame("p", [self.atom(parameter.raw.toString)])
+      RecordRowTail::Projection(projection) =>
+        self.frame("x", [keyOf.call(projection)])
+    }
+  }
+
+  rowKey(_ row: RecordRow, typeKey keyOf: (SemanticTypeId) -> K) -> K {
+    const parts = List<K>()
+    for field in row.fields {
+      parts.append(self.frame("f", [
+        self.fieldKey(field.key),
+        self.fieldPresenceKey(field.presence),
+        keyOf.call(field.fieldType),
+      ]))
+    }
+    parts.append(self.frame("tail", [self.rowTailKey(row.tail, typeKey: keyOf)]))
+    self.frame("R", parts)
+  }
+
+  nodeKey(
+    _ node: SemanticType,
+    typeKey keyOf: (SemanticTypeId) -> K,
+    rowKey rowKeyOf: (RecordRowId) -> K,
+  ) -> K {
+    match node {
+      SemanticType::Any => self.atom("A")
+      SemanticType::Never => self.atom("N")
+      SemanticType::Dynamic => self.atom("D")
+      SemanticType::Error => self.atom("E")
+
+      SemanticType::Nominal(declaration, arguments) => {
+        const parts = List<K>()
+        parts.append(self.atom(declaration.raw.toString))
+        for argument in arguments {
+          parts.append(keyOf.call(argument))
+        }
+        self.frame("O", parts)
+      }
+
+      SemanticType::Parameter(parameter) =>
+        self.frame("P", [self.atom(parameter.raw.toString)])
+
+      SemanticType::Tuple(shape) =>
+        self.tupleKey(shape, typeKey: keyOf)
+
+      SemanticType::Callable(shape) =>
+        self.callableKey(shape, typeKey: keyOf)
+
+      SemanticType::Record(row) =>
+        self.frame("R@", [rowKeyOf.call(row)])
+
+      SemanticType::Union(members) => {
+        const parts = List<K>()
+        for member in members {
+          parts.append(keyOf.call(member))
+        }
+        self.frame("U", parts)
+      }
+
+      SemanticType::Intersection(members) => {
+        const parts = List<K>()
+        for member in members {
+          parts.append(keyOf.call(member))
+        }
+        self.frame("I", parts)
+      }
+
+      SemanticType::Existential(requirement) =>
+        self.frame("X", [keyOf.call(requirement)])
+    }
+  }
+
+}

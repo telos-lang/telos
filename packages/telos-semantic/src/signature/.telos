@@ -1,0 +1,71 @@
+from .context import (
+  WorkspaceTypeAuthority,
+  buildWorkspaceTypeAuthority(_, _, _),
+  typeElaborationAuthorityFor(_, _, _, _, _),
+)
+from .constraint import (
+  ConstraintRelationKind,
+  ConstraintObligationSource,
+  constraintSources(_),
+)
+from ..conformance.trait_ref import TraitRequirementRef
+from .constraint_semantic import (
+  SemanticConstraint,
+  SemanticConstraintEntry,
+  SemanticConstraintMetrics,
+  SemanticConstraintAuthority,
+  buildSemanticConstraintAuthority(_, _, _, _),
+)
+from .function import (
+  FunctionSignature,
+  FunctionSignatureEntry,
+  FunctionSignatureMetrics,
+  FunctionSignatureAuthority,
+  buildFunctionSignatureAuthorityWithTypes(_, _, _, _),
+  buildFunctionSignatureAuthority(_, _, _),
+)
+from .member import (
+  MemberSignature,
+  MemberSignatureEntry,
+  MemberSignatureMetrics,
+  MemberSignatureAuthority,
+  buildMemberSignatureAuthorityWithTypes(_, _, _, _),
+  buildMemberSignatureAuthority(_, _, _),
+)
+
+from .authority import (
+  SignatureMetrics,
+  SignatureAuthority,
+  buildSignatureAuthorityWithTypes(_, _, _, _),
+  buildSignatureAuthority(_, _, _),
+)
+
+export (
+  WorkspaceTypeAuthority,
+  buildWorkspaceTypeAuthority(_, _, _),
+  typeElaborationAuthorityFor(_, _, _, _, _),
+  ConstraintRelationKind,
+  ConstraintObligationSource,
+  constraintSources(_),
+  TraitRequirementRef,
+  SemanticConstraint,
+  SemanticConstraintEntry,
+  SemanticConstraintMetrics,
+  SemanticConstraintAuthority,
+  buildSemanticConstraintAuthority(_, _, _, _),
+  FunctionSignature,
+  FunctionSignatureEntry,
+  FunctionSignatureMetrics,
+  FunctionSignatureAuthority,
+  buildFunctionSignatureAuthorityWithTypes(_, _, _, _),
+  buildFunctionSignatureAuthority(_, _, _),
+  MemberSignature,
+  MemberSignatureEntry,
+  MemberSignatureMetrics,
+  MemberSignatureAuthority,
+  buildMemberSignatureAuthorityWithTypes(_, _, _, _),
+  buildMemberSignatureAuthority(_, _, _),
+  SignatureMetrics,
+  SignatureAuthority,
+  buildSignatureAuthority(_, _, _),
+)

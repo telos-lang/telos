@@ -8,6 +8,10 @@ version = "0.1.0"
 [dev-dependencies]
 testkit = { path = "../testkit" }
 
+[[bin]]
+name = "telos-parser"
+entry = "telos_parser.main"
+
 [tests]
 namespace = "telos_parser_tests"
 path = "tests"

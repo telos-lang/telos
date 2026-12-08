@@ -1,0 +1,251 @@
+//! Direct conformance proof over currently available semantic authority.
+//!
+//! This first proof slice is deliberately conservative. It proves exact
+//! lexical assumptions and exact unconditional non-generic implementations.
+//! Generic or conditional implementation matching remains Blocked.
+
+from ..identity import (
+  DeclarationId,
+  SemanticTypeId,
+)
+from ..query import AnalysisBlock, Analysis
+from ..types.store import TypeStore
+from ..signature.constraint_semantic import (
+  SemanticConstraint,
+  SemanticConstraintAuthority,
+)
+from .trait_ref import TraitRequirementRef
+from .implementation import (
+  ImplementationConformance,
+  ImplementationConformanceAuthority,
+)
+from .witness import (
+  ImplementationWitnessValidation,
+  ImplementationWitnessAuthority,
+)
+
+export data ConformanceEvidence {
+  Assumed(
+    _ declaration: DeclarationId,
+    _ ordinal: Int,
+  )
+  Implementation(_ declaration: DeclarationId)
+}
+
+export data ConformanceProof {
+  Proven(_ evidence: ConformanceEvidence)
+  Missing
+  Ambiguous(_ evidence: List<ConformanceEvidence>)
+  Incomplete(_ implementation: DeclarationId)
+  CoherenceConflict(_ implementations: List<DeclarationId>)
+  Blocked(_ reason: AnalysisBlock)
+}
+
+fn sameType(
+  _ store: TypeStore,
+  _ left: SemanticTypeId,
+  _ right: SemanticTypeId,
+) -> Bool {
+  store.same(left, right)
+}
+
+fn sameTraitRef(
+  _ store: TypeStore,
+  _ left: TraitRequirementRef,
+  _ right: TraitRequirementRef,
+) -> Bool {
+  if left.declaration.raw != right.declaration.raw or
+    left.arguments.size != right.arguments.size {
+    return false
+  }
+
+  for leftArgument in left.arguments, rightArgument in right.arguments {
+    if not sameType(
+      store,
+      leftArgument,
+      rightArgument,
+    ) {
+      return false
+    }
+  }
+  true
+}
+
+fn assumedEvidence(
+  _ store: TypeStore,
+  _ constraints: SemanticConstraintAuthority,
+  _ origin: DeclarationId,
+  _ subject: SemanticTypeId,
+  _ requirement: TraitRequirementRef,
+) -> List<ConformanceEvidence> {
+  const result = List<ConformanceEvidence>()
+  const candidates = constraints.entries.iter
+    .filter(|entry| entry.declaration.raw == origin.raw)
+    .map(|entry| (entry.ordinal, entry.result))
+
+  for candidate in candidates {
+    match candidate {
+      (ordinal, Ready(SemanticConstraint::Conformance(assumedSubject, assumedRequirement))) => {
+        if sameType(store, subject, assumedSubject) and
+          sameTraitRef(store, requirement, assumedRequirement) {
+          result.append(ConformanceEvidence::Assumed(origin, ordinal))
+        }
+      }
+      _ => {}
+    }
+  }
+
+  result
+}
+
+fn candidateCouldTargetTrait(
+  _ candidate: ImplementationConformance,
+  _ requirement: TraitRequirementRef,
+) -> Bool {
+  candidate.requirements.any(where: |candidateRequirement|
+    candidateRequirement.declaration.raw == requirement.declaration.raw
+  )
+}
+
+fn exactImplementationEvidence(
+  _ store: TypeStore,
+  _ implementations: ImplementationConformanceAuthority,
+  _ witnesses: ImplementationWitnessAuthority,
+  _ subject: SemanticTypeId,
+  _ requirement: TraitRequirementRef,
+) -> ConformanceProof {
+  const exact = List<ConformanceEvidence>()
+  const exactImpls = List<DeclarationId>()
+  let mut incomplete: Option<DeclarationId> = None
+  let mut genericCouldMatch = false
+  for entry in implementations.entries {
+    match entry.result {
+      Ready(candidate) => {
+        if candidateCouldTargetTrait(candidate, requirement) {
+          if candidate.parameters.size != 0 {
+            genericCouldMatch = true
+          } else if sameType(store, candidate.target, subject) {
+            const matched = candidate.requirements.any(where: |candidateRequirement|
+              sameTraitRef(store, candidateRequirement, requirement)
+            )
+
+            if matched {
+              if candidate.constraints.size != 0 {
+                if incomplete.isNone {
+                  incomplete = Some(candidate.declaration)
+                }
+              } else {
+                match witnesses.validation(candidate.declaration) {
+                  Analysis::Ready(
+                    ImplementationWitnessValidation::Validated(_),
+                  ) => {
+                    exact.append(
+                      ConformanceEvidence::Implementation(
+                        candidate.declaration,
+                      ),
+                    )
+                    exactImpls.append(candidate.declaration)
+                  }
+
+                  Analysis::Ready(
+                    ImplementationWitnessValidation::MissingRequired(_),
+                  ) |
+                  Analysis::Ready(
+                    ImplementationWitnessValidation::Incompatible(_),
+                  ) |
+                  Analysis::Ready(
+                    ImplementationWitnessValidation::Ambiguous(_),
+                  ) => {
+                    if incomplete.isNone {
+                      incomplete = Some(candidate.declaration)
+                    }
+                  }
+
+                  Blocked(reason) => {
+                    return ConformanceProof::Blocked(reason)
+                  }
+
+                  Invalid(_) => {
+                    if incomplete.isNone {
+                      incomplete = Some(candidate.declaration)
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      Blocked(_) => {
+        // A blocked candidate may still be relevant to this trait. Candidate
+        // formation does not publish enough target identity to disprove that.
+        genericCouldMatch = true
+      }
+
+      Invalid(_) => {}
+    }
+  }
+
+  if exact.size == 1 {
+    return ConformanceProof::Proven(exact.at(0))
+  }
+
+  if exact.size > 1 {
+    return ConformanceProof::CoherenceConflict(exactImpls)
+  }
+
+  match incomplete {
+    Some(implementation) =>
+      return ConformanceProof::Incomplete(implementation)
+    None => {}
+  }
+
+  if genericCouldMatch {
+    return ConformanceProof::Blocked(
+      AnalysisBlock::Unsupported(
+        "generic or unresolved implementation matching",
+      ),
+    )
+  }
+
+  ConformanceProof::Missing
+}
+
+/// Proves one direct conformance proposition under lexical assumptions and
+/// implementation candidate authority.
+///
+/// Lexical assumptions take precedence over implementation lookup, matching the
+/// compiler's generic-evidence model.
+export fn proveConformance(
+  _ store: TypeStore,
+  _ constraints: SemanticConstraintAuthority,
+  _ implementations: ImplementationConformanceAuthority,
+  _ witnesses: ImplementationWitnessAuthority,
+  _ origin: DeclarationId,
+  _ subject: SemanticTypeId,
+  _ requirement: TraitRequirementRef,
+) -> ConformanceProof {
+  const assumptions = assumedEvidence(
+    store,
+    constraints,
+    origin,
+    subject,
+    requirement,
+  )
+
+  if assumptions.size == 1 {
+    return ConformanceProof::Proven(assumptions.at(0))
+  }
+  if assumptions.size > 1 {
+    return ConformanceProof::Ambiguous(assumptions)
+  }
+
+  exactImplementationEvidence(
+    store,
+    implementations,
+    witnesses,
+    subject,
+    requirement,
+  )
+}

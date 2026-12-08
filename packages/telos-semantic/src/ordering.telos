@@ -1,0 +1,72 @@
+//! Package-local ordered collection helpers used by semantic products.
+
+export fn copyList<T>(_ source: List<T>) -> List<T> {
+  const result = List<T>()
+  for value in source { result.append(value) }
+  result
+}
+
+export fn compareStringBytes(_ left: String, _ right: String) -> Ordering {
+  const shared = if left.byteCount < right.byteCount then left.byteCount else right.byteCount
+  let mut index = 0
+  while index < shared {
+    const leftByte = left.byte(at: index).unwrap
+    const rightByte = right.byte(at: index).unwrap
+    if leftByte < rightByte { return Ordering::Less }
+    if leftByte > rightByte { return Ordering::Greater }
+    index = index + 1
+  }
+  if left.byteCount < right.byteCount { return Ordering::Less }
+  if left.byteCount > right.byteCount { return Ordering::Greater }
+  Ordering::Equal
+}
+
+/// Stable merge sort that leaves its source list unchanged.
+export fn sortedCopy<T>(
+  _ source: List<T>,
+  _ less: (T, T) -> Bool,
+) -> List<T> {
+  if source.size <= 1 { return copyList(source) }
+
+  const middle = Int((source.size - source.size % 2) / 2)
+  const left = List<T>()
+  const right = List<T>()
+  for value at index in source {
+    if index < middle { left.append(value) }
+    else { right.append(value) }
+  }
+
+  const first = sortedCopy(left, less)
+  const second = sortedCopy(right, less)
+  const result = List<T>.withCapacity(source.size)
+  let mut i = 0
+  let mut j = 0
+  while i < first.size and j < second.size {
+    if less.call(second.at(j), first.at(i)) {
+      result.append(second.at(j))
+      j = j + 1
+    } else {
+      result.append(first.at(i))
+      i = i + 1
+    }
+  }
+  while i < first.size {
+    result.append(first.at(i))
+    i = i + 1
+  }
+  while j < second.size {
+    result.append(second.at(j))
+    j = j + 1
+  }
+  result
+}
+
+/// Inserts an integer once while preserving ascending order.
+export fn insertSortedUniqueInt(_ values: List<Int>, _ value: Int) -> Unit {
+  let mut index = 0
+  while index < values.size and values.at(index) < value {
+    index = index + 1
+  }
+  if index < values.size and values.at(index) == value { return () }
+  values.insert(value, at: index).unwrap
+}

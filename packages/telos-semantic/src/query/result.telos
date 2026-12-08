@@ -1,0 +1,72 @@
+//! Generic query product envelope.
+
+from ..diagnostic import SemanticDiagnostic
+from universe.iteration import Iterate
+
+export data AnalysisBlock {
+  Unsupported(_ feature: String)
+  BudgetExhausted
+  Cancelled
+  DependencyCycle
+  MissingAuthority(_ requirement: String)
+}
+
+export data Analysis<T> {
+  Ready(_ value: T)
+  Blocked(_ reason: AnalysisBlock)
+  Invalid(_ diagnostics: List<SemanticDiagnostic>)
+}
+
+impl<T> Analysis<T> {
+  isReady -> Bool {
+    match self {
+      Ready(_) => true
+      _ => false
+    }
+  }
+
+  /// A deliberately lossy projection for inventory/metrics, not proof queries.
+  readyValue -> Option<T> {
+    match self {
+      Ready(value) => Some(value)
+      _ => None
+    }
+  }
+
+  /// Transforms a ready product; blocked and invalid payloads pass through.
+  map<U>(_ transform: (T) -> U) -> Analysis<U> {
+    match self {
+      Ready(value) => Analysis::Ready(transform.call(value))
+      Blocked(reason) => Analysis::Blocked(reason)
+      Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+    }
+  }
+
+  /// Runs a dependent computation only when this product is ready.
+  flatMap<U>(_ transform: (T) -> Analysis<U>) -> Analysis<U> {
+    match self {
+      Ready(value) => transform.call(value)
+      Blocked(reason) => Analysis::Blocked(reason)
+      Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+    }
+  }
+}
+
+/// Traverses in source order and stops at the first non-ready result.
+/// The callback is never evaluated for later items after a failure.
+export fn traverseAnalysis<T, U, I>(
+  _ source: I,
+  using transform: (T) -> Analysis<U>,
+) -> Analysis<List<U>>
+where I |= Iterate<Item = T>
+{
+  const result = List<U>()
+  for item in source {
+    match transform.call(item) {
+      Ready(value) => result.append(value)
+      Blocked(reason) => return Analysis::Blocked(reason)
+      Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+    }
+  }
+  Analysis::Ready(result)
+}

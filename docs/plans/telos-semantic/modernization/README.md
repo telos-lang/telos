@@ -1,6 +1,6 @@
 # Semantic package modernization
 
-Scope: this plan directory only. Baseline: `413156e24ca288496542ebcd0623de5ecb6a57c9`. No production package, Rust compiler, Universe, manifest outside the plan, or language specification edits. This workstream improves existing implementation before additional semantic complexity; it does not replace C0–C8.
+At this workstream's baseline, changes were scoped to this plan directory and did not touch a production package, Rust compiler, Universe, manifest outside the plan, or language specification. The semantic implementation has since moved to `packages/telos-semantic`; remaining modernization and qualification work is still open and does not replace C0–C8.
 
 ## Execution sequence
 

@@ -1,0 +1,407 @@
+//! Bounded canonical semantic type substitution.
+//!
+//! Generic aliases, superclass templates and later inference all substitute
+//! declaration-owned TypeParameterId values through this one traversal.
+
+from ..frozen_list import FrozenList
+
+from ..identity import (
+  SemanticTypeId,
+  RecordRowId,
+  TypeParameterId,
+)
+from ..query import (
+  AnalysisBlock,
+  Analysis,
+)
+from .type import (
+  TupleRemainder,
+  TupleElement,
+  TupleType,
+  CallableParameter,
+  CallableType,
+  SemanticType,
+)
+from .row import (
+  AnonymousRecordRemainder,
+  RecordRowTail,
+  RecordField,
+  RecordRowFormation,
+)
+from .store import TypeStore
+
+export data TypeSubstitutionEntry(
+  _ parameter: TypeParameterId,
+  _ replacement: SemanticTypeId,
+)
+
+export data TypeSubstitution(
+  _ entries: List<TypeSubstitutionEntry>,
+)
+
+impl TypeSubstitution {
+  replacement(_ parameter: TypeParameterId) -> Option<SemanticTypeId> {
+    self.entries.find(where: |entry| entry.parameter.raw == parameter.raw).map(|entry| entry.replacement)
+  }
+}
+
+class SubstitutionBudget {
+  mut _remaining: Int
+
+  init Self(_ steps: Int) {
+    _remaining = steps
+  }
+
+  consume -> Bool {
+    if _remaining <= 0 {
+      return false
+    }
+    _remaining = _remaining - 1
+    true
+  }
+}
+
+class TypeSubstituter {
+  _store: TypeStore
+  _replacements: IndexedDict<Int, SemanticTypeId>
+  _budget: SubstitutionBudget
+  _cache: IndexedDict<SemanticTypeId, SemanticTypeId>
+
+  init Self(
+    _ store: TypeStore,
+    _ substitution: TypeSubstitution,
+    _ budget: SubstitutionBudget,
+  ) {
+    _store = store
+    _replacements = IndexedDict<Int, SemanticTypeId>()
+    for entry in substitution.entries {
+      if not _replacements.hasKey(entry.parameter.raw) {
+        _replacements.insert(entry.replacement, for: entry.parameter.raw)
+      }
+    }
+    _budget = budget
+    _cache = IndexedDict<SemanticTypeId, SemanticTypeId>()
+  }
+
+  cached(_ source: SemanticTypeId) -> Option<SemanticTypeId> =
+    _cache.get(source)
+
+  remember(
+    _ source: SemanticTypeId,
+    _ result: SemanticTypeId,
+  ) -> Unit {
+    _cache.insert(result, for: source)
+    ()
+  }
+
+  blocked(_ feature: String) -> Analysis<SemanticTypeId> {
+    Analysis::Blocked(AnalysisBlock::Unsupported(feature))
+  }
+
+  substituteList(
+    _ values: FrozenList<SemanticTypeId>,
+  ) -> Analysis<List<SemanticTypeId>> {
+    const result = List<SemanticTypeId>()
+    for value in values {
+      match self.substitute(value) {
+        Analysis::Ready(substituted) => result.append(substituted)
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+      }
+    }
+    Analysis::Ready(result)
+  }
+
+  substituteTupleRemainder(
+    _ remainder: TupleRemainder,
+  ) -> Analysis<TupleRemainder> {
+    match remainder {
+      TupleRemainder::None => Analysis::Ready(TupleRemainder::None)
+      TupleRemainder::Unconstrained => Analysis::Ready(TupleRemainder::Unconstrained)
+      TupleRemainder::Typed(elementType) =>
+        self.substitute(elementType).map(|value| TupleRemainder::Typed(value))
+    }
+  }
+
+  substituteTuple(_ shape: TupleType) -> Analysis<SemanticTypeId> {
+    const elements = List<TupleElement>()
+    for element in shape.elements {
+      match self.substitute(element.elementType) {
+        Analysis::Ready(value) => {
+          elements.append(TupleElement(element.label, value))
+        }
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+      }
+    }
+
+    const positional = match self.substituteTupleRemainder(
+      shape.positionalRemainder,
+    ) {
+      Analysis::Ready(value) => value
+      Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+      Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+    }
+
+    const labeled = match self.substituteTupleRemainder(
+      shape.labeledRemainder,
+    ) {
+      Analysis::Ready(value) => value
+      Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+      Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+    }
+
+    Analysis::Ready(_store.tupleShape(TupleType(
+      FrozenList<TupleElement>(elements),
+      positional,
+      labeled,
+    )))
+  }
+
+  substituteCallable(_ shape: CallableType) -> Analysis<SemanticTypeId> {
+    const parameters = List<CallableParameter>()
+    for parameter in shape.parameters {
+      match self.substitute(parameter.parameterType) {
+        Analysis::Ready(value) => {
+          parameters.append(CallableParameter(
+            parameter.label,
+            value,
+            parameter.rest,
+          ))
+        }
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+      }
+    }
+
+    match self.substitute(shape.resultType) {
+      Analysis::Ready(resultType) =>
+        Analysis::Ready(_store.callableShape(CallableType(
+          FrozenList<CallableParameter>(parameters),
+          resultType,
+        )))
+      Analysis::Blocked(reason) => Analysis::Blocked(reason)
+      Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+    }
+  }
+
+  substituteRowTail(_ tail: RecordRowTail) -> Analysis<RecordRowTail> {
+    match tail {
+      RecordRowTail::Closed =>
+        Analysis::Ready(RecordRowTail::Closed)
+
+      RecordRowTail::Parameter(_) =>
+        Analysis::Blocked(AnalysisBlock::Unsupported(
+          "record-row parameter substitution",
+        ))
+
+      RecordRowTail::Projection(projection) => {
+        match self.substitute(projection) {
+          Analysis::Ready(value) =>
+            Analysis::Ready(RecordRowTail::Projection(value))
+          Analysis::Blocked(reason) => Analysis::Blocked(reason)
+          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        }
+      }
+
+      RecordRowTail::Anonymous(remainder) => {
+        match remainder {
+          AnonymousRecordRemainder::Unconstrained(keyType) => {
+            match self.substitute(keyType) {
+              Analysis::Ready(value) =>
+                Analysis::Ready(RecordRowTail::Anonymous(
+                  AnonymousRecordRemainder::Unconstrained(value),
+                ))
+              Analysis::Blocked(reason) => Analysis::Blocked(reason)
+              Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+            }
+          }
+
+          AnonymousRecordRemainder::Typed(keyType, valueType) => {
+            const key = match self.substitute(keyType) {
+              Analysis::Ready(value) => value
+              Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+              Analysis::Invalid(diagnostics) =>
+                return Analysis::Invalid(diagnostics)
+            }
+            const value = match self.substitute(valueType) {
+              Analysis::Ready(result) => result
+              Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+              Analysis::Invalid(diagnostics) =>
+                return Analysis::Invalid(diagnostics)
+            }
+            Analysis::Ready(RecordRowTail::Anonymous(
+              AnonymousRecordRemainder::Typed(key, value),
+            ))
+          }
+        }
+      }
+    }
+  }
+
+  substituteRecord(_ rowId: RecordRowId) -> Analysis<SemanticTypeId> {
+    const row = _store.getRow(rowId)
+    const fields = List<RecordField>()
+
+    for field in row.fields {
+      match self.substitute(field.fieldType) {
+        Analysis::Ready(value) => {
+          fields.append(RecordField(
+            field.key,
+            value,
+            field.presence,
+          ))
+        }
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+      }
+    }
+
+    const tail = match self.substituteRowTail(row.tail) {
+      Analysis::Ready(value) => value
+      Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+      Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+    }
+
+    match _store.recordRow(fields, tail) {
+      RecordRowFormation::Formed(result) =>
+        Analysis::Ready(_store.record(result))
+      RecordRowFormation::Invalid(_) =>
+        self.blocked("record substitution reconstruction")
+    }
+  }
+
+  substituteUnion(
+    _ members: FrozenList<SemanticTypeId>,
+  ) -> Analysis<SemanticTypeId> {
+    let mut result = _store.never
+    for member in members {
+      match self.substitute(member) {
+        Analysis::Ready(value) => result = _store.union(result, value)
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+      }
+    }
+    Analysis::Ready(result)
+  }
+
+  substituteIntersection(
+    _ members: FrozenList<SemanticTypeId>,
+  ) -> Analysis<SemanticTypeId> {
+    let mut result = _store.any
+    for member in members {
+      match self.substitute(member) {
+        Analysis::Ready(value) =>
+          result = _store.intersection(result, value)
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+      }
+    }
+    Analysis::Ready(result)
+  }
+
+  substitute(_ value: SemanticTypeId) -> Analysis<SemanticTypeId> {
+    match self.cached(value) {
+      Some(result) => return Analysis::Ready(result)
+      None => {}
+    }
+
+    if not _budget.consume {
+      return Analysis::Blocked(AnalysisBlock::BudgetExhausted)
+    }
+
+    const result = self.substituteUncached(value)
+    match result {
+      Analysis::Ready(replacement) => {
+        self.remember(value, replacement)
+      }
+      _ => {}
+    }
+    result
+  }
+
+  substituteUncached(_ value: SemanticTypeId) -> Analysis<SemanticTypeId> {
+    match _store.get(value) {
+      SemanticType::Any |
+      SemanticType::Never |
+      SemanticType::Dynamic |
+      SemanticType::Error =>
+        Analysis::Ready(value)
+
+      SemanticType::Parameter(parameter) => {
+        match _replacements.get(parameter.raw) {
+          Some(replacement) => Analysis::Ready(replacement)
+          None => Analysis::Ready(value)
+        }
+      }
+
+      SemanticType::Nominal(declaration, arguments) => {
+        match self.substituteList(arguments) {
+          Analysis::Ready(values) =>
+            Analysis::Ready(_store.nominal(declaration, values))
+          Analysis::Blocked(reason) => Analysis::Blocked(reason)
+          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        }
+      }
+
+      SemanticType::Tuple(shape) =>
+        self.substituteTuple(shape)
+
+      SemanticType::Callable(shape) =>
+        self.substituteCallable(shape)
+
+      SemanticType::Record(row) =>
+        self.substituteRecord(row)
+
+      SemanticType::Union(members) =>
+        self.substituteUnion(members)
+
+      SemanticType::Intersection(members) =>
+        self.substituteIntersection(members)
+
+      SemanticType::Existential(requirement) => {
+        match self.substitute(requirement) {
+          Analysis::Ready(value) =>
+            Analysis::Ready(_store.existential(value))
+          Analysis::Blocked(reason) => Analysis::Blocked(reason)
+          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        }
+      }
+    }
+  }
+}
+
+/// Applies one canonical declaration-parameter substitution under an explicit
+/// work budget.
+///
+/// The traversal is intentionally store-structural and never rewrites parser
+/// syntax. C6 may memoize by (type, substitution fingerprint).
+export fn substituteType(
+  _ store: TypeStore,
+  _ value: SemanticTypeId,
+  _ substitution: TypeSubstitution,
+  _ steps: Int,
+) -> Analysis<SemanticTypeId> {
+  TypeSubstituter(
+    store,
+    substitution,
+    SubstitutionBudget(steps),
+  ).substitute(value)
+}
+
+/// Complete substitution for an already-canonical acyclic store graph.
+///
+/// Memoization guarantees each source type node consumes budget at most once,
+/// so the current store size is a structural upper bound.
+export fn substituteTypeComplete(
+  _ store: TypeStore,
+  _ value: SemanticTypeId,
+  _ substitution: TypeSubstitution,
+) -> Analysis<SemanticTypeId> {
+  substituteType(
+    store,
+    value,
+    substitution,
+    store.size,
+  )
+}

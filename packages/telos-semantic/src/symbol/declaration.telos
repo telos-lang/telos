@@ -1,0 +1,101 @@
+//! Declaration heads formed before body analysis.
+
+from ..frozen_list import FrozenList
+from ..ordering import copyList(_)
+from telos_parser import (
+  ItemId,
+  MemberId,
+  Span,
+)
+from ..identity import DeclarationId, ModuleId, ScopeId
+from .generic import TypeParameterHead
+
+export data DeclarationKind {
+  Class
+  Trait
+  Protocol
+  Object
+  Data
+  Variant
+  Function
+  Implementation
+  Type
+  Member
+}
+
+export data DeclarationPublication {
+  Local
+  Exported
+}
+
+export data DeclarationRequirement {
+  None
+  Required
+  Optional
+}
+
+/// Anonymous declarations are first-class and never receive fabricated names.
+export data DeclarationName {
+  Named(_ value: String)
+  Anonymous
+}
+
+/// Parser provenance for a semantic declaration.
+export data DeclarationSource {
+  /// Exact declaration node plus the outer source item carrying attributes.
+  Item(_ declaration: ItemId, _ source: ItemId)
+  /// Exact member declaration plus an optional-requirement/source wrapper.
+  Member(_ declaration: MemberId, _ source: MemberId)
+  DataVariant(_ owner: ItemId, _ ordinal: Int)
+}
+
+export data DeclarationHead(
+  _ id: DeclarationId,
+  _ declarationKind: DeclarationKind,
+  _ declarationName: DeclarationName,
+  _ publication: DeclarationPublication,
+  _ moduleId: ModuleId,
+  _ scope: ScopeId,
+  _ owner: Option<DeclarationId>,
+  _ requirement: DeclarationRequirement,
+  _ typeParameters: FrozenList<TypeParameterHead>,
+  _ source: DeclarationSource,
+  _ span: Span,
+)
+
+/// Generation-owned declaration inventory with deterministic publication order.
+/// Duplicate identities retain the first declaration for lookup; diagnostics
+/// remain the responsibility of the index builder. No mutable index escapes.
+export class DeclarationIndex {
+  _entries: FrozenList<DeclarationHead>
+  _byId: IndexedDict<Int, DeclarationHead>
+  _byOwner: IndexedDict<Int, List<DeclarationHead>>
+
+  init Self(_ declarations: List<DeclarationHead>) {
+    _entries = FrozenList<DeclarationHead>(declarations)
+    _byId = IndexedDict<Int, DeclarationHead>()
+    _byOwner = IndexedDict<Int, List<DeclarationHead>>()
+
+    for declaration in _entries {
+      if not _byId.hasKey(declaration.id.raw) {
+        _byId.insert(declaration, for: declaration.id.raw)
+      }
+      if let Some(owner) = declaration.owner {
+        match _byOwner.get(owner.raw) {
+          Some(members) => { members.append(declaration) }
+          None => {
+            _byOwner.insert([declaration], for: owner.raw)
+            ()
+          }
+        }
+      }
+    }
+  }
+
+  entries -> FrozenList<DeclarationHead> = _entries
+
+  get(_ id: DeclarationId) -> Option<DeclarationHead> = _byId.get(id.raw)
+
+  owned(_ owner: DeclarationId) -> List<DeclarationHead> =
+    _byOwner.get(owner.raw).map(|members| copyList(members)).unwrapOr([])
+}

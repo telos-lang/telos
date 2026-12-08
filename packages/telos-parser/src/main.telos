@@ -1,0 +1,8 @@
+from telos_parser import SourceDocument, lex(_)
+from universe.reflect import TypeDescriptor
+
+let source = SourceDocument("let x = \"İstanbul\" // note\r\n")
+let output = lex(source)
+for token in output {
+    System.print(token)
+}

@@ -1,5 +1,34 @@
 # Verification results
 
+## 2026-12-08 — Promotion and package checks
+
+The staged semantic implementation was promoted to `packages/telos-semantic`.
+The separate `packages/telos-parser` remains intact, and `packages/telos`
+provides the combined `telos.parser` and `telos.semantic` facade.
+
+Commands and results:
+
+```sh
+archon check --toolchain . --manifest-path packages/telos-parser/Archon.toml
+# checked telos-parser 0.1.0: no errors
+
+archon check --toolchain . --manifest-path packages/telos-semantic/Archon.toml
+# checked telos-semantic 0.1.0: no errors
+
+packages/telos-parser/verification/check-source-syntax.sh \
+  target/debug/deps/libtelos_ast-e9ff55057a6c9258.rlib \
+  packages/telos/src/.telos packages/telos/src/parser.telos \
+  packages/telos/src/semantic.telos
+# 3 files, 0 syntax diagnostics
+
+archon check --toolchain . --manifest-path packages/telos/Archon.toml
+# blocked while resolving telos-semantic with artifact.canonical_image.invalid
+```
+
+The unified facade check reports a missing runtime conformance recipe for
+`Iter.chain`, reached from `PackageIndex.metrics` calling `Iterate.fold` in the
+semantic package. Both direct package checks pass. Runtime tests were not run.
+
 ## 2026-12-02 - Initial staged-source syntax audit
 
 Command class: `packages/telos-parser/verification/check-source-syntax.sh` using the current local `libtelos_ast` build against every `.telos` file under the staged package.
