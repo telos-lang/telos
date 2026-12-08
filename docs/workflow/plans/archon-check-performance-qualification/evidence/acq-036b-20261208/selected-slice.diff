@@ -1,0 +1,258 @@
+--- before/telos-semantic/src/artifact/export/checked_body_roundtrip.rs
++++ after/telos-semantic/src/artifact/export/checked_body_roundtrip.rs
+@@ -294,7 +294,172 @@
+         Ok(ExpressionAnalysisIndex::from_source(expressions))
+     }
+ }
++
++// In-memory trust boundary, not a persistent authentication scheme.
++// The receipt is retained from the authoritative live producer separately
++// from the candidate. Typed equality intentionally avoids a second wire
++// format or unstable Debug-based hashing of semantic facts.
++#[derive(Clone)]
++struct SourceAttachmentReceipt {
++    callable: crate::identity::CallableId,
++    stable_owner: StableCallableRef,
++    module_digest: telos_compiler_artifact::ArtifactDigest,
++    declaration_range: SourceRange,
++    name_range: SourceRange,
++    body_range: SourceRange,
++    body_digest: telos_compiler_artifact::ArtifactDigest,
++    graph_digest: telos_compiler_artifact::ArtifactDigest,
++    record: telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2,
++    supplement: SendFacts,
++    bindings: Vec<crate::identity::BindingId>,
++    attachment: crate::source_index::CallableSourceAttachment,
++    binding_sites: Vec<(crate::identity::BindingId, crate::source_index::site::SourceSite)>,
++    product: crate::db::ProductFingerprint,
++}
++
++impl SourceAttachmentReceipt {
++    fn digest(text: &str, range: SourceRange) -> Result<telos_compiler_artifact::ArtifactDigest, ArtifactError> {
++        let slice = text.get(range.start..range.end).ok_or_else(|| referential("source attachment range invalid"))?;
++        Ok(telos_compiler_artifact::ArtifactDigest::digest(slice.as_bytes()))
++    }
+ 
++    fn function_coordinates(
++        snapshot: &SemanticSnapshot,
++        callable: &crate::identity::CallableId,
++    ) -> Result<(SourceRange, SourceRange), ArtifactError> {
++        let unit = snapshot.sources().get(callable.module()).ok_or_else(|| referential("parsed source missing"))?;
++        let mut candidates = unit.program.statements.iter().filter_map(|statement| {
++            let telos_ast::ast::Statement::Function(function) = statement else { return None; };
++            (crate::module_functions::callable_id_for_function_in(unit.id.clone(), &unit.program.statements, function).as_ref() == Some(callable)
++                && function.behavior.body().is_executable()).then_some(function)
++        });
++        let function = candidates.next().ok_or_else(|| referential("exact source module function absent"))?;
++        if candidates.next().is_some() {
++            return Err(referential("ambiguous source module function"));
++        }
++        Ok((function.range(), function.name_range()))
++    }
++
++    fn capture(
++        snapshot: &SemanticSnapshot,
++        source: &CallableAnalysis,
++        identity: &crate::metadata::stable_identity::StableIdentityContext<'_>,
++        record: &telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2,
++        supplement: &SendFacts,
++        graph_bytes: &[u8],
++    ) -> Result<Self, ArtifactError> {
++        let callable = &source.callable;
++        if !callable.is_module_function() || !callable.local.is_primary()
++            || !source.status.is_complete() || !source.diagnostics.is_empty() {
++            return Err(referential("source attachment probe requires complete primary module function"));
++        }
++        let (declaration_range, name_range) = Self::function_coordinates(snapshot, callable)?;
++        let unit = snapshot.sources().get(callable.module()).ok_or_else(|| referential("parsed source missing"))?;
++        let text = unit.text.as_ref();
++        if declaration_range != source.body_range {
++            return Err(referential("source body range is not current"));
++        }
++        let attachment = snapshot.source_index.formal_attachment(callable).ok_or_else(|| referential("formal source attachment missing"))?.clone();
++        let stable_owner = to_stable_callable_with_context(callable, identity);
++        if record.callable != stable_owner || supplement.owner != stable_owner
++            || attachment.formal_expressions.len() != source.expressions.len() {
++            return Err(referential("source owner or expression attachment census mismatch"));
++        }
++        let mut binding_sites = Vec::new();
++        for (id, site_id) in &attachment.formal_bindings {
++            let site = snapshot.source_index.source_site(site_id).ok_or_else(|| referential("formal binding source site missing"))?;
++            if !source.bindings.contains_key(id) || site.kind != crate::source_index::site::SourceSiteKind::BindingDeclaration {
++                return Err(referential("formal binding source site invalid"));
++            }
++            Self::digest(text, site.range)?;
++            binding_sites.push((*id, site.clone()));
++        }
++        for site in attachment.expression_sites.iter() {
++            Self::digest(text, site.range)?;
++        }
++        let receipt = Self {
++            callable: callable.clone(), stable_owner,
++            module_digest: telos_compiler_artifact::ArtifactDigest::digest(text.as_bytes()),
++            declaration_range,
++            name_range,
++            body_range: source.body_range,
++            body_digest: Self::digest(text, source.body_range)?,
++            graph_digest: telos_compiler_artifact::ArtifactDigest::digest_domain("telos.checked-body.probe.type-graph.v1", graph_bytes),
++            record: record.clone(),
++            supplement: supplement.clone(),
++            bindings: callable_analysis_identity_ordinals(callable, source)?.bindings().map(|(id, _)| id).collect(),
++            attachment,
++            binding_sites,
++            product: crate::db::fingerprint::callable_body_product_fingerprint(source, &snapshot.store),
++        };
++        receipt.verify_source(snapshot, identity, text)?;
++        Ok(receipt)
++    }
++
++    // The supplied parsed text and scope must be from the current source
++    // generation. No checker-provider execution is needed by this method.
++    fn verify_source(
++        &self,
++        snapshot: &SemanticSnapshot,
++        identity: &crate::metadata::stable_identity::StableIdentityContext<'_>,
++        text: &str,
++    ) -> Result<(), ArtifactError> {
++        let module = snapshot.source_index.module(self.callable.module()).ok_or_else(|| referential("current source scope missing"))?;
++        let (declaration_range, name_range) = Self::function_coordinates(snapshot, &self.callable)?;
++        if to_stable_callable_with_context(&self.callable, identity) != self.stable_owner
++            || telos_compiler_artifact::ArtifactDigest::digest(text.as_bytes()) != self.module_digest
++            || Self::digest(text, self.body_range)? != self.body_digest
++            || declaration_range != self.declaration_range
++            || name_range != self.name_range
++            || declaration_range != self.body_range {
++            return Err(referential("checked body source attachment is not current"));
++        }
++        for (_, expected) in &self.binding_sites {
++            if module.structure.site(&expected.id) != Some(expected) {
++                return Err(referential("checked body binding declaration site changed"));
++            }
++        }
++        Ok(())
++    }
++
++    fn verify_payload(
++        &self,
++        record: &telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2,
++        supplement: &SendFacts,
++        graph_bytes: &[u8],
++        bindings: &[crate::identity::BindingId],
++    ) -> Result<(), ArtifactError> {
++        if record != &self.record || supplement != &self.supplement || bindings != self.bindings.as_slice()
++            || telos_compiler_artifact::ArtifactDigest::digest_domain("telos.checked-body.probe.type-graph.v1", graph_bytes) != self.graph_digest {
++            return Err(referential("checked body payload disagrees with trusted receipt"));
++        }
++        Ok(())
++    }
++
++    fn verify_recovered(
++        &self,
++        snapshot: &SemanticSnapshot,
++        recovered: &CallableAnalysis,
++        receiving: &TypeStore,
++    ) -> Result<(), ArtifactError> {
++        let mut index = (*snapshot.source_index).clone();
++        index.attach_formal_analysis_with_source_owner(
++            self.callable.module(), recovered, &crate::identity::SourceOwner::Module(self.callable.module().clone()),
++        ).map_err(|_| referential("could not rebuild formal source attachments"))?;
++        let rebuilt = index.formal_attachment(&self.callable).ok_or_else(|| referential("rebuilt formal attachment absent"))?;
++        if recovered.callable != self.callable || recovered.body_range != self.body_range
++            || rebuilt.callable != self.attachment.callable
++            || rebuilt.formal_bindings != self.attachment.formal_bindings
++            || rebuilt.formal_expressions != self.attachment.formal_expressions
++            || rebuilt.expression_sites != self.attachment.expression_sites
++            || rebuilt.exact_targets != self.attachment.exact_targets
++            || crate::db::fingerprint::callable_body_product_fingerprint(recovered, receiving) != self.product {
++            return Err(referential("recovered source attachment or product mismatch"));
++        }
++        Ok(())
++    }
++}
++
+ // Keep the sidecar graph separate from ordinary artifact root collection.
+ // High ordinals here are experiment-local, not a persisted schema reservation.
+ fn register_send_roots(types: &mut TypeExportContext<'_>, source: &CallableAnalysis) -> Result<(), ArtifactError> {
+@@ -425,11 +590,38 @@
+         let record = export_callable_analysis_record(callable, source, &binding_authorities(&snapshot, source), &types, &snapshot.store, &limits).unwrap();
+         let record = telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(record, Vec::new());
+         let graph = types.project_graph(&snapshot.store, &limits).unwrap();
++        let graph_bytes = graph.encode().unwrap();
++        let receipt = SourceAttachmentReceipt::capture(&snapshot, source, &identity, &record, &sidecar, &graph_bytes).unwrap();
++        let ids = callable_analysis_identity_ordinals(callable, source).unwrap().bindings().map(|(id, _)| id).collect::<Vec<_>>();
++        receipt.verify_payload(&record, &sidecar, &graph_bytes, &ids).unwrap();
++        let text = snapshot.sources().get(callable.module()).unwrap().text.as_ref();
++        receipt.verify_source(&snapshot, &identity, text).unwrap();
++        let mut edited = text.as_bytes().to_vec();
++        edited[0] ^= 1;
++        assert!(receipt.verify_source(&snapshot, &identity, std::str::from_utf8(&edited).unwrap()).is_err());
++        let mut altered = record.clone();
++        altered.body_range.end += 1;
++        assert!(receipt.verify_payload(&altered, &sidecar, &graph_bytes, &ids).is_err());
++        let mut altered = sidecar.clone();
++        altered.rows.pop();
++        assert!(receipt.verify_payload(&record, &altered, &graph_bytes, &ids).is_err());
++        let mut altered = sidecar.clone();
++        altered.rows[0].range.end += 1;
++        assert!(receipt.verify_payload(&record, &altered, &graph_bytes, &ids).is_err());
++        let mut altered = graph_bytes.clone();
++        altered[0] ^= 1;
++        assert!(receipt.verify_payload(&record, &sidecar, &altered, &ids).is_err());
++        if !ids.is_empty() {
++            let mut altered = ids.clone();
++            altered[0].0 = altered[0].0.wrapping_add(100);
++            assert!(receipt.verify_payload(&record, &sidecar, &graph_bytes, &altered).is_err());
++            assert!(receipt.verify_payload(&record, &sidecar, &graph_bytes, &ids[..ids.len()-1]).is_err());
++        }
+         let (receiving, relocation) = TypeStore::import_type_graph(&graph, &limits).unwrap();
+         assert_ne!(receiving.id(), snapshot.store.id());
+         let mut budget = AllocationBudget::new(64 << 20);
+-        let (table, _) = crate::artifact::import::import_callable_analysis_records(
+-            &[record], &relocation, &receiving, &[], None, &BTreeMap::new(), None, &limits, &mut budget,
++        let (table, _) = crate::artifact::import::import_checked_body_probe_records(
++            std::slice::from_ref(&record), &relocation, &receiving, &[], None, &BTreeMap::new(), None, &limits, &ids, &mut budget,
+         ).unwrap();
+         let imported = table.get(callable).unwrap();
+         assert!(imported.expressions.values().all(|e| e.call_boundary.is_none() && e.caller_surface.is_none() && e.bilateral_dispatch.is_none()));
+@@ -477,6 +669,8 @@
+         // and dependency field, rather than only counting expressions.
+         let mut recovered = imported.as_ref().clone();
+         recovered.expressions = rebuilt;
++        recovered.unreachable_statements = std::sync::Arc::new(sidecar.unreachable.clone());
++        receipt.verify_recovered(&snapshot, &recovered, &receiving).unwrap();
+         let mut relocated_types = TypeExportContext::new(&receiving, identity);
+         crate::artifact::roots::register_callable_analysis_roots(&mut relocated_types, &recovered, &receiving).unwrap();
+         register_send_roots(&mut relocated_types, &recovered).unwrap();
+@@ -558,6 +752,7 @@
+             record.checked_case_result_bindings.0 = results;
+             let graph = types.project_graph(&snapshot.store, limits)?;
+             let graph_bytes = graph.encode()?;
++            let receipt = SourceAttachmentReceipt::capture(snapshot, source, &identity, &record, &sidecar, &graph_bytes)?;
+             let graph = telos_compiler_artifact::semantic::type_store::TypeGraphV1::decode(&graph_bytes, limits)?;
+             let mut budget = AllocationBudget::new(256 << 20);
+             let (receiving, relocation) = TypeStore::import_type_graph_with_owner_catalog_and_allocation_budget(
+@@ -565,6 +760,7 @@
+             )?;
+             let source_ordinals = callable_analysis_identity_ordinals(callable, source)?;
+             let source_bindings = source_ordinals.bindings().map(|(id, _)| id).collect::<Vec<_>>();
++            receipt.verify_payload(&record, &sidecar, &graph_bytes, &source_bindings)?;
+             let (table, binding_ranges) = crate::artifact::identity::ambient::with_owner_scope(&diagnostic_world, identity.projects, || {
+                 crate::artifact::import::import_checked_body_probe_records(
+                     std::slice::from_ref(&record), &relocation, &receiving, &plan_fingerprints, Some(&diagnostic_world), snapshot.import_phase_products.as_ref(), None, limits, &source_bindings, &mut budget,
+@@ -574,6 +770,7 @@
+             let mut recovered = imported.as_ref().clone();
+             recovered.expressions = sidecar.reconstruct(imported, &receiving, &relocation, &identity)?;
+             recovered.unreachable_statements = std::sync::Arc::new(sidecar.unreachable.clone());
++            receipt.verify_recovered(snapshot, &recovered, &receiving)?;
+             let mut relocated_types = TypeExportContext::new(&receiving, identity);
+             crate::artifact::roots::register_callable_analysis_roots(&mut relocated_types, &recovered, &receiving)?;
+             register_send_roots(&mut relocated_types, &recovered)?;
+@@ -611,7 +808,7 @@
+                 .or_else(|| snapshot.presentation_source(callable.module()));
+             let attachment = module_source.and_then(|text| text.get(source.body_range.start..source.body_range.end))
+                 .map(|text| telos_compiler_artifact::ArtifactDigest::digest(text.as_bytes()).to_string());
+-            Ok(format!("expressions={} bindings={} supplemental_rows={} graph_bytes={} sidecar_equal={} base_equal={} v2_equal={} body_fp_equal={} phases_equal={} binding_attachments={} source_attachment={:?} differing_components={:?} expression_ids_equal={} binding_ids_equal={}",
++            Ok(format!("expressions={} bindings={} supplemental_rows={} graph_bytes={} sidecar_equal={} base_equal={} v2_equal={} body_fp_equal={} phases_equal={} binding_attachments={} source_receipt=true formal_attachment_equal=true source_attachment={:?} differing_components={:?} expression_ids_equal={} binding_ids_equal={}",
+                 source.expressions.len(), source.bindings.len(), sidecar.rows.len(), graph_bytes.len(), sidecar_equal, base_equal, v2_equal, body_fp_equal, phases_equal, binding_attachments, attachment, differing_components, expression_ids_equal, binding_ids_equal))
+         })();
+         eprintln!("ACQ035C {} {} elapsed_ms={:.3} result={:?}", callable.module().path, callable.selector.encode(), start.elapsed().as_secs_f64()*1000.0, result);

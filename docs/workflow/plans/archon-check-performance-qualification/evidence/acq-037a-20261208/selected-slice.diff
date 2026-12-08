@@ -1,0 +1,345 @@
+--- before/telos-semantic/src/db/fingerprint.rs
++++ after/telos-semantic/src/db/fingerprint.rs
+@@ -4211,8 +4211,65 @@
+     product.fingerprint
+ }
+ 
+-pub fn data_declaration_input_fingerprint(product: &crate::db::product::DataDeclarationProduct) -> InputFingerprint {
++// Data declarations can be reconstructed in an independently allocated type
++// store. Hash their meaning, not the arena slots in the originating store.
++// Keep the existing input/product field distinction and source-range policy.
++fn hash_data_declaration(
++    product: &crate::db::product::DataDeclarationProduct,
++    include_root_form: bool,
++    identity: &PortableIdentity<'_>,
++    hasher: &mut impl Hasher,
++) {
++    product.info.owner.hash(hasher);
++    if include_root_form {
++        identity.ty(product.info.root_form).hash(hasher);
++    }
++    product.info.shape.hash(hasher);
++    match &product.info.generic_signature {
++        Some(signature) => {
++            1u8.hash(hasher);
++            hash_generic_signature_portable(signature, identity, hasher);
++        }
++        None => 0u8.hash(hasher),
++    }
++    match &product.info.static_data {
++        Some(data) => {
++            1u8.hash(hasher);
++            identity.static_domain(data.domain).hash(hasher);
++            data.constructors.len().hash(hasher);
++            for constructor in &data.constructors {
++                identity.static_constructor(*constructor).hash(hasher);
++            }
++        }
++        None => 0u8.hash(hasher),
++    }
++    product.info.static_capability.hash(hasher);
++    for component in &product.info.components {
++        component.id.hash(hasher);
++        component.external_label.hash(hasher);
++        component.local_name.hash(hasher);
++        hash_declared_type_fact_portable(&component.declared_type, identity, hasher);
++    }
++    product.info.constructor.constructor.hash(hasher);
++    product.info.constructor.visibility.hash(hasher);
++    identity.ty(product.info.constructor.result_type_template).hash(hasher);
++}
++
++pub fn data_declaration_input_fingerprint(product: &crate::db::product::DataDeclarationProduct, store: &TypeStore) -> InputFingerprint {
+     let mut hasher = StableHasher::new();
++    hash_data_declaration(product, true, &PortableIdentity::new_uncached(store), &mut hasher);
++    finish_input(hasher)
++}
++
++pub fn data_declaration_product_fingerprint(product: &crate::db::product::DataDeclarationProduct, store: &TypeStore) -> ProductFingerprint {
++    let mut hasher = StableHasher::new();
++    hash_data_declaration(product, false, &PortableIdentity::new_uncached(store), &mut hasher);
++    finish_product(hasher)
++}
++
++#[cfg(test)]
++fn legacy_data_declaration_input_fingerprint(product: &crate::db::product::DataDeclarationProduct) -> InputFingerprint {
++    let mut hasher = StableHasher::new();
+     product.info.owner.hash(&mut hasher);
+     product.info.root_form.hash(&mut hasher);
+     product.info.shape.hash(&mut hasher);
+@@ -4237,7 +4294,8 @@
+     finish_input(hasher)
+ }
+ 
+-pub fn data_declaration_product_fingerprint(product: &crate::db::product::DataDeclarationProduct) -> ProductFingerprint {
++#[cfg(test)]
++fn legacy_data_declaration_product_fingerprint(product: &crate::db::product::DataDeclarationProduct) -> ProductFingerprint {
+     let mut hasher = StableHasher::new();
+     product.info.owner.hash(&mut hasher);
+     product.info.shape.hash(&mut hasher);
+@@ -5863,6 +5921,78 @@
+ mod tests {
+     use super::*;
+     use crate::types::evidence::EvidenceStatus;
++
++    // Deliberately allocate unrelated nominal types and static domains
++    // before the tested declaration in one store. The old algorithm must
++    // discriminate the allocation order; the new one must discriminate
++    // only semantic edits.
++    #[test]
++    fn data_declaration_fingerprints_survive_independent_store_allocation() {
++        use crate::algebraic_semantics::{AlgebraicStaticCapability, StaticAlgebraicDeclarationInfo};
++        use crate::data_semantics::*;
++        use crate::declaration_type::DeclaredTypeBasis;
++        use crate::identity::{DataComponentId, DataConstructorId, DeclarationId};
++        use crate::types::parameter::{GenericConstraint, GenericSignature, TypeParameterData, TypeParameterOwner, TypeTerm};
++        use std::sync::Arc;
++        use telos_modules::{ModuleComponent, ModuleId, ModulePath};
++        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("data_fp_probe").unwrap()]));
++        let owner = DeclarationId::new(module.clone(), "Payload".into());
++        let unrelated = DeclarationId::new(module.clone(), "Unrelated".into());
++        let value = DeclarationId::new(module.clone(), "Value".into());
++        let other = DeclarationId::new(module, "Other".into());
++        let make = |shift: bool, edit: bool| {
++            let mut store = TypeStore::new();
++            if shift {
++                store.nominal(unrelated.clone());
++                let domain = store.nominal_static_domain(unrelated.clone());
++                store.intern_static_constructor(domain, unrelated.clone(), "Unrelated", Box::new([]));
++            }
++            let root = store.nominal(owner.clone());
++            let component_type = store.nominal(if edit { other.clone() } else { value.clone() });
++            let binder = TypeParameterOwner::Declaration(owner.clone());
++            let parameter = store.intern_type_parameter(TypeParameterData::new(binder.clone(), 0, "T", KindId::TYPE));
++            let term = store.parameter_form(parameter);
++            let signature = GenericSignature {
++                owner: binder, parameters: Box::new([parameter]), parameter_kinds: Box::new([KindId::TYPE]),
++                parameter_kind_shapes: Box::new(["Type".into()]),
++                parameter_variances: Box::new([crate::types::Variance::Invariant]),
++                parameter_modes: Box::new([crate::types::parameter::GenericParameterMode::Single]),
++                constraint_shapes: Box::new([]),
++                constraints: Box::new([GenericConstraint::Subtype { lower: TypeTerm::Canonical(term), upper: TypeTerm::Canonical(component_type) }]),
++            };
++            let declared = DeclaredTypeFact::known(TypeTerm::Canonical(component_type), DeclaredTypeBasis::SourceAnnotation);
++            let component = DataComponentSemantic { id: DataComponentId::new(owner.clone(), 0), local_name: "value".into(), external_label: None, declared_type: declared.clone(), source: None };
++            let constructor = DataConstructorSignature { constructor: DataConstructorId::new(owner.clone()), visibility: telos_common::modifier::Visibility::Public,
++                parameters: Box::new([DataConstructorParameter { component: component.id.clone(), external_label: None, local_name: "value".into(), declared_type: declared }]),
++                result_type_template: root, source: None };
++            let domain = store.nominal_static_domain(owner.clone());
++            let static_constructor = store.intern_static_constructor(domain, owner.clone(), "Payload", Box::new([KindId::TYPE]));
++            let info = DataInfo { owner: owner.clone(), root_form: root, generic_signature: Some(signature),
++                static_capability: AlgebraicStaticCapability::DeclaredConst,
++                static_data: Some(StaticAlgebraicDeclarationInfo { domain, constructors: Box::new([static_constructor]) }),
++                shape: DataShape::Record, components: Box::new([component.clone()]), constructor,
++                shape_template: DataProductShapeTemplate { shape: DataShape::Record, contributions: Box::new([DataProductContribution::Component(component)]) },
++                constructor_template: None, source: None };
++            (store, crate::db::product::DataDeclarationProduct { info: Arc::new(info), diagnostics: Arc::from([]) })
++        };
++        let (a_store, a) = make(false, false);
++        let (b_store, b) = make(true, false);
++        let (c_store, c) = make(true, true);
++        assert_ne!(a_store.id(), b_store.id());
++        assert_ne!(a.info.root_form, b.info.root_form);
++        assert_ne!(a.info.components[0].declared_type, b.info.components[0].declared_type);
++        assert_ne!(a.info.static_data, b.info.static_data);
++        assert_ne!(legacy_data_declaration_input_fingerprint(&a), legacy_data_declaration_input_fingerprint(&b));
++        assert_ne!(legacy_data_declaration_product_fingerprint(&a), legacy_data_declaration_product_fingerprint(&b));
++        assert_eq!(data_declaration_input_fingerprint(&a, &a_store), data_declaration_input_fingerprint(&b, &b_store));
++        assert_eq!(data_declaration_product_fingerprint(&a, &a_store), data_declaration_product_fingerprint(&b, &b_store));
++        assert_ne!(data_declaration_input_fingerprint(&b, &b_store), data_declaration_input_fingerprint(&c, &c_store));
++        assert_ne!(data_declaration_product_fingerprint(&b, &b_store), data_declaration_product_fingerprint(&c, &c_store));
++        // The edited store uses the same slots, but they denote different
++        // semantics. This also catches old false-green fingerprints.
++        assert_eq!(legacy_data_declaration_product_fingerprint(&b), legacy_data_declaration_product_fingerprint(&c));
++        eprintln!("legacy input/product diverge across allocation order and legacy product aliases real edit; portable fingerprints stable and edit-sensitive");
++    }
+ 
+     #[test]
+     fn streamed_option_sequence_hash_matches_vec_hash() {
+--- before/telos-semantic/src/db/query.rs
++++ after/telos-semantic/src/db/query.rs
+@@ -1551,10 +1551,11 @@
+ pub fn query_data_declaration(
+     db: &mut SemanticDb,
+     product: Arc<crate::db::product::DataDeclarationProduct>,
++    store: &TypeStore,
+ ) -> QueryOutcome<Arc<crate::db::product::DataDeclarationProduct>> {
+     let query_start = Instant::now();
+     let key = QueryKey::DataDeclaration(product.info.owner.clone());
+-    let input_fingerprint = crate::db::fingerprint::data_declaration_input_fingerprint(&product);
++    let input_fingerprint = crate::db::fingerprint::data_declaration_input_fingerprint(&product, store);
+     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
+         if let Some(cached) = db.product(&key).and_then(|p| p.as_data_declaration()) {
+             db.metrics().record_hit();
+@@ -1565,7 +1566,7 @@
+         db.discard_for_recompute(&key);
+     }
+     db.metrics().record_miss();
+-    let product_fingerprint = crate::db::fingerprint::data_declaration_product_fingerprint(&product);
++    let product_fingerprint = crate::db::fingerprint::data_declaration_product_fingerprint(&product, store);
+     if let Err(error) = publish_current_product(
+         db,
+         key.clone(),
+@@ -2869,6 +2870,7 @@
+                     info,
+                     diagnostics: Arc::from(Vec::<SemanticDiagnostic>::new().into_boxed_slice()),
+                 }),
++                store,
+             ))
+         }
+         crate::checker::analysis::SemanticDependency::EnumDeclaration(declaration) => {
+@@ -5377,7 +5379,7 @@
+     for dependency in &captured_dependencies {
+         let outcome = initializer_inference
+             .as_ref()
+-            .and_then(|inference| ensure_field_initializer_dependency_current(db, dependency, inference))
++            .and_then(|inference| ensure_field_initializer_dependency_current(db, dependency, inference, store))
+             .unwrap_or_else(|| ensure_semantic_dependency_current(db, dependency, linked, declarations, type_aliases, import_products, Some(store), resolver));
+         match outcome {
+             QueryOutcome::Ready(()) => {}
+@@ -5438,6 +5440,7 @@
+     db: &mut SemanticDb,
+     dependency: &crate::checker::analysis::SemanticDependency,
+     inference: &FieldInitializerInferenceContext<'_>,
++    store: &TypeStore,
+ ) -> Option<QueryOutcome<()>> {
+     match dependency {
+         crate::checker::analysis::SemanticDependency::FieldSignature(field) => {
+@@ -5495,6 +5498,7 @@
+                     info,
+                     diagnostics: Arc::from(Vec::<SemanticDiagnostic>::new().into_boxed_slice()),
+                 }),
++                store,
+             )))
+         }
+         crate::checker::analysis::SemanticDependency::EnumDeclaration(owner) => {
+--- before/telos-semantic/src/session.rs
++++ after/telos-semantic/src/session.rs
+@@ -6800,7 +6800,7 @@
+         }
+ 
+         for base_prod in &self.base_data_products {
+-            let _ = query_data_declaration(&mut self.db, base_prod.clone());
++            let _ = query_data_declaration(&mut self.db, base_prod.clone(), &self.store);
+         }
+         for base_prod in &self.base_enum_products {
+             if !published_source_enums.contains(&base_prod.info.owner) {
+@@ -7514,7 +7514,7 @@
+         }
+ 
+         for base_prod in &self.base_data_products {
+-            let _ = query_data_declaration(&mut self.db, base_prod.clone());
++            let _ = query_data_declaration(&mut self.db, base_prod.clone(), &self.store);
+         }
+         for base_assoc in &self.base_associated_surface_products {
+             let _ = query_associated_surface(&mut self.db, base_assoc.clone());
+@@ -7596,7 +7596,7 @@
+                         data_semantics.insert_data(data_product.info.clone());
+ 
+                         let arc_data_product = Arc::new(data_product);
+-                        let _ = query_data_declaration(&mut self.db, arc_data_product);
++                        let _ = query_data_declaration(&mut self.db, arc_data_product, &self.store);
+ 
+                         let surface = dispatch.surface(&decl_id).cloned().unwrap_or_default();
+                         dispatch.register_surface(decl_id.clone(), surface);
+@@ -17190,7 +17190,7 @@
+                     };
+                     diagnostics.entry(module.clone()).or_default().extend(product.diagnostics.iter().cloned());
+                     let product = Arc::new(product);
+-                    match query_data_declaration(db, product.clone()) {
++                    match query_data_declaration(db, product.clone(), store) {
+                         QueryOutcome::Ready(_) => {}
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+--- before/telos-semantic/src/conformance_identity.rs
++++ after/telos-semantic/src/conformance_identity.rs
+@@ -552,7 +552,7 @@
+     }
+ 
+     /// Digests a static algebraic constructor.
+-    fn static_constructor(&self, id: AlgebraicStaticConstructorId) -> u64 {
++    pub(crate) fn static_constructor(&self, id: AlgebraicStaticConstructorId) -> u64 {
+         match self.store.static_constructor(id) {
+             Some(constructor) => {
+                 let AlgebraicStaticConstructorData {
+--- before/telos-semantic/src/artifact/query.rs
++++ after/telos-semantic/src/artifact/query.rs
+@@ -763,8 +763,8 @@
+                 info,
+                 diagnostics: empty_diagnostics,
+             };
+-            let product_fingerprint = fp::data_declaration_product_fingerprint(&product);
+-            let input_fingerprint = fp::data_declaration_input_fingerprint(&product);
++            let product_fingerprint = fp::data_declaration_product_fingerprint(&product, &snapshot.store);
++            let input_fingerprint = fp::data_declaration_input_fingerprint(&product, &snapshot.store);
+             (
+                 SemanticProduct::DataDeclaration(allocations.arc(product).map_err(allocation_error)?),
+                 product_fingerprint,
+--- before/telos-semantic/src/artifact/query_product_import.rs
++++ after/telos-semantic/src/artifact/query_product_import.rs
+@@ -214,7 +214,7 @@
+ 
+     for root in &image.supported_roots {
+         let imported = match root.key.kind {
+-            Kind::DataDeclaration => reconstruct_data_root(root, aggregates, owners, world, empty_diagnostics.clone(), allocations)?,
++            Kind::DataDeclaration => reconstruct_data_root(root, aggregates, store, owners, world, empty_diagnostics.clone(), allocations)?,
+             Kind::EnumDeclaration => reconstruct_enum_root(root, aggregates, owners, world, empty_diagnostics.clone(), allocations)?,
+             Kind::AssociatedSurface => reconstruct_associated_surface_root(root, associated, owners, world)?,
+             Kind::TypeMemberDeclaration => reconstruct_type_member_root(root, associated, owners, world)?,
+@@ -242,6 +242,7 @@
+             Kind::DataDeclaration => Some(reconstruct_data_evidence(
+                 evidence,
+                 aggregates,
++                store,
+                 owners,
+                 world,
+                 empty_diagnostics.clone(),
+@@ -359,6 +360,7 @@
+ fn reconstruct_data_root(
+     root: &QueryRootEntryV4,
+     aggregates: &super::semantic_import::ImportedSemanticAggregates,
++    store: &TypeStore,
+     owners: &StableOwnerCatalog<'_>,
+     world: &SemanticWorldV4,
+     diagnostics: Arc<[SemanticDiagnostic]>,
+@@ -371,8 +373,8 @@
+         return Err(invalid("data query root did not relocate to DataDeclaration"));
+     };
+     let product = data_product(owner, aggregates, diagnostics, allocations)?;
+-    let input_fingerprint = data_declaration_input_fingerprint(&product);
+-    let product_fingerprint = data_declaration_product_fingerprint(&product);
++    let input_fingerprint = data_declaration_input_fingerprint(&product, store);
++    let product_fingerprint = data_declaration_product_fingerprint(&product, store);
+     Ok(ready(key, input_fingerprint, product_fingerprint, SemanticProduct::DataDeclaration(product)))
+ }
+ 
+@@ -399,6 +401,7 @@
+ fn reconstruct_data_evidence(
+     evidence: &DependencyEvidenceEntryV4,
+     aggregates: &super::semantic_import::ImportedSemanticAggregates,
++    store: &TypeStore,
+     owners: &StableOwnerCatalog<'_>,
+     world: &SemanticWorldV4,
+     diagnostics: Arc<[SemanticDiagnostic]>,
+@@ -411,8 +414,8 @@
+         return Err(invalid("data dependency evidence did not relocate to DataDeclaration"));
+     };
+     let product = data_product(owner, aggregates, diagnostics, allocations)?;
+-    let input_fingerprint = data_declaration_input_fingerprint(&product);
+-    let product_fingerprint = data_declaration_product_fingerprint(&product);
++    let input_fingerprint = data_declaration_input_fingerprint(&product, store);
++    let product_fingerprint = data_declaration_product_fingerprint(&product, store);
+     Ok(ready(key, input_fingerprint, product_fingerprint, SemanticProduct::DataDeclaration(product)))
+ }
+ 
+--- before/telos-semantic/src/artifact/compatibility_tests.rs
++++ after/telos-semantic/src/artifact/compatibility_tests.rs
+@@ -708,7 +708,7 @@
+         info,
+         diagnostics: diagnostics.clone(),
+     };
+-    let product_fingerprint = crate::db::fingerprint::data_declaration_product_fingerprint(&product).raw();
++    let product_fingerprint = crate::db::fingerprint::data_declaration_product_fingerprint(&product, seed_import.type_graph.store()).raw();
+ 
+     let enum_owner = crate::identity::DeclarationId::new(owner.module.clone(), "CachedChoice".into());
+     let enum_info = seed_import

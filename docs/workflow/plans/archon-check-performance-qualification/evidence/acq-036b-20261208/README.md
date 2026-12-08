@@ -1,0 +1,3 @@
+# ACQ-036 B evidence
+
+Selected diff against dirty pre-slice source snapshot (source-snapshot-path.txt). Initial test fails because module functions have no callable declaration shard; corrected focused test passes in actual module lexical namespace. Debug build and both Ecom build commands passed. receipt-parity.json verifies six successful selected reconstructions including exact rebuilt source attachments and product identity. Concurrent unrelated compilation and a preserved-release process were observed; timing excluded. No release command initiated by this slice. Typed in-memory trust boundary, not durable authentication or cache publication.

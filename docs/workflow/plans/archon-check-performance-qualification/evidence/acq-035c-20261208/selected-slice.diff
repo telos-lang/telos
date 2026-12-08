@@ -1,0 +1,343 @@
+--- before/telos-semantic/src/artifact/export.rs
++++ after/telos-semantic/src/artifact/export.rs
+@@ -1,7 +1,7 @@
+ //! Semantic-owned artifact export for structural primary contracts (`PERF003.C2.P7.T7.A`).
+ 
+ mod explanation;
+-#[cfg(test)]
++#[cfg(any(test, feature = "perf-observability"))]
+ mod checked_body_roundtrip;
+ pub(super) mod proof;
+ 
+@@ -6465,6 +6465,10 @@
+         class_instantiations,
+     };
+     world.validate(limits)?;
++    #[cfg(feature = "perf-observability")]
++    if std::env::var_os("TELOS_CHECKED_BODY_ROUNDTRIP").is_some_and(|v| v == "1") {
++        checked_body_roundtrip::probe_package(projection, &world, module_world, limits);
++    }
+     Ok(world)
+ }
+ 
+--- before/telos-semantic/src/artifact/import.rs
++++ after/telos-semantic/src/artifact/import.rs
+@@ -4564,8 +4564,8 @@
+     .map_err(|error| referential(format!("static-case selector is malformed: {error}")))
+ }
+ 
+-// Test-only source checked-value relocation probe; ordinary import remains unchanged.
+-#[cfg(test)]
++// Diagnostic source checked-value relocation probe; ordinary import remains unchanged.
++#[cfg(any(test, feature = "perf-observability"))]
+ pub(super) fn import_checked_body_probe_dependency(
+     dependency: &telos_compiler_artifact::semantic::world::StaticSemanticDependencyV1,
+     relocation: &TypeRelocation,
+--- before/telos-semantic/src/artifact/export/checked_body_roundtrip.rs
++++ after/telos-semantic/src/artifact/export/checked_body_roundtrip.rs
+@@ -1,13 +1,14 @@
+ //! ACQ-035-A: in-memory source-only send-fact relocation experiment.
+ //!
+-//! This is deliberately test-only. It is neither a persistent cache format
++//! This is deliberately diagnostic-only. It is neither a persistent cache format
+ //! nor permission to publish an imported analysis as a source-checker value.
+ 
+ use super::*;
+ use crate::bilateral::{self, BilateralDispatchPlan, OrientationPlan, ResultEvidence};
+ use crate::caller_contract::{CallBoundaryAnalysis, CallerSendContract, ProvenSendContract};
+ use crate::checker::analysis::{CallableAnalysis, ExpressionAnalysisIndex};
+-use crate::identity::{CallableId, ExpressionId};
++#[cfg(test)]
++use crate::identity::ExpressionId;
+ use crate::types::store::artifact::TypeRelocation;
+ use crate::types::TypeId;
+ use telos_compiler_artifact::semantic::type_store::ArtifactTypeId;
+@@ -210,6 +211,8 @@
+     boundary: Option<Boundary>,
+     caller_surface: Option<ArtifactTypeId>,
+     bilateral: Option<BilateralFact>,
++    interpolation: Option<telos_ast::ast::InterpolationSiteId>,
++    bottom: Option<crate::bottom_intrinsic::BottomIntrinsic>,
+ }
+ 
+ #[derive(Clone, Debug, Eq, PartialEq)]
+@@ -217,13 +220,19 @@
+     owner: StableCallableRef,
+     expression_count: usize,
+     rows: Vec<SendRow>,
++    unreachable: std::collections::BTreeSet<SourceRange>,
+ }
+ 
+ impl SendFacts {
+     fn capture(source: &CallableAnalysis, types: &TypeExportContext<'_>) -> Result<Self, ArtifactError> {
++        // Unsupported source-only products must not silently disappear.
++        if !source.proof_predicates.is_empty() || !source.internal_incidents.is_empty()
++            || source.expressions.values().any(|e| e.call.is_some() || e.alternate_conditional_capability.is_some()) {
++            return Err(referential("unsupported proof-predicate, incident, call handle or alternate capability"));
++        }
+         let ordinals = callable_analysis_identity_ordinals(&source.callable, source)?;
+         let rows = source.expressions.iter().filter_map(|(id, expression)| {
+-            if expression.call_boundary.is_none() && expression.caller_surface.is_none() && expression.bilateral_dispatch.is_none() {
++            if expression.call_boundary.is_none() && expression.caller_surface.is_none() && expression.bilateral_dispatch.is_none() && expression.interpolation_site.is_none() && expression.bottom_intrinsic.is_none() {
+                 return None;
+             }
+             Some((|| {
+@@ -233,6 +242,8 @@
+                     boundary: expression.call_boundary.map(|boundary| Boundary::capture(boundary, types)).transpose()?,
+                     caller_surface: expression.caller_surface.map(|ty| types.ty(ty)).transpose()?,
+                     bilateral: expression.bilateral_dispatch.as_deref().map(|plan| BilateralFact::capture(plan, types)).transpose()?,
++                    interpolation: expression.interpolation_site,
++                    bottom: expression.bottom_intrinsic,
+                 })
+             })())
+         }).collect::<Result<Vec<_>, ArtifactError>>()?;
+@@ -240,6 +251,7 @@
+             owner: to_stable_callable_with_context(&source.callable, types.identity_context()),
+             expression_count: source.expressions.len(),
+             rows,
++            unreachable: source.unreachable_statements.as_ref().clone(),
+         })
+     }
+ 
+@@ -264,18 +276,20 @@
+         let mut previous = None;
+         let mut budget = AllocationBudget::new(64 << 20);
+         for row in &self.rows {
+-            if previous.is_some_and(|ordinal| row.ordinal <= ordinal) || (row.boundary.is_none() && row.caller_surface.is_none() && row.bilateral.is_none()) {
++            if previous.is_some_and(|ordinal| row.ordinal <= ordinal) || (row.boundary.is_none() && row.caller_surface.is_none() && row.bilateral.is_none() && row.interpolation.is_none() && row.bottom.is_none()) {
+                 return Err(referential("noncanonical send-fact row"));
+             }
+             previous = Some(row.ordinal);
+             let id = by_ordinal.get(&row.ordinal).ok_or_else(|| referential("send-fact expression ordinal absent"))?;
+             let expression = expressions.get_mut(id).ok_or_else(|| referential("send-fact expression missing"))?;
+-            if expression.range != row.range || expression.call_boundary.is_some() || expression.caller_surface.is_some() || expression.bilateral_dispatch.is_some() {
++            if expression.range != row.range || expression.call_boundary.is_some() || expression.caller_surface.is_some() || expression.bilateral_dispatch.is_some() || expression.interpolation_site.is_some() || expression.bottom_intrinsic.is_some() {
+                 return Err(referential("send-fact attachment mismatch or already populated"));
+             }
+             expression.call_boundary = row.boundary.as_ref().map(|value| value.relocate(relocation)).transpose()?;
+             expression.caller_surface = row.caller_surface.map(|ty| relocation.ty(ty)).transpose()?;
+             expression.bilateral_dispatch = row.bilateral.as_ref().map(|plan| plan.relocate(relocation, &mut budget)).transpose()?.map(Box::new);
++            expression.interpolation_site = row.interpolation;
++            expression.bottom_intrinsic = row.bottom;
+         }
+         Ok(ExpressionAnalysisIndex::from_source(expressions))
+     }
+@@ -351,6 +365,7 @@
+     }).collect()
+ }
+ 
++#[cfg(test)]
+ fn live_module_functions() -> std::sync::Arc<SemanticSnapshot> {
+     use std::sync::Arc;
+     use telos_modules::{ModuleComponent, ModuleId, ModulePath, ProjectUniverse};
+@@ -483,3 +498,111 @@
+     eprintln!("live source-only send facts: proven={proven}, checked={checked}, receiver_surfaces={surfaces}, base_omission_sites={lost_by_base}, bilateral={bilateral_count}, validity_dependencies={validity_count}");
+     assert!(proven > 0 && checked > 0 && surfaces > 0 && bilateral_count > 0 && validity_count > 0, "fixture must exercise both boundaries and receiver surfaces: {:?}", snapshot.diagnostics);
+ }
++
++/// Opt-in diagnostic only; no returned value is installed or serialized.
++#[cfg(feature = "perf-observability")]
++pub(super) fn probe_package(
++    projection: super::super::projection::ArtifactSemanticProjection<'_>,
++    world: &telos_compiler_artifact::semantic::world::SemanticWorldV4,
++    module_world: &telos_compiler_artifact::module_world_v5::ModuleWorldV5,
++    limits: &ValidationLimits,
++) {
++    use telos_common::selector::SelectorBase;
++    let publishing_identity = *projection.identity_context();
++    let snapshot = projection.snapshot();
++    let target = |id: &crate::identity::CallableId| {
++        if !id.is_module_function() { return false; }
++        let name = match &id.selector.base { SelectorBase::Named(name) => name.as_ref(), _ => return false };
++        let path = id.module().path.to_string();
++        matches!((path.as_str(), name),
++            ("manufacturing", "requirements") | ("query", "sortOrders") |
++            ("properties", "reserveThenReleaseRestoresEverySmallStockState"))
++    };
++    let plan_fingerprints = snapshot.conformance_witness_plans.iter().map(|(id, plan)| (id.clone(), plan.fingerprint)).collect::<Vec<_>>();
++    for (callable, source) in snapshot.callable_analyses.iter().filter(|(id, _)| projection.scope().owns_callable(id) && target(id)) {
++        let start = std::time::Instant::now();
++        let result = (|| -> Result<String, ArtifactError> {
++            // Resolve actual published row first, then use a distinct source
++            // identity for this in-memory diagnostic. Never issue a receipt
++            // for the not-yet-finalized package artifact.
++            let stable = to_stable_callable_with_context(callable, &publishing_identity);
++            let phases = world.callable_analyses.iter().find(|record| record.callable == stable)
++                .ok_or_else(|| referential("probe missing canonical callable record"))?.observed_import_phases.clone();
++            let _scope = crate::metadata::stable_identity::artifact_scope::ArtifactIdentityScope::enter(publishing_identity.projects, None);
++            let revisions = crate::metadata::stable_identity::SourceRevisionReceipt::default();
++            let identity = crate::metadata::stable_identity::StableIdentityContext::new(publishing_identity.projects).with_source_revisions(&revisions);
++            let mut diagnostic_world = module_world.clone();
++            let prior = crate::metadata::stable_identity::to_stable_project_with_context(&callable.module().project, &publishing_identity);
++            let current = crate::metadata::stable_identity::to_stable_project_with_context(&callable.module().project, &identity);
++            if !matches!(&current, telos_type_meta::identity::StableProjectRef::SourceArtifact { .. })
++                || identity.projects.resolve_stable_project(&current) != Some(callable.module().project.clone()) {
++                return Err(referential("source revision lacks exact project authority"));
++            }
++            for row in &mut diagnostic_world.modules {
++                if row.identity.project == prior { row.identity.project = current.clone(); }
++            }
++            let catalog = crate::artifact::StableOwnerCatalog::new(&diagnostic_world, identity.projects)?;
++            let mut types = TypeExportContext::new(&snapshot.store, identity);
++            crate::artifact::roots::register_callable_analysis_roots(&mut types, source, &snapshot.store)?;
++            register_send_roots(&mut types, source)?;
++            types.close_graph(&snapshot.store, limits)?;
++            let sidecar = SendFacts::capture(source, &types)?;
++            let ordinals = CallableAnalysisOrdinalMap::new(callable, source, &identity)?;
++            let bindings = binding_authorities(snapshot, source);
++            let base = export_callable_analysis_record(callable, source, &bindings, &types, &snapshot.store, limits)?;
++            let mut record = telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(base.clone(), phases.clone());
++            record.case_trait_dispatches.rows_mut().extend(export_callable_case_trait_dispatches(callable, source, &ordinals, &types)?);
++            record.checked_case_operators.rows = export_callable_case_operators(source, &ordinals)?;
++            let (calls, results) = export_callable_checked_case_calls(source, &ordinals, &types)?;
++            record.checked_case_calls.0 = calls;
++            record.checked_case_result_bindings.0 = results;
++            let graph = types.project_graph(&snapshot.store, limits)?;
++            let graph_bytes = graph.encode()?;
++            let graph = telos_compiler_artifact::semantic::type_store::TypeGraphV1::decode(&graph_bytes, limits)?;
++            let mut budget = AllocationBudget::new(256 << 20);
++            let (receiving, relocation) = TypeStore::import_type_graph_with_owner_catalog_and_allocation_budget(
++                &graph, Some(&catalog), limits, &mut budget,
++            )?;
++            let (table, _) = crate::artifact::identity::ambient::with_owner_scope(&diagnostic_world, identity.projects, || {
++                crate::artifact::import::import_callable_analysis_records(
++                    &[record], &relocation, &receiving, &plan_fingerprints, Some(&diagnostic_world), snapshot.import_phase_products.as_ref(), None, limits, &mut budget,
++                )
++            })?;
++            let imported = table.get(callable).ok_or_else(|| referential("probe imported callable missing"))?;
++            let mut recovered = imported.as_ref().clone();
++            recovered.expressions = sidecar.reconstruct(imported, &receiving, &relocation, &identity)?;
++            recovered.unreachable_statements = std::sync::Arc::new(sidecar.unreachable.clone());
++            let mut relocated_types = TypeExportContext::new(&receiving, identity);
++            crate::artifact::roots::register_callable_analysis_roots(&mut relocated_types, &recovered, &receiving)?;
++            register_send_roots(&mut relocated_types, &recovered)?;
++            relocated_types.close_graph(&receiving, limits)?;
++            let reexported = SendFacts::capture(&recovered, &relocated_types)?;
++            let sidecar_equal = reexported == sidecar;
++            // Body-local binding ordinals are rebased by the ordinary importer.
++            let old_ids = callable_analysis_identity_ordinals(callable, source)?;
++            let new_ids = callable_analysis_identity_ordinals(callable, &recovered)?;
++            let old_by_ordinal = old_ids.bindings().map(|(id, o)| (o,id)).collect::<BTreeMap<_,_>>();
++            let relocated_bindings = new_ids.bindings().filter_map(|(id, o)| bindings.get(&old_by_ordinal[&o]).map(|authority| (id, authority.clone()))).collect();
++            let recovered_base = export_callable_analysis_record(callable, &recovered, &relocated_bindings, &relocated_types, &receiving, limits)?;
++            let base_equal = recovered_base == base;
++            let body_fp_equal = crate::db::fingerprint::callable_body_product_fingerprint(source, &snapshot.store)
++                == crate::db::fingerprint::callable_body_product_fingerprint(&recovered, &receiving);
++            let phases_equal = source.observed_import_phases == recovered.observed_import_phases;
++            let original_components = crate::db::fingerprint::callable_body_fingerprint_components(source, &snapshot.store);
++            let recovered_components = crate::db::fingerprint::callable_body_fingerprint_components(&recovered, &receiving);
++            let differing_components = original_components.iter().filter_map(|(name, digest)| (recovered_components.get(name) != Some(digest)).then_some(*name)).collect::<Vec<_>>();
++            let expression_ids_equal = source.expressions.keys().eq(recovered.expressions.keys());
++            let binding_ids_equal = source.bindings.keys().eq(recovered.bindings.keys());
++            if !revisions.is_current(identity.projects) {
++                return Err(referential("source revision changed during diagnostic"));
++            }
++            let module_source = snapshot.sources().get(callable.module()).map(|unit| unit.text.as_ref())
++                .or_else(|| snapshot.presentation_source(callable.module()));
++            let attachment = module_source.and_then(|text| text.get(source.body_range.start..source.body_range.end))
++                .map(|text| telos_compiler_artifact::ArtifactDigest::digest(text.as_bytes()).to_string());
++            Ok(format!("expressions={} bindings={} supplemental_rows={} graph_bytes={} sidecar_equal={} base_equal={} body_fp_equal={} phases_equal={} source_attachment={:?} differing_components={:?} expression_ids_equal={} binding_ids_equal={}",
++                source.expressions.len(), source.bindings.len(), sidecar.rows.len(), graph_bytes.len(), sidecar_equal, base_equal, body_fp_equal, phases_equal, attachment, differing_components, expression_ids_equal, binding_ids_equal))
++        })();
++        eprintln!("ACQ035C {} {} elapsed_ms={:.3} result={:?}", callable.module().path, callable.selector.encode(), start.elapsed().as_secs_f64()*1000.0, result);
++    }
++}
+--- before/telos-semantic/src/db/query.rs
++++ after/telos-semantic/src/db/query.rs
+@@ -6772,6 +6772,19 @@
+         if canonical_query_persistence(kind) != CanonicalQueryPersistence::EligibleStructural { nonstructural += 1; }
+         if db.dependency_fingerprint(&edge.dependency) != Some(edge.observed_fingerprint) { stale += 1; }
+     }
++    if std::env::var_os("TELOS_CHECKED_BODY_ROUNDTRIP").is_some_and(|v| v == "1")
++        && analysis.callable.is_module_function()
++        && matches!((analysis.callable.module().path.to_string().as_str(), analysis.callable.selector.encode().as_str()),
++            ("manufacturing", "requirements(_,quantity)") | ("query", "sortOrders(_,by)") |
++            ("properties", "reserveThenReleaseRestoresEverySmallStockState()"))
++    {
++        span.tag("acq_exact_native_edges", edges.iter().map(|edge| {
++            format!("{:?} | observed={} | current={:?}", edge.dependency, edge.observed_fingerprint.fingerprint(), db.dependency_fingerprint(&edge.dependency).map(|fp| fp.fingerprint()))
++        }).collect::<Vec<_>>().join("\n"));
++        if let Some(source) = db.callable_body_source(&key) {
++            span.tag("acq_retained_source_digest", telos_compiler_artifact::ArtifactDigest::digest(source.as_bytes()).to_string());
++        }
++    }
+     span.tag("acq_edge_count", edges.len().to_string());
+     span.tag("acq_nonstructural_edges", nonstructural.to_string());
+     span.tag("acq_stale_edges", stale.to_string());
+--- before/telos-semantic/src/db/fingerprint.rs
++++ after/telos-semantic/src/db/fingerprint.rs
+@@ -2969,6 +2969,74 @@
+     // `dependency_fingerprint` is assigned from this fingerprint after
+     // computation. Hashing it would make the product definition recursive.
+     finish_product(hasher)
++}
++
++/// Diagnostic-only independent component hashes to localize checked-value
++/// roundtrip mismatches. Never used as query authority or a cache key.
++#[cfg(feature = "perf-observability")]
++pub(crate) fn callable_body_fingerprint_components(analysis: &CallableAnalysis, store: &TypeStore) -> std::collections::BTreeMap<&'static str, u64> {
++    let identity = &PortableIdentity::new(store);
++    let coordinates = BodyCoordinateFingerprint::CallableRelative(analysis.body_range);
++    let mut output = std::collections::BTreeMap::new();
++    macro_rules! part {
++        ($name:literal, $h:ident, $body:block) => {{
++            let mut $h = StableHasher::new();
++            $body
++            output.insert($name, $h.finish());
++        }};
++    }
++    part!("owner", h, { analysis.callable.hash(&mut h); analysis.body_source_owner.hash(&mut h); });
++    part!("expressions", h, {
++        analysis.expressions.len().hash(&mut h);
++        for (id, expression) in &analysis.expressions {
++            hash_expression_analysis(id, expression, &analysis.internal_incidents, identity, coordinates, &mut h);
++        }
++    });
++    part!("associated", h, { hash_associated_resolutions(&analysis.associated_resolutions, identity, &mut h); });
++    part!("bindings", h, {
++        analysis.bindings.len().hash(&mut h);
++        for (id, binding) in &analysis.bindings { hash_binding_state(id, binding, identity, &mut h); }
++    });
++    part!("binding_origins", h, {
++        analysis.binding_origins.len().hash(&mut h);
++        for (binding, origin) in &analysis.binding_origins {
++            binding.hash(&mut h);
++            match origin {
++                crate::checker::analysis::CallableBindingOrigin::BodyLocal => 0u8.hash(&mut h),
++                crate::checker::analysis::CallableBindingOrigin::ModuleValue { symbol, import } => {
++                    1u8.hash(&mut h); symbol.hash(&mut h); import.map(|id| id.0).hash(&mut h);
++                }
++            }
++        }
++    });
++    part!("case_result_bindings", h, { hash_checked_case_result_bindings(&analysis.checked_case_result_bindings, identity, &mut h); });
++    part!("matches", h, { hash_match_resolutions(&analysis.match_resolutions, identity, coordinates, &mut h); });
++    part!("patterns", h, { hash_pattern_site_resolutions(&analysis.pattern_site_resolutions, identity, coordinates, &mut h); });
++    part!("proof_graph", h, { hash_callable_proof_graph(&analysis.local_proof_graph, identity, &mut h); });
++    part!("iteration", h, { hash_iteration_lanes(&analysis.for_iteration_lanes, identity, &mut h); });
++    part!("positional_expansions", h, { hash_positional_expansions(&analysis.positional_expansions, identity, &mut h); });
++    part!("invalid_expansions", h, { hash_known_invalid_positional_expansions(&analysis.known_invalid_positional_expansions, identity, coordinates, &mut h); });
++    part!("type_tests", h, { hash_type_tests(&analysis.type_tests, identity, coordinates, &mut h); });
++    part!("coercions", h, { hash_existential_coercions(&analysis.existential_coercions, identity, coordinates, &mut h); });
++    part!("proof_predicates", h, { hash_callable_proof_predicates(&analysis.proof_predicates, identity, coordinates, &mut h); });
++    part!("sequences", h, { hash_sequence_literals(&analysis.sequence_literals, identity, coordinates, &mut h); });
++    part!("callable_refs", h, { hash_callable_reference_resolutions(&analysis.callable_reference_resolutions, identity, &mut h); });
++    part!("family_applications", h, { hash_family_application_resolutions(&analysis.family_applications, identity, &mut h); });
++    part!("flow_graph", h, { hash_flow_graph_semantics(&analysis.flow_graph, &mut h); });
++    part!("entry_flow", h, { hash_flow_summary(&analysis.entry_flow, identity, &mut h); });
++    part!("exits", h, { hash_exit_facts(&analysis.exits, identity, &mut h); });
++    part!("terminal", h, {
++        analysis.internal_incidents.len().hash(&mut h);
++        for incident in analysis.internal_incidents.iter() { hash_internal_incident_shape(incident, identity, &mut h); }
++        if let Some(resolution) = &analysis.constructor_super_initializer {
++            std::mem::discriminant(&analysis.constructor_super_initializer).hash(&mut h);
++            coordinates.hash(resolution.call_range, &mut h);
++            resolution.initializer.hash(&mut h);
++        } else { analysis.constructor_super_initializer.hash(&mut h); }
++        hash_callable_analysis_status(analysis.status, &analysis.internal_incidents, identity, &mut h);
++        hash_return_contract_validation(analysis.return_validation, &mut h);
++    });
++    output
+ }
+ 
+ fn hash_callable_proof_predicates(

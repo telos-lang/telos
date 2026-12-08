@@ -1,0 +1,113 @@
+{
+  "runs": {
+    "E1-root-body-edit-build.json": {
+      "occurrences": 219,
+      "families": 15,
+      "family_counts": {
+        "AssociatedSurface": 2,
+        "CallableDeclarationContract": 3,
+        "CallableSignature": 39,
+        "DataDeclaration": 6,
+        "DeclarationShell": 34,
+        "DeclarationSurface": 34,
+        "DerivedDispatchCandidates": 6,
+        "EnumDeclaration": 5,
+        "HierarchyEdge": 46,
+        "LinkedName": 22,
+        "ModuleBehaviorRoute": 7,
+        "ModuleStaticBindingCatalog": 3,
+        "ModuleStaticBindings": 1,
+        "PublicExport": 2,
+        "TraitDispatchBucket": 9
+      },
+      "callables": {
+        "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"requirements\"), kind: Method, slots: [Positional, Label(\"quantity\")] }, side: Instance, local: CallableLocalId(0) }": 95,
+        "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: properties }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"reserveThenReleaseRestoresEverySmallStockState\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }": 69,
+        "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"sortOrders\"), kind: Method, slots: [Positional, Label(\"by\")] }, side: Instance, local: CallableLocalId(0) }": 55
+      }
+    },
+    "W1-build.json": {
+      "occurrences": 219,
+      "families": 15,
+      "family_counts": {
+        "AssociatedSurface": 2,
+        "CallableDeclarationContract": 3,
+        "CallableSignature": 39,
+        "DataDeclaration": 6,
+        "DeclarationShell": 34,
+        "DeclarationSurface": 34,
+        "DerivedDispatchCandidates": 6,
+        "EnumDeclaration": 5,
+        "HierarchyEdge": 46,
+        "LinkedName": 22,
+        "ModuleBehaviorRoute": 7,
+        "ModuleStaticBindingCatalog": 3,
+        "ModuleStaticBindings": 1,
+        "PublicExport": 2,
+        "TraitDispatchBucket": 9
+      },
+      "callables": {
+        "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"requirements\"), kind: Method, slots: [Positional, Label(\"quantity\")] }, side: Instance, local: CallableLocalId(0) }": 95,
+        "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: properties }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"reserveThenReleaseRestoresEverySmallStockState\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }": 69,
+        "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"sortOrders\"), kind: Method, slots: [Positional, Label(\"by\")] }, side: Instance, local: CallableLocalId(0) }": 55
+      }
+    }
+  },
+  "selected_family_union": [
+    "AssociatedSurface",
+    "CallableDeclarationContract",
+    "CallableSignature",
+    "DataDeclaration",
+    "DeclarationShell",
+    "DeclarationSurface",
+    "DerivedDispatchCandidates",
+    "EnumDeclaration",
+    "HierarchyEdge",
+    "LinkedName",
+    "ModuleBehaviorRoute",
+    "ModuleStaticBindingCatalog",
+    "ModuleStaticBindings",
+    "PublicExport",
+    "TraitDispatchBucket"
+  ],
+  "selected_family_count": 15,
+  "lost_observations_cold_to_edit": 0,
+  "added_observations_cold_to_edit": 0,
+  "changed_observations_cold_to_edit": 0,
+  "probe": {
+    "E1-root-body-edit-build.stderr.log": [
+      {
+        "frontier_equal": "true",
+        "frontier_rows": "69",
+        "frontier_families": "13"
+      },
+      {
+        "frontier_equal": "true",
+        "frontier_rows": "95",
+        "frontier_families": "14"
+      },
+      {
+        "frontier_equal": "true",
+        "frontier_rows": "55",
+        "frontier_families": "10"
+      }
+    ],
+    "W1-build.stderr.log": [
+      {
+        "frontier_equal": "true",
+        "frontier_rows": "55",
+        "frontier_families": "10"
+      },
+      {
+        "frontier_equal": "true",
+        "frontier_rows": "69",
+        "frontier_families": "13"
+      },
+      {
+        "frontier_equal": "true",
+        "frontier_rows": "95",
+        "frontier_families": "14"
+      }
+    ]
+  }
+}

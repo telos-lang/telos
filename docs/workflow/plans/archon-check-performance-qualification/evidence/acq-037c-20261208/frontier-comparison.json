@@ -1,0 +1,74 @@
+{
+  "before": {
+    "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"requirements\"), kind: Method, slots: [Positional, Label(\"quantity\")] }, side: Instance, local: CallableLocalId(0) }": {
+      "edge_count_cold": 95,
+      "edge_count_edit": 95,
+      "source_equal": true,
+      "input_equal": true,
+      "product_equal": true,
+      "removed": [],
+      "added": [],
+      "changed": [
+        "DataDeclaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, name: \"EntityId\" })",
+        "DataDeclaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, name: \"Quantity\" })",
+        "DataDeclaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"MaterialRequirement\" })"
+      ]
+    },
+    "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: properties }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"reserveThenReleaseRestoresEverySmallStockState\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }": {
+      "edge_count_cold": 69,
+      "edge_count_edit": 69,
+      "source_equal": true,
+      "input_equal": true,
+      "product_equal": true,
+      "removed": [],
+      "added": [],
+      "changed": [
+        "DataDeclaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, name: \"EntityId\" })",
+        "DataDeclaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, name: \"Quantity\" })",
+        "DataDeclaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: inventory }, name: \"StockBalance\" })"
+      ]
+    },
+    "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"sortOrders\"), kind: Method, slots: [Positional, Label(\"by\")] }, side: Instance, local: CallableLocalId(0) }": {
+      "edge_count_cold": 55,
+      "edge_count_edit": 55,
+      "source_equal": true,
+      "input_equal": true,
+      "product_equal": true,
+      "removed": [],
+      "added": [],
+      "changed": []
+    }
+  },
+  "after": {
+    "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"requirements\"), kind: Method, slots: [Positional, Label(\"quantity\")] }, side: Instance, local: CallableLocalId(0) }": {
+      "edge_count_cold": 95,
+      "edge_count_edit": 95,
+      "source_equal": true,
+      "input_equal": true,
+      "product_equal": true,
+      "removed": [],
+      "added": [],
+      "changed": []
+    },
+    "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: properties }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"reserveThenReleaseRestoresEverySmallStockState\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }": {
+      "edge_count_cold": 69,
+      "edge_count_edit": 69,
+      "source_equal": true,
+      "input_equal": true,
+      "product_equal": true,
+      "removed": [],
+      "added": [],
+      "changed": []
+    },
+    "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"sortOrders\"), kind: Method, slots: [Positional, Label(\"by\")] }, side: Instance, local: CallableLocalId(0) }": {
+      "edge_count_cold": 55,
+      "edge_count_edit": 55,
+      "source_equal": true,
+      "input_equal": true,
+      "product_equal": true,
+      "removed": [],
+      "added": [],
+      "changed": []
+    }
+  }
+}

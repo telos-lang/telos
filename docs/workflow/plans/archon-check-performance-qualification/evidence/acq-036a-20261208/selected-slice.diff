@@ -1,0 +1,560 @@
+--- before/telos-semantic/src/artifact/import.rs
++++ after/telos-semantic/src/artifact/import.rs
+@@ -3290,10 +3290,11 @@
+     row: &telos_compiler_artifact::semantic::world::CallableCheckedCaseResultBindingV1,
+     body: crate::identity::BodyId,
+     relocation: &TypeRelocation,
++    binding_relocation: CallableBindingRelocation<'_>,
+     allocations: &mut AllocationBudget,
+ ) -> Result<crate::checker::analysis::CheckedCaseResultBinding, ArtifactError> {
+     Ok(crate::checker::analysis::CheckedCaseResultBinding {
+-        binding: crate::identity::BindingId(row.binding),
++        binding: binding_relocation.binding(row.binding)?,
+         producer: crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(row.producer_expression)),
+         match_expression: crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(row.match_expression)),
+         arm_index: row.arm_index,
+@@ -5356,6 +5357,29 @@
+             )
+         }
+     })
++}
++
++/// A private ordinal-to-native mapping for the checked-value experiment.
++/// Ordinary source-free imports retain the dense artifact identity.
++#[derive(Clone, Copy, Default)]
++struct CallableBindingRelocation<'a>(Option<&'a [BindingId]>);
++
++impl<'a> CallableBindingRelocation<'a> {
++    #[cfg(any(test, feature = "perf-observability"))]
++    fn source(ids: &'a [BindingId], count: usize) -> Result<Self, ArtifactError> {
++        if ids.len() != count || ids.windows(2).any(|pair| pair[0] >= pair[1]) {
++            return Err(referential("source binding relocation must be complete, injective and ordinal ordered"));
++        }
++        Ok(Self(Some(ids)))
++    }
++
++    #[inline]
++    fn binding(self, ordinal: u32) -> Result<BindingId, ArtifactError> {
++        match self.0 {
++            None => Ok(BindingId(ordinal)),
++            Some(ids) => ids.get(ordinal as usize).copied().ok_or_else(|| referential("source binding ordinal out of range")),
++        }
++    }
+ }
+ 
+ /// Imports complete callable binding rows without consulting source or
+@@ -5365,6 +5389,15 @@
+     relocation: &TypeRelocation,
+     allocations: &mut AllocationBudget,
+ ) -> Result<Vec<ImportedCallableBindingRow>, ArtifactError> {
++    import_callable_binding_rows_mapped(record, relocation, CallableBindingRelocation::default(), allocations)
++}
++
++fn import_callable_binding_rows_mapped(
++    record: &telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2,
++    relocation: &TypeRelocation,
++    binding_relocation: CallableBindingRelocation<'_>,
++    allocations: &mut AllocationBudget,
++) -> Result<Vec<ImportedCallableBindingRow>, ArtifactError> {
+     use crate::checker::binding::{BindingContract, BindingContractOrigin};
+     use crate::checker::causal::CausalInvalidity;
+     use telos_compiler_artifact::semantic::world::{CallableBindingContractOriginV1 as ContractOrigin, CallableCausalInvalidityV1 as Invalidity};
+@@ -5378,7 +5411,7 @@
+         if row.range.start > row.range.end {
+             return Err(referential("callable binding range is inverted"));
+         }
+-        let binding = BindingId(row.ordinal);
++        let binding = binding_relocation.binding(row.ordinal)?;
+         let parameter = row
+             .parameter
+             .as_ref()
+@@ -5515,6 +5548,7 @@
+ fn import_callable_flow_state_summary(
+     flow: &telos_compiler_artifact::semantic::world::CallableFlowStateSummaryV1,
+     relocation: &TypeRelocation,
++    binding_relocation: CallableBindingRelocation<'_>,
+     allocations: &mut AllocationBudget,
+ ) -> Result<crate::checker::analysis::FlowStateSummary, ArtifactError> {
+     use crate::checker::analysis::{FlowBindingSummary, FlowFieldSummary, FlowStateSummary};
+@@ -5525,7 +5559,7 @@
+     let mut bindings = allocations.vector(flow.bindings.len()).map_err(allocation_error)?;
+     for binding in &flow.bindings {
+         bindings.push((
+-            BindingId(binding.binding),
++            binding_relocation.binding(binding.binding)?,
+             FlowBindingSummary {
+                 knowledge: import_type_knowledge_with_allocation_budget(&binding.knowledge, relocation, allocations)?,
+                 contract: binding
+@@ -5857,6 +5891,19 @@
+     limits: &ValidationLimits,
+     allocations: &mut AllocationBudget,
+ ) -> Result<ImportedCallableResolutionAuthority, ArtifactError> {
++    import_callable_resolution_authority_mapped(record, body, relocation, store, source_plan_fingerprints, limits, CallableBindingRelocation::default(), allocations)
++}
++
++fn import_callable_resolution_authority_mapped(
++    record: &telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2,
++    body: crate::identity::BodyId,
++    relocation: &TypeRelocation,
++    store: &TypeStore,
++    source_plan_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
++    limits: &ValidationLimits,
++    binding_relocation: CallableBindingRelocation<'_>,
++    allocations: &mut AllocationBudget,
++) -> Result<ImportedCallableResolutionAuthority, ArtifactError> {
+     use crate::checker::analysis::{
+         ForIterationLaneResolution, SequenceConstructionPlan, SequenceExpansionResolution, SequenceLiteralFamily, SequenceLiteralResolution,
+     };
+@@ -6000,7 +6047,7 @@
+                 if *binding as usize >= record.bindings.len() {
+                     return Err(referential("runtime-carrier type test references an absent binding"));
+                 }
+-                let binding = crate::identity::BindingId(*binding);
++                let binding = binding_relocation.binding(*binding)?;
+                 let carrier_type = relocation.ty(*carrier_type)?;
+                 let bound = relocation.ty(*bound)?;
+                 if bound != target_type {
+@@ -6603,6 +6650,50 @@
+ }
+ 
+ pub(super) fn import_callable_analysis_records(
++    records: &[telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2],
++    relocation: &TypeRelocation,
++    store: &TypeStore,
++    source_plan_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
++    module_world: Option<&telos_compiler_artifact::module_world_v5::ModuleWorldV5>,
++    import_phase_products: &impl telos_modules::linker::ModuleImportPhaseProductLookup,
++    trait_surfaces: Option<&crate::traits::TraitSurfaceTable>,
++    limits: &ValidationLimits,
++    allocations: &mut AllocationBudget,
++) -> Result<
++    (
++        crate::checker::analysis::CallableAnalysisTable,
++        crate::parent_map::ParentMap<CallableId, crate::ordered_map::OrderedMap<BindingId, SourceRange>>,
++    ),
++    ArtifactError,
++> {
++    import_callable_analysis_records_mapped(records, relocation, store, source_plan_fingerprints, module_world, import_phase_products, trait_surfaces, limits, CallableBindingRelocation::default(), allocations)
++}
++
++#[cfg(any(test, feature = "perf-observability"))]
++pub(super) fn import_checked_body_probe_records(
++    records: &[telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2],
++    relocation: &TypeRelocation,
++    store: &TypeStore,
++    source_plan_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
++    module_world: Option<&telos_compiler_artifact::module_world_v5::ModuleWorldV5>,
++    import_phase_products: &impl telos_modules::linker::ModuleImportPhaseProductLookup,
++    trait_surfaces: Option<&crate::traits::TraitSurfaceTable>,
++    limits: &ValidationLimits,
++    source_bindings: &[BindingId],
++    allocations: &mut AllocationBudget,
++) -> Result<
++    (
++        crate::checker::analysis::CallableAnalysisTable,
++        crate::parent_map::ParentMap<CallableId, crate::ordered_map::OrderedMap<BindingId, SourceRange>>,
++    ),
++    ArtifactError,
++> {
++    let [record] = records else { return Err(referential("source binding relocation requires exactly one body")); };
++    let binding_relocation = CallableBindingRelocation::source(source_bindings, record.bindings.len())?;
++    import_callable_analysis_records_mapped(records, relocation, store, source_plan_fingerprints, module_world, import_phase_products, trait_surfaces, limits, binding_relocation, allocations)
++}
++
++fn import_callable_analysis_records_mapped(
+     records: &[telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2],
+     relocation: &TypeRelocation,
+     store: &TypeStore,
+@@ -6611,6 +6702,7 @@
+     import_phase_products: &impl telos_modules::linker::ModuleImportPhaseProductLookup,
+     trait_surfaces: Option<&crate::traits::TraitSurfaceTable>,
+     limits: &ValidationLimits,
++    binding_relocation: CallableBindingRelocation<'_>,
+     allocations: &mut AllocationBudget,
+ ) -> Result<
+     (
+@@ -6647,7 +6739,7 @@
+         };
+         let body = BodyId(u32::try_from(body_index).map_err(|_| referential("callable body ordinal exceeds portable range"))?);
+ 
+-        let imported_bindings = import_callable_binding_rows(record, relocation, &mut child)?;
++        let imported_bindings = import_callable_binding_rows_mapped(record, relocation, binding_relocation, &mut child)?;
+         let mut binding_entries = child.vector(imported_bindings.len()).map_err(allocation_error)?;
+         let mut origin_entries = child.vector(imported_bindings.len()).map_err(allocation_error)?;
+         let mut formal_range_entries = child.vector(imported_bindings.len()).map_err(allocation_error)?;
+@@ -6772,8 +6864,8 @@
+                     explanation: authority.explanation,
+                     call: None,
+                     binding_read_safety: fact.binding_read_safety,
+-                    binding_read: fact.binding_read.map(BindingId),
+-                    binding_write: fact.binding_write.map(BindingId),
++                    binding_read: fact.binding_read.map(|id| binding_relocation.binding(id)).transpose()?,
++                    binding_write: fact.binding_write.map(|id| binding_relocation.binding(id)).transpose()?,
+                     // Imported callable bodies are already lowered; the
+                     // call boundary is a lowering-only product.
+                     call_boundary: None,
+@@ -6791,26 +6883,26 @@
+         let mut checked_case_result_bindings = child.vector(record.checked_case_result_bindings.0.len()).map_err(allocation_error)?;
+         for result in &record.checked_case_result_bindings.0 {
+             checked_case_result_bindings.push((
+-                crate::identity::BindingId(result.binding),
+-                import_checked_case_result_binding(result, body, relocation, &mut child)?,
++                binding_relocation.binding(result.binding)?,
++                import_checked_case_result_binding(result, body, relocation, binding_relocation, &mut child)?,
+             ));
+         }
+         let checked_case_result_bindings = import_analysis_map(checked_case_result_bindings, &mut child, "checked case result binding rows are not canonical")?;
+         record_callable_import_allocation_diagnostic_stage(6, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
+-        let resolutions = import_callable_resolution_authority(record, body, relocation, store, source_plan_fingerprints, limits, &mut child)?;
++        let resolutions = import_callable_resolution_authority_mapped(record, body, relocation, store, source_plan_fingerprints, limits, binding_relocation, &mut child)?;
+         record_callable_import_allocation_diagnostic_stage(7, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
+-        let proofs = proof::import_callable_proofs_v2(record, body, relocation, limits, &mut child)?;
++        let proofs = proof::import_callable_proofs_v2(record, body, relocation, limits, binding_relocation, &mut child)?;
+         validate_imported_pattern_runtime_carriers(store, &proofs)?;
+         record_callable_import_allocation_diagnostic_stage(8, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
+         let flow_graph = import_callable_flow_graph_with_allocation_budget(&record.flow_graph, limits, &mut child)?;
+-        let entry_flow = import_callable_flow_state_summary(&record.entry_flow, relocation, &mut child)?;
++        let entry_flow = import_callable_flow_state_summary(&record.entry_flow, relocation, binding_relocation, &mut child)?;
+         record_callable_import_allocation_diagnostic_stage(9, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
+         let mut normal_returns = child.vector(record.normal_returns.len()).map_err(allocation_error)?;
+         for exit in &record.normal_returns {
+             let status = import_callable_status(&exit.status, relocation, &mut child)?;
+             normal_returns.push(NormalReturnFact {
+                 knowledge: import_type_knowledge_with_allocation_budget(&exit.knowledge, relocation, &mut child)?,
+-                flow: import_callable_flow_state_summary(&exit.flow, relocation, &mut child)?,
++                flow: import_callable_flow_state_summary(&exit.flow, relocation, binding_relocation, &mut child)?,
+                 status,
+                 causal_invalidity: match exit.causal_invalidity {
+                     telos_compiler_artifact::semantic::world::CallableCausalInvalidityV1::Clean => crate::checker::causal::CausalInvalidity::Clean,
+@@ -6828,7 +6920,7 @@
+         }
+         let mut throws = child.vector(record.throws.len()).map_err(allocation_error)?;
+         for flow in &record.throws {
+-            throws.push(import_callable_flow_state_summary(flow, relocation, &mut child)?);
++            throws.push(import_callable_flow_state_summary(flow, relocation, binding_relocation, &mut child)?);
+         }
+         let body_source_owner = record
+             .body_source_owner
+@@ -6860,7 +6952,7 @@
+             })
+             .transpose()?;
+         record_callable_import_allocation_diagnostic_stage(10, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
+-        let explanations = explanation::import_explanations(&record.explanations, body, relocation, &mut child)?;
++        let explanations = explanation::import_explanations(&record.explanations, body, relocation, binding_relocation, &mut child)?;
+         let mut diagnostics = child.vector(record.diagnostics.len()).map_err(allocation_error)?;
+         for diagnostic in &record.diagnostics {
+             diagnostics.push(diagnostic::import_diagnostic_with_allocation_budget(diagnostic, relocation, &mut child)?);
+@@ -11489,6 +11581,22 @@
+         record.return_explanation = Some(0);
+         assert!(ensure_complete_callable_analysis_payload(&[record]).is_err());
+         assert!(ensure_complete_callable_analysis_payload(&[]).is_ok());
++    }
++
++    #[test]
++    fn checked_body_binding_relocation_rejects_incomplete_or_noncanonical_maps() {
++        let ids = [BindingId(2), BindingId(7), BindingId(42)];
++        let map = CallableBindingRelocation::source(&ids, 3).unwrap();
++        for (ordinal, id) in ids.into_iter().enumerate() {
++            assert_eq!(map.binding(ordinal as u32).unwrap(), id);
++        }
++        assert!(map.binding(3).is_err());
++        assert!(map.binding(u32::MAX).is_err());
++        assert!(CallableBindingRelocation::source(&ids, 2).is_err());
++        assert!(CallableBindingRelocation::source(&[BindingId(2), BindingId(2)], 2).is_err());
++        assert!(CallableBindingRelocation::source(&[BindingId(7), BindingId(2)], 2).is_err());
++        assert!(CallableBindingRelocation::source(&[], 0).is_ok());
++        assert_eq!(CallableBindingRelocation::default().binding(7).unwrap(), BindingId(7));
+     }
+ 
+     #[test]
+@@ -11604,8 +11712,46 @@
+             projection.binding_attachment_range(&callable, BindingId(0)),
+             Some(SourceRange { start: 2, end: 7 })
+         );
++
++        // The checked-value probe must preserve sparse source IDs through
++        // the binding row, origin, reads/writes and formal attachment map.
++        let native = BindingId(42);
++        let mut mapped_budget = AllocationBudget::new(1 << 20);
++        let (mapped, mapped_ranges) = import_checked_body_probe_records(
++            std::slice::from_ref(&record), &relocation, &store, &[], None,
++            &BTreeMap::new(), None, &limits, &[native], &mut mapped_budget,
++        ).unwrap();
++        let mapped_analysis = mapped.get(&callable).unwrap();
++        assert_eq!(mapped_analysis.bindings.keys().copied().collect::<Vec<_>>(), vec![native]);
++        assert_eq!(mapped_analysis.bindings.get(&native).unwrap().binding, native);
++        assert_eq!(mapped_analysis.binding_origins.keys().copied().collect::<Vec<_>>(), vec![native]);
++        assert_eq!(mapped_analysis.expressions.values().next().unwrap().binding_read, Some(native));
++        assert_eq!(mapped_analysis.expressions.values().next().unwrap().binding_write, Some(native));
++        assert_eq!(mapped_analysis.dependency_fingerprint,
++            crate::db::fingerprint::callable_body_product_fingerprint(mapped_analysis, &store));
++        let mapped_projection =
++            crate::presentation::FormalSemanticProjection::from_callable_analysis_table_with_binding_ranges_and_allocation_budget(&mapped, &mapped_ranges, &mut mapped_budget).unwrap();
++        assert_eq!(mapped_projection.binding_attachment_range(&callable, native),
++            Some(SourceRange { start: 2, end: 7 }));
++        assert_eq!(mapped_projection.binding_attachment_range(&callable, BindingId(0)), None);
++        assert_eq!(analysis.expressions.values().next().unwrap().binding_read, Some(BindingId(0)));
++
++        for invalid in [&[][..], &[BindingId(42), BindingId(42)][..]] {
++            let mut rejected = AllocationBudget::new(1 << 20);
++            assert!(import_checked_body_probe_records(
++                std::slice::from_ref(&record), &relocation, &store, &[], None,
++                &BTreeMap::new(), None, &limits, invalid, &mut rejected,
++            ).is_err());
++            assert_eq!(rejected.requested(), 0);
++        }
+ 
+         record.expressions[0].binding_write = Some(1);
++        let mut rejected_mapped = AllocationBudget::new(1 << 20);
++        assert!(import_checked_body_probe_records(
++            std::slice::from_ref(&record), &relocation, &store, &[], None,
++            &BTreeMap::new(), None, &limits, &[native], &mut rejected_mapped,
++        ).is_err());
++        assert_eq!(rejected_mapped.requested(), 0);
+         let mut rejected = AllocationBudget::new(1 << 20);
+         assert!(import_callable_analysis_records(&[record], &relocation, &store, &[], None, &BTreeMap::new(), None, &limits, &mut rejected).is_err());
+         assert_eq!(rejected.requested(), 0);
+--- before/telos-semantic/src/artifact/import/proof.rs
++++ after/telos-semantic/src/artifact/import/proof.rs
+@@ -26,15 +26,17 @@
+         &record.pattern_site_resolutions,
+         body,
+         relocation,
++        CallableBindingRelocation::default(),
+         allocations,
+     )
+ }
+ 
+-pub(in crate::artifact) fn import_callable_proofs_v2(
++pub(super) fn import_callable_proofs_v2(
+     record: &wire::CallableAnalysisRecordV2,
+     body: crate::identity::BodyId,
+     relocation: &TypeRelocation,
+     limits: &ValidationLimits,
++    binding_relocation: CallableBindingRelocation<'_>,
+     allocations: &mut AllocationBudget,
+ ) -> Result<ImportedCallableProofs, ArtifactError> {
+     record.validate_proof_graph(limits)?;
+@@ -44,6 +46,7 @@
+         &record.pattern_site_resolutions,
+         body,
+         relocation,
++        binding_relocation,
+         allocations,
+     )
+ }
+@@ -54,10 +57,12 @@
+     pattern_site_resolutions: &[wire::CallablePatternSiteResolutionV1],
+     body: crate::identity::BodyId,
+     relocation: &TypeRelocation,
++    binding_relocation: CallableBindingRelocation<'_>,
+     allocations: &mut AllocationBudget,
+ ) -> Result<ImportedCallableProofs, ArtifactError> {
+     let mut child = allocations.child(allocations.remaining());
+     let mut import = ProofImport {
++        binding_relocation,
+         relocation,
+         allocations: &mut child,
+     };
+@@ -157,6 +162,7 @@
+     }
+ }
+ struct ProofImport<'a> {
++    binding_relocation: CallableBindingRelocation<'a>,
+     relocation: &'a TypeRelocation,
+     allocations: &'a mut AllocationBudget,
+ }
+@@ -175,6 +181,7 @@
+             return Err(referential("imported static definition proof graph belongs to another declaration"));
+         }
+         let mut import = ProofImport {
++            binding_relocation: CallableBindingRelocation::default(),
+             relocation,
+             allocations: &mut child,
+         };
+@@ -214,6 +221,7 @@
+             bindings.push((crate::identity::BindingId(binding.binding), binding.slot));
+         }
+         let pattern = ProofImport {
++            binding_relocation: CallableBindingRelocation::default(),
+             relocation,
+             allocations: &mut child,
+         }
+@@ -234,7 +242,7 @@
+     relocation: &TypeRelocation,
+     allocations: &mut AllocationBudget,
+ ) -> Result<FrozenPatternResolution, ArtifactError> {
+-    ProofImport { relocation, allocations }.pattern(pattern)
++    ProofImport { binding_relocation: CallableBindingRelocation::default(), relocation, allocations }.pattern(pattern)
+ }
+ 
+ impl ProofImport<'_> {
+@@ -407,7 +415,7 @@
+     fn bindings(&mut self, bindings: &[wire::CallablePatternBindingV1]) -> Result<Box<[FrozenPatternBinding]>, ArtifactError> {
+         self.map_boxed(bindings, |import, binding| {
+             Ok(native::PatternBindingResolution {
+-                binding: BindingId(binding.binding),
++                binding: import.binding_relocation.binding(binding.binding)?,
+                 name: import.allocations.boxed_str(&binding.name).map_err(allocation_error)?,
+                 knowledge: import.knowledge(&binding.knowledge)?,
+                 local_type: binding.local_type.as_ref().map(|term| import.local(term)).transpose()?,
+@@ -421,7 +429,7 @@
+             P::Wildcard => native::PatternResolution::Wildcard,
+             P::Char { value } => native::PatternResolution::Char(char::from_u32(*value).ok_or_else(|| referential("invalid pattern character"))?),
+             P::Binding { binding, name, knowledge } => native::PatternResolution::Binding {
+-                binding: BindingId(*binding),
++                binding: self.binding_relocation.binding(*binding)?,
+                 name: self.allocations.boxed_str(name).map_err(allocation_error)?,
+                 knowledge: self.knowledge(knowledge)?,
+             },
+@@ -474,7 +482,7 @@
+                             bound,
+                             viewer,
+                         } => crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::RuntimeCarrier {
+-                            binding: BindingId(*target_binding),
++                            binding: self.binding_relocation.binding(*target_binding)?,
+                             carrier_type: self.relocation.ty(*carrier_type)?,
+                             bound: self.relocation.ty(*bound)?,
+                             viewer: import_stable_module_with_allocation_budget(viewer, self.allocations)?,
+@@ -482,7 +490,7 @@
+                     }),
+                 };
+                 native::PatternResolution::TypeTest(native::ResolvedTypeTestPattern {
+-                    binding: BindingId(*binding),
++                    binding: self.binding_relocation.binding(*binding)?,
+                     name: self.allocations.boxed_str(name).map_err(allocation_error)?,
+                     knowledge: self.knowledge(knowledge)?,
+                     subject_type: self.relocation.ty(*subject_type)?,
+@@ -711,6 +719,7 @@
+         let build = |budget: &mut AllocationBudget| -> Result<Vec<ProofFieldKey>, ArtifactError> {
+             let mut child = budget.child(budget.remaining());
+             let mut import = ProofImport {
++                binding_relocation: CallableBindingRelocation::default(),
+                 relocation: &relocation,
+                 allocations: &mut child,
+             };
+--- before/telos-semantic/src/artifact/import/explanation.rs
++++ after/telos-semantic/src/artifact/import/explanation.rs
+@@ -2,13 +2,14 @@
+ use crate::checker::expected::ExpectationOrigin;
+ use crate::dispatch::CallableSemanticKind;
+ use crate::explain::node::*;
+-use crate::identity::{BindingId, BodyId, DiagnosticCauseId, ExplanationId, ExpressionId, LocalExpressionId};
++use crate::identity::{BodyId, DiagnosticCauseId, ExplanationId, ExpressionId, LocalExpressionId};
+ use crate::types::evidence::{EvidenceOrigin, EvidenceStatus};
+ use crate::types::outcome::{DynamicBoundaryObligation, RelationEvidence, RelationFailure, RelationOutcome};
+ use telos_compiler_artifact::semantic::aggregates::DynamicReasonV1;
+ use telos_compiler_artifact::semantic::world::*;
+ 
+ struct ExplanationImport<'a> {
++    binding_relocation: CallableBindingRelocation<'a>,
+     body: BodyId,
+     relocation: &'a TypeRelocation,
+     allocations: &'a mut AllocationBudget,
+@@ -75,7 +76,7 @@
+             CallableExplanationEvidenceV1::SourceSpan { value } => EvidenceRef::SourceSpan(import_callable_range(value)?),
+             CallableExplanationEvidenceV1::TypeId { value } => EvidenceRef::TypeId(self.relocation.ty(*value)?),
+             CallableExplanationEvidenceV1::BindingVersion { binding, version } => EvidenceRef::BindingVersion {
+-                binding: BindingId(*binding),
++                binding: self.binding_relocation.binding(*binding)?,
+                 version: *version,
+             },
+             CallableExplanationEvidenceV1::Suppressed { cause } => EvidenceRef::Suppressed {
+@@ -181,11 +182,11 @@
+                 knowledge,
+             } => ExplanationStep::BindingRead {
+                 expression: ExpressionId::new(self.body, LocalExpressionId(*expression)),
+-                binding: BindingId(*binding),
++                binding: self.binding_relocation.binding(*binding)?,
+                 knowledge: import_type_knowledge_with_allocation_budget(knowledge, self.relocation, self.allocations)?,
+             },
+             CallableExplanationStepV1::Declared { binding, range, ty } => ExplanationStep::Declared {
+-                binding: binding.as_ref().map(|value| Ok::<_, ArtifactError>(BindingId(*value))).transpose()?,
++                binding: binding.map(|value| self.binding_relocation.binding(value)).transpose()?,
+                 range: import_callable_range(range)?,
+                 ty: self.relocation.ty(*ty)?,
+             },
+@@ -195,7 +196,7 @@
+                 contract,
+                 consistency,
+             } => ExplanationStep::BindingContract {
+-                binding: BindingId(*binding),
++                binding: self.binding_relocation.binding(*binding)?,
+                 actual: import_type_knowledge_with_allocation_budget(actual, self.relocation, self.allocations)?,
+                 contract: self.relocation.ty(*contract)?,
+                 consistency: import_callable_binding_consistency(consistency, self.relocation, self.allocations)?,
+@@ -317,7 +318,7 @@
+                 prior,
+                 refined,
+             } => ExplanationStep::FlowRefinement {
+-                binding: BindingId(*binding),
++                binding: self.binding_relocation.binding(*binding)?,
+                 predicate: self.predicatekind(predicate)?,
+                 prior: import_type_knowledge_with_allocation_budget(prior, self.relocation, self.allocations)?,
+                 refined: import_type_knowledge_with_allocation_budget(refined, self.relocation, self.allocations)?,
+@@ -328,7 +329,7 @@
+                 reachable,
+                 joined,
+             } => ExplanationStep::BranchJoin {
+-                binding: binding.as_ref().map(|value| Ok::<_, ArtifactError>(BindingId(*value))).transpose()?,
++                binding: binding.map(|value| self.binding_relocation.binding(value)).transpose()?,
+                 branches: self.map_boxed(branches, |this, value| {
+                     import_type_knowledge_with_allocation_budget(value, this.relocation, this.allocations)
+                 })?,
+@@ -477,10 +478,12 @@
+     rows: &[CallableExplanationNodeV1],
+     body: BodyId,
+     relocation: &TypeRelocation,
++    binding_relocation: CallableBindingRelocation<'_>,
+     allocations: &mut AllocationBudget,
+ ) -> Result<Arc<crate::explain::ExplanationArena>, ArtifactError> {
+     let mut child = allocations.child(allocations.remaining());
+     let mut import = ExplanationImport {
++        binding_relocation,
+         body,
+         relocation,
+         allocations: &mut child,
+--- before/telos-semantic/src/artifact/export/checked_body_roundtrip.rs
++++ after/telos-semantic/src/artifact/export/checked_body_roundtrip.rs
+@@ -563,9 +563,11 @@
+             let (receiving, relocation) = TypeStore::import_type_graph_with_owner_catalog_and_allocation_budget(
+                 &graph, Some(&catalog), limits, &mut budget,
+             )?;
+-            let (table, _) = crate::artifact::identity::ambient::with_owner_scope(&diagnostic_world, identity.projects, || {
+-                crate::artifact::import::import_callable_analysis_records(
+-                    &[record], &relocation, &receiving, &plan_fingerprints, Some(&diagnostic_world), snapshot.import_phase_products.as_ref(), None, limits, &mut budget,
++            let source_ordinals = callable_analysis_identity_ordinals(callable, source)?;
++            let source_bindings = source_ordinals.bindings().map(|(id, _)| id).collect::<Vec<_>>();
++            let (table, binding_ranges) = crate::artifact::identity::ambient::with_owner_scope(&diagnostic_world, identity.projects, || {
++                crate::artifact::import::import_checked_body_probe_records(
++                    std::slice::from_ref(&record), &relocation, &receiving, &plan_fingerprints, Some(&diagnostic_world), snapshot.import_phase_products.as_ref(), None, limits, &source_bindings, &mut budget,
+                 )
+             })?;
+             let imported = table.get(callable).ok_or_else(|| referential("probe imported callable missing"))?;
+@@ -585,6 +587,15 @@
+             let relocated_bindings = new_ids.bindings().filter_map(|(id, o)| bindings.get(&old_by_ordinal[&o]).map(|authority| (id, authority.clone()))).collect();
+             let recovered_base = export_callable_analysis_record(callable, &recovered, &relocated_bindings, &relocated_types, &receiving, limits)?;
+             let base_equal = recovered_base == base;
++            let recovered_ordinals = CallableAnalysisOrdinalMap::new(callable, &recovered, &identity)?;
++            let mut recovered_record = telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(recovered_base, phases);
++            recovered_record.case_trait_dispatches.rows_mut().extend(export_callable_case_trait_dispatches(callable, &recovered, &recovered_ordinals, &relocated_types)?);
++            recovered_record.checked_case_operators.rows = export_callable_case_operators(&recovered, &recovered_ordinals)?;
++            let (calls, results) = export_callable_checked_case_calls(&recovered, &recovered_ordinals, &relocated_types)?;
++            recovered_record.checked_case_calls.0 = calls;
++            recovered_record.checked_case_result_bindings.0 = results;
++            let v2_equal = recovered_record == record;
++            let binding_attachments = binding_ranges.get(callable).map(|rows| rows.len()).unwrap_or(0);
+             let body_fp_equal = crate::db::fingerprint::callable_body_product_fingerprint(source, &snapshot.store)
+                 == crate::db::fingerprint::callable_body_product_fingerprint(&recovered, &receiving);
+             let phases_equal = source.observed_import_phases == recovered.observed_import_phases;
+@@ -600,8 +611,8 @@
+                 .or_else(|| snapshot.presentation_source(callable.module()));
+             let attachment = module_source.and_then(|text| text.get(source.body_range.start..source.body_range.end))
+                 .map(|text| telos_compiler_artifact::ArtifactDigest::digest(text.as_bytes()).to_string());
+-            Ok(format!("expressions={} bindings={} supplemental_rows={} graph_bytes={} sidecar_equal={} base_equal={} body_fp_equal={} phases_equal={} source_attachment={:?} differing_components={:?} expression_ids_equal={} binding_ids_equal={}",
+-                source.expressions.len(), source.bindings.len(), sidecar.rows.len(), graph_bytes.len(), sidecar_equal, base_equal, body_fp_equal, phases_equal, attachment, differing_components, expression_ids_equal, binding_ids_equal))
++            Ok(format!("expressions={} bindings={} supplemental_rows={} graph_bytes={} sidecar_equal={} base_equal={} v2_equal={} body_fp_equal={} phases_equal={} binding_attachments={} source_attachment={:?} differing_components={:?} expression_ids_equal={} binding_ids_equal={}",
++                source.expressions.len(), source.bindings.len(), sidecar.rows.len(), graph_bytes.len(), sidecar_equal, base_equal, v2_equal, body_fp_equal, phases_equal, binding_attachments, attachment, differing_components, expression_ids_equal, binding_ids_equal))
+         })();
+         eprintln!("ACQ035C {} {} elapsed_ms={:.3} result={:?}", callable.module().path, callable.selector.encode(), start.elapsed().as_secs_f64()*1000.0, result);
+     }

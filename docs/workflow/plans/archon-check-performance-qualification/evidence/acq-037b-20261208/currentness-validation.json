@@ -1,0 +1,42 @@
+{
+  "E1-root-body-edit-build.json": [
+    {
+      "callable": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"requirements\"), kind: Method, slots: [Positional, Label(\"quantity\")] }, side: Instance, local: CallableLocalId(0) }",
+      "edge_count": 95,
+      "stale": 0,
+      "frontier_current": "true"
+    },
+    {
+      "callable": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: properties }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"reserveThenReleaseRestoresEverySmallStockState\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }",
+      "edge_count": 69,
+      "stale": 0,
+      "frontier_current": "true"
+    },
+    {
+      "callable": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"sortOrders\"), kind: Method, slots: [Positional, Label(\"by\")] }, side: Instance, local: CallableLocalId(0) }",
+      "edge_count": 55,
+      "stale": 0,
+      "frontier_current": "true"
+    }
+  ],
+  "W1-build.json": [
+    {
+      "callable": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"requirements\"), kind: Method, slots: [Positional, Label(\"quantity\")] }, side: Instance, local: CallableLocalId(0) }",
+      "edge_count": 95,
+      "stale": 0,
+      "frontier_current": "true"
+    },
+    {
+      "callable": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: properties }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"reserveThenReleaseRestoresEverySmallStockState\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }",
+      "edge_count": 69,
+      "stale": 0,
+      "frontier_current": "true"
+    },
+    {
+      "callable": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"sortOrders\"), kind: Method, slots: [Positional, Label(\"by\")] }, side: Instance, local: CallableLocalId(0) }",
+      "edge_count": 55,
+      "stale": 0,
+      "frontier_current": "true"
+    }
+  ]
+}

@@ -1,0 +1,210 @@
+{
+  "E1-root-body-edit-build.stderr.log": {
+    "query sortOrders(_,by)": {
+      "before": {
+        "flags": {
+          "elapsed_ms": "332.557",
+          "expressions": "79",
+          "bindings": "12",
+          "supplemental_rows": "23",
+          "graph_bytes": "2096",
+          "sidecar_equal": "true",
+          "base_equal": "true",
+          "body_fp_equal": "false",
+          "phases_equal": "true"
+        },
+        "raw": "ACQ035C query sortOrders(_,by) elapsed_ms=332.557 result=Ok(\"expressions=79 bindings=12 supplemental_rows=23 graph_bytes=2096 sidecar_equal=true base_equal=true body_fp_equal=false phases_equal=true source_attachment=Some(\\\"08900b47d036d2b123a09cb691649993957628367ec9e3c864109d58994519a5\\\")\")"
+      },
+      "after": {
+        "flags": {
+          "elapsed_ms": "571.167",
+          "expressions": "79",
+          "bindings": "12",
+          "supplemental_rows": "23",
+          "graph_bytes": "2096",
+          "sidecar_equal": "true",
+          "base_equal": "true",
+          "v2_equal": "true",
+          "body_fp_equal": "true",
+          "phases_equal": "true",
+          "binding_attachments": "12",
+          "expression_ids_equal": "true",
+          "binding_ids_equal": "true"
+        },
+        "raw": "ACQ035C query sortOrders(_,by) elapsed_ms=571.167 result=Ok(\"expressions=79 bindings=12 supplemental_rows=23 graph_bytes=2096 sidecar_equal=true base_equal=true v2_equal=true body_fp_equal=true phases_equal=true binding_attachments=12 source_attachment=Some(\\\"08900b47d036d2b123a09cb691649993957628367ec9e3c864109d58994519a5\\\") differing_components=[] expression_ids_equal=true binding_ids_equal=true\")"
+      }
+    },
+    "properties reserveThenReleaseRestoresEverySmallStockState()": {
+      "before": {
+        "flags": {
+          "elapsed_ms": "789.391",
+          "expressions": "71",
+          "bindings": "5",
+          "supplemental_rows": "31",
+          "graph_bytes": "3079",
+          "sidecar_equal": "true",
+          "base_equal": "true",
+          "body_fp_equal": "false",
+          "phases_equal": "true"
+        },
+        "raw": "ACQ035C properties reserveThenReleaseRestoresEverySmallStockState() elapsed_ms=789.391 result=Ok(\"expressions=71 bindings=5 supplemental_rows=31 graph_bytes=3079 sidecar_equal=true base_equal=true body_fp_equal=false phases_equal=true source_attachment=Some(\\\"0c05f5b51a7a7a68c80b9982ee1808be9d05b037d540cbe4749b0f4e28c72c47\\\")\")"
+      },
+      "after": {
+        "flags": {
+          "elapsed_ms": "884.817",
+          "expressions": "71",
+          "bindings": "5",
+          "supplemental_rows": "31",
+          "graph_bytes": "3079",
+          "sidecar_equal": "true",
+          "base_equal": "true",
+          "v2_equal": "true",
+          "body_fp_equal": "true",
+          "phases_equal": "true",
+          "binding_attachments": "5",
+          "expression_ids_equal": "true",
+          "binding_ids_equal": "true"
+        },
+        "raw": "ACQ035C properties reserveThenReleaseRestoresEverySmallStockState() elapsed_ms=884.817 result=Ok(\"expressions=71 bindings=5 supplemental_rows=31 graph_bytes=3079 sidecar_equal=true base_equal=true v2_equal=true body_fp_equal=true phases_equal=true binding_attachments=5 source_attachment=Some(\\\"0c05f5b51a7a7a68c80b9982ee1808be9d05b037d540cbe4749b0f4e28c72c47\\\") differing_components=[] expression_ids_equal=true binding_ids_equal=true\")"
+      }
+    },
+    "manufacturing requirements(_,quantity)": {
+      "before": {
+        "flags": {
+          "elapsed_ms": "854.047",
+          "expressions": "99",
+          "bindings": "12",
+          "supplemental_rows": "40",
+          "graph_bytes": "4431",
+          "sidecar_equal": "true",
+          "base_equal": "true",
+          "body_fp_equal": "true",
+          "phases_equal": "true"
+        },
+        "raw": "ACQ035C manufacturing requirements(_,quantity) elapsed_ms=854.047 result=Ok(\"expressions=99 bindings=12 supplemental_rows=40 graph_bytes=4431 sidecar_equal=true base_equal=true body_fp_equal=true phases_equal=true source_attachment=Some(\\\"49e15552562c5d2799b013d98615a5bcabc04cf0a84fd7175807fac1046f1641\\\")\")"
+      },
+      "after": {
+        "flags": {
+          "elapsed_ms": "980.201",
+          "expressions": "99",
+          "bindings": "12",
+          "supplemental_rows": "40",
+          "graph_bytes": "4431",
+          "sidecar_equal": "true",
+          "base_equal": "true",
+          "v2_equal": "true",
+          "body_fp_equal": "true",
+          "phases_equal": "true",
+          "binding_attachments": "10",
+          "expression_ids_equal": "true",
+          "binding_ids_equal": "true"
+        },
+        "raw": "ACQ035C manufacturing requirements(_,quantity) elapsed_ms=980.201 result=Ok(\"expressions=99 bindings=12 supplemental_rows=40 graph_bytes=4431 sidecar_equal=true base_equal=true v2_equal=true body_fp_equal=true phases_equal=true binding_attachments=10 source_attachment=Some(\\\"49e15552562c5d2799b013d98615a5bcabc04cf0a84fd7175807fac1046f1641\\\") differing_components=[] expression_ids_equal=true binding_ids_equal=true\")"
+      }
+    }
+  },
+  "W1-build.stderr.log": {
+    "query sortOrders(_,by)": {
+      "before": {
+        "flags": {
+          "elapsed_ms": "353.738",
+          "expressions": "79",
+          "bindings": "12",
+          "supplemental_rows": "23",
+          "graph_bytes": "2096",
+          "sidecar_equal": "true",
+          "base_equal": "true",
+          "body_fp_equal": "false",
+          "phases_equal": "true"
+        },
+        "raw": "ACQ035C query sortOrders(_,by) elapsed_ms=353.738 result=Ok(\"expressions=79 bindings=12 supplemental_rows=23 graph_bytes=2096 sidecar_equal=true base_equal=true body_fp_equal=false phases_equal=true source_attachment=Some(\\\"08900b47d036d2b123a09cb691649993957628367ec9e3c864109d58994519a5\\\")\")"
+      },
+      "after": {
+        "flags": {
+          "elapsed_ms": "351.767",
+          "expressions": "79",
+          "bindings": "12",
+          "supplemental_rows": "23",
+          "graph_bytes": "2096",
+          "sidecar_equal": "true",
+          "base_equal": "true",
+          "v2_equal": "true",
+          "body_fp_equal": "true",
+          "phases_equal": "true",
+          "binding_attachments": "12",
+          "expression_ids_equal": "true",
+          "binding_ids_equal": "true"
+        },
+        "raw": "ACQ035C query sortOrders(_,by) elapsed_ms=351.767 result=Ok(\"expressions=79 bindings=12 supplemental_rows=23 graph_bytes=2096 sidecar_equal=true base_equal=true v2_equal=true body_fp_equal=true phases_equal=true binding_attachments=12 source_attachment=Some(\\\"08900b47d036d2b123a09cb691649993957628367ec9e3c864109d58994519a5\\\") differing_components=[] expression_ids_equal=true binding_ids_equal=true\")"
+      }
+    },
+    "properties reserveThenReleaseRestoresEverySmallStockState()": {
+      "before": {
+        "flags": {
+          "elapsed_ms": "802.664",
+          "expressions": "71",
+          "bindings": "5",
+          "supplemental_rows": "31",
+          "graph_bytes": "3079",
+          "sidecar_equal": "true",
+          "base_equal": "true",
+          "body_fp_equal": "false",
+          "phases_equal": "true"
+        },
+        "raw": "ACQ035C properties reserveThenReleaseRestoresEverySmallStockState() elapsed_ms=802.664 result=Ok(\"expressions=71 bindings=5 supplemental_rows=31 graph_bytes=3079 sidecar_equal=true base_equal=true body_fp_equal=false phases_equal=true source_attachment=Some(\\\"0c05f5b51a7a7a68c80b9982ee1808be9d05b037d540cbe4749b0f4e28c72c47\\\")\")"
+      },
+      "after": {
+        "flags": {
+          "elapsed_ms": "848.170",
+          "expressions": "71",
+          "bindings": "5",
+          "supplemental_rows": "31",
+          "graph_bytes": "3079",
+          "sidecar_equal": "true",
+          "base_equal": "true",
+          "v2_equal": "true",
+          "body_fp_equal": "true",
+          "phases_equal": "true",
+          "binding_attachments": "5",
+          "expression_ids_equal": "true",
+          "binding_ids_equal": "true"
+        },
+        "raw": "ACQ035C properties reserveThenReleaseRestoresEverySmallStockState() elapsed_ms=848.170 result=Ok(\"expressions=71 bindings=5 supplemental_rows=31 graph_bytes=3079 sidecar_equal=true base_equal=true v2_equal=true body_fp_equal=true phases_equal=true binding_attachments=5 source_attachment=Some(\\\"0c05f5b51a7a7a68c80b9982ee1808be9d05b037d540cbe4749b0f4e28c72c47\\\") differing_components=[] expression_ids_equal=true binding_ids_equal=true\")"
+      }
+    },
+    "manufacturing requirements(_,quantity)": {
+      "before": {
+        "flags": {
+          "elapsed_ms": "869.667",
+          "expressions": "99",
+          "bindings": "12",
+          "supplemental_rows": "40",
+          "graph_bytes": "4431",
+          "sidecar_equal": "true",
+          "base_equal": "true",
+          "body_fp_equal": "true",
+          "phases_equal": "true"
+        },
+        "raw": "ACQ035C manufacturing requirements(_,quantity) elapsed_ms=869.667 result=Ok(\"expressions=99 bindings=12 supplemental_rows=40 graph_bytes=4431 sidecar_equal=true base_equal=true body_fp_equal=true phases_equal=true source_attachment=Some(\\\"49e15552562c5d2799b013d98615a5bcabc04cf0a84fd7175807fac1046f1641\\\")\")"
+      },
+      "after": {
+        "flags": {
+          "elapsed_ms": "964.715",
+          "expressions": "99",
+          "bindings": "12",
+          "supplemental_rows": "40",
+          "graph_bytes": "4431",
+          "sidecar_equal": "true",
+          "base_equal": "true",
+          "v2_equal": "true",
+          "body_fp_equal": "true",
+          "phases_equal": "true",
+          "binding_attachments": "10",
+          "expression_ids_equal": "true",
+          "binding_ids_equal": "true"
+        },
+        "raw": "ACQ035C manufacturing requirements(_,quantity) elapsed_ms=964.715 result=Ok(\"expressions=99 bindings=12 supplemental_rows=40 graph_bytes=4431 sidecar_equal=true base_equal=true v2_equal=true body_fp_equal=true phases_equal=true binding_attachments=10 source_attachment=Some(\\\"49e15552562c5d2799b013d98615a5bcabc04cf0a84fd7175807fac1046f1641\\\") differing_components=[] expression_ids_equal=true binding_ids_equal=true\")"
+      }
+    }
+  }
+}
