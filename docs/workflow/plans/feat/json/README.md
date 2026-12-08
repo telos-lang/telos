@@ -1,9 +1,9 @@
 # Telos JSON feature workspace
 
-- **Status:** planning / research
+- **Status:** specification / research
 - **Branch:** `feat/const-data`
 - **Path:** `docs/workflow/plans/feat/json`
 - **Purpose:** specify, probe, and plan Telos JSON and typed-serialization semantics, APIs, compiler integration, runtime behavior, and performance.
-- **Working areas:** `scripts/`, `probes/`, `fixtures/`
+- **Working areas:** `spec/`, `scripts/`, `probes/`, `fixtures/`
 
-This workspace is intentionally skeletal. Design conclusions, implementation plans, and evidence should be added only as the investigation proceeds.
+The workspace is intentionally separated into normative feature specifications and experimental evidence. Files under `spec/` define the proposed contract; probes, scripts, fixtures, measurements, and implementation investigations belong outside the specification.
