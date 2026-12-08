@@ -1,0 +1,139 @@
+--- before/telos-semantic/src/db/query.rs
++++ after/telos-semantic/src/db/query.rs
+@@ -6601,6 +6601,29 @@
+         };
+         scope.span.tag("body_family", family);
+         scope.span.tag("callable_key", format!("{:?}", query.callable));
++        if callable_acquisition_census_enabled() {
++            scope.span.tag("acq_shape", callable_acquisition_source_shape(query.body, expression_body));
++            let definition = db.product(&QueryKey::CallableDefinition(query.callable.clone())).and_then(|product| product.as_callable_definition());
++            let primary_source = definition.is_none_or(|definition| {
++                matches!(&definition.origin, crate::impls::CallableDefinitionOrigin::PrimaryDeclaration)
++                    && matches!(&definition.body_provenance, crate::impls::CallableDefinitionBodyProvenance::SourceBody)
++            });
++            scope.span.tag("acq_primary_getter", ((family == "declaration" || family == "definition_backed")
++                && primary_source
++                && matches!(&query.callable.owner, crate::identity::CallableOwnerId::Declaration(_))
++                && query.callable.local.is_primary()
++                && query.callable.selector.kind == telos_common::selector::SelectorKind::Getter).to_string());
++            scope.span.tag("acq_class_side", query.callable.side.is_class().to_string());
++            let generic = |signature: &crate::types::parameter::GenericSignature| !signature.parameters.is_empty() || !signature.constraints.is_empty();
++            let owner_generic = query.owner_generic_signature.is_some_and(generic)
++                || query.callable.try_declaration_owner().and_then(|owner| query.declarations.generic_signature(owner)).is_some_and(generic);
++            scope.span.tag("acq_owner_generic", owner_generic.to_string());
++            scope.span.tag("acq_source_context", (query.formal_inputs.is_some()
++                && query.receiver_value_override.is_none()
++                && query.instance_self_override.is_none()
++                && query.trait_surface.is_none()).to_string());
++            scope.span.tag("acq_module", format!("{:?}", query.module));
++        }
+         scope
+     });
+     #[cfg(feature = "perf-observability")]
+@@ -6634,6 +6657,11 @@
+             span.finish(terminal);
+         }
+         if let Some(mut span) = request_span {
++            if callable_acquisition_census_enabled() {
++                if let QueryOutcome::Ready(analysis) = &outcome {
++                    record_callable_acquisition_census(&mut span.span, db, analysis);
++                }
++            }
+             span.span.tag(
+                 "lifecycle",
+                 match lifecycle_kind {
+@@ -6664,6 +6692,94 @@
+         perf.record_counter(counter, 1);
+     }
+     outcome
++}
++
++// Diagnostic census only: no eligibility decision can authorize reuse.
++#[cfg(feature = "perf-observability")]
++fn callable_acquisition_census_enabled() -> bool {
++    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ENABLED.get_or_init(|| std::env::var_os("TELOS_CALLABLE_ACQUISITION_CENSUS").is_some_and(|value| value == "1"))
++}
++
++#[cfg(feature = "perf-observability")]
++fn callable_acquisition_source_shape(body: &[Statement], expression_body: Option<&telos_ast::ast::Expr>) -> &'static str {
++    use telos_ast::ast::Expr;
++    let expression = expression_body.or_else(|| match body {
++        [Statement::Expr { expr, .. }] => Some(expr),
++        [Statement::Return(statement)] => statement.value.as_ref(),
++        _ => None,
++    });
++    match expression {
++        Some(Expr::Char { .. } | Expr::Int { .. } | Expr::Float { .. } | Expr::String { .. } | Expr::Boolean { .. }) => "single_literal",
++        Some(Expr::Var { .. }) => "single_name",
++        Some(Expr::Field { .. }) => "single_field",
++        Some(_) => "single_other_expression",
++        None if body.is_empty() => "empty",
++        None => "statements",
++    }
++}
++
++#[cfg(feature = "perf-observability")]
++fn record_callable_acquisition_census(span: &mut telos_observability::PerfSpanGuard, db: &SemanticDb, analysis: &CallableAnalysis) {
++    use crate::canonical_image::{CanonicalQueryPersistence, canonical_query_persistence};
++    use crate::declaration_type::DeclaredTypeBasis;
++    let key = QueryKey::CallableBody(analysis.callable.clone());
++    span.tag("acq_complete", analysis.status.is_complete().to_string());
++    span.tag("acq_current", db.is_current(&key).to_string());
++    span.tag("acq_retained_source", db.callable_body_source(&key).is_some().to_string());
++    span.tag("acq_expression_count", analysis.expressions.len().to_string());
++    span.tag("acq_binding_count", analysis.bindings.len().to_string());
++    span.tag("acq_diagnostic_count", analysis.diagnostics.len().to_string());
++    span.tag("acq_semantic_dependency_count", analysis.semantic_dependencies.len().to_string());
++    let mut omitted = BTreeMap::<&str, usize>::new();
++    for (name, count) in [
++        ("unreachable_statements", analysis.unreachable_statements.len()),
++        ("proof_predicates", analysis.proof_predicates.len()),
++        ("internal_incidents", analysis.internal_incidents.len()),
++    ] {
++        if count != 0 { omitted.insert(name, count); }
++    }
++    for expression in analysis.expressions.values() {
++        for (name, present) in [
++            ("interpolation_site", expression.interpolation_site.is_some()),
++            ("bottom_intrinsic", expression.bottom_intrinsic.is_some()),
++            ("bilateral_dispatch", expression.bilateral_dispatch.is_some()),
++            ("alternate_conditional_capability", expression.alternate_conditional_capability.is_some()),
++            ("call", expression.call.is_some()),
++            ("call_boundary", expression.call_boundary.is_some()),
++            ("caller_surface", expression.caller_surface.is_some()),
++        ] {
++            if present { *omitted.entry(name).or_default() += 1; }
++        }
++    }
++    span.tag("acq_omitted_fields", omitted.iter().map(|(name, count)| format!("{name}:{count}")).collect::<Vec<_>>().join(","));
++    let contract = db.product(&QueryKey::CallableDeclarationContract(analysis.callable.clone()))
++        .and_then(|product| product.as_callable_declaration_contract());
++    let explicit_contract = contract.is_some_and(|contract| contract.declared_return.basis == DeclaredTypeBasis::SourceAnnotation
++        && contract.declared_return.canonical_type().is_some()
++        && contract.generics.as_ref().is_none_or(|signature| signature.parameters.is_empty() && signature.constraints.is_empty())
++        && contract.parameters.is_empty()
++        && contract.implementation == telos_common::modifier::ImplementationKind::Telos
++        && !contract.is_intrinsic);
++    span.tag("acq_explicit_contract", explicit_contract.to_string());
++    let edges = db.index().dependencies_of(&key).unwrap_or(&[]);
++    let mut families = BTreeMap::new();
++    let mut nonstructural = 0;
++    let mut stale = 0;
++    for edge in edges {
++        let kind = edge.dependency.kind();
++        *families.entry(kind).or_insert(0usize) += 1;
++        if canonical_query_persistence(kind) != CanonicalQueryPersistence::EligibleStructural { nonstructural += 1; }
++        if db.dependency_fingerprint(&edge.dependency) != Some(edge.observed_fingerprint) { stale += 1; }
++    }
++    span.tag("acq_edge_count", edges.len().to_string());
++    span.tag("acq_nonstructural_edges", nonstructural.to_string());
++    span.tag("acq_stale_edges", stale.to_string());
++    span.tag("acq_edge_families", families.iter().map(|(kind, count)| format!("{kind:?}:{count}")).collect::<Vec<_>>().join(","));
++    if let Some(QueryState::Ready { input_fingerprint, product_fingerprint, .. }) = db.query_state(&key) {
++        span.tag("acq_input_fingerprint", input_fingerprint.fingerprint().to_string());
++        span.tag("acq_product_fingerprint", product_fingerprint.fingerprint().to_string());
++    }
+ }
+ 
+ #[cfg(feature = "perf-observability")]

@@ -1,0 +1,467 @@
+--- a/telos-semantic/src/artifact/manifest.rs
++++ b/telos-semantic/src/artifact/manifest.rs
+@@ -775,6 +775,7 @@
+         | QueryKind::CheckedStaticBody => (QueryArtifactDisposition::OmittedOpenWorld, ArtifactAuthorityDisposition::IntentionallyOmitted),
+         QueryKind::SemanticComponent
+         | QueryKind::ConformanceCandidateCatalog
++        | QueryKind::DerivedDispatchCandidates
+         | QueryKind::ConstructorInitialization
+         | QueryKind::CallableEffects
+         | QueryKind::CallableControl
+@@ -810,7 +811,7 @@
+ }
+ 
+ /// Static array of query kind dispositions in [`QueryKind::ALL`] order.
+-pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 52] = [
++pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 53] = [
+     query_kind_disposition(QueryKind::ParsedModule),
+     query_kind_disposition(QueryKind::UnlinkedInterface),
+     query_kind_disposition(QueryKind::ResolvedImports),
+@@ -863,6 +864,7 @@
+     query_kind_disposition(QueryKind::ModuleStaticBindingCatalog),
+     query_kind_disposition(QueryKind::ModuleStaticBindings),
+     query_kind_disposition(QueryKind::CheckedStaticBody),
++    query_kind_disposition(QueryKind::DerivedDispatchCandidates),
+ ];
+ 
+ /// Compiler attachment family manifest.
+@@ -1185,7 +1187,7 @@
+ 
+     #[test]
+     fn artifact_manifest_covers_every_query_kind() {
+-        assert_eq!(QueryKind::ALL.len(), 52);
++        assert_eq!(QueryKind::ALL.len(), 53);
+         for kind in QueryKind::ALL {
+             let row = query_kind_disposition(kind);
+             assert_eq!(row.kind, kind);
+@@ -1199,6 +1201,7 @@
+         }
+         for kind in [
+             QueryKind::ConformanceCandidateCatalog,
++            QueryKind::DerivedDispatchCandidates,
+             QueryKind::ModuleBehaviorCatalog,
+             QueryKind::ModuleBehaviorRoute,
+         ] {
+--- a/telos-semantic/src/artifact/projection.rs
++++ b/telos-semantic/src/artifact/projection.rs
+@@ -227,7 +227,7 @@
+         Q::ResolvedImport(site) => &site.importer,
+         Q::AttributeArgument(argument) => argument.module(),
+         Q::CallableDeclarationContract(callable) => callable.module(),
+-        Q::TraitDispatchBucket(_) | Q::GenericConformance(_) | Q::EffectiveWitnessRoute(_) => return None,
++        Q::TraitDispatchBucket(_) | Q::GenericConformance(_) | Q::EffectiveWitnessRoute(_) | Q::DerivedDispatchCandidates(..) => return None,
+     })
+ }
+ 
+--- a/telos-semantic/src/artifact/query_policy.rs
++++ b/telos-semantic/src/artifact/query_policy.rs
+@@ -38,7 +38,7 @@
+         QueryKind::ConformanceDispatch => PortableQueryKindV1::ConformanceDispatch,
+         QueryKind::EffectiveWitnessRoute => return None,
+         QueryKind::TraitDispatchBucket => PortableQueryKindV1::TraitDispatchBucket,
+-        QueryKind::ConformanceCandidateCatalog => return None,
++        QueryKind::ConformanceCandidateCatalog | QueryKind::DerivedDispatchCandidates => return None,
+         QueryKind::GenericConformance => PortableQueryKindV1::GenericConformance,
+         QueryKind::CallableDefinition => PortableQueryKindV1::CallableDefinition,
+         QueryKind::HierarchyEdge => PortableQueryKindV1::HierarchyEdge,
+@@ -200,7 +200,7 @@
+     #[test]
+     fn current_query_kind_inventory_has_one_explicit_portable_disposition_each() {
+         let mapped = QueryKind::ALL.into_iter().filter_map(portable_query_kind).collect::<BTreeSet<_>>();
+-        assert_eq!(QueryKind::count(), 52);
++        assert_eq!(QueryKind::count(), 53);
+         assert_eq!(mapped.len(), 50);
+         assert!(mapped.iter().all(|kind| PortableQueryKindV1::from_raw(*kind as u16) == Some(*kind)));
+         assert!(
+@@ -210,6 +210,7 @@
+         );
+         assert_eq!(portable_query_kind(QueryKind::EffectiveWitnessRoute), None);
+         assert_eq!(portable_query_kind(QueryKind::ConformanceCandidateCatalog), None);
++        assert_eq!(portable_query_kind(QueryKind::DerivedDispatchCandidates), None);
+     }
+ 
+     #[test]
+@@ -220,8 +221,8 @@
+     }
+ 
+     #[test]
+-    fn all_52_query_kinds_have_an_explicit_persistence_contract() {
+-        assert_eq!(QueryKind::ALL.len(), 52);
++    fn all_query_kinds_have_an_explicit_persistence_contract() {
++        assert_eq!(QueryKind::ALL.len(), 53);
+         for kind in QueryKind::ALL {
+             let _ = canonical_query_persistence(kind);
+         }
+@@ -235,6 +236,7 @@
+         );
+         for kind in [
+             QueryKind::ConformanceCandidateCatalog,
++            QueryKind::DerivedDispatchCandidates,
+             QueryKind::ModuleBehaviorCatalog,
+             QueryKind::ModuleBehaviorRoute,
+         ] {
+--- a/telos-semantic/src/canonical_image.rs
++++ b/telos-semantic/src/canonical_image.rs
+@@ -372,6 +372,7 @@
+         | QueryKind::CheckedStaticBody => CanonicalQueryPersistence::OpenWorld,
+         QueryKind::SemanticComponent
+         | QueryKind::ConformanceCandidateCatalog
++        | QueryKind::DerivedDispatchCandidates
+         | QueryKind::ConstructorInitialization
+         | QueryKind::AttributeArgument
+         | QueryKind::CallableEffects
+--- a/telos-semantic/src/checker/context.rs
++++ b/telos-semantic/src/checker/context.rs
+@@ -6737,6 +6737,15 @@
+     /// selection is ambiguous. Selected witness dependencies alone cannot
+     /// detect a newly introduced competing conformance.
+     fn observe_trait_dispatch_candidates(&self, receiver: TypeId, selector: &Selector, side: DispatchSide) {
++        // This supplemental observation belongs to the live body query graph,
++        // not the portable CallableAnalysis dependency vocabulary.
++        if self.observation_db.is_some() && let Some(view) = self.conformance_semantics {
++            let key = QueryKey::DerivedDispatchCandidates(selector.clone(), side);
++            if !self.semantic_observations.borrow().contains_key(&key) {
++                let fingerprint = view.derived_candidate_fingerprint(selector, side, self.store);
++                self.semantic_observations.borrow_mut().insert(key, fingerprint);
++            }
++        }
+         if let Some(target_family) = crate::trait_dispatch::target_family_for_receiver(self.store, receiver) {
+             self.record_semantic_dependency(SemanticDependency::TraitDispatchBucket(crate::trait_dispatch::TraitDispatchBucketKey {
+                 target_family,
+--- a/telos-semantic/src/db/key.rs
++++ b/telos-semantic/src/db/key.rs
+@@ -283,6 +283,8 @@
+     ModuleStaticBindings(ModuleId),
+     /// Ordinary-checker facts and evaluator layout for one static body.
+     CheckedStaticBody(crate::static_definition::StaticBodyId),
++    /// Session-local guarded-rule discovery, including empty selector sets.
++    DerivedDispatchCandidates(Selector, crate::identity::DispatchSide),
+ }
+ 
+ /// Stable observability classification for every semantic database query.
+@@ -343,6 +345,7 @@
+     ModuleStaticBindingCatalog,
+     ModuleStaticBindings,
+     CheckedStaticBody,
++    DerivedDispatchCandidates,
+ }
+ 
+ impl QueryKind {
+@@ -351,7 +354,7 @@
+     /// Keep this list in one-to-one correspondence with [`QueryKey::kind`].
+     /// The artifact policy is also an exhaustive match, so adding a new query
+     /// requires choosing its persistence disposition explicitly.
+-    pub const ALL: [Self; 52] = [
++    pub const ALL: [Self; 53] = [
+         Self::ParsedModule,
+         Self::UnlinkedInterface,
+         Self::ResolvedImports,
+@@ -404,6 +407,7 @@
+         Self::ModuleStaticBindingCatalog,
+         Self::ModuleStaticBindings,
+         Self::CheckedStaticBody,
++        Self::DerivedDispatchCandidates,
+     ];
+ 
+     pub const fn count() -> usize {
+@@ -464,6 +468,7 @@
+             Self::ModuleStaticBindingCatalog => "module_static_binding_catalog",
+             Self::ModuleStaticBindings => "module_static_bindings",
+             Self::CheckedStaticBody => "checked_static_body",
++            Self::DerivedDispatchCandidates => "derived_dispatch_candidates",
+         }
+     }
+ }
+@@ -523,6 +528,7 @@
+             Self::ModuleStaticBindingCatalog(_) => QueryKind::ModuleStaticBindingCatalog,
+             Self::ModuleStaticBindings(_) => QueryKind::ModuleStaticBindings,
+             Self::CheckedStaticBody(_) => QueryKind::CheckedStaticBody,
++            Self::DerivedDispatchCandidates(..) => QueryKind::DerivedDispatchCandidates,
+         }
+     }
+ 
+--- a/telos-semantic/src/db/mod.rs
++++ b/telos-semantic/src/db/mod.rs
+@@ -1778,6 +1778,7 @@
+         QueryKey::ConformanceDispatch(impl_id) => Some(&impl_id.source_impl.module),
+         QueryKey::EffectiveWitnessRoute(route) => Some(&route.head.source_impl.module),
+         QueryKey::GenericConformance(key) => Some(&key.trait_ref.declaration.module),
++        QueryKey::DerivedDispatchCandidates(..) => None,
+         QueryKey::TraitDispatchBucket(bucket) => match &bucket.target_family {
+             crate::trait_dispatch::TraitDispatchTargetFamily::Declaration(decl) => Some(&decl.module),
+             crate::trait_dispatch::TraitDispatchTargetFamily::ExactEnumCase(variant) => Some(&variant.owner.module),
+--- a/telos-semantic/src/db/query.rs
++++ b/telos-semantic/src/db/query.rs
+@@ -3050,6 +3050,28 @@
+     QueryOutcome::Ready(())
+ }
+ 
++/// Publish a live-only guarded discovery root. Its fingerprint is independent
++/// of the existing portable explicit candidate bucket.
++pub(crate) fn refresh_derived_dispatch_candidates_root(
++    db: &mut SemanticDb,
++    selector: &telos_common::selector::Selector,
++    side: crate::identity::DispatchSide,
++    fingerprint: ProductFingerprint,
++) -> QueryOutcome<()> {
++    let key = QueryKey::DerivedDispatchCandidates(selector.clone(), side);
++    if db.ready_product_fingerprint(&key) == Some(fingerprint) && db.validate_ready(&key) {
++        return QueryOutcome::Ready(());
++    }
++    let mut hasher = StableHasher::new();
++    key.hash(&mut hasher);
++    let input = InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()));
++    if let Err(error) = db.publish_observed_ready(key.clone(), db.revision(), input, fingerprint,
++        crate::db::state::QueryValue::from_bytes([]), Vec::<crate::db::SemanticObservation>::new()) {
++        return query_failure(db, key, error);
++    }
++    QueryOutcome::Ready(())
++}
++
+ /// Publishes the source-owned, body-independent conformance-candidate
+ /// catalog for one module. Negative generic-conformance proofs observe this
+ /// root so adding/removing/changing a formal conformance contribution wakes
+@@ -3674,6 +3696,20 @@
+         }
+     }
+     for edge in dependencies {
++        if let QueryKey::DerivedDispatchCandidates(selector, side) = &edge.dependency {
++            let Some(view) = inputs.conformance_semantics else {
++                db.discard_for_recompute(key);
++                return QueryOutcome::Ready(CachedFormalDependencyReplay::RequiresRecomputation);
++            };
++            let fingerprint = view.derived_candidate_fingerprint(selector, *side, store);
++            match refresh_derived_dispatch_candidates_root(db, selector, *side, fingerprint) {
++                QueryOutcome::Ready(()) => continue,
++                QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
++                QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
++                QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
++                QueryOutcome::Failed(error) => return QueryOutcome::Failed(error),
++            }
++        }
+         let Some(dependency) = semantic_dependency_from_query_key(&edge.dependency) else {
+             continue;
+         };
+@@ -6092,6 +6128,13 @@
+                 _ => {}
+             }
+             reads.insert(key.clone(), (current, db.ready_product_fingerprint(&key)));
++        }
++        for (key, fingerprint) in observations {
++            if matches!(key, QueryKey::DerivedDispatchCandidates(..)) {
++                let current = db.dependency_fingerprint(key);
++                if current != Some(*fingerprint) { return None; }
++                reads.insert(key.clone(), (current, db.ready_product_fingerprint(key)));
++            }
+         }
+         for observation in declared_contract.into_iter().chain(definition) {
+             let key = &observation.dependency;
+@@ -7181,12 +7224,17 @@
+                     return query_failure(db, key, "callable body captured a self-dependency");
+                 }
+                 if let Some(&observed_fingerprint) = observations.get(&dependency) {
+-                    if matches!(
+-                        sem_dep,
+-                        crate::checker::analysis::SemanticDependency::TraitDispatchBucket(_)
+-                            | crate::checker::analysis::SemanticDependency::ConformanceDispatch(_)
+-                    ) && db.local_query_state(&dependency).is_none()
+-                        && db.dependency_fingerprint(&dependency).is_none()
++                    // A retired positive head can short-circuit retained replay
++                    // before an unchanged empty bucket is revalidated. The
++                    // current immutable discovery view owns bucket membership,
++                    // so refresh that root even if its old state still exists.
++                    // Positive witness roots keep the stricter lazy-only gate.
++                    let refresh_bucket = matches!(sem_dep, crate::checker::analysis::SemanticDependency::TraitDispatchBucket(_))
++                        && db.dependency_fingerprint(&dependency) != Some(observed_fingerprint);
++                    let lazy_dispatch = matches!(sem_dep, crate::checker::analysis::SemanticDependency::ConformanceDispatch(_))
++                        && db.local_query_state(&dependency).is_none()
++                        && db.dependency_fingerprint(&dependency).is_none();
++                    if (refresh_bucket || lazy_dispatch)
+                         && let Some(inputs) = formal_inputs
+                     {
+                         let outcome = ensure_formal_semantic_dependency_current_with_policy(db, sem_dep, inputs, store, Some(&mut budget), Some(cancel), true);
+@@ -7238,6 +7286,22 @@
+                     return query_failure(db, key, error);
+                 }
+             }
++            for (dependency, fingerprint) in &observations {
++                if let QueryKey::DerivedDispatchCandidates(selector, side) = dependency {
++                    let Some(view) = formal_inputs.and_then(|inputs| inputs.conformance_semantics) else {
++                        return query_blocked(db, key, BlockReason::SuppressedDependency);
++                    };
++                    let current = view.derived_candidate_fingerprint(selector, *side, store);
++                    match refresh_derived_dispatch_candidates_root(db, selector, *side, current) {
++                        QueryOutcome::Ready(()) => {}
++                        QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
++                        QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
++                        QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
++                        QueryOutcome::Failed(error) => return QueryOutcome::Failed(error),
++                    }
++                    recorder.record(dependency.clone(), *fingerprint);
++                }
++            }
+             if let Some(observation) = declared_contract_observation {
+                 recorder.record_observation(observation);
+             }
+@@ -7264,7 +7328,10 @@
+                 {
+                     query_blocked(db, key, BlockReason::UnavailableSemanticOwner(Box::new(dependency)))
+                 }
+-                Err(crate::db::LivePublicationError::StaleObservation { .. } | crate::db::LivePublicationError::StaleRevision { .. }) => {
++                Err(error @ (crate::db::LivePublicationError::StaleObservation { .. } | crate::db::LivePublicationError::StaleRevision { .. })) => {
++                    if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
++                        eprintln!("callable publication blocked: {key:?}: {error:?}");
++                    }
+                     query_blocked(db, key, BlockReason::SuppressedDependency)
+                 }
+                 Err(error) => query_failure(db, key, error.to_string()),
+--- a/telos-semantic/src/session.rs
++++ b/telos-semantic/src/session.rs
+@@ -9780,6 +9780,22 @@
+             ))?;
+         }
+ 
++        // Guarded rules are already formed. Refresh every previously observed
++        // selector/side (including empty roots) before retained bodies replay.
++        let observed_derived_keys = self.db.query_keys().filter_map(|key| match key {
++            QueryKey::DerivedDispatchCandidates(selector, side) => Some((selector.clone(), *side)),
++            _ => None,
++        }).collect::<Vec<_>>();
++        let mut changed_derived_candidate_keys = BTreeSet::new();
++        for (selector, side) in observed_derived_keys {
++            let key = QueryKey::DerivedDispatchCandidates(selector.clone(), side);
++            let fingerprint = conformance_semantics.derived_candidate_fingerprint(&selector, side, &self.store);
++            if self.db.ready_product_fingerprint(&key) != Some(fingerprint) {
++                changed_derived_candidate_keys.insert(key);
++            }
++            ready_or_error(crate::db::query::refresh_derived_dispatch_candidates_root(&mut self.db, &selector, side, fingerprint))?;
++        }
++
+         // One convergence router owns the revision transition frontier from
+         // this point onward. Barriers below consume only the provider domains
+         // that are semantically executable at that phase; unrelated work stays
+@@ -11036,6 +11052,7 @@
+             .cloned()
+             .map(QueryKey::ConformanceDispatch)
+             .chain(changed_bucket_keys)
++            .chain(changed_derived_candidate_keys)
+             .chain(changed_guarded_dispatch_roots)
+             .chain(changed_generic_conformance_roots)
+             .collect::<BTreeSet<_>>();
+@@ -17713,7 +17730,7 @@
+             crate::trait_dispatch::TraitDispatchTargetFamily::Declaration(decl) => Some(&decl.module),
+             crate::trait_dispatch::TraitDispatchTargetFamily::ExactEnumCase(variant) => Some(&variant.owner.module),
+         },
+-        QueryKey::EffectiveWitnessRoute(_) => None,
++        QueryKey::EffectiveWitnessRoute(_) | QueryKey::DerivedDispatchCandidates(..) => None,
+     }
+ }
+ 
+--- a/telos-semantic/src/trait_dispatch.rs
++++ b/telos-semantic/src/trait_dispatch.rs
+@@ -115,6 +115,33 @@
+ 
+     pub fn bucket_fingerprint(&self, key: &TraitDispatchBucketKey) -> ProductFingerprint {
+         self.trait_dispatch.bucket_fingerprint(key)
++    }
++
++    /// Session-local discovery fingerprint for guarded rules contributing to
++    /// this selector. Empty sets are explicit. No receiver-specific proof or
++    /// portable artifact identity is claimed by this root.
++    pub(crate) fn derived_candidate_fingerprint(&self, selector: &Selector, side: DispatchSide, store: &TypeStore) -> ProductFingerprint {
++        let mut hasher = telos_type_meta::stable_hash::StableHasher::new();
++        "derived-dispatch-candidates-v1".hash(&mut hasher);
++        selector.hash(&mut hasher);
++        side.hash(&mut hasher);
++        for (declaration, requirements) in self.trait_surfaces.requirements_for_selector(selector, side) {
++            let rules = self.derived_conformance_rules.rules_for_trait(&declaration);
++            if rules.is_empty() {
++                continue;
++            }
++            declaration.hash(&mut hasher);
++            requirements.hash(&mut hasher);
++            if let Some(surface) = self.trait_surfaces.get(&declaration) {
++                crate::db::fingerprint::trait_surface_product_fingerprint(surface, store).hash(&mut hasher);
++            }
++            rules.len().hash(&mut hasher);
++            for rule in rules {
++                rule.head_id.hash(&mut hasher);
++                rule.fingerprint.hash(&mut hasher);
++            }
++        }
++        ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
+     }
+ 
+     pub fn fingerprint(&self, store: &crate::types::store::TypeStore) -> ProductFingerprint {
+--- a/telos-semantic/tests/semantic/incremental/combined_conformance.rs
++++ b/telos-semantic/tests/semantic/incremental/combined_conformance.rs
+@@ -220,3 +220,69 @@
+         prior = Some((fp, body_revision));
+     }
+ }
++
++/// Guarded rules contribute through selector discovery even when no explicit
++/// receiver-family bucket exists. Their live-only root must observe absence,
++/// admission, condition changes, competing candidates and deletion.
++#[test]
++fn ordinary_guarded_dispatch_observes_selector_candidate_emergence() {
++    use telos_common::selector::Selector;
++    use telos_semantic::identity::{DeclarationId, DispatchSide};
++    use telos_semantic::diagnostic::DiagnosticCode;
++    use telos_semantic::trait_dispatch::{TraitDispatchBucketKey, TraitDispatchTargetFamily};
++    let module = module_id();
++    let base = r#"
++trait Gate {}
++trait Extra {}
++trait Tagged { tag -> String { "tag" } }
++trait Other { other -> String { "other" } }
++trait Named { tag -> String { "named" } }
++class Subject {}
++impl Gate for Subject {}
++class Caller { read(_ user: Subject) -> String { user.tag } }
++"#;
++    let unrelated = format!("{base}\nimpl<T> Other for T where T |= Gate {{}}\n");
++    let one = format!("{unrelated}\nimpl<T> Tagged for T where T |= Gate {{}}\n");
++    let tightened = one.replace("Tagged for T where T |= Gate", "Tagged for T where T |= Gate, T |= Extra");
++    let competing = format!("{one}\nimpl Named for Subject {{}}\n");
++    let selector = Selector::getter("tag").unwrap();
++    let key = QueryKey::DerivedDispatchCandidates(selector.clone(), DispatchSide::Instance);
++    let explicit = QueryKey::TraitDispatchBucket(TraitDispatchBucketKey {
++        target_family: TraitDispatchTargetFamily::Declaration(DeclarationId::new(module.clone(), "Subject".into())),
++        selector, side: DispatchSide::Instance,
++    });
++    let mut session = SemanticWorkspaceSession::new();
++    let mut prior = None;
++    for (index, source) in [base, &unrelated, &one, &tightened, &one, &competing, &one, &unrelated].into_iter().enumerate() {
++        let revision = index as u64 + 1;
++        eprintln!("guarded dispatch step {index}");
++        let update = session.update(single_module_input(module.clone(), source, revision)).unwrap_or_else(|error| panic!("incremental guarded dispatch step {index}: {error:?}"));
++        let cold = SemanticWorkspaceSession::new().update(single_module_input(module.clone(), source, revision)).expect("cold guarded dispatch");
++        let owner = DeclarationId::new(module.clone(), "Caller".into());
++        let callable = update.snapshot.callable_analyses.keys().find(|id| id.try_declaration_owner() == Some(&owner) && id.selector.encode() == "read(_)").expect("caller");
++        let body = QueryKey::CallableBody(callable.clone());
++        let fp = session.db().ready_product_fingerprint(&key).expect("guarded candidate root, even empty");
++        let explicit_fp = session.db().ready_product_fingerprint(&explicit).expect("explicit candidate root");
++        assert!(session.db().index().dependencies_of(&body).expect("body edges").iter().any(|edge| edge.dependency == key && edge.observed_fingerprint == fp), "observed guarded candidate root at step {index}");
++        assert_eq!(update.snapshot.diagnostics, cold.snapshot.diagnostics, "cold diagnostics step {index}");
++        let selected = |snapshot: &SemanticSnapshot| snapshot.callable_analyses.get(callable).expect("caller analysis").expressions.values().filter(|expr| expr.trait_dispatch.is_some()).count();
++        assert_eq!(selected(&update.snapshot), selected(&cold.snapshot), "cold selection parity step {index}");
++        assert_eq!(selected(&update.snapshot), usize::from(matches!(index, 2 | 4 | 6)), "selected guarded candidate step {index}");
++        assert_eq!(update.snapshot.all_diagnostics().any(|d| d.code == DiagnosticCode::TraitDispatchAmbiguous), index == 5, "ambiguity step {index}");
++        let body_revision = session.db().query_state(&body).and_then(|state| state.revision()).expect("body revision");
++        if let Some((old_fp, old_explicit, old_revision)) = prior {
++            if matches!(index, 1 | 5 | 6) {
++                assert_eq!(fp, old_fp, "unrelated or explicit-only change must preserve derived discovery root");
++            } else {
++                assert_ne!(fp, old_fp, "guarded rule change must alter root at step {index}");
++            }
++            if !matches!(index, 5 | 6) {
++                assert_eq!(explicit_fp, old_explicit, "guarded rule change must not alter explicit bucket");
++            }
++            if index != 1 {
++                assert_ne!(body_revision, old_revision, "affected body rechecked at step {index}");
++            }
++        }
++        prior = Some((fp, explicit_fp, body_revision));
++    }
++}

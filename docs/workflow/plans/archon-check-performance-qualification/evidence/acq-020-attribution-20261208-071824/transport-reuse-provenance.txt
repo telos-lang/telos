@@ -1,0 +1,6 @@
+524240a4cfbc9815b77f7bc1ce708771cceb28a0c816f757e36e498034b611af  /Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/archon
+8963c6a31359dd66fbb0ca47962a766439ff5fba45f1eb3afec4e8ebfea4a54f  /Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/archon.acq020-attribution
+b5bc10a306878e3e66169a897301bd64a74f42e1bc2f7b1615bd40e3569a1f6c  /Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/archon.before-acq020-attribution
+1821b335e90bcb324c4ec0bc1e107fd4fe3dd205fd7539987f1b0359467bd6a8  artifacts/universe.telosc
+Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s5   460Gi   412Gi   6.7Gi    99%    3.6M   70M    5%   /System/Volumes/Data

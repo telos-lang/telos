@@ -1,0 +1,14 @@
+89fa9338f45d5be29527602568db8453853e3abb
+524240a4cfbc9815b77f7bc1ce708771cceb28a0c816f757e36e498034b611af  /Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/archon
+8963c6a31359dd66fbb0ca47962a766439ff5fba45f1eb3afec4e8ebfea4a54f  /Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/archon.before-acq020-transport
+1821b335e90bcb324c4ec0bc1e107fd4fe3dd205fd7539987f1b0359467bd6a8  artifacts/universe.telosc
+Darwin arm64
+rustc 1.99.0-nightly (af3d95584 2026-07-09)
+binary: rustc
+commit-hash: af3d95584dbddcae597890340995509a7fb47a50
+commit-date: 2026-07-09
+host: aarch64-apple-darwin
+release: 1.99.0-nightly
+LLVM version: 22.1.8
+Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s5   460Gi   412Gi   6.7Gi    99%    3.6M   70M    5%   /System/Volumes/Data

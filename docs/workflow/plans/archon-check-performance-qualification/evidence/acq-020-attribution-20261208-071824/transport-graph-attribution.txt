@@ -1,0 +1,28 @@
+
+docs/workflow/plans/archon-check-performance-qualification/evidence/acq-020-attribution-20261208-071824/ecom-transport-reuse/D0-build.json
+  command=38622.610 ms; graph=192.914 ms (4 captures)
+  node_capture=173.426 ms; canonicalization=8.371 ms
+  incremental_graph.dependencies_per_node: {'count': 8491, 'sum': 6030, 'max': 11}
+  incremental_graph.dependency_conversion_ns: {'count': 8491, 'sum': 50868623, 'max': 86167}
+  incremental_graph.node_capture_ns: {'count': 8491, 'sum': 150074042, 'max': 5314292}
+  incremental_graph.source_revision_bytes: {'count': 8, 'sum': 913532, 'max': 157707}
+  incremental_graph.source_revision_files: {'count': 8, 'sum': 278, 'max': 44}
+  incremental_graph.source_revision_fingerprint_ns: {'count': 4, 'sum': 13715709, 'max': 5284000}
+  incremental_graph.source_revision_reused: {'count': 14093, 'sum': 14093, 'max': 1}
+  incremental_graph.source_revision_verify_ns: {'count': 4, 'sum': 11056957, 'max': 3568583}
+  incremental_graph.stable_query_key_ns: {'count': 8545, 'sum': 92916040, 'max': 5311458}
+  fallback requests=14097; initial scans=4; verification scans=4; hits=14093; changed=0
+
+docs/workflow/plans/archon-check-performance-qualification/evidence/acq-020-attribution-20261208-071824/ecom-transport-reuse/E2-private-dependency-body.json
+  command=17336.697 ms; graph=42.207 ms (1 captures)
+  node_capture=37.825 ms; canonicalization=1.665 ms
+  incremental_graph.dependencies_per_node: {'count': 1866, 'sum': 1171, 'max': 6}
+  incremental_graph.dependency_conversion_ns: {'count': 1866, 'sum': 10989857, 'max': 66000}
+  incremental_graph.node_capture_ns: {'count': 1866, 'sum': 33110691, 'max': 2995500}
+  incremental_graph.source_revision_bytes: {'count': 2, 'sum': 180298, 'max': 90149}
+  incremental_graph.source_revision_files: {'count': 2, 'sum': 76, 'max': 38}
+  incremental_graph.source_revision_fingerprint_ns: {'count': 1, 'sum': 2953459, 'max': 2953459}
+  incremental_graph.source_revision_reused: {'count': 3041, 'sum': 3041, 'max': 1}
+  incremental_graph.source_revision_verify_ns: {'count': 1, 'sum': 2695042, 'max': 2695042}
+  incremental_graph.stable_query_key_ns: {'count': 1871, 'sum': 20630911, 'max': 2989500}
+  fallback requests=3042; initial scans=1; verification scans=1; hits=3041; changed=0

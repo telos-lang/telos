@@ -1,0 +1,536 @@
+--- a/telos-core/src/incremental/engine.rs
++++ b/telos-core/src/incremental/engine.rs
+@@ -187,6 +187,46 @@
+     pub interface_digest: ArtifactDigest,
+ }
+ 
++/// A prior semantic generation independently admitted under the current exact
++/// dependency closure. Changed source inputs can seed revalidation, but never
++/// authorize an unchanged-check result.
++#[derive(Debug)]
++pub enum SemanticPrior<P> {
++    Unavailable,
++    Fresh(P),
++    ChangedSources(P),
++}
++
++/// Classifies dependency changes without treating the module-world digest as
++/// complete semantic interface authority. Only Exact authorizes existing reuse.
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub enum DependencyChange {
++    Exact,
++    SameModuleWorld,
++    InterfaceOrTopologyChanged,
++}
++
++/// Manifest dependency names, artifact digests and module-world digests are
++/// compared independently. Duplicate names and changed Universe/configuration
++/// are conservatively excluded from the same-module-world candidate class.
++pub fn classify_dependency_changes(previous: &[super::manifest::DependencyManifestEntry], current: &[ResolvedDependencyArtifact]) -> DependencyChange {
++    let mut old = previous.iter().map(|d| (&d.name, d.artifact_digest, d.interface_digest)).collect::<Vec<_>>();
++    let mut new = current.iter().map(|d| (&d.name, d.artifact_digest, d.interface_digest)).collect::<Vec<_>>();
++    old.sort_unstable();
++    new.sort_unstable();
++    if old == new {
++        return DependencyChange::Exact;
++    }
++    if old.len() != new.len() || old.windows(2).any(|w| w[0].0 == w[1].0) || new.windows(2).any(|w| w[0].0 == w[1].0) {
++        return DependencyChange::InterfaceOrTopologyChanged;
++    }
++    if old.iter().zip(&new).all(|(a, b)| a.0 == b.0 && a.2 == b.2 && (!a.0.starts_with('@') || a.1 == b.1)) {
++        DependencyChange::SameModuleWorld
++    } else {
++        DependencyChange::InterfaceOrTopologyChanged
++    }
++}
++
+ /// Build request specifying inputs, options, and target directories.
+ #[derive(Clone, Debug)]
+ pub struct BuildRequest<'a> {
+@@ -378,13 +418,30 @@
+     where
+         V: FnOnce(&GenerationManifest, &[u8]) -> Result<(), String>,
+     {
++        Ok(matches!(self.probe_semantic_prior_impl(request, false, validate_cached)?, SemanticPrior::Fresh(())))
++    }
++
++    /// Acquires an independently validated typed prior for check-only semantic
++    /// revalidation. A changed-source result must execute ordinary semantic
++    /// analysis with the admitted prior as a seed; it is not a freshness hit.
++    pub fn probe_semantic_prior<P, V>(&self, request: &BuildRequest<'_>, validate_cached: V) -> Result<SemanticPrior<P>, BuildError<()>>
++    where
++        V: FnOnce(&GenerationManifest, &[u8]) -> Result<P, String>,
++    {
++        self.probe_semantic_prior_impl(request, true, validate_cached)
++    }
++
++    fn probe_semantic_prior_impl<P, V>(&self, request: &BuildRequest<'_>, allow_changed_sources: bool, validate_cached: V) -> Result<SemanticPrior<P>, BuildError<()>>
++    where
++        V: FnOnce(&GenerationManifest, &[u8]) -> Result<P, String>,
++    {
+         if request.force_cold || !request.state_dir.exists() {
+-            return Ok(false);
++            return Ok(SemanticPrior::Unavailable);
+         }
+         let state = PackageStateDir::open(request.state_dir)?;
+         let _lock = state.lock()?;
+         let Some(previous_generation_id) = state.read_current(&request.profile) else {
+-            return Ok(false);
++            return Ok(SemanticPrior::Unavailable);
+         };
+         let Some(prev) = state.read_manifest(&previous_generation_id).ok().filter(|manifest| {
+             manifest.build_key == previous_generation_id
+@@ -392,43 +449,37 @@
+                 && manifest.package_namespace == request.package_namespace
+                 && manifest.package_version == request.package_version
+                 && manifest.profile == request.profile
++                && manifest.objects.contains(&manifest.artifact_digest)
+         }) else {
+-            return Ok(false);
++            return Ok(SemanticPrior::Unavailable);
+         };
+         let producer_fps = request.producer_fingerprints();
+         if prev.producer_fingerprints.frontend != producer_fps.frontend
+             || prev.producer_fingerprints.semantic != producer_fps.semantic
+             || prev.producer_fingerprints.shared != producer_fps.shared
+         {
+-            return Ok(false);
++            return Ok(SemanticPrior::Unavailable);
+         }
+         let (_, module_fingerprints, _) = self.scan_and_hash_sources(request, &state)?;
+-        if prev.module_fingerprints != module_fingerprints {
+-            return Ok(false);
+-        }
+-        let mut old_dependencies = prev
+-            .dependencies
+-            .iter()
+-            .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
+-            .collect::<Vec<_>>();
+-        let mut new_dependencies = request
+-            .dependencies
+-            .iter()
+-            .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
+-            .collect::<Vec<_>>();
+-        old_dependencies.sort();
+-        new_dependencies.sort();
+-        if old_dependencies != new_dependencies {
+-            return Ok(false);
++        let unchanged_sources = prev.module_fingerprints == module_fingerprints;
++        if !unchanged_sources && !allow_changed_sources {
++            return Ok(SemanticPrior::Unavailable);
++        }
++        if classify_dependency_changes(&prev.dependencies, request.dependencies) != DependencyChange::Exact {
++            return Ok(SemanticPrior::Unavailable);
+         }
+         let Some(bytes) = fs::read(state.object_path(&prev.artifact_digest))
+             .ok()
+             .filter(|bytes| ArtifactDigest::digest(bytes) == prev.artifact_digest)
+         else {
+-            return Ok(false);
++            return Ok(SemanticPrior::Unavailable);
+         };
+         crate::perf_counter!(telos_observability::PerfCounter::PriorObjectReadCount, 1);
+-        Ok(validate_cached(&prev, &bytes).is_ok())
++        Ok(match validate_cached(&prev, &bytes) {
++            Ok(value) if unchanged_sources => SemanticPrior::Fresh(value),
++            Ok(value) => SemanticPrior::ChangedSources(value),
++            Err(_) => SemanticPrior::Unavailable,
++        })
+     }
+ 
+     fn build_inner<P, F, V, W, E>(
+--- a/telos-core/src/incremental/mod.rs
++++ b/telos-core/src/incremental/mod.rs
+@@ -6,7 +6,7 @@
+ 
+ pub use engine::{
+     BuildError, BuildReport, BuildRequest, BuildStats, ColdCause, CompiledArtifact, Disposition, FailPoint, IncrementalBuilder, PhaseTimings, PriorBuild,
+-    ResolvedDependencyArtifact, set_failpoint,
++    DependencyChange, ResolvedDependencyArtifact, SemanticPrior, classify_dependency_changes, set_failpoint,
+ };
+ pub use manifest::{GenerationManifest, MANIFEST_MAGIC, MANIFEST_SCHEMA_VERSION, ManifestError};
+ pub use state::{PackageStateDir, QUERY_GRAPH_DIGEST_DOMAIN, STATE_SCHEMA_VERSION, SourceStatEntry, SourceStatIndex, StateDirError, StateLockGuard};
+--- a/telos-core/src/modules/package_executable.rs
++++ b/telos-core/src/modules/package_executable.rs
+@@ -250,6 +250,32 @@
+     prior_incremental_graph: Option<&telos_semantic::incremental::IncrementalQueryGraphV1>,
+ ) -> Result<(BuiltPackageTelosc, super::package_image::PackageIncrementalCaptureStats), TeloscArtifactError> {
+     let target_role = graph.test_target_role.clone();
++    let (prefix, root, seed, project_mismatch_reason) = prepare_incremental_package_capture(&graph, universe, limits, prior_loaded, prior_incremental_graph)?;
++    let (image, mut capture_stats) = PackageCompilerImage::capture_from_resolved_root_with_seed(
++        root,
++        Arc::clone(&prefix.base),
++        Arc::new(universe.header().clone()),
++        Arc::clone(universe.availability()),
++        limits,
++        seed,
++    )
++    .map_err(TeloscArtifactError::PackageCompilerImage)?;
++    if capture_stats.warm_start_rejection.is_none() {
++        capture_stats.warm_start_rejection = project_mismatch_reason;
++    }
++    let built = freeze_full_package(image, prefix, universe, limits, options, target_role.as_ref())?;
++    Ok((built, capture_stats))
++}
++
++// The prior has been independently admitted against the exact current
++// dependency closure. Reuse the existing native-store lineage and seed path.
++fn prepare_incremental_package_capture<'a>(
++    graph: &ResolvedPackageGraph,
++    universe: &LoadedUniverseArtifact,
++    limits: &ValidationLimits,
++    prior_loaded: &'a LoadedPackageArtifact,
++    prior_incremental_graph: Option<&'a telos_semantic::incremental::IncrementalQueryGraphV1>,
++) -> Result<(AdmittedPackageSet, super::package_image::ResolvedPackageRoot, super::package_image::PackageSemanticSessionSeed<'a>, Option<String>), TeloscArtifactError> {
+     let dep_refs = graph.dependency_artifacts.as_slices();
+     let (prefix, mut projects) = if let Some((reused_prefix, reused_projects)) = prior_loaded.reuse_dependency_prefix(universe, &dep_refs, limits)? {
+         (reused_prefix, reused_projects)
+@@ -310,27 +336,26 @@
+         )
+     };
+ 
+-    let (image, mut capture_stats) = PackageCompilerImage::capture_from_resolved_root_with_seed(
+-        super::package_image::ResolvedPackageRoot {
+-            projects,
+-            project,
+-            package_name,
+-            package_version,
+-            entry_path,
+-            source_root,
+-        },
+-        Arc::clone(&prefix.base),
+-        Arc::new(universe.header().clone()),
+-        Arc::clone(universe.availability()),
+-        limits,
+-        seed,
++    let root = super::package_image::ResolvedPackageRoot { projects, project, package_name, package_version, entry_path, source_root };
++    Ok((prefix, root, seed, project_mismatch_reason))
++}
++
++/// Check changed source using an independently admitted prior semantic seed.
++/// No root artifact is written and no executable or portable graph is built.
++pub(crate) fn check_incremental_package_from_resolved_graph(
++    graph: ResolvedPackageGraph,
++    universe: &LoadedUniverseArtifact,
++    limits: &ValidationLimits,
++    prior_loaded: &LoadedPackageArtifact,
++) -> Result<(), TeloscArtifactError> {
++    let Ok((prefix, root, seed, _)) = prepare_incremental_package_capture(&graph, universe, limits, prior_loaded, None) else {
++        return check_package_from_resolved_graph(graph, universe, limits);
++    };
++    crate::perf_span_result!(
++        telos_observability::PerfPhase::PackageCapture,
++        || PackageCompilerImage::check_resolved_root_with_seed(root, Arc::clone(&prefix.base), Arc::new(universe.header().clone()), Arc::clone(universe.availability()), limits, seed).map_err(TeloscArtifactError::PackageCompilerImage),
++        |_| telos_observability::PerfOutcome::OtherFailure,
+     )
+-    .map_err(TeloscArtifactError::PackageCompilerImage)?;
+-    if capture_stats.warm_start_rejection.is_none() {
+-        capture_stats.warm_start_rejection = project_mismatch_reason;
+-    }
+-    let built = freeze_full_package(image, prefix, universe, limits, options, target_role.as_ref())?;
+-    Ok((built, capture_stats))
+ }
+ 
+ /// Extracts the documentation and documentation diagnostics of a resolved
+@@ -1496,6 +1521,12 @@
+ }
+ 
+ impl LoadedPackageArtifact {
++    pub(crate) fn admitted_source_digest(&self) -> Option<ArtifactDigest> {
++        self.set.base.generations().iter()
++            .find(|generation| generation.modules.owns_project(telos_modules::ProjectIdentity::Resolved(self.project)))?
++            .world.portable_compatibility().map(|identity| identity.source_digest)
++    }
++
+     pub(crate) fn reuse_dependency_prefix(
+         &self,
+         universe: &LoadedUniverseArtifact,
+--- a/telos-core/src/modules/package_image.rs
++++ b/telos-core/src/modules/package_image.rs
+@@ -267,16 +267,18 @@
+         availability: Arc<telos_modules::AvailabilityContract>,
+         limits: &ValidationLimits,
+     ) -> Result<(), PackageCompilerImageError> {
+-        Self::capture_resolved_root_in_mode(
+-            root,
+-            base,
+-            base_header,
+-            availability,
+-            limits,
+-            PackageSemanticSessionSeed::Cold,
+-            PackageCaptureMode::CheckOnly,
+-        )
+-        .map(|_| ())
++        Self::check_resolved_root_with_seed(root, base, base_header, availability, limits, PackageSemanticSessionSeed::Cold)
++    }
++
++    pub(crate) fn check_resolved_root_with_seed(
++        root: ResolvedPackageRoot,
++        base: Arc<ComposedArtifactSemanticBase>,
++        base_header: Arc<TeloscHeaderV2>,
++        availability: Arc<telos_modules::AvailabilityContract>,
++        limits: &ValidationLimits,
++        session_seed: PackageSemanticSessionSeed<'_>,
++    ) -> Result<(), PackageCompilerImageError> {
++        Self::capture_resolved_root_in_mode(root, base, base_header, availability, limits, session_seed, PackageCaptureMode::CheckOnly).map(|_| ())
+     }
+ 
+     /// Shared capture body. Returns `None` only for [`PackageCaptureMode::CheckOnly`].
+--- a/telos-core/src/toolchain/execute.rs
++++ b/telos-core/src/toolchain/execute.rs
+@@ -156,21 +156,9 @@
+             } else if canonical_framework.is_some() {
+                 rejection = Some("canonical testing framework requires a cold build".into());
+             } else {
+-                let mut old_deps = prior
+-                    .manifest
+-                    .dependencies
+-                    .iter()
+-                    .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
+-                    .collect::<Vec<_>>();
+-                let mut new_deps = request
+-                    .dependencies
+-                    .iter()
+-                    .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
+-                    .collect::<Vec<_>>();
+-                old_deps.sort();
+-                new_deps.sort();
+-                if old_deps != new_deps {
+-                    rejection = Some("package dependencies changed".into());
++                let dependency_change = crate::incremental::classify_dependency_changes(&prior.manifest.dependencies, request.dependencies);
++                if dependency_change != crate::incremental::DependencyChange::Exact {
++                    rejection = Some(format!("package dependencies changed: {dependency_change:?}"));
+                 } else {
+                     prior_loaded = Some(loaded);
+                     prior_graph_for_incremental = prior.incremental_graph;
+@@ -259,19 +247,9 @@
+             if canonical_framework.is_some() {
+                 return Err("canonical testing framework requires a cold build".into());
+             }
+-            let mut old_deps = manifest
+-                .dependencies
+-                .iter()
+-                .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
+-                .collect::<Vec<_>>();
+-            let mut new_deps = dependencies
+-                .iter()
+-                .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
+-                .collect::<Vec<_>>();
+-            old_deps.sort();
+-            new_deps.sort();
+-            if old_deps != new_deps {
+-                return Err("package dependencies changed".into());
++            let dependency_change = crate::incremental::classify_dependency_changes(&manifest.dependencies, &dependencies);
++            if dependency_change != crate::incremental::DependencyChange::Exact {
++                return Err(format!("package dependencies changed: {dependency_change:?}"));
+             }
+             Ok(())
+         },
+@@ -480,12 +458,27 @@
+                     producer_override: None,
+                 };
+                 let dep_slices = graph.dependency_artifacts.as_slices();
+-                if let Ok(true) = crate::incremental::IncrementalBuilder.probe_semantic_freshness(&request, |_, bytes| {
+-                    crate::modules::package_executable::load_package_telosc_from_slices(bytes, universe, &dep_slices, limits)
+-                        .map(|_| ())
+-                        .map_err(|error| error.to_string())
+-                }) {
+-                    return Ok(());
++                use crate::incremental::SemanticPrior;
++                let prior = crate::incremental::IncrementalBuilder.probe_semantic_prior(&request, |manifest, bytes| {
++                    let loaded = crate::modules::package_executable::load_package_telosc_from_slices(bytes, universe, &dep_slices, limits)
++                        .map_err(|error| error.to_string())?;
++                    if loaded.admitted_source_digest() != Some(manifest.source_digest) {
++                        return Err("prior package source provenance disagrees with its source manifest".into());
++                    }
++                    match &loaded.identity {
++                        telos_type_meta::identity::StableProjectRef::Package { package, version, .. }
++                            if package.as_ref() == root.package.name.as_str() && version.as_ref() == root.package.version.as_str() => {}
++                        _ => return Err("prior package identity disagrees with check root".into()),
++                    }
++                    Ok(loaded)
++                });
++                match prior {
++                    Ok(SemanticPrior::Fresh(_)) => return Ok(()),
++                    Ok(SemanticPrior::ChangedSources(loaded)) => {
++                        crate::modules::package_executable::check_incremental_package_from_resolved_graph(graph, universe, limits, &loaded)?;
++                        return Ok(());
++                    }
++                    _ => {}
+                 }
+             }
+             check_package_from_resolved_graph(graph, universe, limits)?;
+--- a/telos-core/tests/core/modules/plan_parity.rs
++++ b/telos-core/tests/core/modules/plan_parity.rs
+@@ -420,6 +420,18 @@
+     assert!(matches!(initial.disposition, Disposition::Cold(_)));
+     let initial_bytes = std::fs::read(&destination).unwrap();
+ 
++    // Check-only capture may acquire the prior typed generation, but must not
++    // bless changed source or replace the full-build generation.
++    check_package_with_state(&validated, &fixture.universe, &fixture.limits, &state_path).unwrap();
++    let main_path = fixture.app_dir.join("src/main.telos");
++    let original_main = std::fs::read(&main_path).unwrap();
++    std::fs::write(&main_path, "import app.helper\nlet answer: Int = \"not an int\"\nSystem.print(answer)\n").unwrap();
++    assert!(check_package(&validated, &fixture.universe, &fixture.limits).is_err());
++    assert!(check_package_with_state(&validated, &fixture.universe, &fixture.limits, &state_path).is_err());
++    std::fs::write(&main_path, &original_main).unwrap();
++    assert_eq!(std::fs::read(&destination).unwrap(), initial_bytes);
++    check_package_with_state(&validated, &fixture.universe, &fixture.limits, &state_path).unwrap();
++
+     // 2. No-op rebuild.
+     let noop = build_package_artifact_incremental(&validated, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
+     assert_eq!(noop.disposition, Disposition::Unchanged);
+@@ -431,6 +443,9 @@
+         "import app.helper\nlet answer = helper.Helper.value.toString() + \"!\"\nSystem.print(answer)\n",
+     )
+     .unwrap();
++    check_package(&validated, &fixture.universe, &fixture.limits).unwrap();
++    check_package_with_state(&validated, &fixture.universe, &fixture.limits, &state_path).unwrap();
++    assert_eq!(std::fs::read(&destination).unwrap(), initial_bytes, "check must not publish a new executable");
+     let body_inc = build_package_artifact_incremental(&validated, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
+     assert_eq!(body_inc.disposition, Disposition::Incremental, "expected incremental disposition, got {:?}", body_inc.disposition);
+     assert!(
+--- a/telos-core/tests/incremental.rs
++++ b/telos-core/tests/incremental.rs
+@@ -785,8 +785,10 @@
+     let report = builder.build_with_compiler(&request, dummy_compiler).unwrap();
+     assert_eq!(report.disposition, Disposition::Cold(ColdCause::NoState));
+ 
+-    // Exact match -> hit.
++    // Exact match -> hit, returning the validator's typed authority.
+     assert!(builder.probe_semantic_freshness(&request, |_, _| Ok(())).unwrap());
++    use telos_core::incremental::SemanticPrior;
++    assert!(matches!(builder.probe_semantic_prior(&request, |_, _| Ok(42u32)).unwrap(), SemanticPrior::Fresh(42)));
+ 
+     // Admission failure -> miss (fail closed).
+     assert!(!builder.probe_semantic_freshness(&request, |_, _| Err("rejected".into())).unwrap());
+@@ -821,6 +823,12 @@
+     )
+     .unwrap();
+     assert!(!builder.probe_semantic_freshness(&request, |_, _| Ok(())).unwrap());
++    assert!(matches!(builder.probe_semantic_prior(&request, |_, _| Ok(42u32)).unwrap(), SemanticPrior::ChangedSources(42)));
++    assert!(matches!(builder.probe_semantic_prior(&request, |_, _| Err::<u32, _>("rejected".into())).unwrap(), SemanticPrior::Unavailable));
++    let mut different_dependencies = request.clone();
++    let deps = [telos_core::incremental::ResolvedDependencyArtifact { name: "changed".into(), artifact_digest: ArtifactDigest([1; 32]), interface_digest: ArtifactDigest([2; 32]) }];
++    different_dependencies.dependencies = &deps;
++    assert!(matches!(builder.probe_semantic_prior(&different_dependencies, |_, _| -> Result<u32, String> { panic!("changed dependencies must not be admitted as a prior") }).unwrap(), SemanticPrior::Unavailable));
+     fs::write(pkg_root.join("main.telos"), orig).unwrap();
+     assert!(builder.probe_semantic_freshness(&request, |_, _| Ok(())).unwrap());
+ 
+@@ -828,6 +836,28 @@
+     let state = PackageStateDir::open(&state_dir).unwrap();
+     fs::write(state.object_path(&report.artifact_digest), b"corrupt").unwrap();
+     assert!(!builder.probe_semantic_freshness(&request, |_, _| Ok(())).unwrap());
++}
++
++#[test]
++fn dependency_change_classification_is_not_semantic_authority() {
++    use telos_core::incremental::{DependencyChange, ResolvedDependencyArtifact, classify_dependency_changes};
++    use telos_core::incremental::manifest::DependencyManifestEntry;
++    let old = vec![
++        DependencyManifestEntry { name: "dep@1".into(), artifact_digest: ArtifactDigest([1; 32]), interface_digest: ArtifactDigest([2; 32]) },
++        DependencyManifestEntry { name: "@universe".into(), artifact_digest: ArtifactDigest([3; 32]), interface_digest: ArtifactDigest([4; 32]) },
++    ];
++    let mut new = old.iter().map(|d| ResolvedDependencyArtifact { name: d.name.clone(), artifact_digest: d.artifact_digest, interface_digest: d.interface_digest }).collect::<Vec<_>>();
++    new.reverse();
++    assert_eq!(classify_dependency_changes(&old, &new), DependencyChange::Exact);
++    new[1].artifact_digest = ArtifactDigest([5; 32]);
++    assert_eq!(classify_dependency_changes(&old, &new), DependencyChange::SameModuleWorld);
++    new[1].interface_digest = ArtifactDigest([6; 32]);
++    assert_eq!(classify_dependency_changes(&old, &new), DependencyChange::InterfaceOrTopologyChanged);
++    new[1].interface_digest = old[0].interface_digest;
++    new[0].artifact_digest = ArtifactDigest([7; 32]);
++    assert_eq!(classify_dependency_changes(&old, &new), DependencyChange::InterfaceOrTopologyChanged);
++    new.pop();
++    assert_eq!(classify_dependency_changes(&old, &new), DependencyChange::InterfaceOrTopologyChanged);
+ }
+ 
+ /// Historical lookup is only enabled for the typed validated build path.
+--- a/telos-semantic/src/artifact/import.rs
++++ b/telos-semantic/src/artifact/import.rs
+@@ -5097,6 +5097,28 @@
+     pub bindings: Vec<(u32, crate::types::denotation::SemanticDenotation)>,
+ }
+ 
++// This imports expression denotations only. The full public importer still
++// owns validation of both row families. Callable-analysis reconstruction has
++// already imported and validated every binding row before calling this helper.
++fn import_callable_expression_denotations(
++    record: &telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2,
++    relocation: &TypeRelocation,
++    allocations: &mut AllocationBudget,
++) -> Result<Vec<(u32, crate::types::denotation::SemanticDenotation)>, ArtifactError> {
++    let mut expressions = allocations
++        .vector::<(u32, crate::types::denotation::SemanticDenotation)>(record.expressions.len())
++        .map_err(allocation_error)?;
++    for (index, expression) in record.expressions.iter().enumerate() {
++        if expression.ordinal as usize != index {
++            return Err(referential("callable expression rows are not dense and ordinal-sorted"));
++        }
++        if let Some(denotation) = &expression.denotation {
++            expressions.push((expression.ordinal, import_semantic_denotation_inner(denotation, relocation, allocations)?));
++        }
++    }
++    Ok(expressions)
++}
++
+ /// Imports expression/binding denotations using the shared type relocation.
+ /// Static applications remain rejected until their checked-body rows are retained.
+ pub fn import_callable_denotations(
+@@ -5105,17 +5127,7 @@
+     allocations: &mut AllocationBudget,
+ ) -> Result<ImportedCallableDenotations, ArtifactError> {
+     let mut child = allocations.child(allocations.remaining());
+-    let mut expressions = child
+-        .vector::<(u32, crate::types::denotation::SemanticDenotation)>(record.expressions.len())
+-        .map_err(allocation_error)?;
+-    for (index, expression) in record.expressions.iter().enumerate() {
+-        if expression.ordinal as usize != index {
+-            return Err(referential("callable expression rows are not dense and ordinal-sorted"));
+-        }
+-        if let Some(denotation) = &expression.denotation {
+-            expressions.push((expression.ordinal, import_semantic_denotation_inner(denotation, relocation, &mut child)?));
+-        }
+-    }
++    let expressions = import_callable_expression_denotations(record, relocation, &mut child)?;
+     let mut bindings = child
+         .vector::<(u32, crate::types::denotation::SemanticDenotation)>(record.bindings.len())
+         .map_err(allocation_error)?;
+@@ -6672,10 +6684,13 @@
+             limits.max_recursion_depth,
+         )?;
+         record_callable_import_allocation_diagnostic_stage(4, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
+-        let denotations = import_callable_denotations(record, relocation, &mut child)?;
++        // Binding denotations and dense binding ordinals were already validated
++        // by import_callable_binding_rows above. Do not reconstruct and discard
++        // a second binding-denotation vector.
++        let denotations = import_callable_expression_denotations(record, relocation, &mut child)?;
+         record_callable_import_allocation_diagnostic_stage(5, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
+         let mut specializations = specializations.into_iter().peekable();
+-        let mut denotations = denotations.expressions.into_iter().peekable();
++        let mut denotations = denotations.into_iter().peekable();
+         let mut expression_entries = child.vector(record.expressions.len()).map_err(allocation_error)?;
+         let case_trait_dispatches = record.case_trait_dispatches.rows();
+         let mut case_trait_dispatch_cursor = 0;
+@@ -10224,6 +10239,10 @@
+         assert!(required > 0, "owner vectors and the captured associated value are charged");
+         assert_eq!(imported.expressions, vec![(2, SemanticDenotation::TypeForm(TypeId(81)))]);
+         assert_eq!(imported.bindings, vec![(0, expected), (1, expected_family)]);
++        let mut expression_budget = AllocationBudget::new(1 << 20);
++        let expression_only = import_callable_expression_denotations(&record, &relocation, &mut expression_budget).unwrap();
++        assert_eq!(expression_only, imported.expressions);
++        assert!(expression_budget.requested() < required, "the expression-only path does not allocate binding denotations");
+ 
+         let mut exact = AllocationBudget::new(required);
+         import_callable_denotations(&record, &relocation, &mut exact).unwrap();
+@@ -10244,6 +10263,9 @@
+         let mut rejected = AllocationBudget::new(1 << 20);
+         assert!(import_callable_denotations(&record, &relocation, &mut rejected).is_err());
+         assert_eq!(rejected.requested(), 0, "a later fail-closed denotation rolls back earlier owner allocations");
++        let mut rejected_bindings = AllocationBudget::new(1 << 20);
++        assert!(import_callable_binding_rows(&record, &relocation, &mut rejected_bindings).is_err(), "the earlier binding import still rejects an invalid discarded denotation");
++        assert_eq!(rejected_bindings.requested(), 0);
+     }
+ 
+     #[test]

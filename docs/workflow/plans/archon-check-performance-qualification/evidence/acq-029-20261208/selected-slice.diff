@@ -1,0 +1,325 @@
+--- a/telos-semantic/src/checker/context.rs
++++ b/telos-semantic/src/checker/context.rs
+@@ -6755,10 +6755,37 @@
+         }
+     }
+ 
++    /// Source-owned formal candidate catalogs are independent of lexical proof
++    /// assumptions. Observe them for attempted goals, even if no witness was
++    /// selected. This is conservative module-level source invalidation, not
++    /// a claim that a contextual proposition has a reusable global proof.
++    fn record_contextual_dispatch_catalog_reads(&self, reads: &BTreeSet<crate::generic_evidence::GenericConformanceKey>) {
++        let Some(db) = self.observation_db else { return; };
++        let mut modules = BTreeSet::new();
++        for goal in reads {
++            modules.insert(goal.trait_ref.declaration.module.clone());
++            if let crate::types::parameter::TypeTerm::Canonical(target) = &goal.subject
++                && let Some((declaration, _)) = self.store.applied_nominal_static_parts(*target)
++            {
++                modules.insert(declaration.module);
++            }
++        }
++        let mut observations = self.semantic_observations.borrow_mut();
++        for module in modules {
++            let key = QueryKey::ConformanceCandidateCatalog(module);
++            // Source catalog roots are published before body analysis; frozen
++            // dependency modules intentionally have no mutable catalog root.
++            if db.local_query_state(&key).is_some() && let Some(fingerprint) = db.ready_product_fingerprint(&key) {
++                observations.entry(key).or_insert(fingerprint);
++            }
++        }
++    }
++
+     fn resolve_evidenced_trait_target(&mut self, receiver: TypeId, selector: &Selector, side: DispatchSide) -> Option<ResolvedDispatchResult> {
+         let view = self.conformance_semantics?;
+         self.observe_trait_dispatch_candidates(receiver, selector, side);
+-        let resolution = crate::trait_dispatch::resolve_trait_evidenced_candidates(
++        let mut proof_reads = BTreeSet::new();
++        let resolution = crate::trait_dispatch::resolve_trait_evidenced_candidates_with_reads(
+             view.trait_dispatch,
+             view.conformance_index,
+             view.witness_plans,
+@@ -6771,7 +6798,9 @@
+             receiver,
+             selector,
+             side,
++            self.observation_db.is_some().then_some(&mut proof_reads),
+         );
++        self.record_contextual_dispatch_catalog_reads(&proof_reads);
+         match resolution {
+             crate::trait_dispatch::TraitDispatchResolution::Found(mut selection) => {
+                 let callable = selection.callable.clone().unwrap_or_else(|| selection.requirement.source_callable());
+@@ -7164,7 +7193,8 @@
+ 
+                 if let Some(view) = self.conformance_semantics {
+                     self.observe_trait_dispatch_candidates(conformance_receiver, selector, side);
+-                    let trait_resolution = crate::trait_dispatch::resolve_trait_evidenced_candidates(
++                    let mut proof_reads = BTreeSet::new();
++                    let trait_resolution = crate::trait_dispatch::resolve_trait_evidenced_candidates_with_reads(
+                         view.trait_dispatch,
+                         view.conformance_index,
+                         view.witness_plans,
+@@ -7177,7 +7207,9 @@
+                         conformance_receiver,
+                         selector,
+                         side,
++                        self.observation_db.is_some().then_some(&mut proof_reads),
+                     );
++                    self.record_contextual_dispatch_catalog_reads(&proof_reads);
+                     match trait_resolution {
+                         crate::trait_dispatch::TraitDispatchResolution::Found(mut selection) => {
+                             let callable = selection.callable.clone().unwrap_or_else(|| selection.requirement.source_callable());
+--- a/telos-semantic/src/db/query.rs
++++ b/telos-semantic/src/db/query.rs
+@@ -6130,7 +6130,7 @@
+             reads.insert(key.clone(), (current, db.ready_product_fingerprint(&key)));
+         }
+         for (key, fingerprint) in observations {
+-            if matches!(key, QueryKey::DerivedDispatchCandidates(..)) {
++            if matches!(key, QueryKey::DerivedDispatchCandidates(..) | QueryKey::ConformanceCandidateCatalog(_)) {
+                 let current = db.dependency_fingerprint(key);
+                 if current != Some(*fingerprint) { return None; }
+                 reads.insert(key.clone(), (current, db.ready_product_fingerprint(key)));
+@@ -7300,6 +7300,11 @@
+                         QueryOutcome::Failed(error) => return QueryOutcome::Failed(error),
+                     }
+                     recorder.record(dependency.clone(), *fingerprint);
++                } else if matches!(dependency, QueryKey::ConformanceCandidateCatalog(_)) {
++                    // The source owner publishes this root before checking.
++                    // Preserve the actual observation, never substitute the
++                    // current fingerprint or publish a contextual proof.
++                    recorder.record(dependency.clone(), *fingerprint);
+                 }
+             }
+             if let Some(observation) = declared_contract_observation {
+--- a/telos-semantic/src/generic_evidence.rs
++++ b/telos-semantic/src/generic_evidence.rs
+@@ -914,6 +914,9 @@
+     pub memo: BTreeMap<GenericConformanceKey, ProofMemoState>,
+     pub stack: Vec<GenericConformanceKey>,
+     pub observations: ConformanceProofObservationSink,
++    /// Optional contextual read frontier. These keys describe attempted goals,
++    /// not context-independent proof products or proof results.
++    pub(crate) contextual_reads: Option<BTreeSet<GenericConformanceKey>>,
+     pub budget: QueryBudget,
+     pub cancellation: CancellationToken,
+ }
+@@ -941,6 +944,7 @@
+             memo: BTreeMap::new(),
+             stack: Vec::new(),
+             observations: ConformanceProofObservationSink::default(),
++            contextual_reads: None,
+             budget: QueryBudget::default(),
+             cancellation: CancellationToken::new(),
+         }
+@@ -1918,6 +1922,12 @@
+     };
+     let key = normalized_key.as_ref().unwrap_or(key);
+ 
++    // Record before memo lookup, including failed, recursive and rejected
++    // candidate goals. This frontier never enters the global proof graph.
++    if let Some(reads) = &mut context.contextual_reads {
++        reads.insert(key.clone());
++    }
++
+     // Only the context-independent proof session publishes DB roots. Nested
+     // propositions are observed before memo lookup so a memo hit remains a
+     // semantic read. Lexical/branch assumptions never escape into this graph.
+--- a/telos-semantic/src/trait_dispatch.rs
++++ b/telos-semantic/src/trait_dispatch.rs
+@@ -646,6 +646,26 @@
+     selector: &Selector,
+     side: DispatchSide,
+ ) -> TraitDispatchResolution {
++    resolve_trait_evidenced_candidates_with_reads(index, conformance_index, plans, trait_surfaces, derived_rules, lexical_evidence, declarations, store, hierarchy, receiver, selector, side, None)
++}
++
++/// Observes attempted contextual proof propositions, including rejected
++/// candidates. The caller owns the frontier; no global proof is published.
++pub(crate) fn resolve_trait_evidenced_candidates_with_reads(
++    index: &TraitDispatchIndex,
++    conformance_index: &ConformanceIndex,
++    plans: &crate::impls::ConformanceWitnessPlans,
++    trait_surfaces: &TraitSurfaceTable,
++    derived_rules: &crate::derived_conformance::DerivedConformanceRuleIndex,
++    lexical_evidence: Option<&GenericEvidenceEnvironment>,
++    declarations: &DeclarationTypeTable,
++    store: &mut TypeStore,
++    hierarchy: &dyn TypeHierarchy,
++    receiver: TypeId,
++    selector: &Selector,
++    side: DispatchSide,
++    mut reads: Option<&mut std::collections::BTreeSet<GenericConformanceKey>>,
++) -> TraitDispatchResolution {
+     let target_family = target_family_for_receiver(store, receiver);
+     let mut candidate_goals = std::collections::BTreeSet::new();
+     // Source surfaces own selector discovery. Explicit conformance products
+@@ -700,18 +720,27 @@
+     let mut proven = Vec::new();
+     let mut terminal = None;
+     for (trait_ref, requirement) in candidate_goals {
+-        let proof = crate::generic_evidence::query_generic_conformance_proof(
+-            &crate::types::parameter::TypeTerm::Canonical(receiver),
+-            &trait_ref,
+-            lexical_evidence,
+-            Some(conformance_index),
+-            Some(plans),
+-            Some(trait_surfaces),
+-            Some(derived_rules),
+-            Some(declarations),
+-            Some(hierarchy),
+-            Some(&mut *store),
+-        );
++        // Same proof evaluator and budget as the public pure query. Only
++        // observed checker callers opt into the contextual read inventory.
++        let proof = if let Some(reads) = reads.as_deref_mut() {
++            #[cfg(feature = "perf-observability")]
++            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::GenericConformanceProofQueries, 1);
++            let mut context = crate::generic_evidence::ConformanceProofContext::new(
++                lexical_evidence, Some(conformance_index), Some(plans), Some(trait_surfaces), Some(declarations), Some(hierarchy), Some(&mut *store),
++            ).with_derived_rules(Some(derived_rules));
++            // Move the accumulated set through the proof context, rather than
++            // allocating a second set and merging for every candidate.
++            context.contextual_reads = Some(std::mem::take(reads));
++            let key = GenericConformanceKey::new(crate::types::parameter::TypeTerm::Canonical(receiver), trait_ref.clone());
++            let proof = crate::generic_evidence::prove_conformance_with_context(&key, &mut context);
++            *reads = context.contextual_reads.take().expect("contextual reads enabled");
++            proof
++        } else {
++            crate::generic_evidence::query_generic_conformance_proof(
++                &crate::types::parameter::TypeTerm::Canonical(receiver), &trait_ref, lexical_evidence,
++                Some(conformance_index), Some(plans), Some(trait_surfaces), Some(derived_rules), Some(declarations), Some(hierarchy), Some(&mut *store),
++            )
++        };
+         match proof {
+             GenericConformanceProof::Proven(evidence) => {
+                 if let Some(candidate) = candidate_from_proof(evidence, receiver, &requirement, store) {
+--- a/telos-semantic/tests/semantic/incremental/combined_conformance.rs
++++ b/telos-semantic/tests/semantic/incremental/combined_conformance.rs
+@@ -286,3 +286,54 @@
+         prior = Some((fp, explicit_fp, body_revision));
+     }
+ }
++
++/// The discovery fingerprint is constant while a rejected guarded candidate
++/// becomes applicable via a previously absent antecedent. Observe its source
++/// catalog even when the candidate produces no selected witness.
++#[test]
++fn ordinary_dispatch_observes_rejected_guard_antecedent_catalog() {
++    use telos_common::selector::Selector;
++    use telos_semantic::identity::{DeclarationId, DispatchSide};
++    use telos_semantic::diagnostic::DiagnosticCode;
++    let module = module_id();
++    let base = r#"
++trait Gate {}
++trait Extra {}
++trait Tagged { tag -> String { "tag" } }
++trait Named { tag -> String { "named" } }
++class Subject {}
++class Caller { read(_ user: Subject) -> String { user.tag } }
++impl<T> Tagged for T where T |= Gate {}
++impl<T> Named for T where T |= Extra {}
++"#;
++    let one = format!("{base}\nimpl Gate for Subject {{}}\n");
++    let two = format!("{one}\nimpl Extra for Subject {{}}\n");
++    let key = QueryKey::DerivedDispatchCandidates(Selector::getter("tag").unwrap(), DispatchSide::Instance);
++    let catalog = QueryKey::ConformanceCandidateCatalog(module.clone());
++    let mut session = SemanticWorkspaceSession::new();
++    let mut previous = None;
++    for (index, source) in [base, &one, &two, &one, base].into_iter().enumerate() {
++        let revision = index as u64 + 1;
++        let update = session.update(single_module_input(module.clone(), source, revision)).unwrap_or_else(|e| panic!("step {index}: {e:?}"));
++        let cold = SemanticWorkspaceSession::new().update(single_module_input(module.clone(), source, revision)).unwrap();
++        let owner = DeclarationId::new(module.clone(), "Caller".into());
++        let callable = update.snapshot.callable_analyses.keys().find(|id| id.try_declaration_owner() == Some(&owner) && id.selector.encode() == "read(_)").unwrap();
++        let body = QueryKey::CallableBody(callable.clone());
++        let fp = session.db().ready_product_fingerprint(&key).expect("guarded discovery root");
++        let catalog_fp = session.db().ready_product_fingerprint(&catalog).expect("source catalog root");
++        assert!(session.db().index().dependencies_of(&body).unwrap().iter().any(|edge| edge.dependency == catalog && edge.observed_fingerprint == catalog_fp), "actual catalog edge at step {index}");
++        assert!(!session.db().index().dependencies_of(&body).unwrap().iter().any(|edge| matches!(edge.dependency, QueryKey::GenericConformance(_))), "contextual dispatch must not publish a global proof edge");
++        let selected = |snapshot: &SemanticSnapshot| snapshot.callable_analyses.get(callable).unwrap().expressions.values().filter(|expr| expr.trait_dispatch.is_some()).count();
++        assert_eq!(update.snapshot.diagnostics, cold.snapshot.diagnostics, "diagnostic parity at step {index}");
++        assert_eq!(selected(&update.snapshot), selected(&cold.snapshot), "selection parity at step {index}");
++        assert_eq!(selected(&update.snapshot), usize::from(matches!(index, 1 | 3)));
++        assert_eq!(update.snapshot.all_diagnostics().any(|d| d.code == DiagnosticCode::TraitDispatchAmbiguous), index == 2);
++        let body_revision = session.db().query_state(&body).and_then(|state| state.revision()).unwrap();
++        if let Some((old_fp, old_catalog, old_revision)) = previous {
++            assert_eq!(fp, old_fp, "guarded discovery unchanged");
++            assert_ne!(catalog_fp, old_catalog, "formal source catalog changed");
++            assert_ne!(body_revision, old_revision, "affected body rechecked");
++        }
++        previous = Some((fp, catalog_fp, body_revision));
++    }
++}
+--- a/telos-semantic/tests/semantic/incremental/derived_conformance.rs
++++ b/telos-semantic/tests/semantic/incremental/derived_conformance.rs
+@@ -1087,3 +1087,69 @@
+         "an unchanged exact conformance root must reuse before entering the proof evaluator"
+     );
+ }
++
++/// The antecedent owner is neither the receiver owner nor the guarded rule
++/// owner. An edge to its catalog proves nested contextual reads are observed,
++/// rather than merely recording the top-level candidate proposition.
++#[test]
++fn rejected_dispatch_observes_cross_module_antecedent_owner() {
++    use telos_semantic::db::QueryKey;
++    use telos_common::selector::Selector;
++    let root = tempfile::tempdir().unwrap();
++    std::fs::write(root.path().join(".telos"), "").unwrap();
++    let subject = root.path().join("subject.telos");
++    let gate = root.path().join("gate.telos");
++    let provider = root.path().join("provider.telos");
++    let consumer = root.path().join("consumer.telos");
++    let unrelated = root.path().join("unrelated.telos");
++    let subject_src = "class Subject {}\nexport Subject\n";
++    let gate_base = "from .subject import Subject\ntrait Gate {}\nexport Gate\n";
++    let gate_present = format!("{gate_base}\nimpl Gate for Subject {{}}\n");
++    let provider_src = "from .gate import Gate\ntrait Tagged { tag -> String { \"tagged\" } }\nimpl<T> Tagged for T where T |= Gate {}\nexport Tagged\n";
++    let consumer_src = "from .subject import Subject\nfrom .provider import Tagged\nclass Caller { read(_ value: Subject) -> String { value.tag } }\n";
++    let unrelated_base = "trait Unrelated {}\nclass Other {}\n";
++    let unrelated_edit = format!("{unrelated_base}\nimpl Unrelated for Other {{}}\n");
++    let mutation = |path: &std::path::Path, text: &str, rev| WorkspaceSourceBatchMutation::SetOverlay {
++        source: location(path), text: Arc::from(text), revision: SourceRevision(rev), recovered_program: None,
++    };
++    let all = |gate_src: &str, unrelated_src: &str, rev| [
++        mutation(&subject, subject_src, rev), mutation(&gate, gate_src, rev), mutation(&provider, provider_src, rev),
++        mutation(&consumer, consumer_src, rev), mutation(&unrelated, unrelated_src, rev),
++    ];
++    let mut session = SemanticWorkspaceSession::new();
++    let mut prior = None;
++    for (index, (gate_src, unrelated_src)) in [(gate_base, unrelated_base), (gate_base, unrelated_edit.as_str()), (&gate_present, unrelated_edit.as_str()), (gate_base, unrelated_edit.as_str())].into_iter().enumerate() {
++        let revision = index as u64 + 1;
++        let update = session.apply_module_mutations(all(gate_src, unrelated_src, revision)).unwrap_or_else(|e| panic!("step {index}: {e:?}"));
++        let cold = SemanticWorkspaceSession::new().apply_module_mutations(all(gate_src, unrelated_src, revision)).unwrap();
++        let gate_module = update.snapshot.module_for_display_path(&gate).unwrap();
++        let consumer_module = update.snapshot.module_for_display_path(&consumer).unwrap();
++        let unrelated_module = update.snapshot.module_for_display_path(&unrelated).unwrap();
++        let callable = callable_id(&update.snapshot, consumer_module, "Caller", "read", DispatchSide::Instance);
++        let body = QueryKey::CallableBody(callable.clone());
++        let catalog = QueryKey::ConformanceCandidateCatalog(gate_module.clone());
++        let gate_fp = session.db().ready_product_fingerprint(&catalog).unwrap();
++        let edges = session.db().index().dependencies_of(&body).unwrap();
++        assert!(edges.iter().any(|edge| edge.dependency == catalog && edge.observed_fingerprint == gate_fp), "nested antecedent owner catalog at step {index}");
++        assert!(!edges.iter().any(|edge| edge.dependency == QueryKey::ConformanceCandidateCatalog(unrelated_module.clone())), "unrelated module not observed");
++        assert!(!edges.iter().any(|edge| matches!(edge.dependency, QueryKey::GenericConformance(_))));
++        let discovery = QueryKey::DerivedDispatchCandidates(Selector::getter("tag").unwrap(), DispatchSide::Instance);
++        let fp = session.db().ready_product_fingerprint(&discovery).unwrap();
++        let count = |snapshot: &SemanticSnapshot| snapshot.callable_analyses.get(&callable).unwrap().expressions.values().filter(|expr| expr.trait_dispatch.is_some()).count();
++        assert_eq!(update.snapshot.diagnostics, cold.snapshot.diagnostics, "cold diagnostics at {index}");
++        assert_eq!(count(&update.snapshot), count(&cold.snapshot), "cold selection at {index}");
++        assert_eq!(count(&update.snapshot), usize::from(index == 2));
++        let body_revision = session.db().query_state(&body).and_then(|state| state.revision()).unwrap();
++        if let Some((old_fp, old_gate, old_revision)) = prior {
++            assert_eq!(fp, old_fp, "rule discovery is unchanged");
++            if index == 1 {
++                assert_eq!(gate_fp, old_gate);
++                assert_eq!(body_revision, old_revision, "unrelated owner must not execute consumer");
++            } else {
++                assert_ne!(gate_fp, old_gate);
++                assert_ne!(body_revision, old_revision);
++            }
++        }
++        prior = Some((fp, gate_fp, body_revision));
++    }
++}

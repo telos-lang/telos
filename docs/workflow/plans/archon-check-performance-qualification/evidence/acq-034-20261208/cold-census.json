@@ -1,0 +1,513 @@
+[
+  {
+    "source_report": "docs/workflow/plans/archon-check-performance-qualification/evidence/acq-034-20261208/ecom/W1-build.json",
+    "all_requests": 1215,
+    "distinct_requested": 960,
+    "never_ready": 0,
+    "all_checker_spans": 1183,
+    "orphan_checker_spans": 0,
+    "ready": {
+      "distinct_callable_keys": 960,
+      "request_count": 1215,
+      "checker_invocations": 1183,
+      "checker_ms": 5772.569017,
+      "request_ms": 7845.750083
+    },
+    "shape": {
+      "single_field": {
+        "distinct_callable_keys": 22,
+        "request_count": 23,
+        "checker_invocations": 23,
+        "checker_ms": 3.852,
+        "request_ms": 9.434169
+      },
+      "single_literal": {
+        "distinct_callable_keys": 49,
+        "request_count": 49,
+        "checker_invocations": 49,
+        "checker_ms": 6.267255,
+        "request_ms": 16.730086
+      },
+      "single_name": {
+        "distinct_callable_keys": 25,
+        "request_count": 37,
+        "checker_invocations": 37,
+        "checker_ms": 8.246372,
+        "request_ms": 20.511166
+      },
+      "single_other_expression": {
+        "distinct_callable_keys": 563,
+        "request_count": 695,
+        "checker_invocations": 684,
+        "checker_ms": 1496.025638,
+        "request_ms": 2417.558373
+      },
+      "statements": {
+        "distinct_callable_keys": 301,
+        "request_count": 411,
+        "checker_invocations": 390,
+        "checker_ms": 4258.177752,
+        "request_ms": 5381.516289
+      }
+    },
+    "body_family": {
+      "conformance_witness": {
+        "distinct_callable_keys": 231,
+        "request_count": 301,
+        "checker_invocations": 293,
+        "checker_ms": 459.128697,
+        "request_ms": 858.18816
+      },
+      "declaration": {
+        "distinct_callable_keys": 216,
+        "request_count": 295,
+        "checker_invocations": 287,
+        "checker_ms": 2693.699976,
+        "request_ms": 3244.573953
+      },
+      "definition_backed": {
+        "distinct_callable_keys": 263,
+        "request_count": 313,
+        "checker_invocations": 312,
+        "checker_ms": 746.093804,
+        "request_ms": 1207.565714
+      },
+      "module_function": {
+        "distinct_callable_keys": 249,
+        "request_count": 305,
+        "checker_invocations": 290,
+        "checker_ms": 1873.139124,
+        "request_ms": 2534.663798
+      },
+      "trait_default": {
+        "distinct_callable_keys": 1,
+        "request_count": 1,
+        "checker_invocations": 1,
+        "checker_ms": 0.507416,
+        "request_ms": 0.758458
+      }
+    },
+    "funnel": {
+      "single_literal": {
+        "distinct_callable_keys": 49,
+        "request_count": 49,
+        "checker_invocations": 49,
+        "checker_ms": 6.267255,
+        "request_ms": 16.730086
+      },
+      "primary_getter": {
+        "distinct_callable_keys": 4,
+        "request_count": 4,
+        "checker_invocations": 4,
+        "checker_ms": 0.391042,
+        "request_ms": 1.187376
+      },
+      "nongeneric": {
+        "distinct_callable_keys": 4,
+        "request_count": 4,
+        "checker_invocations": 4,
+        "checker_ms": 0.391042,
+        "request_ms": 1.187376
+      },
+      "ordinary_source_context": {
+        "distinct_callable_keys": 4,
+        "request_count": 4,
+        "checker_invocations": 4,
+        "checker_ms": 0.391042,
+        "request_ms": 1.187376
+      },
+      "explicit_contract": {
+        "distinct_callable_keys": 4,
+        "request_count": 4,
+        "checker_invocations": 4,
+        "checker_ms": 0.391042,
+        "request_ms": 1.187376
+      },
+      "complete_current_source_clean": {
+        "distinct_callable_keys": 4,
+        "request_count": 4,
+        "checker_invocations": 4,
+        "checker_ms": 0.391042,
+        "request_ms": 1.187376
+      },
+      "no_known_omissions": {
+        "distinct_callable_keys": 4,
+        "request_count": 4,
+        "checker_invocations": 4,
+        "checker_ms": 0.391042,
+        "request_ms": 1.187376
+      },
+      "nonempty_current_structural_frontier": {
+        "distinct_callable_keys": 4,
+        "request_count": 4,
+        "checker_invocations": 4,
+        "checker_ms": 0.391042,
+        "request_ms": 1.187376
+      }
+    },
+    "known_omissions_occurrences": {
+      "call_boundary": 6790,
+      "caller_surface": 4245,
+      "bilateral_dispatch": 698,
+      "interpolation_site": 81
+    },
+    "edge_family_occurrences": {
+      "HierarchyEdge": 7967,
+      "DeclarationSurface": 6047,
+      "DeclarationShell": 5904,
+      "CallableSignature": 3555,
+      "LinkedName": 2613,
+      "TraitDispatchBucket": 2309,
+      "DerivedDispatchCandidates": 1443,
+      "ModuleBehaviorRoute": 1377,
+      "DataDeclaration": 1137,
+      "CallableDeclarationContract": 959,
+      "EnumDeclaration": 701,
+      "ModuleStaticBindingCatalog": 628,
+      "TraitSurface": 501,
+      "CallableDefinition": 494,
+      "AssociatedSurface": 382,
+      "FieldSignature": 246,
+      "PublicExport": 170,
+      "ConstructorInitialization": 145,
+      "ConformanceDispatch": 145,
+      "GenericConformance": 143,
+      "ModuleStaticBindings": 143,
+      "ConformanceCandidateCatalog": 22,
+      "ConformanceDiscovery": 13
+    },
+    "any_known_omissions": {
+      "distinct_callable_keys": 848,
+      "request_count": 1090,
+      "checker_invocations": 1058,
+      "checker_ms": 5731.297014,
+      "request_ms": 7771.805413
+    },
+    "nonstructural_frontier": {
+      "distinct_callable_keys": 790,
+      "request_count": 1019,
+      "checker_invocations": 987,
+      "checker_ms": 5675.994307,
+      "request_ms": 7644.307205
+    },
+    "projects": {
+      "2699402376": {
+        "ready": {
+          "distinct_callable_keys": 134,
+          "request_count": 163,
+          "checker_invocations": 163,
+          "checker_ms": 746.734963,
+          "request_ms": 1004.122252
+        },
+        "shape": {
+          "single_field": {
+            "distinct_callable_keys": 14,
+            "request_count": 14,
+            "checker_invocations": 14,
+            "checker_ms": 2.084376,
+            "request_ms": 5.090251
+          },
+          "single_literal": {
+            "distinct_callable_keys": 1,
+            "request_count": 1,
+            "checker_invocations": 1,
+            "checker_ms": 0.082083,
+            "request_ms": 0.244333
+          },
+          "single_other_expression": {
+            "distinct_callable_keys": 86,
+            "request_count": 101,
+            "checker_invocations": 101,
+            "checker_ms": 253.948917,
+            "request_ms": 377.088958
+          },
+          "statements": {
+            "distinct_callable_keys": 33,
+            "request_count": 47,
+            "checker_invocations": 47,
+            "checker_ms": 490.619587,
+            "request_ms": 621.69871
+          }
+        },
+        "candidate": {
+          "distinct_callable_keys": 1,
+          "request_count": 1,
+          "checker_invocations": 1,
+          "checker_ms": 0.082083,
+          "request_ms": 0.244333
+        }
+      },
+      "3681796766": {
+        "ready": {
+          "distinct_callable_keys": 298,
+          "request_count": 379,
+          "checker_invocations": 362,
+          "checker_ms": 1872.244552,
+          "request_ms": 2667.295377
+        },
+        "shape": {
+          "single_literal": {
+            "distinct_callable_keys": 3,
+            "request_count": 3,
+            "checker_invocations": 3,
+            "checker_ms": 0.410085,
+            "request_ms": 1.068125
+          },
+          "single_name": {
+            "distinct_callable_keys": 7,
+            "request_count": 9,
+            "checker_invocations": 9,
+            "checker_ms": 1.825416,
+            "request_ms": 4.849791
+          },
+          "single_other_expression": {
+            "distinct_callable_keys": 152,
+            "request_count": 193,
+            "checker_invocations": 188,
+            "checker_ms": 761.42568,
+            "request_ms": 1100.528123
+          },
+          "statements": {
+            "distinct_callable_keys": 136,
+            "request_count": 174,
+            "checker_invocations": 162,
+            "checker_ms": 1108.583371,
+            "request_ms": 1560.849338
+          }
+        },
+        "candidate": {
+          "distinct_callable_keys": 0,
+          "request_count": 0,
+          "checker_invocations": 0,
+          "checker_ms": 0.0,
+          "request_ms": 0.0
+        }
+      },
+      "3855472560": {
+        "ready": {
+          "distinct_callable_keys": 289,
+          "request_count": 362,
+          "checker_invocations": 358,
+          "checker_ms": 388.438123,
+          "request_ms": 791.147331
+        },
+        "shape": {
+          "single_literal": {
+            "distinct_callable_keys": 41,
+            "request_count": 41,
+            "checker_invocations": 41,
+            "checker_ms": 4.958712,
+            "request_ms": 13.716127
+          },
+          "single_name": {
+            "distinct_callable_keys": 10,
+            "request_count": 20,
+            "checker_invocations": 20,
+            "checker_ms": 2.848748,
+            "request_ms": 8.22529
+          },
+          "single_other_expression": {
+            "distinct_callable_keys": 203,
+            "request_count": 260,
+            "checker_invocations": 256,
+            "checker_ms": 263.554994,
+            "request_ms": 571.102541
+          },
+          "statements": {
+            "distinct_callable_keys": 35,
+            "request_count": 41,
+            "checker_invocations": 41,
+            "checker_ms": 117.075669,
+            "request_ms": 198.103373
+          }
+        },
+        "candidate": {
+          "distinct_callable_keys": 0,
+          "request_count": 0,
+          "checker_invocations": 0,
+          "checker_ms": 0.0,
+          "request_ms": 0.0
+        }
+      },
+      "4282994612": {
+        "ready": {
+          "distinct_callable_keys": 239,
+          "request_count": 311,
+          "checker_invocations": 300,
+          "checker_ms": 2765.151379,
+          "request_ms": 3383.185123
+        },
+        "shape": {
+          "single_field": {
+            "distinct_callable_keys": 8,
+            "request_count": 9,
+            "checker_invocations": 9,
+            "checker_ms": 1.767624,
+            "request_ms": 4.343918
+          },
+          "single_literal": {
+            "distinct_callable_keys": 4,
+            "request_count": 4,
+            "checker_invocations": 4,
+            "checker_ms": 0.816375,
+            "request_ms": 1.701501
+          },
+          "single_name": {
+            "distinct_callable_keys": 8,
+            "request_count": 8,
+            "checker_invocations": 8,
+            "checker_ms": 3.572208,
+            "request_ms": 7.436085
+          },
+          "single_other_expression": {
+            "distinct_callable_keys": 122,
+            "request_count": 141,
+            "checker_invocations": 139,
+            "checker_ms": 217.096047,
+            "request_ms": 368.838751
+          },
+          "statements": {
+            "distinct_callable_keys": 97,
+            "request_count": 149,
+            "checker_invocations": 140,
+            "checker_ms": 2541.899125,
+            "request_ms": 3000.864868
+          }
+        },
+        "candidate": {
+          "distinct_callable_keys": 3,
+          "request_count": 3,
+          "checker_invocations": 3,
+          "checker_ms": 0.308959,
+          "request_ms": 0.943043
+        }
+      }
+    },
+    "candidates": [
+      {
+        "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2699402376)), path: wire }, name: \"EventWire\" }), selector: Selector { base: Named(\"channel\"), kind: Getter, slots: [] }, side: Class, local: CallableLocalId(0) }",
+        "tags": {
+          "acq_binding_count": "0",
+          "acq_class_side": "true",
+          "acq_complete": "true",
+          "acq_current": "true",
+          "acq_diagnostic_count": "0",
+          "acq_edge_count": "3",
+          "acq_edge_families": "DeclarationShell:2,CallableDeclarationContract:1",
+          "acq_explicit_contract": "true",
+          "acq_expression_count": "1",
+          "acq_input_fingerprint": "102d7b19c821cf28e40eda691295e4f1",
+          "acq_module": "ModuleId { project: Resolved(ResolvedProjectId(2699402376)), path: wire }",
+          "acq_nonstructural_edges": "0",
+          "acq_omitted_fields": "",
+          "acq_owner_generic": "false",
+          "acq_primary_getter": "true",
+          "acq_product_fingerprint": "c26db311017d54441e6f8868f5d30f19",
+          "acq_retained_source": "true",
+          "acq_semantic_dependency_count": "2",
+          "acq_shape": "single_literal",
+          "acq_source_context": "true",
+          "acq_stale_edges": "0",
+          "body_family": "declaration",
+          "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2699402376)), path: wire }, name: \"EventWire\" }), selector: Selector { base: Named(\"channel\"), kind: Getter, slots: [] }, side: Class, local: CallableLocalId(0) }",
+          "lifecycle": "recompute"
+        },
+        "checker_ms": 0.082083,
+        "checker_invocations": 1
+      },
+      {
+        "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(4282994612)), path: strategies.arbitrary }, name: \"ArbitraryDefaults\" }), selector: Selector { base: Named(\"intMax\"), kind: Getter, slots: [] }, side: Class, local: CallableLocalId(0) }",
+        "tags": {
+          "acq_binding_count": "0",
+          "acq_class_side": "true",
+          "acq_complete": "true",
+          "acq_current": "true",
+          "acq_diagnostic_count": "0",
+          "acq_edge_count": "6",
+          "acq_edge_families": "DeclarationShell:5,CallableDeclarationContract:1",
+          "acq_explicit_contract": "true",
+          "acq_expression_count": "1",
+          "acq_input_fingerprint": "8c3da77a10f2a916fdbdeda360dc9097",
+          "acq_module": "ModuleId { project: Resolved(ResolvedProjectId(4282994612)), path: strategies.arbitrary }",
+          "acq_nonstructural_edges": "0",
+          "acq_omitted_fields": "",
+          "acq_owner_generic": "false",
+          "acq_primary_getter": "true",
+          "acq_product_fingerprint": "93b4eabd3a78deb66c366df8d8929421",
+          "acq_retained_source": "true",
+          "acq_semantic_dependency_count": "5",
+          "acq_shape": "single_literal",
+          "acq_source_context": "true",
+          "acq_stale_edges": "0",
+          "body_family": "declaration",
+          "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(4282994612)), path: strategies.arbitrary }, name: \"ArbitraryDefaults\" }), selector: Selector { base: Named(\"intMax\"), kind: Getter, slots: [] }, side: Class, local: CallableLocalId(0) }",
+          "lifecycle": "recompute"
+        },
+        "checker_ms": 0.107292,
+        "checker_invocations": 1
+      },
+      {
+        "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(4282994612)), path: strategies.arbitrary }, name: \"ArbitraryDefaults\" }), selector: Selector { base: Named(\"maxTextLength\"), kind: Getter, slots: [] }, side: Class, local: CallableLocalId(0) }",
+        "tags": {
+          "acq_binding_count": "0",
+          "acq_class_side": "true",
+          "acq_complete": "true",
+          "acq_current": "true",
+          "acq_diagnostic_count": "0",
+          "acq_edge_count": "6",
+          "acq_edge_families": "DeclarationShell:5,CallableDeclarationContract:1",
+          "acq_explicit_contract": "true",
+          "acq_expression_count": "1",
+          "acq_input_fingerprint": "a8d37730ee3fbb7ab95833322fb25145",
+          "acq_module": "ModuleId { project: Resolved(ResolvedProjectId(4282994612)), path: strategies.arbitrary }",
+          "acq_nonstructural_edges": "0",
+          "acq_omitted_fields": "",
+          "acq_owner_generic": "false",
+          "acq_primary_getter": "true",
+          "acq_product_fingerprint": "1cc2651d03058a5970e472f0de87a827",
+          "acq_retained_source": "true",
+          "acq_semantic_dependency_count": "5",
+          "acq_shape": "single_literal",
+          "acq_source_context": "true",
+          "acq_stale_edges": "0",
+          "body_family": "declaration",
+          "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(4282994612)), path: strategies.arbitrary }, name: \"ArbitraryDefaults\" }), selector: Selector { base: Named(\"maxTextLength\"), kind: Getter, slots: [] }, side: Class, local: CallableLocalId(0) }",
+          "lifecycle": "recompute"
+        },
+        "checker_ms": 0.101292,
+        "checker_invocations": 1
+      },
+      {
+        "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(4282994612)), path: strategies.arbitrary }, name: \"ArbitraryDefaults\" }), selector: Selector { base: Named(\"maxListLength\"), kind: Getter, slots: [] }, side: Class, local: CallableLocalId(0) }",
+        "tags": {
+          "acq_binding_count": "0",
+          "acq_class_side": "true",
+          "acq_complete": "true",
+          "acq_current": "true",
+          "acq_diagnostic_count": "0",
+          "acq_edge_count": "6",
+          "acq_edge_families": "DeclarationShell:5,CallableDeclarationContract:1",
+          "acq_explicit_contract": "true",
+          "acq_expression_count": "1",
+          "acq_input_fingerprint": "b405a34bd8d3bffaf8fd831f35eda840",
+          "acq_module": "ModuleId { project: Resolved(ResolvedProjectId(4282994612)), path: strategies.arbitrary }",
+          "acq_nonstructural_edges": "0",
+          "acq_omitted_fields": "",
+          "acq_owner_generic": "false",
+          "acq_primary_getter": "true",
+          "acq_product_fingerprint": "07273a2f288163ff63067e27bbd61798",
+          "acq_retained_source": "true",
+          "acq_semantic_dependency_count": "5",
+          "acq_shape": "single_literal",
+          "acq_source_context": "true",
+          "acq_stale_edges": "0",
+          "body_family": "declaration",
+          "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(4282994612)), path: strategies.arbitrary }, name: \"ArbitraryDefaults\" }), selector: Selector { base: Named(\"maxListLength\"), kind: Getter, slots: [] }, side: Class, local: CallableLocalId(0) }",
+          "lifecycle": "recompute"
+        },
+        "checker_ms": 0.100375,
+        "checker_invocations": 1
+      }
+    ]
+  }
+]

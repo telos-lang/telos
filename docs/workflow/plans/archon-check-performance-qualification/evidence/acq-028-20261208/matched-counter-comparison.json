@@ -1,0 +1,94 @@
+{
+  "ecom-baseline": {
+    "state-cold-01": {
+      "elapsed_ns": 35684855500,
+      "counters": {
+        "generic_conformance_proof_queries": 2728,
+        "generic_conformance_proof_attempts": 3086,
+        "conformance_bucket_reads": 22924,
+        "conformance_contributions_examined": 39516,
+        "trait_surfaces_examined": 1797,
+        "callable_body_recomputed": 1181
+      },
+      "root_requests": 2149,
+      "root_recomputed": 398,
+      "authority_distributions": {}
+    },
+    "state-warm-01": {
+      "elapsed_ns": 10284549667,
+      "counters": {
+        "generic_conformance_proof_queries": 789,
+        "generic_conformance_proof_attempts": 945,
+        "conformance_bucket_reads": 9428,
+        "conformance_contributions_examined": 13333,
+        "trait_surfaces_examined": 76,
+        "callable_body_recomputed": 362
+      },
+      "root_requests": 936,
+      "root_recomputed": 77,
+      "authority_distributions": {}
+    }
+  },
+  "ecom-candidate": {
+    "state-cold-01": {
+      "elapsed_ns": 34995688417,
+      "counters": {
+        "generic_conformance_proof_queries": 2728,
+        "generic_conformance_proof_attempts": 3086,
+        "conformance_bucket_reads": 22924,
+        "conformance_contributions_examined": 39516,
+        "trait_surfaces_examined": 1797,
+        "callable_body_recomputed": 1181
+      },
+      "root_requests": 2149,
+      "root_recomputed": 398,
+      "authority_distributions": {
+        "derived_dispatch.authority_build_ns": {
+          "count": 4,
+          "sum": 1070584,
+          "max": 318334
+        },
+        "derived_dispatch.authority_populated_buckets": {
+          "count": 4,
+          "sum": 100,
+          "max": 25
+        },
+        "derived_dispatch.authority_surface_hashes": {
+          "count": 4,
+          "sum": 4,
+          "max": 1
+        }
+      }
+    },
+    "state-warm-01": {
+      "elapsed_ns": 10243187666,
+      "counters": {
+        "generic_conformance_proof_queries": 789,
+        "generic_conformance_proof_attempts": 945,
+        "conformance_bucket_reads": 9428,
+        "conformance_contributions_examined": 13333,
+        "trait_surfaces_examined": 76,
+        "callable_body_recomputed": 362
+      },
+      "root_requests": 936,
+      "root_recomputed": 77,
+      "authority_distributions": {
+        "derived_dispatch.authority_build_ns": {
+          "count": 1,
+          "sum": 303167,
+          "max": 303167
+        },
+        "derived_dispatch.authority_populated_buckets": {
+          "count": 1,
+          "sum": 25,
+          "max": 25
+        },
+        "derived_dispatch.authority_surface_hashes": {
+          "count": 1,
+          "sum": 1,
+          "max": 1
+        }
+      }
+    }
+  }
+}

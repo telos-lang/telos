@@ -1,0 +1,7 @@
+# ACQ-030 evidence
+
+Dirty feat/const-data HEAD 89fa9338f45d5be29527602568db8453853e3abb. `selected-slice.diff` isolates this iteration. Test commands use existing debug target, RUST_MIN_STACK=33554432, TELOS_TEST_FULL_TELOSC_PATH pointing to original Universe, TELOS_UNIVERSE_ARTIFACT and TELOS_UNIVERSE_STATE isolated. `subtrait-test-initial.log` records fixture type error corrected by cloning ModuleId. All final tests and build passed. Original Universe unchanged.
+
+`cargo check -p telos-semantic --features perf-observability -j 2`; `cargo test -p telos-semantic --test semantic --features perf-observability -j 2 rejected_guard_observes_target_wide_subtrait_emergence -- --nocapture`; printed integration binary with combined_conformance, derived_conformance, algebraic_realization filters and --test-threads=2; `cargo test -p telos-semantic --lib --features perf-observability -j 2` with each filter artifact::query_policy::tests, artifact_manifest_covers_every_query_kind, generic_conformance_query_tests; `cargo build -p archon --features perf-observability -j 2`.
+
+Matched smoke: `scripts/archon_check_benchmark.py --cold-runs 1 --warm-runs 1 --perf-reports --perf-level detailed` exact pre/post DEBUG executable, isolated Ecom state, sequential fresh processes. Four exit zero. Cold 36956.47 -> 34279.33 ms, warm 10986.33 -> 10719.94 ms. All existing proof/body counters unchanged except indexed bucket reads +224 cold, no warm change. Single samples, unqualified timing. No release/feature-off build. See analysis for remaining authority gaps.

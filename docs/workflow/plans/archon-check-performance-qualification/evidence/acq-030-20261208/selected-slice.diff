@@ -1,0 +1,546 @@
+--- a/telos-semantic/src/artifact/manifest.rs
++++ b/telos-semantic/src/artifact/manifest.rs
+@@ -776,6 +776,7 @@
+         QueryKind::SemanticComponent
+         | QueryKind::ConformanceCandidateCatalog
+         | QueryKind::DerivedDispatchCandidates
++        | QueryKind::ConformanceDiscovery
+         | QueryKind::ConstructorInitialization
+         | QueryKind::CallableEffects
+         | QueryKind::CallableControl
+@@ -811,7 +812,7 @@
+ }
+ 
+ /// Static array of query kind dispositions in [`QueryKind::ALL`] order.
+-pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 53] = [
++pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 54] = [
+     query_kind_disposition(QueryKind::ParsedModule),
+     query_kind_disposition(QueryKind::UnlinkedInterface),
+     query_kind_disposition(QueryKind::ResolvedImports),
+@@ -865,6 +866,7 @@
+     query_kind_disposition(QueryKind::ModuleStaticBindings),
+     query_kind_disposition(QueryKind::CheckedStaticBody),
+     query_kind_disposition(QueryKind::DerivedDispatchCandidates),
++    query_kind_disposition(QueryKind::ConformanceDiscovery),
+ ];
+ 
+ /// Compiler attachment family manifest.
+@@ -1187,7 +1189,7 @@
+ 
+     #[test]
+     fn artifact_manifest_covers_every_query_kind() {
+-        assert_eq!(QueryKind::ALL.len(), 53);
++        assert_eq!(QueryKind::ALL.len(), 54);
+         for kind in QueryKind::ALL {
+             let row = query_kind_disposition(kind);
+             assert_eq!(row.kind, kind);
+@@ -1202,6 +1204,7 @@
+         for kind in [
+             QueryKind::ConformanceCandidateCatalog,
+             QueryKind::DerivedDispatchCandidates,
++            QueryKind::ConformanceDiscovery,
+             QueryKind::ModuleBehaviorCatalog,
+             QueryKind::ModuleBehaviorRoute,
+         ] {
+--- a/telos-semantic/src/artifact/projection.rs
++++ b/telos-semantic/src/artifact/projection.rs
+@@ -227,7 +227,7 @@
+         Q::ResolvedImport(site) => &site.importer,
+         Q::AttributeArgument(argument) => argument.module(),
+         Q::CallableDeclarationContract(callable) => callable.module(),
+-        Q::TraitDispatchBucket(_) | Q::GenericConformance(_) | Q::EffectiveWitnessRoute(_) | Q::DerivedDispatchCandidates(..) => return None,
++        Q::TraitDispatchBucket(_) | Q::GenericConformance(_) | Q::EffectiveWitnessRoute(_) | Q::DerivedDispatchCandidates(..) | Q::ConformanceDiscovery(_) => return None,
+     })
+ }
+ 
+--- a/telos-semantic/src/artifact/query_policy.rs
++++ b/telos-semantic/src/artifact/query_policy.rs
+@@ -38,7 +38,7 @@
+         QueryKind::ConformanceDispatch => PortableQueryKindV1::ConformanceDispatch,
+         QueryKind::EffectiveWitnessRoute => return None,
+         QueryKind::TraitDispatchBucket => PortableQueryKindV1::TraitDispatchBucket,
+-        QueryKind::ConformanceCandidateCatalog | QueryKind::DerivedDispatchCandidates => return None,
++        QueryKind::ConformanceCandidateCatalog | QueryKind::DerivedDispatchCandidates | QueryKind::ConformanceDiscovery => return None,
+         QueryKind::GenericConformance => PortableQueryKindV1::GenericConformance,
+         QueryKind::CallableDefinition => PortableQueryKindV1::CallableDefinition,
+         QueryKind::HierarchyEdge => PortableQueryKindV1::HierarchyEdge,
+@@ -200,7 +200,7 @@
+     #[test]
+     fn current_query_kind_inventory_has_one_explicit_portable_disposition_each() {
+         let mapped = QueryKind::ALL.into_iter().filter_map(portable_query_kind).collect::<BTreeSet<_>>();
+-        assert_eq!(QueryKind::count(), 53);
++        assert_eq!(QueryKind::count(), 54);
+         assert_eq!(mapped.len(), 50);
+         assert!(mapped.iter().all(|kind| PortableQueryKindV1::from_raw(*kind as u16) == Some(*kind)));
+         assert!(
+@@ -211,6 +211,7 @@
+         assert_eq!(portable_query_kind(QueryKind::EffectiveWitnessRoute), None);
+         assert_eq!(portable_query_kind(QueryKind::ConformanceCandidateCatalog), None);
+         assert_eq!(portable_query_kind(QueryKind::DerivedDispatchCandidates), None);
++        assert_eq!(portable_query_kind(QueryKind::ConformanceDiscovery), None);
+     }
+ 
+     #[test]
+@@ -222,7 +223,7 @@
+ 
+     #[test]
+     fn all_query_kinds_have_an_explicit_persistence_contract() {
+-        assert_eq!(QueryKind::ALL.len(), 53);
++        assert_eq!(QueryKind::ALL.len(), 54);
+         for kind in QueryKind::ALL {
+             let _ = canonical_query_persistence(kind);
+         }
+@@ -237,6 +238,7 @@
+         for kind in [
+             QueryKind::ConformanceCandidateCatalog,
+             QueryKind::DerivedDispatchCandidates,
++            QueryKind::ConformanceDiscovery,
+             QueryKind::ModuleBehaviorCatalog,
+             QueryKind::ModuleBehaviorRoute,
+         ] {
+--- a/telos-semantic/src/canonical_image.rs
++++ b/telos-semantic/src/canonical_image.rs
+@@ -373,6 +373,7 @@
+         QueryKind::SemanticComponent
+         | QueryKind::ConformanceCandidateCatalog
+         | QueryKind::DerivedDispatchCandidates
++        | QueryKind::ConformanceDiscovery
+         | QueryKind::ConstructorInitialization
+         | QueryKind::AttributeArgument
+         | QueryKind::CallableEffects
+--- a/telos-semantic/src/checker/context.rs
++++ b/telos-semantic/src/checker/context.rs
+@@ -6759,10 +6759,10 @@
+     /// assumptions. Observe them for attempted goals, even if no witness was
+     /// selected. This is conservative module-level source invalidation, not
+     /// a claim that a contextual proposition has a reusable global proof.
+-    fn record_contextual_dispatch_catalog_reads(&self, reads: &BTreeSet<crate::generic_evidence::GenericConformanceKey>) {
++    fn record_contextual_dispatch_catalog_reads(&self, reads: &crate::generic_evidence::ContextualProofReads) {
+         let Some(db) = self.observation_db else { return; };
+         let mut modules = BTreeSet::new();
+-        for goal in reads {
++        for goal in &reads.goals {
+             modules.insert(goal.trait_ref.declaration.module.clone());
+             if let crate::types::parameter::TypeTerm::Canonical(target) = &goal.subject
+                 && let Some((declaration, _)) = self.store.applied_nominal_static_parts(*target)
+@@ -6771,6 +6771,12 @@
+             }
+         }
+         let mut observations = self.semantic_observations.borrow_mut();
++        if let Some(view) = self.conformance_semantics {
++            for discovery in &reads.discovery {
++                let key = QueryKey::ConformanceDiscovery(discovery.clone());
++                observations.entry(key).or_insert_with(|| view.conformance_index.discovery_fingerprint(discovery));
++            }
++        }
+         for module in modules {
+             let key = QueryKey::ConformanceCandidateCatalog(module);
+             // Source catalog roots are published before body analysis; frozen
+@@ -6784,7 +6790,7 @@
+     fn resolve_evidenced_trait_target(&mut self, receiver: TypeId, selector: &Selector, side: DispatchSide) -> Option<ResolvedDispatchResult> {
+         let view = self.conformance_semantics?;
+         self.observe_trait_dispatch_candidates(receiver, selector, side);
+-        let mut proof_reads = BTreeSet::new();
++        let mut proof_reads = crate::generic_evidence::ContextualProofReads::default();
+         let resolution = crate::trait_dispatch::resolve_trait_evidenced_candidates_with_reads(
+             view.trait_dispatch,
+             view.conformance_index,
+@@ -7193,7 +7199,7 @@
+ 
+                 if let Some(view) = self.conformance_semantics {
+                     self.observe_trait_dispatch_candidates(conformance_receiver, selector, side);
+-                    let mut proof_reads = BTreeSet::new();
++                    let mut proof_reads = crate::generic_evidence::ContextualProofReads::default();
+                     let trait_resolution = crate::trait_dispatch::resolve_trait_evidenced_candidates_with_reads(
+                         view.trait_dispatch,
+                         view.conformance_index,
+--- a/telos-semantic/src/db/key.rs
++++ b/telos-semantic/src/db/key.rs
+@@ -285,6 +285,7 @@
+     CheckedStaticBody(crate::static_definition::StaticBodyId),
+     /// Session-local guarded-rule discovery, including empty selector sets.
+     DerivedDispatchCandidates(Selector, crate::identity::DispatchSide),
++    ConformanceDiscovery(crate::impls::ConformanceDiscoveryKey),
+ }
+ 
+ /// Stable observability classification for every semantic database query.
+@@ -346,6 +347,7 @@
+     ModuleStaticBindings,
+     CheckedStaticBody,
+     DerivedDispatchCandidates,
++    ConformanceDiscovery,
+ }
+ 
+ impl QueryKind {
+@@ -354,7 +356,7 @@
+     /// Keep this list in one-to-one correspondence with [`QueryKey::kind`].
+     /// The artifact policy is also an exhaustive match, so adding a new query
+     /// requires choosing its persistence disposition explicitly.
+-    pub const ALL: [Self; 53] = [
++    pub const ALL: [Self; 54] = [
+         Self::ParsedModule,
+         Self::UnlinkedInterface,
+         Self::ResolvedImports,
+@@ -408,6 +410,7 @@
+         Self::ModuleStaticBindings,
+         Self::CheckedStaticBody,
+         Self::DerivedDispatchCandidates,
++        Self::ConformanceDiscovery,
+     ];
+ 
+     pub const fn count() -> usize {
+@@ -469,6 +472,7 @@
+             Self::ModuleStaticBindings => "module_static_bindings",
+             Self::CheckedStaticBody => "checked_static_body",
+             Self::DerivedDispatchCandidates => "derived_dispatch_candidates",
++            Self::ConformanceDiscovery => "conformance_discovery",
+         }
+     }
+ }
+@@ -529,6 +533,7 @@
+             Self::ModuleStaticBindings(_) => QueryKind::ModuleStaticBindings,
+             Self::CheckedStaticBody(_) => QueryKind::CheckedStaticBody,
+             Self::DerivedDispatchCandidates(..) => QueryKind::DerivedDispatchCandidates,
++            Self::ConformanceDiscovery(_) => QueryKind::ConformanceDiscovery,
+         }
+     }
+ 
+--- a/telos-semantic/src/db/mod.rs
++++ b/telos-semantic/src/db/mod.rs
+@@ -1778,7 +1778,7 @@
+         QueryKey::ConformanceDispatch(impl_id) => Some(&impl_id.source_impl.module),
+         QueryKey::EffectiveWitnessRoute(route) => Some(&route.head.source_impl.module),
+         QueryKey::GenericConformance(key) => Some(&key.trait_ref.declaration.module),
+-        QueryKey::DerivedDispatchCandidates(..) => None,
++        QueryKey::DerivedDispatchCandidates(..) | QueryKey::ConformanceDiscovery(_) => None,
+         QueryKey::TraitDispatchBucket(bucket) => match &bucket.target_family {
+             crate::trait_dispatch::TraitDispatchTargetFamily::Declaration(decl) => Some(&decl.module),
+             crate::trait_dispatch::TraitDispatchTargetFamily::ExactEnumCase(variant) => Some(&variant.owner.module),
+--- a/telos-semantic/src/db/query.rs
++++ b/telos-semantic/src/db/query.rs
+@@ -3072,6 +3072,22 @@
+     QueryOutcome::Ready(())
+ }
+ 
++/// Publish session-local discovery membership, independent of proof results.
++pub(crate) fn refresh_conformance_discovery_root(db: &mut SemanticDb, discovery: &crate::impls::ConformanceDiscoveryKey, fingerprint: ProductFingerprint) -> QueryOutcome<()> {
++    let key = QueryKey::ConformanceDiscovery(discovery.clone());
++    if db.ready_product_fingerprint(&key) == Some(fingerprint) && db.validate_ready(&key) {
++        return QueryOutcome::Ready(());
++    }
++    let mut hasher = StableHasher::new();
++    key.hash(&mut hasher);
++    let input = InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()));
++    if let Err(error) = db.publish_observed_ready(key.clone(), db.revision(), input, fingerprint,
++        crate::db::state::QueryValue::from_bytes([]), Vec::<crate::db::SemanticObservation>::new()) {
++        return query_failure(db, key, error);
++    }
++    QueryOutcome::Ready(())
++}
++
+ /// Publishes the source-owned, body-independent conformance-candidate
+ /// catalog for one module. Negative generic-conformance proofs observe this
+ /// root so adding/removing/changing a formal conformance contribution wakes
+@@ -3696,6 +3712,20 @@
+         }
+     }
+     for edge in dependencies {
++        if let QueryKey::ConformanceDiscovery(discovery) = &edge.dependency {
++            let Some(view) = inputs.conformance_semantics else {
++                db.discard_for_recompute(key);
++                return QueryOutcome::Ready(CachedFormalDependencyReplay::RequiresRecomputation);
++            };
++            let fingerprint = view.conformance_index.discovery_fingerprint(discovery);
++            match refresh_conformance_discovery_root(db, discovery, fingerprint) {
++                QueryOutcome::Ready(()) => continue,
++                QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
++                QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
++                QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
++                QueryOutcome::Failed(error) => return QueryOutcome::Failed(error),
++            }
++        }
+         if let QueryKey::DerivedDispatchCandidates(selector, side) = &edge.dependency {
+             let Some(view) = inputs.conformance_semantics else {
+                 db.discard_for_recompute(key);
+@@ -6130,7 +6160,7 @@
+             reads.insert(key.clone(), (current, db.ready_product_fingerprint(&key)));
+         }
+         for (key, fingerprint) in observations {
+-            if matches!(key, QueryKey::DerivedDispatchCandidates(..) | QueryKey::ConformanceCandidateCatalog(_)) {
++            if matches!(key, QueryKey::DerivedDispatchCandidates(..) | QueryKey::ConformanceCandidateCatalog(_) | QueryKey::ConformanceDiscovery(_)) {
+                 let current = db.dependency_fingerprint(key);
+                 if current != Some(*fingerprint) { return None; }
+                 reads.insert(key.clone(), (current, db.ready_product_fingerprint(key)));
+@@ -7300,6 +7330,19 @@
+                         QueryOutcome::Failed(error) => return QueryOutcome::Failed(error),
+                     }
+                     recorder.record(dependency.clone(), *fingerprint);
++                } else if let QueryKey::ConformanceDiscovery(discovery) = dependency {
++                    let Some(view) = formal_inputs.and_then(|inputs| inputs.conformance_semantics) else {
++                        return query_blocked(db, key, BlockReason::SuppressedDependency);
++                    };
++                    let current = view.conformance_index.discovery_fingerprint(discovery);
++                    match refresh_conformance_discovery_root(db, discovery, current) {
++                        QueryOutcome::Ready(()) => {}
++                        QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
++                        QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
++                        QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
++                        QueryOutcome::Failed(error) => return QueryOutcome::Failed(error),
++                    }
++                    recorder.record(dependency.clone(), *fingerprint);
+                 } else if matches!(dependency, QueryKey::ConformanceCandidateCatalog(_)) {
+                     // The source owner publishes this root before checking.
+                     // Preserve the actual observation, never substitute the
+--- a/telos-semantic/src/generic_evidence.rs
++++ b/telos-semantic/src/generic_evidence.rs
+@@ -901,6 +901,12 @@
+ 
+ /// Recursive proof session context owning memoization, cycle tracking,
+ /// query budget, cancellation, and semantic authorities.
++#[derive(Default)]
++pub(crate) struct ContextualProofReads {
++    pub(crate) goals: BTreeSet<GenericConformanceKey>,
++    pub(crate) discovery: BTreeSet<crate::impls::ConformanceDiscoveryKey>,
++}
++
+ pub struct ConformanceProofContext<'a> {
+     pub lexical_evidence: Option<&'a GenericEvidenceEnvironment>,
+     pub conformance_index: Option<&'a ConformanceIndex>,
+@@ -916,7 +922,7 @@
+     pub observations: ConformanceProofObservationSink,
+     /// Optional contextual read frontier. These keys describe attempted goals,
+     /// not context-independent proof products or proof results.
+-    pub(crate) contextual_reads: Option<BTreeSet<GenericConformanceKey>>,
++    pub(crate) contextual_reads: Option<ContextualProofReads>,
+     pub budget: QueryBudget,
+     pub cancellation: CancellationToken,
+ }
+@@ -1497,7 +1503,7 @@
+         ) {
+             if surfaces.contains(&key.trait_ref.declaration) {
+                 if let Some(store) = context.store.as_deref_mut() {
+-                    let matches = index.query_exact(store, target_type, &key.trait_ref);
++                    let matches = index.query_exact_observed(store, target_type, &key.trait_ref, context.contextual_reads.as_mut().map(|reads| &mut reads.discovery));
+                     match matches.len() {
+                         0 => {
+                             // No head names this trait: a conformance to a
+@@ -1505,7 +1511,7 @@
+                             // proven in full first, so its impl constraints are
+                             // discharged before the parent view is derived.
+                             let mut child_refs: Vec<TraitRef> = Vec::new();
+-                            for head in index.query_target(store, target_type) {
++                            for head in index.query_target_observed(store, target_type, context.contextual_reads.as_mut().map(|reads| &mut reads.discovery)) {
+                                 if head.exact_trait_ref.declaration == key.trait_ref.declaration || child_refs.contains(&head.exact_trait_ref) {
+                                     continue;
+                                 }
+@@ -1925,7 +1931,7 @@
+     // Record before memo lookup, including failed, recursive and rejected
+     // candidate goals. This frontier never enters the global proof graph.
+     if let Some(reads) = &mut context.contextual_reads {
+-        reads.insert(key.clone());
++        reads.goals.insert(key.clone());
+     }
+ 
+     // Only the context-independent proof session publishes DB roots. Nested
+--- a/telos-semantic/src/impls.rs
++++ b/telos-semantic/src/impls.rs
+@@ -3660,6 +3660,15 @@
+     }
+ }
+ 
++/// Actual source-head discovery partition read by nominal proof evaluation.
++/// `None` represents the conservative unclassified target fallback, not an
++/// empty target set. This is session-local membership/header authority only.
++#[derive(Clone, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
++pub enum ConformanceDiscoveryKey {
++    Exact { trait_key: (DeclarationId, usize), targets: Option<Vec<ConformanceTarget>> },
++    Target { targets: Option<Vec<ConformanceTarget>> },
++}
++
+ /// Workspace-level source index for explicit conformance heads.
+ #[derive(Clone, Debug, Default)]
+ pub struct ConformanceIndex {
+@@ -3826,8 +3835,15 @@
+     /// reference. Coherence is a separate query and must reject multiple
+     /// matches rather than choosing by insertion or source order.
+     pub fn query_exact(&self, store: &mut TypeStore, target: TypeId, trait_ref: &TraitRef) -> Vec<ConformanceHeadMatch> {
++        self.query_exact_observed(store, target, trait_ref, None)
++    }
++
++    pub(crate) fn query_exact_observed(&self, store: &mut TypeStore, target: TypeId, trait_ref: &TraitRef, reads: Option<&mut BTreeSet<ConformanceDiscoveryKey>>) -> Vec<ConformanceHeadMatch> {
+         let trait_key = (trait_ref.declaration.clone(), trait_ref.arguments.len());
+         let target_classes = classify_conformance_query_targets(store, target);
++        if let Some(reads) = reads {
++            reads.insert(ConformanceDiscoveryKey::Exact { trait_key: trait_key.clone(), targets: target_classes.clone() });
++        }
+         let candidates = self.collect_exact_candidates(&trait_key, target_classes.as_deref());
+         let mut matches = Vec::new();
+         for contribution in candidates.into_iter().filter(|contribution| contribution.is_lookup_eligible()) {
+@@ -3932,7 +3948,14 @@
+     /// target. This is used when a derived conformance must inspect the
+     /// concrete trait applications carried by source heads.
+     pub(crate) fn query_target(&self, store: &mut TypeStore, target: TypeId) -> Vec<ConformanceHeadMatch> {
++        self.query_target_observed(store, target, None)
++    }
++
++    pub(crate) fn query_target_observed(&self, store: &mut TypeStore, target: TypeId, reads: Option<&mut BTreeSet<ConformanceDiscoveryKey>>) -> Vec<ConformanceHeadMatch> {
+         let target_classes = classify_conformance_query_targets(store, target);
++        if let Some(reads) = reads {
++            reads.insert(ConformanceDiscoveryKey::Target { targets: target_classes.clone() });
++        }
+         let candidates: Vec<&ConformanceContribution> = match target_classes.as_deref() {
+             Some(classes) => self.collect_target_candidates(classes),
+             None => self.iter().map(|(_, c)| c).collect(),
+@@ -3983,6 +4006,31 @@
+             matches.push(head_match);
+         }
+         matches
++    }
++
++    /// Fingerprint the exact discovery slice, including ineligible heads so
++    /// eligibility transitions are visible. Do not rerun matching or proofs.
++    /// Native type identities are valid only within the same session lineage.
++    /// Witness plans, trait contracts and lexical inputs are separate authority.
++    pub(crate) fn discovery_fingerprint(&self, key: &ConformanceDiscoveryKey) -> ProductFingerprint {
++        let mut hasher = StableHasher::new();
++        "conformance-discovery-v1".hash(&mut hasher);
++        key.hash(&mut hasher);
++        let candidates = match key {
++            ConformanceDiscoveryKey::Exact { trait_key, targets } => self.collect_exact_candidates(trait_key, targets.as_deref()),
++            ConformanceDiscoveryKey::Target { targets: Some(targets) } => self.collect_target_candidates(targets),
++            ConformanceDiscoveryKey::Target { targets: None } => self.iter().map(|(_, contribution)| contribution).collect(),
++        };
++        candidates.len().hash(&mut hasher);
++        for contribution in candidates {
++            contribution.head_id.hash(&mut hasher);
++            contribution.target.hash(&mut hasher);
++            contribution.target_head.hash(&mut hasher);
++            contribution.trait_ref.hash(&mut hasher);
++            contribution.authorized.hash(&mut hasher);
++            contribution.eligible.hash(&mut hasher);
++        }
++        ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
+     }
+ 
+     /// Returns pairs of eligible source heads whose joint target and trait
+--- a/telos-semantic/src/session.rs
++++ b/telos-semantic/src/session.rs
+@@ -9798,6 +9798,20 @@
+             ready_or_error(crate::db::query::refresh_derived_dispatch_candidates_root(&mut self.db, &selector, side, fingerprint))?;
+         }
+ 
++        let observed_discovery_keys = self.db.query_keys().filter_map(|key| match key {
++            QueryKey::ConformanceDiscovery(discovery) => Some(discovery.clone()),
++            _ => None,
++        }).collect::<Vec<_>>();
++        let mut changed_conformance_discovery_keys = BTreeSet::new();
++        for discovery in observed_discovery_keys {
++            let key = QueryKey::ConformanceDiscovery(discovery.clone());
++            let fingerprint = conformance_index.discovery_fingerprint(&discovery);
++            if self.db.ready_product_fingerprint(&key) != Some(fingerprint) {
++                changed_conformance_discovery_keys.insert(key);
++            }
++            ready_or_error(crate::db::query::refresh_conformance_discovery_root(&mut self.db, &discovery, fingerprint))?;
++        }
++
+         // One convergence router owns the revision transition frontier from
+         // this point onward. Barriers below consume only the provider domains
+         // that are semantically executable at that phase; unrelated work stays
+@@ -11058,6 +11072,7 @@
+             .map(QueryKey::ConformanceDispatch)
+             .chain(changed_bucket_keys)
+             .chain(changed_derived_candidate_keys)
++            .chain(changed_conformance_discovery_keys)
+             .chain(changed_guarded_dispatch_roots)
+             .chain(changed_generic_conformance_roots)
+             .collect::<BTreeSet<_>>();
+@@ -17741,7 +17756,7 @@
+             crate::trait_dispatch::TraitDispatchTargetFamily::Declaration(decl) => Some(&decl.module),
+             crate::trait_dispatch::TraitDispatchTargetFamily::ExactEnumCase(variant) => Some(&variant.owner.module),
+         },
+-        QueryKey::EffectiveWitnessRoute(_) | QueryKey::DerivedDispatchCandidates(..) => None,
++        QueryKey::EffectiveWitnessRoute(_) | QueryKey::DerivedDispatchCandidates(..) | QueryKey::ConformanceDiscovery(_) => None,
+     }
+ }
+ 
+--- a/telos-semantic/src/trait_dispatch.rs
++++ b/telos-semantic/src/trait_dispatch.rs
+@@ -664,7 +664,7 @@
+     receiver: TypeId,
+     selector: &Selector,
+     side: DispatchSide,
+-    mut reads: Option<&mut std::collections::BTreeSet<GenericConformanceKey>>,
++    mut reads: Option<&mut crate::generic_evidence::ContextualProofReads>,
+ ) -> TraitDispatchResolution {
+     let target_family = target_family_for_receiver(store, receiver);
+     let mut candidate_goals = std::collections::BTreeSet::new();
+--- a/telos-semantic/tests/semantic/incremental/derived_conformance.rs
++++ b/telos-semantic/tests/semantic/incremental/derived_conformance.rs
+@@ -1153,3 +1153,67 @@
+         prior = Some((fp, gate_fp, body_revision));
+     }
+ }
++
++/// An implied parent can emerge in a third module that owns a subtrait.
++/// Neither the requested parent trait owner nor receiver owner changes.
++#[test]
++fn rejected_guard_observes_target_wide_subtrait_emergence() {
++    use telos_semantic::db::QueryKey;
++    use telos_semantic::impls::{ConformanceDiscoveryKey, ConformanceTarget};
++    use telos_semantic::identity::DeclarationId;
++    let root = tempfile::tempdir().unwrap();
++    std::fs::write(root.path().join(".telos"), "").unwrap();
++    let subject = root.path().join("subject.telos");
++    let gate = root.path().join("gate.telos");
++    let child = root.path().join("child.telos");
++    let provider = root.path().join("provider.telos");
++    let consumer = root.path().join("consumer.telos");
++    let subject_src = "class Subject {}\nexport Subject\n";
++    let gate_src = "trait Gate {}\nexport Gate\n";
++    let child_base = "from .gate import Gate\nfrom .subject import Subject\ntrait Child |= Gate {}\nexport Child\n";
++    let child_present = format!("{child_base}\nimpl Child for Subject {{}}\n");
++    let provider_src = "from .gate import Gate\ntrait Tagged { tag -> String { \"tagged\" } }\nimpl<T> Tagged for T where T |= Gate {}\nexport Tagged\n";
++    let consumer_src = "from .subject import Subject\nfrom .provider import Tagged\nclass Caller { read(_ value: Subject) -> String { value.tag } }\n";
++    let mutation = |path: &std::path::Path, text: &str, rev| WorkspaceSourceBatchMutation::SetOverlay {
++        source: location(path), text: Arc::from(text), revision: SourceRevision(rev), recovered_program: None,
++    };
++    let all = |child_src: &str, rev| [
++        mutation(&subject, subject_src, rev), mutation(&gate, gate_src, rev), mutation(&child, child_src, rev),
++        mutation(&provider, provider_src, rev), mutation(&consumer, consumer_src, rev),
++    ];
++    let mut session = SemanticWorkspaceSession::new();
++    let mut prior = None;
++    for (index, child_src) in [child_base, child_present.as_str(), child_base].into_iter().enumerate() {
++        let revision = index as u64 + 1;
++        let update = session.apply_module_mutations(all(child_src, revision)).unwrap_or_else(|e| panic!("step {index}: {e:?}"));
++        let cold = SemanticWorkspaceSession::new().apply_module_mutations(all(child_src, revision)).unwrap();
++        let gate_module = update.snapshot.module_for_display_path(&gate).unwrap();
++        let subject_module = update.snapshot.module_for_display_path(&subject).unwrap();
++        let consumer_module = update.snapshot.module_for_display_path(&consumer).unwrap();
++        let callable = callable_id(&update.snapshot, consumer_module, "Caller", "read", DispatchSide::Instance);
++        let body = QueryKey::CallableBody(callable.clone());
++        let targets = Some(vec![ConformanceTarget::Declaration(DeclarationId::new(subject_module.clone(), "Subject".into()))]);
++        let exact = QueryKey::ConformanceDiscovery(ConformanceDiscoveryKey::Exact { trait_key: (DeclarationId::new(gate_module.clone(), "Gate".into()), 0), targets: targets.clone() });
++        let wide = QueryKey::ConformanceDiscovery(ConformanceDiscoveryKey::Target { targets });
++        let exact_fp = session.db().ready_product_fingerprint(&exact).expect("exact discovery");
++        let wide_fp = session.db().ready_product_fingerprint(&wide).expect("target-wide discovery");
++        let edges = session.db().index().dependencies_of(&body).unwrap();
++        assert!(edges.iter().any(|edge| edge.dependency == exact && edge.observed_fingerprint == exact_fp));
++        assert!(edges.iter().any(|edge| edge.dependency == wide && edge.observed_fingerprint == wide_fp));
++        let gate_fp = session.db().ready_product_fingerprint(&QueryKey::ConformanceCandidateCatalog(gate_module.clone())).unwrap();
++        let subject_fp = session.db().ready_product_fingerprint(&QueryKey::ConformanceCandidateCatalog(subject_module.clone())).unwrap();
++        let selected = |snapshot: &SemanticSnapshot| snapshot.callable_analyses.get(&callable).unwrap().expressions.values().filter(|expr| expr.trait_dispatch.is_some()).count();
++        assert_eq!(update.snapshot.diagnostics, cold.snapshot.diagnostics, "cold diagnostics at {index}");
++        assert_eq!(selected(&update.snapshot), selected(&cold.snapshot), "cold dispatch at {index}");
++        assert_eq!(selected(&update.snapshot), usize::from(index == 1), "implied parent at {index}");
++        let body_revision = session.db().query_state(&body).and_then(|state| state.revision()).unwrap();
++        if let Some((old_exact, old_wide, old_gate, old_subject, old_revision)) = prior {
++            assert_eq!(exact_fp, old_exact, "no exact Gate candidate introduced");
++            assert_ne!(wide_fp, old_wide, "target-wide discovery must change");
++            assert_eq!(gate_fp, old_gate);
++            assert_eq!(subject_fp, old_subject);
++            assert_ne!(body_revision, old_revision);
++        }
++        prior = Some((exact_fp, wide_fp, gate_fp, subject_fp, body_revision));
++    }
++}

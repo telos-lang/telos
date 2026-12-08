@@ -1,0 +1,173 @@
+{
+  "baseline_sha256": "8f96a7a9b0dcbdb81596c85b7f2c0c3727809a7fd275f2b66b28a2296e2005f4",
+  "candidate_sha256": "d693ab6eb79588fd76bfaf22969de563652e8623ef877c88e14821bad5ccdfb7",
+  "universe_sha256": "1821b335e90bcb324c4ec0bc1e107fd4fe3dd205fd7539987f1b0359467bd6a8",
+  "rows": [
+    {
+      "scenario": "W1-build",
+      "wall_ms": [
+        39097.438667027745,
+        40261.75350000267
+      ],
+      "phase_metrics": {
+        "artifact.admission.set": [
+          {
+            "count": 8,
+            "ms": 3443.7343760000003
+          },
+          {
+            "count": 8,
+            "ms": 3548.101332
+          }
+        ],
+        "artifact.admission.decode": [
+          {
+            "count": 12,
+            "ms": 552.81979
+          },
+          {
+            "count": 12,
+            "ms": 547.805874
+          }
+        ],
+        "artifact.admission.semantic_generation": [
+          {
+            "count": 12,
+            "ms": 1974.1280410000002
+          },
+          {
+            "count": 12,
+            "ms": 2015.9882920000002
+          }
+        ],
+        "artifact.semantic_import.callable_analyses": [
+          {
+            "count": 13,
+            "ms": 1179.4268329999998
+          },
+          {
+            "count": 13,
+            "ms": 1185.9023750000001
+          }
+        ],
+        "semantic.update.total": [
+          {
+            "count": 4,
+            "ms": 17932.923668
+          },
+          {
+            "count": 4,
+            "ms": 18438.402541
+          }
+        ]
+      },
+      "counters": {
+        "callable_body_requests": [
+          1215,
+          1215
+        ],
+        "callable_body_recomputed": [
+          1181,
+          1181
+        ],
+        "callable_body_direct_reuse": [
+          32,
+          32
+        ],
+        "prior_object_read_count": [
+          0,
+          0
+        ]
+      },
+      "per_package_artifact_digest_parity": {
+        "examples/ecom": true,
+        "packages/hypothesis": false,
+        "packages/measure": true,
+        "packages/testkit": false
+      }
+    },
+    {
+      "scenario": "E1-root-body-edit-build",
+      "wall_ms": [
+        19844.90008300054,
+        18459.667875024024
+      ],
+      "phase_metrics": {
+        "artifact.admission.set": [
+          {
+            "count": 6,
+            "ms": 4735.34429
+          },
+          {
+            "count": 5,
+            "ms": 3849.9073340000004
+          }
+        ],
+        "artifact.admission.decode": [
+          {
+            "count": 15,
+            "ms": 762.0881659999999
+          },
+          {
+            "count": 12,
+            "ms": 624.5654160000001
+          }
+        ],
+        "artifact.admission.semantic_generation": [
+          {
+            "count": 15,
+            "ms": 2800.756708
+          },
+          {
+            "count": 12,
+            "ms": 2269.834792
+          }
+        ],
+        "artifact.semantic_import.callable_analyses": [
+          {
+            "count": 16,
+            "ms": 1527.196163
+          },
+          {
+            "count": 13,
+            "ms": 1323.685125
+          }
+        ],
+        "semantic.update.total": [
+          {
+            "count": 1,
+            "ms": 6453.091709
+          },
+          {
+            "count": 1,
+            "ms": 5626.464375
+          }
+        ]
+      },
+      "counters": {
+        "callable_body_requests": [
+          346,
+          346
+        ],
+        "callable_body_recomputed": [
+          329,
+          329
+        ],
+        "callable_body_direct_reuse": [
+          17,
+          17
+        ],
+        "prior_object_read_count": [
+          4,
+          4
+        ]
+      },
+      "per_package_artifact_digest_parity": {
+        "examples/ecom": true,
+        "packages/hypothesis": false,
+        "packages/measure": true,
+        "packages/testkit": false
+      }
+    }
+  ]
+}

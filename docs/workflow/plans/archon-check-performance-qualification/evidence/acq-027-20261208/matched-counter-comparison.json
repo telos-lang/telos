@@ -1,0 +1,66 @@
+{
+  "ecom-baseline": {
+    "state-cold-01": {
+      "elapsed_ns": 32502514791,
+      "counters": {
+        "generic_conformance_proof_queries": 2728,
+        "generic_conformance_proof_attempts": 3086,
+        "conformance_bucket_reads": 22924,
+        "conformance_contributions_examined": 39516,
+        "trait_surfaces_examined": 1797,
+        "callable_body_recomputed": 1181
+      },
+      "derived_root_metric_rows": 0,
+      "derived_root_requests": 0,
+      "derived_root_recomputed": 0,
+      "derived_root_direct_reuse": 0
+    },
+    "state-warm-01": {
+      "elapsed_ns": 10349269166,
+      "counters": {
+        "generic_conformance_proof_queries": 789,
+        "generic_conformance_proof_attempts": 945,
+        "conformance_bucket_reads": 9428,
+        "conformance_contributions_examined": 13333,
+        "trait_surfaces_examined": 76,
+        "callable_body_recomputed": 362
+      },
+      "derived_root_metric_rows": 0,
+      "derived_root_requests": 0,
+      "derived_root_recomputed": 0,
+      "derived_root_direct_reuse": 0
+    }
+  },
+  "ecom-candidate": {
+    "state-cold-01": {
+      "elapsed_ns": 32865899917,
+      "counters": {
+        "generic_conformance_proof_queries": 2728,
+        "generic_conformance_proof_attempts": 3086,
+        "conformance_bucket_reads": 22924,
+        "conformance_contributions_examined": 39516,
+        "trait_surfaces_examined": 1797,
+        "callable_body_recomputed": 1181
+      },
+      "derived_root_metric_rows": 351,
+      "derived_root_requests": 2149,
+      "derived_root_recomputed": 398,
+      "derived_root_direct_reuse": 2149
+    },
+    "state-warm-01": {
+      "elapsed_ns": 10780983750,
+      "counters": {
+        "generic_conformance_proof_queries": 789,
+        "generic_conformance_proof_attempts": 945,
+        "conformance_bucket_reads": 9428,
+        "conformance_contributions_examined": 13333,
+        "trait_surfaces_examined": 76,
+        "callable_body_recomputed": 362
+      },
+      "derived_root_metric_rows": 77,
+      "derived_root_requests": 936,
+      "derived_root_recomputed": 77,
+      "derived_root_direct_reuse": 936
+    }
+  }
+}

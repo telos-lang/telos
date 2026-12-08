@@ -1,0 +1,351 @@
+--- a/telos-semantic/src/checker/context.rs
++++ b/telos-semantic/src/checker/context.rs
+@@ -6733,8 +6733,22 @@
+         self.record_semantic_dependency(SemanticDependency::CallableSignature(callable.clone()));
+     }
+ 
++    /// Observe the exact explicit-candidate bucket even when it is empty or
++    /// selection is ambiguous. Selected witness dependencies alone cannot
++    /// detect a newly introduced competing conformance.
++    fn observe_trait_dispatch_candidates(&self, receiver: TypeId, selector: &Selector, side: DispatchSide) {
++        if let Some(target_family) = crate::trait_dispatch::target_family_for_receiver(self.store, receiver) {
++            self.record_semantic_dependency(SemanticDependency::TraitDispatchBucket(crate::trait_dispatch::TraitDispatchBucketKey {
++                target_family,
++                selector: selector.clone(),
++                side,
++            }));
++        }
++    }
++
+     fn resolve_evidenced_trait_target(&mut self, receiver: TypeId, selector: &Selector, side: DispatchSide) -> Option<ResolvedDispatchResult> {
+         let view = self.conformance_semantics?;
++        self.observe_trait_dispatch_candidates(receiver, selector, side);
+         let resolution = crate::trait_dispatch::resolve_trait_evidenced_candidates(
+             view.trait_dispatch,
+             view.conformance_index,
+@@ -7140,6 +7154,7 @@
+                 }
+ 
+                 if let Some(view) = self.conformance_semantics {
++                    self.observe_trait_dispatch_candidates(conformance_receiver, selector, side);
+                     let trait_resolution = crate::trait_dispatch::resolve_trait_evidenced_candidates(
+                         view.trait_dispatch,
+                         view.conformance_index,
+--- a/telos-semantic/src/db/query.rs
++++ b/telos-semantic/src/db/query.rs
+@@ -3131,10 +3131,25 @@
+     QueryOutcome::Ready(())
+ }
+ 
++/// Prepare the exact candidate slice once for one immutable conformance view
++/// and proposition. Fingerprinting and dependency capture consume the same
++/// slice; neither the slice nor its native substitutions escape this request.
++fn generic_conformance_exact_matches(
++    key: &crate::generic_evidence::GenericConformanceKey,
++    view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
++    store: &mut TypeStore,
++) -> Vec<crate::impls::ConformanceHeadMatch> {
++    match &key.subject {
++        crate::types::parameter::TypeTerm::Canonical(target) => view.conformance_index.query_exact(store, *target, &key.trait_ref),
++        _ => Vec::new(),
++    }
++}
++
+ fn generic_conformance_input_fingerprint(
+     key: &crate::generic_evidence::GenericConformanceKey,
+     view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
+-    store: &mut TypeStore,
++    store: &TypeStore,
++    matches: &[crate::impls::ConformanceHeadMatch],
+ ) -> InputFingerprint {
+     let mut hasher = telos_type_meta::stable_hash::StableHasher::new();
+     key.hash(&mut hasher);
+@@ -3153,26 +3168,21 @@
+     // target/TraitRef and impl substitution. This makes a newly added exact
+     // candidate visible even when the previous proof was negative and had no
+     // selected ConformanceDispatch edge.
+-    if let crate::types::parameter::TypeTerm::Canonical(target) = &key.subject {
+-        let matches = view.conformance_index.query_exact(store, *target, &key.trait_ref);
+-        matches.len().hash(&mut hasher);
+-        for head in matches {
+-            head.head_id.hash(&mut hasher);
+-            head.exact_target.hash(&mut hasher);
+-            head.exact_trait_ref.hash(&mut hasher);
+-            let mut bindings = head.impl_bindings.into_iter().collect::<Vec<_>>();
+-            bindings.sort_unstable_by_key(|(parameter, _)| *parameter);
+-            bindings.hash(&mut hasher);
+-            view.fingerprint_for(&head.head_id).hash(&mut hasher);
+-            if let Some(contribution) = view.conformance_index.get(&head.head_id) {
+-                contribution.target_head.hash(&mut hasher);
+-                contribution.trait_ref.hash(&mut hasher);
+-                contribution.authorized.hash(&mut hasher);
+-                contribution.eligible.hash(&mut hasher);
+-            }
+-        }
+-    } else {
+-        0usize.hash(&mut hasher);
++    matches.len().hash(&mut hasher);
++    for head in matches {
++        head.head_id.hash(&mut hasher);
++        head.exact_target.hash(&mut hasher);
++        head.exact_trait_ref.hash(&mut hasher);
++        let mut bindings = head.impl_bindings.iter().collect::<Vec<_>>();
++        bindings.sort_unstable_by_key(|(parameter, _)| **parameter);
++        bindings.hash(&mut hasher);
++        view.fingerprint_for(&head.head_id).hash(&mut hasher);
++        if let Some(contribution) = view.conformance_index.get(&head.head_id) {
++            contribution.target_head.hash(&mut hasher);
++            contribution.trait_ref.hash(&mut hasher);
++            contribution.authorized.hash(&mut hasher);
++            contribution.eligible.hash(&mut hasher);
++        }
+     }
+ 
+     // The proof engine tests only rules for this trait, then substitutes the
+@@ -3199,6 +3209,18 @@
+     store: &mut TypeStore,
+     dependent: &QueryKey,
+ ) -> Result<Vec<DependencyEdge>, QueryOutcome<()>> {
++    let matches = generic_conformance_exact_matches(key, view, store);
++    generic_conformance_direct_dependency_edges_with_matches(db, key, view, store, dependent, &matches)
++}
++
++fn generic_conformance_direct_dependency_edges_with_matches(
++    db: &mut SemanticDb,
++    key: &crate::generic_evidence::GenericConformanceKey,
++    view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
++    store: &mut TypeStore,
++    dependent: &QueryKey,
++    matches: &[crate::impls::ConformanceHeadMatch],
++) -> Result<Vec<DependencyEdge>, QueryOutcome<()>> {
+     let mut recorder = crate::db::DependencyRecorder::new(dependent.clone());
+ 
+     if let Some(surface) = view.trait_surfaces.get(&key.trait_ref.declaration) {
+@@ -3212,15 +3234,11 @@
+     }
+ 
+     let mut candidate_source_modules = BTreeSet::from([key.trait_ref.declaration.module.clone()]);
+-    let exact_target = match &key.subject {
+-        crate::types::parameter::TypeTerm::Canonical(target) => {
+-            if let Some((declaration, _)) = store.applied_nominal_static_parts(*target) {
+-                candidate_source_modules.insert(declaration.module);
+-            }
+-            Some(*target)
+-        }
+-        crate::types::parameter::TypeTerm::SelfType(_) | crate::types::parameter::TypeTerm::Infer(_) => None,
+-    };
++    if let crate::types::parameter::TypeTerm::Canonical(target) = &key.subject
++        && let Some((declaration, _)) = store.applied_nominal_static_parts(*target)
++    {
++        candidate_source_modules.insert(declaration.module);
++    }
+     for module in candidate_source_modules {
+         let catalog_key = QueryKey::ConformanceCandidateCatalog(module);
+         // Local source modules publish this body-independent root before any
+@@ -3234,24 +3252,22 @@
+         }
+     }
+ 
+-    if let Some(target) = exact_target {
+-        for head in view.conformance_index.query_exact(store, target, &key.trait_ref) {
+-            let dispatch_key = QueryKey::ConformanceDispatch(head.head_id.clone());
+-            let Some(expected_fingerprint) = view.fingerprint_for(&head.head_id) else {
+-                return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(dispatch_key))));
+-            };
+-            // A retained matching plan can regain currentness without a new
+-            // semantic fingerprint. Only its actual owner may replace a
+-            // differing plan; the proof provider cannot synthesize one.
+-            if db.dependency_fingerprint(&dispatch_key).is_none() && db.ready_product_fingerprint(&dispatch_key) == Some(expected_fingerprint) {
+-                db.validate_ready(&dispatch_key);
+-            }
+-            let observation = match db.observe_dependency(&dispatch_key) {
+-                Ok(observation) if observation.observed_fingerprint == expected_fingerprint => observation,
+-                Ok(_) | Err(_) => return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(dispatch_key)))),
+-            };
+-            recorder.record_observation(observation);
+-        }
++    for head in matches {
++        let dispatch_key = QueryKey::ConformanceDispatch(head.head_id.clone());
++        let Some(expected_fingerprint) = view.fingerprint_for(&head.head_id) else {
++            return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(dispatch_key))));
++        };
++        // A retained matching plan can regain currentness without a new
++        // semantic fingerprint. Only its actual owner may replace a
++        // differing plan; the proof provider cannot synthesize one.
++        if db.dependency_fingerprint(&dispatch_key).is_none() && db.ready_product_fingerprint(&dispatch_key) == Some(expected_fingerprint) {
++            db.validate_ready(&dispatch_key);
++        }
++        let observation = match db.observe_dependency(&dispatch_key) {
++            Ok(observation) if observation.observed_fingerprint == expected_fingerprint => observation,
++            Ok(_) | Err(_) => return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(dispatch_key)))),
++        };
++        recorder.record_observation(observation);
+     }
+ 
+     // Guarded generic-target rules are trait-owned. Existing rules have exact
+@@ -3387,7 +3403,8 @@
+     }
+ 
+     let query_key = QueryKey::GenericConformance(key.clone());
+-    let mut dependencies = generic_conformance_direct_dependency_edges(db, key, view, store, &query_key)?;
++    let exact_matches = generic_conformance_exact_matches(key, view, store);
++    let mut dependencies = generic_conformance_direct_dependency_edges_with_matches(db, key, view, store, &query_key, &exact_matches)?;
+     if let Some(children) = edges.get(key) {
+         for child in children {
+             if let Some(observed_fingerprint) = publish_memoized_generic_conformance_node(db, child, root, memo, edges, view, store, published, visiting)? {
+@@ -3402,7 +3419,7 @@
+ 
+     dependencies.sort_by(|left, right| left.dependency.cmp(&right.dependency));
+     let same_observations = db.index().dependencies_of(&query_key).is_some_and(|current| current == dependencies.as_slice());
+-    let input_fingerprint = generic_conformance_input_fingerprint(key, view, store);
++    let input_fingerprint = generic_conformance_input_fingerprint(key, view, store, &exact_matches);
+     let product_fingerprint = generic_conformance_proof_fingerprint(key, proof, store);
+     let already_current = same_observations
+         && db.ready_product_fingerprint(&query_key) == Some(product_fingerprint)
+@@ -3476,7 +3493,8 @@
+ ) -> QueryOutcome<()> {
+     let query_start = Instant::now();
+     let query_key = QueryKey::GenericConformance(key.clone());
+-    let input_fingerprint = generic_conformance_input_fingerprint(key, view, store);
++    let exact_matches = generic_conformance_exact_matches(key, view, store);
++    let input_fingerprint = generic_conformance_input_fingerprint(key, view, store, &exact_matches);
+ 
+     if validate_reuse_timed(db, &query_key, input_fingerprint, query_start)
+         && db.product(&query_key).and_then(|product| product.as_generic_conformance()).is_some()
+@@ -3491,11 +3509,12 @@
+     // Capture direct authority before proof execution. The prior dependency
+     // frontier remains installed until this provider reaches a new terminal
+     // state, so recursive suspension cannot erase the edges that wake it.
+-    let mut dependencies = match generic_conformance_direct_dependency_edges(db, key, view, store, &query_key) {
++    let mut dependencies = match generic_conformance_direct_dependency_edges_with_matches(db, key, view, store, &query_key, &exact_matches) {
+         Ok(dependencies) => dependencies,
+         Err(outcome) => return outcome,
+     };
+ 
++    drop(exact_matches);
+     let mut proof_context = crate::generic_evidence::ConformanceProofContext::new(
+         None,
+         Some(view.conformance_index),
+@@ -7812,6 +7831,58 @@
+         refresh_generic_conformance_root(&mut db, &key, &view, &declarations, &hierarchy, &mut store, &mut budget, cancel)
+     }
+ 
++    #[cfg(feature = "perf-observability")]
++    #[test]
++    fn generic_conformance_fingerprint_and_dependency_capture_share_exact_matches() {
++        use crate::impls::{ConformanceContribution, ConformanceTarget};
++        use crate::identity::{ConformanceHeadId, ImplId, ImplLocalId};
++        use telos_observability::{ObservabilityLevel, PerfCounter, PerfRecorder, PerfRunMetadata};
++        let module = ModuleId::universe_root();
++        let declaration = DeclarationId::new(module.clone(), "PreparedSubject".into());
++        let trait_decl = DeclarationId::new(module.clone(), "PreparedTrait".into());
++        let mut store = TypeStore::new();
++        let target = store.nominal_type(declaration.clone());
++        let trait_ref = TraitRef::new(trait_decl, Vec::<TypeId>::new());
++        let key = crate::generic_evidence::GenericConformanceKey::new(TypeTerm::Canonical(target), trait_ref.clone());
++        let impl_id = ImplId::new(module.clone(), ImplLocalId(1));
++        let head = ConformanceHeadId::new(impl_id.clone(), 0);
++        let mut index = ConformanceIndex::new();
++        index.insert(ConformanceContribution {
++            head_id: head.clone(), impl_id, source_module: module.clone(), trait_ref,
++            target: ConformanceTarget::Declaration(declaration), target_head: target,
++            generic_signature: None, authorized: true, eligible: true,
++            source: crate::diagnostic::SemanticSourceSpan::new(module, telos_common::range::SourceRange::new(0, 0)), diagnostics: Box::new([]),
++        });
++        let dispatch = TraitDispatchIndex::default();
++        let plans = ConformanceWitnessPlans::default();
++        let surfaces = TraitSurfaceTable::new();
++        let rules = DerivedConformanceRuleIndex::new();
++        let view = ConformanceSemanticView { trait_dispatch: &dispatch, conformance_index: &index, witness_plans: &plans, trait_surfaces: &surfaces, derived_conformance_rules: &rules, callable_signatures: None };
++        let mut db = SemanticDb::new();
++        db.begin_revision();
++        let recorder = PerfRecorder::new(PerfRunMetadata::new("shared-exact-match-slice", ObservabilityLevel::Summary));
++        let _guard = recorder.context().install_current_thread();
++        let matches = generic_conformance_exact_matches(&key, &view, &mut store);
++        assert_eq!(matches.len(), 1);
++        assert_eq!(matches[0].head_id, head);
++        let fingerprint = generic_conformance_input_fingerprint(&key, &view, &store, &matches);
++        let before = recorder.report().counters;
++        let dependent = QueryKey::GenericConformance(key.clone());
++        // Matching head has no witness plan: preserve exact unavailability,
++        // without rescanning the bucket or creating a synthetic proof.
++        assert!(matches!(generic_conformance_direct_dependency_edges_with_matches(&mut db, &key, &view, &mut store, &dependent, &matches),
++            Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner))) if *owner == QueryKey::ConformanceDispatch(head)));
++        assert_eq!(generic_conformance_input_fingerprint(&key, &view, &store, &matches), fingerprint);
++        let after = recorder.report().counters;
++        assert_eq!(before.get(&PerfCounter::ConformanceContributionsExamined), Some(&1));
++        assert_eq!(after.get(&PerfCounter::ConformanceContributionsExamined), Some(&1));
++        assert_eq!(before.get(&PerfCounter::ConformanceBucketReads), after.get(&PerfCounter::ConformanceBucketReads));
++        // Independently matching for the older dependency capture boundary
++        // would inspect the contribution a second time.
++        let _ = generic_conformance_direct_dependency_edges(&mut db, &key, &view, &mut store, &dependent);
++        assert_eq!(recorder.report().counters.get(&PerfCounter::ConformanceContributionsExamined), Some(&2));
++    }
++
+     #[test]
+     fn body_dispatch_block_attribution_preserves_other_terminal_reasons() {
+         let module = ModuleId::universe_root();
+--- a/telos-semantic/tests/semantic/incremental/combined_conformance.rs
++++ b/telos-semantic/tests/semantic/incremental/combined_conformance.rs
+@@ -162,3 +162,61 @@
+         "the replanned conformance must select the newly added inherent getter"
+     );
+ }
++
++/// Ordinary fallback dispatch must observe empty and competing explicit
++/// candidate sets, not only the selected witness. Append edits preserve all
++/// preceding source coordinates so range changes cannot explain rechecks.
++#[test]
++fn ordinary_trait_dispatch_observes_negative_and_competing_candidate_buckets() {
++    use telos_semantic::diagnostic::DiagnosticCode;
++    use telos_semantic::identity::DeclarationId;
++    use telos_semantic::trait_dispatch::{TraitDispatchBucketKey, TraitDispatchTargetFamily};
++    use telos_common::selector::Selector;
++    use telos_semantic::identity::DispatchSide;
++    let module = module_id();
++    let base = r#"
++trait First { tag -> String { "first" } }
++trait Second { tag -> String { "second" } }
++class Subject {}
++class Other {}
++class Caller { read(_ user: Subject) -> String { user.tag } }
++"#;
++    let unrelated = format!("{base}\nimpl First for Other {{}}\n");
++    let one = format!("{unrelated}\nimpl First for Subject {{}}\n");
++    let two = format!("{one}\nimpl Second for Subject {{}}\n");
++    let mut session = SemanticWorkspaceSession::new();
++    let bucket = QueryKey::TraitDispatchBucket(TraitDispatchBucketKey {
++        target_family: TraitDispatchTargetFamily::Declaration(DeclarationId::new(module.clone(), "Subject".into())),
++        selector: Selector::getter("tag").unwrap(), side: DispatchSide::Instance,
++    });
++    let mut prior = None;
++    for (index, source) in [base, &unrelated, &one, &two, &one, &unrelated].into_iter().enumerate() {
++        let revision = index as u64 + 1;
++        let update = session.update(single_module_input(module.clone(), source, revision)).expect("incremental dispatch update");
++        let cold = SemanticWorkspaceSession::new().update(single_module_input(module.clone(), source, revision)).expect("cold dispatch update");
++        let owner = DeclarationId::new(module.clone(), "Caller".into());
++        let callable = update.snapshot.callable_analyses.keys().find(|id| id.try_declaration_owner() == Some(&owner) && id.selector.encode() == "read(_)").expect("caller");
++        let body = QueryKey::CallableBody(callable.clone());
++        let fp = session.db().ready_product_fingerprint(&bucket).expect("observed bucket must be published, even empty");
++        assert!(session.db().index().dependencies_of(&body).expect("caller edges").iter().any(|edge| edge.dependency == bucket && edge.observed_fingerprint == fp), "caller must observe exact bucket at step {index}");
++        assert_eq!(update.snapshot.diagnostics, cold.snapshot.diagnostics, "cold parity step {index}");
++        let selection_count = |snapshot: &SemanticSnapshot| {
++            snapshot.callable_analyses.get(callable).expect("caller analysis").expressions.values()
++                .filter(|expression| expression.trait_dispatch.is_some()).count()
++        };
++        assert_eq!(selection_count(&update.snapshot), selection_count(&cold.snapshot), "cold selection parity step {index}");
++        assert_eq!(selection_count(&update.snapshot), usize::from(matches!(index, 2 | 4)), "selected witness step {index}");
++        assert_eq!(update.snapshot.all_diagnostics().any(|d| d.code == DiagnosticCode::TraitDispatchAmbiguous), index == 3, "ambiguity step {index}");
++        let body_revision = session.db().query_state(&body).and_then(|state| state.revision()).expect("body revision");
++        if let Some((old_fp, old_revision)) = prior {
++            if index == 1 {
++                assert_eq!(old_fp, fp, "unrelated candidate does not change empty bucket");
++                assert_eq!(old_revision, body_revision, "unrelated candidate should not execute consumer");
++            } else {
++                assert_ne!(old_fp, fp, "matching candidate addition/removal changes bucket");
++                assert_ne!(old_revision, body_revision, "matching candidate change rechecks consumer");
++            }
++        }
++        prior = Some((fp, body_revision));
++    }
++}

@@ -1,0 +1,4 @@
+07bd77fe0d3ddeffa91c50bbdaffaed9c12e5679ca01676c3513e9d3961cc405  telos-semantic/src/traits.rs
+b60271810bfd108f6249dbb16f425af6cd42bd733de6c51f6aa596d38e547cf2  telos-semantic/src/generic_evidence.rs
+94d196d92429f54ffd427da2f6097f249bb1f4ebde3a502fa85ac13013b8773a  telos-semantic/src/checker/context.rs
+75ee70cc52cc27c321ca9c51dc4d1d6bbb4c1d8cdbdc467e66291692bbc7428b  telos-semantic/tests/semantic/incremental/derived_conformance.rs

@@ -1,0 +1,188 @@
+--- before/telos-core/src/modules/package_executable.rs
++++ after/telos-core/src/modules/package_executable.rs
+@@ -812,17 +812,19 @@
+ /// generations before it. Each `EXECUTABLE` section is validated against its
+ /// exact module scope and against Universe plus the other packages' images.
+ fn admit_package_set(blobs: &[&[u8]], universe: &LoadedUniverseArtifact, limits: &ValidationLimits) -> Result<AdmittedPackageSet, TeloscArtifactError> {
+-    admit_package_set_with_target(blobs, universe, limits).map(|(set, _)| set)
++    admit_package_set_with_target(blobs, universe, limits, false).map(|(set, _, _)| set)
+ }
+ 
+ fn admit_package_set_with_target(
+     blobs: &[&[u8]],
+     universe: &LoadedUniverseArtifact,
+     limits: &ValidationLimits,
++    retain_dependency_projects: bool,
+ ) -> Result<
+     (
+         AdmittedPackageSet,
+         Option<(StableProjectRef, ResolvedProjectId, telos_compiler_artifact::header::TeloscCapabilities)>,
++        Option<Arc<ProjectUniverse>>,
+     ),
+     TeloscArtifactError,
+ > {
+@@ -890,6 +892,21 @@
+         claims: Vec::with_capacity(blobs.len()),
+     };
+     let mut target_info = None;
++    // The prior root need not be last in topological order (unused declared
++    // dependencies can be independent). Retain a separate registry only if
++    // no other admitted wire names the target as an upstream owner. Stable
++    // package IDs are independent of registration order.
++    let mut dependency_projects = if retain_dependency_projects
++        && let Some(target) = decoded_wires.last().and_then(Option::as_ref)
++        && let Some(root) = target.module_world().modules.get(target.module_world().entry.0 as usize)
++        && decoded_wires.iter().take(blobs.len().saturating_sub(1)).all(|wire| {
++            wire.as_ref().is_some_and(|wire| !wire.module_world().external_projects.contains(&root.identity.project))
++        })
++    {
++        Some(projects.clone())
++    } else {
++        None
++    };
+     for (order_pos, index) in order.iter().enumerate() {
+         let wire = decoded_wires[*index]
+             .take()
+@@ -919,8 +936,17 @@
+         let testing_framework = super::testing_framework_authority::framework_for_package(&package, namespace.as_str())
+             .filter(|kind| universe.testing_framework_authority.contains(*kind, digest));
+         let project = projects
+-            .register_artifact_package(&package, &version, namespace, &uri)
++            .register_artifact_package(&package, &version, namespace.clone(), &uri)
+             .map_err(TeloscArtifactError::Project)?;
++        if Some(order_pos) != publishing_index
++            && let Some(prefix) = dependency_projects.as_mut()
++        {
++            let prefix_project = prefix.register_artifact_package(&package, &version, namespace, &uri)
++                .map_err(TeloscArtifactError::Project)?;
++            if prefix_project != project {
++                return Err(TeloscArtifactError::Capability("admitted dependency project identity changed in retained prefix"));
++            }
++        }
+         if claims.iter().any(|claim: &Claim| claim.project == project || claim.identity == identity) {
+             return Err(TeloscArtifactError::Capability("package artifact set admits one artifact twice"));
+         }
+@@ -931,10 +957,16 @@
+         claims.push(Claim { identity, project, scope });
+         wires.push(wire);
+     }
+-    for (identity, digest, _, _) in &resolver.claims {
++    for (identity, digest, project, _) in &resolver.claims {
+         projects
+             .register_trusted_package_authority(identity, Some(*digest), &resolver)
+             .map_err(TeloscArtifactError::PackageAuthority)?;
++        if let Some(prefix) = dependency_projects.as_mut()
++            && !target_info.as_ref().is_some_and(|(_, target, _)| target == project)
++        {
++            prefix.register_trusted_package_authority(identity, Some(*digest), &resolver)
++                .map_err(TeloscArtifactError::PackageAuthority)?;
++        }
+     }
+ 
+     // The last blob is the publishing package (the run target, or the
+@@ -1148,6 +1180,7 @@
+             packages: ordered.into_iter().map(|(_, package)| package).collect(),
+         },
+         target_info,
++        dependency_projects.map(Arc::new),
+     ))
+ }
+ 
+@@ -1478,21 +1511,43 @@
+ /// Admits a package artifact over `universe` and borrowed `dependencies` slices
+ /// without reading package source.
+ pub fn load_package_telosc_from_slices(
++    bytes: &[u8],
++    universe: &LoadedUniverseArtifact,
++    dependencies: &[&[u8]],
++    limits: &ValidationLimits,
++) -> Result<LoadedPackageArtifact, TeloscArtifactError> {
++    load_package_telosc_from_slices_impl(bytes, universe, dependencies, limits, false)
++}
++
++/// Retain the dependency registry only for callers that may resume the prior
++/// root; ordinary execution and exact check admission need no extra clone.
++pub(crate) fn load_package_telosc_for_prior_reuse(
+     bytes: &[u8],
+     universe: &LoadedUniverseArtifact,
+     dependencies: &[&[u8]],
+     limits: &ValidationLimits,
+ ) -> Result<LoadedPackageArtifact, TeloscArtifactError> {
++    load_package_telosc_from_slices_impl(bytes, universe, dependencies, limits, true)
++}
++
++fn load_package_telosc_from_slices_impl(
++    bytes: &[u8],
++    universe: &LoadedUniverseArtifact,
++    dependencies: &[&[u8]],
++    limits: &ValidationLimits,
++    retain_dependency_projects: bool,
++) -> Result<LoadedPackageArtifact, TeloscArtifactError> {
+     let provenance = AdmissionProvenance::from_inputs(universe, dependencies, limits);
+     let mut blobs = Vec::with_capacity(dependencies.len() + 1);
+     blobs.extend_from_slice(dependencies);
+     blobs.push(bytes);
+-    let (set, target_info) = admit_package_set_with_target(&blobs, universe, limits)?;
++    let (set, target_info, dependency_projects) =
++        admit_package_set_with_target(&blobs, universe, limits, retain_dependency_projects && !dependencies.is_empty())?;
+     let (identity, project, capabilities) = target_info.ok_or(TeloscArtifactError::Capability("admitted package set lost its target artifact"))?;
+     let dependency_projects = if dependencies.is_empty() {
+         Some(Arc::clone(universe.formal_image.modules().projects()))
+     } else {
+-        None
++        dependency_projects
+     };
+     Ok(LoadedPackageArtifact {
+         identity,
+--- before/telos-core/src/toolchain/execute.rs
++++ after/telos-core/src/toolchain/execute.rs
+@@ -231,7 +231,7 @@
+             }
+             let dep_slices = dep_set.as_slices();
+             let loaded =
+-                crate::modules::package_executable::load_package_telosc_from_slices(bytes, universe, &dep_slices, limits).map_err(|error| error.to_string())?;
++                crate::modules::package_executable::load_package_telosc_for_prior_reuse(bytes, universe, &dep_slices, limits).map_err(|error| error.to_string())?;
+             if !loaded.is_executable() {
+                 return Err("prior package lacks executable products".into());
+             }
+@@ -484,8 +484,12 @@
+                 let dep_slices = graph.dependency_artifacts.as_slices();
+                 use crate::incremental::SemanticPrior;
+                 let prior = crate::incremental::IncrementalBuilder.probe_semantic_prior_impl(&request, allow_changed_sources, |manifest, bytes| {
+-                    let loaded = crate::modules::package_executable::load_package_telosc_from_slices(bytes, universe, &dep_slices, limits)
+-                        .map_err(|error| error.to_string())?;
++                    let load = if allow_changed_sources {
++                        crate::modules::package_executable::load_package_telosc_for_prior_reuse
++                    } else {
++                        crate::modules::package_executable::load_package_telosc_from_slices
++                    };
++                    let loaded = load(bytes, universe, &dep_slices, limits).map_err(|error| error.to_string())?;
+                     if loaded.admitted_source_digest() != Some(manifest.source_digest) {
+                         return Err("prior package source provenance disagrees with its source manifest".into());
+                     }
+--- before/telos-core/tests/core/modules/plan_parity.rs
++++ after/telos-core/tests/core/modules/plan_parity.rs
+@@ -446,7 +446,23 @@
+     .unwrap();
+     check_package(&validated, &fixture.universe, &fixture.limits).unwrap();
+     check_package_with_state(&validated, &fixture.universe, &fixture.limits, &state_path).unwrap();
++    #[cfg(feature = "perf-observability")]
++    let prior_check_recorder = telos_observability::PerfRecorder::new(telos_observability::PerfRunMetadata::new(
++        "changed-source-prefix-reuse", telos_observability::ObservabilityLevel::Detailed,
++    ));
++    #[cfg(feature = "perf-observability")]
++    let prior_check_context = prior_check_recorder.context().install_current_thread();
+     check_package_with_state_and_prior_reuse(&validated, &fixture.universe, &fixture.limits, &state_path).unwrap();
++    #[cfg(feature = "perf-observability")]
++    {
++        drop(prior_check_context);
++        let report = prior_check_recorder.report();
++        let admissions = report.spans.iter().filter(|span| span.phase == telos_observability::PerfPhase::ArtifactAdmissionSet).collect::<Vec<_>>();
++        eprintln!("changed-source check: {} admission sets, tags={:?}", admissions.len(), admissions.iter().map(|span| &span.tags).collect::<Vec<_>>());
++        assert_eq!(admissions.len(), 1, "exact admitted prior dependency prefix should not be admitted twice");
++        assert_eq!(admissions[0].tags.get("artifact_count").map(String::as_str), Some("2"), "prior root and dependency must both be admitted");
++        assert!(report.spans.iter().any(|span| span.phase == telos_observability::PerfPhase::PackageCapture), "changed source must execute semantic capture");
++    }
+     assert_eq!(std::fs::read(&destination).unwrap(), initial_bytes, "check must not publish a new executable");
+     let body_inc = build_package_artifact_incremental(&validated, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
+     assert_eq!(body_inc.disposition, Disposition::Incremental, "expected incremental disposition, got {:?}", body_inc.disposition);

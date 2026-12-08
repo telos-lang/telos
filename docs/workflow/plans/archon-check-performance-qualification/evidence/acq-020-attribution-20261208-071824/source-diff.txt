@@ -1,0 +1,990 @@
+diff --git a/telos-core/src/modules/canonical_artifact.rs b/telos-core/src/modules/canonical_artifact.rs
+index 413eeb167..a20f296d3 100644
+--- a/telos-core/src/modules/canonical_artifact.rs
++++ b/telos-core/src/modules/canonical_artifact.rs
+@@ -717,9 +717,7 @@ pub(crate) fn build_full_universe_telosc_with_provider_and_case_capture_policy_f
+             .lowering
+             .case_trait_invocations;
+         assert!(
+-            operations
+-                .values()
+-                .any(|operation| operation.callable.selector.encode() == expected_selector),
++            operations.values().any(|operation| operation.callable.selector.encode() == expected_selector),
+             "{stage}: case fixture {expected_selector} was not projected; Object diagnostics: {:?}",
+             snapshot.diagnostics.get(&module)
+         );
+@@ -793,13 +791,24 @@ fn relower_full_universe_telosc_with_capture_policy(
+             )
+         })
+         .map_err(|error| {
+-        #[cfg(test)]
+-        if let (Some(image), ExecutableValidationError::UnknownSemanticIdentity { pool, family: "call environment", row }) = (&fixture_image, &error) {
+-            let environment = image.semantic_pools.get(*pool).and_then(|pool| pool.call_environments.get(*row));
+-            eprintln!("provider fixture: rejected call environment {pool}:{row}, callable {:?}", environment.map(|row| &row.callable));
+-        }
+-        TeloscArtifactError::GeneratedExecutableValidation(error.into())
+-    })?;
++            #[cfg(test)]
++            if let (
++                Some(image),
++                ExecutableValidationError::UnknownSemanticIdentity {
++                    pool,
++                    family: "call environment",
++                    row,
++                },
++            ) = (&fixture_image, &error)
++            {
++                let environment = image.semantic_pools.get(*pool).and_then(|pool| pool.call_environments.get(*row));
++                eprintln!(
++                    "provider fixture: rejected call environment {pool}:{row}, callable {:?}",
++                    environment.map(|row| &row.callable)
++                );
++            }
++            TeloscArtifactError::GeneratedExecutableValidation(error.into())
++        })?;
+ 
+     let existing_attributes_bytes = compiler_view.get_section(SectionKind::Attributes);
+     let merged_attributes_bytes = if let Some(executable_attributes) = executable_attributes {
+@@ -924,6 +933,8 @@ pub fn write_full_universe_telosc(path: &Path, built: &BuiltUniverseTelosc) -> R
+ /// Loads a compiled `universe.telosc` artifact from disk (`PERF003.C2.P7.T12`).
+ pub fn load_universe_telosc(path: &Path, limits: &ValidationLimits) -> Result<Arc<LoadedUniverseArtifact>, TeloscArtifactError> {
+     let t0 = Instant::now();
++    #[cfg(feature = "perf-observability")]
++    let perf_file_read = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactFileRead);
+     let transaction_limit = usize::try_from(limits.max_total_allocation_bytes).map_err(|_| TeloscArtifactError::BudgetExceeded { limit_bytes: usize::MAX })?;
+     let mut allocations = AllocationBudget::new(transaction_limit);
+     let mut file = File::open(path)?;
+@@ -958,6 +969,8 @@ pub fn load_universe_telosc(path: &Path, limits: &ValidationLimits) -> Result<Ar
+         file_read: t0.elapsed(),
+         ..Default::default()
+     };
++    #[cfg(feature = "perf-observability")]
++    perf_file_read.finish(telos_observability::PerfOutcome::Success);
+     load_universe_telosc_from_bytes_with_timings_and_budget(&bytes, limits, &mut timings, &mut allocations)
+ }
+ 
+@@ -1036,8 +1049,30 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
+     timings: &mut TeloscLoadTimings,
+     allocations: &mut AllocationBudget,
+ ) -> Result<Arc<LoadedUniverseArtifact>, TeloscArtifactError> {
++    macro_rules! universe_stage {
++        ($phase:ident, $operation:expr) => {{
++            #[cfg(feature = "perf-observability")]
++            let result = {
++                let perf = telos_observability::PerfContext::current_thread();
++                if perf.collects_details() {
++                    perf.with_span_result(
++                        telos_observability::PerfPhase::$phase,
++                        |_| $operation,
++                        |_| telos_observability::PerfOutcome::OtherFailure,
++                    )
++                } else {
++                    $operation
++                }
++            };
++            #[cfg(not(feature = "perf-observability"))]
++            let result = $operation;
++            result
++        }};
++    }
+     let transaction_limit = usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX);
+     let t_container = Instant::now();
++    #[cfg(feature = "perf-observability")]
++    let perf_container = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactContainerValidation);
+     let container = TeloscContainerView::parse_with_allocation_budget(bytes, limits, allocations)?;
+     validate_reader_header(container.header())?;
+     let header = container
+@@ -1045,11 +1080,25 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
+         .clone_with_allocation_budget(allocations)
+         .map_err(|error| allocation_error(error, transaction_limit))?;
+     timings.container_validation = t_container.elapsed();
++    #[cfg(feature = "perf-observability")]
++    perf_container.finish(telos_observability::PerfOutcome::Success);
+ 
+     let t_section = Instant::now();
++    #[cfg(feature = "perf-observability")]
++    let mut perf_sections = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactSectionValidation);
++    #[cfg(feature = "perf-observability")]
++    if telos_observability::PerfContext::current_thread().collects_details() {
++        perf_sections.tag("artifact_digest", header.artifact_digest.to_string());
++        perf_sections.tag("limits", format!("{limits:?}"));
++    }
++    #[cfg(feature = "perf-observability")]
++    let perf_sections_context = perf_sections.child_context().install_current_thread();
+     // Stage generic transport without allocating or relocating native products.
+     // Universe bootstrap semantics remain a separate publication policy.
+-    let staged = super::telosc_staging::StagedCompilerSections::from_compatible_container(&container)?;
++    let staged = universe_stage!(
++        UniverseArtifactSectionStaging,
++        super::telosc_staging::StagedCompilerSections::from_compatible_container(&container)
++    )?;
+     let module_world_sec = staged.module_world;
+     let semantic_world_sec = staged.semantic_world;
+     let query_image_sec = staged.query_image;
+@@ -1059,46 +1108,84 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
+     let portable_executable = executable_sec.is_some();
+     record_loader_allocation_diagnostic_stage(0, allocations);
+ 
+-    let module_world_v8 = decode_universe_module_world(module_world_sec, limits, allocations)?;
++    let module_world_v8 = universe_stage!(
++        UniverseArtifactModuleDecode,
++        decode_universe_module_world(module_world_sec, limits, allocations)
++    )?;
+     record_loader_allocation_diagnostic_stage(1, allocations);
+-    let modules = load_universe_module_world(&module_world_v8, limits, allocations)?;
++    let modules = universe_stage!(
++        UniverseArtifactModuleMaterialize,
++        load_universe_module_world(&module_world_v8, limits, allocations)
++    )?;
+     let module_world_v4 = module_world_v8.module_world.module_world;
+     record_loader_allocation_diagnostic_stage(2, allocations);
+     #[cfg(test)]
+     maybe_fail_after(LoaderTestBoundary::ModuleImport)?;
+ 
+-    let semantic_world_v4 = SemanticWorldV4::decode_with_allocation_budget(semantic_world_sec, limits, allocations)?;
+-    module_world_v4.validate_execution_authority(&semantic_world_v4.module_execution_authority)?;
++    let semantic_world_v4 = universe_stage!(
++        UniverseArtifactSemanticDecode,
++        SemanticWorldV4::decode_with_allocation_budget(semantic_world_sec, limits, allocations)
++    )?;
++    universe_stage!(
++        UniverseArtifactExecutionAuthority,
++        module_world_v4.validate_execution_authority_with_allocation_budget(&semantic_world_v4.module_execution_authority, allocations)
++    )?;
+     record_loader_allocation_diagnostic_stage(3, allocations);
+-    let attributes_section = attributes_sec
+-        .map(|bytes| AttributeArtifactSectionV1::decode_with_allocation_budget(bytes, limits, &AttributeSectionLimitsV1::default(), allocations))
+-        .transpose()?;
+-    let query_v4 = QueryImageV4::decode_with_allocation_budget(query_image_sec, limits, allocations)?;
++    let attributes_section = universe_stage!(
++        UniverseArtifactAttributesDecode,
++        attributes_sec
++            .map(|bytes| AttributeArtifactSectionV1::decode_with_allocation_budget(bytes, limits, &AttributeSectionLimitsV1::default(), allocations))
++            .transpose()
++    )?;
++    let query_v4 = universe_stage!(
++        UniverseArtifactQueryDecode,
++        QueryImageV4::decode_with_allocation_budget(query_image_sec, limits, allocations)
++    )?;
+     record_loader_allocation_diagnostic_stage(4, allocations);
+-    query_v4.validate(limits)?;
++    universe_stage!(UniverseArtifactQueryValidate, query_v4.validate(limits))?;
+     record_loader_allocation_diagnostic_stage(5, allocations);
+-    query_v4.validate_product_references(&module_world_v4, &semantic_world_v4)?;
++    universe_stage!(
++        UniverseArtifactQueryReferences,
++        query_v4.validate_product_references(&module_world_v4, &semantic_world_v4)
++    )?;
+     record_loader_allocation_diagnostic_stage(6, allocations);
+-    query_v4.validate_portable_structural_fingerprints_v4(&semantic_world_v4)?;
++    universe_stage!(
++        UniverseArtifactQueryFingerprints,
++        query_v4.validate_portable_structural_fingerprints_v4(&semantic_world_v4)
++    )?;
+     record_loader_allocation_diagnostic_stage(7, allocations);
+ 
+-    let parts = validate_and_import_semantic_world_with_attributes_and_module_world_and_project_universe_and_allocation_budget(
+-        semantic_world_v4,
+-        attributes_section.as_ref(),
+-        &module_world_v4,
+-        modules.linked().universe.as_ref(),
+-        limits,
+-        allocations,
++    let parts = universe_stage!(
++        UniverseArtifactSemanticImport,
++        validate_and_import_semantic_world_with_attributes_and_module_world_and_project_universe_and_allocation_budget(
++            semantic_world_v4,
++            attributes_section.as_ref(),
++            &module_world_v4,
++            modules.linked().universe.as_ref(),
++            limits,
++            allocations,
++        )
+     )?;
+     record_loader_allocation_diagnostic_stage(8, allocations);
+     #[cfg(test)]
+     maybe_fail_after(LoaderTestBoundary::SemanticImport)?;
+ 
+-    let meta_v1 = MetadataSectionV1::decode_with_allocation_budget(metadata_sec, limits, allocations)?;
++    let meta_v1 = universe_stage!(
++        UniverseArtifactMetadataDecode,
++        MetadataSectionV1::decode_with_allocation_budget(metadata_sec, limits, allocations)
++    )?;
+     record_loader_allocation_diagnostic_stage(9, allocations);
+     timings.section_validation = t_section.elapsed();
++    #[cfg(feature = "perf-observability")]
++    drop(perf_sections_context);
++    #[cfg(feature = "perf-observability")]
++    perf_sections.finish(telos_observability::PerfOutcome::Success);
+ 
+     let t_reloc = Instant::now();
++    #[cfg(feature = "perf-observability")]
++    let perf_relocation = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactRelocation);
++    #[cfg(feature = "perf-observability")]
++    let perf_relocation_context = perf_relocation.child_context().install_current_thread();
+     let package = container
+         .header()
+         .package_identity
+@@ -1121,7 +1208,10 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
+     let world_id = CanonicalSemanticWorldId::for_artifact_world(1, container.header().source_digest, compatibility);
+     record_loader_allocation_diagnostic_stage(10, allocations);
+ 
+-    let (query_image, fingerprints) = reconstruct_query_image_v4_with_allocation_budget(query_v4, &parts.snapshot, &world_id, &modules, limits, allocations)?;
++    let (query_image, fingerprints) = universe_stage!(
++        UniverseArtifactQueryReconstruct,
++        reconstruct_query_image_v4_with_allocation_budget(query_v4, &parts.snapshot, &world_id, &modules, limits, allocations)
++    )?;
+     record_loader_allocation_diagnostic_stage(11, allocations);
+     #[cfg(test)]
+     maybe_fail_after(LoaderTestBoundary::QueryImport)?;
+@@ -1134,7 +1224,10 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
+     };
+     let bundle_limits = telos_type_meta::ValidationLimits::default();
+     let expected_package_digest = *container.header().package_identity.digest().as_bytes();
+-    let metadata_bundle = meta_v1.decode_bundle_with_allocation_budget(&preflight_limits, &bundle_limits, &expected_package_digest, allocations)?;
++    let metadata_bundle = universe_stage!(
++        UniverseArtifactMetadataMaterialize,
++        meta_v1.decode_bundle_with_allocation_budget(&preflight_limits, &bundle_limits, &expected_package_digest, allocations)
++    )?;
+     validate_bootstrap_availability_contract(&module_world_v4, &metadata_bundle)?;
+     let availability = import_bootstrap_availability_contract_with_budget(&module_world_v4, &modules, allocations)?;
+     record_loader_allocation_diagnostic_stage(12, allocations);
+@@ -1142,25 +1235,38 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
+     maybe_fail_after(LoaderTestBoundary::MetadataValidation)?;
+ 
+     let modules = allocations.arc(modules).map_err(|error| allocation_error(error, transaction_limit))?;
+-    let formal_image = CanonicalUniverseFormalImage::from_loaded_artifact(world_id, modules, parts.snapshot, query_image, fingerprints, allocations)?;
++    let formal_image = universe_stage!(
++        UniverseArtifactFormalImage,
++        CanonicalUniverseFormalImage::from_loaded_artifact(world_id, modules, parts.snapshot, query_image, fingerprints, allocations)
++    )?;
+     record_loader_allocation_diagnostic_stage(13, allocations);
+ 
+     timings.relocation = t_reloc.elapsed();
++    #[cfg(feature = "perf-observability")]
++    drop(perf_relocation_context);
++    #[cfg(feature = "perf-observability")]
++    perf_relocation.finish(telos_observability::PerfOutcome::Success);
+ 
+     let metadata_bundle = allocations.arc(metadata_bundle).map_err(|error| allocation_error(error, transaction_limit))?;
+     let executable_attributes = attributes_section.as_ref().and_then(|section| section.executable.clone());
+     let executable = if let Some(bytes) = executable_sec {
+         let executable_limits = ExecutableImageLimitsV1::default();
+-        let decoded = ExecutableImageV1::decode(bytes, limits, &executable_limits, allocations)?;
++        let decoded = universe_stage!(
++            UniverseArtifactExecutableDecode,
++            ExecutableImageV1::decode(bytes, limits, &executable_limits, allocations)
++        )?;
+         let image = allocations.arc(decoded).map_err(|error| allocation_error(error, transaction_limit))?;
+         validate_executable_bootstrap_schedule(&module_world_v4, &image)?;
+         let executable_attributes = executable_attributes
+             .map(|attr| allocations.arc(attr).map_err(|error| allocation_error(error, transaction_limit)))
+             .transpose()?;
+         Some(
+-            crate::artifact::validate::validate_executable_image(image, formal_image.linked(), &formal_image, &metadata_bundle, &executable_limits)
+-                .and_then(|validated| validated.with_attributes(executable_attributes, Some(&formal_image.snapshot().attribute_publications)))
+-                .map_err(|error| TeloscArtifactError::ExecutableValidation(error.into()))?,
++            universe_stage!(
++                UniverseArtifactExecutableValidate,
++                crate::artifact::validate::validate_executable_image(image, formal_image.linked(), &formal_image, &metadata_bundle, &executable_limits)
++                    .and_then(|validated| validated.with_attributes(executable_attributes, Some(&formal_image.snapshot().attribute_publications)))
++            )
++            .map_err(|error| TeloscArtifactError::ExecutableValidation(error.into()))?,
+         )
+     } else {
+         if executable_attributes.is_some() {
+@@ -1215,6 +1321,8 @@ pub(crate) fn finish_loaded_universe_telosc(
+         return Err(TeloscArtifactError::Capability("missing required compiler-only capability"));
+     }
+     let t_pub = Instant::now();
++    #[cfg(feature = "perf-observability")]
++    let perf_publication = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactPublication);
+     let transaction_limit = allocation_budget.remaining().saturating_add(allocation_budget.requested());
+     let artifact = allocation_budget
+         .arc(LoadedUniverseArtifact {
+@@ -1231,6 +1339,8 @@ pub(crate) fn finish_loaded_universe_telosc(
+             testing_framework_authority: Default::default(),
+         })
+         .map_err(|error| allocation_error(error, transaction_limit))?;
++    #[cfg(feature = "perf-observability")]
++    perf_publication.finish(telos_observability::PerfOutcome::Success);
+     Ok(artifact)
+ }
+ 
+@@ -2339,8 +2449,7 @@ export fn carrierCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
+             "the formal fixture has exactly one semantic operation ordinal"
+         );
+         assert_eq!(
+-            prototype.case_trait_sites[0].instruction as usize,
+-            invoke_index,
++            prototype.case_trait_sites[0].instruction as usize, invoke_index,
+             "the operation ordinal is attached to the direct case invocation"
+         );
+ 
+@@ -2608,7 +2717,8 @@ export fn carrierCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
+             CaseCapturePolicy::PreserveForValidation,
+             &limits,
+             "carrierCaseGreater(_,on)",
+-        ).expect("positive compiler-captured carrier image must be admitted");
++        )
++        .expect("positive compiler-captured carrier image must be admitted");
+         let image = decode_executable(&built.bytes, &limits);
+         let prototype_index = image.prototypes.iter().position(|prototype| {
+             matches!(&prototype.owner, PrototypeOwnerV1::Callable { callable } if callable.selector.as_ref().starts_with("carrierCaseGreater("))
+@@ -2617,22 +2727,16 @@ export fn carrierCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
+         // Use the same hostile cases as package admission, but exercise the
+         // ordinary compiler-captured formal Universe image and its P7 authority.
+         let view = canonical.compiler_image_view().expect("canonical compiler view");
+-        crate::artifact::validate::exercise_carrier_case_hostile_matrix(
+-            &image,
+-            prototype_index,
+-            view.formal.snapshot(),
+-            |label, corrupt| {
+-                let result = crate::artifact::validate::validate_executable_image(
+-                    Arc::new(corrupt),
+-                    view.linked.as_program(),
+-                    view.formal,
+-                    view.metadata,
+-                    &ExecutableImageLimitsV1::default(),
+-                );
+-                assert!(result.is_err(), "formal admission accepted hostile carrier mutation: {label}");
+-            },
+-        );
+-
++        crate::artifact::validate::exercise_carrier_case_hostile_matrix(&image, prototype_index, view.formal.snapshot(), |label, corrupt| {
++            let result = crate::artifact::validate::validate_executable_image(
++                Arc::new(corrupt),
++                view.linked.as_program(),
++                view.formal,
++                view.metadata,
++                &ExecutableImageLimitsV1::default(),
++            );
++            assert!(result.is_err(), "formal admission accepted hostile carrier mutation: {label}");
++        });
+     }
+ 
+     #[test]
+diff --git a/telos-core/src/modules/package_executable.rs b/telos-core/src/modules/package_executable.rs
+index c6e712c67..73f608a17 100644
+--- a/telos-core/src/modules/package_executable.rs
++++ b/telos-core/src/modules/package_executable.rs
+@@ -801,6 +801,16 @@ fn admit_package_set_with_target(
+     ),
+     TeloscArtifactError,
+ > {
++    #[cfg(feature = "perf-observability")]
++    let mut admission_span = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::ArtifactAdmissionSet);
++    #[cfg(feature = "perf-observability")]
++    let admission_context = admission_span.child_context().install_current_thread();
++    #[cfg(feature = "perf-observability")]
++    if telos_observability::PerfContext::current_thread().collects_details() {
++        admission_span.tag("universe_digest", universe.artifact_digest().to_string());
++        admission_span.tag("limits", format!("{limits:?}"));
++        admission_span.tag("artifact_count", blobs.len().to_string());
++    }
+     struct Claim {
+         identity: StableProjectRef,
+         project: ResolvedProjectId,
+@@ -812,10 +822,34 @@ fn admit_package_set_with_target(
+     // numbered by package identity so fingerprints match their builds.
+     let decoded_wires = blobs
+         .iter()
+-        .map(|bytes| StagedTeloscCompilerWire::decode(bytes, limits, &mut budget).map_err(TeloscArtifactError::Staging))
++        .map(|bytes| {
++            #[cfg(feature = "perf-observability")]
++            let mut span = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::ArtifactAdmissionDecode);
++            let result = StagedTeloscCompilerWire::decode(bytes, limits, &mut budget).map_err(TeloscArtifactError::Staging);
++            #[cfg(feature = "perf-observability")]
++            {
++                if telos_observability::PerfContext::current_thread().collects_details() {
++                    span.tag("bytes", bytes.len().to_string());
++                    if let Ok(wire) = &result {
++                        span.tag("artifact_digest", wire.artifact_digest().to_string());
++                        span.tag("package", format!("{:?}", wire.package_identity()));
++                    }
++                }
++                span.finish(if result.is_ok() { telos_observability::PerfOutcome::Success } else { telos_observability::PerfOutcome::OtherFailure });
++            }
++            result
++        })
+         .collect::<Result<Vec<_>, _>>()?;
+     let order = admission_order(&decoded_wires)?;
+     let publishing_index = order.iter().position(|index| *index + 1 == blobs.len());
++    #[cfg(feature = "perf-observability")]
++    if telos_observability::PerfContext::current_thread().collects_details() {
++        admission_span.tag("input_order", decoded_wires.iter().map(|wire| wire.artifact_digest().to_string()).collect::<Vec<_>>().join(","));
++        admission_span.tag("admission_order", order.iter().map(|index| decoded_wires[*index].artifact_digest().to_string()).collect::<Vec<_>>().join(","));
++        if let Some(wire) = decoded_wires.last() {
++            admission_span.tag("publishing_digest", wire.artifact_digest().to_string());
++        }
++    }
+     let blobs = order.iter().map(|index| &blobs[*index]).collect::<Vec<_>>();
+     let mut decoded_wires = decoded_wires.into_iter().map(Some).collect::<Vec<_>>();
+     let mut wires = Vec::with_capacity(blobs.len());
+@@ -876,6 +910,10 @@ fn admit_package_set_with_target(
+     let publishing = publishing_index
+         .and_then(|index| claims.get(index))
+         .map(|claim| (claim.project, claim.identity.clone()));
++    #[cfg(feature = "perf-observability")]
++    if telos_observability::PerfContext::current_thread().collects_details() {
++        admission_span.tag("project_claims", format!("{:?}", resolver.claims));
++    }
+     let _identity = ArtifactIdentityScope::enter(&projects, publishing);
+     let base = StagedTeloscCompilerWire::compose_artifact_semantic_base_over_projects(
+         wires,
+@@ -1070,6 +1108,10 @@ fn admit_package_set_with_target(
+         ordered.push((generation, package));
+     }
+     ordered.sort_by_key(|(generation, _)| *generation);
++    #[cfg(feature = "perf-observability")]
++    drop(admission_context);
++    #[cfg(feature = "perf-observability")]
++    admission_span.finish(telos_observability::PerfOutcome::Success);
+     Ok((
+         AdmittedPackageSet {
+             base: Arc::new(base),
+diff --git a/telos-core/src/modules/telosc_compiler_wire.rs b/telos-core/src/modules/telosc_compiler_wire.rs
+index 037c48399..dde6dfd26 100644
+--- a/telos-core/src/modules/telosc_compiler_wire.rs
++++ b/telos-core/src/modules/telosc_compiler_wire.rs
+@@ -163,11 +163,7 @@ impl ComposedArtifactSemanticBase {
+     /// Builds an immutable prefix over `projects` excluding `excluded`,
+     /// preserving the shared `TypeStore` and `StaticValueStore` lineage so
+     /// prior package queries remain prefix-compatible during incremental resume.
+-    pub(crate) fn prefix_without_project(
+-        &self,
+-        excluded: telos_modules::ResolvedProjectId,
+-        limits: &ValidationLimits,
+-    ) -> Result<Self, TeloscStagingError> {
++    pub(crate) fn prefix_without_project(&self, excluded: telos_modules::ResolvedProjectId, limits: &ValidationLimits) -> Result<Self, TeloscStagingError> {
+         let mut allocations = AllocationBudget::new(usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX));
+         let mut composition_budget = allocations.child(allocations.remaining());
+         let generations = self
+@@ -413,6 +409,8 @@ impl StagedTeloscCompilerWire {
+             });
+         }
+ 
++        #[cfg(feature = "perf-observability")]
++        let mut perf_prefix = Vec::<String>::new();
+         for index in order {
+             let artifact = pending.get_mut(index).and_then(Option::take).ok_or_else(|| {
+                 ArtifactError::from(ValidationError::ReferentialIntegrity(
+@@ -446,6 +444,20 @@ impl StagedTeloscCompilerWire {
+                 .iter()
+                 .map(|generation| Arc::clone(&generation.snapshot.hierarchy))
+                 .collect::<Vec<_>>();
++            #[cfg(feature = "perf-observability")]
++            let mut generation_span = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::ArtifactAdmissionSemanticGeneration);
++            #[cfg(feature = "perf-observability")]
++            let generation_context = generation_span.child_context().install_current_thread();
++            #[cfg(feature = "perf-observability")]
++            if telos_observability::PerfContext::current_thread().collects_details() {
++                generation_span.tag("artifact_digest", artifact.artifact_digest().to_string());
++                generation_span.tag("package", format!("{:?}", artifact.package_identity()));
++                generation_span.tag("ordered_package_prefix", perf_prefix.join(","));
++                generation_span.tag("type_count_before", receiving_types.len().to_string());
++                generation_span.tag("static_count_before", receiving_static_values.len().to_string());
++                generation_span.tag("budget_remaining_before", composition_budget.remaining().to_string());
++                perf_prefix.push(artifact.artifact_digest().to_string());
++            }
+             let generation = artifact.stage_package_semantic_generation_into_shared_stores(
+                 &project_candidate,
+                 &prefix,
+@@ -460,6 +472,16 @@ impl StagedTeloscCompilerWire {
+                 limits,
+                 &mut composition_budget,
+             )?;
++            #[cfg(feature = "perf-observability")]
++            {
++                if telos_observability::PerfContext::current_thread().collects_details() {
++                    generation_span.tag("type_count_after", receiving_types.len().to_string());
++                    generation_span.tag("static_count_after", receiving_static_values.len().to_string());
++                    generation_span.tag("budget_remaining_after", composition_budget.remaining().to_string());
++                }
++                drop(generation_context);
++                generation_span.finish(telos_observability::PerfOutcome::Success);
++            }
+             let next_projects = generation.modules.linked().universe.as_ref().clone();
+             if !next_projects.preserves_authority_of(&project_candidate) {
+                 return Err(ArtifactError::from(ValidationError::ReferentialIntegrity(
+@@ -585,7 +607,7 @@ impl StagedTeloscCompilerWire {
+         module_world
+             .module_world
+             .module_world
+-            .validate_execution_authority(&semantic_world.module_execution_authority)?;
++            .validate_execution_authority_with_allocation_budget(&semantic_world.module_execution_authority, &mut decode_budget)?;
+ 
+         let query_image = QueryImageV4::decode_with_allocation_budget(sections.query_image, limits, &mut decode_budget)?;
+         query_image.validate(limits)?;
+diff --git a/telos-observability/src/phase.rs b/telos-observability/src/phase.rs
+index 17f5fa656..2a71797d7 100644
+--- a/telos-observability/src/phase.rs
++++ b/telos-observability/src/phase.rs
+@@ -68,6 +68,8 @@ pub enum PerfPhase {
+     PackageIncrementalGraph,
+     #[serde(rename = "package.executable_finalize")]
+     PackageExecutableFinalize,
++    #[serde(rename = "incremental_graph.node_capture")]
++    IncrementalGraphNodeCapture,
+     #[serde(rename = "incremental_graph.canonicalization")]
+     IncrementalGraphCanonicalization,
+     #[serde(rename = "universe_artifact.file_read")]
+@@ -76,6 +78,152 @@ pub enum PerfPhase {
+     UniverseArtifactContainerValidation,
+     #[serde(rename = "universe_artifact.section_validation")]
+     UniverseArtifactSectionValidation,
++    #[serde(rename = "universe_artifact.section_staging")]
++    UniverseArtifactSectionStaging,
++    #[serde(rename = "universe_artifact.module_world.decode")]
++    UniverseArtifactModuleDecode,
++    #[serde(rename = "universe_artifact.module_world.materialize")]
++    UniverseArtifactModuleMaterialize,
++    #[serde(rename = "universe_artifact.semantic_world.decode")]
++    UniverseArtifactSemanticDecode,
++    #[serde(rename = "universe_artifact.semantic_world.execution_authority")]
++    UniverseArtifactExecutionAuthority,
++    #[serde(rename = "universe_artifact.attributes.decode")]
++    UniverseArtifactAttributesDecode,
++    #[serde(rename = "universe_artifact.query_image.decode")]
++    UniverseArtifactQueryDecode,
++    #[serde(rename = "universe_artifact.query_image.validate")]
++    UniverseArtifactQueryValidate,
++    #[serde(rename = "universe_artifact.query_image.product_references")]
++    UniverseArtifactQueryReferences,
++    #[serde(rename = "universe_artifact.query_image.structural_fingerprints")]
++    UniverseArtifactQueryFingerprints,
++    #[serde(rename = "universe_artifact.semantic_world.validate_and_import")]
++    UniverseArtifactSemanticImport,
++    #[serde(rename = "artifact.admission.set")]
++    ArtifactAdmissionSet,
++    #[serde(rename = "artifact.admission.decode")]
++    ArtifactAdmissionDecode,
++    #[serde(rename = "artifact.admission.semantic_generation")]
++    ArtifactAdmissionSemanticGeneration,
++    #[serde(rename = "artifact.semantic_import.wire_validation")]
++    ArtifactSemanticImportWireValidation,
++    #[serde(rename = "artifact.semantic_import.execution_authority")]
++    ArtifactSemanticImportExecutionAuthority,
++    #[serde(rename = "artifact.semantic_import.type_graph")]
++    ArtifactSemanticImportTypeGraph,
++    #[serde(rename = "artifact.semantic_import.structural_contracts")]
++    ArtifactSemanticImportStructuralContracts,
++    #[serde(rename = "artifact.semantic_import.static_values")]
++    ArtifactSemanticImportStaticValues,
++    #[serde(rename = "artifact.semantic_import.callable_signatures")]
++    ArtifactSemanticImportCallableSignatures,
++    #[serde(rename = "artifact.semantic_import.trait_surfaces")]
++    ArtifactSemanticImportTraitSurfaces,
++    #[serde(rename = "artifact.semantic_import.dispatch_and_fields")]
++    ArtifactSemanticImportDispatchAndFields,
++    #[serde(rename = "artifact.semantic_import.conditional_inherent")]
++    ArtifactSemanticImportConditionalInherent,
++    #[serde(rename = "artifact.semantic_import.conformance_heads")]
++    ArtifactSemanticImportConformanceHeads,
++    #[serde(rename = "artifact.semantic_import.witness_plans")]
++    ArtifactSemanticImportWitnessPlans,
++    #[serde(rename = "artifact.semantic_import.callable_analyses")]
++    ArtifactSemanticImportCallableAnalyses,
++    #[serde(rename = "artifact.semantic_import.derived_conformance")]
++    ArtifactSemanticImportDerivedConformance,
++    #[serde(rename = "artifact.semantic_import.constructors")]
++    ArtifactSemanticImportConstructors,
++    #[serde(rename = "artifact.semantic_import.associated_and_static")]
++    ArtifactSemanticImportAssociatedAndStatic,
++    #[serde(rename = "artifact.semantic_import.formal_projection")]
++    ArtifactSemanticImportFormalProjection,
++    #[serde(rename = "artifact.semantic_import.snapshot")]
++    ArtifactSemanticImportSnapshot,
++    #[serde(rename = "artifact.semantic_import.owner_indexes")]
++    ArtifactSemanticImportOwnerIndexes,
++    #[serde(rename = "artifact.semantic_import.completion")]
++    ArtifactSemanticImportCompletion,
++    #[serde(rename = "universe_artifact.metadata.decode")]
++    UniverseArtifactMetadataDecode,
++    #[serde(rename = "universe_artifact.query_image.reconstruct")]
++    UniverseArtifactQueryReconstruct,
++    #[serde(rename = "universe_artifact.metadata.materialize")]
++    UniverseArtifactMetadataMaterialize,
++    #[serde(rename = "universe_artifact.formal_image")]
++    UniverseArtifactFormalImage,
++    #[serde(rename = "universe_artifact.executable.decode")]
++    UniverseArtifactExecutableDecode,
++    #[serde(rename = "universe_artifact.executable.validate")]
++    UniverseArtifactExecutableValidate,
++    #[serde(rename = "semantic.signature.contract.request")]
++    SignatureContractRequest,
++    #[serde(rename = "semantic.signature.field.request")]
++    SignatureFieldRequest,
++    #[serde(rename = "semantic.signature.preparation")]
++    SignaturePreparation,
++    #[serde(rename = "semantic.signature.source_lookup")]
++    SignatureSourceLookup,
++    #[serde(rename = "semantic.signature.input_fingerprint")]
++    SignatureInputFingerprint,
++    #[serde(rename = "semantic.signature.initializer_discovery")]
++    SignatureInitializerDiscovery,
++    #[serde(rename = "semantic.signature.reuse_validation")]
++    SignatureReuseValidation,
++    #[serde(rename = "semantic.signature.formation")]
++    SignatureFormation,
++    #[serde(rename = "semantic.signature.context_setup")]
++    SignatureContextSetup,
++    #[serde(rename = "checker.context.native_dispatch")]
++    CheckerNativeDispatch,
++    #[serde(rename = "checker.context.native_dispatch_reuse")]
++    CheckerNativeDispatchReuse,
++    #[serde(rename = "checker.context.native_availability")]
++    CheckerNativeAvailability,
++    #[serde(rename = "checker.context.initialize")]
++    CheckerContextInitialize,
++    #[serde(rename = "artifact.executable_validation.wire")]
++    ExecutableWireValidation,
++    #[serde(rename = "artifact.executable_validation.context")]
++    ExecutableContext,
++    #[serde(rename = "artifact.executable_validation.coverage")]
++    ExecutableCoverage,
++    #[serde(rename = "artifact.executable_validation.classes")]
++    ExecutableClasses,
++    #[serde(rename = "artifact.executable_validation.prototypes")]
++    ExecutablePrototypes,
++    #[serde(rename = "artifact.executable_validation.provenance")]
++    ExecutableProvenance,
++    #[serde(rename = "artifact.executable_validation.semantic_roots")]
++    ExecutableSemanticRoots,
++    #[serde(rename = "artifact.executable_validation.sites")]
++    ExecutableSites,
++    #[serde(rename = "artifact.executable_validation.routes")]
++    ExecutableRoutes,
++    #[serde(rename = "artifact.executable_validation.wrappers")]
++    ExecutableWrappers,
++    #[serde(rename = "semantic.runtime_intrinsic.registry_initialize")]
++    RuntimeIntrinsicRegistryInitialize,
++    #[serde(rename = "semantic.canonical_universe_baseline.build")]
++    CanonicalUniverseBaselineBuild,
++    #[serde(rename = "artifact.executable_validation.wrappers.candidates")]
++    ExecutableWrapperCandidates,
++    #[serde(rename = "artifact.executable_validation.wrappers.activation_match")]
++    ExecutableWrapperActivationMatch,
++    #[serde(rename = "artifact.executable_validation.wrappers.normalize")]
++    ExecutableWrapperNormalize,
++    #[serde(rename = "artifact.executable_validation.provenance.setup")]
++    ExecutableProvenanceSetup,
++    #[serde(rename = "artifact.executable_validation.provenance.dataflow")]
++    ExecutableProvenanceDataflow,
++    #[serde(rename = "artifact.executable_validation.provenance.forwarded_authority")]
++    ExecutableProvenanceForwardedAuthority,
++    #[serde(rename = "artifact.executable_validation.provenance.installation_check")]
++    ExecutableProvenanceInstallationCheck,
++    #[serde(rename = "artifact.executable_validation.static_getters")]
++    ExecutableStaticGetters,
++    #[serde(rename = "semantic.signature.publication")]
++    SignaturePublication,
+     #[serde(rename = "universe_artifact.relocation")]
+     UniverseArtifactRelocation,
+     #[serde(rename = "universe_artifact.publication")]
+diff --git a/telos-semantic/src/artifact/import.rs b/telos-semantic/src/artifact/import.rs
+index 3c10100a7..d090da175 100644
+--- a/telos-semantic/src/artifact/import.rs
++++ b/telos-semantic/src/artifact/import.rs
+@@ -3271,7 +3271,8 @@ fn import_checked_case_call_transfer(
+             formal_index: usize::try_from(argument.formal_index).map_err(|_| referential("checked case call formal index exceeds address space"))?,
+         });
+     }
+-    let carrier = *argument_bindings.get(row.carrier_argument_index as usize)
++    let carrier = *argument_bindings
++        .get(row.carrier_argument_index as usize)
+         .ok_or_else(|| referential("checked case call carrier argument is absent"))?;
+     Ok(CheckedCaseCallTransfer {
+         target: import_stable_callable_with_allocation_budget(&row.target, allocations)?,
+@@ -6718,8 +6719,11 @@ pub(super) fn import_callable_analysis_records(
+                     knowledge: fact.knowledge,
+                     callable: fact.callable,
+                     call_specialization: take_sparse(&mut specializations, wire.ordinal),
+-                    checked_case_call_transfer: record.checked_case_calls.0
+-                        .binary_search_by_key(&wire.ordinal, |row| row.expression).ok()
++                    checked_case_call_transfer: record
++                        .checked_case_calls
++                        .0
++                        .binary_search_by_key(&wire.ordinal, |row| row.expression)
++                        .ok()
+                         .map(|index| import_checked_case_call_transfer(&record.checked_case_calls.0[index], body, relocation, &mut child))
+                         .transpose()?,
+                     conditional_dispatch: fact.conditional_dispatch,
+@@ -6729,8 +6733,11 @@ pub(super) fn import_callable_analysis_records(
+                     alternate_conditional_capability: None,
+                     trait_dispatch: authority.trait_dispatch,
+                     case_trait_dispatch,
+-                    checked_case_operator: record.checked_case_operators.rows
+-                        .binary_search_by_key(&wire.ordinal, |row| row.expression).ok()
++                    checked_case_operator: record
++                        .checked_case_operators
++                        .rows
++                        .binary_search_by_key(&wire.ordinal, |row| row.expression)
++                        .ok()
+                         .map(|index| import_checked_case_operator(&record.checked_case_operators.rows[index].operator)),
+                     trait_dispatch_candidates: authority.trait_dispatch_candidates,
+                     contextual_realization: authority.contextual_realization,
+@@ -6763,11 +6770,7 @@ pub(super) fn import_callable_analysis_records(
+                 import_checked_case_result_binding(result, body, relocation, &mut child)?,
+             ));
+         }
+-        let checked_case_result_bindings = import_analysis_map(
+-            checked_case_result_bindings,
+-            &mut child,
+-            "checked case result binding rows are not canonical",
+-        )?;
++        let checked_case_result_bindings = import_analysis_map(checked_case_result_bindings, &mut child, "checked case result binding rows are not canonical")?;
+         record_callable_import_allocation_diagnostic_stage(6, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
+         let resolutions = import_callable_resolution_authority(record, body, relocation, store, source_plan_fingerprints, limits, &mut child)?;
+         record_callable_import_allocation_diagnostic_stage(7, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
+@@ -6848,6 +6851,8 @@ pub(super) fn import_callable_analysis_records(
+         for dependency in &record.semantic_dependencies {
+             semantic_dependencies.push(import_static_semantic_dependency(dependency, relocation, &mut child)?);
+         }
++        // Restore the checker's native observation ordering after relocation.
++        semantic_dependencies.sort_unstable();
+         let semantic_dependencies = budgeted_arc_slice(semantic_dependencies, &mut child)?;
+         record_callable_import_allocation_diagnostic_stage(12, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
+         let mut analysis = CallableAnalysis {
+@@ -7437,6 +7442,7 @@ fn import_static_constant_owners(
+         for dependency in &record.dependencies {
+             dependencies.push(import_static_semantic_dependency(dependency, type_relocation, allocations)?);
+         }
++        dependencies.sort_unstable();
+         let mut static_constant_reads = allocations
+             .vector::<telos_modules::linker::SymbolId>(record.static_constant_reads.len())
+             .map_err(allocation_error)?;
+@@ -8124,7 +8130,26 @@ fn validate_and_import_semantic_world_inner_scoped(
+     limits: &ValidationLimits,
+     allocations: &mut AllocationBudget,
+ ) -> Result<ValidatedSemanticParts, ArtifactError> {
++    #[cfg(feature = "perf-observability")]
++    let import_perf = telos_observability::PerfContext::current_thread();
++    #[cfg(feature = "perf-observability")]
++    let mut import_span = None::<(telos_observability::PerfContextInstallGuard, telos_observability::PerfSpanGuard)>;
++    macro_rules! import_stage {
++        ($phase:ident) => {
++            #[cfg(feature = "perf-observability")]
++            if import_perf.collects_details() {
++                if let Some((context, span)) = import_span.take() {
++                    drop(context);
++                    span.finish(telos_observability::PerfOutcome::Success);
++                }
++                let span = import_perf.span(telos_observability::PerfPhase::$phase);
++                let context = span.child_context().install_current_thread();
++                import_span = Some((context, span));
++            }
++        };
++    }
+     record_import_allocation_diagnostic_stage(0, allocations);
++    import_stage!(ArtifactSemanticImportWireValidation);
+     // The wire's deferred references are resolved only against the admitted
+     // prefix, with the exact stable-owner relocation and its allocation budget.
+     let owner_catalog = match (module_world, projects) {
+@@ -8150,7 +8175,9 @@ fn validate_and_import_semantic_world_inner_scoped(
+     };
+     use telos_compiler_artifact::semantic::world::InvocationTargetV1;
+     let validate_upstream_structural = |target: &InvocationTargetV1, budget: &mut AllocationBudget| {
+-        let catalog = owner_catalog.as_ref().ok_or_else(|| referential("external structural invocation requires a module owner catalog"))?;
++        let catalog = owner_catalog
++            .as_ref()
++            .ok_or_else(|| referential("external structural invocation requires a module owner catalog"))?;
+         let owner = match target {
+             InvocationTargetV1::VariantConstructor { variant } => &variant.owner,
+             InvocationTargetV1::DataConstructor { owner } | InvocationTargetV1::DataComponent { owner, .. } => owner,
+@@ -8164,15 +8191,23 @@ fn validate_and_import_semantic_world_inner_scoped(
+             InvocationTargetV1::VariantConstructor { variant } => {
+                 let selector = import_stable_selector_with_allocation_budget(&variant.selector, budget)?;
+                 let id = crate::identity::VariantId::new(declaration, selector);
+-                upstream_static_contracts.variant_info(&id).is_some_and(|info| info.id == id && info.constructor.is_some())
++                upstream_static_contracts
++                    .variant_info(&id)
++                    .is_some_and(|info| info.id == id && info.constructor.is_some())
+             }
+             InvocationTargetV1::DataConstructor { .. } => upstream_static_contracts.data_info(&declaration).is_some_and(|info| info.owner == declaration),
+-            InvocationTargetV1::DataComponent { index, .. } => upstream_static_contracts.data_info(&declaration).is_some_and(|info| {
+-                info.owner == declaration && (*index as usize) < info.components.len()
+-            }),
++            InvocationTargetV1::DataComponent { index, .. } => upstream_static_contracts
++                .data_info(&declaration)
++                .is_some_and(|info| info.owner == declaration && (*index as usize) < info.components.len()),
+             InvocationTargetV1::Behavioral { .. } => unreachable!(),
+         };
+-        if admitted { Ok(()) } else { Err(referential(format!("external structural invocation has no exact admitted authority: {target:?}"))) }
++        if admitted {
++            Ok(())
++        } else {
++            Err(referential(format!(
++                "external structural invocation has no exact admitted authority: {target:?}"
++            )))
++        }
+     };
+     world.validate_with_scoped_invocation_authority(
+         limits,
+@@ -8183,6 +8218,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+     )?;
+     ensure_complete_callable_analysis_payload(&world.callable_analyses)?;
+     record_import_allocation_diagnostic_stage(1, allocations);
++    import_stage!(ArtifactSemanticImportExecutionAuthority);
+     let (import_phase_products, generated_runtime_requirements) = match module_world {
+         Some(module_world) => import_module_execution_authority(&world.module_execution_authority, module_world, allocations)?,
+         None if world.module_execution_authority.import_phase_products.is_empty()
+@@ -8204,6 +8240,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         ));
+     }
+     record_import_allocation_diagnostic_stage(2, allocations);
++    import_stage!(ArtifactSemanticImportTypeGraph);
+     // 3. Checked TypeRelocation. Multi-artifact callers may supply a private
+     // receiving candidate; legacy callers retain the exact fresh-store path.
+     let (mut type_store, type_relocation) = if let Some(receiver) = receiving_type_store.as_deref_mut() {
+@@ -8220,6 +8257,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         TypeStore::import_type_graph_with_owner_catalog_and_allocation_budget(&world.type_graph, owner_catalog.as_ref(), limits, allocations)?
+     };
+     record_import_allocation_diagnostic_stage(3, allocations);
++    import_stage!(ArtifactSemanticImportStructuralContracts);
+ 
+     // 4. Structural primary contracts (shells, hierarchy, aliases, data/enum contracts, signatures)
+     let structural_contracts = import_structural_primary_contracts_with_owner_catalog(
+@@ -8244,6 +8282,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         .map_err(|error| referential(format!("invalid paired static value capability: {error}")))?;
+     validate_wire_test_carriers(&world, &type_store, &type_relocation, &structural_contracts, upstream_static_contracts, limits)?;
+     record_import_allocation_diagnostic_stage(4, allocations);
++    import_stage!(ArtifactSemanticImportStaticValues);
+ 
+     // 5. Checked StaticValueStore relocation. Shared-generation callers use a
+     // private candidate while legacy imports retain the fresh-store path.
+@@ -8278,6 +8317,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         )?
+     };
+     record_import_allocation_diagnostic_stage(5, allocations);
++    import_stage!(ArtifactSemanticImportCallableSignatures);
+ 
+     // Cross-validate pending static references
+     validate_pending_static_references(&world.structural_contracts, &static_relocation)?;
+@@ -8347,6 +8387,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+     #[cfg(feature = "allocation-diagnostics")]
+     record_callable_import_allocation_diagnostic_stage(58, allocations, &mut callable_table_previous_observed, &mut callable_table_previous_ledger);
+     record_import_allocation_diagnostic_stage(6, allocations);
++    import_stage!(ArtifactSemanticImportTraitSurfaces);
+ 
+     // 10. Reconstruct trait surfaces and trait headers (P7.T7.B)
+     let mut trait_surface_entries = allocations
+@@ -8540,6 +8581,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+             crate::parent_map::FrozenParentMapError::DuplicateKey => referential("trait header owner is duplicated after identity relocation"),
+         })?;
+     record_import_allocation_diagnostic_stage(7, allocations);
++    import_stage!(ArtifactSemanticImportDispatchAndFields);
+ 
+     // 11. Reconstruct surfaces, dispatch resolver, and field signatures (P7.T7.B)
+     let field_signature_capacity = world
+@@ -8722,6 +8764,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         },
+     )?;
+     record_import_allocation_diagnostic_stage(8, allocations);
++    import_stage!(ArtifactSemanticImportConditionalInherent);
+ 
+     let domain_count = world
+         .conditional_inherent_sets
+@@ -8835,6 +8878,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         .with_frozen_conditional_import_entries(conditional_member_entries, inherent_domain_entries, allocations)
+         .map_err(map_dispatch_import_error)?;
+     record_import_allocation_diagnostic_stage(9, allocations);
++    import_stage!(ArtifactSemanticImportConformanceHeads);
+     // 12. Reconstruct immutable conformance heads without source B-tree indexes.
+     let mut conformance_entries = allocations
+         .vector::<(crate::identity::ConformanceHeadId, crate::impls::ConformanceContribution)>(world.conformance_heads.len())
+@@ -8890,6 +8934,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+             crate::parent_map::FrozenParentMapError::DuplicateKey => referential("conformance head is duplicated after identity relocation"),
+         })?;
+     record_import_allocation_diagnostic_stage(10, allocations);
++    import_stage!(ArtifactSemanticImportWitnessPlans);
+ 
+     #[cfg(feature = "allocation-diagnostics")]
+     let mut witness_diagnostic_previous_observed = telos_type_meta::allocation::current_observed_bytes().unwrap_or(0);
+@@ -9087,6 +9132,13 @@ fn validate_and_import_semantic_world_inner_scoped(
+         &mut witness_diagnostic_previous_ledger,
+     );
+     record_import_allocation_diagnostic_stage(11, allocations);
++    import_stage!(ArtifactSemanticImportCallableAnalyses);
++    #[cfg(feature = "perf-observability")]
++    if let Some((_, span)) = import_span.as_mut() {
++        span.tag("callable_records", world.callable_analyses.len().to_string());
++        span.tag("expression_records", world.callable_analyses.iter().map(|record| record.expressions.len()).sum::<usize>().to_string());
++        span.tag("budget_remaining_before", allocations.remaining().to_string());
++    }
+ 
+     let (callable_analyses, callable_binding_ranges) = import_callable_analysis_records(
+         &world.callable_analyses,
+@@ -9099,7 +9151,12 @@ fn validate_and_import_semantic_world_inner_scoped(
+         limits,
+         allocations,
+     )?;
++    #[cfg(feature = "perf-observability")]
++    if let Some((_, span)) = import_span.as_mut() {
++        span.tag("budget_remaining_after", allocations.remaining().to_string());
++    }
+     record_import_allocation_diagnostic_stage(12, allocations);
++    import_stage!(ArtifactSemanticImportDerivedConformance);
+ 
+     let mut imported_derived_conformance_rules = allocations
+         .vector::<crate::derived_conformance::DerivedConformanceRule>(world.derived_conformance_rules.len())
+@@ -9132,6 +9189,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         })?;
+ 
+     record_import_allocation_diagnostic_stage(13, allocations);
++    import_stage!(ArtifactSemanticImportConstructors);
+ 
+     let mut constructor_entries = allocations.vector(world.constructor_initializations.len()).map_err(allocation_error)?;
+     for rec in &world.constructor_initializations {
+@@ -9195,6 +9253,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         crate::signature::ConstructorInitializationTable::from_frozen_entries_with_allocation_budget(constructor_entries, allocations)
+             .map_err(frozen_ordered_map_error)?;
+     record_import_allocation_diagnostic_stage(14, allocations);
++    import_stage!(ArtifactSemanticImportAssociatedAndStatic);
+ 
+     let ImportedAssociatedAuthority {
+         associated_surfaces,
+@@ -9220,6 +9279,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+     let static_constants = import_static_constant_owners(&world.static_constants, &static_relocation, &type_relocation, allocations)?;
+     let module_static_bindings = import_module_static_binding_indexes(&world.module_static_bindings, &world.callable_analyses, &type_relocation, allocations)?;
+     record_import_allocation_diagnostic_stage(15, allocations);
++    import_stage!(ArtifactSemanticImportFormalProjection);
+ 
+     let surfaces = dispatch_resolver.surfaces().clone();
+     let formal_projection = crate::presentation::FormalSemanticProjection::from_callable_analysis_table_with_binding_ranges_and_allocation_budget(
+@@ -9234,6 +9294,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+     })?;
+     let formal_projection = allocations.arc(formal_projection).map_err(allocation_error)?;
+     record_import_allocation_diagnostic_stage(16, allocations);
++    import_stage!(ArtifactSemanticImportSnapshot);
+     let imported_attributes = match attributes {
+         Some(attr_section) => super::attribute_import::import_semantic_attributes(
+             &attr_section.semantic_modules,
+@@ -9407,6 +9468,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+     // source-free image completeness check and final snapshot promotion.
+     let snapshot = allocations.arc(snapshot).map_err(allocation_error)?;
+     record_import_allocation_diagnostic_stage(17, allocations);
++    import_stage!(ArtifactSemanticImportOwnerIndexes);
+ 
+     // Build secondary owner indexes in a single O(N) pass (P7.T8)
+     let mut declarations = allocations
+@@ -9423,6 +9485,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         enums_by_module: import_module_owner_index(enums, allocations)?,
+     };
+     record_import_allocation_diagnostic_stage(18, allocations);
++    import_stage!(ArtifactSemanticImportCompletion);
+ 
+     record_import_allocation_diagnostic_stage(19, allocations);
+     let parts = ValidatedSemanticParts {
+@@ -9440,6 +9503,11 @@ fn validate_and_import_semantic_world_inner_scoped(
+     if let Some(receiver) = receiving_static_values {
+         *receiver = parts.static_values.as_ref().clone();
+     }
++    #[cfg(feature = "perf-observability")]
++    if let Some((context, span)) = import_span.take() {
++        drop(context);
++        span.finish(telos_observability::PerfOutcome::Success);
++    }
+     Ok(parts)
+ }
+ 

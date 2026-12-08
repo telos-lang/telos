@@ -1,0 +1,243 @@
+[
+  {
+    "report": "docs/workflow/plans/archon-check-performance-qualification/evidence/storage-admission-20261208-065034/ecom/D0-check.json",
+    "admission_sets": [],
+    "by_artifact": {
+      "<unattributed>": {
+        "decodes": 0,
+        "decode_ms": 0.0,
+        "stages": 0,
+        "stage_ms": 0.0,
+        "imports": 9,
+        "import_ms": 980.825417
+      }
+    },
+    "rows": [
+      {
+        "id": 33,
+        "phase": "artifact.semantic_import.callable_analyses",
+        "outcome": "success",
+        "elapsed_ms": 379.046083,
+        "artifact_digest": null,
+        "package": "Universe",
+        "admission_id": null,
+        "publishing_digest": null,
+        "universe_digest": null,
+        "ordered_package_prefix": null,
+        "input_order": null,
+        "admission_order": null,
+        "limits": null,
+        "project_claims": null,
+        "type_count_before": null,
+        "static_count_before": null,
+        "generation_tags": {},
+        "span_tags": {},
+        "ancestry": [
+          "archon.command",
+          "archon.toolchain_load.total",
+          "archon.toolchain_load.universe",
+          "universe_artifact.section_validation",
+          "universe_artifact.semantic_world.validate_and_import"
+        ]
+      },
+      {
+        "id": 79,
+        "phase": "artifact.semantic_import.callable_analyses",
+        "outcome": "success",
+        "elapsed_ms": 39.540917,
+        "artifact_digest": null,
+        "package": null,
+        "admission_id": null,
+        "publishing_digest": null,
+        "universe_digest": null,
+        "ordered_package_prefix": null,
+        "input_order": null,
+        "admission_order": null,
+        "limits": null,
+        "project_claims": null,
+        "type_count_before": null,
+        "static_count_before": null,
+        "generation_tags": {},
+        "span_tags": {},
+        "ancestry": [
+          "archon.command",
+          "archon.root_action"
+        ]
+      },
+      {
+        "id": 99,
+        "phase": "artifact.semantic_import.callable_analyses",
+        "outcome": "success",
+        "elapsed_ms": 38.875416,
+        "artifact_digest": null,
+        "package": null,
+        "admission_id": null,
+        "publishing_digest": null,
+        "universe_digest": null,
+        "ordered_package_prefix": null,
+        "input_order": null,
+        "admission_order": null,
+        "limits": null,
+        "project_claims": null,
+        "type_count_before": null,
+        "static_count_before": null,
+        "generation_tags": {},
+        "span_tags": {},
+        "ancestry": [
+          "archon.command",
+          "archon.root_action"
+        ]
+      },
+      {
+        "id": 118,
+        "phase": "artifact.semantic_import.callable_analyses",
+        "outcome": "success",
+        "elapsed_ms": 101.758292,
+        "artifact_digest": null,
+        "package": null,
+        "admission_id": null,
+        "publishing_digest": null,
+        "universe_digest": null,
+        "ordered_package_prefix": null,
+        "input_order": null,
+        "admission_order": null,
+        "limits": null,
+        "project_claims": null,
+        "type_count_before": null,
+        "static_count_before": null,
+        "generation_tags": {},
+        "span_tags": {},
+        "ancestry": [
+          "archon.command",
+          "archon.root_action"
+        ]
+      },
+      {
+        "id": 137,
+        "phase": "artifact.semantic_import.callable_analyses",
+        "outcome": "success",
+        "elapsed_ms": 58.378334,
+        "artifact_digest": null,
+        "package": null,
+        "admission_id": null,
+        "publishing_digest": null,
+        "universe_digest": null,
+        "ordered_package_prefix": null,
+        "input_order": null,
+        "admission_order": null,
+        "limits": null,
+        "project_claims": null,
+        "type_count_before": null,
+        "static_count_before": null,
+        "generation_tags": {},
+        "span_tags": {},
+        "ancestry": [
+          "archon.command",
+          "archon.root_action"
+        ]
+      },
+      {
+        "id": 158,
+        "phase": "artifact.semantic_import.callable_analyses",
+        "outcome": "success",
+        "elapsed_ms": 61.147958,
+        "artifact_digest": null,
+        "package": null,
+        "admission_id": null,
+        "publishing_digest": null,
+        "universe_digest": null,
+        "ordered_package_prefix": null,
+        "input_order": null,
+        "admission_order": null,
+        "limits": null,
+        "project_claims": null,
+        "type_count_before": null,
+        "static_count_before": null,
+        "generation_tags": {},
+        "span_tags": {},
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "package.check"
+        ]
+      },
+      {
+        "id": 177,
+        "phase": "artifact.semantic_import.callable_analyses",
+        "outcome": "success",
+        "elapsed_ms": 40.645708,
+        "artifact_digest": null,
+        "package": null,
+        "admission_id": null,
+        "publishing_digest": null,
+        "universe_digest": null,
+        "ordered_package_prefix": null,
+        "input_order": null,
+        "admission_order": null,
+        "limits": null,
+        "project_claims": null,
+        "type_count_before": null,
+        "static_count_before": null,
+        "generation_tags": {},
+        "span_tags": {},
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "package.check"
+        ]
+      },
+      {
+        "id": 196,
+        "phase": "artifact.semantic_import.callable_analyses",
+        "outcome": "success",
+        "elapsed_ms": 100.672375,
+        "artifact_digest": null,
+        "package": null,
+        "admission_id": null,
+        "publishing_digest": null,
+        "universe_digest": null,
+        "ordered_package_prefix": null,
+        "input_order": null,
+        "admission_order": null,
+        "limits": null,
+        "project_claims": null,
+        "type_count_before": null,
+        "static_count_before": null,
+        "generation_tags": {},
+        "span_tags": {},
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "package.check"
+        ]
+      },
+      {
+        "id": 215,
+        "phase": "artifact.semantic_import.callable_analyses",
+        "outcome": "success",
+        "elapsed_ms": 160.760334,
+        "artifact_digest": null,
+        "package": null,
+        "admission_id": null,
+        "publishing_digest": null,
+        "universe_digest": null,
+        "ordered_package_prefix": null,
+        "input_order": null,
+        "admission_order": null,
+        "limits": null,
+        "project_claims": null,
+        "type_count_before": null,
+        "static_count_before": null,
+        "generation_tags": {},
+        "span_tags": {},
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "package.check"
+        ]
+      }
+    ],
+    "matching_portable_prefix_candidates": [],
+    "matching_full_tag_context_candidates": []
+  }
+]

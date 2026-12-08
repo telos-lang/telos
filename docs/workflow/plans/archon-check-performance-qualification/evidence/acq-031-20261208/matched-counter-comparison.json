@@ -1,0 +1,162 @@
+{
+  "baseline": {
+    "cold": {
+      "elapsed_ms": 50461.462583,
+      "returncode": 0,
+      "counters": {
+        "generic_conformance_proof_queries": 2728,
+        "generic_conformance_proof_attempts": 3086,
+        "conformance_bucket_reads": 23148,
+        "conformance_contributions_examined": 39516,
+        "trait_surfaces_examined": 1797,
+        "callable_body_recomputed": 1181
+      },
+      "query_metrics": {
+        "trait_surface": {
+          "requests": 598,
+          "direct_reuse": 424,
+          "revalidated_reuse": 0,
+          "recomputed": 16,
+          "invalidated": 0,
+          "recompute_duration_ns": 1920169
+        },
+        "conformance_discovery": {
+          "requests": 31,
+          "direct_reuse": 31,
+          "revalidated_reuse": 0,
+          "recomputed": 10,
+          "invalidated": 0,
+          "recompute_duration_ns": 0
+        },
+        "callable_body": {
+          "requests": 720,
+          "direct_reuse": 32,
+          "revalidated_reuse": 0,
+          "recomputed": 1181,
+          "invalidated": 223,
+          "recompute_duration_ns": 7951811340
+        }
+      },
+      "perf_report_sha256": "bbb59a6d2fb06d14ad1487ffae01992bbdba2670c52304e5c1a59ff5d295ed55"
+    },
+    "warm": {
+      "elapsed_ms": 16376.990582999993,
+      "returncode": 0,
+      "counters": {
+        "generic_conformance_proof_queries": 789,
+        "generic_conformance_proof_attempts": 945,
+        "conformance_bucket_reads": 9428,
+        "conformance_contributions_examined": 13333,
+        "trait_surfaces_examined": 76,
+        "callable_body_recomputed": 362
+      },
+      "query_metrics": {
+        "trait_surface": {
+          "requests": 106,
+          "direct_reuse": 12,
+          "revalidated_reuse": 0,
+          "recomputed": 2,
+          "invalidated": 0,
+          "recompute_duration_ns": 157209
+        },
+        "conformance_discovery": {
+          "requests": 0,
+          "direct_reuse": 0,
+          "revalidated_reuse": 0,
+          "recomputed": 0,
+          "invalidated": 0,
+          "recompute_duration_ns": 0
+        },
+        "callable_body": {
+          "requests": 269,
+          "direct_reuse": 17,
+          "revalidated_reuse": 0,
+          "recomputed": 362,
+          "invalidated": 64,
+          "recompute_duration_ns": 2592524453
+        }
+      },
+      "perf_report_sha256": "780cd50702b238e3c3a1d3c4d3ec30f1f42b3a57c1881fba52fb6439394684f3"
+    }
+  },
+  "candidate": {
+    "cold": {
+      "elapsed_ms": 48812.178792,
+      "returncode": 0,
+      "counters": {
+        "generic_conformance_proof_queries": 2728,
+        "generic_conformance_proof_attempts": 3086,
+        "conformance_bucket_reads": 23148,
+        "conformance_contributions_examined": 39516,
+        "trait_surfaces_examined": 1797,
+        "callable_body_recomputed": 1181
+      },
+      "query_metrics": {
+        "trait_surface": {
+          "requests": 598,
+          "direct_reuse": 424,
+          "revalidated_reuse": 0,
+          "recomputed": 16,
+          "invalidated": 0,
+          "recompute_duration_ns": 1565251
+        },
+        "conformance_discovery": {
+          "requests": 31,
+          "direct_reuse": 31,
+          "revalidated_reuse": 0,
+          "recomputed": 10,
+          "invalidated": 0,
+          "recompute_duration_ns": 0
+        },
+        "callable_body": {
+          "requests": 720,
+          "direct_reuse": 32,
+          "revalidated_reuse": 0,
+          "recomputed": 1181,
+          "invalidated": 223,
+          "recompute_duration_ns": 7803369137
+        }
+      },
+      "perf_report_sha256": "f3a5ef1cdb744e3dd69cf4d51dfb4bd07062f08df5d038b50c09e1b0f158a05c"
+    },
+    "warm": {
+      "elapsed_ms": 13056.110334000003,
+      "returncode": 0,
+      "counters": {
+        "generic_conformance_proof_queries": 789,
+        "generic_conformance_proof_attempts": 945,
+        "conformance_bucket_reads": 9428,
+        "conformance_contributions_examined": 13333,
+        "trait_surfaces_examined": 76,
+        "callable_body_recomputed": 362
+      },
+      "query_metrics": {
+        "trait_surface": {
+          "requests": 106,
+          "direct_reuse": 12,
+          "revalidated_reuse": 0,
+          "recomputed": 2,
+          "invalidated": 0,
+          "recompute_duration_ns": 125500
+        },
+        "conformance_discovery": {
+          "requests": 0,
+          "direct_reuse": 0,
+          "revalidated_reuse": 0,
+          "recomputed": 0,
+          "invalidated": 0,
+          "recompute_duration_ns": 0
+        },
+        "callable_body": {
+          "requests": 269,
+          "direct_reuse": 17,
+          "revalidated_reuse": 0,
+          "recomputed": 362,
+          "invalidated": 64,
+          "recompute_duration_ns": 2500191792
+        }
+      },
+      "perf_report_sha256": "d3101fff3ee29cec8b29853ce86342fef856c71254e42f73b4047983d7c96ef3"
+    }
+  }
+}

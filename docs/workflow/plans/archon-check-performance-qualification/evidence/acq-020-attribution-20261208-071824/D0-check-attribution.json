@@ -1,0 +1,1092 @@
+[
+  {
+    "report": "docs/workflow/plans/archon-check-performance-qualification/evidence/acq-020-attribution-20261208-071824/ecom/D0-check.json",
+    "admission_sets": [
+      {
+        "id": 68,
+        "elapsed_ms": 223.430709,
+        "outcome": "success",
+        "tags": {
+          "admission_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "artifact_count": "1",
+          "input_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+          "project_claims": "[(Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None)]",
+          "publishing_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad"
+        }
+      },
+      {
+        "id": 91,
+        "elapsed_ms": 558.511333,
+        "outcome": "success",
+        "tags": {
+          "admission_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+          "artifact_count": "2",
+          "input_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+          "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+          "project_claims": "[(Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None)]",
+          "publishing_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+          "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad"
+        }
+      },
+      {
+        "id": 134,
+        "elapsed_ms": 272.831208,
+        "outcome": "success",
+        "tags": {
+          "admission_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+          "artifact_count": "1",
+          "input_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+          "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+          "project_claims": "[(Package { package: \"measure\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c) }, ArtifactDigest(ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b), ResolvedProjectId(3855472560), None)]",
+          "publishing_digest": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+          "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad"
+        }
+      },
+      {
+        "id": 158,
+        "elapsed_ms": 1420.8645,
+        "outcome": "success",
+        "tags": {
+          "admission_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+          "artifact_count": "4",
+          "input_order": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+          "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+          "project_claims": "[(Package { package: \"measure\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c) }, ArtifactDigest(ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b), ResolvedProjectId(3855472560), None), (Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None), (Package { package: \"ecom\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(60b81c2c12ff5b6142161b139ad1bf81) }, ArtifactDigest(3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f), ResolvedProjectId(3681796766), None)]",
+          "publishing_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+          "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad"
+        }
+      }
+    ],
+    "by_artifact": {
+      "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad": {
+        "decodes": 0,
+        "decode_ms": 0.0,
+        "stages": 0,
+        "stage_ms": 0.0,
+        "imports": 1,
+        "import_ms": 345.899875
+      },
+      "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243": {
+        "decodes": 3,
+        "decode_ms": 75.84845800000001,
+        "stages": 3,
+        "stage_ms": 299.41391699999997,
+        "imports": 3,
+        "import_ms": 118.93387399999999
+      },
+      "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b": {
+        "decodes": 2,
+        "decode_ms": 125.75745800000001,
+        "stages": 2,
+        "stage_ms": 453.34470799999997,
+        "imports": 2,
+        "import_ms": 191.504
+      },
+      "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b": {
+        "decodes": 2,
+        "decode_ms": 82.560917,
+        "stages": 2,
+        "stage_ms": 301.974834,
+        "imports": 2,
+        "import_ms": 109.762833
+      },
+      "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f": {
+        "decodes": 1,
+        "decode_ms": 94.2445,
+        "stages": 1,
+        "stage_ms": 360.391875,
+        "imports": 1,
+        "import_ms": 153.800334
+      }
+    },
+    "rows": [
+      {
+        "id": 33,
+        "phase": "artifact.semantic_import.callable_analyses",
+        "outcome": "success",
+        "elapsed_ms": 345.899875,
+        "artifact_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "package": "Universe",
+        "admission_id": null,
+        "publishing_digest": null,
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": null,
+        "input_order": null,
+        "admission_order": null,
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": null,
+        "type_count_before": null,
+        "static_count_before": null,
+        "generation_tags": {},
+        "span_tags": {
+          "budget_remaining_after": "180980535",
+          "budget_remaining_before": "505531416",
+          "callable_records": "1820",
+          "expression_records": "26489"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.toolchain_load.total",
+          "archon.toolchain_load.universe",
+          "universe_artifact.section_validation",
+          "universe_artifact.semantic_world.validate_and_import"
+        ]
+      },
+      {
+        "id": 69,
+        "phase": "artifact.admission.decode",
+        "outcome": "success",
+        "elapsed_ms": 26.849875,
+        "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+        "admission_id": 68,
+        "publishing_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": null,
+        "input_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "admission_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None)]",
+        "type_count_before": null,
+        "static_count_before": null,
+        "generation_tags": {},
+        "span_tags": {
+          "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "bytes": "3927285",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "artifact.admission.set"
+        ]
+      },
+      {
+        "id": 70,
+        "phase": "artifact.admission.semantic_generation",
+        "outcome": "success",
+        "elapsed_ms": 93.539958,
+        "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+        "admission_id": 68,
+        "publishing_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": "",
+        "input_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "admission_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None)]",
+        "type_count_before": "5954",
+        "static_count_before": "13",
+        "generation_tags": {
+          "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "budget_remaining_after": "1014913476",
+          "budget_remaining_before": "1052770749",
+          "ordered_package_prefix": "",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "static_count_after": "13",
+          "static_count_before": "13",
+          "type_count_after": "6322",
+          "type_count_before": "5954"
+        },
+        "span_tags": {
+          "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "budget_remaining_after": "1014913476",
+          "budget_remaining_before": "1052770749",
+          "ordered_package_prefix": "",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "static_count_after": "13",
+          "static_count_before": "13",
+          "type_count_after": "6322",
+          "type_count_before": "5954"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "artifact.admission.set"
+        ]
+      },
+      {
+        "id": 82,
+        "phase": "artifact.semantic_import.callable_analyses",
+        "outcome": "success",
+        "elapsed_ms": 39.905375,
+        "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+        "admission_id": 68,
+        "publishing_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": "",
+        "input_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "admission_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None)]",
+        "type_count_before": "5954",
+        "static_count_before": "13",
+        "generation_tags": {
+          "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "budget_remaining_after": "1014913476",
+          "budget_remaining_before": "1052770749",
+          "ordered_package_prefix": "",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "static_count_after": "13",
+          "static_count_before": "13",
+          "type_count_after": "6322",
+          "type_count_before": "5954"
+        },
+        "span_tags": {
+          "budget_remaining_after": "506382752",
+          "budget_remaining_before": "534526004",
+          "callable_records": "151",
+          "expression_records": "2185"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "artifact.admission.set",
+          "artifact.admission.semantic_generation"
+        ]
+      },
+      {
+        "id": 92,
+        "phase": "artifact.admission.decode",
+        "outcome": "success",
+        "elapsed_ms": 24.3885,
+        "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+        "admission_id": 91,
+        "publishing_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": null,
+        "input_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "admission_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None)]",
+        "type_count_before": null,
+        "static_count_before": null,
+        "generation_tags": {},
+        "span_tags": {
+          "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "bytes": "3927285",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "artifact.admission.set"
+        ]
+      },
+      {
+        "id": 93,
+        "phase": "artifact.admission.decode",
+        "outcome": "success",
+        "elapsed_ms": 65.488583,
+        "artifact_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+        "admission_id": 91,
+        "publishing_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": null,
+        "input_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "admission_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None)]",
+        "type_count_before": null,
+        "static_count_before": null,
+        "generation_tags": {},
+        "span_tags": {
+          "artifact_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+          "bytes": "10319337",
+          "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "artifact.admission.set"
+        ]
+      },
+      {
+        "id": 94,
+        "phase": "artifact.admission.semantic_generation",
+        "outcome": "success",
+        "elapsed_ms": 94.90025,
+        "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+        "admission_id": 91,
+        "publishing_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": "",
+        "input_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "admission_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None)]",
+        "type_count_before": "5954",
+        "static_count_before": "13",
+        "generation_tags": {
+          "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "budget_remaining_after": "977443277",
+          "budget_remaining_before": "1015300550",
+          "ordered_package_prefix": "",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "static_count_after": "13",
+          "static_count_before": "13",
+          "type_count_after": "6322",
+          "type_count_before": "5954"
+        },
+        "span_tags": {
+          "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "budget_remaining_after": "977443277",
+          "budget_remaining_before": "1015300550",
+          "ordered_package_prefix": "",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "static_count_after": "13",
+          "static_count_before": "13",
+          "type_count_after": "6322",
+          "type_count_before": "5954"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "artifact.admission.set"
+        ]
+      },
+      {
+        "id": 106,
+        "phase": "artifact.semantic_import.callable_analyses",
+        "outcome": "success",
+        "elapsed_ms": 40.290583,
+        "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+        "admission_id": 91,
+        "publishing_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": "",
+        "input_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "admission_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None)]",
+        "type_count_before": "5954",
+        "static_count_before": "13",
+        "generation_tags": {
+          "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "budget_remaining_after": "977443277",
+          "budget_remaining_before": "1015300550",
+          "ordered_package_prefix": "",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "static_count_after": "13",
+          "static_count_before": "13",
+          "type_count_after": "6322",
+          "type_count_before": "5954"
+        },
+        "span_tags": {
+          "budget_remaining_after": "506382752",
+          "budget_remaining_before": "534526004",
+          "callable_records": "151",
+          "expression_records": "2185"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "artifact.admission.set",
+          "artifact.admission.semantic_generation"
+        ]
+      },
+      {
+        "id": 114,
+        "phase": "artifact.admission.semantic_generation",
+        "outcome": "success",
+        "elapsed_ms": 223.586541,
+        "artifact_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+        "admission_id": 91,
+        "publishing_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "input_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "admission_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None)]",
+        "type_count_before": "6322",
+        "static_count_before": "13",
+        "generation_tags": {
+          "artifact_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+          "budget_remaining_after": "878738251",
+          "budget_remaining_before": "977443277",
+          "ordered_package_prefix": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+          "static_count_after": "18",
+          "static_count_before": "13",
+          "type_count_after": "7118",
+          "type_count_before": "6322"
+        },
+        "span_tags": {
+          "artifact_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+          "budget_remaining_after": "878738251",
+          "budget_remaining_before": "977443277",
+          "ordered_package_prefix": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+          "static_count_after": "18",
+          "static_count_before": "13",
+          "type_count_after": "7118",
+          "type_count_before": "6322"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "artifact.admission.set"
+        ]
+      },
+      {
+        "id": 126,
+        "phase": "artifact.semantic_import.callable_analyses",
+        "outcome": "success",
+        "elapsed_ms": 94.326292,
+        "artifact_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+        "admission_id": 91,
+        "publishing_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "input_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "admission_order": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None)]",
+        "type_count_before": "6322",
+        "static_count_before": "13",
+        "generation_tags": {
+          "artifact_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+          "budget_remaining_after": "878738251",
+          "budget_remaining_before": "977443277",
+          "ordered_package_prefix": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+          "static_count_after": "18",
+          "static_count_before": "13",
+          "type_count_after": "7118",
+          "type_count_before": "6322"
+        },
+        "span_tags": {
+          "budget_remaining_after": "453885230",
+          "budget_remaining_before": "531442864",
+          "callable_records": "282",
+          "expression_records": "6327"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "artifact.admission.set",
+          "artifact.admission.semantic_generation"
+        ]
+      },
+      {
+        "id": 135,
+        "phase": "artifact.admission.decode",
+        "outcome": "success",
+        "elapsed_ms": 42.386625,
+        "artifact_digest": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+        "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+        "admission_id": 134,
+        "publishing_digest": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": null,
+        "input_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+        "admission_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"measure\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c) }, ArtifactDigest(ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b), ResolvedProjectId(3855472560), None)]",
+        "type_count_before": null,
+        "static_count_before": null,
+        "generation_tags": {},
+        "span_tags": {
+          "artifact_digest": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+          "bytes": "6190955",
+          "package": "Package { package: \"measure\", version: \"0.1.0\" }"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "artifact.admission.set"
+        ]
+      },
+      {
+        "id": 136,
+        "phase": "artifact.admission.semantic_generation",
+        "outcome": "success",
+        "elapsed_ms": 148.525667,
+        "artifact_digest": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+        "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+        "admission_id": 134,
+        "publishing_digest": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": "",
+        "input_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+        "admission_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"measure\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c) }, ArtifactDigest(ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b), ResolvedProjectId(3855472560), None)]",
+        "type_count_before": "5954",
+        "static_count_before": "13",
+        "generation_tags": {
+          "artifact_digest": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+          "budget_remaining_after": "988257469",
+          "budget_remaining_before": "1042356163",
+          "ordered_package_prefix": "",
+          "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+          "static_count_after": "368",
+          "static_count_before": "13",
+          "type_count_after": "6234",
+          "type_count_before": "5954"
+        },
+        "span_tags": {
+          "artifact_digest": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+          "budget_remaining_after": "988257469",
+          "budget_remaining_before": "1042356163",
+          "ordered_package_prefix": "",
+          "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+          "static_count_after": "368",
+          "static_count_before": "13",
+          "type_count_after": "6234",
+          "type_count_before": "5954"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "artifact.admission.set"
+        ]
+      },
+      {
+        "id": 148,
+        "phase": "artifact.semantic_import.callable_analyses",
+        "outcome": "success",
+        "elapsed_ms": 53.425166,
+        "artifact_digest": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+        "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+        "admission_id": 134,
+        "publishing_digest": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": "",
+        "input_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+        "admission_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"measure\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c) }, ArtifactDigest(ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b), ResolvedProjectId(3855472560), None)]",
+        "type_count_before": "5954",
+        "static_count_before": "13",
+        "generation_tags": {
+          "artifact_digest": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+          "budget_remaining_after": "988257469",
+          "budget_remaining_before": "1042356163",
+          "ordered_package_prefix": "",
+          "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+          "static_count_after": "368",
+          "static_count_before": "13",
+          "type_count_after": "6234",
+          "type_count_before": "5954"
+        },
+        "span_tags": {
+          "budget_remaining_after": "496277982",
+          "budget_remaining_before": "532669895",
+          "callable_records": "326",
+          "expression_records": "2455"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "artifact.admission.set",
+          "artifact.admission.semantic_generation"
+        ]
+      },
+      {
+        "id": 159,
+        "phase": "artifact.admission.decode",
+        "outcome": "success",
+        "elapsed_ms": 60.268875,
+        "artifact_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+        "admission_id": 158,
+        "publishing_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": null,
+        "input_order": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "admission_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"measure\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c) }, ArtifactDigest(ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b), ResolvedProjectId(3855472560), None), (Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None), (Package { package: \"ecom\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(60b81c2c12ff5b6142161b139ad1bf81) }, ArtifactDigest(3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f), ResolvedProjectId(3681796766), None)]",
+        "type_count_before": null,
+        "static_count_before": null,
+        "generation_tags": {},
+        "span_tags": {
+          "artifact_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+          "bytes": "10319337",
+          "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "package.check",
+          "artifact.admission.set"
+        ]
+      },
+      {
+        "id": 160,
+        "phase": "artifact.admission.decode",
+        "outcome": "success",
+        "elapsed_ms": 40.174292,
+        "artifact_digest": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+        "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+        "admission_id": 158,
+        "publishing_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": null,
+        "input_order": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "admission_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"measure\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c) }, ArtifactDigest(ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b), ResolvedProjectId(3855472560), None), (Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None), (Package { package: \"ecom\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(60b81c2c12ff5b6142161b139ad1bf81) }, ArtifactDigest(3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f), ResolvedProjectId(3681796766), None)]",
+        "type_count_before": null,
+        "static_count_before": null,
+        "generation_tags": {},
+        "span_tags": {
+          "artifact_digest": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+          "bytes": "6190955",
+          "package": "Package { package: \"measure\", version: \"0.1.0\" }"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "package.check",
+          "artifact.admission.set"
+        ]
+      },
+      {
+        "id": 161,
+        "phase": "artifact.admission.decode",
+        "outcome": "success",
+        "elapsed_ms": 24.610083,
+        "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+        "admission_id": 158,
+        "publishing_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": null,
+        "input_order": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "admission_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"measure\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c) }, ArtifactDigest(ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b), ResolvedProjectId(3855472560), None), (Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None), (Package { package: \"ecom\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(60b81c2c12ff5b6142161b139ad1bf81) }, ArtifactDigest(3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f), ResolvedProjectId(3681796766), None)]",
+        "type_count_before": null,
+        "static_count_before": null,
+        "generation_tags": {},
+        "span_tags": {
+          "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "bytes": "3927285",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "package.check",
+          "artifact.admission.set"
+        ]
+      },
+      {
+        "id": 162,
+        "phase": "artifact.admission.decode",
+        "outcome": "success",
+        "elapsed_ms": 94.2445,
+        "artifact_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "package": "Package { package: \"ecom\", version: \"0.1.0\" }",
+        "admission_id": 158,
+        "publishing_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": null,
+        "input_order": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "admission_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"measure\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c) }, ArtifactDigest(ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b), ResolvedProjectId(3855472560), None), (Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None), (Package { package: \"ecom\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(60b81c2c12ff5b6142161b139ad1bf81) }, ArtifactDigest(3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f), ResolvedProjectId(3681796766), None)]",
+        "type_count_before": null,
+        "static_count_before": null,
+        "generation_tags": {},
+        "span_tags": {
+          "artifact_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+          "bytes": "13728877",
+          "package": "Package { package: \"ecom\", version: \"0.1.0\" }"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "package.check",
+          "artifact.admission.set"
+        ]
+      },
+      {
+        "id": 163,
+        "phase": "artifact.admission.semantic_generation",
+        "outcome": "success",
+        "elapsed_ms": 153.449167,
+        "artifact_digest": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+        "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+        "admission_id": 158,
+        "publishing_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": "",
+        "input_order": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "admission_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"measure\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c) }, ArtifactDigest(ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b), ResolvedProjectId(3855472560), None), (Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None), (Package { package: \"ecom\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(60b81c2c12ff5b6142161b139ad1bf81) }, ArtifactDigest(3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f), ResolvedProjectId(3681796766), None)]",
+        "type_count_before": "5954",
+        "static_count_before": "13",
+        "generation_tags": {
+          "artifact_digest": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+          "budget_remaining_after": "883273592",
+          "budget_remaining_before": "937372286",
+          "ordered_package_prefix": "",
+          "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+          "static_count_after": "368",
+          "static_count_before": "13",
+          "type_count_after": "6234",
+          "type_count_before": "5954"
+        },
+        "span_tags": {
+          "artifact_digest": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+          "budget_remaining_after": "883273592",
+          "budget_remaining_before": "937372286",
+          "ordered_package_prefix": "",
+          "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+          "static_count_after": "368",
+          "static_count_before": "13",
+          "type_count_after": "6234",
+          "type_count_before": "5954"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "package.check",
+          "artifact.admission.set"
+        ]
+      },
+      {
+        "id": 175,
+        "phase": "artifact.semantic_import.callable_analyses",
+        "outcome": "success",
+        "elapsed_ms": 56.337667,
+        "artifact_digest": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+        "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+        "admission_id": 158,
+        "publishing_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": "",
+        "input_order": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "admission_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"measure\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c) }, ArtifactDigest(ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b), ResolvedProjectId(3855472560), None), (Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None), (Package { package: \"ecom\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(60b81c2c12ff5b6142161b139ad1bf81) }, ArtifactDigest(3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f), ResolvedProjectId(3681796766), None)]",
+        "type_count_before": "5954",
+        "static_count_before": "13",
+        "generation_tags": {
+          "artifact_digest": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+          "budget_remaining_after": "883273592",
+          "budget_remaining_before": "937372286",
+          "ordered_package_prefix": "",
+          "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+          "static_count_after": "368",
+          "static_count_before": "13",
+          "type_count_after": "6234",
+          "type_count_before": "5954"
+        },
+        "span_tags": {
+          "budget_remaining_after": "496277982",
+          "budget_remaining_before": "532669895",
+          "callable_records": "326",
+          "expression_records": "2455"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "package.check",
+          "artifact.admission.set",
+          "artifact.admission.semantic_generation"
+        ]
+      },
+      {
+        "id": 183,
+        "phase": "artifact.admission.semantic_generation",
+        "outcome": "success",
+        "elapsed_ms": 110.973709,
+        "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+        "admission_id": 158,
+        "publishing_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+        "input_order": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "admission_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"measure\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c) }, ArtifactDigest(ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b), ResolvedProjectId(3855472560), None), (Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None), (Package { package: \"ecom\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(60b81c2c12ff5b6142161b139ad1bf81) }, ArtifactDigest(3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f), ResolvedProjectId(3681796766), None)]",
+        "type_count_before": "6234",
+        "static_count_before": "368",
+        "generation_tags": {
+          "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "budget_remaining_after": "845399111",
+          "budget_remaining_before": "883273592",
+          "ordered_package_prefix": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "static_count_after": "368",
+          "static_count_before": "368",
+          "type_count_after": "6602",
+          "type_count_before": "6234"
+        },
+        "span_tags": {
+          "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "budget_remaining_after": "845399111",
+          "budget_remaining_before": "883273592",
+          "ordered_package_prefix": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "static_count_after": "368",
+          "static_count_before": "368",
+          "type_count_after": "6602",
+          "type_count_before": "6234"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "package.check",
+          "artifact.admission.set"
+        ]
+      },
+      {
+        "id": 195,
+        "phase": "artifact.semantic_import.callable_analyses",
+        "outcome": "success",
+        "elapsed_ms": 38.737916,
+        "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+        "admission_id": 158,
+        "publishing_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+        "input_order": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "admission_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"measure\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c) }, ArtifactDigest(ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b), ResolvedProjectId(3855472560), None), (Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None), (Package { package: \"ecom\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(60b81c2c12ff5b6142161b139ad1bf81) }, ArtifactDigest(3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f), ResolvedProjectId(3681796766), None)]",
+        "type_count_before": "6234",
+        "static_count_before": "368",
+        "generation_tags": {
+          "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "budget_remaining_after": "845399111",
+          "budget_remaining_before": "883273592",
+          "ordered_package_prefix": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "static_count_after": "368",
+          "static_count_before": "368",
+          "type_count_after": "6602",
+          "type_count_before": "6234"
+        },
+        "span_tags": {
+          "budget_remaining_after": "506365544",
+          "budget_remaining_before": "534508796",
+          "callable_records": "151",
+          "expression_records": "2185"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "package.check",
+          "artifact.admission.set",
+          "artifact.admission.semantic_generation"
+        ]
+      },
+      {
+        "id": 203,
+        "phase": "artifact.admission.semantic_generation",
+        "outcome": "success",
+        "elapsed_ms": 229.758167,
+        "artifact_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+        "admission_id": 158,
+        "publishing_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "input_order": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "admission_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"measure\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c) }, ArtifactDigest(ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b), ResolvedProjectId(3855472560), None), (Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None), (Package { package: \"ecom\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(60b81c2c12ff5b6142161b139ad1bf81) }, ArtifactDigest(3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f), ResolvedProjectId(3681796766), None)]",
+        "type_count_before": "6602",
+        "static_count_before": "368",
+        "generation_tags": {
+          "artifact_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+          "budget_remaining_after": "746676877",
+          "budget_remaining_before": "845399111",
+          "ordered_package_prefix": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+          "static_count_after": "371",
+          "static_count_before": "368",
+          "type_count_after": "7398",
+          "type_count_before": "6602"
+        },
+        "span_tags": {
+          "artifact_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+          "budget_remaining_after": "746676877",
+          "budget_remaining_before": "845399111",
+          "ordered_package_prefix": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+          "static_count_after": "371",
+          "static_count_before": "368",
+          "type_count_after": "7398",
+          "type_count_before": "6602"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "package.check",
+          "artifact.admission.set"
+        ]
+      },
+      {
+        "id": 215,
+        "phase": "artifact.semantic_import.callable_analyses",
+        "outcome": "success",
+        "elapsed_ms": 97.177708,
+        "artifact_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+        "admission_id": 158,
+        "publishing_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "input_order": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "admission_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"measure\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c) }, ArtifactDigest(ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b), ResolvedProjectId(3855472560), None), (Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None), (Package { package: \"ecom\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(60b81c2c12ff5b6142161b139ad1bf81) }, ArtifactDigest(3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f), ResolvedProjectId(3681796766), None)]",
+        "type_count_before": "6602",
+        "static_count_before": "368",
+        "generation_tags": {
+          "artifact_digest": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+          "budget_remaining_after": "746676877",
+          "budget_remaining_before": "845399111",
+          "ordered_package_prefix": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+          "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+          "static_count_after": "371",
+          "static_count_before": "368",
+          "type_count_after": "7398",
+          "type_count_before": "6602"
+        },
+        "span_tags": {
+          "budget_remaining_after": "453868022",
+          "budget_remaining_before": "531425656",
+          "callable_records": "282",
+          "expression_records": "6327"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "package.check",
+          "artifact.admission.set",
+          "artifact.admission.semantic_generation"
+        ]
+      },
+      {
+        "id": 223,
+        "phase": "artifact.admission.semantic_generation",
+        "outcome": "success",
+        "elapsed_ms": 360.391875,
+        "artifact_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "package": "Package { package: \"ecom\", version: \"0.1.0\" }",
+        "admission_id": 158,
+        "publishing_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "input_order": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "admission_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"measure\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c) }, ArtifactDigest(ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b), ResolvedProjectId(3855472560), None), (Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None), (Package { package: \"ecom\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(60b81c2c12ff5b6142161b139ad1bf81) }, ArtifactDigest(3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f), ResolvedProjectId(3681796766), None)]",
+        "type_count_before": "7398",
+        "static_count_before": "371",
+        "generation_tags": {
+          "artifact_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+          "budget_remaining_after": "622975564",
+          "budget_remaining_before": "746676877",
+          "ordered_package_prefix": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+          "package": "Package { package: \"ecom\", version: \"0.1.0\" }",
+          "static_count_after": "504",
+          "static_count_before": "371",
+          "type_count_after": "8822",
+          "type_count_before": "7398"
+        },
+        "span_tags": {
+          "artifact_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+          "budget_remaining_after": "622975564",
+          "budget_remaining_before": "746676877",
+          "ordered_package_prefix": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+          "package": "Package { package: \"ecom\", version: \"0.1.0\" }",
+          "static_count_after": "504",
+          "static_count_before": "371",
+          "type_count_after": "8822",
+          "type_count_before": "7398"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "package.check",
+          "artifact.admission.set"
+        ]
+      },
+      {
+        "id": 235,
+        "phase": "artifact.semantic_import.callable_analyses",
+        "outcome": "success",
+        "elapsed_ms": 153.800334,
+        "artifact_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "package": "Package { package: \"ecom\", version: \"0.1.0\" }",
+        "admission_id": 158,
+        "publishing_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "universe_digest": "e4af4c0d6cdbdceb82cd85e19c1fac96852ca2302211543b9ff9fe90f6d2f1ad",
+        "ordered_package_prefix": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+        "input_order": "b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "admission_order": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b,3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+        "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }",
+        "project_claims": "[(Package { package: \"measure\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c) }, ArtifactDigest(ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b), ResolvedProjectId(3855472560), None), (Package { package: \"testkit\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(6bcae711c827559261abe60aac3a1ec2) }, ArtifactDigest(af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243), ResolvedProjectId(2699402376), None), (Package { package: \"hypothesis\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(c502785a570ce800e7fd2b6293f2a6de) }, ArtifactDigest(b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b), ResolvedProjectId(4282994612), None), (Package { package: \"ecom\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(60b81c2c12ff5b6142161b139ad1bf81) }, ArtifactDigest(3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f), ResolvedProjectId(3681796766), None)]",
+        "type_count_before": "7398",
+        "static_count_before": "371",
+        "generation_tags": {
+          "artifact_digest": "3bd9bd1026f0631a0d129ab64feafbcb26aabc5104fdfcc990d98e6a0a608d5f",
+          "budget_remaining_after": "622975564",
+          "budget_remaining_before": "746676877",
+          "ordered_package_prefix": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b,af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243,b745a56db4eea42c32e2868553b21c15ddb810adf525c70b4a2a3fc86e62140b",
+          "package": "Package { package: \"ecom\", version: \"0.1.0\" }",
+          "static_count_after": "504",
+          "static_count_before": "371",
+          "type_count_after": "8822",
+          "type_count_before": "7398"
+        },
+        "span_tags": {
+          "budget_remaining_after": "435614629",
+          "budget_remaining_before": "529937331",
+          "callable_records": "338",
+          "expression_records": "7097"
+        },
+        "ancestry": [
+          "archon.command",
+          "archon.root_action",
+          "package.check",
+          "artifact.admission.set",
+          "artifact.admission.semantic_generation"
+        ]
+      }
+    ],
+    "matching_portable_prefix_candidates": [
+      {
+        "import_span_ids": [
+          82,
+          106
+        ],
+        "artifact_digest": "af2990f285a5fb9a38b1b3595c959779d26f20d0a49c29eac2dfe5e8b366e243",
+        "import_ms": 80.19595799999999,
+        "later_import_ms": 40.290583
+      },
+      {
+        "import_span_ids": [
+          148,
+          175
+        ],
+        "artifact_digest": "ec55fde6acf2fff828a0868d8e70e8cd31fbbba649578c24c12074d59516b04b",
+        "import_ms": 109.762833,
+        "later_import_ms": 56.337667
+      }
+    ],
+    "matching_full_tag_context_candidates": []
+  }
+]

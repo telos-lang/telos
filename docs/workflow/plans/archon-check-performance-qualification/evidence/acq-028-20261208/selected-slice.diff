@@ -1,0 +1,427 @@
+--- a/telos-semantic/src/checker/static_body.rs
++++ b/telos-semantic/src/checker/static_body.rs
+@@ -1404,6 +1404,7 @@
+             witness_plans: &witness_plans,
+             trait_surfaces: &trait_surfaces,
+             derived_conformance_rules: &derived_conformance_rules,
++            derived_candidates: None,
+             callable_signatures: None,
+         };
+         let declarations = DeclarationTypeTable::new();
+--- a/telos-semantic/src/db/query.rs
++++ b/telos-semantic/src/db/query.rs
+@@ -7887,6 +7887,7 @@
+             witness_plans: &witness_plans,
+             trait_surfaces: &trait_surfaces,
+             derived_conformance_rules: &derived_rules,
++            derived_candidates: None,
+             callable_signatures: None,
+         };
+         let declarations = DeclarationTypeTable::new();
+@@ -7924,7 +7925,7 @@
+         let plans = ConformanceWitnessPlans::default();
+         let surfaces = TraitSurfaceTable::new();
+         let rules = DerivedConformanceRuleIndex::new();
+-        let view = ConformanceSemanticView { trait_dispatch: &dispatch, conformance_index: &index, witness_plans: &plans, trait_surfaces: &surfaces, derived_conformance_rules: &rules, callable_signatures: None };
++        let view = ConformanceSemanticView { trait_dispatch: &dispatch, conformance_index: &index, witness_plans: &plans, trait_surfaces: &surfaces, derived_conformance_rules: &rules, derived_candidates: None, callable_signatures: None };
+         let mut db = SemanticDb::new();
+         db.begin_revision();
+         let recorder = PerfRecorder::new(PerfRunMetadata::new("shared-exact-match-slice", ObservabilityLevel::Summary));
+--- a/telos-semantic/src/session.rs
++++ b/telos-semantic/src/session.rs
+@@ -9717,12 +9717,14 @@
+         )?;
+         convergence_work.conformance_heads.extend(initial_plan_pass.deferred);
+         let trait_dispatch_index = crate::trait_dispatch::TraitDispatchIndex::build(&conformance_index, &trait_surfaces);
++        let derived_candidate_authority = crate::trait_dispatch::DerivedDispatchCandidateAuthority::new(&trait_surfaces, &derived_conformance_rules, &self.store);
+         let conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
+             trait_dispatch: &trait_dispatch_index,
+             conformance_index: &conformance_index,
+             witness_plans: &conformance_witness_plans,
+             trait_surfaces: &trait_surfaces,
+             derived_conformance_rules: &derived_conformance_rules,
++            derived_candidates: Some(&derived_candidate_authority),
+             callable_signatures: None,
+         };
+ 
+@@ -10655,6 +10657,7 @@
+                     witness_plans: &conformance_witness_plans,
+                     trait_surfaces: &trait_surfaces,
+                     derived_conformance_rules: &derived_conformance_rules,
++                    derived_candidates: Some(&derived_candidate_authority),
+                     callable_signatures: Some(&callable_signatures),
+                 };
+                 let module_fn_inputs = FormalQueryInputs {
+@@ -10833,6 +10836,7 @@
+                     witness_plans: &conformance_witness_plans,
+                     trait_surfaces: &trait_surfaces,
+                     derived_conformance_rules: &derived_conformance_rules,
++                    derived_candidates: Some(&derived_candidate_authority),
+                     callable_signatures: Some(&callable_signatures),
+                 };
+                 let is_constructor = callable_signatures.get_for_body(&callable).is_some_and(|signature| signature.is_constructor());
+@@ -11013,6 +11017,7 @@
+             witness_plans: &conformance_witness_plans,
+             trait_surfaces: &trait_surfaces,
+             derived_conformance_rules: &derived_conformance_rules,
++            derived_candidates: Some(&derived_candidate_authority),
+             callable_signatures: Some(&callable_signatures),
+         };
+         changed_generic_conformance_roots.extend(settle_generic_conformance_barrier(
+@@ -11127,6 +11132,7 @@
+                     witness_plans: &conformance_witness_plans,
+                     trait_surfaces: &trait_surfaces,
+                     derived_conformance_rules: &derived_conformance_rules,
++                    derived_candidates: Some(&derived_candidate_authority),
+                     callable_signatures: Some(&callable_signatures),
+                 };
+                 for proof in proof_work {
+@@ -11215,6 +11221,7 @@
+                     witness_plans: &conformance_witness_plans,
+                     trait_surfaces: &trait_surfaces,
+                     derived_conformance_rules: &derived_conformance_rules,
++                    derived_candidates: Some(&derived_candidate_authority),
+                     callable_signatures: Some(&callable_signatures),
+                 };
+                 let formal_inputs = FormalQueryInputs {
+@@ -11370,6 +11377,7 @@
+                 witness_plans: &conformance_witness_plans,
+                 trait_surfaces: &trait_surfaces,
+                 derived_conformance_rules: &derived_conformance_rules,
++                derived_candidates: Some(&derived_candidate_authority),
+                 callable_signatures: Some(&callable_signatures),
+             };
+             made_progress |= convergence_work.has_retryable_deferred_proof(&self.db, &final_proof_view);
+@@ -11403,6 +11411,7 @@
+             witness_plans: &conformance_witness_plans,
+             trait_surfaces: &trait_surfaces,
+             derived_conformance_rules: &derived_conformance_rules,
++            derived_candidates: Some(&derived_candidate_authority),
+             callable_signatures: Some(&callable_signatures),
+         };
+ 
+@@ -11753,6 +11762,7 @@
+                     witness_plans: &conformance_witness_plans,
+                     trait_surfaces: &trait_surfaces,
+                     derived_conformance_rules: &derived_conformance_rules,
++                    derived_candidates: Some(&derived_candidate_authority),
+                     callable_signatures: Some(&callable_signatures),
+                 };
+                 let module_body_inputs = FormalQueryInputs {
+@@ -11992,6 +12002,7 @@
+             witness_plans: &conformance_witness_plans,
+             trait_surfaces: &trait_surfaces,
+             derived_conformance_rules: &derived_conformance_rules,
++            derived_candidates: Some(&derived_candidate_authority),
+             callable_signatures: Some(&callable_signatures),
+         };
+ 
+@@ -20808,6 +20819,7 @@
+             witness_plans: &plans,
+             trait_surfaces: &surfaces,
+             derived_conformance_rules: &rules,
++            derived_candidates: None,
+             callable_signatures: None,
+         };
+         let mut db = SemanticDb::new();
+@@ -21050,6 +21062,7 @@
+                 witness_plans: &plans,
+                 trait_surfaces: &surfaces,
+                 derived_conformance_rules: &rules,
++                derived_candidates: None,
+                 callable_signatures: None,
+             };
+             let outcome = crate::db::query::refresh_generic_conformance_root_for_settlement(
+@@ -21119,6 +21132,7 @@
+             witness_plans: &plans,
+             trait_surfaces: &surfaces,
+             derived_conformance_rules: &rules,
++            derived_candidates: None,
+             callable_signatures: None,
+         };
+         // The plan projection is a real input even before its DB row exists.
+--- a/telos-semantic/src/trait_dispatch.rs
++++ b/telos-semantic/src/trait_dispatch.rs
+@@ -85,6 +85,8 @@
+     pub witness_plans: &'a crate::impls::ConformanceWitnessPlans,
+     pub trait_surfaces: &'a TraitSurfaceTable,
+     pub derived_conformance_rules: &'a crate::derived_conformance::DerivedConformanceRuleIndex,
++    /// Prepared authority for these exact immutable discovery tables.
++    pub derived_candidates: Option<&'a DerivedDispatchCandidateAuthority<'a>>,
+     /// Optional view of current declaration-owned callable results. It is
+     /// supplied only after the session's callable-result refresh so dispatch
+     /// can project inferred trait-default returns without storing a second
+@@ -107,6 +109,106 @@
+         .or_else(|| derived_conformance_rules.get_rule(impl_id).map(|rule| rule.fingerprint))
+ }
+ 
++/// Revision-local immutable index of nonempty guarded discovery buckets.
++/// The borrowed tables cannot change while this authority is live. The
++/// session prepares it after forming their semantic product rows; later
++/// interning preserves the meaning of existing type/parameter identities.
++/// No receiver, proof, TypeId or global cache is retained.
++pub struct DerivedDispatchCandidateAuthority<'a> {
++    surfaces: &'a TraitSurfaceTable,
++    rules: &'a crate::derived_conformance::DerivedConformanceRuleIndex,
++    fingerprints: BTreeMap<Selector, BTreeMap<DispatchSide, ProductFingerprint>>,
++}
++
++fn derived_candidate_hasher(selector: &Selector, side: DispatchSide) -> telos_type_meta::stable_hash::StableHasher {
++    let mut hasher = telos_type_meta::stable_hash::StableHasher::new();
++    "derived-dispatch-candidates-v1".hash(&mut hasher);
++    selector.hash(&mut hasher);
++    side.hash(&mut hasher);
++    hasher
++}
++
++fn finish_derived_candidate(hasher: telos_type_meta::stable_hash::StableHasher) -> ProductFingerprint {
++    ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
++}
++
++fn derived_candidate_fingerprint_uncached(
++    surfaces: &TraitSurfaceTable,
++    rules: &crate::derived_conformance::DerivedConformanceRuleIndex,
++    selector: &Selector,
++    side: DispatchSide,
++    store: &TypeStore,
++) -> ProductFingerprint {
++    let mut hasher = derived_candidate_hasher(selector, side);
++    for (declaration, requirements) in surfaces.requirements_for_selector(selector, side) {
++        let bucket = rules.rules_for_trait(&declaration);
++        if bucket.is_empty() { continue; }
++        declaration.hash(&mut hasher);
++        requirements.hash(&mut hasher);
++        if let Some(surface) = surfaces.get(&declaration) {
++            crate::db::fingerprint::trait_surface_product_fingerprint(surface, store).hash(&mut hasher);
++        }
++        bucket.len().hash(&mut hasher);
++        for rule in bucket {
++            rule.head_id.hash(&mut hasher);
++            rule.fingerprint.hash(&mut hasher);
++        }
++    }
++    finish_derived_candidate(hasher)
++}
++
++impl<'a> DerivedDispatchCandidateAuthority<'a> {
++    pub(crate) fn new(surfaces: &'a TraitSurfaceTable, rules: &'a crate::derived_conformance::DerivedConformanceRuleIndex, store: &TypeStore) -> Self {
++        #[cfg(feature = "perf-observability")]
++        let perf = telos_observability::PerfContext::current_thread();
++        #[cfg(feature = "perf-observability")]
++        let started = perf.collects_details().then(std::time::Instant::now);
++        let guarded_traits = rules.iter().map(|rule| &rule.trait_ref.declaration).collect::<std::collections::BTreeSet<_>>();
++        let mut surface_fingerprints = BTreeMap::new();
++        let mut selectors = std::collections::BTreeSet::new();
++        for declaration in guarded_traits {
++            if let Some(surface) = surfaces.get(declaration) {
++                surface_fingerprints.insert(declaration, crate::db::fingerprint::trait_surface_product_fingerprint(surface, store));
++                selectors.extend(surface.iter().map(|(_, member)| (member.requirement.selector.clone(), member.requirement.side)));
++            }
++        }
++        #[cfg(feature = "perf-observability")]
++        let selector_count = selectors.len();
++        let mut fingerprints = BTreeMap::<Selector, BTreeMap<DispatchSide, ProductFingerprint>>::new();
++        for (selector, side) in selectors {
++            let mut hasher = derived_candidate_hasher(&selector, side);
++            // Preserve the old canonical-first, then local index ordering.
++            for (declaration, requirements) in surfaces.requirements_for_selector(&selector, side) {
++                let bucket = rules.rules_for_trait(&declaration);
++                if bucket.is_empty() { continue; }
++                declaration.hash(&mut hasher);
++                requirements.hash(&mut hasher);
++                if let Some(fingerprint) = surface_fingerprints.get(&declaration) {
++                    fingerprint.hash(&mut hasher);
++                }
++                bucket.len().hash(&mut hasher);
++                for rule in bucket {
++                    rule.head_id.hash(&mut hasher);
++                    rule.fingerprint.hash(&mut hasher);
++                }
++            }
++            fingerprints.entry(selector).or_default().insert(side, finish_derived_candidate(hasher));
++        }
++        #[cfg(feature = "perf-observability")]
++        if let Some(started) = started {
++            perf.record_distribution_sample("derived_dispatch.authority_build_ns", u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX));
++            perf.record_distribution_sample("derived_dispatch.authority_populated_buckets", selector_count as u64);
++            perf.record_distribution_sample("derived_dispatch.authority_surface_hashes", surface_fingerprints.len() as u64);
++        }
++        Self { surfaces, rules, fingerprints }
++    }
++
++    fn fingerprint(&self, selector: &Selector, side: DispatchSide) -> ProductFingerprint {
++        self.fingerprints.get(selector).and_then(|sides| sides.get(&side)).copied()
++            .unwrap_or_else(|| finish_derived_candidate(derived_candidate_hasher(selector, side)))
++    }
++}
++
+ impl ConformanceSemanticView<'_> {
+     /// Returns the dependency fingerprint for one exact conformance view.
+     pub fn fingerprint_for(&self, impl_id: &ConformanceHeadId) -> Option<ProductFingerprint> {
+@@ -117,31 +219,14 @@
+         self.trait_dispatch.bucket_fingerprint(key)
+     }
+ 
+-    /// Session-local discovery fingerprint for guarded rules contributing to
+-    /// this selector. Empty sets are explicit. No receiver-specific proof or
+-    /// portable artifact identity is claimed by this root.
++    /// Session-local guarded discovery; no receiver-specific proof is cached.
+     pub(crate) fn derived_candidate_fingerprint(&self, selector: &Selector, side: DispatchSide, store: &TypeStore) -> ProductFingerprint {
+-        let mut hasher = telos_type_meta::stable_hash::StableHasher::new();
+-        "derived-dispatch-candidates-v1".hash(&mut hasher);
+-        selector.hash(&mut hasher);
+-        side.hash(&mut hasher);
+-        for (declaration, requirements) in self.trait_surfaces.requirements_for_selector(selector, side) {
+-            let rules = self.derived_conformance_rules.rules_for_trait(&declaration);
+-            if rules.is_empty() {
+-                continue;
+-            }
+-            declaration.hash(&mut hasher);
+-            requirements.hash(&mut hasher);
+-            if let Some(surface) = self.trait_surfaces.get(&declaration) {
+-                crate::db::fingerprint::trait_surface_product_fingerprint(surface, store).hash(&mut hasher);
+-            }
+-            rules.len().hash(&mut hasher);
+-            for rule in rules {
+-                rule.head_id.hash(&mut hasher);
+-                rule.fingerprint.hash(&mut hasher);
+-            }
+-        }
+-        ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
++        if let Some(authority) = self.derived_candidates {
++            assert!(std::ptr::eq(authority.surfaces, self.trait_surfaces) && std::ptr::eq(authority.rules, self.derived_conformance_rules),
++                "derived discovery authority belongs to different tables");
++            return authority.fingerprint(selector, side);
++        }
++        derived_candidate_fingerprint_uncached(self.trait_surfaces, self.derived_conformance_rules, selector, side, store)
+     }
+ 
+     pub fn fingerprint(&self, store: &crate::types::store::TypeStore) -> ProductFingerprint {
+@@ -1093,6 +1178,127 @@
+     }
+ 
+     #[test]
++    fn prepared_guarded_discovery_matches_uncached_across_parent_overlay_and_edits() {
++        use super::{DerivedDispatchCandidateAuthority, derived_candidate_fingerprint_uncached};
++        use crate::declaration_type::DeclaredTypeFact;
++        use crate::derived_conformance::{DerivedConformanceRule, DerivedConformanceRuleIndex};
++        use crate::identity::{CallableId, CallableOwnerId, ConformanceHeadId, DeclarationId, DispatchSide};
++        use crate::impls::ConformanceAssociatedTypePlan;
++        use crate::signature::{CallableSemanticSignature, ReturnContractValidation, StaticCallContract};
++        use crate::surface::MemberVisibility;
++        use crate::traits::{TraitRef, TraitRequirementId, TraitRequirementOrigin, TraitSurface, TraitSurfaceMember, TraitSurfaceTable};
++        use crate::types::id::{KindId, TypeId, TypeParameterId};
++        use crate::types::parameter::{GenericSignature, TypeParameterOwner};
++        use crate::types::store::{TypeData, TypeStore};
++        use std::{collections::BTreeMap, sync::Arc};
++        use telos_common::modifier::ImplementationKind;
++        use telos_common::selector::Selector;
++        use telos_native_meta::{EffectSpec, NativeLifecycleSpec, RaisesSpec, ReturnFlowSpec};
++        let module = ModuleId::resolved(ResolvedProjectId::from_raw(90), ModulePath::root());
++        let mut store = TypeStore::new();
++        let int = store.intern_with_kind(TypeData::Nominal { declaration: DeclarationId::new(module.clone(), "Result".into()) }, KindId::TYPE);
++        let span = crate::diagnostic::SemanticSourceSpan::new(module.clone(), telos_common::range::SourceRange::new(0, 0));
++        let shared = Selector::getter("shared").unwrap();
++        let other = Selector::getter("other").unwrap();
++        let missing = Selector::getter("absent").unwrap();
++        let parent_decl = DeclarationId::new(module.clone(), "ZCanonical".into());
++        let local_decl = DeclarationId::new(module.clone(), "ALocal".into());
++        let make_member = |decl: &DeclarationId, sel: &Selector| -> (TraitRequirementId, TraitSurfaceMember) {
++            let req = TraitRequirementId::new(decl.clone(), sel.clone(), DispatchSide::Instance);
++            let owner = CallableOwnerId::Declaration(decl.clone());
++            let callable = CallableId::new(owner, sel.clone(), DispatchSide::Instance);
++            let member = TraitSurfaceMember {
++                requirement: req.clone(),
++                callable: callable.clone(),
++                signature: CallableSemanticSignature {
++                    callable,
++                    owner: decl.clone(),
++                    side: DispatchSide::Instance,
++                    selector: sel.clone(),
++                    generics: None,
++                    parameters: Box::new([]),
++                    declared_return: DeclaredTypeFact::known(
++                        crate::types::parameter::TypeTerm::Canonical(int),
++                        crate::declaration_type::DeclaredTypeBasis::SourceAnnotation,
++                    ),
++                    return_validation: ReturnContractValidation::Unchecked,
++                    inferred_return: None,
++                    source: None,
++                    implementation: ImplementationKind::Telos,
++                    native_id: None,
++                    effects: EffectSpec::Unknown,
++                    raises: RaisesSpec::Unknown,
++                    flow: ReturnFlowSpec::Value,
++                    lifecycle: NativeLifecycleSpec::UNKNOWN,
++                    static_call_contract: StaticCallContract::RuntimeOrdinary,
++                    is_final: false,
++                    is_intrinsic: false,
++                },
++                visibility: MemberVisibility::Public,
++                source: span.clone(),
++                source_member_index: 0,
++                default_present: false,
++                default_source: None,
++                origin: TraitRequirementOrigin::Declared,
++            };
++            (req, member)
++        };
++        let make_surface = |decl: &DeclarationId, selectors: &[&Selector]| {
++            let mut surface = TraitSurface::new(decl.clone(), None);
++            for selector in selectors {
++                let (req, member) = make_member(decl, selector);
++                surface.members.insert(req, member);
++            }
++            Arc::new(surface)
++        };
++        let make_rule = |store: &TypeStore, decl: &DeclarationId, ordinal: u32| {
++            let implementation = ImplId::new(module.clone(), ImplLocalId(ordinal));
++            DerivedConformanceRule::new(
++                ConformanceHeadId::new(implementation.clone(), 0), implementation.clone(), module.clone(),
++                TypeParameterId(0), store.unit(), TraitRef::new(decl.clone(), Vec::<TypeId>::new()),
++                GenericSignature { owner: TypeParameterOwner::Impl(implementation.clone()), parameters: Box::new([]),
++                    parameter_kinds: Box::new([]), parameter_kind_shapes: Box::new([]), parameter_variances: Box::new([]),
++                    parameter_modes: Box::new([]), constraint_shapes: Box::new([]), constraints: Box::new([]) },
++                ConformanceAssociatedTypePlan::empty(implementation, store), BTreeMap::new(), BTreeMap::new(), span.clone(), store,
++            )
++        };
++        let mut parent_surfaces = TraitSurfaceTable::new();
++        parent_surfaces.insert(make_surface(&parent_decl, &[&shared, &other]));
++        let mut parent_rules = DerivedConformanceRuleIndex::new();
++        parent_rules.insert(make_rule(&store, &parent_decl, 1));
++        let mut surfaces = TraitSurfaceTable::with_parent(Arc::new(parent_surfaces));
++        surfaces.insert(make_surface(&local_decl, &[&shared]));
++        let mut rules = DerivedConformanceRuleIndex::with_parent(Arc::new(parent_rules));
++        rules.insert(make_rule(&store, &local_decl, 2));
++        rules.insert(make_rule(&store, &local_decl, 3));
++        let compare = |authority: &DerivedDispatchCandidateAuthority<'_>, store: &TypeStore| {
++            for selector in [&shared, &other, &missing] {
++                for side in [DispatchSide::Instance, DispatchSide::Class] {
++                    assert_eq!(authority.fingerprint(selector, side),
++                        derived_candidate_fingerprint_uncached(authority.surfaces, authority.rules, selector, side, store));
++                }
++            }
++        };
++        let authority = DerivedDispatchCandidateAuthority::new(&surfaces, &rules, &store);
++        compare(&authority, &store);
++        assert_eq!(authority.fingerprints.len(), 2);
++        let prior = authority.fingerprint(&shared, DispatchSide::Instance);
++        let other_prior = authority.fingerprint(&other, DispatchSide::Instance);
++        // Later interning cannot change the meaning of previously formed rows.
++        let _ = store.nominal_type(DeclarationId::new(module.clone(), "Later".into()));
++        compare(&authority, &store);
++        drop(authority);
++        rules.remove(&ImplId::new(module.clone(), ImplLocalId(2)));
++        let authority = DerivedDispatchCandidateAuthority::new(&surfaces, &rules, &store);
++        compare(&authority, &store);
++        assert_ne!(authority.fingerprint(&shared, DispatchSide::Instance), prior);
++        assert_eq!(authority.fingerprint(&other, DispatchSide::Instance), other_prior);
++        drop(authority);
++        rules.remove(&ImplId::new(module, ImplLocalId(3)));
++        compare(&DerivedDispatchCandidateAuthority::new(&surfaces, &rules, &store), &store);
++    }
++
++    #[test]
+     fn trait_dispatch_bucket_fingerprint_distinguishes_empty_and_populated_buckets() {
+         use crate::identity::{DeclarationId, DispatchSide, ImplLocalId};
+         use telos_common::selector::Selector;

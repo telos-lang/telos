@@ -1,0 +1,3 @@
+# ACQ-034 evidence
+
+selected-slice.diff compares only this slice to dirty source snapshot /tmp/telos-acq034.wY7mvA/before. initial-build.log and build.log passed; final candidate binary hashes in binary-after.sha256. ecom/ contains raw detailed reports and isolated matrix output. analyze-census.py joins checker spans via request ancestors, groups callable identities and emits diagnostic candidate funnel, occurrence counts, relaxed intersection and expensive bodies. combined-census.json is authoritative summary; cold-census.json is preliminary. No source/imported value equality test, no provider avoidance or release qualification. Original Universe preserved, previous debug binary retained. Timing instrumented single samples, not comparable latency qualification.

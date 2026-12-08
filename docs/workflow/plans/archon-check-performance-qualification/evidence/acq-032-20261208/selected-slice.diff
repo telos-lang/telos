@@ -1,0 +1,105 @@
+--- before/telos-semantic/src/generic_evidence.rs
++++ after/telos-semantic/src/generic_evidence.rs
+@@ -906,6 +906,7 @@
+     pub(crate) goals: BTreeSet<GenericConformanceKey>,
+     pub(crate) discovery: BTreeSet<crate::impls::ConformanceDiscoveryKey>,
+     pub(crate) trait_surfaces: BTreeSet<DeclarationId>,
++    pub(crate) witness_plans: BTreeSet<crate::identity::ConformanceHeadId>,
+ }
+ 
+ pub struct ConformanceProofContext<'a> {
+@@ -1557,6 +1558,9 @@
+                         1 => {
+                             let head = &matches[0];
+                             if let Some(plan) = plans.get(&head.head_id) {
++                                if let Some(reads) = context.contextual_reads.as_mut() {
++                                    reads.witness_plans.insert(head.head_id.clone());
++                                }
+                                 if !matches!(&plan.completeness, crate::impls::ConformanceCompleteness::Incomplete { .. }) {
+                                     let generic_signature = plan.generic_signature.as_ref();
+                                     let constraints = generic_signature.map_or(&[] as &[GenericConstraint], |s| &s.constraints);
+--- before/telos-semantic/src/checker/context.rs
++++ after/telos-semantic/src/checker/context.rs
+@@ -6764,6 +6764,9 @@
+         for declaration in &reads.trait_surfaces {
+             self.record_semantic_dependency(SemanticDependency::TraitSurface(declaration.clone()));
+         }
++        for head in &reads.witness_plans {
++            self.record_semantic_dependency(SemanticDependency::ConformanceDispatch(head.clone()));
++        }
+         let mut modules = BTreeSet::new();
+         for goal in &reads.goals {
+             modules.insert(goal.trait_ref.declaration.module.clone());
+--- before/telos-semantic/tests/semantic/incremental/derived_conformance.rs
++++ after/telos-semantic/tests/semantic/incremental/derived_conformance.rs
+@@ -1282,3 +1282,70 @@
+         prior = Some((exact_fp, wide_fp, gate_fp, subject_fp, body_revision));
+     }
+ }
++
++/// An existing exact antecedent can become usable without adding a head.
++#[test]
++fn rejected_guard_observes_existing_witness_plan_change() {
++    use telos_semantic::db::QueryKey;
++    use telos_semantic::impls::{ConformanceCompleteness, ConformanceDiscoveryKey, ConformanceTarget};
++    let root = tempfile::tempdir().unwrap();
++    std::fs::write(root.path().join(".telos"), "").unwrap();
++    let subject = root.path().join("subject.telos");
++    let gate = root.path().join("gate.telos");
++    let provider = root.path().join("provider.telos");
++    let consumer = root.path().join("consumer.telos");
++    let subject_base = "class Subject {}\nexport Subject\n";
++    let subject_present = "class Subject { value -> Int { 1 } }\nexport Subject\n";
++    let gate_src = "from .subject import Subject\ntrait Gate { value -> Int }\nexport Gate\nimpl Gate for Subject {}\n";
++    let provider_src = "from .gate import Gate\ntrait Tagged { tag -> String { \"tagged\" } }\nimpl<T> Tagged for T where T |= Gate {}\nexport Tagged\n";
++    let consumer_src = "from .subject import Subject\nfrom .provider import Tagged\nclass Caller { read(_ value: Subject) -> String { value.tag } }\n";
++    let mutation = |path: &std::path::Path, text: &str, rev| WorkspaceSourceBatchMutation::SetOverlay {
++        source: location(path), text: Arc::from(text), revision: SourceRevision(rev), recovered_program: None,
++    };
++    let all = |subject_src: &str, rev| [
++        mutation(&subject, subject_src, rev), mutation(&gate, gate_src, rev),
++        mutation(&provider, provider_src, rev),
++        mutation(&consumer, consumer_src, rev),
++    ];
++    let mut session = SemanticWorkspaceSession::new();
++    let mut prior = None;
++    for (index, subject_src) in [subject_base, subject_present, subject_base].into_iter().enumerate() {
++        let revision = index as u64 + 1;
++        let update = session.apply_module_mutations(all(subject_src, revision)).unwrap_or_else(|e| panic!("step {index}: {e:?}"));
++        let cold = SemanticWorkspaceSession::new().apply_module_mutations(all(subject_src, revision)).unwrap();
++        let gate_module = update.snapshot.module_for_display_path(&gate).unwrap();
++        let subject_module = update.snapshot.module_for_display_path(&subject).unwrap();
++        let impl_module = gate_module;
++        let consumer_module = update.snapshot.module_for_display_path(&consumer).unwrap();
++        let callable = callable_id(&update.snapshot, consumer_module, "Caller", "read", DispatchSide::Instance);
++        let body = QueryKey::CallableBody(callable.clone());
++        let (head, plan) = update.snapshot.conformance_witness_plans.iter().find(|(_, plan)| plan.source_module == *impl_module).unwrap_or_else(|| panic!("existing witness plan at {index}: {:?}", update.snapshot.diagnostics));
++        let dispatch = QueryKey::ConformanceDispatch(head.clone());
++        let incomplete = matches!(plan.completeness, ConformanceCompleteness::Incomplete { .. });
++        assert_eq!(incomplete, index != 1, "plan completeness at {index}");
++        let targets = Some(vec![ConformanceTarget::Declaration(DeclarationId::new(subject_module.clone(), "Subject".into()))]);
++        let exact = QueryKey::ConformanceDiscovery(ConformanceDiscoveryKey::Exact { trait_key: (DeclarationId::new(gate_module.clone(), "Gate".into()), 0), targets });
++        let exact_fp = session.db().ready_product_fingerprint(&exact).expect("exact discovery");
++        let gate_fp = session.db().ready_product_fingerprint(&QueryKey::ConformanceCandidateCatalog(gate_module.clone())).unwrap();
++        let subject_fp = session.db().ready_product_fingerprint(&QueryKey::ConformanceCandidateCatalog(subject_module.clone())).unwrap();
++        let selected = |snapshot: &SemanticSnapshot| snapshot.callable_analyses.get(&callable).unwrap().expressions.values().filter(|expr| expr.trait_dispatch.is_some()).count();
++        let edges = session.db().index().dependencies_of(&body).unwrap();
++        let observed = edges.iter().any(|edge| edge.dependency == dispatch && edge.observed_fingerprint == plan.fingerprint);
++        assert!(observed, "consulted plan must be observed at {index}");
++        assert_eq!(session.db().ready_product_fingerprint(&dispatch), Some(plan.fingerprint), "plan authority at {index}");
++        eprintln!("step {index}: incomplete={incomplete} selected={} cold={} observed_plan={observed} plan_fp={:?}", selected(&update.snapshot), selected(&cold.snapshot), plan.fingerprint);
++        assert_eq!(update.snapshot.diagnostics, cold.snapshot.diagnostics, "cold diagnostics at {index}");
++        assert_eq!(selected(&update.snapshot), selected(&cold.snapshot), "cold selection at {index}");
++        assert_eq!(selected(&update.snapshot), usize::from(index == 1), "selected guarded dispatch at {index}");
++        let body_revision = session.db().query_state(&body).and_then(|state| state.revision()).unwrap();
++        if let Some((old_head, old_exact, old_gate, old_subject, old_plan, old_revision)) = prior {
++            assert_eq!(*head, old_head, "stable exact head");
++            assert_eq!(exact_fp, old_exact, "stable exact discovery");
++            assert_eq!(gate_fp, old_gate, "stable trait catalog");
++            assert_eq!(subject_fp, old_subject, "stable receiver catalog");
++            assert_ne!(plan.fingerprint, old_plan, "changed witness plan");
++            assert_ne!(body_revision, old_revision, "consumer invalidation");
++        }
++        prior = Some((head.clone(), exact_fp, gate_fp, subject_fp, plan.fingerprint, body_revision));
++    }
++}

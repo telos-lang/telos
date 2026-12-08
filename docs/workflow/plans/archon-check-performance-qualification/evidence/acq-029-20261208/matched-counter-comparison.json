@@ -1,0 +1,50 @@
+{
+  "ecom-baseline": {
+    "state-cold-01": {
+      "elapsed_ns": 32243168166,
+      "counters": {
+        "generic_conformance_proof_queries": 2728,
+        "generic_conformance_proof_attempts": 3086,
+        "conformance_bucket_reads": 22924,
+        "conformance_contributions_examined": 39516,
+        "trait_surfaces_examined": 1797,
+        "callable_body_recomputed": 1181
+      }
+    },
+    "state-warm-01": {
+      "elapsed_ns": 10276310459,
+      "counters": {
+        "generic_conformance_proof_queries": 789,
+        "generic_conformance_proof_attempts": 945,
+        "conformance_bucket_reads": 9428,
+        "conformance_contributions_examined": 13333,
+        "trait_surfaces_examined": 76,
+        "callable_body_recomputed": 362
+      }
+    }
+  },
+  "ecom-candidate": {
+    "state-cold-01": {
+      "elapsed_ns": 73495463375,
+      "counters": {
+        "generic_conformance_proof_queries": 2728,
+        "generic_conformance_proof_attempts": 3086,
+        "conformance_bucket_reads": 22924,
+        "conformance_contributions_examined": 39516,
+        "trait_surfaces_examined": 1797,
+        "callable_body_recomputed": 1181
+      }
+    },
+    "state-warm-01": {
+      "elapsed_ns": 11577092000,
+      "counters": {
+        "generic_conformance_proof_queries": 789,
+        "generic_conformance_proof_attempts": 945,
+        "conformance_bucket_reads": 9428,
+        "conformance_contributions_examined": 13333,
+        "trait_surfaces_examined": 76,
+        "callable_body_recomputed": 362
+      }
+    }
+  }
+}

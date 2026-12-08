@@ -1,0 +1,170 @@
+ M Cargo.lock
+ M archon/Cargo.toml
+ M archon/src/cli.rs
+ M archon/src/lib.rs
+ M archon/src/project_session.rs
+ M archon/src/scheduler.rs
+ M archon/src/toolchain.rs
+ M artifacts/universe.telosc
+ M docs/implementation-spec/incremental-artifacts/03-design.md
+ M docs/implementation-spec/incremental-artifacts/04-verification.md
+ M docs/plans/evaluate-data-opt/README.md
+ M docs/plans/evaluate-data-opt/STATUS.md
+ M docs/plans/evaluate-data-opt/checkpoints/README.md
+ M docs/plans/evaluate-data-opt/tickets/README.md
+ M docs/plans/optimization/audits/2026-12-03-architecture-verification/prioritized-findings.md
+ M docs/plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md
+ M docs/plans/optimization/evidence/post-weave/README.md
+ M docs/plans/optimization/evidence/post-weave/rank-01-opt.semantic.finite-grant-certification.md
+ M docs/plans/optimization/tickets/README.md
+ M docs/plans/semantic-analysis-budget-optimization/DECISIONS.md
+ M docs/plans/semantic-analysis-budget-optimization/README.md
+ M docs/plans/semantic-analysis-budget-optimization/STATUS.md
+ M docs/plans/semantic-analysis-budget-optimization/analysis/semantic-budget-architecture-audit.md
+ M docs/plans/semantic-analysis-budget-optimization/tickets/README.md
+ M docs/plans/semantic-analysis-budget-optimization/verification/consistency-audit.md
+ M docs/plans/semantic-compilation-next-wave/STATUS.md
+ M docs/plans/semantic-compilation-optimization/QUESTIONS.md
+ M docs/plans/semantic-compilation-optimization/README.md
+ M docs/plans/semantic-compilation-optimization/STATUS.md
+ M docs/plans/semantic-compilation-optimization/tickets/README.md
+ M docs/plans/semantic-compilation-optimization/verification/consistency-audit.md
+ M docs/spec/toolchain/incremental-compilation.md
+ M docs/workflow/logs/opt/README.md
+ M docs/workflow/logs/opt/results/2026-12-07-archon-check-release-baseline.md
+ M docs/workflow/plans/semantic-execution-optimization/README.md
+ M docs/workflow/plans/semantic-execution-optimization/STATUS.md
+ M docs/workflow/plans/semantic-execution-optimization/VERIFICATION.md
+ M docs/workflow/tasks/README.md
+ M docs/workflow/tasks/closed/opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes.md
+ M docs/workflow/tasks/closed/opt.semantic.cfg-dirty-worklist.md
+ M docs/workflow/tasks/closed/opt.semantic.row-normalization-and-lacks-index.md
+ M docs/workflow/tasks/open/opt.artifact.io-and-validation-reuse.md
+ M docs/workflow/tasks/open/opt.compile.incremental-query-locality.md
+ M docs/workflow/tasks/open/opt.compile.package-build-scheduling-and-incrementality.md
+ M docs/workflow/tasks/open/opt.compile.pre-provider-query-gates.md
+ M docs/workflow/tasks/open/opt.compile.qualification-baseline.md
+ M docs/workflow/tasks/open/opt.compile.source-syntax-summaries.md
+ M docs/workflow/tasks/open/opt.semantic.body-value-reuse.md
+ D docs/workflow/tasks/open/opt.semantic.budget-dimension-ownership-and-enforcement.md
+ M docs/workflow/tasks/open/opt.semantic.cfg-worklist-loop-fixed-point-analysis.md
+ M docs/workflow/tasks/open/opt.semantic.coverage-gadt-row-budget-scaling.md
+ M docs/workflow/tasks/open/opt.semantic.finite-grant-certification.md
+ D docs/workflow/tasks/open/opt.semantic.finite-grants-and-static-budget-boundary.md
+ D docs/workflow/tasks/open/opt.semantic.lexical-scope-symbol-index.md
+ M docs/workflow/tasks/open/opt.semantic.lexical-symbol-index.md
+ M docs/workflow/tasks/open/opt.semantic.remaining-budget-coverage.md
+ M docs/workflow/tasks/open/opt.semantic.row-streaming-diff.md
+ D docs/workflow/tasks/open/opt.semantic.row-unification-streaming-diff.md
+ D docs/workflow/tasks/planned/opt.bytecode.scratch-free-intrinsic.md
+ M docs/workflow/tasks/planned/opt.call.exact-inline.md
+ D docs/workflow/tasks/planned/opt.call.selected-activation.md
+ M docs/workflow/tasks/planned/opt.call.unboxed-product-abi.md
+ M docs/workflow/tasks/planned/opt.call.virtual-callable-capability.md
+ M docs/workflow/tasks/planned/opt.data.alias-propagation.md
+ D docs/workflow/tasks/planned/opt.data.compact-i32.md
+ M docs/workflow/tasks/planned/opt.data.inlined-call-scalarization.md
+ M docs/workflow/tasks/planned/opt.data.lazy-materialization.md
+ M docs/workflow/tasks/planned/opt.data.materialization-attribution.md
+ D docs/workflow/tasks/planned/opt.data.prepared-projection.md
+ M docs/workflow/tasks/planned/opt.data.proven-native-slot-layout.md
+ M docs/workflow/tasks/planned/opt.data.static-folding.md
+ M docs/workflow/tasks/planned/opt.data.typed-collection-layout.md
+ M docs/workflow/tasks/planned/opt.product.arena-inline-payload.md
+ M docs/workflow/tasks/planned/opt.proof.numeric-range.md
+ M docs/workflow/tasks/planned/opt.proof.optimization-facts.md
+ D docs/workflow/tasks/planned/opt.runtime.reactor-safepoint-fast-path.md
+ D docs/workflow/tasks/planned/opt.semantic.cfg-transfer.md
+ D docs/workflow/tasks/planned/opt.semantic.snapshot-delta.md
+ M telos-compiler-artifact/src/module_world_v5.rs
+ M telos-compiler-artifact/src/semantic/world.rs
+ M telos-compiler-artifact/tests/round_trip_test.rs
+ M telos-core/src/artifact/validate.rs
+ M telos-core/src/artifact/validate/case_provenance.rs
+ M telos-core/src/artifact/validate/wrapper.rs
+ M telos-core/src/incremental/engine.rs
+ M telos-core/src/incremental/mod.rs
+ M telos-core/src/modules/canonical_artifact.rs
+ M telos-core/src/modules/compile.rs
+ M telos-core/src/modules/package_executable.rs
+ M telos-core/src/modules/package_image.rs
+ M telos-core/src/modules/telosc_compiler_wire.rs
+ M telos-core/src/modules/universe_artifact_store.rs
+ M telos-core/src/toolchain/execute.rs
+ M telos-core/src/toolchain/mod.rs
+ M telos-core/tests/core/mod.rs
+ M telos-core/tests/core/modules/package_chain.rs
+ M telos-core/tests/core/modules/plan_parity.rs
+ M telos-core/tests/incremental.rs
+ M telos-modules/Cargo.toml
+ M telos-modules/build.rs
+ M telos-modules/src/builtin.rs
+ M telos-modules/src/project.rs
+ M telos-observability/src/context.rs
+ M telos-observability/src/metric.rs
+ M telos-observability/src/phase.rs
+ M telos-semantic/src/artifact/export.rs
+ M telos-semantic/src/artifact/import.rs
+ M telos-semantic/src/canonical_baseline.rs
+ M telos-semantic/src/checker/context.rs
+ M telos-semantic/src/checker/declaration_signature.rs
+ M telos-semantic/src/db/query.rs
+ M telos-semantic/src/incremental/format.rs
+ M telos-semantic/src/metadata/stable_identity.rs
+ M telos-semantic/src/runtime_intrinsic.rs
+ M telos-semantic/src/session.rs
+ M telos-semantic/src/static_value/membership.rs
+?? docs/workflow/logs/opt/2026-12-07-archon-check-exact-noop-freshness.md
+?? docs/workflow/logs/opt/2026-12-07-archon-check-skip-discarded-compiler-image.md
+?? docs/workflow/logs/opt/2026-12-07-semantic-borrow-current-callable-signatures.md
+?? docs/workflow/logs/opt/2026-12-07-semantic-module-value-body-staging.md
+?? docs/workflow/logs/opt/2026-12-08-artifact-elide-duplicate-binding-denotation-import.md
+?? docs/workflow/logs/opt/2026-12-08-artifact-index-runtime-execution-authority.md
+?? docs/workflow/logs/opt/2026-12-08-artifact-index-wrapper-body-provenance.md
+?? docs/workflow/logs/opt/2026-12-08-artifact-reuse-authenticated-package-transport.md
+?? docs/workflow/logs/opt/2026-12-08-check-wrapper-bootstrap-provenance-availability.md
+?? docs/workflow/logs/opt/2026-12-08-executable-forwarded-conformance-caller-index.md
+?? docs/workflow/logs/opt/2026-12-08-executable-nested-prototype-capture-adjacency.md
+?? docs/workflow/logs/opt/2026-12-08-executable-provenance-in-place-transfer.md
+?? docs/workflow/logs/opt/2026-12-08-executable-provenance-indexes.md
+?? docs/workflow/logs/opt/2026-12-08-historical-generation-restoration.md
+?? docs/workflow/logs/opt/2026-12-08-incremental-artifact-reversion-parity.md
+?? docs/workflow/logs/opt/2026-12-08-incremental-graph-source-revision-reuse.md
+?? docs/workflow/logs/opt/2026-12-08-runtime-intrinsic-registry-projection.md
+?? docs/workflow/logs/opt/2026-12-08-runtime-wrapper-narrow-catalog-authority.md
+?? docs/workflow/logs/opt/2026-12-08-semantic-native-owner-availability-receipts.md
+?? docs/workflow/logs/opt/2026-12-08-semantic-reuse-native-signature-context.md
+?? docs/workflow/logs/opt/2026-12-08-semantic-single-source-callable-identity-resolution.md
+?? docs/workflow/logs/opt/2026-12-08-universe-single-authenticated-container-load.md
+?? docs/workflow/logs/opt/results/2026-12-08-archon-check-release-0808.md
+?? docs/workflow/logs/opt/results/2026-12-08-archon-check-release-expanded.md
+?? docs/workflow/logs/opt/results/2026-12-08-ecom-release-state-matrix.md
+?? docs/workflow/plans/archon-check-performance-qualification/MEASUREMENT-PROTOCOL.md
+?? docs/workflow/plans/archon-check-performance-qualification/README.md
+?? docs/workflow/plans/archon-check-performance-qualification/REPORT.md
+?? docs/workflow/plans/archon-check-performance-qualification/STATUS.md
+?? docs/workflow/plans/archon-check-performance-qualification/analysis/artifact-admission-import-attribution.md
+?? docs/workflow/plans/archon-check-performance-qualification/analysis/ecom-check-critical-path.md
+?? docs/workflow/plans/archon-check-performance-qualification/analysis/exact-noop-root-check-authority.md
+?? docs/workflow/plans/archon-check-performance-qualification/analysis/executable-provenance-indexes.md
+?? docs/workflow/plans/archon-check-performance-qualification/analysis/historical-generation-reuse.md
+?? docs/workflow/plans/archon-check-performance-qualification/analysis/intrinsic-registry-bootstrap.md
+?? docs/workflow/plans/archon-check-performance-qualification/analysis/measure-artifact-reversion-parity.md
+?? docs/workflow/plans/archon-check-performance-qualification/analysis/module-body-downstream-attribution.md
+?? docs/workflow/plans/archon-check-performance-qualification/analysis/post-acq004-native-context-executable-authority.md
+?? docs/workflow/plans/archon-check-performance-qualification/analysis/post-acq004-native-context-reuse-wrapper-index.md
+?? docs/workflow/plans/archon-check-performance-qualification/analysis/post-acq004-universe-signature-priorities.md
+?? docs/workflow/plans/archon-check-performance-qualification/analysis/post-acq004-wrapper-bootstrap-provenance-availability.md
+?? docs/workflow/plans/archon-check-performance-qualification/analysis/release-0808-provenance-and-followup.md
+?? docs/workflow/plans/archon-check-performance-qualification/analysis/selected-importer-and-prior-acquisition.md
+?? docs/workflow/plans/archon-check-performance-qualification/analysis/semantic-critical-path-optimization-requirements.md
+?? docs/workflow/plans/archon-check-performance-qualification/evidence/
+?? docs/workflow/plans/archon-check-performance-qualification/tickets/
+?? docs/workflow/tasks/open/opt.incremental.source-revision-identity-reuse.md
+?? scripts/analyze_artifact_admission_attribution.py
+?? scripts/analyze_incremental_graph_attribution.py
+?? scripts/archon_check_benchmark.py
+?? scripts/compare_archon_perf.py
+?? scripts/ecom_check_state_matrix.py
+?? scripts/measure_artifact_parity.py
+?? scripts/summarize_archon_perf.py
