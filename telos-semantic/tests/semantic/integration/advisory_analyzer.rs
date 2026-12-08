@@ -39,6 +39,7 @@ fn context<'a>(
         resolve_module_member: None,
         resolve_method_family: None,
         call_observer: None,
+        higher_order_call_observer: None,
         expression_observer: None,
         field_observer: None,
     }

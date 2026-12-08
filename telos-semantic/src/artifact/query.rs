@@ -763,8 +763,8 @@ fn product_and_fingerprints(
                 info,
                 diagnostics: empty_diagnostics,
             };
-            let product_fingerprint = fp::data_declaration_product_fingerprint(&product);
-            let input_fingerprint = fp::data_declaration_input_fingerprint(&product);
+            let product_fingerprint = fp::data_declaration_product_fingerprint(&product, &snapshot.store);
+            let input_fingerprint = fp::data_declaration_input_fingerprint(&product, &snapshot.store);
             (
                 SemanticProduct::DataDeclaration(allocations.arc(product).map_err(allocation_error)?),
                 product_fingerprint,
@@ -797,8 +797,8 @@ fn product_and_fingerprints(
                 variants,
                 diagnostics: empty_diagnostics,
             };
-            let product_fingerprint = fp::enum_declaration_product_fingerprint(&product);
-            let input_fingerprint = fp::enum_declaration_input_fingerprint(&product);
+            let product_fingerprint = fp::enum_declaration_product_fingerprint(&product, &snapshot.store);
+            let input_fingerprint = fp::enum_declaration_input_fingerprint(&product, &snapshot.store);
             (
                 SemanticProduct::EnumDeclaration(allocations.arc(product).map_err(allocation_error)?),
                 product_fingerprint,

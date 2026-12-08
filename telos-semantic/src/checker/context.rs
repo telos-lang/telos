@@ -16,6 +16,7 @@ use crate::identity::{
 };
 use crate::signature::FieldSignatureTable;
 use crate::surface::DeclarationSurface;
+use crate::types::TypeView;
 use crate::types::annotation::{ModuleRouteResolution, TypeFormResolution, TypeFormationSite, TypeLevelBinding, TypeResolver};
 use crate::types::denotation::{SemanticDenotation, ValueSemanticFact};
 use crate::types::evidence::{ContractAssumptionEligibility, EvidenceOrigin, TypeKnowledge, UnknownReason};
@@ -25,8 +26,9 @@ use crate::types::outcome::{DynamicBoundaryObligation, RelationOutcome};
 use crate::types::relation::{TypeHierarchy, check_assignability_bounded, check_knowledge_against_type_bounded};
 use crate::types::rigid::{LocalConstraint, LocalType, RigidArena};
 use crate::types::specialization::SpecializationControl;
-use crate::types::specialization::{ReceiverSpecialization, ReceiverSpecializationFailure, project_direct_supertype, projected_owner_environment, specialize_receiver_to_owner};
-use crate::types::TypeView;
+use crate::types::specialization::{
+    ReceiverSpecialization, ReceiverSpecializationFailure, project_direct_supertype, projected_owner_environment, specialize_receiver_to_owner,
+};
 use crate::types::store::{TypeData, TypeStore};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -41,6 +43,170 @@ use telos_native_surface::NATIVE_SURFACES;
 /// dependency at expression, binding, join, return, closure, and loop
 /// publication boundaries. Do not flip this gate independently of that work.
 const CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED: bool = true;
+
+/// Retain first-occurrence order while resolving each distinct native owner once.
+fn native_core_available(resolver: &dyn TypeResolver, declarations: &DeclarationTypeTable, module: &ModuleId) -> bool {
+    static OWNERS: std::sync::OnceLock<Vec<telos_native_meta::UniverseKey>> = std::sync::OnceLock::new();
+    OWNERS
+        .get_or_init(|| {
+            let mut owners = Vec::new();
+            for record in NATIVE_SURFACES.iter() {
+                if !owners.contains(&record.owner()) {
+                    owners.push(record.owner());
+                }
+            }
+            owners
+        })
+        .iter()
+        .all(|&key| {
+            let owner = resolver
+                .resolve_type_name(module, key.name(), &[])
+                .unwrap_or_else(|| crate::core_surface::universe_declaration(key));
+            declarations.form(&owner).is_some()
+        })
+}
+
+struct NativeSignatureDispatch {
+    dispatch: SurfaceDispatchResolver,
+    // Replay native binder registrations in catalog order, preserving the
+    // current owner/index mapping and source attachments of the old constructor.
+    binders: Vec<(crate::types::id::TypeParameterId, crate::types::parameter::TypeParameterData)>,
+    store_id: crate::types::id::TypeStoreId,
+    types: usize,
+    kinds: usize,
+    parameters: usize,
+}
+
+/// One signature phase of a single candidate workspace update. The declaration
+/// table is borrowed immutably and only the caller's one append-only working
+/// store is used. Never retain across revisions or divergent store clones.
+pub(crate) struct NativeSignatureContextCache<'d> {
+    declarations: &'d DeclarationTypeTable,
+    complete: Option<NativeSignatureDispatch>,
+    incomplete: Option<NativeSignatureDispatch>,
+    // The exact linked name resolver is borrowed for this phase. Its static
+    // definition table is the only mutable input of unqualified type-name
+    // lookup; a changed immutable table invalidates every availability receipt.
+    name_resolver: Option<&'d crate::resolver::LinkedTypeResolver>,
+    availability_definitions: Option<Arc<crate::static_definition::StaticDefinitionTable>>,
+    availability: HashMap<ModuleId, bool>,
+}
+
+impl<'d> NativeSignatureContextCache<'d> {
+    pub(crate) fn new(declarations: &'d DeclarationTypeTable) -> Self {
+        Self {
+            declarations,
+            complete: None,
+            incomplete: None,
+            name_resolver: None,
+            availability_definitions: None,
+            availability: HashMap::new(),
+        }
+    }
+
+    pub(crate) fn with_linked_resolver(declarations: &'d DeclarationTypeTable, resolver: &'d crate::resolver::LinkedTypeResolver) -> Self {
+        Self { name_resolver: Some(resolver), ..Self::new(declarations) }
+    }
+
+    fn native_availability(&mut self, resolver: &dyn TypeResolver, module: &ModuleId) -> (bool, bool) {
+        let Some(linked) = self.name_resolver else {
+            return (native_core_available(resolver, self.declarations, module), false);
+        };
+        // Only the explicitly borrowed linked resolver can mint receipts.
+        // Projected Record-key resolvers delegate name lookup to this parent;
+        // their callers supply that parent, never an arbitrary overlay.
+        // The same concrete resolver can acquire distinct trait-object vtable
+        // addresses in different codegen units. Compare the borrowed data
+        // address, not vtable identity; both live borrows belong to this phase.
+        if !std::ptr::addr_eq(linked as &dyn TypeResolver, resolver) {
+            return (native_core_available(resolver, self.declarations, module), false);
+        }
+        let Some(definitions) = linked.static_definitions_table() else {
+            self.availability.clear();
+            self.availability_definitions = None;
+            return (native_core_available(resolver, self.declarations, module), false);
+        };
+        if self.availability_definitions.as_ref().is_none_or(|previous| !Arc::ptr_eq(previous, &definitions)) {
+            self.availability.clear();
+            self.availability_definitions = Some(definitions);
+        }
+        if let Some(&complete) = self.availability.get(module) {
+            return (complete, true);
+        }
+        let complete = native_core_available(resolver, self.declarations, module);
+        self.availability.insert(module.clone(), complete);
+        (complete, false)
+    }
+
+    fn dispatch(&mut self, store: &mut TypeStore, resolver: &dyn TypeResolver, module: &ModuleId) -> &SurfaceDispatchResolver {
+        #[cfg(feature = "perf-observability")]
+        let perf = telos_observability::PerfContext::current_thread();
+        #[cfg(feature = "perf-observability")]
+        let availability = perf
+            .collects_details()
+            .then(|| perf.span(telos_observability::PerfPhase::CheckerNativeAvailability));
+        let (complete, _availability_hit) = self.native_availability(resolver, module);
+        #[cfg(feature = "perf-observability")]
+        if let Some(mut span) = availability {
+            span.tag("hit", _availability_hit.to_string());
+            span.finish(telos_observability::PerfOutcome::Success);
+        }
+        let entry = if complete { &mut self.complete } else { &mut self.incomplete };
+        #[cfg(feature = "perf-observability")]
+        let reuse = perf
+            .collects_details()
+            .then(|| perf.span(telos_observability::PerfPhase::CheckerNativeDispatchReuse));
+        let reusable = entry.as_ref().is_some_and(|cached| {
+            // The scoped caller guarantees the canonical store prefix. These
+            // additional checks reject resets/truncation and binder ID drift.
+            cached.store_id == store.id()
+                && cached.types <= store.type_count()
+                && cached.kinds <= store.kind_count()
+                && cached.parameters <= store.parameter_count()
+                && cached.binders.iter().all(|(id, data)| store.intern_type_parameter(data.clone()) == *id)
+        });
+        #[cfg(feature = "perf-observability")]
+        if let Some(mut span) = reuse {
+            span.tag("hit", reusable.to_string());
+            span.finish(telos_observability::PerfOutcome::Success);
+        }
+        if !reusable {
+            #[cfg(feature = "perf-observability")]
+            let span = perf
+                .collects_details()
+                .then(|| perf.span(telos_observability::PerfPhase::CheckerNativeDispatch));
+            let mut dispatch = SurfaceDispatchResolver::new();
+            let mut binders = Vec::new();
+            if complete {
+                let report = register_native_surfaces(store, self.declarations, resolver, module, &mut dispatch)
+                    .expect("canonical native surface must import during checking");
+                for (_, signature) in &report.callable_signatures {
+                    if let Some(generics) = &signature.generics {
+                        for &id in &generics.parameters {
+                            let mut data = store.type_parameter(id).clone();
+                            data.source = None;
+                            binders.push((id, data));
+                        }
+                    }
+                }
+            }
+            ensure_core_object_type_tests(store, self.declarations, &mut dispatch);
+            *entry = Some(NativeSignatureDispatch {
+                dispatch,
+                binders,
+                store_id: store.id(),
+                types: store.type_count(),
+                kinds: store.kind_count(),
+                parameters: store.parameter_count(),
+            });
+            #[cfg(feature = "perf-observability")]
+            if let Some(span) = span {
+                span.finish(telos_observability::PerfOutcome::Success);
+            }
+        }
+        &entry.as_ref().expect("native dispatch initialized").dispatch
+    }
+}
 
 /// Storage abstraction for dispatch resolver avoiding per-callable cloning.
 ///
@@ -119,10 +285,7 @@ pub(crate) struct FiniteGrantKey {
 pub(crate) enum FiniteGrantError {
     Cancelled,
     BudgetExceeded(BudgetReport),
-    ExtentMismatch {
-        recorded_steps: u64,
-        requested_steps: u64,
-    },
+    ExtentMismatch { recorded_steps: u64, requested_steps: u64 },
 }
 
 /// Shared control for one callable/query semantic analysis.
@@ -187,12 +350,7 @@ impl CheckerControl {
     /// Idempotently grants finite-iteration steps once per semantic iteration
     /// instance (`key`), failing closed on cancellation, arithmetic overflow,
     /// or conflicting extent without mutating the grant ledger or budget.
-    pub(crate) fn grant_finite_iteration_steps(
-        &self,
-        key: FiniteGrantKey,
-        item_count: usize,
-        steps_per_item: u64,
-    ) -> Result<bool, FiniteGrantError> {
+    pub(crate) fn grant_finite_iteration_steps(&self, key: FiniteGrantKey, item_count: usize, steps_per_item: u64) -> Result<bool, FiniteGrantError> {
         if self.is_cancelled() {
             return Err(FiniteGrantError::Cancelled);
         }
@@ -201,11 +359,7 @@ impl CheckerControl {
             .and_then(|count| count.checked_mul(steps_per_item))
             .ok_or_else(|| {
                 let b = self.budget.borrow();
-                FiniteGrantError::BudgetExceeded(BudgetReport::new(
-                    crate::types::outcome::BudgetKind::Steps,
-                    b.max_steps,
-                    b.steps_taken,
-                ))
+                FiniteGrantError::BudgetExceeded(BudgetReport::new(crate::types::outcome::BudgetKind::Steps, b.max_steps, b.steps_taken))
             })?;
         let mut grants = self.finite_grants.borrow_mut();
         if let Some(&recorded_steps) = grants.get(&key) {
@@ -218,10 +372,7 @@ impl CheckerControl {
                 })
             };
         }
-        self.budget
-            .borrow_mut()
-            .checked_grant_steps(steps)
-            .map_err(FiniteGrantError::BudgetExceeded)?;
+        self.budget.borrow_mut().checked_grant_steps(steps).map_err(FiniteGrantError::BudgetExceeded)?;
         grants.insert(key, steps);
         Ok(true)
     }
@@ -1844,19 +1995,60 @@ impl<'a> CheckingContext<'a> {
         current_module: ModuleId,
     ) -> Self {
         let mut dispatch = SurfaceDispatchResolver::new();
-        let has_complete_native_core = NATIVE_SURFACES.iter().all(|record| {
-            let owner = resolver
-                .resolve_type_name(&current_module, record.owner().name(), &[])
-                .unwrap_or_else(|| crate::core_surface::universe_declaration(record.owner()));
-            declarations.form(&owner).is_some()
-        });
+        #[cfg(feature = "perf-observability")]
+        let perf = telos_observability::PerfContext::current_thread();
+        #[cfg(feature = "perf-observability")]
+        let availability_span = perf
+            .collects_details()
+            .then(|| perf.span(telos_observability::PerfPhase::CheckerNativeAvailability));
+        let has_complete_native_core = native_core_available(resolver, declarations, &current_module);
+        #[cfg(feature = "perf-observability")]
+        if let Some(span) = availability_span {
+            span.finish(telos_observability::PerfOutcome::Success);
+        }
+        #[cfg(feature = "perf-observability")]
+        let native_span = perf
+            .collects_details()
+            .then(|| perf.span(telos_observability::PerfPhase::CheckerNativeDispatch));
         if has_complete_native_core {
             register_native_surfaces(store, declarations, resolver, &current_module, &mut dispatch)
                 .expect("canonical native surface must import during checking");
         }
         ensure_core_object_type_tests(store, declarations, &mut dispatch);
 
-        Self::new_with_dispatch(store, hierarchy, resolver, declarations, dispatch, current_module)
+        #[cfg(feature = "perf-observability")]
+        if let Some(span) = native_span {
+            span.finish(telos_observability::PerfOutcome::Success);
+        }
+        #[cfg(feature = "perf-observability")]
+        let initialize_span = perf
+            .collects_details()
+            .then(|| perf.span(telos_observability::PerfPhase::CheckerContextInitialize));
+        let context = Self::new_with_dispatch(store, hierarchy, resolver, declarations, dispatch, current_module);
+        #[cfg(feature = "perf-observability")]
+        if let Some(span) = initialize_span {
+            span.finish(telos_observability::PerfOutcome::Success);
+        }
+        context
+    }
+
+    /// Borrow the exact native-only authority, not the evolving workspace dispatch.
+    pub(crate) fn new_for_signature(
+        store: &'a mut TypeStore,
+        hierarchy: &'a dyn TypeHierarchy,
+        resolver: &'a dyn TypeResolver,
+        name_resolver: &dyn TypeResolver,
+        declarations: &'a DeclarationTypeTable,
+        current_module: ModuleId,
+        cache: Option<&'a mut NativeSignatureContextCache<'_>>,
+    ) -> Self {
+        if let Some(cache) = cache {
+            assert!(std::ptr::eq(declarations, cache.declarations));
+            let dispatch = cache.dispatch(store, name_resolver, &current_module);
+            Self::new_with_dispatch_ref(store, hierarchy, resolver, declarations, dispatch, current_module)
+        } else {
+            Self::new(store, hierarchy, resolver, declarations, current_module)
+        }
     }
 
     pub fn new_with_dispatch(
@@ -3253,10 +3445,7 @@ impl<'a> CheckingContext<'a> {
         context: super::expression::CaseCallTransferContext,
         operation: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        let previous = self
-            .active_case_witness
-            .as_mut()
-            .map(|witness| witness.replace_transfer_context(context));
+        let previous = self.active_case_witness.as_mut().map(|witness| witness.replace_transfer_context(context));
         let result = operation(self);
         if let (Some(previous), Some(witness)) = (previous, self.active_case_witness.as_mut()) {
             witness.replace_transfer_context(previous);
@@ -3475,11 +3664,7 @@ impl<'a> CheckingContext<'a> {
         }
         self.control_terminal
             .record(crate::checker::analysis::AnalysisControlTerminal::from_analysis_status(&status));
-        if self
-            .terminal_status
-            .as_ref()
-            .is_none_or(|current| status.precedence() > current.precedence())
-        {
+        if self.terminal_status.as_ref().is_none_or(|current| status.precedence() > current.precedence()) {
             self.terminal_status = Some(status);
         }
     }
@@ -3489,7 +3674,10 @@ impl<'a> CheckingContext<'a> {
     pub(crate) fn promote_callable_status(
         &self,
         status: crate::checker::analysis::CallableAnalysisStatus,
-    ) -> (crate::checker::analysis::CallableAnalysisStatus, crate::checker::analysis::AnalysisControlTerminal) {
+    ) -> (
+        crate::checker::analysis::CallableAnalysisStatus,
+        crate::checker::analysis::AnalysisControlTerminal,
+    ) {
         use crate::checker::analysis::{AnalysisControlTerminal, CallableAnalysisStatus};
         match &self.control_terminal {
             AnalysisControlTerminal::InternalFailure(incident) => (
@@ -3497,10 +3685,9 @@ impl<'a> CheckingContext<'a> {
                 AnalysisControlTerminal::InternalFailure(*incident),
             ),
             AnalysisControlTerminal::Cancelled => (CallableAnalysisStatus::Cancelled, AnalysisControlTerminal::Cancelled),
-            AnalysisControlTerminal::BudgetExceeded(report) => (
-                CallableAnalysisStatus::BudgetExceeded,
-                AnalysisControlTerminal::BudgetExceeded(report.clone()),
-            ),
+            AnalysisControlTerminal::BudgetExceeded(report) => {
+                (CallableAnalysisStatus::BudgetExceeded, AnalysisControlTerminal::BudgetExceeded(report.clone()))
+            }
             AnalysisControlTerminal::None => (status, AnalysisControlTerminal::None),
         }
     }
@@ -3512,9 +3699,9 @@ impl<'a> CheckingContext<'a> {
             .and_then(|binding| self.flow.get_binding(binding))
             .and_then(|state| state.explanation);
         let hierarchy = &self.hierarchy;
-        let outcome = self
-            .control
-            .relation(|budget, cancel| crate::checker::flow::transfer::apply_predicate_with_control(&mut self.flow, predicate, self.store, hierarchy, budget, cancel));
+        let outcome = self.control.relation(|budget, cancel| {
+            crate::checker::flow::transfer::apply_predicate_with_control(&mut self.flow, predicate, self.store, hierarchy, budget, cancel)
+        });
         match &outcome {
             crate::checker::flow::PredicateTransfer::Unchanged => {}
             crate::checker::flow::PredicateTransfer::Cancelled => {
@@ -4647,18 +4834,11 @@ impl<'a> CheckingContext<'a> {
         self.staged_case_call_arguments.remove(&id)
     }
 
-    pub(crate) fn publish_checked_case_call_transfer(
-        &mut self,
-        id: ExpressionId,
-        transfer: crate::checker::analysis::CheckedCaseCallTransfer,
-    ) {
+    pub(crate) fn publish_checked_case_call_transfer(&mut self, id: ExpressionId, transfer: crate::checker::analysis::CheckedCaseCallTransfer) {
         self.checked_case_call_transfers.insert(id, transfer);
     }
 
-    pub(crate) fn peek_checked_case_call_transfer(
-        &self,
-        id: ExpressionId,
-    ) -> Option<&crate::checker::analysis::CheckedCaseCallTransfer> {
+    pub(crate) fn peek_checked_case_call_transfer(&self, id: ExpressionId) -> Option<&crate::checker::analysis::CheckedCaseCallTransfer> {
         self.checked_case_call_transfers.get(&id)
     }
 
@@ -5069,23 +5249,15 @@ impl<'a> CheckingContext<'a> {
         self.local_binding_types.insert(binding, local_type);
     }
 
-    pub(crate) fn publish_checked_case_result_binding(
-        &mut self,
-        relation: crate::checker::analysis::CheckedCaseResultBinding,
-    ) {
+    pub(crate) fn publish_checked_case_result_binding(&mut self, relation: crate::checker::analysis::CheckedCaseResultBinding) {
         self.checked_case_result_bindings.insert(relation.binding, relation);
     }
 
     /// Returns case-result provenance only while the exact binding is in a
     /// current lexical scope. Completed callable analysis retains the row for
     /// portable consumers after the lexical scope closes.
-    pub(crate) fn checked_case_result_binding(
-        &self,
-        binding: BindingId,
-    ) -> Option<&crate::checker::analysis::CheckedCaseResultBinding> {
-        self.binding_is_live(binding)
-            .then(|| self.checked_case_result_bindings.get(&binding))
-            .flatten()
+    pub(crate) fn checked_case_result_binding(&self, binding: BindingId) -> Option<&crate::checker::analysis::CheckedCaseResultBinding> {
+        self.binding_is_live(binding).then(|| self.checked_case_result_bindings.get(&binding)).flatten()
     }
 
     pub(crate) fn binding_is_live(&self, binding: BindingId) -> bool {
@@ -6561,9 +6733,71 @@ impl<'a> CheckingContext<'a> {
         self.record_semantic_dependency(SemanticDependency::CallableSignature(callable.clone()));
     }
 
+    /// Observe the exact explicit-candidate bucket even when it is empty or
+    /// selection is ambiguous. Selected witness dependencies alone cannot
+    /// detect a newly introduced competing conformance.
+    fn observe_trait_dispatch_candidates(&self, receiver: TypeId, selector: &Selector, side: DispatchSide) {
+        // This supplemental observation belongs to the live body query graph,
+        // not the portable CallableAnalysis dependency vocabulary.
+        if self.observation_db.is_some() && let Some(view) = self.conformance_semantics {
+            let key = QueryKey::DerivedDispatchCandidates(selector.clone(), side);
+            if !self.semantic_observations.borrow().contains_key(&key) {
+                let fingerprint = view.derived_candidate_fingerprint(selector, side, self.store);
+                self.semantic_observations.borrow_mut().insert(key, fingerprint);
+            }
+        }
+        if let Some(target_family) = crate::trait_dispatch::target_family_for_receiver(self.store, receiver) {
+            self.record_semantic_dependency(SemanticDependency::TraitDispatchBucket(crate::trait_dispatch::TraitDispatchBucketKey {
+                target_family,
+                selector: selector.clone(),
+                side,
+            }));
+        }
+    }
+
+    /// Source-owned formal candidate catalogs are independent of lexical proof
+    /// assumptions. Observe them for attempted goals, even if no witness was
+    /// selected. This is conservative module-level source invalidation, not
+    /// a claim that a contextual proposition has a reusable global proof.
+    fn record_contextual_dispatch_catalog_reads(&self, reads: &crate::generic_evidence::ContextualProofReads) {
+        let Some(db) = self.observation_db else { return; };
+        for declaration in &reads.trait_surfaces {
+            self.record_semantic_dependency(SemanticDependency::TraitSurface(declaration.clone()));
+        }
+        for head in &reads.witness_plans {
+            self.record_semantic_dependency(SemanticDependency::ConformanceDispatch(head.clone()));
+        }
+        let mut modules = BTreeSet::new();
+        for goal in &reads.goals {
+            modules.insert(goal.trait_ref.declaration.module.clone());
+            if let crate::types::parameter::TypeTerm::Canonical(target) = &goal.subject
+                && let Some((declaration, _)) = self.store.applied_nominal_static_parts(*target)
+            {
+                modules.insert(declaration.module);
+            }
+        }
+        let mut observations = self.semantic_observations.borrow_mut();
+        if let Some(view) = self.conformance_semantics {
+            for discovery in &reads.discovery {
+                let key = QueryKey::ConformanceDiscovery(discovery.clone());
+                observations.entry(key).or_insert_with(|| view.conformance_index.discovery_fingerprint(discovery));
+            }
+        }
+        for module in modules {
+            let key = QueryKey::ConformanceCandidateCatalog(module);
+            // Source catalog roots are published before body analysis; frozen
+            // dependency modules intentionally have no mutable catalog root.
+            if db.local_query_state(&key).is_some() && let Some(fingerprint) = db.ready_product_fingerprint(&key) {
+                observations.entry(key).or_insert(fingerprint);
+            }
+        }
+    }
+
     fn resolve_evidenced_trait_target(&mut self, receiver: TypeId, selector: &Selector, side: DispatchSide) -> Option<ResolvedDispatchResult> {
         let view = self.conformance_semantics?;
-        let resolution = crate::trait_dispatch::resolve_trait_evidenced_candidates(
+        self.observe_trait_dispatch_candidates(receiver, selector, side);
+        let mut proof_reads = crate::generic_evidence::ContextualProofReads::default();
+        let resolution = crate::trait_dispatch::resolve_trait_evidenced_candidates_with_reads(
             view.trait_dispatch,
             view.conformance_index,
             view.witness_plans,
@@ -6576,7 +6810,9 @@ impl<'a> CheckingContext<'a> {
             receiver,
             selector,
             side,
+            self.observation_db.is_some().then_some(&mut proof_reads),
         );
+        self.record_contextual_dispatch_catalog_reads(&proof_reads);
         match resolution {
             crate::trait_dispatch::TraitDispatchResolution::Found(mut selection) => {
                 let callable = selection.callable.clone().unwrap_or_else(|| selection.requirement.source_callable());
@@ -6968,7 +7204,9 @@ impl<'a> CheckingContext<'a> {
                 }
 
                 if let Some(view) = self.conformance_semantics {
-                    let trait_resolution = crate::trait_dispatch::resolve_trait_evidenced_candidates(
+                    self.observe_trait_dispatch_candidates(conformance_receiver, selector, side);
+                    let mut proof_reads = crate::generic_evidence::ContextualProofReads::default();
+                    let trait_resolution = crate::trait_dispatch::resolve_trait_evidenced_candidates_with_reads(
                         view.trait_dispatch,
                         view.conformance_index,
                         view.witness_plans,
@@ -6981,7 +7219,9 @@ impl<'a> CheckingContext<'a> {
                         conformance_receiver,
                         selector,
                         side,
+                        self.observation_db.is_some().then_some(&mut proof_reads),
                     );
+                    self.record_contextual_dispatch_catalog_reads(&proof_reads);
                     match trait_resolution {
                         crate::trait_dispatch::TraitDispatchResolution::Found(mut selection) => {
                             let callable = selection.callable.clone().unwrap_or_else(|| selection.requirement.source_callable());
@@ -7565,9 +7805,9 @@ impl<'a> CheckingContext<'a> {
             proof_predicates: std::sync::Arc::new(self.proof_predicates),
             sequence_literals: std::sync::Arc::new(self.sequence_literals),
             bindings,
-            checked_case_result_bindings: std::sync::Arc::new(
-                crate::checker::analysis::CheckedCaseResultBindingIndex::from_source(self.checked_case_result_bindings),
-            ),
+            checked_case_result_bindings: std::sync::Arc::new(crate::checker::analysis::CheckedCaseResultBindingIndex::from_source(
+                self.checked_case_result_bindings,
+            )),
             binding_origins,
             associated_resolutions: std::sync::Arc::new(self.associated_resolutions),
             callable_reference_resolutions: std::sync::Arc::new(self.callable_reference_resolutions),
@@ -8130,6 +8370,81 @@ mod tests {
     use std::collections::BTreeSet;
     use std::rc::Rc;
     use telos_common::range::SourceRange;
+
+    #[test]
+    fn native_availability_receipts_are_module_and_static_definition_scoped() {
+        use super::{NativeSignatureContextCache, native_core_available};
+        let baseline = crate::canonical_baseline::canonical_universe_semantic_baseline();
+        let declarations = &baseline.base_declarations;
+        let resolver = crate::resolver::LinkedTypeResolver::new(
+            baseline.linked.clone(),
+            declarations.iter().map(|(id, _)| id.clone()).collect(),
+            ModuleId::universe_root(),
+        );
+        let module = ModuleId::universe_root();
+        let mut cache = NativeSignatureContextCache::with_linked_resolver(declarations, &resolver);
+        let expected = native_core_available(&resolver, declarations, &module);
+        assert_eq!(cache.native_availability(&resolver, &module), (expected, false));
+        assert_eq!(cache.native_availability(&resolver, &module), (expected, true));
+        let another = baseline.linked.modules.keys().find(|&m| m != &module).unwrap();
+        let other_expected = native_core_available(&resolver, declarations, another);
+        assert_eq!(cache.native_availability(&resolver, another), (other_expected, false));
+        assert_eq!(cache.native_availability(&resolver, another), (other_expected, true));
+        resolver.update_static_definitions(&crate::static_definition::StaticDefinitionTable::default());
+        assert_eq!(cache.native_availability(&resolver, &module), (expected, false));
+        assert_eq!(cache.native_availability(&resolver, &module), (expected, true));
+        let mut shadowed = SimpleTypeResolver::new();
+        shadowed.insert(telos_native_surface::NATIVE_SURFACES[0].owner().name(), DeclarationId::new(module.clone(), "MissingNativeOwner".into()));
+        assert_eq!(cache.native_availability(&shadowed, &module), (false, false));
+        assert_eq!(cache.native_availability(&resolver, &module), (expected, true));
+    }
+
+    #[test]
+    fn native_signature_cache_restores_binders_and_isolates_incomplete_authority() {
+        use super::{NativeSignatureContextCache, native_core_available};
+        let module = ModuleId::universe_root();
+        let baseline = crate::canonical_baseline::canonical_universe_semantic_baseline();
+        let mut store = baseline.store.clone();
+        let declarations = &baseline.base_declarations;
+        let resolver = SimpleTypeResolver::new();
+        let hierarchy = MapTypeHierarchy::new();
+        assert!(native_core_available(&resolver, declarations, &module));
+        let mut cache = NativeSignatureContextCache::new(declarations);
+        let initial = cache.dispatch(&mut store, &resolver, &module).surfaces().clone();
+        assert!(!initial.is_empty());
+        let binders = cache.complete.as_ref().unwrap().binders.clone();
+        eprintln!("native binder registrations: {}", binders.len());
+        // Simulate an intervening source-owned binder replacing one native
+        // currentness entry, then require native registration semantics back.
+        for (id, data) in &binders {
+            let mut altered = data.clone();
+            altered.name = "changed_source_binder".into();
+            let changed = store.intern_type_parameter(altered);
+            assert_ne!(changed, *id);
+        }
+        {
+            let context = CheckingContext::new_for_signature(&mut store, &hierarchy, &resolver, &resolver, declarations, module.clone(), Some(&mut cache));
+            assert!(std::sync::Arc::ptr_eq(context.dispatch.surfaces(), &initial));
+            for (id, data) in &binders {
+                assert_eq!(context.store.find_type_parameter_id(&data.owner, data.index), Some(*id));
+                assert_eq!(context.store.type_parameter(*id).source, None);
+            }
+        }
+        let mut shadowed = SimpleTypeResolver::new();
+        let owner = telos_native_surface::NATIVE_SURFACES[0].owner();
+        shadowed.insert(owner.name(), DeclarationId::new(module.clone(), "MissingNativeOwner".into()));
+        assert!(!native_core_available(&shadowed, declarations, &module));
+        let incomplete = cache.dispatch(&mut store, &shadowed, &module).surfaces().clone();
+        assert!(!std::sync::Arc::ptr_eq(&initial, &incomplete));
+        let fresh = CheckingContext::new(&mut store, &hierarchy, &shadowed, declarations, module.clone());
+        assert_eq!(incomplete.iter().map(|(id, surface)| (id.clone(), crate::db::fingerprint::declaration_surface_product_fingerprint(surface, fresh.store))).collect::<Vec<_>>(),
+            fresh.dispatch.surfaces().iter().map(|(id, surface)| (id.clone(), crate::db::fingerprint::declaration_surface_product_fingerprint(surface, fresh.store))).collect::<Vec<_>>());
+        drop(fresh);
+        assert!(std::sync::Arc::ptr_eq(&initial, cache.dispatch(&mut store, &resolver, &module).surfaces()));
+        let fresh = CheckingContext::new(&mut store, &hierarchy, &resolver, declarations, module);
+        assert_eq!(initial.iter().map(|(id, surface)| (id.clone(), crate::db::fingerprint::declaration_surface_product_fingerprint(surface, fresh.store))).collect::<Vec<_>>(),
+            fresh.dispatch.surfaces().iter().map(|(id, surface)| (id.clone(), crate::db::fingerprint::declaration_surface_product_fingerprint(surface, fresh.store))).collect::<Vec<_>>());
+    }
 
     struct IdentityOnlyTypeResolver(TypeMemberDeclarationId);
 

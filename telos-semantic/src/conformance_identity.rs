@@ -552,7 +552,7 @@ impl<'store> PortableIdentity<'store> {
     }
 
     /// Digests a static algebraic constructor.
-    fn static_constructor(&self, id: AlgebraicStaticConstructorId) -> u64 {
+    pub(crate) fn static_constructor(&self, id: AlgebraicStaticConstructorId) -> u64 {
         match self.store.static_constructor(id) {
             Some(constructor) => {
                 let AlgebraicStaticConstructorData {

@@ -1661,6 +1661,16 @@ pub(crate) fn semantic_contract_for_member_in(
     member: &ClassMember,
 ) -> Option<crate::signature::CallableDeclarationContract> {
     let callable = callable_id_for_member_in(owner, members, member)?;
+    semantic_contract_for_member_as(ctx, owner, member, callable)
+}
+
+/// Form the contract using the exact source identity already resolved by the caller.
+pub(crate) fn semantic_contract_for_member_as(
+    ctx: &mut CheckingContext<'_>,
+    owner: &DeclarationId,
+    member: &ClassMember,
+    callable: CallableId,
+) -> Option<crate::signature::CallableDeclarationContract> {
     if callable.local.is_primary() {
         return semantic_contract_for_member(ctx, owner, member);
     }

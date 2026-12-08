@@ -283,6 +283,9 @@ pub enum QueryKey {
     ModuleStaticBindings(ModuleId),
     /// Ordinary-checker facts and evaluator layout for one static body.
     CheckedStaticBody(crate::static_definition::StaticBodyId),
+    /// Session-local guarded-rule discovery, including empty selector sets.
+    DerivedDispatchCandidates(Selector, crate::identity::DispatchSide),
+    ConformanceDiscovery(crate::impls::ConformanceDiscoveryKey),
 }
 
 /// Stable observability classification for every semantic database query.
@@ -343,6 +346,8 @@ pub enum QueryKind {
     ModuleStaticBindingCatalog,
     ModuleStaticBindings,
     CheckedStaticBody,
+    DerivedDispatchCandidates,
+    ConformanceDiscovery,
 }
 
 impl QueryKind {
@@ -351,7 +356,7 @@ impl QueryKind {
     /// Keep this list in one-to-one correspondence with [`QueryKey::kind`].
     /// The artifact policy is also an exhaustive match, so adding a new query
     /// requires choosing its persistence disposition explicitly.
-    pub const ALL: [Self; 52] = [
+    pub const ALL: [Self; 54] = [
         Self::ParsedModule,
         Self::UnlinkedInterface,
         Self::ResolvedImports,
@@ -404,6 +409,8 @@ impl QueryKind {
         Self::ModuleStaticBindingCatalog,
         Self::ModuleStaticBindings,
         Self::CheckedStaticBody,
+        Self::DerivedDispatchCandidates,
+        Self::ConformanceDiscovery,
     ];
 
     pub const fn count() -> usize {
@@ -464,6 +471,8 @@ impl QueryKind {
             Self::ModuleStaticBindingCatalog => "module_static_binding_catalog",
             Self::ModuleStaticBindings => "module_static_bindings",
             Self::CheckedStaticBody => "checked_static_body",
+            Self::DerivedDispatchCandidates => "derived_dispatch_candidates",
+            Self::ConformanceDiscovery => "conformance_discovery",
         }
     }
 }
@@ -523,6 +532,8 @@ impl QueryKey {
             Self::ModuleStaticBindingCatalog(_) => QueryKind::ModuleStaticBindingCatalog,
             Self::ModuleStaticBindings(_) => QueryKind::ModuleStaticBindings,
             Self::CheckedStaticBody(_) => QueryKind::CheckedStaticBody,
+            Self::DerivedDispatchCandidates(..) => QueryKind::DerivedDispatchCandidates,
+            Self::ConformanceDiscovery(_) => QueryKind::ConformanceDiscovery,
         }
     }
 

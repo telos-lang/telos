@@ -2,13 +2,14 @@ use super::*;
 use crate::checker::expected::ExpectationOrigin;
 use crate::dispatch::CallableSemanticKind;
 use crate::explain::node::*;
-use crate::identity::{BindingId, BodyId, DiagnosticCauseId, ExplanationId, ExpressionId, LocalExpressionId};
+use crate::identity::{BodyId, DiagnosticCauseId, ExplanationId, ExpressionId, LocalExpressionId};
 use crate::types::evidence::{EvidenceOrigin, EvidenceStatus};
 use crate::types::outcome::{DynamicBoundaryObligation, RelationEvidence, RelationFailure, RelationOutcome};
 use telos_compiler_artifact::semantic::aggregates::DynamicReasonV1;
 use telos_compiler_artifact::semantic::world::*;
 
 struct ExplanationImport<'a> {
+    binding_relocation: CallableBindingRelocation<'a>,
     body: BodyId,
     relocation: &'a TypeRelocation,
     allocations: &'a mut AllocationBudget,
@@ -75,7 +76,7 @@ impl ExplanationImport<'_> {
             CallableExplanationEvidenceV1::SourceSpan { value } => EvidenceRef::SourceSpan(import_callable_range(value)?),
             CallableExplanationEvidenceV1::TypeId { value } => EvidenceRef::TypeId(self.relocation.ty(*value)?),
             CallableExplanationEvidenceV1::BindingVersion { binding, version } => EvidenceRef::BindingVersion {
-                binding: BindingId(*binding),
+                binding: self.binding_relocation.binding(*binding)?,
                 version: *version,
             },
             CallableExplanationEvidenceV1::Suppressed { cause } => EvidenceRef::Suppressed {
@@ -181,11 +182,11 @@ impl ExplanationImport<'_> {
                 knowledge,
             } => ExplanationStep::BindingRead {
                 expression: ExpressionId::new(self.body, LocalExpressionId(*expression)),
-                binding: BindingId(*binding),
+                binding: self.binding_relocation.binding(*binding)?,
                 knowledge: import_type_knowledge_with_allocation_budget(knowledge, self.relocation, self.allocations)?,
             },
             CallableExplanationStepV1::Declared { binding, range, ty } => ExplanationStep::Declared {
-                binding: binding.as_ref().map(|value| Ok::<_, ArtifactError>(BindingId(*value))).transpose()?,
+                binding: binding.map(|value| self.binding_relocation.binding(value)).transpose()?,
                 range: import_callable_range(range)?,
                 ty: self.relocation.ty(*ty)?,
             },
@@ -195,7 +196,7 @@ impl ExplanationImport<'_> {
                 contract,
                 consistency,
             } => ExplanationStep::BindingContract {
-                binding: BindingId(*binding),
+                binding: self.binding_relocation.binding(*binding)?,
                 actual: import_type_knowledge_with_allocation_budget(actual, self.relocation, self.allocations)?,
                 contract: self.relocation.ty(*contract)?,
                 consistency: import_callable_binding_consistency(consistency, self.relocation, self.allocations)?,
@@ -317,7 +318,7 @@ impl ExplanationImport<'_> {
                 prior,
                 refined,
             } => ExplanationStep::FlowRefinement {
-                binding: BindingId(*binding),
+                binding: self.binding_relocation.binding(*binding)?,
                 predicate: self.predicatekind(predicate)?,
                 prior: import_type_knowledge_with_allocation_budget(prior, self.relocation, self.allocations)?,
                 refined: import_type_knowledge_with_allocation_budget(refined, self.relocation, self.allocations)?,
@@ -328,7 +329,7 @@ impl ExplanationImport<'_> {
                 reachable,
                 joined,
             } => ExplanationStep::BranchJoin {
-                binding: binding.as_ref().map(|value| Ok::<_, ArtifactError>(BindingId(*value))).transpose()?,
+                binding: binding.map(|value| self.binding_relocation.binding(value)).transpose()?,
                 branches: self.map_boxed(branches, |this, value| {
                     import_type_knowledge_with_allocation_budget(value, this.relocation, this.allocations)
                 })?,
@@ -477,10 +478,12 @@ pub(super) fn import_explanations(
     rows: &[CallableExplanationNodeV1],
     body: BodyId,
     relocation: &TypeRelocation,
+    binding_relocation: CallableBindingRelocation<'_>,
     allocations: &mut AllocationBudget,
 ) -> Result<Arc<crate::explain::ExplanationArena>, ArtifactError> {
     let mut child = allocations.child(allocations.remaining());
     let mut import = ExplanationImport {
+        binding_relocation,
         body,
         relocation,
         allocations: &mut child,

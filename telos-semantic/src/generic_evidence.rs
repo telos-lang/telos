@@ -3,7 +3,7 @@
 
 use crate::checker::analysis_map::AnalysisMap;
 use crate::declarations::DeclarationTypeTable;
-use crate::identity::ImplId;
+use crate::identity::{DeclarationId, ImplId};
 use crate::impls::{ConformanceEvidence, ConformanceIndex, ConformanceResolution};
 use crate::traits::{TraitRef, TraitRequirementId, TraitSurfaceTable};
 use crate::types::evidence::UnknownReason;
@@ -901,6 +901,14 @@ pub struct ConformanceProofObservationSink {
 
 /// Recursive proof session context owning memoization, cycle tracking,
 /// query budget, cancellation, and semantic authorities.
+#[derive(Default)]
+pub(crate) struct ContextualProofReads {
+    pub(crate) goals: BTreeSet<GenericConformanceKey>,
+    pub(crate) discovery: BTreeSet<crate::impls::ConformanceDiscoveryKey>,
+    pub(crate) trait_surfaces: BTreeSet<DeclarationId>,
+    pub(crate) witness_plans: BTreeSet<crate::identity::ConformanceHeadId>,
+}
+
 pub struct ConformanceProofContext<'a> {
     pub lexical_evidence: Option<&'a GenericEvidenceEnvironment>,
     pub conformance_index: Option<&'a ConformanceIndex>,
@@ -914,6 +922,9 @@ pub struct ConformanceProofContext<'a> {
     pub memo: BTreeMap<GenericConformanceKey, ProofMemoState>,
     pub stack: Vec<GenericConformanceKey>,
     pub observations: ConformanceProofObservationSink,
+    /// Optional contextual read frontier. These keys describe attempted goals,
+    /// not context-independent proof products or proof results.
+    pub(crate) contextual_reads: Option<ContextualProofReads>,
     pub budget: QueryBudget,
     pub cancellation: CancellationToken,
 }
@@ -941,6 +952,7 @@ impl<'a> ConformanceProofContext<'a> {
             memo: BTreeMap::new(),
             stack: Vec::new(),
             observations: ConformanceProofObservationSink::default(),
+            contextual_reads: None,
             budget: QueryBudget::default(),
             cancellation: CancellationToken::new(),
         }
@@ -1351,9 +1363,12 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
         if let (Some(surfaces), Some(store)) = (context.trait_surfaces, context.store.as_deref_mut()) {
             for (assumed_key, assumed_evidence) in env.conformances() {
                 if let Some(surface) = surfaces.get(&assumed_key.trait_ref.declaration) {
+                    if let Some(reads) = &mut context.contextual_reads {
+                        reads.trait_surfaces.insert(assumed_key.trait_ref.declaration.clone());
+                    }
                     let same_subject = assumed_key.subject == key.subject || env.are_equivalent(&assumed_key.subject, &key.subject).is_proven();
                     if same_subject
-                        && crate::traits::instantiated_supertrait_closure(surfaces, &assumed_key.trait_ref, store)
+                        && crate::traits::instantiated_supertrait_closure_observed(surfaces, &assumed_key.trait_ref, store, context.contextual_reads.as_mut().map(|reads| &mut reads.trait_surfaces))
                             .is_some_and(|supertraits| supertraits.iter().any(|supertrait| supertrait == &key.trait_ref))
                     {
                         return GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(assumed_evidence.clone()));
@@ -1493,7 +1508,7 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
         ) {
             if surfaces.contains(&key.trait_ref.declaration) {
                 if let Some(store) = context.store.as_deref_mut() {
-                    let matches = index.query_exact(store, target_type, &key.trait_ref);
+                    let matches = index.query_exact_observed(store, target_type, &key.trait_ref, context.contextual_reads.as_mut().map(|reads| &mut reads.discovery));
                     match matches.len() {
                         0 => {
                             // No head names this trait: a conformance to a
@@ -1501,11 +1516,11 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                             // proven in full first, so its impl constraints are
                             // discharged before the parent view is derived.
                             let mut child_refs: Vec<TraitRef> = Vec::new();
-                            for head in index.query_target(store, target_type) {
+                            for head in index.query_target_observed(store, target_type, context.contextual_reads.as_mut().map(|reads| &mut reads.discovery)) {
                                 if head.exact_trait_ref.declaration == key.trait_ref.declaration || child_refs.contains(&head.exact_trait_ref) {
                                     continue;
                                 }
-                                let implies = crate::traits::instantiated_supertrait_closure(surfaces, &head.exact_trait_ref, store)
+                                let implies = crate::traits::instantiated_supertrait_closure_observed(surfaces, &head.exact_trait_ref, store, context.contextual_reads.as_mut().map(|reads| &mut reads.trait_surfaces))
                                     .is_some_and(|closure| closure.contains(&key.trait_ref));
                                 if implies {
                                     child_refs.push(head.exact_trait_ref.clone());
@@ -1543,6 +1558,9 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                         1 => {
                             let head = &matches[0];
                             if let Some(plan) = plans.get(&head.head_id) {
+                                if let Some(reads) = context.contextual_reads.as_mut() {
+                                    reads.witness_plans.insert(head.head_id.clone());
+                                }
                                 if !matches!(&plan.completeness, crate::impls::ConformanceCompleteness::Incomplete { .. }) {
                                     let generic_signature = plan.generic_signature.as_ref();
                                     let constraints = generic_signature.map_or(&[] as &[GenericConstraint], |s| &s.constraints);
@@ -1917,6 +1935,12 @@ pub fn prove_conformance_with_context(key: &GenericConformanceKey, context: &mut
         TypeTerm::SelfType(_) | TypeTerm::Infer(_) => None,
     };
     let key = normalized_key.as_ref().unwrap_or(key);
+
+    // Record before memo lookup, including failed, recursive and rejected
+    // candidate goals. This frontier never enters the global proof graph.
+    if let Some(reads) = &mut context.contextual_reads {
+        reads.goals.insert(key.clone());
+    }
 
     // Only the context-independent proof session publishes DB roots. Nested
     // propositions are observed before memo lookup so a memo hit remains a

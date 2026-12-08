@@ -742,6 +742,111 @@ fn advisory_disagreement_keeps_ready_formal_product_unchanged() {
 }
 
 #[test]
+fn advisory_block_literal_publishes_local_target_shape() {
+    let module = module_id();
+    let source = "class Probe {\n  run() -> Dynamic {\n    let block: (Int) -> Int = |x| { x + 1 }\n    block\n  }\n}\n";
+    let mut session = SemanticWorkspaceSession::new();
+    let update = session.update(input(module.clone(), source, 1)).expect("semantic test update should succeed");
+    assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);
+
+    let block_offset = source.find("|x|").expect("block literal source");
+    let site = update
+        .snapshot
+        .source_index
+        .expression_site_at(&module, block_offset)
+        .expect("canonical block expression site");
+    let fact = update.snapshot.advisory().expression(&site.id).expect("block advisory fact");
+    assert_eq!(fact.shape, ValueShape::BlockSite(site.id.clone()), "fact={fact:#?}");
+    assert_eq!(fact.confidence, AdvisoryConfidence::Exact);
+}
+
+#[test]
+fn advisory_higher_order_call_publishes_propagated_block_target() {
+    let module = module_id();
+    let source = "class Service {\n  init Self() { }\n  apply(_ f: (Int) -> Int) -> Int { f.call(1) }\n}\nclass Probe {\n  run() -> Int { Service().apply(|x| { x + 1 }) }\n}\n";
+    let mut session = SemanticWorkspaceSession::new();
+    let update = session.update(input(module.clone(), source, 1)).expect("semantic test update should succeed");
+    assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);
+
+    let block_offset = source.find("|x|").expect("block literal source");
+    let block_site = update
+        .snapshot
+        .source_index
+        .expression_site_at(&module, block_offset)
+        .expect("canonical block expression site");
+    let call_offset = source.find(".call").expect("higher-order call source") + 1;
+    let call_site = update
+        .snapshot
+        .source_index
+        .expression_site_at(&module, call_offset)
+        .expect("canonical higher-order call expression site");
+    let target = update
+        .snapshot
+        .advisory()
+        .higher_order_call(&call_site.id)
+        .expect("published higher-order call target");
+    assert_eq!(target.shape, ValueShape::BlockSite(block_site.id.clone()), "target={target:#?}");
+}
+
+#[test]
+fn advisory_higher_order_call_joins_two_block_targets_deterministically() {
+    let module = module_id();
+    let source = "class Service {\n  init Self() { }\n  apply(_ f: (Int) -> Int) -> Int { f.call(1) }\n}\nclass Probe {\n  run() -> Int {\n    let first: (Int) -> Int = |x| { x + 1 }\n    let second: (Int) -> Int = |x| { x + 2 }\n    Service().apply(first)\n    Service().apply(second)\n  }\n}\n";
+    let mut session = SemanticWorkspaceSession::new();
+    let update = session.update(input(module.clone(), source, 1)).expect("semantic test update should succeed");
+    assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);
+
+    let first_site = update
+        .snapshot
+        .source_index
+        .expression_site_at(&module, source.find("|x| { x + 1 }").expect("first block"))
+        .expect("first block site");
+    let second_site = update
+        .snapshot
+        .source_index
+        .expression_site_at(&module, source.find("|x| { x + 2 }").expect("second block"))
+        .expect("second block site");
+    let call_site = update
+        .snapshot
+        .source_index
+        .expression_site_at(&module, source.find(".call").expect("higher-order call") + 1)
+        .expect("higher-order call site");
+    let target = update.snapshot.advisory().higher_order_call(&call_site.id).expect("finite block-target set");
+    assert_eq!(
+        target.shape,
+        ValueShape::bounded_union([ValueShape::BlockSite(first_site.id.clone()), ValueShape::BlockSite(second_site.id.clone()),])
+    );
+}
+
+#[test]
+fn advisory_higher_order_call_union_overflow_falls_back_to_unknown() {
+    let module = module_id();
+    let source = "class Service {\n  init Self() { }\n  apply(_ f: (Int) -> Int) -> Int { f.call(1) }\n}\nclass Probe {\n  run() -> Int {\n    Service().apply(|x| { x + 1 })\n    Service().apply(|x| { x + 2 })\n    Service().apply(|x| { x + 3 })\n    Service().apply(|x| { x + 4 })\n    Service().apply(|x| { x + 5 })\n    Service().apply(|x| { x + 6 })\n    Service().apply(|x| { x + 7 })\n    Service().apply(|x| { x + 8 })\n    Service().apply(|x| { x + 9 })\n  }\n}\n";
+    let mut session = SemanticWorkspaceSession::new();
+    let update = session.update(input(module.clone(), source, 1)).expect("semantic test update should succeed");
+    assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);
+
+    let service = DeclarationId::new(module.clone(), "Service".into());
+    let apply = CallableId::new(
+        service,
+        Selector::method("apply", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Instance,
+    );
+    let summary = update.snapshot.advisory().callable(&apply).expect("Service.apply advisory summary");
+    assert_eq!(summary.parameters[0].1.shape, ValueShape::Unknown, "summary={summary:#?}");
+
+    let call_site = update
+        .snapshot
+        .source_index
+        .expression_site_at(&module, source.find(".call").expect("higher-order call") + 1)
+        .expect("higher-order call site");
+    assert!(
+        update.snapshot.advisory().higher_order_call(&call_site.id).is_none(),
+        "unknown target sets must retain ordinary Function.call without HOF admission"
+    );
+}
+
+#[test]
 fn advisory_parameter_transfer_reaches_tail_return_product() {
     let module = module_id();
     let source = "class Product { init Self() { } }\nclass Service { init Self() { } consume(_ value: Dynamic) -> Dynamic { value } }\nclass Probe { run() -> Dynamic { Service().consume(Product()) } }\n";

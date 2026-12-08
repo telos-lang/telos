@@ -372,6 +372,8 @@ pub const fn canonical_query_persistence(kind: QueryKind) -> CanonicalQueryPersi
         | QueryKind::CheckedStaticBody => CanonicalQueryPersistence::OpenWorld,
         QueryKind::SemanticComponent
         | QueryKind::ConformanceCandidateCatalog
+        | QueryKind::DerivedDispatchCandidates
+        | QueryKind::ConformanceDiscovery
         | QueryKind::ConstructorInitialization
         | QueryKind::AttributeArgument
         | QueryKind::CallableEffects

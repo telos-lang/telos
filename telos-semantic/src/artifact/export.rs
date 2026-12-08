@@ -1,6 +1,10 @@
 //! Semantic-owned artifact export for structural primary contracts (`PERF003.C2.P7.T7.A`).
 
 mod explanation;
+#[cfg(any(test, feature = "perf-observability"))]
+mod checked_body_frontier;
+#[cfg(any(test, feature = "perf-observability"))]
+mod checked_body_roundtrip;
 pub(super) mod proof;
 
 use crate::data_semantics::{DataComponentSemantic, DataConstructorParameter, DataProductContribution, DataSemanticTable, DataShape};
@@ -3763,11 +3767,7 @@ fn export_callable_analysis_record(
             .iter()
             .map(|value| to_stable_callable_with_context(value, types.identity_context()))
             .collect(),
-        semantic_dependencies: analysis
-            .semantic_dependencies
-            .iter()
-            .map(|dependency| export_static_semantic_dependency(dependency, types))
-            .collect::<Result<_, _>>()?,
+        semantic_dependencies: export_ordered_semantic_dependencies(&analysis.semantic_dependencies, types)?,
     })
 }
 
@@ -4555,6 +4555,22 @@ fn export_static_case_domain(
             declaration: export_associated_static_domain_declaration(declaration, identity),
         },
     }
+}
+
+/// The checker records a set of observations ordered by native identities.
+fn export_ordered_semantic_dependencies(
+    dependencies: &[crate::checker::analysis::SemanticDependency],
+    types: &TypeExportContext<'_>,
+) -> Result<Vec<telos_compiler_artifact::semantic::world::StaticSemanticDependencyV1>, ArtifactError> {
+    let mut portable = dependencies
+        .iter()
+        .map(|dependency| {
+            let dependency = export_static_semantic_dependency(dependency, types)?;
+            Ok((dependency.canonical_order_key()?, dependency))
+        })
+        .collect::<Result<Vec<_>, ArtifactError>>()?;
+    portable.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
+    Ok(portable.into_iter().map(|(_, dependency)| dependency).collect())
 }
 
 fn export_static_semantic_dependency(
@@ -5397,11 +5413,7 @@ pub fn export_semantic_world_scoped(
         {
             return Err(referential("static constant outcome or authority disagrees with its source product"));
         }
-        let dependencies = authority
-            .dependencies
-            .iter()
-            .map(|dependency| export_static_semantic_dependency(dependency, types))
-            .collect::<Result<Vec<_>, _>>()?;
+        let dependencies = export_ordered_semantic_dependencies(&authority.dependencies, types)?;
         let static_constant_reads = authority
             .static_constant_reads
             .iter()
@@ -6455,6 +6467,10 @@ pub fn export_semantic_world_v4_scoped(
         class_instantiations,
     };
     world.validate(limits)?;
+    #[cfg(feature = "perf-observability")]
+    if std::env::var_os("TELOS_CHECKED_BODY_ROUNDTRIP").is_some_and(|v| v == "1") {
+        checked_body_roundtrip::probe_package(projection, &world, module_world, limits);
+    }
     Ok(world)
 }
 

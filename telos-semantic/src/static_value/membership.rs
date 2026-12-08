@@ -529,6 +529,7 @@ mod tests {
         let parameter = types.intern_type_parameter(TypeParameterData::new(owner, 0, "T", KindId::TYPE));
         let open = types.parameter_form(parameter);
         let int = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
+        let _string = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::String));
         let target = types.union(&[open, int]);
         let hit = values.intern_int(7);
         let miss = values.intern_string("unknown");
@@ -553,6 +554,7 @@ mod tests {
         let parameter = types.intern_type_parameter(TypeParameterData::new(owner, 0, "T", KindId::TYPE));
         let open = types.parameter_form(parameter);
         let int = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
+        let _string = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::String));
         let target = types.intersection(&[open, int]);
         let hit = values.intern_int(7);
         let miss = values.intern_string("definitely-not-an-int");
@@ -580,6 +582,7 @@ mod tests {
         let parameter = types.intern_type_parameter(TypeParameterData::new(owner, 0, "T", KindId::TYPE));
         let open = types.parameter_form(parameter);
         let int = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
+        let _string = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::String));
         let tuple = types.open_tuple(
             Box::new([TupleTypeElement::unlabeled(int)]),
             AnonymousTupleRemainder::Typed(open),

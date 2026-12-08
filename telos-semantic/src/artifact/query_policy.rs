@@ -38,7 +38,7 @@ pub const fn portable_query_kind(kind: QueryKind) -> Option<PortableQueryKindV1>
         QueryKind::ConformanceDispatch => PortableQueryKindV1::ConformanceDispatch,
         QueryKind::EffectiveWitnessRoute => return None,
         QueryKind::TraitDispatchBucket => PortableQueryKindV1::TraitDispatchBucket,
-        QueryKind::ConformanceCandidateCatalog => return None,
+        QueryKind::ConformanceCandidateCatalog | QueryKind::DerivedDispatchCandidates | QueryKind::ConformanceDiscovery => return None,
         QueryKind::GenericConformance => PortableQueryKindV1::GenericConformance,
         QueryKind::CallableDefinition => PortableQueryKindV1::CallableDefinition,
         QueryKind::HierarchyEdge => PortableQueryKindV1::HierarchyEdge,
@@ -200,7 +200,7 @@ mod tests {
     #[test]
     fn current_query_kind_inventory_has_one_explicit_portable_disposition_each() {
         let mapped = QueryKind::ALL.into_iter().filter_map(portable_query_kind).collect::<BTreeSet<_>>();
-        assert_eq!(QueryKind::count(), 52);
+        assert_eq!(QueryKind::count(), 54);
         assert_eq!(mapped.len(), 50);
         assert!(mapped.iter().all(|kind| PortableQueryKindV1::from_raw(*kind as u16) == Some(*kind)));
         assert!(
@@ -210,6 +210,8 @@ mod tests {
         );
         assert_eq!(portable_query_kind(QueryKind::EffectiveWitnessRoute), None);
         assert_eq!(portable_query_kind(QueryKind::ConformanceCandidateCatalog), None);
+        assert_eq!(portable_query_kind(QueryKind::DerivedDispatchCandidates), None);
+        assert_eq!(portable_query_kind(QueryKind::ConformanceDiscovery), None);
     }
 
     #[test]
@@ -220,8 +222,8 @@ mod tests {
     }
 
     #[test]
-    fn all_52_query_kinds_have_an_explicit_persistence_contract() {
-        assert_eq!(QueryKind::ALL.len(), 52);
+    fn all_query_kinds_have_an_explicit_persistence_contract() {
+        assert_eq!(QueryKind::ALL.len(), 54);
         for kind in QueryKind::ALL {
             let _ = canonical_query_persistence(kind);
         }
@@ -235,6 +237,8 @@ mod tests {
         );
         for kind in [
             QueryKind::ConformanceCandidateCatalog,
+            QueryKind::DerivedDispatchCandidates,
+            QueryKind::ConformanceDiscovery,
             QueryKind::ModuleBehaviorCatalog,
             QueryKind::ModuleBehaviorRoute,
         ] {

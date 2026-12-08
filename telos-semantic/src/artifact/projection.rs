@@ -227,7 +227,7 @@ pub fn query_owner_module(key: &QueryKey) -> Option<&ModuleId> {
         Q::ResolvedImport(site) => &site.importer,
         Q::AttributeArgument(argument) => argument.module(),
         Q::CallableDeclarationContract(callable) => callable.module(),
-        Q::TraitDispatchBucket(_) | Q::GenericConformance(_) | Q::EffectiveWitnessRoute(_) => return None,
+        Q::TraitDispatchBucket(_) | Q::GenericConformance(_) | Q::EffectiveWitnessRoute(_) | Q::DerivedDispatchCandidates(..) | Q::ConformanceDiscovery(_) => return None,
     })
 }
 

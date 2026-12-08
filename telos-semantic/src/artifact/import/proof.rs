@@ -26,15 +26,17 @@ pub(in crate::artifact) fn import_callable_proofs(
         &record.pattern_site_resolutions,
         body,
         relocation,
+        CallableBindingRelocation::default(),
         allocations,
     )
 }
 
-pub(in crate::artifact) fn import_callable_proofs_v2(
+pub(super) fn import_callable_proofs_v2(
     record: &wire::CallableAnalysisRecordV2,
     body: crate::identity::BodyId,
     relocation: &TypeRelocation,
     limits: &ValidationLimits,
+    binding_relocation: CallableBindingRelocation<'_>,
     allocations: &mut AllocationBudget,
 ) -> Result<ImportedCallableProofs, ArtifactError> {
     record.validate_proof_graph(limits)?;
@@ -44,6 +46,7 @@ pub(in crate::artifact) fn import_callable_proofs_v2(
         &record.pattern_site_resolutions,
         body,
         relocation,
+        binding_relocation,
         allocations,
     )
 }
@@ -54,10 +57,12 @@ fn import_callable_proofs_parts(
     pattern_site_resolutions: &[wire::CallablePatternSiteResolutionV1],
     body: crate::identity::BodyId,
     relocation: &TypeRelocation,
+    binding_relocation: CallableBindingRelocation<'_>,
     allocations: &mut AllocationBudget,
 ) -> Result<ImportedCallableProofs, ArtifactError> {
     let mut child = allocations.child(allocations.remaining());
     let mut import = ProofImport {
+        binding_relocation,
         relocation,
         allocations: &mut child,
     };
@@ -157,6 +162,7 @@ fn usefulness(value: &wire::CallablePatternUsefulnessV1) -> native::PatternUsefu
     }
 }
 struct ProofImport<'a> {
+    binding_relocation: CallableBindingRelocation<'a>,
     relocation: &'a TypeRelocation,
     allocations: &'a mut AllocationBudget,
 }
@@ -175,6 +181,7 @@ pub(in crate::artifact) fn import_static_definition_pattern_table(
             return Err(referential("imported static definition proof graph belongs to another declaration"));
         }
         let mut import = ProofImport {
+            binding_relocation: CallableBindingRelocation::default(),
             relocation,
             allocations: &mut child,
         };
@@ -214,6 +221,7 @@ pub(in crate::artifact) fn import_static_definition_pattern_table(
             bindings.push((crate::identity::BindingId(binding.binding), binding.slot));
         }
         let pattern = ProofImport {
+            binding_relocation: CallableBindingRelocation::default(),
             relocation,
             allocations: &mut child,
         }
@@ -234,7 +242,7 @@ pub(super) fn import_static_callable_pattern(
     relocation: &TypeRelocation,
     allocations: &mut AllocationBudget,
 ) -> Result<FrozenPatternResolution, ArtifactError> {
-    ProofImport { relocation, allocations }.pattern(pattern)
+    ProofImport { binding_relocation: CallableBindingRelocation::default(), relocation, allocations }.pattern(pattern)
 }
 
 impl ProofImport<'_> {
@@ -407,7 +415,7 @@ impl ProofImport<'_> {
     fn bindings(&mut self, bindings: &[wire::CallablePatternBindingV1]) -> Result<Box<[FrozenPatternBinding]>, ArtifactError> {
         self.map_boxed(bindings, |import, binding| {
             Ok(native::PatternBindingResolution {
-                binding: BindingId(binding.binding),
+                binding: import.binding_relocation.binding(binding.binding)?,
                 name: import.allocations.boxed_str(&binding.name).map_err(allocation_error)?,
                 knowledge: import.knowledge(&binding.knowledge)?,
                 local_type: binding.local_type.as_ref().map(|term| import.local(term)).transpose()?,
@@ -421,7 +429,7 @@ impl ProofImport<'_> {
             P::Wildcard => native::PatternResolution::Wildcard,
             P::Char { value } => native::PatternResolution::Char(char::from_u32(*value).ok_or_else(|| referential("invalid pattern character"))?),
             P::Binding { binding, name, knowledge } => native::PatternResolution::Binding {
-                binding: BindingId(*binding),
+                binding: self.binding_relocation.binding(*binding)?,
                 name: self.allocations.boxed_str(name).map_err(allocation_error)?,
                 knowledge: self.knowledge(knowledge)?,
             },
@@ -474,7 +482,7 @@ impl ProofImport<'_> {
                             bound,
                             viewer,
                         } => crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::RuntimeCarrier {
-                            binding: BindingId(*target_binding),
+                            binding: self.binding_relocation.binding(*target_binding)?,
                             carrier_type: self.relocation.ty(*carrier_type)?,
                             bound: self.relocation.ty(*bound)?,
                             viewer: import_stable_module_with_allocation_budget(viewer, self.allocations)?,
@@ -482,7 +490,7 @@ impl ProofImport<'_> {
                     }),
                 };
                 native::PatternResolution::TypeTest(native::ResolvedTypeTestPattern {
-                    binding: BindingId(*binding),
+                    binding: self.binding_relocation.binding(*binding)?,
                     name: self.allocations.boxed_str(name).map_err(allocation_error)?,
                     knowledge: self.knowledge(knowledge)?,
                     subject_type: self.relocation.ty(*subject_type)?,
@@ -711,6 +719,7 @@ mod tests {
         let build = |budget: &mut AllocationBudget| -> Result<Vec<ProofFieldKey>, ArtifactError> {
             let mut child = budget.child(budget.remaining());
             let mut import = ProofImport {
+                binding_relocation: CallableBindingRelocation::default(),
                 relocation: &relocation,
                 allocations: &mut child,
             };

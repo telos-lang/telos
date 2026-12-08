@@ -1404,6 +1404,7 @@ mod tests {
             witness_plans: &witness_plans,
             trait_surfaces: &trait_surfaces,
             derived_conformance_rules: &derived_conformance_rules,
+            derived_candidates: None,
             callable_signatures: None,
         };
         let declarations = DeclarationTypeTable::new();

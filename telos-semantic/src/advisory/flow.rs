@@ -44,6 +44,8 @@ pub struct AdvisoryFlowProduct {
     pub returns: Vec<AdvisoryFact>,
     /// Canonical call targets keyed by the exact selector/name source range.
     pub call_targets: Vec<(SourceRange, CallableId)>,
+    /// Closed block-target facts keyed by canonical higher-order call expression site.
+    pub higher_order_calls: BTreeMap<SourceSiteId, AdvisoryFact>,
     /// Parameter facts contributed by resolved call sites in this traversal.
     pub parameter_contributions: BTreeMap<AdvisoryParameterSlot, AdvisoryFact>,
     /// Advisory facts observed for implicit field assignments.
@@ -139,6 +141,8 @@ fn analyze_expression(expr: &telos_ast::ast::Expr, context: &AdvisoryFlowContext
     let scope = context.scope_index.scope_at(expr.range().start);
     let calls = RefCell::new(Vec::new());
     let observe_call = |call: AdvisoryCallObservation| calls.borrow_mut().push(call);
+    let higher_order_calls = RefCell::new(Vec::new());
+    let observe_higher_order_call = |range, fact| higher_order_calls.borrow_mut().push((range, fact));
     let expressions = RefCell::new(Vec::new());
     let observe_expression = |range, fact| expressions.borrow_mut().push((range, fact));
     let field_writes = RefCell::new(Vec::new());
@@ -160,12 +164,22 @@ fn analyze_expression(expr: &telos_ast::ast::Expr, context: &AdvisoryFlowContext
         resolve_module_member: context.resolve_module_member,
         resolve_method_family: context.resolve_method_family,
         call_observer: Some(&observe_call),
+        higher_order_call_observer: Some(&observe_higher_order_call),
         expression_observer: Some(&observe_expression),
         field_observer: Some(&observe_field),
     };
     let fact = analyze_expr(expr, &expression_context);
     for call in calls.into_inner() {
         record_call_contributions(product, context, call);
+    }
+    for (range, observed) in higher_order_calls.into_inner() {
+        if let Some(site) = (context.source_site_for_range)(range) {
+            product
+                .higher_order_calls
+                .entry(site)
+                .and_modify(|old| *old = old.join(&observed))
+                .or_insert(observed);
+        }
     }
     for (range, observed) in expressions.into_inner() {
         if let Some(site) = (context.source_site_for_range)(range) {

@@ -214,8 +214,8 @@ pub(crate) fn reconstruct_structural_query_products(
 
     for root in &image.supported_roots {
         let imported = match root.key.kind {
-            Kind::DataDeclaration => reconstruct_data_root(root, aggregates, owners, world, empty_diagnostics.clone(), allocations)?,
-            Kind::EnumDeclaration => reconstruct_enum_root(root, aggregates, owners, world, empty_diagnostics.clone(), allocations)?,
+            Kind::DataDeclaration => reconstruct_data_root(root, aggregates, store, owners, world, empty_diagnostics.clone(), allocations)?,
+            Kind::EnumDeclaration => reconstruct_enum_root(root, aggregates, store, owners, world, empty_diagnostics.clone(), allocations)?,
             Kind::AssociatedSurface => reconstruct_associated_surface_root(root, associated, owners, world)?,
             Kind::TypeMemberDeclaration => reconstruct_type_member_root(root, associated, owners, world)?,
             Kind::CallableDefinition => reconstruct_callable_definition_root(root, callables, store, owners, world)?,
@@ -242,6 +242,7 @@ pub(crate) fn reconstruct_structural_query_products(
             Kind::DataDeclaration => Some(reconstruct_data_evidence(
                 evidence,
                 aggregates,
+                store,
                 owners,
                 world,
                 empty_diagnostics.clone(),
@@ -250,6 +251,7 @@ pub(crate) fn reconstruct_structural_query_products(
             Kind::EnumDeclaration => Some(reconstruct_enum_evidence(
                 evidence,
                 aggregates,
+                store,
                 owners,
                 world,
                 empty_diagnostics.clone(),
@@ -359,6 +361,7 @@ pub(crate) fn reconstruct_structural_query_products(
 fn reconstruct_data_root(
     root: &QueryRootEntryV4,
     aggregates: &super::semantic_import::ImportedSemanticAggregates,
+    store: &TypeStore,
     owners: &StableOwnerCatalog<'_>,
     world: &SemanticWorldV4,
     diagnostics: Arc<[SemanticDiagnostic]>,
@@ -371,14 +374,15 @@ fn reconstruct_data_root(
         return Err(invalid("data query root did not relocate to DataDeclaration"));
     };
     let product = data_product(owner, aggregates, diagnostics, allocations)?;
-    let input_fingerprint = data_declaration_input_fingerprint(&product);
-    let product_fingerprint = data_declaration_product_fingerprint(&product);
+    let input_fingerprint = data_declaration_input_fingerprint(&product, store);
+    let product_fingerprint = data_declaration_product_fingerprint(&product, store);
     Ok(ready(key, input_fingerprint, product_fingerprint, SemanticProduct::DataDeclaration(product)))
 }
 
 fn reconstruct_enum_root(
     root: &QueryRootEntryV4,
     aggregates: &super::semantic_import::ImportedSemanticAggregates,
+    store: &TypeStore,
     owners: &StableOwnerCatalog<'_>,
     world: &SemanticWorldV4,
     diagnostics: Arc<[SemanticDiagnostic]>,
@@ -391,14 +395,15 @@ fn reconstruct_enum_root(
         return Err(invalid("enum query root did not relocate to EnumDeclaration"));
     };
     let product = enum_product(owner, aggregates, diagnostics, allocations)?;
-    let input_fingerprint = enum_declaration_input_fingerprint(&product);
-    let product_fingerprint = enum_declaration_product_fingerprint(&product);
+    let input_fingerprint = enum_declaration_input_fingerprint(&product, store);
+    let product_fingerprint = enum_declaration_product_fingerprint(&product, store);
     Ok(ready(key, input_fingerprint, product_fingerprint, SemanticProduct::EnumDeclaration(product)))
 }
 
 fn reconstruct_data_evidence(
     evidence: &DependencyEvidenceEntryV4,
     aggregates: &super::semantic_import::ImportedSemanticAggregates,
+    store: &TypeStore,
     owners: &StableOwnerCatalog<'_>,
     world: &SemanticWorldV4,
     diagnostics: Arc<[SemanticDiagnostic]>,
@@ -411,14 +416,15 @@ fn reconstruct_data_evidence(
         return Err(invalid("data dependency evidence did not relocate to DataDeclaration"));
     };
     let product = data_product(owner, aggregates, diagnostics, allocations)?;
-    let input_fingerprint = data_declaration_input_fingerprint(&product);
-    let product_fingerprint = data_declaration_product_fingerprint(&product);
+    let input_fingerprint = data_declaration_input_fingerprint(&product, store);
+    let product_fingerprint = data_declaration_product_fingerprint(&product, store);
     Ok(ready(key, input_fingerprint, product_fingerprint, SemanticProduct::DataDeclaration(product)))
 }
 
 fn reconstruct_enum_evidence(
     evidence: &DependencyEvidenceEntryV4,
     aggregates: &super::semantic_import::ImportedSemanticAggregates,
+    store: &TypeStore,
     owners: &StableOwnerCatalog<'_>,
     world: &SemanticWorldV4,
     diagnostics: Arc<[SemanticDiagnostic]>,
@@ -431,8 +437,8 @@ fn reconstruct_enum_evidence(
         return Err(invalid("enum dependency evidence did not relocate to EnumDeclaration"));
     };
     let product = enum_product(owner, aggregates, diagnostics, allocations)?;
-    let input_fingerprint = enum_declaration_input_fingerprint(&product);
-    let product_fingerprint = enum_declaration_product_fingerprint(&product);
+    let input_fingerprint = enum_declaration_input_fingerprint(&product, store);
+    let product_fingerprint = enum_declaration_product_fingerprint(&product, store);
     Ok(ready(key, input_fingerprint, product_fingerprint, SemanticProduct::EnumDeclaration(product)))
 }
 

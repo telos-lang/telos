@@ -775,6 +775,8 @@ pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow 
         | QueryKind::CheckedStaticBody => (QueryArtifactDisposition::OmittedOpenWorld, ArtifactAuthorityDisposition::IntentionallyOmitted),
         QueryKind::SemanticComponent
         | QueryKind::ConformanceCandidateCatalog
+        | QueryKind::DerivedDispatchCandidates
+        | QueryKind::ConformanceDiscovery
         | QueryKind::ConstructorInitialization
         | QueryKind::CallableEffects
         | QueryKind::CallableControl
@@ -810,7 +812,7 @@ pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow 
 }
 
 /// Static array of query kind dispositions in [`QueryKind::ALL`] order.
-pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 52] = [
+pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 54] = [
     query_kind_disposition(QueryKind::ParsedModule),
     query_kind_disposition(QueryKind::UnlinkedInterface),
     query_kind_disposition(QueryKind::ResolvedImports),
@@ -863,6 +865,8 @@ pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 52] = [
     query_kind_disposition(QueryKind::ModuleStaticBindingCatalog),
     query_kind_disposition(QueryKind::ModuleStaticBindings),
     query_kind_disposition(QueryKind::CheckedStaticBody),
+    query_kind_disposition(QueryKind::DerivedDispatchCandidates),
+    query_kind_disposition(QueryKind::ConformanceDiscovery),
 ];
 
 /// Compiler attachment family manifest.
@@ -1185,7 +1189,7 @@ mod tests {
 
     #[test]
     fn artifact_manifest_covers_every_query_kind() {
-        assert_eq!(QueryKind::ALL.len(), 52);
+        assert_eq!(QueryKind::ALL.len(), 54);
         for kind in QueryKind::ALL {
             let row = query_kind_disposition(kind);
             assert_eq!(row.kind, kind);
@@ -1199,6 +1203,8 @@ mod tests {
         }
         for kind in [
             QueryKind::ConformanceCandidateCatalog,
+            QueryKind::DerivedDispatchCandidates,
+            QueryKind::ConformanceDiscovery,
             QueryKind::ModuleBehaviorCatalog,
             QueryKind::ModuleBehaviorRoute,
         ] {

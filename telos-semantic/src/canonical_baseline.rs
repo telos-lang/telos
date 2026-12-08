@@ -84,6 +84,15 @@ pub fn canonical_universe_semantic_baseline() -> &'static CanonicalUniverseSeman
     CANONICAL_UNIVERSE_SEMANTIC_BASELINE.get_or_init(|| {
         #[cfg(any(test, feature = "test-timings"))]
         crate::instrumentation::record_baseline_build();
+        #[cfg(feature = "perf-observability")]
+        {
+            let perf = telos_observability::PerfContext::current_thread();
+            if perf.collects_details() {
+                return perf.with_span(telos_observability::PerfPhase::CanonicalUniverseBaselineBuild, |_| {
+                    CanonicalUniverseSemanticBaseline::build_with_provider(telos_modules::UniverseSourceProvider::new())
+                });
+            }
+        }
         CanonicalUniverseSemanticBaseline::build_with_provider(telos_modules::UniverseSourceProvider::new())
     })
 }

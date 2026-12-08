@@ -100,6 +100,8 @@ pub struct AdvisoryExpressionContext<'a> {
     pub resolve_method_family: Option<MethodFamilyResolver<'a>>,
     /// Observes resolved call arguments for compiler-owned parameter transfer.
     pub call_observer: Option<&'a dyn Fn(AdvisoryCallObservation)>,
+    /// Observes calls through a closed snapshot-local block target set.
+    pub higher_order_call_observer: Option<&'a dyn Fn(SourceRange, AdvisoryFact)>,
     /// Observes every nested expression fact for source-site publication.
     pub expression_observer: Option<&'a dyn Fn(SourceRange, AdvisoryFact)>,
     /// Observes implicit field writes so the workspace can publish field facts.
@@ -347,6 +349,12 @@ fn analyze_non_binary_expr(expr: &Expr, context: &AdvisoryExpressionContext<'_>)
         Expr::MethodCall(call) => {
             let receiver = analyze_expr(&call.object, context);
             let arguments = call.args.iter().map(|arg| analyze_pack(arg, context)).collect::<Vec<_>>();
+            if call.method == "call"
+                && receiver.shape.is_block_target_set()
+                && let Some(observer) = context.higher_order_call_observer
+            {
+                observer(call.range, receiver.clone());
+            }
             resolved_call_or_unknown_with_shape(call.range, call.method_range, &receiver.shape, &call.method, &call.args, &arguments, context)
         }
         Expr::UnqualifiedCall(call) => {
@@ -416,7 +424,10 @@ fn analyze_non_binary_expr(expr: &Expr, context: &AdvisoryExpressionContext<'_>)
             for statement in &block.body {
                 let _ = analyze_statement(statement, context);
             }
-            unknown_at(context, range)
+            let Some(site) = (context.source_site_for_range)(range) else {
+                return unknown_at(context, range);
+            };
+            syntax_fact(context, ValueShape::BlockSite(site), range)
         }
         Expr::IfLet(if_let) => {
             let _ = analyze_expr(&if_let.value, context);

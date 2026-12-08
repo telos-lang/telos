@@ -959,6 +959,17 @@ impl Eq for TraitSurfaceTable {}
 /// the parent application is `Parent<T>` for `Child<T>`, then `Parent<Int>`
 /// for an exact `Child<Int>` reference.
 pub(crate) fn instantiated_supertrait_closure(surfaces: &TraitSurfaceTable, trait_ref: &TraitRef, store: &mut TypeStore) -> Option<Vec<TraitRef>> {
+    instantiated_supertrait_closure_observed(surfaces, trait_ref, store, None)
+}
+
+/// Collect the existing contracts actually traversed, including unsuccessful
+/// implication searches. Missing surfaces require separate absence authority.
+pub(crate) fn instantiated_supertrait_closure_observed(
+    surfaces: &TraitSurfaceTable,
+    trait_ref: &TraitRef,
+    store: &mut TypeStore,
+    mut reads: Option<&mut std::collections::BTreeSet<DeclarationId>>,
+) -> Option<Vec<TraitRef>> {
     fn visit(
         surfaces: &TraitSurfaceTable,
         current: &TraitRef,
@@ -966,6 +977,7 @@ pub(crate) fn instantiated_supertrait_closure(surfaces: &TraitSurfaceTable, trai
         path: &mut Vec<DeclarationId>,
         seen: &mut std::collections::BTreeSet<TraitRef>,
         closure: &mut Vec<TraitRef>,
+        reads: &mut Option<&mut std::collections::BTreeSet<DeclarationId>>,
     ) -> bool {
         if path.contains(&current.declaration) {
             return false;
@@ -973,6 +985,9 @@ pub(crate) fn instantiated_supertrait_closure(surfaces: &TraitSurfaceTable, trai
         let Some(surface) = surfaces.get(&current.declaration) else {
             return false;
         };
+        if let Some(reads) = reads.as_deref_mut() {
+            reads.insert(current.declaration.clone());
+        }
         let parameters = surface.generic_signature.as_ref().map_or(&[][..], |signature| signature.parameters.as_ref());
         if parameters.len() != current.arguments.len() {
             return false;
@@ -992,7 +1007,7 @@ pub(crate) fn instantiated_supertrait_closure(surfaces: &TraitSurfaceTable, trai
             }
             if seen.insert(instantiated.clone()) {
                 closure.push(instantiated.clone());
-                if !visit(surfaces, &instantiated, store, path, seen, closure) {
+                if !visit(surfaces, &instantiated, store, path, seen, closure, reads) {
                     path.pop();
                     return false;
                 }
@@ -1008,7 +1023,7 @@ pub(crate) fn instantiated_supertrait_closure(surfaces: &TraitSurfaceTable, trai
     let mut closure = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
     let mut path = Vec::new();
-    visit(surfaces, trait_ref, store, &mut path, &mut seen, &mut closure).then_some(closure)
+    visit(surfaces, trait_ref, store, &mut path, &mut seen, &mut closure, &mut reads).then_some(closure)
 }
 
 impl TraitSurfaceTable {

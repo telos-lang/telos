@@ -1196,6 +1196,21 @@ impl SemanticDb {
         }
     }
 
+    /// Validates a detached candidate's original observations against the
+    /// receiving generation without publishing or mutating query state.
+    ///
+    /// This deliberately shares the live-publication validator: an explicitly
+    /// current empty product is valid negative evidence, while missing or
+    /// noncurrent authority yields a stale observation with `current: None`.
+    pub(crate) fn validate_observations_for_acquisition(
+        &self,
+        dependent: &QueryKey,
+        observations: impl IntoIterator<Item = SemanticObservation>,
+    ) -> Result<(), LivePublicationError> {
+        self.checked_observation_edges(dependent, self.revision, observations)
+            .map(|_| ())
+    }
+
     fn checked_observation_edges(
         &self,
         key: &QueryKey,
@@ -1778,6 +1793,7 @@ pub(crate) fn query_key_module(key: &QueryKey) -> Option<&ModuleId> {
         QueryKey::ConformanceDispatch(impl_id) => Some(&impl_id.source_impl.module),
         QueryKey::EffectiveWitnessRoute(route) => Some(&route.head.source_impl.module),
         QueryKey::GenericConformance(key) => Some(&key.trait_ref.declaration.module),
+        QueryKey::DerivedDispatchCandidates(..) | QueryKey::ConformanceDiscovery(_) => None,
         QueryKey::TraitDispatchBucket(bucket) => match &bucket.target_family {
             crate::trait_dispatch::TraitDispatchTargetFamily::Declaration(decl) => Some(&decl.module),
             crate::trait_dispatch::TraitDispatchTargetFamily::ExactEnumCase(variant) => Some(&variant.owner.module),
@@ -2086,6 +2102,89 @@ mod transaction_tests {
         assert!(db.is_current(&leaf));
         assert_eq!(db.dependency_fingerprint(&root), Some(a));
         assert_eq!(db.index().dependencies_of(&middle).unwrap()[0].observed_fingerprint, a);
+    }
+
+    #[test]
+    fn detached_observation_validation_distinguishes_current_stale_and_unavailable_authority() {
+        use crate::db::SemanticObservation;
+        use crate::db::state::{LivePublicationError, QueryValue};
+
+        let module = ModuleId::universe_root();
+        let authority = QueryKey::PublicExport(module.clone(), "frontier-authority".to_owned());
+        let missing = QueryKey::PublicExport(module.clone(), "frontier-missing".to_owned());
+        let dependent = QueryKey::PublicExport(module, "detached-body".to_owned());
+        let mut db = SemanticDb::new();
+        let revision = db.begin_revision();
+        let input = InputFingerprint::new(1);
+        let current = ProductFingerprint::new(11);
+        let stale = ProductFingerprint::new(12);
+
+        // An explicitly published empty product is authoritative negative
+        // evidence; absence of a product is not.
+        db.publish_ready(
+            authority.clone(),
+            revision,
+            input,
+            current,
+            QueryValue::from_bytes([]),
+            [],
+        )
+        .expect("empty authority publishes");
+
+        db.validate_observations_for_acquisition(
+            &dependent,
+            [SemanticObservation {
+                dependency: authority.clone(),
+                observed_fingerprint: current,
+            }],
+        )
+        .expect("exact current observation validates");
+
+        assert!(matches!(
+            db.validate_observations_for_acquisition(
+                &dependent,
+                [SemanticObservation {
+                    dependency: authority.clone(),
+                    observed_fingerprint: stale,
+                }],
+            ),
+            Err(LivePublicationError::StaleObservation {
+                dependency,
+                observed,
+                current: Some(actual),
+            }) if dependency == authority && observed == stale && actual == current
+        ));
+
+        assert!(matches!(
+            db.validate_observations_for_acquisition(
+                &dependent,
+                [SemanticObservation {
+                    dependency: missing.clone(),
+                    observed_fingerprint: current,
+                }],
+            ),
+            Err(LivePublicationError::StaleObservation {
+                dependency,
+                current: None,
+                ..
+            }) if dependency == missing
+        ));
+
+        db.begin_revision();
+        assert!(matches!(
+            db.validate_observations_for_acquisition(
+                &dependent,
+                [SemanticObservation {
+                    dependency: authority.clone(),
+                    observed_fingerprint: current,
+                }],
+            ),
+            Err(LivePublicationError::StaleObservation {
+                dependency,
+                current: None,
+                ..
+            }) if dependency == authority
+        ));
     }
 
     #[test]

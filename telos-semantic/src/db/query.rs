@@ -5,7 +5,7 @@ use crate::checker::analysis::{CallableAnalysis, CallableAnalysisStatus};
 use crate::db::budget::{CancellationToken, QueryBudget};
 use crate::db::key::{EffectiveWitnessRouteKey, InputFingerprint, ProductFingerprint, QueryKey};
 use crate::db::product::{DeclarationSurfaceProduct, EffectiveWitnessRouteProduct};
-use crate::db::state::{QueryOutcome, QueryState};
+use crate::db::state::{QueryOutcome, QueryState, QueryValue};
 use crate::db::{DependencyEdge, SemanticDb, SemanticProduct};
 use crate::declarations::{DeclarationTypeTable, TypeDeclarationShell};
 use crate::diagnostic::SemanticDiagnostic;
@@ -367,20 +367,53 @@ fn class_definition_for<'a>(unit: &'a ParsedModuleUnit, declaration: &Declaratio
     })
 }
 
+fn source_callable_member<'a>(class_def: &'a ClassDef, callable: &CallableId) -> Option<&'a telos_ast::ast::ClassMember> {
+    use telos_ast::ast::ClassMember;
+    let owner = callable.declaration_owner();
+    let mut ordinal = 0usize;
+    for member in &class_def.members {
+        let Some(base) = crate::checker::declaration_signature::callable_id_for_member(owner, member) else {
+            continue;
+        };
+        if matches!(member, ClassMember::Initializer(_)) {
+            if base == *callable {
+                return Some(member);
+            }
+        } else if base.same_entry(callable) {
+            if u32::try_from(ordinal).unwrap_or(u32::MAX) == callable.local.0 {
+                return Some(member);
+            }
+            ordinal += 1;
+        }
+    }
+    None
+}
+
+fn source_callable_function<'a>(unit: &'a ParsedModuleUnit, callable: &CallableId) -> Option<&'a telos_ast::ast::FunctionDef> {
+    let mut ordinal = 0u32;
+    for statement in &unit.program.statements {
+        let Statement::Function(function) = statement else { continue };
+        if crate::module_functions::callable_id_for_function(unit.id.clone(), function).is_some_and(|base| base.same_entry(callable)) {
+            if ordinal == callable.local.0 {
+                return Some(function);
+            }
+            ordinal += 1;
+        }
+    }
+    None
+}
+
 fn callable_source_has_computed_record_key(
     unit: &ParsedModuleUnit,
     callable: &CallableId,
+    source_member: Option<&telos_ast::ast::ClassMember>,
     effective_definition: Option<&crate::impls::EffectiveCallableDefinition>,
 ) -> bool {
-    if let Some(declaration_owner) = callable.try_declaration_owner()
-        && let Some(class_def) = class_definition_for(unit, declaration_owner)
-        && class_def.members.iter().any(|member| {
-            crate::checker::declaration_signature::callable_id_for_member_in(declaration_owner, &class_def.members, member).as_ref() == Some(callable)
-                && crate::checker::declaration_signature::callable_type_annotations(member)
-                    .into_iter()
-                    .any(crate::checker::declaration_signature::annotation_has_computed_record_key)
-        })
-    {
+    if source_member.is_some_and(|member| {
+        crate::checker::declaration_signature::callable_type_annotations(member)
+            .into_iter()
+            .any(crate::checker::declaration_signature::annotation_has_computed_record_key)
+    }) {
         return true;
     }
 
@@ -1518,10 +1551,11 @@ pub(crate) fn query_effective_witness_route(
 pub fn query_data_declaration(
     db: &mut SemanticDb,
     product: Arc<crate::db::product::DataDeclarationProduct>,
+    store: &TypeStore,
 ) -> QueryOutcome<Arc<crate::db::product::DataDeclarationProduct>> {
     let query_start = Instant::now();
     let key = QueryKey::DataDeclaration(product.info.owner.clone());
-    let input_fingerprint = crate::db::fingerprint::data_declaration_input_fingerprint(&product);
+    let input_fingerprint = crate::db::fingerprint::data_declaration_input_fingerprint(&product, store);
     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|p| p.as_data_declaration()) {
             db.metrics().record_hit();
@@ -1532,7 +1566,7 @@ pub fn query_data_declaration(
         db.discard_for_recompute(&key);
     }
     db.metrics().record_miss();
-    let product_fingerprint = crate::db::fingerprint::data_declaration_product_fingerprint(&product);
+    let product_fingerprint = crate::db::fingerprint::data_declaration_product_fingerprint(&product, store);
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
@@ -1549,10 +1583,11 @@ pub fn query_data_declaration(
 pub fn query_enum_declaration(
     db: &mut SemanticDb,
     product: Arc<crate::db::product::EnumDeclarationProduct>,
+    store: &TypeStore,
 ) -> QueryOutcome<Arc<crate::db::product::EnumDeclarationProduct>> {
     let query_start = Instant::now();
     let key = QueryKey::EnumDeclaration(product.info.owner.clone());
-    let input_fingerprint = crate::db::fingerprint::enum_declaration_input_fingerprint(&product);
+    let input_fingerprint = crate::db::fingerprint::enum_declaration_input_fingerprint(&product, store);
     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|p| p.as_enum_declaration()) {
             db.metrics().record_hit();
@@ -1563,7 +1598,7 @@ pub fn query_enum_declaration(
         db.discard_for_recompute(&key);
     }
     db.metrics().record_miss();
-    let product_fingerprint = crate::db::fingerprint::enum_declaration_product_fingerprint(&product);
+    let product_fingerprint = crate::db::fingerprint::enum_declaration_product_fingerprint(&product, store);
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
@@ -2836,6 +2871,7 @@ fn ensure_formal_semantic_dependency_current_with_policy(
                     info,
                     diagnostics: Arc::from(Vec::<SemanticDiagnostic>::new().into_boxed_slice()),
                 }),
+                store,
             ))
         }
         crate::checker::analysis::SemanticDependency::EnumDeclaration(declaration) => {
@@ -2857,6 +2893,7 @@ fn ensure_formal_semantic_dependency_current_with_policy(
                     variants: Arc::from(variants.into_boxed_slice()),
                     diagnostics: Arc::from(Vec::<SemanticDiagnostic>::new().into_boxed_slice()),
                 }),
+                store,
             ))
         }
         crate::checker::analysis::SemanticDependency::AssociatedSurface(declaration) => {
@@ -3017,6 +3054,44 @@ pub(crate) fn refresh_trait_dispatch_bucket_root(
     QueryOutcome::Ready(())
 }
 
+/// Publish a live-only guarded discovery root. Its fingerprint is independent
+/// of the existing portable explicit candidate bucket.
+pub(crate) fn refresh_derived_dispatch_candidates_root(
+    db: &mut SemanticDb,
+    selector: &telos_common::selector::Selector,
+    side: crate::identity::DispatchSide,
+    fingerprint: ProductFingerprint,
+) -> QueryOutcome<()> {
+    let key = QueryKey::DerivedDispatchCandidates(selector.clone(), side);
+    if db.ready_product_fingerprint(&key) == Some(fingerprint) && db.validate_ready(&key) {
+        return QueryOutcome::Ready(());
+    }
+    let mut hasher = StableHasher::new();
+    key.hash(&mut hasher);
+    let input = InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()));
+    if let Err(error) = db.publish_observed_ready(key.clone(), db.revision(), input, fingerprint,
+        crate::db::state::QueryValue::from_bytes([]), Vec::<crate::db::SemanticObservation>::new()) {
+        return query_failure(db, key, error);
+    }
+    QueryOutcome::Ready(())
+}
+
+/// Publish session-local discovery membership, independent of proof results.
+pub(crate) fn refresh_conformance_discovery_root(db: &mut SemanticDb, discovery: &crate::impls::ConformanceDiscoveryKey, fingerprint: ProductFingerprint) -> QueryOutcome<()> {
+    let key = QueryKey::ConformanceDiscovery(discovery.clone());
+    if db.ready_product_fingerprint(&key) == Some(fingerprint) && db.validate_ready(&key) {
+        return QueryOutcome::Ready(());
+    }
+    let mut hasher = StableHasher::new();
+    key.hash(&mut hasher);
+    let input = InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()));
+    if let Err(error) = db.publish_observed_ready(key.clone(), db.revision(), input, fingerprint,
+        crate::db::state::QueryValue::from_bytes([]), Vec::<crate::db::SemanticObservation>::new()) {
+        return query_failure(db, key, error);
+    }
+    QueryOutcome::Ready(())
+}
+
 /// Publishes the source-owned, body-independent conformance-candidate
 /// catalog for one module. Negative generic-conformance proofs observe this
 /// root so adding/removing/changing a formal conformance contribution wakes
@@ -3098,10 +3173,25 @@ pub(crate) fn refresh_guarded_conformance_root(
     QueryOutcome::Ready(())
 }
 
-fn generic_conformance_input_fingerprint(
+/// Prepare the exact candidate slice once for one immutable conformance view
+/// and proposition. Fingerprinting and dependency capture consume the same
+/// slice; neither the slice nor its native substitutions escape this request.
+fn generic_conformance_exact_matches(
     key: &crate::generic_evidence::GenericConformanceKey,
     view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
     store: &mut TypeStore,
+) -> Vec<crate::impls::ConformanceHeadMatch> {
+    match &key.subject {
+        crate::types::parameter::TypeTerm::Canonical(target) => view.conformance_index.query_exact(store, *target, &key.trait_ref),
+        _ => Vec::new(),
+    }
+}
+
+fn generic_conformance_input_fingerprint(
+    key: &crate::generic_evidence::GenericConformanceKey,
+    view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
+    store: &TypeStore,
+    matches: &[crate::impls::ConformanceHeadMatch],
 ) -> InputFingerprint {
     let mut hasher = telos_type_meta::stable_hash::StableHasher::new();
     key.hash(&mut hasher);
@@ -3120,26 +3210,21 @@ fn generic_conformance_input_fingerprint(
     // target/TraitRef and impl substitution. This makes a newly added exact
     // candidate visible even when the previous proof was negative and had no
     // selected ConformanceDispatch edge.
-    if let crate::types::parameter::TypeTerm::Canonical(target) = &key.subject {
-        let matches = view.conformance_index.query_exact(store, *target, &key.trait_ref);
-        matches.len().hash(&mut hasher);
-        for head in matches {
-            head.head_id.hash(&mut hasher);
-            head.exact_target.hash(&mut hasher);
-            head.exact_trait_ref.hash(&mut hasher);
-            let mut bindings = head.impl_bindings.into_iter().collect::<Vec<_>>();
-            bindings.sort_unstable_by_key(|(parameter, _)| *parameter);
-            bindings.hash(&mut hasher);
-            view.fingerprint_for(&head.head_id).hash(&mut hasher);
-            if let Some(contribution) = view.conformance_index.get(&head.head_id) {
-                contribution.target_head.hash(&mut hasher);
-                contribution.trait_ref.hash(&mut hasher);
-                contribution.authorized.hash(&mut hasher);
-                contribution.eligible.hash(&mut hasher);
-            }
+    matches.len().hash(&mut hasher);
+    for head in matches {
+        head.head_id.hash(&mut hasher);
+        head.exact_target.hash(&mut hasher);
+        head.exact_trait_ref.hash(&mut hasher);
+        let mut bindings = head.impl_bindings.iter().collect::<Vec<_>>();
+        bindings.sort_unstable_by_key(|(parameter, _)| **parameter);
+        bindings.hash(&mut hasher);
+        view.fingerprint_for(&head.head_id).hash(&mut hasher);
+        if let Some(contribution) = view.conformance_index.get(&head.head_id) {
+            contribution.target_head.hash(&mut hasher);
+            contribution.trait_ref.hash(&mut hasher);
+            contribution.authorized.hash(&mut hasher);
+            contribution.eligible.hash(&mut hasher);
         }
-    } else {
-        0usize.hash(&mut hasher);
     }
 
     // The proof engine tests only rules for this trait, then substitutes the
@@ -3166,6 +3251,18 @@ fn generic_conformance_direct_dependency_edges(
     store: &mut TypeStore,
     dependent: &QueryKey,
 ) -> Result<Vec<DependencyEdge>, QueryOutcome<()>> {
+    let matches = generic_conformance_exact_matches(key, view, store);
+    generic_conformance_direct_dependency_edges_with_matches(db, key, view, store, dependent, &matches)
+}
+
+fn generic_conformance_direct_dependency_edges_with_matches(
+    db: &mut SemanticDb,
+    key: &crate::generic_evidence::GenericConformanceKey,
+    view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
+    store: &mut TypeStore,
+    dependent: &QueryKey,
+    matches: &[crate::impls::ConformanceHeadMatch],
+) -> Result<Vec<DependencyEdge>, QueryOutcome<()>> {
     let mut recorder = crate::db::DependencyRecorder::new(dependent.clone());
 
     if let Some(surface) = view.trait_surfaces.get(&key.trait_ref.declaration) {
@@ -3179,15 +3276,11 @@ fn generic_conformance_direct_dependency_edges(
     }
 
     let mut candidate_source_modules = BTreeSet::from([key.trait_ref.declaration.module.clone()]);
-    let exact_target = match &key.subject {
-        crate::types::parameter::TypeTerm::Canonical(target) => {
-            if let Some((declaration, _)) = store.applied_nominal_static_parts(*target) {
-                candidate_source_modules.insert(declaration.module);
-            }
-            Some(*target)
-        }
-        crate::types::parameter::TypeTerm::SelfType(_) | crate::types::parameter::TypeTerm::Infer(_) => None,
-    };
+    if let crate::types::parameter::TypeTerm::Canonical(target) = &key.subject
+        && let Some((declaration, _)) = store.applied_nominal_static_parts(*target)
+    {
+        candidate_source_modules.insert(declaration.module);
+    }
     for module in candidate_source_modules {
         let catalog_key = QueryKey::ConformanceCandidateCatalog(module);
         // Local source modules publish this body-independent root before any
@@ -3201,24 +3294,22 @@ fn generic_conformance_direct_dependency_edges(
         }
     }
 
-    if let Some(target) = exact_target {
-        for head in view.conformance_index.query_exact(store, target, &key.trait_ref) {
-            let dispatch_key = QueryKey::ConformanceDispatch(head.head_id.clone());
-            let Some(expected_fingerprint) = view.fingerprint_for(&head.head_id) else {
-                return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(dispatch_key))));
-            };
-            // A retained matching plan can regain currentness without a new
-            // semantic fingerprint. Only its actual owner may replace a
-            // differing plan; the proof provider cannot synthesize one.
-            if db.dependency_fingerprint(&dispatch_key).is_none() && db.ready_product_fingerprint(&dispatch_key) == Some(expected_fingerprint) {
-                db.validate_ready(&dispatch_key);
-            }
-            let observation = match db.observe_dependency(&dispatch_key) {
-                Ok(observation) if observation.observed_fingerprint == expected_fingerprint => observation,
-                Ok(_) | Err(_) => return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(dispatch_key)))),
-            };
-            recorder.record_observation(observation);
+    for head in matches {
+        let dispatch_key = QueryKey::ConformanceDispatch(head.head_id.clone());
+        let Some(expected_fingerprint) = view.fingerprint_for(&head.head_id) else {
+            return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(dispatch_key))));
+        };
+        // A retained matching plan can regain currentness without a new
+        // semantic fingerprint. Only its actual owner may replace a
+        // differing plan; the proof provider cannot synthesize one.
+        if db.dependency_fingerprint(&dispatch_key).is_none() && db.ready_product_fingerprint(&dispatch_key) == Some(expected_fingerprint) {
+            db.validate_ready(&dispatch_key);
         }
+        let observation = match db.observe_dependency(&dispatch_key) {
+            Ok(observation) if observation.observed_fingerprint == expected_fingerprint => observation,
+            Ok(_) | Err(_) => return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(dispatch_key)))),
+        };
+        recorder.record_observation(observation);
     }
 
     // Guarded generic-target rules are trait-owned. Existing rules have exact
@@ -3354,7 +3445,8 @@ fn publish_memoized_generic_conformance_node(
     }
 
     let query_key = QueryKey::GenericConformance(key.clone());
-    let mut dependencies = generic_conformance_direct_dependency_edges(db, key, view, store, &query_key)?;
+    let exact_matches = generic_conformance_exact_matches(key, view, store);
+    let mut dependencies = generic_conformance_direct_dependency_edges_with_matches(db, key, view, store, &query_key, &exact_matches)?;
     if let Some(children) = edges.get(key) {
         for child in children {
             if let Some(observed_fingerprint) = publish_memoized_generic_conformance_node(db, child, root, memo, edges, view, store, published, visiting)? {
@@ -3369,7 +3461,7 @@ fn publish_memoized_generic_conformance_node(
 
     dependencies.sort_by(|left, right| left.dependency.cmp(&right.dependency));
     let same_observations = db.index().dependencies_of(&query_key).is_some_and(|current| current == dependencies.as_slice());
-    let input_fingerprint = generic_conformance_input_fingerprint(key, view, store);
+    let input_fingerprint = generic_conformance_input_fingerprint(key, view, store, &exact_matches);
     let product_fingerprint = generic_conformance_proof_fingerprint(key, proof, store);
     let already_current = same_observations
         && db.ready_product_fingerprint(&query_key) == Some(product_fingerprint)
@@ -3443,7 +3535,8 @@ pub(crate) fn refresh_generic_conformance_root_for_settlement(
 ) -> QueryOutcome<()> {
     let query_start = Instant::now();
     let query_key = QueryKey::GenericConformance(key.clone());
-    let input_fingerprint = generic_conformance_input_fingerprint(key, view, store);
+    let exact_matches = generic_conformance_exact_matches(key, view, store);
+    let input_fingerprint = generic_conformance_input_fingerprint(key, view, store, &exact_matches);
 
     if validate_reuse_timed(db, &query_key, input_fingerprint, query_start)
         && db.product(&query_key).and_then(|product| product.as_generic_conformance()).is_some()
@@ -3458,11 +3551,12 @@ pub(crate) fn refresh_generic_conformance_root_for_settlement(
     // Capture direct authority before proof execution. The prior dependency
     // frontier remains installed until this provider reaches a new terminal
     // state, so recursive suspension cannot erase the edges that wake it.
-    let mut dependencies = match generic_conformance_direct_dependency_edges(db, key, view, store, &query_key) {
+    let mut dependencies = match generic_conformance_direct_dependency_edges_with_matches(db, key, view, store, &query_key, &exact_matches) {
         Ok(dependencies) => dependencies,
         Err(outcome) => return outcome,
     };
 
+    drop(exact_matches);
     let mut proof_context = crate::generic_evidence::ConformanceProofContext::new(
         None,
         Some(view.conformance_index),
@@ -3622,6 +3716,34 @@ pub(crate) fn try_revalidate_cached_formal_semantic_dependencies(
         }
     }
     for edge in dependencies {
+        if let QueryKey::ConformanceDiscovery(discovery) = &edge.dependency {
+            let Some(view) = inputs.conformance_semantics else {
+                db.discard_for_recompute(key);
+                return QueryOutcome::Ready(CachedFormalDependencyReplay::RequiresRecomputation);
+            };
+            let fingerprint = view.conformance_index.discovery_fingerprint(discovery);
+            match refresh_conformance_discovery_root(db, discovery, fingerprint) {
+                QueryOutcome::Ready(()) => continue,
+                QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
+                QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
+                QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
+                QueryOutcome::Failed(error) => return QueryOutcome::Failed(error),
+            }
+        }
+        if let QueryKey::DerivedDispatchCandidates(selector, side) = &edge.dependency {
+            let Some(view) = inputs.conformance_semantics else {
+                db.discard_for_recompute(key);
+                return QueryOutcome::Ready(CachedFormalDependencyReplay::RequiresRecomputation);
+            };
+            let fingerprint = view.derived_candidate_fingerprint(selector, *side, store);
+            match refresh_derived_dispatch_candidates_root(db, selector, *side, fingerprint) {
+                QueryOutcome::Ready(()) => continue,
+                QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
+                QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
+                QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
+                QueryOutcome::Failed(error) => return QueryOutcome::Failed(error),
+            }
+        }
         let Some(dependency) = semantic_dependency_from_query_key(&edge.dependency) else {
             continue;
         };
@@ -4414,11 +4536,69 @@ pub fn query_callable_signature(
     )
 }
 
+// Detailed-only query subphase boundaries. Completing the final active stage
+// in the wrapper preserves blocked, cancelled, and failed terminal outcomes.
+macro_rules! signature_stage {
+    ($scope:ident, $phase:ident) => {
+        #[cfg(feature = "perf-observability")]
+        if let Some(previous) = $scope.take() {
+            previous.finish(telos_observability::PerfOutcome::Success);
+            *$scope = CallableBodyPerfScope::new(telos_observability::PerfPhase::$phase);
+        }
+    };
+}
+
 pub fn query_callable_declaration_contract_with_inputs(
     db: &mut SemanticDb,
     callable: CallableId,
     unit: Arc<ParsedModuleUnit>,
     inputs: SignatureQueryInputs<'_>,
+) -> QueryOutcome<Arc<crate::signature::CallableDeclarationContract>> {
+    query_callable_declaration_contract_with_inputs_cached(db, callable, unit, inputs, None)
+}
+
+fn query_callable_declaration_contract_with_inputs_cached(
+    db: &mut SemanticDb,
+    callable: CallableId,
+    unit: Arc<ParsedModuleUnit>,
+    inputs: SignatureQueryInputs<'_>,
+    native_cache: Option<&mut crate::checker::context::NativeSignatureContextCache<'_>>,
+) -> QueryOutcome<Arc<crate::signature::CallableDeclarationContract>> {
+    #[cfg(feature = "perf-observability")]
+    let request = CallableBodyPerfScope::new(telos_observability::PerfPhase::SignatureContractRequest);
+    #[cfg(feature = "perf-observability")]
+    let mut perf_stage = request
+        .as_ref()
+        .and_then(|_| CallableBodyPerfScope::new(telos_observability::PerfPhase::SignaturePreparation));
+    let outcome = query_callable_declaration_contract_inner(
+        db,
+        callable,
+        unit,
+        inputs,
+        native_cache,
+        #[cfg(feature = "perf-observability")]
+        &mut perf_stage,
+    );
+    #[cfg(feature = "perf-observability")]
+    {
+        let terminal = callable_body_perf_outcome(&outcome);
+        if let Some(stage) = perf_stage {
+            stage.finish(terminal);
+        }
+        if let Some(request) = request {
+            request.finish(terminal);
+        }
+    }
+    outcome
+}
+
+fn query_callable_declaration_contract_inner(
+    db: &mut SemanticDb,
+    callable: CallableId,
+    unit: Arc<ParsedModuleUnit>,
+    inputs: SignatureQueryInputs<'_>,
+    native_cache: Option<&mut crate::checker::context::NativeSignatureContextCache<'_>>,
+    #[cfg(feature = "perf-observability")] perf_stage: &mut Option<CallableBodyPerfScope>,
 ) -> QueryOutcome<Arc<crate::signature::CallableDeclarationContract>> {
     let query_start = Instant::now();
     let SignatureQueryInputs {
@@ -4454,7 +4634,18 @@ pub fn query_callable_declaration_contract_with_inputs(
             return query_failure(db, key, "admitted definition and declaration contract disagree on callable identity");
         }
     }
-    if record_key_projections.is_none() && callable_source_has_computed_record_key(&unit, &callable, effective_definition.as_deref()) {
+    signature_stage!(perf_stage, SignatureSourceLookup);
+    let source_class = callable.try_declaration_owner().and_then(|owner| class_definition_for(&unit, owner));
+    let source_member = source_class.and_then(|class_def| source_callable_member(class_def, &callable));
+    let source_function = if callable.is_module_function() {
+        source_callable_function(&unit, &callable)
+    } else {
+        None
+    };
+    let needs_projection =
+        record_key_projections.is_none() && callable_source_has_computed_record_key(&unit, &callable, source_member, effective_definition.as_deref());
+    signature_stage!(perf_stage, SignaturePreparation);
+    if needs_projection {
         // A consumer without projection evidence may read the current owner,
         // but must not re-form it with a different direct input fingerprint or
         // overwrite its exact static dependencies using an unprojected resolver.
@@ -4480,6 +4671,7 @@ pub fn query_callable_declaration_contract_with_inputs(
             QueryOutcome::Failed(error) => return QueryOutcome::Failed(error),
         }
     }
+    let name_resolver = resolver;
     let resolver = projected_resolver.as_ref().map_or(resolver, |projected| projected as &dyn TypeResolver);
 
     if !callable.is_module_function() {
@@ -4530,19 +4722,8 @@ pub fn query_callable_declaration_contract_with_inputs(
     } else {
         db.source_native_callable_binding(&callable)
     };
+    signature_stage!(perf_stage, SignatureInputFingerprint);
     let source_input_fingerprint = {
-        let source_function = if callable.is_module_function() {
-            unit.program.statements.iter().find_map(|stmt| {
-                if let telos_ast::ast::Statement::Function(f) = stmt {
-                    if crate::module_functions::callable_id_for_function_in(unit.id.clone(), &unit.program.statements, f).as_ref() == Some(&callable) {
-                        return Some(f);
-                    }
-                }
-                None
-            })
-        } else {
-            None
-        };
         if let Some(function) = source_function {
             crate::db::fingerprint::function_signature_direct_input_fingerprint(
                 "CallableDeclarationContract",
@@ -4552,12 +4733,6 @@ pub fn query_callable_declaration_contract_with_inputs(
                 db.ready_product_fingerprint(&QueryKey::ResolvedImports(callable.module().clone())),
             )
         } else {
-            let source_member = class_definition_for(&unit, callable.declaration_owner()).and_then(|class_def| {
-                class_def.members.iter().find(|member| {
-                    crate::checker::declaration_signature::callable_id_for_member_in(callable.declaration_owner(), &class_def.members, member)
-                        .is_some_and(|candidate| candidate == callable)
-                })
-            });
             crate::db::fingerprint::signature_projection_input_fingerprint(
                 crate::db::fingerprint::signature_direct_input_fingerprint(
                     "CallableDeclarationContract",
@@ -4593,6 +4768,7 @@ pub fn query_callable_declaration_contract_with_inputs(
     } else {
         source_input_fingerprint
     };
+    signature_stage!(perf_stage, SignatureReuseValidation);
     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_declaration_contract()) {
             db.metrics().record_hit();
@@ -4604,23 +4780,18 @@ pub fn query_callable_declaration_contract_with_inputs(
     }
     db.metrics().record_miss();
 
+    signature_stage!(perf_stage, SignatureFormation);
     let mut uses_generated_surface = false;
     let (mut contract, mut captured_dependencies, contract_diagnostics) = if let Some(definition) = effective_definition {
         (Arc::new(definition.contract.clone()), BTreeSet::new(), Arc::from([]))
     } else if callable.is_module_function() {
-        let function = unit.program.statements.iter().find_map(|stmt| {
-            if let telos_ast::ast::Statement::Function(f) = stmt {
-                if crate::module_functions::callable_id_for_function_in(unit.id.clone(), &unit.program.statements, f).as_ref() == Some(&callable) {
-                    return Some(f);
-                }
-            }
-            None
-        });
-        let Some(function) = function else {
+        let Some(function) = source_function else {
             return query_failure(db, key, format!("source module does not declare module function {callable:?}"));
         };
         db.metrics().record_provider_execution(crate::db::QueryKind::CallableDeclarationContract);
-        let mut context = crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, callable.module().clone());
+        signature_stage!(perf_stage, SignatureContextSetup);
+        let mut context = crate::checker::CheckingContext::new_for_signature(store, hierarchy, resolver, name_resolver, declarations, callable.module().clone(), native_cache);
+        signature_stage!(perf_stage, SignatureFormation);
         if let Some(table) = trait_surfaces {
             context.attach_trait_surface_table(table);
         }
@@ -4630,18 +4801,18 @@ pub fn query_callable_declaration_contract_with_inputs(
         let dependencies = context.semantic_dependencies_snapshot();
         let diagnostics = Arc::<[SemanticDiagnostic]>::from(context.diagnostics.into_boxed_slice());
         (Arc::new(contract), dependencies, diagnostics)
-    } else if let Some(class_def) = class_definition_for(&unit, callable.declaration_owner()) {
-        if let Some(member) = class_def.members.iter().find(|member| {
-            crate::checker::declaration_signature::callable_id_for_member_in(callable.declaration_owner(), &class_def.members, member)
-                .is_some_and(|candidate| candidate == callable)
-        }) {
+    } else if source_class.is_some() {
+        if let Some(member) = source_member {
             db.metrics().record_provider_execution(crate::db::QueryKind::CallableDeclarationContract);
-            let mut context = crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, callable.module().clone());
+            signature_stage!(perf_stage, SignatureContextSetup);
+            let mut context =
+                crate::checker::CheckingContext::new_for_signature(store, hierarchy, resolver, name_resolver, declarations, callable.module().clone(), native_cache);
+            signature_stage!(perf_stage, SignatureFormation);
             if let Some(table) = trait_surfaces {
                 context.attach_trait_surface_table(table);
             }
             let Some(contract) =
-                crate::checker::declaration_signature::semantic_contract_for_member_in(&mut context, callable.declaration_owner(), &class_def.members, member)
+                crate::checker::declaration_signature::semantic_contract_for_member_as(&mut context, callable.declaration_owner(), member, callable.clone())
             else {
                 return query_failure(db, key, format!("source member cannot publish callable declaration contract {callable:?}"));
             };
@@ -4668,6 +4839,7 @@ pub fn query_callable_declaration_contract_with_inputs(
         captured_dependencies.extend(projections.dependencies());
     }
 
+    signature_stage!(perf_stage, SignaturePublication);
     for dependency in &captured_dependencies {
         match ensure_semantic_dependency_current(db, dependency, linked, declarations, type_aliases, import_products, Some(store), resolver) {
             QueryOutcome::Ready(()) => {}
@@ -4758,10 +4930,20 @@ pub fn query_callable_signature_with_inputs(
     unit: Arc<ParsedModuleUnit>,
     inputs: SignatureQueryInputs<'_>,
 ) -> QueryOutcome<Arc<CallableSemanticSignature>> {
+    query_callable_signature_with_inputs_cached(db, callable, unit, inputs, None)
+}
+
+pub(crate) fn query_callable_signature_with_inputs_cached(
+    db: &mut SemanticDb,
+    callable: CallableId,
+    unit: Arc<ParsedModuleUnit>,
+    inputs: SignatureQueryInputs<'_>,
+    native_cache: Option<&mut crate::checker::context::NativeSignatureContextCache<'_>>,
+) -> QueryOutcome<Arc<CallableSemanticSignature>> {
     let query_start = Instant::now();
     let key = QueryKey::CallableSignature(callable.clone());
     let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
-    let contract = match query_callable_declaration_contract_with_inputs(
+    let contract = match query_callable_declaration_contract_with_inputs_cached(
         db,
         callable.clone(),
         unit,
@@ -4769,6 +4951,7 @@ pub fn query_callable_signature_with_inputs(
             store: &mut *inputs.store,
             ..inputs
         },
+        native_cache,
     ) {
         QueryOutcome::Ready(contract) => contract,
         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
@@ -4934,11 +5117,57 @@ pub fn query_field_signature_with_inputs<'a>(
     unit: Arc<ParsedModuleUnit>,
     inputs: impl Into<FieldSignatureQueryInputs<'a>>,
 ) -> QueryOutcome<Arc<FieldSemanticSignature>> {
+    query_field_signature_with_inputs_cached(db, field, unit, inputs, None)
+}
+
+pub(crate) fn query_field_signature_with_inputs_cached<'a>(
+    db: &mut SemanticDb,
+    field: FieldId,
+    unit: Arc<ParsedModuleUnit>,
+    inputs: impl Into<FieldSignatureQueryInputs<'a>>,
+    native_cache: Option<&mut crate::checker::context::NativeSignatureContextCache<'_>>,
+) -> QueryOutcome<Arc<FieldSemanticSignature>> {
+    #[cfg(feature = "perf-observability")]
+    let request = CallableBodyPerfScope::new(telos_observability::PerfPhase::SignatureFieldRequest);
+    #[cfg(feature = "perf-observability")]
+    let mut perf_stage = request
+        .as_ref()
+        .and_then(|_| CallableBodyPerfScope::new(telos_observability::PerfPhase::SignaturePreparation));
+    let outcome = query_field_signature_inner(
+        db,
+        field,
+        unit,
+        inputs.into(),
+        native_cache,
+        #[cfg(feature = "perf-observability")]
+        &mut perf_stage,
+    );
+    #[cfg(feature = "perf-observability")]
+    {
+        let terminal = callable_body_perf_outcome(&outcome);
+        if let Some(stage) = perf_stage {
+            stage.finish(terminal);
+        }
+        if let Some(request) = request {
+            request.finish(terminal);
+        }
+    }
+    outcome
+}
+
+fn query_field_signature_inner<'a>(
+    db: &mut SemanticDb,
+    field: FieldId,
+    unit: Arc<ParsedModuleUnit>,
+    inputs: FieldSignatureQueryInputs<'a>,
+    native_cache: Option<&mut crate::checker::context::NativeSignatureContextCache<'_>>,
+    #[cfg(feature = "perf-observability")] perf_stage: &mut Option<CallableBodyPerfScope>,
+) -> QueryOutcome<Arc<FieldSemanticSignature>> {
     let query_start = Instant::now();
     let FieldSignatureQueryInputs {
         signature: inputs,
         initializer_inference,
-    } = inputs.into();
+    } = inputs;
     let SignatureQueryInputs {
         store,
         hierarchy,
@@ -4964,6 +5193,7 @@ pub fn query_field_signature_with_inputs<'a>(
             QueryOutcome::Failed(error) => return QueryOutcome::Failed(error),
         }
     }
+    let name_resolver = resolver;
     let resolver = projected_resolver.as_ref().map_or(resolver, |projected| projected as &dyn TypeResolver);
     if unit.id != field.owner.module {
         return query_failure(db, key, format!("source unit does not own field {field:?}"));
@@ -5002,6 +5232,7 @@ pub fn query_field_signature_with_inputs<'a>(
         QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
     }
 
+    signature_stage!(perf_stage, SignatureSourceLookup);
     let Some(class_def) = class_definition_for(&unit, &field.owner) else {
         return query_failure(db, key, format!("missing class declaration for {:?}", field.owner));
     };
@@ -5027,6 +5258,7 @@ pub fn query_field_signature_with_inputs<'a>(
     // ARTF003 S6: reuse is decided from syntax-derived direct input plus the
     // current canonical field/callable table facts consumed by dependency
     // discovery. The full signature provider runs only on a cache miss.
+    signature_stage!(perf_stage, SignatureInputFingerprint);
     let mut input_fingerprint = crate::db::fingerprint::signature_projection_input_fingerprint(
         crate::db::fingerprint::signature_direct_input_fingerprint(
             "FieldSignature",
@@ -5038,6 +5270,7 @@ pub fn query_field_signature_with_inputs<'a>(
         record_key_projections,
         store,
     );
+    signature_stage!(perf_stage, SignatureInitializerDiscovery);
     let initializer_table_input = if let Some(inference) = initializer_inference.as_ref() {
         // Re-discover the initializer's canonical dependencies against the
         // current batch tables before checking query reuse. Session-level SCC
@@ -5073,6 +5306,7 @@ pub fn query_field_signature_with_inputs<'a>(
         None
     };
 
+    signature_stage!(perf_stage, SignatureInputFingerprint);
     let mut inference_mode_hasher = StableHasher::new();
     "FieldSignatureInitializerInferenceMode/v2".hash(&mut inference_mode_hasher);
     input_fingerprint.hash(&mut inference_mode_hasher);
@@ -5084,6 +5318,7 @@ pub fn query_field_signature_with_inputs<'a>(
     }
     initializer_inference.is_some().hash(&mut inference_mode_hasher);
     input_fingerprint = InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(inference_mode_hasher.finish128()));
+    signature_stage!(perf_stage, SignatureReuseValidation);
     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_field_signature()) {
             db.metrics().record_hit();
@@ -5095,12 +5330,15 @@ pub fn query_field_signature_with_inputs<'a>(
     }
     db.metrics().record_miss();
 
+    signature_stage!(perf_stage, SignatureFormation);
     db.metrics().record_provider_execution(crate::db::QueryKind::FieldSignature);
+    signature_stage!(perf_stage, SignatureContextSetup);
     let mut context = if let Some(inference) = initializer_inference.as_ref() {
         crate::checker::CheckingContext::new_with_dispatch_ref(store, hierarchy, resolver, declarations, inference.dispatch, field.owner.module.clone())
     } else {
-        crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, field.owner.module.clone())
+        crate::checker::CheckingContext::new_for_signature(store, hierarchy, resolver, name_resolver, declarations, field.owner.module.clone(), native_cache)
     };
+    signature_stage!(perf_stage, SignatureFormation);
     if let Some(table) = trait_surfaces {
         context.attach_trait_surface_table(table);
     }
@@ -5139,10 +5377,11 @@ pub fn query_field_signature_with_inputs<'a>(
     if let Some(projections) = record_key_projections {
         captured_dependencies.extend(projections.dependencies());
     }
+    signature_stage!(perf_stage, SignaturePublication);
     for dependency in &captured_dependencies {
         let outcome = initializer_inference
             .as_ref()
-            .and_then(|inference| ensure_field_initializer_dependency_current(db, dependency, inference))
+            .and_then(|inference| ensure_field_initializer_dependency_current(db, dependency, inference, store))
             .unwrap_or_else(|| ensure_semantic_dependency_current(db, dependency, linked, declarations, type_aliases, import_products, Some(store), resolver));
         match outcome {
             QueryOutcome::Ready(()) => {}
@@ -5203,6 +5442,7 @@ fn ensure_field_initializer_dependency_current(
     db: &mut SemanticDb,
     dependency: &crate::checker::analysis::SemanticDependency,
     inference: &FieldInitializerInferenceContext<'_>,
+    store: &TypeStore,
 ) -> Option<QueryOutcome<()>> {
     match dependency {
         crate::checker::analysis::SemanticDependency::FieldSignature(field) => {
@@ -5260,6 +5500,7 @@ fn ensure_field_initializer_dependency_current(
                     info,
                     diagnostics: Arc::from(Vec::<SemanticDiagnostic>::new().into_boxed_slice()),
                 }),
+                store,
             )))
         }
         crate::checker::analysis::SemanticDependency::EnumDeclaration(owner) => {
@@ -5282,6 +5523,7 @@ fn ensure_field_initializer_dependency_current(
                     variants: Arc::from(variants.into_boxed_slice()),
                     diagnostics: Arc::from(Vec::<SemanticDiagnostic>::new().into_boxed_slice()),
                 }),
+                store,
             )))
         }
         crate::checker::analysis::SemanticDependency::AssociatedSurface(owner) => {
@@ -5924,6 +6166,13 @@ impl TentativeBodyReads {
             }
             reads.insert(key.clone(), (current, db.ready_product_fingerprint(&key)));
         }
+        for (key, fingerprint) in observations {
+            if matches!(key, QueryKey::DerivedDispatchCandidates(..) | QueryKey::ConformanceCandidateCatalog(_) | QueryKey::ConformanceDiscovery(_)) {
+                let current = db.dependency_fingerprint(key);
+                if current != Some(*fingerprint) { return None; }
+                reads.insert(key.clone(), (current, db.ready_product_fingerprint(key)));
+            }
+        }
         for observation in declared_contract.into_iter().chain(definition) {
             let key = &observation.dependency;
             let current = db.dependency_fingerprint(key);
@@ -6359,6 +6608,29 @@ fn query_callable_body_with_requirement(
         };
         scope.span.tag("body_family", family);
         scope.span.tag("callable_key", format!("{:?}", query.callable));
+        if callable_acquisition_census_enabled() {
+            scope.span.tag("acq_shape", callable_acquisition_source_shape(query.body, expression_body));
+            let definition = db.product(&QueryKey::CallableDefinition(query.callable.clone())).and_then(|product| product.as_callable_definition());
+            let primary_source = definition.is_none_or(|definition| {
+                matches!(&definition.origin, crate::impls::CallableDefinitionOrigin::PrimaryDeclaration)
+                    && matches!(&definition.body_provenance, crate::impls::CallableDefinitionBodyProvenance::SourceBody)
+            });
+            scope.span.tag("acq_primary_getter", ((family == "declaration" || family == "definition_backed")
+                && primary_source
+                && matches!(&query.callable.owner, crate::identity::CallableOwnerId::Declaration(_))
+                && query.callable.local.is_primary()
+                && query.callable.selector.kind == telos_common::selector::SelectorKind::Getter).to_string());
+            scope.span.tag("acq_class_side", query.callable.side.is_class().to_string());
+            let generic = |signature: &crate::types::parameter::GenericSignature| !signature.parameters.is_empty() || !signature.constraints.is_empty();
+            let owner_generic = query.owner_generic_signature.is_some_and(generic)
+                || query.callable.try_declaration_owner().and_then(|owner| query.declarations.generic_signature(owner)).is_some_and(generic);
+            scope.span.tag("acq_owner_generic", owner_generic.to_string());
+            scope.span.tag("acq_source_context", (query.formal_inputs.is_some()
+                && query.receiver_value_override.is_none()
+                && query.instance_self_override.is_none()
+                && query.trait_surface.is_none()).to_string());
+            scope.span.tag("acq_module", format!("{:?}", query.module));
+        }
         scope
     });
     #[cfg(feature = "perf-observability")]
@@ -6392,12 +6664,18 @@ fn query_callable_body_with_requirement(
             span.finish(terminal);
         }
         if let Some(mut span) = request_span {
+            if callable_acquisition_census_enabled() {
+                if let QueryOutcome::Ready(analysis) = &outcome {
+                    record_callable_acquisition_census(&mut span.span, db, analysis);
+                }
+            }
             span.span.tag(
                 "lifecycle",
                 match lifecycle_kind {
                     CallableBodyLifecycleKind::DirectReuse => "direct_reuse",
                     CallableBodyLifecycleKind::RevalidatedReuse => "revalidated_reuse",
                     CallableBodyLifecycleKind::RelocatedReuse => "relocated_reuse",
+                    CallableBodyLifecycleKind::AcquiredPriorValue => "acquired_prior_value",
                     CallableBodyLifecycleKind::Recomputed => "recompute",
                     CallableBodyLifecycleKind::Other => "preparation_terminal",
                 },
@@ -6412,6 +6690,7 @@ fn query_callable_body_with_requirement(
                 CallableBodyLifecycleKind::DirectReuse => telos_observability::PerfCounter::CallableBodyDirectReuse,
                 CallableBodyLifecycleKind::RevalidatedReuse => telos_observability::PerfCounter::CallableBodyRevalidatedReuse,
                 CallableBodyLifecycleKind::RelocatedReuse => telos_observability::PerfCounter::CallableBodyRelocatedReuse,
+                CallableBodyLifecycleKind::AcquiredPriorValue => telos_observability::PerfCounter::CallableBodyAcquiredPriorValue,
                 CallableBodyLifecycleKind::Recomputed | CallableBodyLifecycleKind::Other => telos_observability::PerfCounter::CallableBodyRecomputed,
             },
             QueryOutcome::Blocked(_) => telos_observability::PerfCounter::CallableBodyBlocked,
@@ -6424,12 +6703,518 @@ fn query_callable_body_with_requirement(
     outcome
 }
 
+// Diagnostic census only: no eligibility decision can authorize reuse.
+#[cfg(feature = "perf-observability")]
+fn callable_acquisition_census_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var_os("TELOS_CALLABLE_ACQUISITION_CENSUS").is_some_and(|value| value == "1"))
+}
+
+#[cfg(feature = "perf-observability")]
+fn callable_acquisition_source_shape(body: &[Statement], expression_body: Option<&telos_ast::ast::Expr>) -> &'static str {
+    use telos_ast::ast::Expr;
+    let expression = expression_body.or_else(|| match body {
+        [Statement::Expr { expr, .. }] => Some(expr),
+        [Statement::Return(statement)] => statement.value.as_ref(),
+        _ => None,
+    });
+    match expression {
+        Some(Expr::Char { .. } | Expr::Int { .. } | Expr::Float { .. } | Expr::String { .. } | Expr::Boolean { .. }) => "single_literal",
+        Some(Expr::Var { .. }) => "single_name",
+        Some(Expr::Field { .. }) => "single_field",
+        Some(_) => "single_other_expression",
+        None if body.is_empty() => "empty",
+        None => "statements",
+    }
+}
+
+#[cfg(feature = "perf-observability")]
+fn checked_body_frontier_probe_store(
+) -> &'static std::sync::Mutex<BTreeMap<CallableId, Vec<crate::db::dependency::SemanticObservation>>> {
+    static STORE: std::sync::OnceLock<
+        std::sync::Mutex<BTreeMap<CallableId, Vec<crate::db::dependency::SemanticObservation>>>,
+    > = std::sync::OnceLock::new();
+    STORE.get_or_init(|| std::sync::Mutex::new(BTreeMap::new()))
+}
+
+#[cfg(feature = "perf-observability")]
+pub(crate) fn checked_body_observations_for_probe(
+    callable: &CallableId,
+) -> Option<Vec<crate::db::dependency::SemanticObservation>> {
+    checked_body_frontier_probe_store().lock().ok()?.get(callable).cloned()
+}
+
+#[cfg(feature = "perf-observability")]
+fn record_callable_acquisition_census(span: &mut telos_observability::PerfSpanGuard, db: &SemanticDb, analysis: &CallableAnalysis) {
+    use crate::canonical_image::{CanonicalQueryPersistence, canonical_query_persistence};
+    use crate::declaration_type::DeclaredTypeBasis;
+    let key = QueryKey::CallableBody(analysis.callable.clone());
+    span.tag("acq_complete", analysis.status.is_complete().to_string());
+    span.tag("acq_current", db.is_current(&key).to_string());
+    span.tag("acq_retained_source", db.callable_body_source(&key).is_some().to_string());
+    span.tag("acq_expression_count", analysis.expressions.len().to_string());
+    span.tag("acq_binding_count", analysis.bindings.len().to_string());
+    span.tag("acq_diagnostic_count", analysis.diagnostics.len().to_string());
+    span.tag("acq_semantic_dependency_count", analysis.semantic_dependencies.len().to_string());
+    let mut omitted = BTreeMap::<&str, usize>::new();
+    for (name, count) in [
+        ("unreachable_statements", analysis.unreachable_statements.len()),
+        ("proof_predicates", analysis.proof_predicates.len()),
+        ("internal_incidents", analysis.internal_incidents.len()),
+    ] {
+        if count != 0 { omitted.insert(name, count); }
+    }
+    for expression in analysis.expressions.values() {
+        for (name, present) in [
+            ("interpolation_site", expression.interpolation_site.is_some()),
+            ("bottom_intrinsic", expression.bottom_intrinsic.is_some()),
+            ("bilateral_dispatch", expression.bilateral_dispatch.is_some()),
+            ("alternate_conditional_capability", expression.alternate_conditional_capability.is_some()),
+            ("call", expression.call.is_some()),
+            ("call_boundary", expression.call_boundary.is_some()),
+            ("caller_surface", expression.caller_surface.is_some()),
+        ] {
+            if present { *omitted.entry(name).or_default() += 1; }
+        }
+    }
+    span.tag("acq_omitted_fields", omitted.iter().map(|(name, count)| format!("{name}:{count}")).collect::<Vec<_>>().join(","));
+    let contract = db.product(&QueryKey::CallableDeclarationContract(analysis.callable.clone()))
+        .and_then(|product| product.as_callable_declaration_contract());
+    let explicit_contract = contract.is_some_and(|contract| contract.declared_return.basis == DeclaredTypeBasis::SourceAnnotation
+        && contract.declared_return.canonical_type().is_some()
+        && contract.generics.as_ref().is_none_or(|signature| signature.parameters.is_empty() && signature.constraints.is_empty())
+        && contract.parameters.is_empty()
+        && contract.implementation == telos_common::modifier::ImplementationKind::Telos
+        && !contract.is_intrinsic);
+    span.tag("acq_explicit_contract", explicit_contract.to_string());
+    let edges = db.index().dependencies_of(&key).unwrap_or(&[]);
+    let mut families = BTreeMap::new();
+    let mut nonstructural = 0;
+    let mut stale = 0;
+    for edge in edges {
+        let kind = edge.dependency.kind();
+        *families.entry(kind).or_insert(0usize) += 1;
+        if canonical_query_persistence(kind) != CanonicalQueryPersistence::EligibleStructural { nonstructural += 1; }
+        if db.dependency_fingerprint(&edge.dependency) != Some(edge.observed_fingerprint) { stale += 1; }
+    }
+    if std::env::var_os("TELOS_CHECKED_BODY_ROUNDTRIP").is_some_and(|v| v == "1")
+        && analysis.callable.is_module_function()
+        && matches!((analysis.callable.module().path.to_string().as_str(), analysis.callable.selector.encode().as_str()),
+            ("manufacturing", "requirements(_,quantity)") | ("query", "sortOrders(_,by)") |
+            ("properties", "reserveThenReleaseRestoresEverySmallStockState()"))
+    {
+        span.tag("acq_exact_native_edges", edges.iter().map(|edge| {
+            format!("{:?} | observed={} | current={:?}", edge.dependency, edge.observed_fingerprint.fingerprint(), db.dependency_fingerprint(&edge.dependency).map(|fp| fp.fingerprint()))
+        }).collect::<Vec<_>>().join("\n"));
+        let observations = edges.iter().map(|edge| crate::db::dependency::SemanticObservation {
+            dependency: edge.dependency.clone(),
+            observed_fingerprint: edge.observed_fingerprint,
+        }).collect::<Vec<_>>();
+        let frontier_current = db.validate_observations_for_acquisition(&key, observations.iter().cloned()).is_ok();
+        span.tag("acq_frontier_current", frontier_current.to_string());
+        if frontier_current
+            && let Ok(mut store) = checked_body_frontier_probe_store().lock()
+        {
+            store.insert(analysis.callable.clone(), observations);
+        }
+        if let Some(source) = db.callable_body_source(&key) {
+            span.tag("acq_retained_source_digest", telos_compiler_artifact::ArtifactDigest::digest(source.as_bytes()).to_string());
+        }
+    }
+    span.tag("acq_edge_count", edges.len().to_string());
+    span.tag("acq_nonstructural_edges", nonstructural.to_string());
+    span.tag("acq_stale_edges", stale.to_string());
+    span.tag("acq_edge_families", families.iter().map(|(kind, count)| format!("{kind:?}:{count}")).collect::<Vec<_>>().join(","));
+    if let Some(QueryState::Ready { input_fingerprint, product_fingerprint, .. }) = db.query_state(&key) {
+        span.tag("acq_input_fingerprint", input_fingerprint.fingerprint().to_string());
+        span.tag("acq_product_fingerprint", product_fingerprint.fingerprint().to_string());
+    }
+}
+
+
+#[cfg(any(test, feature = "perf-observability"))]
+#[derive(Clone)]
+struct DetachedDependencyAuthority {
+    key: QueryKey,
+    input_fingerprint: InputFingerprint,
+    product_fingerprint: ProductFingerprint,
+    value: QueryValue,
+    fingerprint_only: bool,
+}
+
+#[cfg(any(test, feature = "perf-observability"))]
+#[derive(Clone)]
+struct DetachedCallableBodyCandidate {
+    analysis: Arc<CallableAnalysis>,
+    input_fingerprint: InputFingerprint,
+    product_fingerprint: ProductFingerprint,
+    source: Option<Arc<str>>,
+    observations: Arc<[crate::db::dependency::SemanticObservation]>,
+    dependency_authority: Arc<[DetachedDependencyAuthority]>,
+}
+
+#[cfg(any(test, feature = "perf-observability"))]
+fn detached_callable_body_candidate_store(
+) -> &'static std::sync::Mutex<BTreeMap<CallableId, DetachedCallableBodyCandidate>> {
+    static STORE: std::sync::OnceLock<
+        std::sync::Mutex<BTreeMap<CallableId, DetachedCallableBodyCandidate>>,
+    > = std::sync::OnceLock::new();
+    STORE.get_or_init(|| std::sync::Mutex::new(BTreeMap::new()))
+}
+
+#[cfg(feature = "perf-observability")]
+fn checked_body_acquisition_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        std::env::var_os("TELOS_CHECKED_BODY_ACQUISITION")
+            .is_some_and(|value| value == "1")
+    })
+}
+
+#[cfg(any(test, feature = "perf-observability"))]
+fn detached_callable_body_candidate(
+    callable: &CallableId,
+) -> Option<DetachedCallableBodyCandidate> {
+    #[cfg(all(not(test), feature = "perf-observability"))]
+    if !checked_body_acquisition_enabled() {
+        return None;
+    }
+    detached_callable_body_candidate_store()
+        .lock()
+        .ok()?
+        .get(callable)
+        .cloned()
+}
+
+#[cfg(any(test, feature = "perf-observability"))]
+fn capture_ready_callable_body_candidate(
+    db: &SemanticDb,
+    callable: &CallableId,
+) -> Option<DetachedCallableBodyCandidate> {
+    let key = QueryKey::CallableBody(callable.clone());
+    let (input_fingerprint, product_fingerprint) = match db.query_state(&key)? {
+        QueryState::Ready {
+            input_fingerprint,
+            product_fingerprint,
+            ..
+        } => (*input_fingerprint, *product_fingerprint),
+        _ => return None,
+    };
+    let analysis = db.product(&key)?.as_callable_body()?.clone();
+    if analysis.callable != *callable
+        || analysis.dependency_fingerprint != product_fingerprint
+        || !analysis.status.is_complete()
+    {
+        return None;
+    }
+    let observations = db
+        .index()
+        .dependencies_of(&key)
+        .unwrap_or_default()
+        .iter()
+        .map(|edge| crate::db::dependency::SemanticObservation {
+            dependency: edge.dependency.clone(),
+            observed_fingerprint: edge.observed_fingerprint,
+        })
+        .collect::<Vec<_>>();
+    let dependency_authority = observations
+        .iter()
+        .filter_map(|observation| {
+            if db.dependency_fingerprint(&observation.dependency) != Some(observation.observed_fingerprint) {
+                return None;
+            }
+            match db.query_state(&observation.dependency) {
+                Some(QueryState::Ready {
+                    input_fingerprint,
+                    product_fingerprint,
+                    value,
+                    ..
+                }) if *product_fingerprint == observation.observed_fingerprint => {
+                    Some(DetachedDependencyAuthority {
+                        key: observation.dependency.clone(),
+                        input_fingerprint: *input_fingerprint,
+                        product_fingerprint: *product_fingerprint,
+                        value: value.clone(),
+                        fingerprint_only: false,
+                    })
+                }
+                // Canonical artifact authority can be current without a local
+                // QueryState. The shadow receiver only needs its authenticated
+                // current fingerprint to validate the detached body's original
+                // observation; the empty value is an explicit diagnostic
+                // placeholder and is never exposed as a typed product.
+                None => Some(DetachedDependencyAuthority {
+                    key: observation.dependency.clone(),
+                    input_fingerprint: InputFingerprint::ZERO,
+                    product_fingerprint: observation.observed_fingerprint,
+                    value: QueryValue::from_bytes([]),
+                    fingerprint_only: true,
+                }),
+                _ => None,
+            }
+        })
+        .collect::<Vec<_>>();
+    Some(DetachedCallableBodyCandidate {
+        analysis,
+        input_fingerprint,
+        product_fingerprint,
+        source: db.callable_body_source(&key).map(Arc::from),
+        observations: Arc::from(observations.into_boxed_slice()),
+        dependency_authority: Arc::from(dependency_authority.into_boxed_slice()),
+    })
+}
+
+#[cfg(any(test, feature = "perf-observability"))]
+fn remember_ready_callable_body_candidate(
+    db: &SemanticDb,
+    callable: &CallableId,
+) -> bool {
+    let Some(candidate) = capture_ready_callable_body_candidate(db, callable) else {
+        return false;
+    };
+    detached_callable_body_candidate_store()
+        .lock()
+        .map(|mut store| {
+            store.insert(callable.clone(), candidate);
+            true
+        })
+        .unwrap_or(false)
+}
+
+#[cfg(test)]
+fn register_ready_callable_body_candidate_for_acquisition(
+    db: &SemanticDb,
+    callable: &CallableId,
+) -> bool {
+    remember_ready_callable_body_candidate(db, callable)
+}
+
+#[cfg(test)]
+fn clear_detached_callable_body_candidates_for_test() {
+    if let Ok(mut store) = detached_callable_body_candidate_store().lock() {
+        store.clear();
+    }
+}
+
+#[cfg(feature = "perf-observability")]
+fn selected_checked_body_acquisition_target(callable: &CallableId) -> bool {
+    if !callable.is_module_function() {
+        return false;
+    }
+    matches!(
+        (
+            callable.module().path.to_string().as_str(),
+            callable.selector.encode().as_str(),
+        ),
+        ("manufacturing", "requirements(_,quantity)")
+            | ("query", "sortOrders(_,by)")
+            | ("properties", "reserveThenReleaseRestoresEverySmallStockState()")
+    )
+}
+
+/// Diagnostic ACQ-038 qualification: clone the producer's exact Ready query
+/// authority into a fresh receiving database, then install the detached body
+/// through the same pre-provider acquisition validator/publication path.
+///
+/// Dependency roots are trusted Ready-state clones here, not independently
+/// recomputed receiving-generation products. This isolates body-value
+/// installation and frontier replay from cross-generation dependency
+/// reconstruction.
+#[cfg(feature = "perf-observability")]
+fn qualify_callable_body_candidate_in_shadow_receiver(
+    callable: &CallableId,
+    candidate: &DetachedCallableBodyCandidate,
+    store: &TypeStore,
+) -> Result<(usize, usize), String> {
+    if candidate.dependency_authority.len() != candidate.observations.len() {
+        return Err(format!(
+            "ready dependency authority incomplete: {}/{}",
+            candidate.dependency_authority.len(),
+            candidate.observations.len(),
+        ));
+    }
+
+    let mut receiving = SemanticDb::new();
+    receiving.begin_revision();
+    for authority in candidate.dependency_authority.iter() {
+        receiving
+            .publish_ready(
+                authority.key.clone(),
+                receiving.revision(),
+                authority.input_fingerprint,
+                authority.product_fingerprint,
+                authority.value.clone(),
+                std::iter::empty(),
+            )
+            .map_err(|error| format!("failed to seed shadow dependency {:?}: {error:?}", authority.key))?;
+    }
+
+    let key = QueryKey::CallableBody(callable.clone());
+    let acquired = try_acquire_callable_body_candidate(
+        &mut receiving,
+        &key,
+        callable,
+        candidate.input_fingerprint,
+        candidate.source.as_deref(),
+        candidate.analysis.body_range,
+        store,
+        candidate,
+    )
+    .ok_or_else(|| "detached candidate failed shadow receiving installation".to_string())?;
+    if acquired.dependency_fingerprint != candidate.product_fingerprint {
+        return Err("shadow receiving product fingerprint mismatch".to_string());
+    }
+    let published = receiving
+        .index()
+        .dependencies_of(&key)
+        .ok_or_else(|| "shadow receiving dependency frontier missing".to_string())?;
+    if published.len() != candidate.observations.len() {
+        return Err(format!(
+            "shadow receiving dependency frontier length mismatch: {}/{}",
+            published.len(),
+            candidate.observations.len(),
+        ));
+    }
+    Ok((
+        published.len(),
+        candidate
+            .dependency_authority
+            .iter()
+            .filter(|authority| authority.fingerprint_only)
+            .count(),
+    ))
+}
+
+#[cfg(feature = "perf-observability")]
+pub(crate) fn qualify_detached_callable_body_in_shadow_receiver(
+    callable: &CallableId,
+    store: &TypeStore,
+) -> Result<(usize, usize), String> {
+    let candidate = detached_callable_body_candidate(callable)
+        .ok_or_else(|| "detached candidate was not captured".to_string())?;
+    qualify_callable_body_candidate_in_shadow_receiver(callable, &candidate, store)
+}
+
+#[cfg(feature = "perf-observability")]
+pub(crate) fn qualify_reconstructed_callable_body_in_shadow_receiver(
+    callable: &CallableId,
+    reconstructed: Arc<CallableAnalysis>,
+    store: &TypeStore,
+) -> Result<(usize, usize), String> {
+    let mut candidate = detached_callable_body_candidate(callable)
+        .ok_or_else(|| "detached candidate was not captured".to_string())?;
+    if reconstructed.callable != *callable {
+        return Err("reconstructed checked body callable identity mismatch".to_string());
+    }
+    if reconstructed.body_range != candidate.analysis.body_range {
+        return Err(format!(
+            "reconstructed checked body range mismatch: {:?} != {:?}",
+            reconstructed.body_range, candidate.analysis.body_range,
+        ));
+    }
+    if !reconstructed.status.is_complete() {
+        return Err("reconstructed checked body is incomplete".to_string());
+    }
+    if reconstructed.dependency_fingerprint != candidate.product_fingerprint {
+        return Err(format!(
+            "reconstructed stored dependency fingerprint mismatch: {} != {}",
+            reconstructed.dependency_fingerprint.fingerprint(),
+            candidate.product_fingerprint.fingerprint(),
+        ));
+    }
+    let reconstructed_product =
+        crate::db::fingerprint::callable_body_product_fingerprint(reconstructed.as_ref(), store);
+    if reconstructed_product != candidate.product_fingerprint {
+        return Err(format!(
+            "reconstructed receiving-store product fingerprint mismatch: {} != {}",
+            reconstructed_product.fingerprint(),
+            candidate.product_fingerprint.fingerprint(),
+        ));
+    }
+    candidate.analysis = reconstructed;
+    qualify_callable_body_candidate_in_shadow_receiver(callable, &candidate, store)
+}
+
+#[cfg(any(test, feature = "perf-observability"))]
+fn try_acquire_callable_body_candidate(
+    db: &mut SemanticDb,
+    key: &QueryKey,
+    callable: &CallableId,
+    input_fingerprint: InputFingerprint,
+    current_source: Option<&str>,
+    body_range: SourceRange,
+    store: &TypeStore,
+    candidate: &DetachedCallableBodyCandidate,
+) -> Option<Arc<CallableAnalysis>> {
+    if candidate.input_fingerprint != input_fingerprint
+        || candidate.analysis.callable != *callable
+        || candidate.analysis.body_range != body_range
+        || candidate.source.as_deref() != current_source
+        || !candidate.analysis.status.is_complete()
+        || candidate.analysis.dependency_fingerprint != candidate.product_fingerprint
+        || crate::db::fingerprint::callable_body_product_fingerprint(
+            candidate.analysis.as_ref(),
+            store,
+        ) != candidate.product_fingerprint
+        || db
+            .validate_observations_for_acquisition(
+                key,
+                candidate.observations.iter().cloned(),
+            )
+            .is_err()
+    {
+        return None;
+    }
+
+    if db
+        .publish_observed_product_ready(
+            key.clone(),
+            db.revision(),
+            input_fingerprint,
+            candidate.product_fingerprint,
+            SemanticProduct::CallableBody(candidate.analysis.clone()),
+            candidate.observations.iter().cloned(),
+        )
+        .is_err()
+    {
+        return None;
+    }
+    if let Some(source) = current_source {
+        db.remember_published_callable_body_source(key, source);
+    }
+    Some(candidate.analysis.clone())
+}
+
+#[cfg(any(test, feature = "perf-observability"))]
+fn try_acquire_detached_callable_body(
+    db: &mut SemanticDb,
+    key: &QueryKey,
+    callable: &CallableId,
+    input_fingerprint: InputFingerprint,
+    current_source: Option<&str>,
+    body_range: SourceRange,
+    store: &TypeStore,
+) -> Option<Arc<CallableAnalysis>> {
+    let candidate = detached_callable_body_candidate(callable)?;
+    try_acquire_callable_body_candidate(
+        db,
+        key,
+        callable,
+        input_fingerprint,
+        current_source,
+        body_range,
+        store,
+        &candidate,
+    )
+}
+
 #[cfg(feature = "perf-observability")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum CallableBodyLifecycleKind {
     DirectReuse,
     RevalidatedReuse,
     RelocatedReuse,
+    AcquiredPriorValue,
     Recomputed,
     Other,
 }
@@ -6838,6 +7623,27 @@ fn query_callable_body_with_requirement_inner(
             return QueryOutcome::Ready(product.clone());
         }
     }
+    #[cfg(any(test, feature = "perf-observability"))]
+    if retained_definition_observation == current_definition_observation
+        && let Some(acquired) = try_acquire_detached_callable_body(
+            db,
+            &key,
+            &callable,
+            input_fingerprint,
+            current_source,
+            body_range,
+            store,
+        )
+    {
+        db.record_time_before_reuse(key.kind(), query_start.elapsed().as_nanos() as u64);
+        db.metrics().record_hit();
+        #[cfg(feature = "perf-observability")]
+        {
+            *lifecycle_kind = CallableBodyLifecycleKind::AcquiredPriorValue;
+        }
+        return QueryOutcome::Ready(acquired);
+    }
+
     #[cfg(feature = "perf-observability")]
     {
         *lifecycle_kind = CallableBodyLifecycleKind::Recomputed;
@@ -7012,12 +7818,17 @@ fn query_callable_body_with_requirement_inner(
                     return query_failure(db, key, "callable body captured a self-dependency");
                 }
                 if let Some(&observed_fingerprint) = observations.get(&dependency) {
-                    if matches!(
-                        sem_dep,
-                        crate::checker::analysis::SemanticDependency::TraitDispatchBucket(_)
-                            | crate::checker::analysis::SemanticDependency::ConformanceDispatch(_)
-                    ) && db.local_query_state(&dependency).is_none()
-                        && db.dependency_fingerprint(&dependency).is_none()
+                    // A retired positive head can short-circuit retained replay
+                    // before an unchanged empty bucket is revalidated. The
+                    // current immutable discovery view owns bucket membership,
+                    // so refresh that root even if its old state still exists.
+                    // Positive witness roots keep the stricter lazy-only gate.
+                    let refresh_bucket = matches!(sem_dep, crate::checker::analysis::SemanticDependency::TraitDispatchBucket(_))
+                        && db.dependency_fingerprint(&dependency) != Some(observed_fingerprint);
+                    let lazy_dispatch = matches!(sem_dep, crate::checker::analysis::SemanticDependency::ConformanceDispatch(_))
+                        && db.local_query_state(&dependency).is_none()
+                        && db.dependency_fingerprint(&dependency).is_none();
+                    if (refresh_bucket || lazy_dispatch)
                         && let Some(inputs) = formal_inputs
                     {
                         let outcome = ensure_formal_semantic_dependency_current_with_policy(db, sem_dep, inputs, store, Some(&mut budget), Some(cancel), true);
@@ -7069,6 +7880,40 @@ fn query_callable_body_with_requirement_inner(
                     return query_failure(db, key, error);
                 }
             }
+            for (dependency, fingerprint) in &observations {
+                if let QueryKey::DerivedDispatchCandidates(selector, side) = dependency {
+                    let Some(view) = formal_inputs.and_then(|inputs| inputs.conformance_semantics) else {
+                        return query_blocked(db, key, BlockReason::SuppressedDependency);
+                    };
+                    let current = view.derived_candidate_fingerprint(selector, *side, store);
+                    match refresh_derived_dispatch_candidates_root(db, selector, *side, current) {
+                        QueryOutcome::Ready(()) => {}
+                        QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
+                        QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
+                        QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
+                        QueryOutcome::Failed(error) => return QueryOutcome::Failed(error),
+                    }
+                    recorder.record(dependency.clone(), *fingerprint);
+                } else if let QueryKey::ConformanceDiscovery(discovery) = dependency {
+                    let Some(view) = formal_inputs.and_then(|inputs| inputs.conformance_semantics) else {
+                        return query_blocked(db, key, BlockReason::SuppressedDependency);
+                    };
+                    let current = view.conformance_index.discovery_fingerprint(discovery);
+                    match refresh_conformance_discovery_root(db, discovery, current) {
+                        QueryOutcome::Ready(()) => {}
+                        QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
+                        QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
+                        QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
+                        QueryOutcome::Failed(error) => return QueryOutcome::Failed(error),
+                    }
+                    recorder.record(dependency.clone(), *fingerprint);
+                } else if matches!(dependency, QueryKey::ConformanceCandidateCatalog(_)) {
+                    // The source owner publishes this root before checking.
+                    // Preserve the actual observation, never substitute the
+                    // current fingerprint or publish a contextual proof.
+                    recorder.record(dependency.clone(), *fingerprint);
+                }
+            }
             if let Some(observation) = declared_contract_observation {
                 recorder.record_observation(observation);
             }
@@ -7088,6 +7933,12 @@ fn query_callable_body_with_requirement_inner(
                     if let Some(source) = current_source {
                         db.remember_published_callable_body_source(&key, source);
                     }
+                    #[cfg(feature = "perf-observability")]
+                    if checked_body_acquisition_enabled()
+                        && selected_checked_body_acquisition_target(&callable)
+                    {
+                        let _ = remember_ready_callable_body_candidate(db, &callable);
+                    }
                     QueryOutcome::Ready(arc_analysis)
                 }
                 Err(crate::db::LivePublicationError::StaleObservation { dependency, current: None, .. })
@@ -7095,7 +7946,10 @@ fn query_callable_body_with_requirement_inner(
                 {
                     query_blocked(db, key, BlockReason::UnavailableSemanticOwner(Box::new(dependency)))
                 }
-                Err(crate::db::LivePublicationError::StaleObservation { .. } | crate::db::LivePublicationError::StaleRevision { .. }) => {
+                Err(error @ (crate::db::LivePublicationError::StaleObservation { .. } | crate::db::LivePublicationError::StaleRevision { .. })) => {
+                    if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                        eprintln!("callable publication blocked: {key:?}: {error:?}");
+                    }
                     query_blocked(db, key, BlockReason::SuppressedDependency)
                 }
                 Err(error) => query_failure(db, key, error.to_string()),
@@ -7116,6 +7970,51 @@ mod exact_module_fact_tests {
     use telos_modules::project::ProjectUniverse;
     use telos_modules::resolver::{ImportPathIdentity, ImportResolutionProduct, ResolutionTopologyDependencies};
     use telos_modules::{ModuleComponent, ModuleId, ModuleKind, ModulePath, ResolvedProjectId};
+
+    #[test]
+    fn linear_source_lookup_matches_canonical_source_ordinals() {
+        let module = ModuleId::universe_root();
+        let text = r#"
+class Routes {
+    visit(_ value: Int) -> Int { value }
+    Self.visit(_ value: Int) -> Int { value }
+    other() -> Int { 1 }
+    visit(_ value: String) -> String { value }
+    visit(item value: Int) -> Int { value }
+    visit(_ value: Bool) -> Bool { value }
+}
+fn visit(_ value: Int) -> Int { value }
+fn other() -> Int { 1 }
+fn visit(_ value: String) -> String { value }
+fn visit(item value: Int) -> Int { value }
+fn visit(_ value: Bool) -> Bool { value }
+"#;
+        let parsed = telos_ast::parse(text, 0);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let unit = ParsedModuleUnit::new(module.clone(), ModuleKind::Module, None, Arc::from(text), Arc::new(parsed.program));
+        let owner = DeclarationId::new(module.clone(), "Routes".into());
+        let class = class_definition_for(&unit, &owner).unwrap();
+        let mut checked = 0;
+        for member in &class.members {
+            if let Some(id) = crate::checker::declaration_signature::callable_id_for_member_in(&owner, &class.members, member) {
+                assert!(std::ptr::eq(source_callable_member(class, &id).unwrap(), member), "{id:?}");
+                assert!(source_callable_member(class, &id.with_local(crate::identity::CallableLocalId(99))).is_none());
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 6);
+        let mut checked = 0;
+        for statement in &unit.program.statements {
+            if let Statement::Function(function) = statement {
+                if let Some(id) = crate::module_functions::callable_id_for_function_in(module.clone(), &unit.program.statements, function) {
+                    assert!(std::ptr::eq(source_callable_function(&unit, &id).unwrap(), function), "{id:?}");
+                    assert!(source_callable_function(&unit, &id.with_local(crate::identity::CallableLocalId(99))).is_none());
+                    checked += 1;
+                }
+            }
+        }
+        assert_eq!(checked, 5);
+    }
 
     #[test]
     fn module_behavior_route_products_track_present_and_absent_selectors() {
@@ -7606,6 +8505,7 @@ mod generic_conformance_query_tests {
             witness_plans: &witness_plans,
             trait_surfaces: &trait_surfaces,
             derived_conformance_rules: &derived_rules,
+            derived_candidates: None,
             callable_signatures: None,
         };
         let declarations = DeclarationTypeTable::new();
@@ -7615,6 +8515,58 @@ mod generic_conformance_query_tests {
 
         let mut budget = budget;
         refresh_generic_conformance_root(&mut db, &key, &view, &declarations, &hierarchy, &mut store, &mut budget, cancel)
+    }
+
+    #[cfg(feature = "perf-observability")]
+    #[test]
+    fn generic_conformance_fingerprint_and_dependency_capture_share_exact_matches() {
+        use crate::impls::{ConformanceContribution, ConformanceTarget};
+        use crate::identity::{ConformanceHeadId, ImplId, ImplLocalId};
+        use telos_observability::{ObservabilityLevel, PerfCounter, PerfRecorder, PerfRunMetadata};
+        let module = ModuleId::universe_root();
+        let declaration = DeclarationId::new(module.clone(), "PreparedSubject".into());
+        let trait_decl = DeclarationId::new(module.clone(), "PreparedTrait".into());
+        let mut store = TypeStore::new();
+        let target = store.nominal_type(declaration.clone());
+        let trait_ref = TraitRef::new(trait_decl, Vec::<TypeId>::new());
+        let key = crate::generic_evidence::GenericConformanceKey::new(TypeTerm::Canonical(target), trait_ref.clone());
+        let impl_id = ImplId::new(module.clone(), ImplLocalId(1));
+        let head = ConformanceHeadId::new(impl_id.clone(), 0);
+        let mut index = ConformanceIndex::new();
+        index.insert(ConformanceContribution {
+            head_id: head.clone(), impl_id, source_module: module.clone(), trait_ref,
+            target: ConformanceTarget::Declaration(declaration), target_head: target,
+            generic_signature: None, authorized: true, eligible: true,
+            source: crate::diagnostic::SemanticSourceSpan::new(module, telos_common::range::SourceRange::new(0, 0)), diagnostics: Box::new([]),
+        });
+        let dispatch = TraitDispatchIndex::default();
+        let plans = ConformanceWitnessPlans::default();
+        let surfaces = TraitSurfaceTable::new();
+        let rules = DerivedConformanceRuleIndex::new();
+        let view = ConformanceSemanticView { trait_dispatch: &dispatch, conformance_index: &index, witness_plans: &plans, trait_surfaces: &surfaces, derived_conformance_rules: &rules, derived_candidates: None, callable_signatures: None };
+        let mut db = SemanticDb::new();
+        db.begin_revision();
+        let recorder = PerfRecorder::new(PerfRunMetadata::new("shared-exact-match-slice", ObservabilityLevel::Summary));
+        let _guard = recorder.context().install_current_thread();
+        let matches = generic_conformance_exact_matches(&key, &view, &mut store);
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].head_id, head);
+        let fingerprint = generic_conformance_input_fingerprint(&key, &view, &store, &matches);
+        let before = recorder.report().counters;
+        let dependent = QueryKey::GenericConformance(key.clone());
+        // Matching head has no witness plan: preserve exact unavailability,
+        // without rescanning the bucket or creating a synthetic proof.
+        assert!(matches!(generic_conformance_direct_dependency_edges_with_matches(&mut db, &key, &view, &mut store, &dependent, &matches),
+            Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner))) if *owner == QueryKey::ConformanceDispatch(head)));
+        assert_eq!(generic_conformance_input_fingerprint(&key, &view, &store, &matches), fingerprint);
+        let after = recorder.report().counters;
+        assert_eq!(before.get(&PerfCounter::ConformanceContributionsExamined), Some(&1));
+        assert_eq!(after.get(&PerfCounter::ConformanceContributionsExamined), Some(&1));
+        assert_eq!(before.get(&PerfCounter::ConformanceBucketReads), after.get(&PerfCounter::ConformanceBucketReads));
+        // Independently matching for the older dependency capture boundary
+        // would inspect the contribution a second time.
+        let _ = generic_conformance_direct_dependency_edges(&mut db, &key, &view, &mut store, &dependent);
+        assert_eq!(recorder.report().counters.get(&PerfCounter::ConformanceContributionsExamined), Some(&2));
     }
 
     #[test]
@@ -7822,5 +8774,235 @@ mod callable_effective_signature_query_tests {
                 .any(|edge| { edge.dependency == contract_key && edge.observed_fingerprint == contract_fingerprint }),
             "effective signature must observe the current declaration contract exactly"
         );
+    }
+}
+
+#[cfg(test)]
+mod detached_callable_body_acquisition_tests {
+    use super::*;
+    use crate::identity::DispatchSide;
+    use crate::types::annotation::SimpleTypeResolver;
+    use crate::types::relation::MapTypeHierarchy;
+    use telos_common::range::SourceRange;
+    use telos_common::selector::Selector;
+    use telos_observability::{ObservabilityLevel, PerfCounter, PerfRecorder, PerfRunMetadata};
+
+    fn run_body(
+        db: &mut SemanticDb,
+        store: &mut TypeStore,
+        callable: CallableId,
+    ) -> QueryOutcome<Arc<CallableAnalysis>> {
+        let parsed = telos_ast::parse("1", 0);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let hierarchy = MapTypeHierarchy::new();
+        let resolver = SimpleTypeResolver::new();
+        let declarations = DeclarationTypeTable::new();
+        let dispatch = SurfaceDispatchResolver::new();
+        let cancel = CancellationToken::new();
+        query_signatureless_callable_body(
+            db,
+            CallableBodyQuery {
+                callable,
+                body: &parsed.program.statements,
+                body_range: SourceRange::new(0, 1),
+                declared_contract: None,
+                owner_generic_signature: None,
+                receiver_value_override: None,
+                instance_self_override: None,
+                trait_surface: None,
+                store,
+                hierarchy: &hierarchy,
+                resolver: &resolver,
+                declarations: &declarations,
+                dispatch: &dispatch,
+                module: ModuleId::universe_root(),
+                budget: QueryBudget::default(),
+                cancel: &cancel,
+                formal_inputs: None,
+            },
+        )
+    }
+
+    #[test]
+    fn detached_ready_candidate_is_served_before_callable_body_provider() {
+        clear_detached_callable_body_candidates_for_test();
+        let owner = DeclarationId::new(ModuleId::universe_root(), "DetachedAcquisition".into());
+        let callable = CallableId::new(
+            owner,
+            Selector::method("value", Vec::new()).expect("selector"),
+            DispatchSide::Instance,
+        );
+        let mut store = TypeStore::new();
+
+        let mut producer = SemanticDb::new();
+        producer.begin_revision();
+        let produced = match run_body(&mut producer, &mut store, callable.clone()) {
+            QueryOutcome::Ready(value) => value,
+            other => panic!("producer query did not complete: {other:?}"),
+        };
+        assert!(produced.status.is_complete());
+        assert!(register_ready_callable_body_candidate_for_acquisition(&producer, &callable));
+
+        let recorder = PerfRecorder::new(PerfRunMetadata::new(
+            "detached-body-acquisition",
+            ObservabilityLevel::Detailed,
+        ));
+        let _guard = recorder.context().install_current_thread();
+
+        let mut receiver = SemanticDb::new();
+        receiver.begin_revision();
+        let acquired = match run_body(&mut receiver, &mut store, callable.clone()) {
+            QueryOutcome::Ready(value) => value,
+            other => panic!("receiving query did not acquire candidate: {other:?}"),
+        };
+        assert_eq!(acquired.callable, produced.callable);
+        assert_eq!(acquired.body_range, produced.body_range);
+        assert_eq!(acquired.status, produced.status);
+        assert_eq!(acquired.dependency_fingerprint, produced.dependency_fingerprint);
+        assert_eq!(acquired.expressions.len(), produced.expressions.len());
+        assert_eq!(acquired.bindings.len(), produced.bindings.len());
+        let counters = recorder.report().counters;
+        assert_eq!(counters.get(&PerfCounter::CallableBodyAcquiredPriorValue), Some(&1));
+        assert_eq!(counters.get(&PerfCounter::CallableBodyRecomputed), None);
+        assert_eq!(
+            receiver.ready_product_fingerprint(&QueryKey::CallableBody(callable)),
+            Some(produced.dependency_fingerprint),
+        );
+        clear_detached_callable_body_candidates_for_test();
+    }
+
+    #[test]
+    fn reconstructed_candidate_from_independent_type_store_installs_in_shadow_receiver() {
+        clear_detached_callable_body_candidates_for_test();
+        let owner = DeclarationId::new(ModuleId::universe_root(), "DetachedReconstructedStore".into());
+        let callable = CallableId::new(
+            owner,
+            Selector::method("value", Vec::new()).expect("selector"),
+            DispatchSide::Instance,
+        );
+
+        let mut producer_store = TypeStore::new();
+        let mut producer = SemanticDb::new();
+        producer.begin_revision();
+        let produced = match run_body(&mut producer, &mut producer_store, callable.clone()) {
+            QueryOutcome::Ready(value) => value,
+            other => panic!("producer query did not complete: {other:?}"),
+        };
+        assert!(register_ready_callable_body_candidate_for_acquisition(&producer, &callable));
+
+        let mut receiving_store = TypeStore::new();
+        let mut reconstruction_db = SemanticDb::new();
+        reconstruction_db.begin_revision();
+        let reconstructed = match run_body(&mut reconstruction_db, &mut receiving_store, callable.clone()) {
+            QueryOutcome::Ready(value) => value,
+            other => panic!("independent reconstruction did not complete: {other:?}"),
+        };
+        assert_ne!(producer_store.id(), receiving_store.id());
+        assert_eq!(
+            crate::db::fingerprint::callable_body_product_fingerprint(&produced, &producer_store),
+            crate::db::fingerprint::callable_body_product_fingerprint(&reconstructed, &receiving_store),
+        );
+
+        let (rows, fingerprint_only) = qualify_reconstructed_callable_body_in_shadow_receiver(
+            &callable,
+            reconstructed.clone(),
+            &receiving_store,
+        )
+        .expect("fresh-store reconstructed body must install");
+        assert_eq!(rows, 0);
+        assert_eq!(fingerprint_only, 0);
+        clear_detached_callable_body_candidates_for_test();
+    }
+
+    #[test]
+    fn detached_candidate_with_invalid_product_fingerprint_falls_back_without_partial_install() {
+        clear_detached_callable_body_candidates_for_test();
+        let owner = DeclarationId::new(ModuleId::universe_root(), "DetachedInvalidProduct".into());
+        let callable = CallableId::new(
+            owner,
+            Selector::method("value", Vec::new()).expect("selector"),
+            DispatchSide::Instance,
+        );
+        let mut store = TypeStore::new();
+        let mut producer = SemanticDb::new();
+        producer.begin_revision();
+        let produced = match run_body(&mut producer, &mut store, callable.clone()) {
+            QueryOutcome::Ready(value) => value,
+            other => panic!("producer query did not complete: {other:?}"),
+        };
+        assert!(register_ready_callable_body_candidate_for_acquisition(&producer, &callable));
+        let invalid = ProductFingerprint::new(0xBAD);
+        {
+            let mut candidates = detached_callable_body_candidate_store().lock().unwrap();
+            candidates.get_mut(&callable).unwrap().product_fingerprint = invalid;
+        }
+
+        let recorder = PerfRecorder::new(PerfRunMetadata::new(
+            "detached-body-invalid-product",
+            ObservabilityLevel::Detailed,
+        ));
+        let _guard = recorder.context().install_current_thread();
+        let mut receiver = SemanticDb::new();
+        receiver.begin_revision();
+        let recomputed = match run_body(&mut receiver, &mut store, callable.clone()) {
+            QueryOutcome::Ready(value) => value,
+            other => panic!("fallback provider did not complete: {other:?}"),
+        };
+        let counters = recorder.report().counters;
+        assert_eq!(counters.get(&PerfCounter::CallableBodyAcquiredPriorValue), None);
+        assert_eq!(counters.get(&PerfCounter::CallableBodyRecomputed), Some(&1));
+        assert_eq!(recomputed.dependency_fingerprint, produced.dependency_fingerprint);
+        assert_ne!(receiver.ready_product_fingerprint(&QueryKey::CallableBody(callable)), Some(invalid));
+        clear_detached_callable_body_candidates_for_test();
+    }
+
+    #[test]
+    fn detached_candidate_with_missing_dependency_authority_falls_back_to_provider() {
+        clear_detached_callable_body_candidates_for_test();
+        let owner = DeclarationId::new(ModuleId::universe_root(), "DetachedMissingAuthority".into());
+        let callable = CallableId::new(
+            owner,
+            Selector::method("value", Vec::new()).expect("selector"),
+            DispatchSide::Instance,
+        );
+        let mut store = TypeStore::new();
+        let mut producer = SemanticDb::new();
+        producer.begin_revision();
+        assert!(matches!(
+            run_body(&mut producer, &mut store, callable.clone()),
+            QueryOutcome::Ready(_)
+        ));
+        assert!(register_ready_callable_body_candidate_for_acquisition(&producer, &callable));
+        {
+            let mut candidates = detached_callable_body_candidate_store().lock().unwrap();
+            let candidate = candidates.get_mut(&callable).unwrap();
+            candidate.observations = Arc::from(
+                vec![crate::db::dependency::SemanticObservation {
+                    dependency: QueryKey::PublicExport(
+                        ModuleId::universe_root(),
+                        "missing-acquisition-authority".into(),
+                    ),
+                    observed_fingerprint: ProductFingerprint::new(0xACE),
+                }]
+                .into_boxed_slice(),
+            );
+        }
+
+        let recorder = PerfRecorder::new(PerfRunMetadata::new(
+            "detached-body-missing-authority",
+            ObservabilityLevel::Detailed,
+        ));
+        let _guard = recorder.context().install_current_thread();
+        let mut receiver = SemanticDb::new();
+        receiver.begin_revision();
+        assert!(matches!(
+            run_body(&mut receiver, &mut store, callable.clone()),
+            QueryOutcome::Ready(_)
+        ));
+        let counters = recorder.report().counters;
+        assert_eq!(counters.get(&PerfCounter::CallableBodyAcquiredPriorValue), None);
+        assert_eq!(counters.get(&PerfCounter::CallableBodyRecomputed), Some(&1));
+        assert!(receiver.ready_product_fingerprint(&QueryKey::CallableBody(callable)).is_some());
+        clear_detached_callable_body_candidates_for_test();
     }
 }

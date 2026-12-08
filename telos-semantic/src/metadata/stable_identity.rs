@@ -1,6 +1,8 @@
 //! Conversions from semantic/module identities to durable metadata stable identities.
 
 use crate::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide, FieldId};
+use std::collections::BTreeMap;
+use std::sync::Mutex;
 use telos_common::identity::BUILTIN_UNIVERSE;
 use telos_common::selector::Selector;
 use telos_modules::{ModuleId, ProjectIdentity, ProjectUniverse, ResolvedProjectId};
@@ -15,6 +17,7 @@ pub struct StableIdentityContext<'a> {
     pub projects: &'a ProjectUniverse,
     query_fingerprint: bool,
     publishing: Option<(ResolvedProjectId, &'a StableProjectRef)>,
+    source_revisions: Option<&'a SourceRevisionReceipt>,
 }
 
 impl<'a> StableIdentityContext<'a> {
@@ -24,7 +27,14 @@ impl<'a> StableIdentityContext<'a> {
             projects,
             query_fingerprint: false,
             publishing: None,
+            source_revisions: None,
         }
+    }
+
+    /// Use capture-local source revisions; authority selection remains unchanged.
+    pub(crate) fn with_source_revisions(mut self, receipt: &'a SourceRevisionReceipt) -> Self {
+        self.source_revisions = Some(receipt);
+        self
     }
 
     /// Uses logical project identity for in-process query fingerprints. Unlike
@@ -42,6 +52,7 @@ impl<'a> StableIdentityContext<'a> {
             projects,
             query_fingerprint: false,
             publishing: Some((project, identity)),
+            source_revisions: None,
         }
     }
 
@@ -56,7 +67,67 @@ impl<'a> StableIdentityContext<'a> {
             projects: self.projects,
             query_fingerprint: true,
             publishing: self.publishing,
+            source_revisions: self.source_revisions,
         }
+    }
+}
+
+/// Lazily records the exact existing source revision digest for each fallback
+/// project in one graph capture. Never share across captures or project catalogs.
+/// Re-reading at the end detects persistent changes during capture and
+/// discards affected evidence. This is not a transactional filesystem snapshot.
+#[derive(Debug, Default)]
+pub(crate) struct SourceRevisionReceipt {
+    revisions: Mutex<BTreeMap<ResolvedProjectId, Fingerprint128>>,
+}
+
+impl SourceRevisionReceipt {
+    fn fingerprint(&self, id: ResolvedProjectId, project: &telos_modules::project::ResolvedProject) -> Fingerprint128 {
+        let mut revisions = self.revisions.lock().expect("source revision receipt poisoned");
+        if let Some(fingerprint) = revisions.get(&id) {
+            #[cfg(feature = "perf-observability")]
+            telos_observability::PerfContext::current_thread().record_distribution_sample("incremental_graph.source_revision_reused", 1);
+            return *fingerprint;
+        }
+        let fingerprint = Self::read_revision(project, false);
+        revisions.insert(id, fingerprint);
+        fingerprint
+    }
+
+    fn read_revision(project: &telos_modules::project::ResolvedProject, verify: bool) -> Fingerprint128 {
+        #[cfg(feature = "perf-observability")]
+        {
+            let perf = telos_observability::PerfContext::current_thread();
+            if perf.collects_details() {
+                let started = std::time::Instant::now();
+                let (revision, files, bytes) = project.revision_fingerprint_with_stats();
+                perf.record_distribution_sample(
+                    if verify {
+                        "incremental_graph.source_revision_verify_ns"
+                    } else {
+                        "incremental_graph.source_revision_fingerprint_ns"
+                    },
+                    u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX),
+                );
+                perf.record_distribution_sample("incremental_graph.source_revision_files", files);
+                perf.record_distribution_sample("incremental_graph.source_revision_bytes", bytes);
+                return Fingerprint128(revision.0);
+            }
+        }
+        let _ = verify;
+        Fingerprint128(project.revision_fingerprint().0)
+    }
+
+    pub(crate) fn is_current(&self, projects: &ProjectUniverse) -> bool {
+        self.revisions
+            .lock()
+            .expect("source revision receipt poisoned")
+            .iter()
+            .all(|(id, fingerprint)| {
+                projects
+                    .get_project(*id)
+                    .is_some_and(|project| Self::read_revision(project, true) == *fingerprint)
+            })
     }
 }
 
@@ -200,7 +271,10 @@ pub fn to_stable_project_with_context(proj: &ProjectIdentity, context: &StableId
                         builder.write_str(&project.source_identity.0.to_string_lossy());
                         builder.finish()
                     } else {
-                        Fingerprint128(project.revision_fingerprint().0)
+                        match context.source_revisions {
+                            Some(receipt) => receipt.fingerprint(*id, project),
+                            None => Fingerprint128(project.revision_fingerprint().0),
+                        }
                     },
                 },
             )
@@ -635,9 +709,15 @@ mod trusted_artifact_project_identity_tests {
         let digest = ArtifactDigest([5; 32]);
         let receipt = ValidatedPackageAuthorityReceipt::from_trusted_resolver(stable.clone(), digest, id).unwrap();
         projects.register_package_authority_receipt(&stable, receipt, Some(digest)).unwrap();
-        for context in [StableIdentityContext::new(&projects), StableIdentityContext::for_query(&projects)] {
+        let revisions = SourceRevisionReceipt::default();
+        for context in [
+            StableIdentityContext::new(&projects),
+            StableIdentityContext::for_query(&projects),
+            StableIdentityContext::new(&projects).with_source_revisions(&revisions),
+        ] {
             assert_eq!(to_stable_project_with_context(&native, &context), stable);
         }
+        assert!(revisions.revisions.lock().unwrap().is_empty());
     }
 
     #[test]
@@ -673,7 +753,8 @@ mod trusted_artifact_project_identity_tests {
         let receipt = ValidatedPackageAuthorityReceipt::from_trusted_resolver(receipt_identity.clone(), digest, receipt_project).unwrap();
         projects.register_package_authority_receipt(&receipt_identity, receipt, Some(digest)).unwrap();
 
-        let context = StableIdentityContext::publishing(&projects, publishing_project, &publishing_identity);
+        let revisions = SourceRevisionReceipt::default();
+        let context = StableIdentityContext::publishing(&projects, publishing_project, &publishing_identity).with_source_revisions(&revisions);
         for context in [&context, &context.for_query_fingerprints()] {
             assert_eq!(
                 to_stable_project_with_context(&ProjectIdentity::Resolved(publishing_project), context),

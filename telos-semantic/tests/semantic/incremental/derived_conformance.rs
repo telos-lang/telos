@@ -1087,3 +1087,265 @@ class Caller {
         "an unchanged exact conformance root must reuse before entering the proof evaluator"
     );
 }
+
+/// The antecedent owner is neither the receiver owner nor the guarded rule
+/// owner. An edge to its catalog proves nested contextual reads are observed,
+/// rather than merely recording the top-level candidate proposition.
+#[test]
+fn rejected_dispatch_observes_cross_module_antecedent_owner() {
+    use telos_semantic::db::QueryKey;
+    use telos_common::selector::Selector;
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join(".telos"), "").unwrap();
+    let subject = root.path().join("subject.telos");
+    let gate = root.path().join("gate.telos");
+    let provider = root.path().join("provider.telos");
+    let consumer = root.path().join("consumer.telos");
+    let unrelated = root.path().join("unrelated.telos");
+    let subject_src = "class Subject {}\nexport Subject\n";
+    let gate_base = "from .subject import Subject\ntrait Gate {}\nexport Gate\n";
+    let gate_present = format!("{gate_base}\nimpl Gate for Subject {{}}\n");
+    let provider_src = "from .gate import Gate\ntrait Tagged { tag -> String { \"tagged\" } }\nimpl<T> Tagged for T where T |= Gate {}\nexport Tagged\n";
+    let consumer_src = "from .subject import Subject\nfrom .provider import Tagged\nclass Caller { read(_ value: Subject) -> String { value.tag } }\n";
+    let unrelated_base = "trait Unrelated {}\nclass Other {}\n";
+    let unrelated_edit = format!("{unrelated_base}\nimpl Unrelated for Other {{}}\n");
+    let mutation = |path: &std::path::Path, text: &str, rev| WorkspaceSourceBatchMutation::SetOverlay {
+        source: location(path), text: Arc::from(text), revision: SourceRevision(rev), recovered_program: None,
+    };
+    let all = |gate_src: &str, unrelated_src: &str, rev| [
+        mutation(&subject, subject_src, rev), mutation(&gate, gate_src, rev), mutation(&provider, provider_src, rev),
+        mutation(&consumer, consumer_src, rev), mutation(&unrelated, unrelated_src, rev),
+    ];
+    let mut session = SemanticWorkspaceSession::new();
+    let mut prior = None;
+    for (index, (gate_src, unrelated_src)) in [(gate_base, unrelated_base), (gate_base, unrelated_edit.as_str()), (&gate_present, unrelated_edit.as_str()), (gate_base, unrelated_edit.as_str())].into_iter().enumerate() {
+        let revision = index as u64 + 1;
+        let update = session.apply_module_mutations(all(gate_src, unrelated_src, revision)).unwrap_or_else(|e| panic!("step {index}: {e:?}"));
+        let cold = SemanticWorkspaceSession::new().apply_module_mutations(all(gate_src, unrelated_src, revision)).unwrap();
+        let gate_module = update.snapshot.module_for_display_path(&gate).unwrap();
+        let consumer_module = update.snapshot.module_for_display_path(&consumer).unwrap();
+        let unrelated_module = update.snapshot.module_for_display_path(&unrelated).unwrap();
+        let callable = callable_id(&update.snapshot, consumer_module, "Caller", "read", DispatchSide::Instance);
+        let body = QueryKey::CallableBody(callable.clone());
+        let catalog = QueryKey::ConformanceCandidateCatalog(gate_module.clone());
+        let gate_fp = session.db().ready_product_fingerprint(&catalog).unwrap();
+        let edges = session.db().index().dependencies_of(&body).unwrap();
+        assert!(edges.iter().any(|edge| edge.dependency == catalog && edge.observed_fingerprint == gate_fp), "nested antecedent owner catalog at step {index}");
+        assert!(!edges.iter().any(|edge| edge.dependency == QueryKey::ConformanceCandidateCatalog(unrelated_module.clone())), "unrelated module not observed");
+        assert!(!edges.iter().any(|edge| matches!(edge.dependency, QueryKey::GenericConformance(_))));
+        let discovery = QueryKey::DerivedDispatchCandidates(Selector::getter("tag").unwrap(), DispatchSide::Instance);
+        let fp = session.db().ready_product_fingerprint(&discovery).unwrap();
+        let count = |snapshot: &SemanticSnapshot| snapshot.callable_analyses.get(&callable).unwrap().expressions.values().filter(|expr| expr.trait_dispatch.is_some()).count();
+        assert_eq!(update.snapshot.diagnostics, cold.snapshot.diagnostics, "cold diagnostics at {index}");
+        assert_eq!(count(&update.snapshot), count(&cold.snapshot), "cold selection at {index}");
+        assert_eq!(count(&update.snapshot), usize::from(index == 2));
+        let body_revision = session.db().query_state(&body).and_then(|state| state.revision()).unwrap();
+        if let Some((old_fp, old_gate, old_revision)) = prior {
+            assert_eq!(fp, old_fp, "rule discovery is unchanged");
+            if index == 1 {
+                assert_eq!(gate_fp, old_gate);
+                assert_eq!(body_revision, old_revision, "unrelated owner must not execute consumer");
+            } else {
+                assert_ne!(gate_fp, old_gate);
+                assert_ne!(body_revision, old_revision);
+            }
+        }
+        prior = Some((fp, gate_fp, body_revision));
+    }
+}
+
+/// An implied parent can emerge in a third module that owns a subtrait.
+/// Neither the requested parent trait owner nor receiver owner changes.
+#[test]
+fn rejected_guard_observes_target_wide_subtrait_emergence() {
+    use telos_semantic::db::QueryKey;
+    use telos_semantic::impls::{ConformanceDiscoveryKey, ConformanceTarget};
+    use telos_semantic::identity::DeclarationId;
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join(".telos"), "").unwrap();
+    let subject = root.path().join("subject.telos");
+    let gate = root.path().join("gate.telos");
+    let child = root.path().join("child.telos");
+    let provider = root.path().join("provider.telos");
+    let consumer = root.path().join("consumer.telos");
+    let subject_src = "class Subject {}\nexport Subject\n";
+    let gate_src = "trait Gate {}\nexport Gate\n";
+    let child_base = "from .gate import Gate\nfrom .subject import Subject\ntrait Child |= Gate {}\nexport Child\n";
+    let child_present = format!("{child_base}\nimpl Child for Subject {{}}\n");
+    let provider_src = "from .gate import Gate\ntrait Tagged { tag -> String { \"tagged\" } }\nimpl<T> Tagged for T where T |= Gate {}\nexport Tagged\n";
+    let consumer_src = "from .subject import Subject\nfrom .provider import Tagged\nclass Caller { read(_ value: Subject) -> String { value.tag } }\n";
+    let mutation = |path: &std::path::Path, text: &str, rev| WorkspaceSourceBatchMutation::SetOverlay {
+        source: location(path), text: Arc::from(text), revision: SourceRevision(rev), recovered_program: None,
+    };
+    let all = |child_src: &str, rev| [
+        mutation(&subject, subject_src, rev), mutation(&gate, gate_src, rev), mutation(&child, child_src, rev),
+        mutation(&provider, provider_src, rev), mutation(&consumer, consumer_src, rev),
+    ];
+    let mut session = SemanticWorkspaceSession::new();
+    let mut prior = None;
+    for (index, child_src) in [child_base, child_present.as_str(), child_base].into_iter().enumerate() {
+        let revision = index as u64 + 1;
+        let update = session.apply_module_mutations(all(child_src, revision)).unwrap_or_else(|e| panic!("step {index}: {e:?}"));
+        let cold = SemanticWorkspaceSession::new().apply_module_mutations(all(child_src, revision)).unwrap();
+        let gate_module = update.snapshot.module_for_display_path(&gate).unwrap();
+        let subject_module = update.snapshot.module_for_display_path(&subject).unwrap();
+        let consumer_module = update.snapshot.module_for_display_path(&consumer).unwrap();
+        let callable = callable_id(&update.snapshot, consumer_module, "Caller", "read", DispatchSide::Instance);
+        let body = QueryKey::CallableBody(callable.clone());
+        let targets = Some(vec![ConformanceTarget::Declaration(DeclarationId::new(subject_module.clone(), "Subject".into()))]);
+        let exact = QueryKey::ConformanceDiscovery(ConformanceDiscoveryKey::Exact { trait_key: (DeclarationId::new(gate_module.clone(), "Gate".into()), 0), targets: targets.clone() });
+        let wide = QueryKey::ConformanceDiscovery(ConformanceDiscoveryKey::Target { targets });
+        let exact_fp = session.db().ready_product_fingerprint(&exact).expect("exact discovery");
+        let wide_fp = session.db().ready_product_fingerprint(&wide).expect("target-wide discovery");
+        let edges = session.db().index().dependencies_of(&body).unwrap();
+        assert!(edges.iter().any(|edge| edge.dependency == exact && edge.observed_fingerprint == exact_fp));
+        assert!(edges.iter().any(|edge| edge.dependency == wide && edge.observed_fingerprint == wide_fp));
+        let gate_fp = session.db().ready_product_fingerprint(&QueryKey::ConformanceCandidateCatalog(gate_module.clone())).unwrap();
+        let subject_fp = session.db().ready_product_fingerprint(&QueryKey::ConformanceCandidateCatalog(subject_module.clone())).unwrap();
+        let selected = |snapshot: &SemanticSnapshot| snapshot.callable_analyses.get(&callable).unwrap().expressions.values().filter(|expr| expr.trait_dispatch.is_some()).count();
+        assert_eq!(update.snapshot.diagnostics, cold.snapshot.diagnostics, "cold diagnostics at {index}");
+        assert_eq!(selected(&update.snapshot), selected(&cold.snapshot), "cold dispatch at {index}");
+        assert_eq!(selected(&update.snapshot), usize::from(index == 1), "implied parent at {index}");
+        let body_revision = session.db().query_state(&body).and_then(|state| state.revision()).unwrap();
+        if let Some((old_exact, old_wide, old_gate, old_subject, old_revision)) = prior {
+            assert_eq!(exact_fp, old_exact, "no exact Gate candidate introduced");
+            assert_ne!(wide_fp, old_wide, "target-wide discovery must change");
+            assert_eq!(gate_fp, old_gate);
+            assert_eq!(subject_fp, old_subject);
+            assert_ne!(body_revision, old_revision);
+        }
+        prior = Some((exact_fp, wide_fp, gate_fp, subject_fp, body_revision));
+    }
+}
+
+#[test]
+fn rejected_guard_observes_existing_subtrait_contract_change() {
+    use telos_semantic::db::QueryKey;
+    use telos_semantic::impls::{ConformanceDiscoveryKey, ConformanceTarget};
+    use telos_semantic::identity::DeclarationId;
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join(".telos"), "").unwrap();
+    let subject = root.path().join("subject.telos");
+    let gate = root.path().join("gate.telos");
+    let child = root.path().join("child.telos");
+    let provider = root.path().join("provider.telos");
+    let consumer = root.path().join("consumer.telos");
+    let subject_src = "class Subject {}\nexport Subject\n";
+    let gate_src = "trait Gate {}\nexport Gate\n";
+    let child_base = "from .gate import Gate\nfrom .subject import Subject\ntrait Child         {}\nexport Child\nimpl Child for Subject {}\n";
+    let child_present = child_base.replace("Child         {}", "Child |= Gate {}");
+    let provider_src = "from .gate import Gate\ntrait Tagged { tag -> String { \"tagged\" } }\nimpl<T> Tagged for T where T |= Gate {}\nexport Tagged\n";
+    let consumer_src = "from .subject import Subject\nfrom .provider import Tagged\nclass Caller { read(_ value: Subject) -> String { value.tag } }\n";
+    let mutation = |path: &std::path::Path, text: &str, rev| WorkspaceSourceBatchMutation::SetOverlay {
+        source: location(path), text: Arc::from(text), revision: SourceRevision(rev), recovered_program: None,
+    };
+    let all = |child_src: &str, rev| [
+        mutation(&subject, subject_src, rev), mutation(&gate, gate_src, rev), mutation(&child, child_src, rev),
+        mutation(&provider, provider_src, rev), mutation(&consumer, consumer_src, rev),
+    ];
+    let mut session = SemanticWorkspaceSession::new();
+    let mut prior = None;
+    for (index, child_src) in [child_base, child_present.as_str(), child_base].into_iter().enumerate() {
+        let revision = index as u64 + 1;
+        let update = session.apply_module_mutations(all(child_src, revision)).unwrap_or_else(|e| panic!("step {index}: {e:?}"));
+        let cold = SemanticWorkspaceSession::new().apply_module_mutations(all(child_src, revision)).unwrap();
+        let gate_module = update.snapshot.module_for_display_path(&gate).unwrap();
+        let subject_module = update.snapshot.module_for_display_path(&subject).unwrap();
+        let consumer_module = update.snapshot.module_for_display_path(&consumer).unwrap();
+        let callable = callable_id(&update.snapshot, consumer_module, "Caller", "read", DispatchSide::Instance);
+        let body = QueryKey::CallableBody(callable.clone());
+        let targets = Some(vec![ConformanceTarget::Declaration(DeclarationId::new(subject_module.clone(), "Subject".into()))]);
+        let exact = QueryKey::ConformanceDiscovery(ConformanceDiscoveryKey::Exact { trait_key: (DeclarationId::new(gate_module.clone(), "Gate".into()), 0), targets: targets.clone() });
+        let wide = QueryKey::ConformanceDiscovery(ConformanceDiscoveryKey::Target { targets });
+        let exact_fp = session.db().ready_product_fingerprint(&exact).expect("exact discovery");
+        let wide_fp = session.db().ready_product_fingerprint(&wide).expect("target-wide discovery");
+        let child_module = update.snapshot.module_for_display_path(&child).unwrap();
+        let child_surface = QueryKey::TraitSurface(DeclarationId::new(child_module.clone(), "Child".into()));
+        let edges = session.db().index().dependencies_of(&body).unwrap();
+        assert!(edges.iter().any(|edge| edge.dependency == child_surface), "must observe rejected child contract at {index}");
+        assert!(edges.iter().any(|edge| edge.dependency == exact && edge.observed_fingerprint == exact_fp));
+        assert!(edges.iter().any(|edge| edge.dependency == wide && edge.observed_fingerprint == wide_fp));
+        let gate_fp = session.db().ready_product_fingerprint(&QueryKey::ConformanceCandidateCatalog(gate_module.clone())).unwrap();
+        let subject_fp = session.db().ready_product_fingerprint(&QueryKey::ConformanceCandidateCatalog(subject_module.clone())).unwrap();
+        let selected = |snapshot: &SemanticSnapshot| snapshot.callable_analyses.get(&callable).unwrap().expressions.values().filter(|expr| expr.trait_dispatch.is_some()).count();
+        assert_eq!(update.snapshot.diagnostics, cold.snapshot.diagnostics, "cold diagnostics at {index}");
+        assert_eq!(selected(&update.snapshot), selected(&cold.snapshot), "cold dispatch at {index}");
+        assert_eq!(selected(&update.snapshot), usize::from(index == 1), "implied parent at {index}");
+        let body_revision = session.db().query_state(&body).and_then(|state| state.revision()).unwrap();
+        if let Some((old_exact, old_wide, old_gate, old_subject, old_revision)) = prior {
+            assert_eq!(exact_fp, old_exact, "no exact Gate candidate introduced");
+            assert_eq!(wide_fp, old_wide, "candidate membership remains unchanged");
+            assert_eq!(gate_fp, old_gate);
+            assert_eq!(subject_fp, old_subject);
+            assert_ne!(body_revision, old_revision);
+        }
+        prior = Some((exact_fp, wide_fp, gate_fp, subject_fp, body_revision));
+    }
+}
+
+/// An existing exact antecedent can become usable without adding a head.
+#[test]
+fn rejected_guard_observes_existing_witness_plan_change() {
+    use telos_semantic::db::QueryKey;
+    use telos_semantic::impls::{ConformanceCompleteness, ConformanceDiscoveryKey, ConformanceTarget};
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join(".telos"), "").unwrap();
+    let subject = root.path().join("subject.telos");
+    let gate = root.path().join("gate.telos");
+    let provider = root.path().join("provider.telos");
+    let consumer = root.path().join("consumer.telos");
+    let subject_base = "class Subject {}\nexport Subject\n";
+    let subject_present = "class Subject { value -> Int { 1 } }\nexport Subject\n";
+    let gate_src = "from .subject import Subject\ntrait Gate { value -> Int }\nexport Gate\nimpl Gate for Subject {}\n";
+    let provider_src = "from .gate import Gate\ntrait Tagged { tag -> String { \"tagged\" } }\nimpl<T> Tagged for T where T |= Gate {}\nexport Tagged\n";
+    let consumer_src = "from .subject import Subject\nfrom .provider import Tagged\nclass Caller { read(_ value: Subject) -> String { value.tag } }\n";
+    let mutation = |path: &std::path::Path, text: &str, rev| WorkspaceSourceBatchMutation::SetOverlay {
+        source: location(path), text: Arc::from(text), revision: SourceRevision(rev), recovered_program: None,
+    };
+    let all = |subject_src: &str, rev| [
+        mutation(&subject, subject_src, rev), mutation(&gate, gate_src, rev),
+        mutation(&provider, provider_src, rev),
+        mutation(&consumer, consumer_src, rev),
+    ];
+    let mut session = SemanticWorkspaceSession::new();
+    let mut prior = None;
+    for (index, subject_src) in [subject_base, subject_present, subject_base].into_iter().enumerate() {
+        let revision = index as u64 + 1;
+        let update = session.apply_module_mutations(all(subject_src, revision)).unwrap_or_else(|e| panic!("step {index}: {e:?}"));
+        let cold = SemanticWorkspaceSession::new().apply_module_mutations(all(subject_src, revision)).unwrap();
+        let gate_module = update.snapshot.module_for_display_path(&gate).unwrap();
+        let subject_module = update.snapshot.module_for_display_path(&subject).unwrap();
+        let impl_module = gate_module;
+        let consumer_module = update.snapshot.module_for_display_path(&consumer).unwrap();
+        let callable = callable_id(&update.snapshot, consumer_module, "Caller", "read", DispatchSide::Instance);
+        let body = QueryKey::CallableBody(callable.clone());
+        let (head, plan) = update.snapshot.conformance_witness_plans.iter().find(|(_, plan)| plan.source_module == *impl_module).unwrap_or_else(|| panic!("existing witness plan at {index}: {:?}", update.snapshot.diagnostics));
+        let dispatch = QueryKey::ConformanceDispatch(head.clone());
+        let incomplete = matches!(plan.completeness, ConformanceCompleteness::Incomplete { .. });
+        assert_eq!(incomplete, index != 1, "plan completeness at {index}");
+        let targets = Some(vec![ConformanceTarget::Declaration(DeclarationId::new(subject_module.clone(), "Subject".into()))]);
+        let exact = QueryKey::ConformanceDiscovery(ConformanceDiscoveryKey::Exact { trait_key: (DeclarationId::new(gate_module.clone(), "Gate".into()), 0), targets });
+        let exact_fp = session.db().ready_product_fingerprint(&exact).expect("exact discovery");
+        let gate_fp = session.db().ready_product_fingerprint(&QueryKey::ConformanceCandidateCatalog(gate_module.clone())).unwrap();
+        let subject_fp = session.db().ready_product_fingerprint(&QueryKey::ConformanceCandidateCatalog(subject_module.clone())).unwrap();
+        let selected = |snapshot: &SemanticSnapshot| snapshot.callable_analyses.get(&callable).unwrap().expressions.values().filter(|expr| expr.trait_dispatch.is_some()).count();
+        let edges = session.db().index().dependencies_of(&body).unwrap();
+        let observed = edges.iter().any(|edge| edge.dependency == dispatch && edge.observed_fingerprint == plan.fingerprint);
+        assert!(observed, "consulted plan must be observed at {index}");
+        assert_eq!(session.db().ready_product_fingerprint(&dispatch), Some(plan.fingerprint), "plan authority at {index}");
+        eprintln!("step {index}: incomplete={incomplete} selected={} cold={} observed_plan={observed} plan_fp={:?}", selected(&update.snapshot), selected(&cold.snapshot), plan.fingerprint);
+        assert_eq!(update.snapshot.diagnostics, cold.snapshot.diagnostics, "cold diagnostics at {index}");
+        assert_eq!(selected(&update.snapshot), selected(&cold.snapshot), "cold selection at {index}");
+        assert_eq!(selected(&update.snapshot), usize::from(index == 1), "selected guarded dispatch at {index}");
+        let body_revision = session.db().query_state(&body).and_then(|state| state.revision()).unwrap();
+        if let Some((old_head, old_exact, old_gate, old_subject, old_plan, old_revision)) = prior {
+            assert_eq!(*head, old_head, "stable exact head");
+            assert_eq!(exact_fp, old_exact, "stable exact discovery");
+            assert_eq!(gate_fp, old_gate, "stable trait catalog");
+            assert_eq!(subject_fp, old_subject, "stable receiver catalog");
+            assert_ne!(plan.fingerprint, old_plan, "changed witness plan");
+            assert_ne!(body_revision, old_revision, "consumer invalidation");
+        }
+        prior = Some((head.clone(), exact_fp, gate_fp, subject_fp, plan.fingerprint, body_revision));
+    }
+}

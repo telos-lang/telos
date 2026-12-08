@@ -2971,6 +2971,74 @@ fn callable_body_product_fingerprint_with_identity(analysis: &CallableAnalysis, 
     finish_product(hasher)
 }
 
+/// Diagnostic-only independent component hashes to localize checked-value
+/// roundtrip mismatches. Never used as query authority or a cache key.
+#[cfg(feature = "perf-observability")]
+pub(crate) fn callable_body_fingerprint_components(analysis: &CallableAnalysis, store: &TypeStore) -> std::collections::BTreeMap<&'static str, u64> {
+    let identity = &PortableIdentity::new(store);
+    let coordinates = BodyCoordinateFingerprint::CallableRelative(analysis.body_range);
+    let mut output = std::collections::BTreeMap::new();
+    macro_rules! part {
+        ($name:literal, $h:ident, $body:block) => {{
+            let mut $h = StableHasher::new();
+            $body
+            output.insert($name, $h.finish());
+        }};
+    }
+    part!("owner", h, { analysis.callable.hash(&mut h); analysis.body_source_owner.hash(&mut h); });
+    part!("expressions", h, {
+        analysis.expressions.len().hash(&mut h);
+        for (id, expression) in &analysis.expressions {
+            hash_expression_analysis(id, expression, &analysis.internal_incidents, identity, coordinates, &mut h);
+        }
+    });
+    part!("associated", h, { hash_associated_resolutions(&analysis.associated_resolutions, identity, &mut h); });
+    part!("bindings", h, {
+        analysis.bindings.len().hash(&mut h);
+        for (id, binding) in &analysis.bindings { hash_binding_state(id, binding, identity, &mut h); }
+    });
+    part!("binding_origins", h, {
+        analysis.binding_origins.len().hash(&mut h);
+        for (binding, origin) in &analysis.binding_origins {
+            binding.hash(&mut h);
+            match origin {
+                crate::checker::analysis::CallableBindingOrigin::BodyLocal => 0u8.hash(&mut h),
+                crate::checker::analysis::CallableBindingOrigin::ModuleValue { symbol, import } => {
+                    1u8.hash(&mut h); symbol.hash(&mut h); import.map(|id| id.0).hash(&mut h);
+                }
+            }
+        }
+    });
+    part!("case_result_bindings", h, { hash_checked_case_result_bindings(&analysis.checked_case_result_bindings, identity, &mut h); });
+    part!("matches", h, { hash_match_resolutions(&analysis.match_resolutions, identity, coordinates, &mut h); });
+    part!("patterns", h, { hash_pattern_site_resolutions(&analysis.pattern_site_resolutions, identity, coordinates, &mut h); });
+    part!("proof_graph", h, { hash_callable_proof_graph(&analysis.local_proof_graph, identity, &mut h); });
+    part!("iteration", h, { hash_iteration_lanes(&analysis.for_iteration_lanes, identity, &mut h); });
+    part!("positional_expansions", h, { hash_positional_expansions(&analysis.positional_expansions, identity, &mut h); });
+    part!("invalid_expansions", h, { hash_known_invalid_positional_expansions(&analysis.known_invalid_positional_expansions, identity, coordinates, &mut h); });
+    part!("type_tests", h, { hash_type_tests(&analysis.type_tests, identity, coordinates, &mut h); });
+    part!("coercions", h, { hash_existential_coercions(&analysis.existential_coercions, identity, coordinates, &mut h); });
+    part!("proof_predicates", h, { hash_callable_proof_predicates(&analysis.proof_predicates, identity, coordinates, &mut h); });
+    part!("sequences", h, { hash_sequence_literals(&analysis.sequence_literals, identity, coordinates, &mut h); });
+    part!("callable_refs", h, { hash_callable_reference_resolutions(&analysis.callable_reference_resolutions, identity, &mut h); });
+    part!("family_applications", h, { hash_family_application_resolutions(&analysis.family_applications, identity, &mut h); });
+    part!("flow_graph", h, { hash_flow_graph_semantics(&analysis.flow_graph, &mut h); });
+    part!("entry_flow", h, { hash_flow_summary(&analysis.entry_flow, identity, &mut h); });
+    part!("exits", h, { hash_exit_facts(&analysis.exits, identity, &mut h); });
+    part!("terminal", h, {
+        analysis.internal_incidents.len().hash(&mut h);
+        for incident in analysis.internal_incidents.iter() { hash_internal_incident_shape(incident, identity, &mut h); }
+        if let Some(resolution) = &analysis.constructor_super_initializer {
+            std::mem::discriminant(&analysis.constructor_super_initializer).hash(&mut h);
+            coordinates.hash(resolution.call_range, &mut h);
+            resolution.initializer.hash(&mut h);
+        } else { analysis.constructor_super_initializer.hash(&mut h); }
+        hash_callable_analysis_status(analysis.status, &analysis.internal_incidents, identity, &mut h);
+        hash_return_contract_validation(analysis.return_validation, &mut h);
+    });
+    output
+}
+
 fn hash_callable_proof_predicates(
     predicates: &crate::checker::proof_predicate::ProofPredicateResolutionIndex,
     identity: &PortableIdentity<'_>,
@@ -4143,7 +4211,64 @@ pub fn advisory_module_product_fingerprint(product: &crate::advisory::AdvisoryMo
     product.fingerprint
 }
 
-pub fn data_declaration_input_fingerprint(product: &crate::db::product::DataDeclarationProduct) -> InputFingerprint {
+// Data declarations can be reconstructed in an independently allocated type
+// store. Hash their meaning, not the arena slots in the originating store.
+// Keep the existing input/product field distinction and source-range policy.
+fn hash_data_declaration(
+    product: &crate::db::product::DataDeclarationProduct,
+    include_root_form: bool,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
+    product.info.owner.hash(hasher);
+    if include_root_form {
+        identity.ty(product.info.root_form).hash(hasher);
+    }
+    product.info.shape.hash(hasher);
+    match &product.info.generic_signature {
+        Some(signature) => {
+            1u8.hash(hasher);
+            hash_generic_signature_portable(signature, identity, hasher);
+        }
+        None => 0u8.hash(hasher),
+    }
+    match &product.info.static_data {
+        Some(data) => {
+            1u8.hash(hasher);
+            identity.static_domain(data.domain).hash(hasher);
+            data.constructors.len().hash(hasher);
+            for constructor in &data.constructors {
+                identity.static_constructor(*constructor).hash(hasher);
+            }
+        }
+        None => 0u8.hash(hasher),
+    }
+    product.info.static_capability.hash(hasher);
+    for component in &product.info.components {
+        component.id.hash(hasher);
+        component.external_label.hash(hasher);
+        component.local_name.hash(hasher);
+        hash_declared_type_fact_portable(&component.declared_type, identity, hasher);
+    }
+    product.info.constructor.constructor.hash(hasher);
+    product.info.constructor.visibility.hash(hasher);
+    identity.ty(product.info.constructor.result_type_template).hash(hasher);
+}
+
+pub fn data_declaration_input_fingerprint(product: &crate::db::product::DataDeclarationProduct, store: &TypeStore) -> InputFingerprint {
+    let mut hasher = StableHasher::new();
+    hash_data_declaration(product, true, &PortableIdentity::new_uncached(store), &mut hasher);
+    finish_input(hasher)
+}
+
+pub fn data_declaration_product_fingerprint(product: &crate::db::product::DataDeclarationProduct, store: &TypeStore) -> ProductFingerprint {
+    let mut hasher = StableHasher::new();
+    hash_data_declaration(product, false, &PortableIdentity::new_uncached(store), &mut hasher);
+    finish_product(hasher)
+}
+
+#[cfg(test)]
+fn legacy_data_declaration_input_fingerprint(product: &crate::db::product::DataDeclarationProduct) -> InputFingerprint {
     let mut hasher = StableHasher::new();
     product.info.owner.hash(&mut hasher);
     product.info.root_form.hash(&mut hasher);
@@ -4169,7 +4294,8 @@ pub fn data_declaration_input_fingerprint(product: &crate::db::product::DataDecl
     finish_input(hasher)
 }
 
-pub fn data_declaration_product_fingerprint(product: &crate::db::product::DataDeclarationProduct) -> ProductFingerprint {
+#[cfg(test)]
+fn legacy_data_declaration_product_fingerprint(product: &crate::db::product::DataDeclarationProduct) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
     product.info.owner.hash(&mut hasher);
     product.info.shape.hash(&mut hasher);
@@ -4194,7 +4320,114 @@ pub fn data_declaration_product_fingerprint(product: &crate::db::product::DataDe
     finish_product(hasher)
 }
 
-pub fn enum_declaration_input_fingerprint(product: &crate::db::product::EnumDeclarationProduct) -> InputFingerprint {
+fn hash_enum_declaration(
+    product: &crate::db::product::EnumDeclarationProduct,
+    include_root_form: bool,
+    store: &TypeStore,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
+    product.info.owner.hash(hasher);
+    if include_root_form {
+        identity.ty(product.info.root_form).hash(hasher);
+    }
+    match &product.info.generic_signature {
+        Some(signature) => {
+            1u8.hash(hasher);
+            hash_generic_signature_portable(signature, identity, hasher);
+        }
+        None => 0u8.hash(hasher),
+    }
+    match &product.info.static_data {
+        Some(data) => {
+            1u8.hash(hasher);
+            identity.static_domain(data.domain).hash(hasher);
+            data.constructors.len().hash(hasher);
+            for constructor in &data.constructors {
+                identity.static_constructor(*constructor).hash(hasher);
+            }
+        }
+        None => 0u8.hash(hasher),
+    }
+    product.info.static_capability.hash(hasher);
+    identity.ty(product.info.default_result_type).hash(hasher);
+    product.info.variants.hash(hasher);
+    product.info.variant_families.hash(hasher);
+    product.variants.len().hash(hasher);
+    for variant in product.variants.iter() {
+        variant.id.hash(hasher);
+        store.variant_identity(variant.type_handle).hash(hasher);
+        variant.family.hash(hasher);
+        variant.shape.hash(hasher);
+        variant.payload_kind.hash(hasher);
+        variant.fields.len().hash(hasher);
+        for field in &variant.fields {
+            field.id.hash(hasher);
+            field.external_label.hash(hasher);
+            field.local_name.hash(hasher);
+            hash_declared_type_fact_portable(&field.declared_type, identity, hasher);
+        }
+        identity.ty(variant.result_type_template).hash(hasher);
+        identity.ty(variant.exact_case_template).hash(hasher);
+        variant.case_environment.bindings.len().hash(hasher);
+        for (parameter, ty) in variant.case_environment.bindings.iter() {
+            identity.type_parameter(*parameter).hash(hasher);
+            identity.ty(*ty).hash(hasher);
+        }
+        unordered(
+            variant.case_environment.equalities.iter().map(|constraint| identity.generic_constraint(constraint)),
+        ).hash(hasher);
+        match &variant.constructor {
+            Some(constructor) => {
+                1u8.hash(hasher);
+                constructor.constructor.hash(hasher);
+                match &constructor.generic_signature {
+                    Some(signature) => {
+                        1u8.hash(hasher);
+                        hash_generic_signature_portable(signature, identity, hasher);
+                    }
+                    None => 0u8.hash(hasher),
+                }
+                constructor.parameters.len().hash(hasher);
+                for parameter in &constructor.parameters {
+                    parameter.field.hash(hasher);
+                    parameter.external_label.hash(hasher);
+                    parameter.local_name.hash(hasher);
+                    hash_declared_type_fact_portable(&parameter.declared_type, identity, hasher);
+                }
+                identity.ty(constructor.result_type_template).hash(hasher);
+                identity.ty(constructor.exact_case_template).hash(hasher);
+            }
+            None => 0u8.hash(hasher),
+        }
+        variant.visibility.name.hash(hasher);
+        variant.visibility.construct.hash(hasher);
+        variant.visibility.payload.hash(hasher);
+    }
+}
+
+pub fn enum_declaration_input_fingerprint(
+    product: &crate::db::product::EnumDeclarationProduct,
+    store: &TypeStore,
+) -> InputFingerprint {
+    let mut hasher = StableHasher::new();
+    hash_enum_declaration(product, true, store, &PortableIdentity::new_uncached(store), &mut hasher);
+    finish_input(hasher)
+}
+
+pub fn enum_declaration_product_fingerprint(
+    product: &crate::db::product::EnumDeclarationProduct,
+    store: &TypeStore,
+) -> ProductFingerprint {
+    let mut hasher = StableHasher::new();
+    hash_enum_declaration(product, false, store, &PortableIdentity::new_uncached(store), &mut hasher);
+    finish_product(hasher)
+}
+
+#[cfg(test)]
+fn legacy_enum_declaration_input_fingerprint(
+    product: &crate::db::product::EnumDeclarationProduct,
+) -> InputFingerprint {
     let mut hasher = StableHasher::new();
     product.info.owner.hash(&mut hasher);
     product.info.root_form.hash(&mut hasher);
@@ -4229,7 +4462,10 @@ pub fn enum_declaration_input_fingerprint(product: &crate::db::product::EnumDecl
     finish_input(hasher)
 }
 
-pub fn enum_declaration_product_fingerprint(product: &crate::db::product::EnumDeclarationProduct) -> ProductFingerprint {
+#[cfg(test)]
+fn legacy_enum_declaration_product_fingerprint(
+    product: &crate::db::product::EnumDeclarationProduct,
+) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
     product.info.owner.hash(&mut hasher);
     product.info.static_data.hash(&mut hasher);
@@ -5795,6 +6031,230 @@ pub fn static_constant_product_fingerprint(
 mod tests {
     use super::*;
     use crate::types::evidence::EvidenceStatus;
+
+    // Deliberately allocate unrelated nominal types and static domains
+    // before the tested declaration in one store. The old algorithm must
+    // discriminate the allocation order; the new one must discriminate
+    // only semantic edits.
+    #[test]
+    fn data_declaration_fingerprints_survive_independent_store_allocation() {
+        use crate::algebraic_semantics::{AlgebraicStaticCapability, StaticAlgebraicDeclarationInfo};
+        use crate::data_semantics::*;
+        use crate::declaration_type::DeclaredTypeBasis;
+        use crate::identity::{DataComponentId, DataConstructorId, DeclarationId};
+        use crate::types::parameter::{GenericConstraint, GenericSignature, TypeParameterData, TypeParameterOwner, TypeTerm};
+        use std::sync::Arc;
+        use telos_modules::{ModuleComponent, ModuleId, ModulePath};
+        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("data_fp_probe").unwrap()]));
+        let owner = DeclarationId::new(module.clone(), "Payload".into());
+        let unrelated = DeclarationId::new(module.clone(), "Unrelated".into());
+        let value = DeclarationId::new(module.clone(), "Value".into());
+        let other = DeclarationId::new(module, "Other".into());
+        let make = |shift: bool, edit: bool| {
+            let mut store = TypeStore::new();
+            if shift {
+                store.nominal(unrelated.clone());
+                let domain = store.nominal_static_domain(unrelated.clone());
+                store.intern_static_constructor(domain, unrelated.clone(), "Unrelated", Box::new([]));
+            }
+            let root = store.nominal(owner.clone());
+            let component_type = store.nominal(if edit { other.clone() } else { value.clone() });
+            let binder = TypeParameterOwner::Declaration(owner.clone());
+            let parameter = store.intern_type_parameter(TypeParameterData::new(binder.clone(), 0, "T", KindId::TYPE));
+            let term = store.parameter_form(parameter);
+            let signature = GenericSignature {
+                owner: binder, parameters: Box::new([parameter]), parameter_kinds: Box::new([KindId::TYPE]),
+                parameter_kind_shapes: Box::new(["Type".into()]),
+                parameter_variances: Box::new([crate::types::Variance::Invariant]),
+                parameter_modes: Box::new([crate::types::parameter::GenericParameterMode::Single]),
+                constraint_shapes: Box::new([]),
+                constraints: Box::new([GenericConstraint::Subtype { lower: TypeTerm::Canonical(term), upper: TypeTerm::Canonical(component_type) }]),
+            };
+            let declared = DeclaredTypeFact::known(TypeTerm::Canonical(component_type), DeclaredTypeBasis::SourceAnnotation);
+            let component = DataComponentSemantic { id: DataComponentId::new(owner.clone(), 0), local_name: "value".into(), external_label: None, declared_type: declared.clone(), source: None };
+            let constructor = DataConstructorSignature { constructor: DataConstructorId::new(owner.clone()), visibility: telos_common::modifier::Visibility::Public,
+                parameters: Box::new([DataConstructorParameter { component: component.id.clone(), external_label: None, local_name: "value".into(), declared_type: declared }]),
+                result_type_template: root, source: None };
+            let domain = store.nominal_static_domain(owner.clone());
+            let static_constructor = store.intern_static_constructor(domain, owner.clone(), "Payload", Box::new([KindId::TYPE]));
+            let info = DataInfo { owner: owner.clone(), root_form: root, generic_signature: Some(signature),
+                static_capability: AlgebraicStaticCapability::DeclaredConst,
+                static_data: Some(StaticAlgebraicDeclarationInfo { domain, constructors: Box::new([static_constructor]) }),
+                shape: DataShape::Record, components: Box::new([component.clone()]), constructor,
+                shape_template: DataProductShapeTemplate { shape: DataShape::Record, contributions: Box::new([DataProductContribution::Component(component)]) },
+                constructor_template: None, source: None };
+            (store, crate::db::product::DataDeclarationProduct { info: Arc::new(info), diagnostics: Arc::from([]) })
+        };
+        let (a_store, a) = make(false, false);
+        let (b_store, b) = make(true, false);
+        let (c_store, c) = make(true, true);
+        assert_ne!(a_store.id(), b_store.id());
+        assert_ne!(a.info.root_form, b.info.root_form);
+        assert_ne!(a.info.components[0].declared_type, b.info.components[0].declared_type);
+        assert_ne!(a.info.static_data, b.info.static_data);
+        assert_ne!(legacy_data_declaration_input_fingerprint(&a), legacy_data_declaration_input_fingerprint(&b));
+        assert_ne!(legacy_data_declaration_product_fingerprint(&a), legacy_data_declaration_product_fingerprint(&b));
+        assert_eq!(data_declaration_input_fingerprint(&a, &a_store), data_declaration_input_fingerprint(&b, &b_store));
+        assert_eq!(data_declaration_product_fingerprint(&a, &a_store), data_declaration_product_fingerprint(&b, &b_store));
+        assert_ne!(data_declaration_input_fingerprint(&b, &b_store), data_declaration_input_fingerprint(&c, &c_store));
+        assert_ne!(data_declaration_product_fingerprint(&b, &b_store), data_declaration_product_fingerprint(&c, &c_store));
+        // The edited store uses the same slots, but they denote different
+        // semantics. This also catches old false-green fingerprints.
+        assert_eq!(legacy_data_declaration_product_fingerprint(&b), legacy_data_declaration_product_fingerprint(&c));
+        eprintln!("legacy input/product diverge across allocation order and legacy product aliases real edit; portable fingerprints stable and edit-sensitive");
+    }
+
+    #[test]
+    fn enum_declaration_fingerprints_survive_independent_store_allocation_and_cover_semantics() {
+        use crate::algebraic_semantics::{AlgebraicStaticCapability, StaticAlgebraicDeclarationInfo};
+        use crate::declaration_type::DeclaredTypeBasis;
+        use crate::enum_semantics::{
+            AlgebraicCasePayloadKind, EnumInfo, VariantConstructorParameter, VariantConstructorSignature,
+            VariantFieldSemantic, VariantInfo, VariantShape, VariantVisibility,
+        };
+        use crate::identity::{
+            DeclarationId, VariantConstructorId, VariantFamilyId, VariantFieldId, VariantId,
+        };
+        use crate::surface::MemberVisibility;
+        use crate::types::TypeTerm;
+        use crate::types::case_environment::CaseTypeEnvironment;
+        use std::sync::Arc;
+        use telos_common::selector::Selector;
+        use telos_modules::{ModuleComponent, ModuleId, ModulePath};
+
+        let module = ModuleId::universe(ModulePath::from_components(vec![
+            ModuleComponent::from_identifier("enum_fp_probe").unwrap(),
+        ]));
+        let owner = DeclarationId::new(module.clone(), "Choice".into());
+        let unrelated = DeclarationId::new(module.clone(), "Unrelated".into());
+        let value = DeclarationId::new(module.clone(), "Value".into());
+        let other = DeclarationId::new(module, "Other".into());
+
+        let make = |shift: bool, edit: bool| {
+            let mut store = TypeStore::new();
+            if shift {
+                store.nominal(unrelated.clone());
+                let unrelated_variant = VariantId::new(unrelated.clone(), Selector::decode("Noise"));
+                store.intern_variant_identity(unrelated_variant);
+                let domain = store.nominal_static_domain(unrelated.clone());
+                store.intern_static_constructor(domain, unrelated.clone(), "Unrelated", Box::new([]));
+            }
+
+            let root = store.nominal(owner.clone());
+            let payload_type = store.nominal(if edit { other.clone() } else { value.clone() });
+            let variant_id = VariantId::new(owner.clone(), Selector::decode("Item(_)"));
+            let type_handle = store.intern_variant_identity(variant_id.clone());
+            let exact_case_template = store.exact_case_type(&variant_id, root).unwrap();
+            let field_id = VariantFieldId::new(variant_id.clone(), 0);
+            let declared = DeclaredTypeFact::known(
+                TypeTerm::Canonical(payload_type),
+                DeclaredTypeBasis::SourceAnnotation,
+            );
+            let field = VariantFieldSemantic {
+                id: field_id.clone(),
+                local_name: "value".into(),
+                external_label: None,
+                declared_type: declared.clone(),
+                source: None,
+            };
+            let constructor = VariantConstructorSignature {
+                constructor: VariantConstructorId::new(variant_id.clone()),
+                generic_signature: None,
+                parameters: Box::new([VariantConstructorParameter {
+                    field: field_id,
+                    external_label: None,
+                    local_name: "value".into(),
+                    declared_type: declared,
+                }]),
+                result_type_template: root,
+                exact_case_template,
+                source: None,
+            };
+            let variant = Arc::new(VariantInfo {
+                id: variant_id.clone(),
+                type_handle,
+                family: variant_id.family(),
+                shape: VariantShape::Constructor,
+                payload_kind: AlgebraicCasePayloadKind::Tuple,
+                fields: Box::new([field]),
+                result_type_template: root,
+                exact_case_template,
+                case_environment: CaseTypeEnvironment::default(),
+                constructor: Some(constructor),
+                visibility: VariantVisibility {
+                    name: MemberVisibility::Public,
+                    construct: MemberVisibility::Public,
+                    payload: MemberVisibility::Public,
+                },
+                source: None,
+            });
+            let domain = store.nominal_static_domain(owner.clone());
+            let static_constructor =
+                store.intern_static_constructor(domain, owner.clone(), "Choice", Box::new([]));
+            let info = Arc::new(EnumInfo {
+                owner: owner.clone(),
+                root_form: root,
+                generic_signature: None,
+                static_data: Some(StaticAlgebraicDeclarationInfo {
+                    domain,
+                    constructors: Box::new([static_constructor]),
+                }),
+                static_capability: AlgebraicStaticCapability::DeclaredConst,
+                default_result_type: root,
+                variants: Box::new([variant_id.clone()]),
+                variant_families: Box::new([VariantFamilyId::new(owner.clone(), "Item")]),
+                source: None,
+            });
+            (
+                store,
+                crate::db::product::EnumDeclarationProduct {
+                    info,
+                    variants: Arc::from([variant]),
+                    diagnostics: Arc::from([]),
+                },
+            )
+        };
+
+        let (a_store, a) = make(false, false);
+        let (b_store, b) = make(true, false);
+        let (c_store, c) = make(true, true);
+
+        assert_ne!(a.info.root_form, b.info.root_form);
+        assert_ne!(a.variants[0].type_handle, b.variants[0].type_handle);
+        assert_ne!(legacy_enum_declaration_input_fingerprint(&a), legacy_enum_declaration_input_fingerprint(&b));
+        assert_ne!(legacy_enum_declaration_product_fingerprint(&a), legacy_enum_declaration_product_fingerprint(&b));
+
+        assert_eq!(
+            enum_declaration_input_fingerprint(&a, &a_store),
+            enum_declaration_input_fingerprint(&b, &b_store)
+        );
+        assert_eq!(
+            enum_declaration_product_fingerprint(&a, &a_store),
+            enum_declaration_product_fingerprint(&b, &b_store)
+        );
+        assert_ne!(
+            enum_declaration_input_fingerprint(&b, &b_store),
+            enum_declaration_input_fingerprint(&c, &c_store)
+        );
+        assert_ne!(
+            enum_declaration_product_fingerprint(&b, &b_store),
+            enum_declaration_product_fingerprint(&c, &c_store)
+        );
+
+        let mut visibility_edit = b.clone();
+        Arc::make_mut(&mut visibility_edit.variants)[0] = {
+            let mut variant = (*visibility_edit.variants[0]).clone();
+            variant.visibility.payload = MemberVisibility::Private;
+            Arc::new(variant)
+        };
+        assert_ne!(
+            enum_declaration_product_fingerprint(&b, &b_store),
+            enum_declaration_product_fingerprint(&visibility_edit, &b_store),
+            "variant visibility is semantic product authority"
+        );
+
+        eprintln!("legacy enum fingerprints are allocation-sensitive; portable fingerprints are allocation-stable, edit-sensitive, and cover visibility");
+    }
 
     #[test]
     fn streamed_option_sequence_hash_matches_vec_hash() {

@@ -708,7 +708,7 @@ fn structural_data_query_root_reconstructs_typed_product_and_rejects_stale_finge
         info,
         diagnostics: diagnostics.clone(),
     };
-    let product_fingerprint = crate::db::fingerprint::data_declaration_product_fingerprint(&product).raw();
+    let product_fingerprint = crate::db::fingerprint::data_declaration_product_fingerprint(&product, seed_import.type_graph.store()).raw();
 
     let enum_owner = crate::identity::DeclarationId::new(owner.module.clone(), "CachedChoice".into());
     let enum_info = seed_import
@@ -723,7 +723,7 @@ fn structural_data_query_root_reconstructs_typed_product_and_rejects_stale_finge
         variants: Arc::from([]),
         diagnostics,
     };
-    let enum_product_fingerprint = crate::db::fingerprint::enum_declaration_product_fingerprint(&enum_product).raw();
+    let enum_product_fingerprint = crate::db::fingerprint::enum_declaration_product_fingerprint(&enum_product, seed_import.type_graph.store()).raw();
 
     image.query_image.supported_roots.push(QueryRootEntryV4 {
         key: PortableQueryKeyV1 {

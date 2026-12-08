@@ -40,6 +40,8 @@ pub struct AdvisoryModuleProduct {
     pub parameters: Arc<BTreeMap<AdvisoryParameterSlot, AdvisoryFact>>,
     /// Exact canonical targets exposed by this module's source index.
     pub targets: Arc<BTreeMap<SourceSiteId, AdvisoryTargetResolution>>,
+    /// Closed snapshot-local callback target facts for higher-order call sites.
+    pub higher_order_calls: Arc<BTreeMap<SourceSiteId, AdvisoryFact>>,
     /// Explicit outcome of this shard's advisory analysis.
     pub status: AdvisoryProductStatus,
     /// Deterministic fingerprint of semantically observable shard content.
@@ -57,7 +59,21 @@ impl AdvisoryModuleProduct {
         targets: BTreeMap<SourceSiteId, AdvisoryTargetResolution>,
         status: AdvisoryProductStatus,
     ) -> Self {
-        let fingerprint = fingerprint_module(&module, &expressions, &bindings, &fields, &parameters, &targets, &status);
+        Self::new_with_higher_order_calls(module, expressions, bindings, fields, parameters, targets, BTreeMap::new(), status)
+    }
+
+    /// Creates one shard including same-snapshot higher-order call target facts.
+    pub fn new_with_higher_order_calls(
+        module: ModuleId,
+        expressions: BTreeMap<SourceSiteId, AdvisoryFact>,
+        bindings: BTreeMap<SourceSiteId, AdvisoryFact>,
+        fields: BTreeMap<FieldId, AdvisoryFact>,
+        parameters: BTreeMap<AdvisoryParameterSlot, AdvisoryFact>,
+        targets: BTreeMap<SourceSiteId, AdvisoryTargetResolution>,
+        higher_order_calls: BTreeMap<SourceSiteId, AdvisoryFact>,
+        status: AdvisoryProductStatus,
+    ) -> Self {
+        let fingerprint = fingerprint_module(&module, &expressions, &bindings, &fields, &parameters, &targets, &higher_order_calls, &status);
         Self {
             module,
             expressions: Arc::new(expressions),
@@ -65,6 +81,7 @@ impl AdvisoryModuleProduct {
             fields: Arc::new(fields),
             parameters: Arc::new(parameters),
             targets: Arc::new(targets),
+            higher_order_calls: Arc::new(higher_order_calls),
             status,
             fingerprint,
         }
@@ -173,6 +190,11 @@ impl AdvisoryWorkspace {
         self.module_for_site(site)?.targets.get(site)
     }
 
+    /// Returns a closed same-snapshot callback target fact for a higher-order call site.
+    pub fn higher_order_call(&self, site: &SourceSiteId) -> Option<&AdvisoryFact> {
+        self.module_for_site(site)?.higher_order_calls.get(site)
+    }
+
     /// Returns an explicit unknown fact for callers that opt into that view.
     /// Missing coverage remains observable through [`Self::expression`] and
     /// the corresponding other query methods.
@@ -207,6 +229,7 @@ fn fingerprint_module(
     fields: &BTreeMap<FieldId, AdvisoryFact>,
     parameters: &BTreeMap<AdvisoryParameterSlot, AdvisoryFact>,
     targets: &BTreeMap<SourceSiteId, AdvisoryTargetResolution>,
+    higher_order_calls: &BTreeMap<SourceSiteId, AdvisoryFact>,
     status: &AdvisoryProductStatus,
 ) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
@@ -216,6 +239,7 @@ fn fingerprint_module(
     hash_facts(&mut hasher, fields);
     hash_facts(&mut hasher, parameters);
     targets.hash(&mut hasher);
+    hash_facts(&mut hasher, higher_order_calls);
     status.hash(&mut hasher);
     ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
 }

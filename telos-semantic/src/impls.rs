@@ -3660,6 +3660,15 @@ fn classify_conformance_query_targets(store: &TypeStore, target: TypeId) -> Opti
     }
 }
 
+/// Actual source-head discovery partition read by nominal proof evaluation.
+/// `None` represents the conservative unclassified target fallback, not an
+/// empty target set. This is session-local membership/header authority only.
+#[derive(Clone, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
+pub enum ConformanceDiscoveryKey {
+    Exact { trait_key: (DeclarationId, usize), targets: Option<Vec<ConformanceTarget>> },
+    Target { targets: Option<Vec<ConformanceTarget>> },
+}
+
 /// Workspace-level source index for explicit conformance heads.
 #[derive(Clone, Debug, Default)]
 pub struct ConformanceIndex {
@@ -3826,8 +3835,15 @@ impl ConformanceIndex {
     /// reference. Coherence is a separate query and must reject multiple
     /// matches rather than choosing by insertion or source order.
     pub fn query_exact(&self, store: &mut TypeStore, target: TypeId, trait_ref: &TraitRef) -> Vec<ConformanceHeadMatch> {
+        self.query_exact_observed(store, target, trait_ref, None)
+    }
+
+    pub(crate) fn query_exact_observed(&self, store: &mut TypeStore, target: TypeId, trait_ref: &TraitRef, reads: Option<&mut BTreeSet<ConformanceDiscoveryKey>>) -> Vec<ConformanceHeadMatch> {
         let trait_key = (trait_ref.declaration.clone(), trait_ref.arguments.len());
         let target_classes = classify_conformance_query_targets(store, target);
+        if let Some(reads) = reads {
+            reads.insert(ConformanceDiscoveryKey::Exact { trait_key: trait_key.clone(), targets: target_classes.clone() });
+        }
         let candidates = self.collect_exact_candidates(&trait_key, target_classes.as_deref());
         let mut matches = Vec::new();
         for contribution in candidates.into_iter().filter(|contribution| contribution.is_lookup_eligible()) {
@@ -3932,7 +3948,14 @@ impl ConformanceIndex {
     /// target. This is used when a derived conformance must inspect the
     /// concrete trait applications carried by source heads.
     pub(crate) fn query_target(&self, store: &mut TypeStore, target: TypeId) -> Vec<ConformanceHeadMatch> {
+        self.query_target_observed(store, target, None)
+    }
+
+    pub(crate) fn query_target_observed(&self, store: &mut TypeStore, target: TypeId, reads: Option<&mut BTreeSet<ConformanceDiscoveryKey>>) -> Vec<ConformanceHeadMatch> {
         let target_classes = classify_conformance_query_targets(store, target);
+        if let Some(reads) = reads {
+            reads.insert(ConformanceDiscoveryKey::Target { targets: target_classes.clone() });
+        }
         let candidates: Vec<&ConformanceContribution> = match target_classes.as_deref() {
             Some(classes) => self.collect_target_candidates(classes),
             None => self.iter().map(|(_, c)| c).collect(),
@@ -3983,6 +4006,31 @@ impl ConformanceIndex {
             matches.push(head_match);
         }
         matches
+    }
+
+    /// Fingerprint the exact discovery slice, including ineligible heads so
+    /// eligibility transitions are visible. Do not rerun matching or proofs.
+    /// Native type identities are valid only within the same session lineage.
+    /// Witness plans, trait contracts and lexical inputs are separate authority.
+    pub(crate) fn discovery_fingerprint(&self, key: &ConformanceDiscoveryKey) -> ProductFingerprint {
+        let mut hasher = StableHasher::new();
+        "conformance-discovery-v1".hash(&mut hasher);
+        key.hash(&mut hasher);
+        let candidates = match key {
+            ConformanceDiscoveryKey::Exact { trait_key, targets } => self.collect_exact_candidates(trait_key, targets.as_deref()),
+            ConformanceDiscoveryKey::Target { targets: Some(targets) } => self.collect_target_candidates(targets),
+            ConformanceDiscoveryKey::Target { targets: None } => self.iter().map(|(_, contribution)| contribution).collect(),
+        };
+        candidates.len().hash(&mut hasher);
+        for contribution in candidates {
+            contribution.head_id.hash(&mut hasher);
+            contribution.target.hash(&mut hasher);
+            contribution.target_head.hash(&mut hasher);
+            contribution.trait_ref.hash(&mut hasher);
+            contribution.authorized.hash(&mut hasher);
+            contribution.eligible.hash(&mut hasher);
+        }
+        ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
     }
 
     /// Returns pairs of eligible source heads whose joint target and trait

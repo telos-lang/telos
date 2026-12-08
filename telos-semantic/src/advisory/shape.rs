@@ -5,7 +5,7 @@ use std::sync::Arc;
 use telos_ast::ast::NormalizedSelectorSpec;
 use telos_common::selector::{Selector, SelectorPattern};
 
-use crate::identity::{CallableId, DeclarationId, ModuleId};
+use crate::identity::{CallableId, DeclarationId, ModuleId, SourceSiteId};
 
 /// Maximum number of incompatible alternatives retained by a union.
 pub const MAX_SHAPE_UNION: usize = 8;
@@ -79,8 +79,10 @@ pub enum ValueShape {
     Map { key: Box<ValueShape>, value: Box<ValueShape> },
     /// Range and joined bound shape.
     Range(Box<ValueShape>),
-    /// Callable value.
+    /// Callable value backed by a canonical dispatch callable.
     Callable(CallableId),
+    /// Snapshot-local literal block target used by higher-order advisory flow.
+    BlockSite(SourceSiteId),
     /// First-class selector value.
     Selector(Selector),
     /// First-class selector pattern value.
@@ -245,6 +247,7 @@ impl ValueShape {
             | Self::ClassObject(_)
             | Self::Module(_)
             | Self::Callable(_)
+            | Self::BlockSite(_)
             | Self::Selector(_)
             | Self::SelectorPattern(_) => self.clone(),
             Self::Tuple(elements) => Self::Tuple(Arc::from(elements.iter().map(Self::canonicalize).collect::<Vec<_>>().into_boxed_slice())),
@@ -272,6 +275,15 @@ impl ValueShape {
                 family: Arc::new(family.canonicalize()),
             },
             Self::Union(alternatives) => Self::bounded_union(alternatives.iter().cloned()),
+        }
+    }
+
+    /// Returns whether this shape is a closed set of snapshot-local block targets.
+    pub fn is_block_target_set(&self) -> bool {
+        match self {
+            Self::BlockSite(_) => true,
+            Self::Union(alternatives) => !alternatives.is_empty() && alternatives.iter().all(Self::is_block_target_set),
+            _ => false,
         }
     }
 

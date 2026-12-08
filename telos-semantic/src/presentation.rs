@@ -139,7 +139,7 @@ impl AdvisoryPresenter {
             ValueShape::Set(element) => format!("Set<{}>", Self::present_shape(element)),
             ValueShape::Map { key, value } => format!("Map<{}, {}>", Self::present_shape(key), Self::present_shape(value)),
             ValueShape::Range(element) => format!("Range<{}>", Self::present_shape(element)),
-            ValueShape::Callable(_) => "Callable".to_string(),
+            ValueShape::Callable(_) | ValueShape::BlockSite(_) => "Callable".to_string(),
             ValueShape::Selector(selector) => format!("#{selector}"),
             ValueShape::SelectorPattern(pattern) => format!("#{pattern}"),
             ValueShape::Family { spec, .. } => match spec {
