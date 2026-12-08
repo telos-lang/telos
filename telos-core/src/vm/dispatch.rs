@@ -968,7 +968,11 @@ impl VM {
         self.validate_family_publication(target_class, selector, method)?;
         if let Some(crate::method::MethodRoute::Arm(arm)) = self.heap.method(method).route.as_deref() {
             let (rank, arm_count) = (usize::from(arm.rank), usize::from(arm.arm_count));
-            return self.install_route_arm(target_class, selector, method, rank, arm_count);
+            let result = self.install_route_arm(target_class, selector, method, rank, arm_count);
+            if result.is_ok() {
+                self.universe.note_method_installed(target_class, selector, &self.interner);
+            }
+            return result;
         }
         let rest_base = self.validate_method_installation(target_class, selector, method)?;
         self.heap.class_mut(target_class).add_method(selector, method);
@@ -976,6 +980,7 @@ impl VM {
             self.heap.class_mut(target_class).add_rest_method(base, method);
         }
         self.publish_dispatch_class(target_class);
+        self.universe.note_method_installed(target_class, selector, &self.interner);
         Ok(())
     }
 
@@ -4664,11 +4669,6 @@ impl VM {
                                 self.heap.closure_mut(closure).super_anchor = Some(class_id);
                             }
                             self.install_method_binding(target_class, selector, method_id)?;
-                            // Sacred-selector override-epoch tracking (ADR-0018):
-                            // any (re)definition of a sacred selector directly on
-                            // the kernel Bool/Block class dirties the pristine
-                            // flag the inliner's GuardBool/GuardBlock read.
-                            self.universe.note_method_installed(class_id, selector, &self.interner);
                         }
                     } else {
                         return Err(RuntimeError::Internal("Invalid types for method definition.".to_string()).into());

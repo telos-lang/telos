@@ -188,6 +188,13 @@ impl Universe {
         if class_id == self.classes.closure_class && Self::BLOCK_SACRED_SELECTORS.contains(&name) {
             self.block_sacred_pristine = false;
         }
+        // GuardBlock also protects the HOF literal-block `call(...)` fast
+        // path. A Closure inherits Function#call, and a direct method on
+        // either kernel class can change the observable dispatch result.
+        let is_function_call_selector = name == "call" || name.starts_with("call(");
+        if is_function_call_selector && (class_id == self.classes.function_class || class_id == self.classes.closure_class) {
+            self.block_sacred_pristine = false;
+        }
         if (class_id == self.classes.number_class || class_id == self.classes.int_class) && Self::LEAF_TOSTRING_SELECTORS.contains(&name) {
             self.int_tostring_pristine = false;
         }
@@ -514,6 +521,53 @@ let d = true.ifTrue || { }.isSome
         assert_eq!(read_global(&vm, module, "b"), Value::bool(false));
         assert_eq!(read_global(&vm, module, "c"), Value::bool(true));
         assert_eq!(read_global(&vm, module, "d"), Value::bool(true));
+    }
+
+    #[test]
+    fn central_method_install_invalidates_function_call_guard() {
+        let mut vm = VM::new();
+        assert!(vm.universe.block_sacred_pristine);
+
+        let function_class = vm.universe.classes.function_class;
+        let call_selector = vm.get_or_intern("call(_)");
+        fn returns_sentinel(_vm: &mut VM, _recv: &Value, _args: &[Value]) -> VmDriveResult<Value> {
+            Ok(Value::int(-778))
+        }
+        let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single_positional(
+            call_selector,
+            SignatureKind::Method(1),
+            MethodKind::Primitive(crate::method::PrimitiveFn::Legacy(returns_sentinel)),
+        ))));
+        vm.install_method_binding(function_class, call_selector, method)
+            .expect("central method installation succeeds");
+
+        assert!(
+            !vm.universe.block_sacred_pristine,
+            "all successful Function#call publications must invalidate GuardBlock fast paths"
+        );
+    }
+
+    #[test]
+    fn kernel_function_call_override_flips_literal_block_call_guard() {
+        let mut vm = VM::new();
+        assert!(vm.universe.block_sacred_pristine);
+
+        let function_class = vm.universe.classes.function_class;
+        let call_selector = vm.get_or_intern("call(_)");
+        fn returns_sentinel(_vm: &mut VM, _recv: &Value, _args: &[Value]) -> VmDriveResult<Value> {
+            Ok(Value::int(-777))
+        }
+        let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single_positional(
+            call_selector,
+            SignatureKind::Method(1),
+            MethodKind::Primitive(crate::method::PrimitiveFn::Legacy(returns_sentinel)),
+        ))));
+        install_kernel_method(&mut vm, function_class, call_selector, method);
+
+        assert!(
+            !vm.universe.block_sacred_pristine,
+            "installing Function#call must invalidate guarded literal-block call fast paths"
+        );
     }
 
     #[test]
