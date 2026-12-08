@@ -4,7 +4,7 @@
 
 ## Static execution
 
-JSON decoding and encoding should be eligible for Telos static evaluation when:
+Typed JSON decoding and encoding should be eligible for Telos static evaluation when:
 
 - the selected operation is declared/available as static;
 - all selected nested codecs are statically executable;
@@ -23,6 +23,8 @@ const decoded = json.decode<Config>("""
 ```
 
 The result is an ordinary static `Result<Config,json.DecodeError>` value.
+
+Static execution of dynamic `json.parse` into `json.Value`, `json.Array`, `json.Object`, or `json.Raw` is not an initial requirement. Those dynamic container representations may need additional static-value support. The high-value initial guarantee is direct typed `json.decode<T>`/`json.encode<T>` for statically executable codecs.
 
 ## Runtime/static agreement
 

@@ -24,6 +24,8 @@ type Nullable<T> = T | json.Null
 
 The one `json.Null` inhabitant is also the payload carried by dynamic `json.Value::Null`; there is not a second independent null atom.
 
+`json.Nullable<T>` is an ordinary proper-type union. Its default decoder therefore follows the union-ambiguity rules. In particular, a default nullable decoder exists only when T does not itself accept JSON null. `json.Nullable<json.Value>` is intentionally not given an ambiguous default decoder; use `json.Value` when the dynamic JSON domain is desired.
+
 Therefore:
 
 | Telos type | JSON states |

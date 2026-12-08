@@ -35,6 +35,8 @@ Wire forms:
 {"type":"Heartbeat"}
 ```
 
+For a payload-bearing variant, the `value` member is required. For a nullary variant, a `value` member is rejected by the default adjacent representation. Unknown envelope members follow the sum declaration's ordinary JSON unknown-field policy.
+
 A nullary-only sum therefore also uses tagged objects by default:
 
 ```telos
@@ -92,6 +94,8 @@ It permits dispatch after reading one known tag and avoids speculative N-variant
 Declaration metadata may select different tag/content member names and variant wire names.
 
 The compiler must reject effective tag collisions and duplicate canonical/alias names.
+
+Object member order is not semantic. A decoder must accept the tag and payload members in either order. If the payload appears before the tag, the implementation may retain a validated source span/Raw fragment or another bounded deferred representation until the tag is known; it must not require callers to place `type` first.
 
 ## Internal tagging
 

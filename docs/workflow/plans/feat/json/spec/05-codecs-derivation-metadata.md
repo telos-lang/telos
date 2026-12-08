@@ -13,7 +13,7 @@ These are intentionally not identical because Telos traits have nominal conforma
 
 ## Nominal capability model
 
-The JSON package defines directional nominal capabilities:
+The JSON package defines directional nominal capabilities. In the initial design these are **sealed derived/default-codec capabilities**, analogous to other compiler-defined derived evidence: ordinary source cannot publish a working default codec merely by writing an empty conformance.
 
 ```text
 json.Encode
@@ -73,7 +73,7 @@ The compiler should preserve generic parameterization where profitable rather th
 
 A successful nominal `json.Decode` or `json.Encode` conformance must carry JSON codec-recipe provenance.
 
-A bare source conformance with no codec recipe is not sufficient to publish the default codec in the initial design. Initially, nominal default capability comes from:
+A bare source conformance with no codec recipe is not sufficient to publish the default codec in the initial design and should be rejected. The initial surface should not encourage `impl json.Decode for T {}` as a registration mechanism. Initially, nominal default capability comes from:
 
 - compiler semantic derivation requested by trailing `deriving`;
 - JSON-package/compiler-owned built-in or conditional rules;

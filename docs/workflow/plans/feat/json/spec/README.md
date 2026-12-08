@@ -41,6 +41,7 @@ Relevant owners include `docs/spec/lang/product/`, `docs/spec/lang/typing/`, `do
 8. [Scanner, writer, Raw, and runtime execution](07-runtime-execution.md)
 9. [Compiler semantic products, artifacts, incremental behavior, and optimization](08-compiler-integration.md)
 10. [Static evaluation, schema directionality, and staged ecosystem features](09-static-eval-schema-evolution.md)
+11. [Proper type unions and codec ambiguity](10-unions-and-codec-ambiguity.md)
 
 ## Resolved core decisions
 
@@ -53,6 +54,7 @@ The initial specification fixes the following rather than leaving them as implem
 - dynamic `json.Value::Null` wraps that canonical `json.Null` value rather than introducing a second null atom;
 - `Option<T>` represents member absence only in a field/member context and has no universal JSON value representation;
 - structural Record required/optional presence is preserved exactly;
+- default codecs for proper type unions exist only when branch selection is statically unambiguous;
 - ordinary typed decoding bypasses `json.Value`;
 - dynamic numbers preserve exact JSON numeric value, including the sign of lexical negative zero, and are never reduced through `Float` by default;
 - `Int` decoding is exact and unbounded;
@@ -64,6 +66,7 @@ The initial specification fixes the following rather than leaving them as implem
 - nominal `data` decoding rejects unknown members by default, with explicit ignore/capture policy available;
 - every derived sum uses one stable tagged-object default representation; String enum representation is explicit rather than shape-dependent;
 - arbitrary order-dependent untagged decoding is not part of the initial contract;
+- object member order is never required for decoding, including tagged sums;
 - codec meaning is represented by canonical semantic products and directional encode/decode fingerprints;
 - static and runtime JSON execution must agree on wire semantics.
 

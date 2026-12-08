@@ -140,4 +140,13 @@ Exactly one capture component is allowed. Capture is mutually exclusive with Rej
 
 ## Field order
 
-Object member order is not semantic. Encoders may use declaration order as the ordinary deterministic presentation order, but consumers must not treat that order as part of the wire meaning unless a separate canonicalization protocol requires it.
+Object member order is not semantic.
+
+Default presentation order is nevertheless deterministic:
+
+- record-shaped nominal `data`: logical declaration/component order;
+- structural Record: canonical `FieldKey` order from the Record type system, because source order is not part of Record identity;
+- `json.Object`: preserved encounter/insertion order;
+- `Map<String,T>`: Map encounter order unless an explicitly selected codec says otherwise.
+
+Consumers must not treat any of these ordinary presentation orders as part of JSON object meaning. A separate canonicalization protocol may impose a different ordering.
