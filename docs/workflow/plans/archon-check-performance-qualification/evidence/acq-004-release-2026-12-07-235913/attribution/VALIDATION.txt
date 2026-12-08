@@ -1,0 +1,370 @@
+
+docs/workflow/plans/archon-check-performance-qualification/evidence/acq-004-release-2026-12-07-235913/attribution/cli/perf/state-cold-01.json
+  Structural validation: initial phase 1: overlapping/detached child intervals; initial phase 1: exclusive-time conservation failed
+  Initial phase 1: 717.209 ms
+  partition_residual_ns: 0.001 ms (0.00%)
+  computational_residual_ns: 19.021 ms (2.65%)
+  exclusive_sum_ns: 717.209 ms (100.00%)
+  overlap_ns: 0.000 ms (0.00%)
+  outside_parent_ns: 0.000 ms (0.00%)
+    checker                                           561.399 ms
+    post-checker / publication                         90.500 ms
+    unclassified session orchestration                 19.021 ms
+    effective signature publication                     6.556 ms
+    witness plan construction / publication             5.692 ms
+    session dependency replay                           5.449 ms
+    query preparation remainder                         5.260 ms
+    formal fingerprint                                  4.136 ms
+    query dependency replay                             4.112 ms
+    session body revalidation setup / integration       3.600 ms
+    recompute setup remainder                           3.386 ms
+    reuse validation                                    3.085 ms
+    changed dependency wake traversal                   1.569 ms
+    request remainder                                   1.025 ms
+    contract acquisition                                0.773 ms
+    session body validation publication                 0.572 ms
+    field lifecycle settlement                          0.450 ms
+    generic conformance barrier                         0.404 ms
+    contract currentness                                0.174 ms
+    session witness revalidation setup / integration      0.046 ms
+  Body families: {"conformance_witness": {"distinct_keys": 7, "outcome:success": 8, "recompute": 8, "requests": 8}, "declaration": {"distinct_keys": 99, "outcome:blocked": 6, "outcome:success": 175, "recompute": 181, "requests": 181}, "definition_backed": {"distinct_keys": 3, "outcome:success": 3, "recompute": 3, "requests": 3}, "module_function": {"distinct_keys": 51, "outcome:blocked": 2, "outcome:success": 69, "recompute": 71, "requests": 71}}
+  Repeat work: {'first_recompute_count': 160, 'first_recompute_checker_ns': 246678084, 'first_recompute_post_checker_ns': 51923918, 'repeat_after_nonready_count': 8, 'repeat_after_nonready_checker_ns': 63182082, 'repeat_after_nonready_post_checker_ns': 7366001, 'repeat_after_ready_count': 95, 'repeat_after_ready_checker_ns': 251538796, 'repeat_after_ready_post_checker_ns': 31209632}
+  Snapshot outcomes: {}
+  Snapshot sites: {}
+  Wake edges by root kind: {'callable_signature': 82}
+
+docs/workflow/plans/archon-check-performance-qualification/evidence/acq-004-release-2026-12-07-235913/attribution/cli/perf/state-warm-01.json
+  Structural validation: initial phase 1: overlapping/detached child intervals; initial phase 1: exclusive-time conservation failed
+  Initial phase 1: 647.377 ms
+  partition_residual_ns: 0.001 ms (0.00%)
+  computational_residual_ns: 18.419 ms (2.85%)
+  exclusive_sum_ns: 647.377 ms (100.00%)
+  overlap_ns: 0.000 ms (0.00%)
+  outside_parent_ns: 0.000 ms (0.00%)
+    checker                                           505.904 ms
+    post-checker / publication                         80.602 ms
+    unclassified session orchestration                 18.419 ms
+    effective signature publication                     5.954 ms
+    witness plan construction / publication             5.111 ms
+    session dependency replay                           5.069 ms
+    query preparation remainder                         4.927 ms
+    query dependency replay                             4.051 ms
+    formal fingerprint                                  3.596 ms
+    session body revalidation setup / integration       3.227 ms
+    recompute setup remainder                           3.199 ms
+    reuse validation                                    3.154 ms
+    changed dependency wake traversal                   1.447 ms
+    request remainder                                   0.778 ms
+    contract acquisition                                0.633 ms
+    session body validation publication                 0.432 ms
+    field lifecycle settlement                          0.430 ms
+    generic conformance barrier                         0.248 ms
+    contract currentness                                0.157 ms
+    session witness revalidation setup / integration      0.038 ms
+  Body families: {"conformance_witness": {"distinct_keys": 7, "outcome:success": 8, "recompute": 8, "requests": 8}, "declaration": {"distinct_keys": 99, "outcome:blocked": 6, "outcome:success": 175, "recompute": 181, "requests": 181}, "definition_backed": {"distinct_keys": 3, "outcome:success": 3, "recompute": 3, "requests": 3}, "module_function": {"distinct_keys": 51, "outcome:blocked": 2, "outcome:success": 69, "recompute": 71, "requests": 71}}
+  Repeat work: {'first_recompute_count': 160, 'first_recompute_checker_ns': 215196586, 'first_recompute_post_checker_ns': 46099503, 'repeat_after_nonready_count': 8, 'repeat_after_nonready_checker_ns': 55006709, 'repeat_after_nonready_post_checker_ns': 6026460, 'repeat_after_ready_count': 95, 'repeat_after_ready_checker_ns': 235700872, 'repeat_after_ready_post_checker_ns': 28476455}
+  Snapshot outcomes: {}
+  Snapshot sites: {}
+  Wake edges by root kind: {'callable_signature': 82}
+
+docs/workflow/plans/archon-check-performance-qualification/evidence/acq-004-release-2026-12-07-235913/attribution/ecom/perf/state-cold-01.json
+  Structural validation: initial phase 1: overlapping/detached child intervals; initial phase 1: exclusive-time conservation failed; initial phase 2: overlapping/detached child intervals; initial phase 2: exclusive-time conservation failed; initial phase 3: overlapping/detached child intervals; initial phase 3: exclusive-time conservation failed; initial phase 4: overlapping/detached child intervals; initial phase 4: exclusive-time conservation failed
+  Initial phase 1: 342.869 ms
+  partition_residual_ns: 0.001 ms (0.00%)
+  computational_residual_ns: 48.474 ms (14.14%)
+  exclusive_sum_ns: 342.869 ms (100.00%)
+  overlap_ns: 0.000 ms (0.00%)
+  outside_parent_ns: 0.000 ms (0.00%)
+    checker                                           194.403 ms
+    post-checker / publication                         65.405 ms
+    unclassified session orchestration                 48.474 ms
+    effective signature publication                     5.943 ms
+    query preparation remainder                         4.425 ms
+    query dependency replay                             4.260 ms
+    witness plan construction / publication             4.238 ms
+    session dependency replay                           3.247 ms
+    reuse validation                                    2.174 ms
+    recompute setup remainder                           2.158 ms
+    formal fingerprint                                  2.024 ms
+    session body revalidation setup / integration       1.816 ms
+    changed dependency wake traversal                   1.623 ms
+    request remainder                                   0.866 ms
+    contract acquisition                                0.696 ms
+    session body validation publication                 0.462 ms
+    generic conformance barrier                         0.421 ms
+    contract currentness                                0.123 ms
+    field lifecycle settlement                          0.112 ms
+  Body families: {"conformance_witness": {"distinct_keys": 10, "outcome:success": 10, "recompute": 10, "requests": 10}, "declaration": {"distinct_keys": 76, "outcome:blocked": 2, "outcome:success": 101, "recompute": 103, "requests": 103}, "definition_backed": {"distinct_keys": 18, "outcome:success": 20, "recompute": 20, "requests": 20}, "module_function": {"distinct_keys": 30, "outcome:success": 30, "recompute": 30, "requests": 30}}
+  Repeat work: {'first_recompute_count': 134, 'first_recompute_checker_ns': 131792341, 'first_recompute_post_checker_ns': 50967413, 'repeat_after_ready_count': 27, 'repeat_after_ready_checker_ns': 54024042, 'repeat_after_ready_post_checker_ns': 13076378, 'repeat_after_nonready_count': 2, 'repeat_after_nonready_checker_ns': 8586250, 'repeat_after_nonready_post_checker_ns': 1361667}
+  Snapshot outcomes: {}
+  Snapshot sites: {}
+  Wake edges by root kind: {'callable_signature': 54}
+  Initial phase 2: 840.412 ms
+  partition_residual_ns: 0.001 ms (0.00%)
+  computational_residual_ns: 36.681 ms (4.36%)
+  exclusive_sum_ns: 840.412 ms (100.00%)
+  overlap_ns: 0.000 ms (0.00%)
+  outside_parent_ns: 0.000 ms (0.00%)
+    checker                                           592.015 ms
+    post-checker / publication                        128.482 ms
+    unclassified session orchestration                 36.681 ms
+    witness plan construction / publication            17.934 ms
+    session dependency replay                          10.468 ms
+    effective signature publication                     9.275 ms
+    query preparation remainder                         8.948 ms
+    query dependency replay                             8.532 ms
+    reuse validation                                    5.936 ms
+    formal fingerprint                                  5.589 ms
+    recompute setup remainder                           5.106 ms
+    changed dependency wake traversal                   3.669 ms
+    session body revalidation setup / integration       1.954 ms
+    request remainder                                   1.395 ms
+    contract acquisition                                1.244 ms
+    session witness revalidation setup / integration      0.847 ms
+    session body validation publication                 0.768 ms
+    field lifecycle settlement                          0.679 ms
+    generic conformance barrier                         0.673 ms
+    contract currentness                                0.216 ms
+    conformance head / route settlement                 0.001 ms
+  Body families: {"conformance_witness": {"direct_reuse": 5, "distinct_keys": 52, "outcome:success": 72, "recompute": 67, "requests": 72}, "declaration": {"direct_reuse": 6, "distinct_keys": 138, "outcome:success": 186, "recompute": 180, "requests": 186}, "definition_backed": {"distinct_keys": 17, "outcome:success": 20, "recompute": 20, "requests": 20}, "module_function": {"distinct_keys": 31, "outcome:success": 32, "recompute": 32, "requests": 32}, "trait_default": {"distinct_keys": 1, "outcome:success": 1, "recompute": 1, "requests": 1}}
+  Repeat work: {'first_recompute_count': 239, 'first_recompute_checker_ns': 337769342, 'first_recompute_post_checker_ns': 94512451, 'repeat_after_ready_count': 61, 'repeat_after_ready_checker_ns': 254245744, 'repeat_after_ready_post_checker_ns': 33969999}
+  Snapshot outcomes: {}
+  Snapshot sites: {}
+  Wake edges by root kind: {'callable_signature': 87}
+  Initial phase 3: 304.581 ms
+  partition_residual_ns: 0.001 ms (0.00%)
+  computational_residual_ns: 53.255 ms (17.48%)
+  exclusive_sum_ns: 304.581 ms (100.00%)
+  overlap_ns: 0.000 ms (0.00%)
+  outside_parent_ns: 0.000 ms (0.00%)
+    checker                                            93.505 ms
+    post-checker / publication                         75.046 ms
+    unclassified session orchestration                 53.255 ms
+    witness plan construction / publication            53.099 ms
+    effective signature publication                     9.161 ms
+    query preparation remainder                         3.131 ms
+    session dependency replay                           3.096 ms
+    query dependency replay                             2.719 ms
+    changed dependency wake traversal                   2.386 ms
+    formal fingerprint                                  2.181 ms
+    reuse validation                                    1.816 ms
+    recompute setup remainder                           1.740 ms
+    request remainder                                   1.110 ms
+    session body revalidation setup / integration       0.910 ms
+    session body validation publication                 0.534 ms
+    generic conformance barrier                         0.494 ms
+    contract currentness                                0.227 ms
+    session witness revalidation setup / integration      0.132 ms
+    contract acquisition                                0.028 ms
+    field lifecycle settlement                          0.010 ms
+    conformance head / route settlement                 0.001 ms
+  Body families: {"conformance_witness": {"direct_reuse": 2, "distinct_keys": 146, "outcome:success": 154, "recompute": 152, "requests": 154}, "declaration": {"direct_reuse": 2, "distinct_keys": 2, "outcome:success": 4, "recompute": 2, "requests": 4}, "definition_backed": {"distinct_keys": 141, "outcome:success": 166, "recompute": 166, "requests": 166}}
+  Repeat work: {'first_recompute_count': 289, 'first_recompute_checker_ns': 80098089, 'first_recompute_post_checker_ns': 66488578, 'repeat_after_ready_count': 31, 'repeat_after_ready_checker_ns': 13406542, 'repeat_after_ready_post_checker_ns': 8557588}
+  Snapshot outcomes: {}
+  Snapshot sites: {}
+  Wake edges by root kind: {'callable_signature': 33}
+  Initial phase 4: 667.356 ms
+  partition_residual_ns: 0.001 ms (0.00%)
+  computational_residual_ns: 108.903 ms (16.32%)
+  exclusive_sum_ns: 667.356 ms (100.00%)
+  overlap_ns: 0.000 ms (0.00%)
+  outside_parent_ns: 0.000 ms (0.00%)
+    checker                                           341.371 ms
+    post-checker / publication                        157.858 ms
+    unclassified session orchestration                108.903 ms
+    effective signature publication                    11.088 ms
+    witness plan construction / publication             9.206 ms
+    session dependency replay                           6.449 ms
+    changed dependency wake traversal                   6.137 ms
+    query dependency replay                             4.597 ms
+    query preparation remainder                         4.596 ms
+    recompute setup remainder                           3.851 ms
+    formal fingerprint                                  3.835 ms
+    reuse validation                                    3.057 ms
+    session body revalidation setup / integration       2.978 ms
+    request remainder                                   1.338 ms
+    generic conformance barrier                         1.053 ms
+    session body validation publication                 0.625 ms
+    contract currentness                                0.313 ms
+    session witness revalidation setup / integration      0.094 ms
+    field lifecycle settlement                          0.003 ms
+    conformance head / route settlement                 0.001 ms
+  Body families: {"conformance_witness": {"direct_reuse": 1, "distinct_keys": 23, "outcome:success": 25, "recompute": 24, "requests": 25}, "definition_backed": {"direct_reuse": 1, "distinct_keys": 87, "outcome:success": 103, "recompute": 102, "requests": 103}, "module_function": {"direct_reuse": 15, "distinct_keys": 188, "outcome:success": 223, "recompute": 208, "requests": 223}}
+  Repeat work: {'first_recompute_count': 298, 'first_recompute_checker_ns': 292339955, 'first_recompute_post_checker_ns': 144137834, 'repeat_after_ready_count': 36, 'repeat_after_ready_checker_ns': 49030919, 'repeat_after_ready_post_checker_ns': 13720376}
+  Snapshot outcomes: {}
+  Snapshot sites: {}
+  Wake edges by root kind: {'callable_signature': 45}
+
+docs/workflow/plans/archon-check-performance-qualification/evidence/acq-004-release-2026-12-07-235913/attribution/ecom/perf/state-warm-01.json
+  Structural validation: initial phase 1: overlapping/detached child intervals; initial phase 1: exclusive-time conservation failed
+  Initial phase 1: 679.401 ms
+  partition_residual_ns: 0.001 ms (0.00%)
+  computational_residual_ns: 112.619 ms (16.58%)
+  exclusive_sum_ns: 679.401 ms (100.00%)
+  overlap_ns: 0.000 ms (0.00%)
+  outside_parent_ns: 0.000 ms (0.00%)
+    checker                                           347.406 ms
+    post-checker / publication                        159.470 ms
+    unclassified session orchestration                112.619 ms
+    effective signature publication                    10.803 ms
+    witness plan construction / publication            10.581 ms
+    session dependency replay                           6.467 ms
+    changed dependency wake traversal                   5.521 ms
+    query dependency replay                             4.638 ms
+    query preparation remainder                         4.536 ms
+    formal fingerprint                                  3.931 ms
+    recompute setup remainder                           3.708 ms
+    session body revalidation setup / integration       3.058 ms
+    reuse validation                                    3.017 ms
+    request remainder                                   1.362 ms
+    generic conformance barrier                         1.225 ms
+    session body validation publication                 0.644 ms
+    contract currentness                                0.306 ms
+    session witness revalidation setup / integration      0.101 ms
+    field lifecycle settlement                          0.007 ms
+    conformance head / route settlement                 0.001 ms
+  Body families: {"conformance_witness": {"direct_reuse": 1, "distinct_keys": 23, "outcome:success": 25, "recompute": 24, "requests": 25}, "definition_backed": {"direct_reuse": 1, "distinct_keys": 87, "outcome:success": 103, "recompute": 102, "requests": 103}, "module_function": {"direct_reuse": 15, "distinct_keys": 188, "outcome:success": 223, "recompute": 208, "requests": 223}}
+  Repeat work: {'first_recompute_count': 298, 'first_recompute_checker_ns': 298574332, 'first_recompute_post_checker_ns': 145879251, 'repeat_after_ready_count': 36, 'repeat_after_ready_checker_ns': 48831210, 'repeat_after_ready_post_checker_ns': 13591170}
+  Snapshot outcomes: {}
+  Snapshot sites: {}
+  Wake edges by root kind: {'callable_signature': 45}
+
+docs/workflow/plans/archon-check-performance-qualification/evidence/acq-004-release-2026-12-07-235913/attribution/measure/perf/state-cold-01.json
+  Structural validation: initial phase 1: overlapping/detached child intervals; initial phase 1: exclusive-time conservation failed
+  Initial phase 1: 276.872 ms
+  partition_residual_ns: 0.004 ms (0.00%)
+  computational_residual_ns: 50.114 ms (18.10%)
+  exclusive_sum_ns: 276.872 ms (100.00%)
+  overlap_ns: 0.000 ms (0.00%)
+  outside_parent_ns: 0.000 ms (0.00%)
+    checker                                            86.012 ms
+    post-checker / publication                         67.451 ms
+    unclassified session orchestration                 50.114 ms
+    witness plan construction / publication            45.172 ms
+    effective signature publication                     8.401 ms
+    query preparation remainder                         3.041 ms
+    session dependency replay                           2.890 ms
+    query dependency replay                             2.646 ms
+    changed dependency wake traversal                   2.379 ms
+    formal fingerprint                                  1.967 ms
+    reuse validation                                    1.954 ms
+    recompute setup remainder                           1.636 ms
+    request remainder                                   1.012 ms
+    session body revalidation setup / integration       0.831 ms
+    generic conformance barrier                         0.540 ms
+    session body validation publication                 0.444 ms
+    contract currentness                                0.213 ms
+    session witness revalidation setup / integration      0.138 ms
+    contract acquisition                                0.022 ms
+    field lifecycle settlement                          0.009 ms
+    conformance head / route settlement                 0.001 ms
+  Body families: {"conformance_witness": {"direct_reuse": 2, "distinct_keys": 146, "outcome:success": 154, "recompute": 152, "requests": 154}, "declaration": {"direct_reuse": 2, "distinct_keys": 2, "outcome:success": 4, "recompute": 2, "requests": 4}, "definition_backed": {"distinct_keys": 141, "outcome:success": 166, "recompute": 166, "requests": 166}}
+  Repeat work: {'first_recompute_count': 289, 'first_recompute_checker_ns': 73583623, 'first_recompute_post_checker_ns': 59772457, 'repeat_after_ready_count': 31, 'repeat_after_ready_checker_ns': 12428495, 'repeat_after_ready_post_checker_ns': 7678375}
+  Snapshot outcomes: {}
+  Snapshot sites: {}
+  Wake edges by root kind: {'callable_signature': 33}
+
+docs/workflow/plans/archon-check-performance-qualification/evidence/acq-004-release-2026-12-07-235913/attribution/measure/perf/state-warm-01.json
+  Structural validation: initial phase 1: overlapping/detached child intervals; initial phase 1: exclusive-time conservation failed
+  Initial phase 1: 265.587 ms
+  partition_residual_ns: 0.001 ms (0.00%)
+  computational_residual_ns: 51.136 ms (19.25%)
+  exclusive_sum_ns: 265.587 ms (100.00%)
+  overlap_ns: 0.000 ms (0.00%)
+  outside_parent_ns: 0.000 ms (0.00%)
+    checker                                            79.563 ms
+    post-checker / publication                         64.539 ms
+    unclassified session orchestration                 51.136 ms
+    witness plan construction / publication            43.902 ms
+    effective signature publication                     7.545 ms
+    query preparation remainder                         2.966 ms
+    changed dependency wake traversal                   2.735 ms
+    session dependency replay                           2.723 ms
+    query dependency replay                             2.460 ms
+    formal fingerprint                                  1.889 ms
+    reuse validation                                    1.727 ms
+    recompute setup remainder                           1.475 ms
+    request remainder                                   0.886 ms
+    session body revalidation setup / integration       0.763 ms
+    generic conformance barrier                         0.520 ms
+    session body validation publication                 0.395 ms
+    contract currentness                                0.194 ms
+    session witness revalidation setup / integration      0.136 ms
+    contract acquisition                                0.023 ms
+    field lifecycle settlement                          0.010 ms
+    conformance head / route settlement                 0.001 ms
+  Body families: {"conformance_witness": {"direct_reuse": 2, "distinct_keys": 146, "outcome:success": 154, "recompute": 152, "requests": 154}, "declaration": {"direct_reuse": 2, "distinct_keys": 2, "outcome:success": 4, "recompute": 2, "requests": 4}, "definition_backed": {"distinct_keys": 141, "outcome:success": 166, "recompute": 166, "requests": 166}}
+  Repeat work: {'first_recompute_count': 289, 'first_recompute_checker_ns': 68361429, 'first_recompute_post_checker_ns': 57265622, 'repeat_after_ready_count': 31, 'repeat_after_ready_checker_ns': 11202042, 'repeat_after_ready_post_checker_ns': 7273834}
+  Snapshot outcomes: {}
+  Snapshot sites: {}
+  Wake edges by root kind: {'callable_signature': 33}
+
+docs/workflow/plans/archon-check-performance-qualification/evidence/acq-004-release-2026-12-07-235913/attribution/weave-composable-api/perf/state-cold-01.json
+  Structural validation: initial phase 1: overlapping/detached child intervals; initial phase 1: exclusive-time conservation failed
+  Initial phase 1: 1342.787 ms
+  partition_residual_ns: 0.001 ms (0.00%)
+  computational_residual_ns: 91.812 ms (6.84%)
+  exclusive_sum_ns: 1342.787 ms (100.00%)
+  overlap_ns: 0.000 ms (0.00%)
+  outside_parent_ns: 0.000 ms (0.00%)
+    checker                                           729.574 ms
+    post-checker / publication                        293.798 ms
+    unclassified session orchestration                 91.812 ms
+    session dependency replay                          29.706 ms
+    query preparation remainder                        29.280 ms
+    witness plan construction / publication            26.569 ms
+    effective signature publication                    26.124 ms
+    query dependency replay                            25.383 ms
+    session body revalidation setup / integration      21.685 ms
+    reuse validation                                   18.731 ms
+    recompute setup remainder                          13.919 ms
+    formal fingerprint                                 12.238 ms
+    changed dependency wake traversal                   8.543 ms
+    contract acquisition                                4.363 ms
+    request remainder                                   3.557 ms
+    field lifecycle settlement                          2.165 ms
+    session body validation publication                 1.991 ms
+    session witness revalidation setup / integration      1.492 ms
+    generic conformance barrier                         1.247 ms
+    contract currentness                                0.610 ms
+    conformance head / route settlement                 0.001 ms
+  Body families: {"conformance_witness": {"direct_reuse": 33, "distinct_keys": 68, "outcome:success": 124, "recompute": 91, "requests": 124}, "declaration": {"direct_reuse": 16, "distinct_keys": 496, "outcome:success": 703, "recompute": 687, "requests": 703}, "definition_backed": {"distinct_keys": 35, "outcome:success": 49, "recompute": 49, "requests": 49}, "module_function": {"direct_reuse": 34, "distinct_keys": 70, "outcome:success": 114, "recompute": 80, "requests": 114}}
+  Repeat work: {'first_recompute_count': 669, 'first_recompute_checker_ns': 464368834, 'first_recompute_post_checker_ns': 215349543, 'repeat_after_ready_count': 238, 'repeat_after_ready_checker_ns': 265205368, 'repeat_after_ready_post_checker_ns': 78448831}
+  Snapshot outcomes: {}
+  Snapshot sites: {}
+  Wake edges by root kind: {'callable_signature': 295}
+
+docs/workflow/plans/archon-check-performance-qualification/evidence/acq-004-release-2026-12-07-235913/attribution/weave-composable-api/perf/state-warm-01.json
+  Structural validation: initial phase 1: overlapping/detached child intervals; initial phase 1: exclusive-time conservation failed
+  Initial phase 1: 1477.734 ms
+  partition_residual_ns: 0.001 ms (0.00%)
+  computational_residual_ns: 94.814 ms (6.42%)
+  exclusive_sum_ns: 1477.734 ms (100.00%)
+  overlap_ns: 0.000 ms (0.00%)
+  outside_parent_ns: 0.000 ms (0.00%)
+    checker                                           800.836 ms
+    post-checker / publication                        324.421 ms
+    unclassified session orchestration                 94.814 ms
+    effective signature publication                    43.724 ms
+    query preparation remainder                        33.046 ms
+    session dependency replay                          31.089 ms
+    witness plan construction / publication            29.391 ms
+    query dependency replay                            25.519 ms
+    session body revalidation setup / integration      21.963 ms
+    reuse validation                                   18.783 ms
+    recompute setup remainder                          14.684 ms
+    formal fingerprint                                 13.398 ms
+    changed dependency wake traversal                   8.757 ms
+    contract acquisition                                4.990 ms
+    request remainder                                   4.311 ms
+    session body validation publication                 2.327 ms
+    field lifecycle settlement                          2.253 ms
+    session witness revalidation setup / integration      1.428 ms
+    generic conformance barrier                         1.307 ms
+    contract currentness                                0.692 ms
+    conformance head / route settlement                 0.001 ms
+  Body families: {"conformance_witness": {"direct_reuse": 33, "distinct_keys": 68, "outcome:success": 124, "recompute": 91, "requests": 124}, "declaration": {"direct_reuse": 16, "distinct_keys": 496, "outcome:success": 703, "recompute": 687, "requests": 703}, "definition_backed": {"distinct_keys": 35, "outcome:success": 49, "recompute": 49, "requests": 49}, "module_function": {"direct_reuse": 34, "distinct_keys": 70, "outcome:success": 114, "recompute": 80, "requests": 114}}
+  Repeat work: {'first_recompute_count': 669, 'first_recompute_checker_ns': 517910497, 'first_recompute_post_checker_ns': 240080083, 'repeat_after_ready_count': 238, 'repeat_after_ready_checker_ns': 282925751, 'repeat_after_ready_post_checker_ns': 84340587}
+  Snapshot outcomes: {}
+  Snapshot sites: {}
+  Wake edges by root kind: {'callable_signature': 295}

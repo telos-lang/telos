@@ -1,0 +1,1486 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index bc2afac51..b217b384f 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -112,6 +112,7 @@ dependencies = [
+  "telos-doc-site",
+  "telos-interactive",
+  "telos-modules",
++ "telos-observability",
+  "telos-semantic",
+  "telos-test-support",
+  "telos-toolchain-info",
+diff --git a/archon/Cargo.toml b/archon/Cargo.toml
+index 809c747dc..041b6611e 100644
+--- a/archon/Cargo.toml
++++ b/archon/Cargo.toml
+@@ -17,7 +17,7 @@ path = "src/main.rs"
+ default = []
+ opcode-histogram = ["telos-core/opcode-histogram"]
+ runtime-counters = ["telos-core/runtime-counters"]
+-perf-observability = ["telos-core/perf-observability", "telos-semantic/perf-observability", "telos-cli/perf-observability"]
++perf-observability = ["dep:telos-observability", "telos-core/perf-observability", "telos-semantic/perf-observability", "telos-cli/perf-observability"]
+ 
+ [dependencies]
+ clap = { version = "4.5.41", features = ["derive"] }
+@@ -34,6 +34,7 @@ telos-modules = { path = "../telos-modules" }
+ telos-compiler-artifact = { path = "../telos-compiler-artifact" }
+ telos-toolchain-info = { path = "../telos-toolchain-info" }
+ telos-cli = { path = "../telos-cli" }
++telos-observability = { path = "../telos-observability", optional = true }
+ telos-doc-site = { path = "../telos-doc-site" }
+ serde_json = { workspace = true }
+ blake3 = { workspace = true }
+diff --git a/archon/src/cli.rs b/archon/src/cli.rs
+index 8e2e13c2f..7c2f5afa4 100644
+--- a/archon/src/cli.rs
++++ b/archon/src/cli.rs
+@@ -74,6 +74,17 @@ pub struct Cli {
+     /// Emit terminal text or newline-delimited JSON diagnostics.
+     #[arg(long, value_enum, default_value_t = DiagnosticFormatArg::Text, global = true)]
+     pub diagnostic_format: DiagnosticFormatArg,
++    /// Write one machine-readable performance report for the command.
++    ///
++    /// Requires an Archon binary built with the `perf-observability` feature.
++    #[arg(long, value_name = "FILE", global = true)]
++    pub perf_report: Option<PathBuf>,
++    /// Performance collection detail. Defaults to `detailed` when --perf-report is used.
++    #[arg(long, value_enum, requires = "perf_report", global = true)]
++    pub perf_level: Option<PerfLevelArg>,
++    /// Stable run identifier stored in the performance report.
++    #[arg(long, value_name = "ID", requires = "perf_report", global = true)]
++    pub perf_run_id: Option<String>,
+     /// The operation to perform.
+     #[command(subcommand)]
+     pub command: Option<Command>,
+@@ -104,6 +115,25 @@ pub enum DiagnosticFormatArg {
+     Json,
+ }
+ 
++#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
++pub enum PerfLevelArg {
++    Summary,
++    #[default]
++    Detailed,
++    Trace,
++}
++
++#[cfg(feature = "perf-observability")]
++impl From<PerfLevelArg> for telos_observability::ObservabilityLevel {
++    fn from(value: PerfLevelArg) -> Self {
++        match value {
++            PerfLevelArg::Summary => Self::Summary,
++            PerfLevelArg::Detailed => Self::Detailed,
++            PerfLevelArg::Trace => Self::Trace,
++        }
++    }
++}
++
+ struct DiagnosticOptions {
+     config: RenderConfig,
+     detail: DiagnosticDetail,
+@@ -1055,15 +1085,72 @@ pub fn execute(args: impl IntoIterator<Item = OsString>) -> u8 {
+             DiagnosticFormatArg::Json => telos_core::diagnostics::toolchain::DiagnosticFormat::Json,
+         },
+     };
+-    match dispatch(command, &diagnostic_options) {
++    #[cfg(not(feature = "perf-observability"))]
++    if cli.perf_report.is_some() {
++        eprintln!("archon: --perf-report requires a binary built with --features perf-observability");
++        return 2;
++    }
++
++    #[cfg(feature = "perf-observability")]
++    if let Some(path) = cli.perf_report.as_ref() {
++        let workload = command_perf_name(&command);
++        let level = cli.perf_level.unwrap_or_default().into();
++        let run_id = cli.perf_run_id.clone().unwrap_or_else(|| format!("archon.{workload}"));
++        let metadata = telos_observability::PerfRunMetadata::new(run_id, level)
++            .with_source_revision(env!("TELOS_SOURCE_REVISION"))
++            .with_workload(workload);
++        let recorder = telos_observability::PerfRecorder::new(metadata);
++        let result = recorder.context().with_span_result(
++            telos_observability::PerfPhase::ArchonCommand,
++            |_| dispatch(command, &diagnostic_options),
++            |_| telos_observability::PerfOutcome::OtherFailure,
++        );
++        let report = recorder.report();
++        if let Err(error) = write_perf_report(path, &report) {
++            eprintln!("archon: failed to write performance report {}: {error}", path.display());
++            if result.is_ok() {
++                return 74;
++            }
++        }
++        return finish_dispatch_result(result, &diagnostic_options);
++    }
++
++    finish_dispatch_result(dispatch(command, &diagnostic_options), &diagnostic_options)
++}
++
++fn finish_dispatch_result(result: Result<(), ArchonError>, diagnostic_options: &DiagnosticOptions) -> u8 {
++    match result {
+         Ok(()) => 0,
+         Err(error) => {
+-            eprint!("{}", render_archon_error(&error, &diagnostic_options));
++            eprint!("{}", render_archon_error(&error, diagnostic_options));
+             archon_error_exit_code(&error)
+         }
+     }
+ }
+ 
++#[cfg(feature = "perf-observability")]
++fn write_perf_report(path: &Path, report: &telos_observability::PerfReport) -> Result<(), String> {
++    if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
++        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
++    }
++    let bytes = serde_json::to_vec_pretty(report).map_err(|error| error.to_string())?;
++    std::fs::write(path, bytes).map_err(|error| error.to_string())
++}
++
++#[cfg(feature = "perf-observability")]
++fn command_perf_name(command: &Command) -> &'static str {
++    match command {
++        Command::Check(_) => "check",
++        Command::Build(_) => "build",
++        Command::Run(_) => "run",
++        Command::Test(_) => "test",
++        Command::Bench(_) => "bench",
++        Command::Doc(_) => "doc",
++        Command::Workspace(_) => "workspace",
++        _ => "other",
++    }
++}
++
+ fn render_archon_error(error: &ArchonError, options: &DiagnosticOptions) -> String {
+     use telos_core::diagnostics::toolchain::{ToolchainDiagnosticContext, render_plan_execution_error};
+ 
+@@ -5184,7 +5271,10 @@ fn run_target_supervised(
+ 
+ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
+     let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
+-    let context = crate::discovery::discover_context(&current_dir, common.manifest_path.as_deref())?;
++    let context = crate::archon_perf_span_result!(
++        telos_observability::PerfPhase::ArchonProjectDiscovery,
++        || crate::discovery::discover_context(&current_dir, common.manifest_path.as_deref()).map_err(ArchonError::from),
++    )?;
+ 
+     match context {
+         crate::discovery::InvocationContext::Standalone(_) => {
+@@ -5215,7 +5305,10 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
+                 },
+             };
+             let mut builder = session.builder();
+-            let outcome = builder.run(&RootRequest { action, target })?;
++            let outcome = crate::archon_perf_span_result!(
++                telos_observability::PerfPhase::ArchonRootAction,
++                || builder.run(&RootRequest { action, target }).map_err(ArchonError::Build),
++            )?;
+             let name = &manifest.package.name;
+             match (action, &outcome.artifact) {
+                 (BuildAction::Check, _) => println!("checked {name} {}: no errors", manifest.package.version),
+@@ -5286,10 +5379,15 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
+                 registries: &reg_manager,
+                 cache: &cache,
+             };
+-            let res = crate::resolve::resolve_project_graph(&req).map_err(|e| match e {
+-                crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+-                other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+-            })?;
++            let res = crate::archon_perf_span_result!(
++                telos_observability::PerfPhase::ArchonDependencyResolution,
++                || {
++                    crate::resolve::resolve_project_graph(&req).map_err(|e| match e {
++                        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
++                        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
++                    })
++                },
++            )?;
+ 
+             if !common.locked && res.changes.lockfile_changed {
+                 if let Some(candidate_lock) = &res.lockfile {
+@@ -5321,7 +5419,10 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
+                     nodes_to_realize.push(node_id);
+                 }
+             }
+-            let realized = crate::realize::realize_nodes(&res.graph.resolved, &nodes_to_realize, &reg_manager, &cache, common.offline)?;
++            let realized = crate::archon_perf_span_result!(
++                telos_observability::PerfPhase::ArchonWorkspaceRealization,
++                || crate::realize::realize_nodes(&res.graph.resolved, &nodes_to_realize, &reg_manager, &cache, common.offline).map_err(ArchonError::from),
++            )?;
+             // Check needs the same frozen dependencies as build; compiling them
+             // here, once, keeps a library shared by several members from being
+             // frozen again for each of them.
+@@ -5331,7 +5432,10 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
+                 .clone()
+                 .unwrap_or_else(|| workspace.root_dir.join(".telos").join("build").join("debug"));
+             let scheduler = crate::scheduler::WorkspaceBuildExecutor::new(&toolchain, res.graph.resolved.clone(), realized, workspace, jobs, output_dir);
+-            let built_libs = scheduler.compile_libraries(&required_libs)?;
++            let built_libs = crate::archon_perf_span_result!(
++                telos_observability::PerfPhase::ArchonDependencyBuild,
++                || scheduler.compile_libraries(&required_libs),
++            )?;
+             for (node_id, built_pkg) in &built_libs {
+                 let lib = &res.graph.nodes[node_id.index()].manifest.package;
+                 println!("compiled {} {} -> {}", lib.name, lib.version, built_pkg.artifact.display());
+@@ -5356,7 +5460,10 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
+                         _ => target::select_build_target(&member.manifest, common.bin.as_deref())?,
+                     },
+                 };
+-                let outcome = builder.run(&RootRequest { action, target })?;
++                let outcome = crate::archon_perf_span_result!(
++                    telos_observability::PerfPhase::ArchonRootAction,
++                    || builder.run(&RootRequest { action, target }).map_err(ArchonError::Build),
++                )?;
+                 let name = &member.manifest.package.name;
+                 match (action, &outcome.artifact) {
+                     (BuildAction::Check, _) => println!("checked {name} {}: no errors", member.manifest.package.version),
+diff --git a/archon/src/lib.rs b/archon/src/lib.rs
+index 8fc8b3659..fb940e575 100644
+--- a/archon/src/lib.rs
++++ b/archon/src/lib.rs
+@@ -33,3 +33,36 @@ pub mod test_plan;
+ pub mod toolchain;
+ pub mod tx;
+ pub mod workspace;
++
++
++/// Records a synchronous successful Archon phase when performance observability is enabled.
++#[macro_export]
++macro_rules! archon_perf_span {
++    ($phase:expr, $operation:expr $(,)?) => {{
++        #[cfg(feature = "perf-observability")]
++        {
++            ::telos_observability::PerfContext::current_thread().with_span($phase, |_| ($operation)())
++        }
++        #[cfg(not(feature = "perf-observability"))]
++        {
++            ($operation)()
++        }
++    }};
++}
++
++/// Records a fallible Archon phase. Errors are classified as generic failures;
++/// lower layers retain their more specific semantic/compiler outcomes.
++#[macro_export]
++macro_rules! archon_perf_span_result {
++    ($phase:expr, $operation:expr $(,)?) => {{
++        #[cfg(feature = "perf-observability")]
++        {
++            ::telos_observability::PerfContext::current_thread()
++                .with_span_result($phase, |_| ($operation)(), |_| ::telos_observability::PerfOutcome::OtherFailure)
++        }
++        #[cfg(not(feature = "perf-observability"))]
++        {
++            ($operation)()
++        }
++    }};
++}
+diff --git a/archon/src/project_session.rs b/archon/src/project_session.rs
+index a0eee771e..bf7da9d37 100644
+--- a/archon/src/project_session.rs
++++ b/archon/src/project_session.rs
+@@ -38,13 +38,18 @@ pub fn open_project_context_with_details(
+     offline: bool,
+ ) -> Result<ProjectContext, ArchonError> {
+     let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
+-    let manifest_path = discovery::locate(manifest_path_opt, &current_dir)?;
++    let (manifest_path, root_manifest) = crate::archon_perf_span_result!(
++        telos_observability::PerfPhase::ArchonProjectDiscovery,
++        || {
++            let manifest_path = discovery::locate(manifest_path_opt, &current_dir)?;
++            let root_manifest = telos_modules::manifest::Manifest::load_file(&manifest_path).map_err(|e| ArchonError::Manifest {
++                path: manifest_path.clone(),
++                error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
++            })?;
++            Ok::<_, ArchonError>((manifest_path, root_manifest))
++        },
++    )?;
+     let root_dir = manifest_path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
+-
+-    let root_manifest = telos_modules::manifest::Manifest::load_file(&manifest_path).map_err(|e| ArchonError::Manifest {
+-        path: manifest_path.clone(),
+-        error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
+-    })?;
+     let existing_lock = crate::lockfile::Lockfile::load_from_dir(&root_dir)
+         .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
+ 
+@@ -66,10 +71,15 @@ pub fn open_project_context_with_details(
+         registries: &reg_manager,
+         cache: &cache,
+     };
+-    let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
+-        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+-        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+-    })?;
++    let res = crate::archon_perf_span_result!(
++        telos_observability::PerfPhase::ArchonDependencyResolution,
++        || {
++            crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
++                crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
++                other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
++            })
++        },
++    )?;
+ 
+     if !locked && res.changes.lockfile_changed {
+         if let Some(candidate_lock) = &res.lockfile {
+diff --git a/archon/src/scheduler.rs b/archon/src/scheduler.rs
+index 014d583b8..4f70dea72 100644
+--- a/archon/src/scheduler.rs
++++ b/archon/src/scheduler.rs
+@@ -168,9 +168,20 @@ impl<'a> WorkspaceBuildExecutor<'a> {
+         let condvar = Condvar::new();
+         let worker_count = self.jobs.min(required.len()).max(1);
+ 
++        #[cfg(feature = "perf-observability")]
++        let scheduler_perf = telos_observability::PerfContext::current_thread();
+         std::thread::scope(|scope| {
+             for _ in 0..worker_count {
+-                scope.spawn(|| loop {
++                let state = &state;
++                let condvar = &condvar;
++                let project_graph = &project_graph;
++                let executor = self;
++                #[cfg(feature = "perf-observability")]
++                let worker_perf = scheduler_perf.clone();
++                scope.spawn(move || {
++                    #[cfg(feature = "perf-observability")]
++                    let _perf_guard = worker_perf.install_current_thread();
++                    loop {
+                     let (node_id, built_snapshot) = {
+                         let mut guard = state.lock().unwrap();
+                         while guard.failure.is_none() && guard.ready.is_empty() && guard.in_flight > 0 {
+@@ -185,7 +196,7 @@ impl<'a> WorkspaceBuildExecutor<'a> {
+                         (node_id, snapshot)
+                     };
+ 
+-                    let mut builder = Builder::new(self.toolchain, &project_graph, self.output_dir.clone());
++                    let mut builder = Builder::new(executor.toolchain, project_graph, executor.output_dir.clone());
+                     for (id, pkg) in &built_snapshot {
+                         builder.inject_built_package(id.index(), pkg.clone());
+                     }
+@@ -214,6 +225,7 @@ impl<'a> WorkspaceBuildExecutor<'a> {
+                         }
+                     }
+                     condvar.notify_all();
++                    }
+                 });
+             }
+         });
+diff --git a/archon/src/toolchain.rs b/archon/src/toolchain.rs
+index 9204bee25..818636133 100644
+--- a/archon/src/toolchain.rs
++++ b/archon/src/toolchain.rs
+@@ -127,12 +127,24 @@ impl Toolchain {
+     ///
+     /// Fails when the definition or Universe is unreadable, malformed, or invalid.
+     pub fn load(directory: &Path) -> Result<Self, ToolchainError> {
++        crate::archon_perf_span_result!(
++            telos_observability::PerfPhase::ArchonToolchainLoad,
++            || Self::load_inner(directory),
++        )
++    }
++
++    fn load_inner(directory: &Path) -> Result<Self, ToolchainError> {
+         let definition_path = directory.join(TOOLCHAIN_FILE);
+-        let text = std::fs::read_to_string(&definition_path).map_err(|error| ToolchainError::Unreadable {
+-            path: definition_path.clone(),
+-            error: error.to_string(),
+-        })?;
+-        let raw: RawToolchain = toml::from_str(&text).map_err(|error| ToolchainError::Invalid(error.message().to_owned()))?;
++        let raw: RawToolchain = crate::archon_perf_span_result!(
++            telos_observability::PerfPhase::ArchonToolchainDefinition,
++            || {
++                let text = std::fs::read_to_string(&definition_path).map_err(|error| ToolchainError::Unreadable {
++                    path: definition_path.clone(),
++                    error: error.to_string(),
++                })?;
++                toml::from_str(&text).map_err(|error| ToolchainError::Invalid(error.message().to_owned()))
++            },
++        )?;
+         if raw.id.is_empty() || raw.compatibility.is_empty() {
+             return Err(ToolchainError::Invalid("`id` and `compatibility` must not be empty".into()));
+         }
+@@ -146,12 +158,22 @@ impl Toolchain {
+             path: universe_path.clone(),
+             error,
+         };
+-        let bytes = std::fs::read(&universe_path).map_err(|error| universe_error(error.to_string()))?;
+-        let digest = TeloscContainerView::parse(&bytes, &limits)
+-            .map_err(|error| universe_error(error.to_string()))?
+-            .header()
+-            .artifact_digest;
+-        let universe = load_universe_telosc(&universe_path, &limits).map_err(|error| universe_error(error.to_string()))?;
++        let digest = crate::archon_perf_span_result!(
++            telos_observability::PerfPhase::ArchonUniverseDigest,
++            || {
++                let bytes = std::fs::read(&universe_path).map_err(|error| universe_error(error.to_string()))?;
++                Ok::<_, ToolchainError>(
++                    TeloscContainerView::parse(&bytes, &limits)
++                        .map_err(|error| universe_error(error.to_string()))?
++                        .header()
++                        .artifact_digest,
++                )
++            },
++        )?;
++        let universe = crate::archon_perf_span_result!(
++            telos_observability::PerfPhase::ArchonUniverseLoad,
++            || load_universe_telosc(&universe_path, &limits).map_err(|error| universe_error(error.to_string())),
++        )?;
+         for (kind, digests) in [
+             (telos_modules::TestingFrameworkPackage::Testkit, raw.testing_framework_artifacts.testkit),
+             (telos_modules::TestingFrameworkPackage::Hypothesis, raw.testing_framework_artifacts.hypothesis),
+diff --git a/telos-core/src/modules/canonical_artifact.rs b/telos-core/src/modules/canonical_artifact.rs
+index 413eeb167..56e3473cb 100644
+--- a/telos-core/src/modules/canonical_artifact.rs
++++ b/telos-core/src/modules/canonical_artifact.rs
+@@ -924,6 +924,8 @@ pub fn write_full_universe_telosc(path: &Path, built: &BuiltUniverseTelosc) -> R
+ /// Loads a compiled `universe.telosc` artifact from disk (`PERF003.C2.P7.T12`).
+ pub fn load_universe_telosc(path: &Path, limits: &ValidationLimits) -> Result<Arc<LoadedUniverseArtifact>, TeloscArtifactError> {
+     let t0 = Instant::now();
++    #[cfg(feature = "perf-observability")]
++    let perf_file_read = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactFileRead);
+     let transaction_limit = usize::try_from(limits.max_total_allocation_bytes).map_err(|_| TeloscArtifactError::BudgetExceeded { limit_bytes: usize::MAX })?;
+     let mut allocations = AllocationBudget::new(transaction_limit);
+     let mut file = File::open(path)?;
+@@ -958,6 +960,8 @@ pub fn load_universe_telosc(path: &Path, limits: &ValidationLimits) -> Result<Ar
+         file_read: t0.elapsed(),
+         ..Default::default()
+     };
++    #[cfg(feature = "perf-observability")]
++    perf_file_read.finish(telos_observability::PerfOutcome::Success);
+     load_universe_telosc_from_bytes_with_timings_and_budget(&bytes, limits, &mut timings, &mut allocations)
+ }
+ 
+@@ -1038,6 +1042,9 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
+ ) -> Result<Arc<LoadedUniverseArtifact>, TeloscArtifactError> {
+     let transaction_limit = usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX);
+     let t_container = Instant::now();
++    #[cfg(feature = "perf-observability")]
++    let perf_container =
++        telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactContainerValidation);
+     let container = TeloscContainerView::parse_with_allocation_budget(bytes, limits, allocations)?;
+     validate_reader_header(container.header())?;
+     let header = container
+@@ -1045,8 +1052,13 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
+         .clone_with_allocation_budget(allocations)
+         .map_err(|error| allocation_error(error, transaction_limit))?;
+     timings.container_validation = t_container.elapsed();
++    #[cfg(feature = "perf-observability")]
++    perf_container.finish(telos_observability::PerfOutcome::Success);
+ 
+     let t_section = Instant::now();
++    #[cfg(feature = "perf-observability")]
++    let perf_sections =
++        telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactSectionValidation);
+     // Stage generic transport without allocating or relocating native products.
+     // Universe bootstrap semantics remain a separate publication policy.
+     let staged = super::telosc_staging::StagedCompilerSections::from_compatible_container(&container)?;
+@@ -1097,8 +1109,13 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
+     let meta_v1 = MetadataSectionV1::decode_with_allocation_budget(metadata_sec, limits, allocations)?;
+     record_loader_allocation_diagnostic_stage(9, allocations);
+     timings.section_validation = t_section.elapsed();
++    #[cfg(feature = "perf-observability")]
++    perf_sections.finish(telos_observability::PerfOutcome::Success);
+ 
+     let t_reloc = Instant::now();
++    #[cfg(feature = "perf-observability")]
++    let perf_relocation =
++        telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactRelocation);
+     let package = container
+         .header()
+         .package_identity
+@@ -1146,6 +1163,8 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
+     record_loader_allocation_diagnostic_stage(13, allocations);
+ 
+     timings.relocation = t_reloc.elapsed();
++    #[cfg(feature = "perf-observability")]
++    perf_relocation.finish(telos_observability::PerfOutcome::Success);
+ 
+     let metadata_bundle = allocations.arc(metadata_bundle).map_err(|error| allocation_error(error, transaction_limit))?;
+     let executable_attributes = attributes_section.as_ref().and_then(|section| section.executable.clone());
+@@ -1215,6 +1234,9 @@ pub(crate) fn finish_loaded_universe_telosc(
+         return Err(TeloscArtifactError::Capability("missing required compiler-only capability"));
+     }
+     let t_pub = Instant::now();
++    #[cfg(feature = "perf-observability")]
++    let perf_publication =
++        telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactPublication);
+     let transaction_limit = allocation_budget.remaining().saturating_add(allocation_budget.requested());
+     let artifact = allocation_budget
+         .arc(LoadedUniverseArtifact {
+@@ -1231,6 +1253,8 @@ pub(crate) fn finish_loaded_universe_telosc(
+             testing_framework_authority: Default::default(),
+         })
+         .map_err(|error| allocation_error(error, transaction_limit))?;
++    #[cfg(feature = "perf-observability")]
++    perf_publication.finish(telos_observability::PerfOutcome::Success);
+     Ok(artifact)
+ }
+ 
+diff --git a/telos-core/src/modules/compile.rs b/telos-core/src/modules/compile.rs
+index c3e966e83..ac615bf4a 100644
+--- a/telos-core/src/modules/compile.rs
++++ b/telos-core/src/modules/compile.rs
+@@ -2275,7 +2275,11 @@ fn link_analyze_finalize_in_session(
+         compile_mode,
+         session: semantic_session,
+     } = settings;
+-    let semantic = Arc::new(linker.link_semantic(entry.clone(), resolved)?);
++    let semantic = Arc::new(crate::perf_span_result!(
++        telos_observability::PerfPhase::Link,
++        || linker.link_semantic(entry.clone(), resolved),
++        |_| telos_observability::PerfOutcome::LinkError,
++    )?);
+     let attribute_execution_mode = semantic_attribute_execution_mode(compile_mode);
+     let semantic_input = telos_semantic::SemanticWorkspaceInput::new(semantic.to_unfinalized_program(), sources.clone(), generation)
+         .with_semantic_linked(semantic.clone())
+@@ -2289,16 +2293,26 @@ fn link_analyze_finalize_in_session(
+             &mut owned_semantic_session
+         }
+     };
+-    let snapshot = semantic_session
+-        .update_with_budget_and_cancel(
+-            semantic_input,
+-            telos_semantic::db::QueryBudget::default(),
+-            &telos_semantic::db::CancellationToken::new(),
+-        )
+-        .map_err(telos_semantic::SemanticUpdateFailure::from)?
+-        .snapshot;
+-
+-    let executable = finalize_analyzed_link_with_availability(linker, semantic.as_ref(), &snapshot, sources, runtime_modules, availability)?;
++    let snapshot = crate::perf_span_result!(
++        telos_observability::PerfPhase::SemanticUpdate,
++        || {
++            semantic_session
++                .update_with_budget_and_cancel(
++                    semantic_input,
++                    telos_semantic::db::QueryBudget::default(),
++                    &telos_semantic::db::CancellationToken::new(),
++                )
++                .map_err(telos_semantic::SemanticUpdateFailure::from)
++        },
++        |_| telos_observability::PerfOutcome::SemanticError,
++    )?
++    .snapshot;
++
++    let executable = crate::perf_span_result!(
++        telos_observability::PerfPhase::PackageExecutableFinalize,
++        || finalize_analyzed_link_with_availability(linker, semantic.as_ref(), &snapshot, sources, runtime_modules, availability),
++        |_| telos_observability::PerfOutcome::OtherFailure,
++    )?;
+     Ok((executable, snapshot))
+ }
+ 
+diff --git a/telos-observability/src/context.rs b/telos-observability/src/context.rs
+index 85f229341..49562fd8d 100644
+--- a/telos-observability/src/context.rs
++++ b/telos-observability/src/context.rs
+@@ -32,6 +32,11 @@ impl PerfContext {
+         self.inner.is_some()
+     }
+ 
++    /// Whether this context is collecting detailed or trace-level attribution.
++    pub fn collects_details(&self) -> bool {
++        self.inner.as_ref().is_some_and(|inner| inner.level.collects_details())
++    }
++
+     /// Returns the context installed by the current run on this thread.
+     pub fn current_thread() -> Self {
+         CURRENT_CONTEXTS.with(|contexts| contexts.borrow().last().cloned().unwrap_or_default())
+diff --git a/telos-observability/src/metric.rs b/telos-observability/src/metric.rs
+index d0c2caa0e..13e3d90be 100644
+--- a/telos-observability/src/metric.rs
++++ b/telos-observability/src/metric.rs
+@@ -334,4 +334,11 @@ pub enum PerfCounter {
+     CallableBodyDeclarationContractObservations,
+     CallableSignatureSnapshots,
+     CallableSignatureSnapshotEntries,
++    CallableSignatureSnapshotLocalEntries,
++    CallableSignatureSnapshotOwnedEntries,
++    CallableBodyFingerprintCalls,
++    CallableBodyInitialConvergenceRounds,
++    CallableBodyInitialConvergenceAdmissions,
++    CallableBodyQueryDependencyReplayEdges,
++    CallableBodySessionDependencyReplayEdges,
+ }
+diff --git a/telos-observability/src/phase.rs b/telos-observability/src/phase.rs
+index 194ab854a..c5e4f4eb2 100644
+--- a/telos-observability/src/phase.rs
++++ b/telos-observability/src/phase.rs
+@@ -210,6 +210,20 @@ pub enum PerfPhase {
+     SemanticUpdateCallableBodiesInitialMain,
+     #[serde(rename = "semantic.callable_signature_snapshot")]
+     SemanticCallableSignatureSnapshot,
++    #[serde(rename = "callable_body.request")]
++    CallableBodyRequest,
++    #[serde(rename = "callable_body.checker")]
++    CallableBodyChecker,
++    #[serde(rename = "callable_body.post_checker")]
++    CallableBodyPostChecker,
++    #[serde(rename = "callable_body.contract_currentness")]
++    CallableBodyContractCurrentness,
++    #[serde(rename = "callable_body.dependency_replay.query")]
++    CallableBodyQueryDependencyReplay,
++    #[serde(rename = "callable_body.dependency_replay.session")]
++    CallableBodySessionDependencyReplay,
++    #[serde(rename = "callable_body.wake_roots")]
++    CallableBodyWakeRoots,
+     #[serde(rename = "callable_body.preparation")]
+     CallableBodyPreparation,
+     #[serde(rename = "callable_body.reuse_validation")]
+diff --git a/telos-semantic/src/db/mod.rs b/telos-semantic/src/db/mod.rs
+index 50424afee..e02101b52 100644
+--- a/telos-semantic/src/db/mod.rs
++++ b/telos-semantic/src/db/mod.rs
+@@ -268,9 +268,10 @@ impl SemanticDb {
+         for (key, entry) in queries.entries() {
+             self.index_query_key(key);
+             let immutable = self.canonical.as_ref();
+-            self.index.replace_dependencies_with_leaves(key.clone(), entry.dependencies.iter().cloned(), |dep| {
+-                queries.entry(dep).is_none() && immutable.is_some_and(|image| image.dependency_fingerprint(dep).is_some())
+-            });
++            self.index
++                .replace_dependencies_with_leaves(key.clone(), entry.dependencies.iter().cloned(), |dep| {
++                    queries.entry(dep).is_none() && immutable.is_some_and(|image| image.dependency_fingerprint(dep).is_some())
++                });
+             self.query_states.insert(
+                 key.clone(),
+                 QueryState::Ready {
+@@ -604,6 +605,14 @@ impl SemanticDb {
+         let roots = self.product_changes[*cursor..].iter().map(|change| &change.key).collect::<BTreeSet<_>>();
+         *cursor = self.product_changes.len();
+         let mut consumers = BTreeSet::new();
++        #[cfg(feature = "perf-observability")]
++        let mut wake_span = {
++            let perf = telos_observability::PerfContext::current_thread();
++            perf.collects_details()
++                .then(|| perf.span(telos_observability::PerfPhase::CallableBodyWakeRoots))
++        };
++        #[cfg(feature = "perf-observability")]
++        let mut wake_counts = std::collections::BTreeMap::<crate::db::key::QueryKind, u64>::new();
+         for root in roots {
+             let current = self.ready_product_fingerprint(root);
+             for dependent in self.index.dependents_of(root).into_iter().flatten() {
+@@ -612,10 +621,21 @@ impl SemanticDb {
+                     .dependencies_of(dependent)
+                     .is_some_and(|edges| edges.iter().any(|edge| &edge.dependency == root && Some(edge.observed_fingerprint) != current))
+                 {
++                    #[cfg(feature = "perf-observability")]
++                    if wake_span.is_some() && matches!(dependent, QueryKey::CallableBody(_)) {
++                        *wake_counts.entry(root.kind()).or_default() += 1;
++                    }
+                     consumers.insert(dependent.clone());
+                 }
+             }
+         }
++        #[cfg(feature = "perf-observability")]
++        if let Some(mut span) = wake_span.take() {
++            for (kind, count) in wake_counts {
++                span.tag(kind.as_str(), count.to_string());
++            }
++            span.finish(telos_observability::PerfOutcome::Success);
++        }
+         consumers
+     }
+ 
+diff --git a/telos-semantic/src/db/query.rs b/telos-semantic/src/db/query.rs
+index cddbb643b..ae012afb3 100644
+--- a/telos-semantic/src/db/query.rs
++++ b/telos-semantic/src/db/query.rs
+@@ -449,7 +449,8 @@ fn validate_reuse_timed(db: &mut SemanticDb, key: &QueryKey, input_fingerprint:
+     db.record_time_before_reuse(key.kind(), elapsed);
+     #[cfg(feature = "perf-observability")]
+     let reuse_span = matches!(key, QueryKey::CallableBody(_))
+-        .then(|| telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::CallableBodyReuseValidation));
++        .then(|| CallableBodyPerfScope::new(telos_observability::PerfPhase::CallableBodyReuseValidation))
++        .flatten();
+     let reused = db.validate_reuse(key, input_fingerprint);
+     #[cfg(feature = "perf-observability")]
+     if let Some(span) = reuse_span {
+@@ -6338,13 +6339,32 @@ fn query_callable_body_with_requirement(
+     #[cfg(feature = "perf-observability")]
+     let perf = telos_observability::PerfContext::current_thread();
+     #[cfg(feature = "perf-observability")]
+-    let perf_enabled = perf.is_enabled();
++    let perf_enabled = perf.collects_details();
+     #[cfg(feature = "perf-observability")]
+     if perf_enabled {
+         perf.record_counter(telos_observability::PerfCounter::CallableBodyRequests, 1);
+     }
+     #[cfg(feature = "perf-observability")]
+-    let mut prep_span = perf_enabled.then(|| perf.span(telos_observability::PerfPhase::CallableBodyPreparation));
++    let request_span = CallableBodyPerfScope::new(telos_observability::PerfPhase::CallableBodyRequest).map(|mut scope| {
++        let family = if query.trait_surface.is_some() {
++            "trait_default"
++        } else if matches!(&query.callable.owner, crate::identity::CallableOwnerId::Conformance(_)) {
++            "conformance_witness"
++        } else if query.callable.is_module_function() {
++            "module_function"
++        } else if db.product(&QueryKey::CallableDefinition(query.callable.clone())).is_some() {
++            "definition_backed"
++        } else {
++            "declaration"
++        };
++        scope.span.tag("body_family", family);
++        scope.span.tag("callable_key", format!("{:?}", query.callable));
++        scope
++    });
++    #[cfg(feature = "perf-observability")]
++    let mut prep_span = CallableBodyPerfScope::new(telos_observability::PerfPhase::CallableBodyPreparation);
++    #[cfg(feature = "perf-observability")]
++    let mut post_span = None;
+     #[cfg(feature = "perf-observability")]
+     let mut lifecycle_kind = CallableBodyLifecycleKind::Other;
+ 
+@@ -6357,12 +6377,33 @@ fn query_callable_body_with_requirement(
+         #[cfg(feature = "perf-observability")]
+         &mut prep_span,
+         #[cfg(feature = "perf-observability")]
++        &mut post_span,
++        #[cfg(feature = "perf-observability")]
+         &mut lifecycle_kind,
+     );
+ 
+     #[cfg(feature = "perf-observability")]
+-    if let Some(span) = prep_span.take() {
+-        span.finish(telos_observability::PerfOutcome::Success);
++    {
++        let terminal = callable_body_perf_outcome(&outcome);
++        if let Some(span) = post_span.take() {
++            span.finish(terminal);
++        }
++        if let Some(span) = prep_span.take() {
++            span.finish(terminal);
++        }
++        if let Some(mut span) = request_span {
++            span.span.tag(
++                "lifecycle",
++                match lifecycle_kind {
++                    CallableBodyLifecycleKind::DirectReuse => "direct_reuse",
++                    CallableBodyLifecycleKind::RevalidatedReuse => "revalidated_reuse",
++                    CallableBodyLifecycleKind::RelocatedReuse => "relocated_reuse",
++                    CallableBodyLifecycleKind::Recomputed => "recompute",
++                    CallableBodyLifecycleKind::Other => "preparation_terminal",
++                },
++            );
++            span.finish(terminal);
++        }
+     }
+     #[cfg(feature = "perf-observability")]
+     if perf_enabled {
+@@ -6393,13 +6434,51 @@ enum CallableBodyLifecycleKind {
+     Other,
+ }
+ 
++// Install measured scopes so nested work has the correct exclusive owner.
++#[cfg(feature = "perf-observability")]
++struct CallableBodyPerfScope {
++    installed: telos_observability::PerfContextInstallGuard,
++    span: telos_observability::PerfSpanGuard,
++}
++
++#[cfg(feature = "perf-observability")]
++impl CallableBodyPerfScope {
++    fn new(phase: telos_observability::PerfPhase) -> Option<Self> {
++        let perf = telos_observability::PerfContext::current_thread();
++        if !perf.collects_details() {
++            return None;
++        }
++        let span = perf.span(phase);
++        let installed = span.child_context().install_current_thread();
++        Some(Self { installed, span })
++    }
++
++    fn finish(self, outcome: telos_observability::PerfOutcome) {
++        drop(self.installed);
++        self.span.finish(outcome);
++    }
++}
++
++#[cfg(feature = "perf-observability")]
++fn callable_body_perf_outcome<T>(outcome: &QueryOutcome<T>) -> telos_observability::PerfOutcome {
++    use telos_observability::PerfOutcome;
++    match outcome {
++        QueryOutcome::Ready(_) => PerfOutcome::Success,
++        QueryOutcome::Cancelled => PerfOutcome::Cancelled,
++        QueryOutcome::BudgetExceeded(_) => PerfOutcome::BudgetExceeded,
++        QueryOutcome::Blocked(_) => PerfOutcome::Blocked,
++        QueryOutcome::Failed(_) => PerfOutcome::OtherFailure,
++    }
++}
++
+ fn query_callable_body_with_requirement_inner(
+     db: &mut SemanticDb,
+     query: CallableBodyQuery<'_>,
+     signature_requirement: CallableBodyDeclarationRequirement,
+     expression_body: Option<&telos_ast::ast::Expr>,
+     tentative: Option<&mut Option<TentativeBodyReads>>,
+-    #[cfg(feature = "perf-observability")] prep_span: &mut Option<telos_observability::PerfSpanGuard>,
++    #[cfg(feature = "perf-observability")] prep_span: &mut Option<CallableBodyPerfScope>,
++    #[cfg(feature = "perf-observability")] post_span: &mut Option<CallableBodyPerfScope>,
+     #[cfg(feature = "perf-observability")] lifecycle_kind: &mut CallableBodyLifecycleKind,
+ ) -> QueryOutcome<Arc<CallableAnalysis>> {
+     let query_start = Instant::now();
+@@ -6431,7 +6510,21 @@ fn query_callable_body_with_requirement_inner(
+     }
+ 
+     if let Some(inputs) = formal_inputs {
+-        match ensure_cached_formal_semantic_dependencies_current(db, &key, inputs, store, Some(&mut budget), Some(cancel)) {
++        #[cfg(feature = "perf-observability")]
++        let replay_span = CallableBodyPerfScope::new(telos_observability::PerfPhase::CallableBodyQueryDependencyReplay);
++        #[cfg(feature = "perf-observability")]
++        if replay_span.is_some() {
++            telos_observability::PerfContext::current_thread().record_counter(
++                telos_observability::PerfCounter::CallableBodyQueryDependencyReplayEdges,
++                db.index().dependencies_of(&key).map_or(0, |edges| edges.len()) as u64,
++            );
++        }
++        let replay = ensure_cached_formal_semantic_dependencies_current(db, &key, inputs, store, Some(&mut budget), Some(cancel));
++        #[cfg(feature = "perf-observability")]
++        if let Some(span) = replay_span {
++            span.finish(callable_body_perf_outcome(&replay));
++        }
++        match replay {
+             QueryOutcome::Ready(()) => {}
+             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
+             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
+@@ -6457,9 +6550,9 @@ fn query_callable_body_with_requirement_inner(
+                 #[cfg(feature = "perf-observability")]
+                 let contract_span = {
+                     let perf = telos_observability::PerfContext::current_thread();
+-                    if perf.is_enabled() {
++                    if perf.collects_details() {
+                         perf.record_counter(telos_observability::PerfCounter::CallableBodyDeclarationContractAcquisitions, 1);
+-                        Some(perf.span(telos_observability::PerfPhase::CallableBodyDeclarationContract))
++                        CallableBodyPerfScope::new(telos_observability::PerfPhase::CallableBodyDeclarationContract)
+                     } else {
+                         None
+                     }
+@@ -6467,7 +6560,7 @@ fn query_callable_body_with_requirement_inner(
+                 let contract_outcome = ensure_callable_declaration_contract_with_inputs(db, &contract_id, inputs, store);
+                 #[cfg(feature = "perf-observability")]
+                 if let Some(span) = contract_span {
+-                    span.finish(telos_observability::PerfOutcome::Success);
++                    span.finish(callable_body_perf_outcome(&contract_outcome));
+                 }
+                 match contract_outcome {
+                     QueryOutcome::Ready(contract) => Some((contract_id, contract)),
+@@ -6510,9 +6603,9 @@ fn query_callable_body_with_requirement_inner(
+                 #[cfg(feature = "perf-observability")]
+                 let contract_curr_span = {
+                     let perf = telos_observability::PerfContext::current_thread();
+-                    if perf.is_enabled() {
++                    if perf.collects_details() {
+                         perf.record_counter(telos_observability::PerfCounter::CallableBodyDeclarationContractCurrentnessChecks, 1);
+-                        Some(perf.span(telos_observability::PerfPhase::CallableBodyDeclarationContract))
++                        CallableBodyPerfScope::new(telos_observability::PerfPhase::CallableBodyContractCurrentness)
+                     } else {
+                         None
+                     }
+@@ -6524,7 +6617,7 @@ fn query_callable_body_with_requirement_inner(
+                 };
+                 #[cfg(feature = "perf-observability")]
+                 if let Some(span) = contract_curr_span {
+-                    span.finish(telos_observability::PerfOutcome::Success);
++                    span.finish(callable_body_perf_outcome(&outcome));
+                 }
+                 match outcome {
+                     QueryOutcome::Ready(()) => {}
+@@ -6537,7 +6630,7 @@ fn query_callable_body_with_requirement_inner(
+                 #[cfg(feature = "perf-observability")]
+                 {
+                     let perf = telos_observability::PerfContext::current_thread();
+-                    if perf.is_enabled() {
++                    if perf.collects_details() {
+                         perf.record_counter(telos_observability::PerfCounter::CallableBodyDeclarationContractObservations, 1);
+                     }
+                 }
+@@ -6562,7 +6655,13 @@ fn query_callable_body_with_requirement_inner(
+ 
+     let declared_contract_for_fingerprint = declared_contract.as_ref().map(|(_, contract)| contract.as_ref());
+     let formal_input_at = |inputs: &FormalQueryInputs<'_>, anchor: SourceRange, retained_source: Option<&str>| {
+-        crate::db::fingerprint::callable_body_input_fingerprint_with_source(
++        #[cfg(feature = "perf-observability")]
++        let fp_span = CallableBodyPerfScope::new(telos_observability::PerfPhase::CallableBodyFingerprint);
++        #[cfg(feature = "perf-observability")]
++        if fp_span.is_some() {
++            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::CallableBodyFingerprintCalls, 1);
++        }
++        let result = crate::db::fingerprint::callable_body_input_fingerprint_with_source(
+             &callable,
+             body,
+             body_range,
+@@ -6580,26 +6679,20 @@ fn query_callable_body_with_requirement_inner(
+                 conformance_semantics: inputs.conformance_semantics,
+             },
+             retained_source,
+-        )
++        );
++        #[cfg(feature = "perf-observability")]
++        if let Some(span) = fp_span {
++            span.finish(telos_observability::PerfOutcome::Success);
++        }
++        result
+     };
+     let input_fingerprint = match formal_inputs {
+         Some(inputs) => {
+             #[cfg(feature = "perf-observability")]
+-            let fp_span = {
+-                let perf = telos_observability::PerfContext::current_thread();
+-                if perf.is_enabled() {
+-                    perf.record_counter(telos_observability::PerfCounter::CallableBodyFingerprintInitialCalls, 1);
+-                    Some(perf.span(telos_observability::PerfPhase::CallableBodyFingerprint))
+-                } else {
+-                    None
+-                }
+-            };
+-            let fp = formal_input_at(inputs, body_range, None);
+-            #[cfg(feature = "perf-observability")]
+-            if let Some(span) = fp_span {
+-                span.finish(telos_observability::PerfOutcome::Success);
++            if telos_observability::PerfContext::current_thread().collects_details() {
++                telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::CallableBodyFingerprintInitialCalls, 1);
+             }
+-            fp
++            formal_input_at(inputs, body_range, None)
+         }
+         None => {
+             let base = crate::db::fingerprint::callable_body_input_fingerprint_with_owner_generics(&callable, body, body_range, store, owner_generic_signature);
+@@ -6618,21 +6711,10 @@ fn query_callable_body_with_requirement_inner(
+     // Relocation must test the same context modes at the retained anchor.
+     let refined_input_fingerprint = formal_inputs.filter(|inputs| inputs.module_values.is_none()).map(|inputs| {
+         #[cfg(feature = "perf-observability")]
+-        let fp_span = {
+-            let perf = telos_observability::PerfContext::current_thread();
+-            if perf.is_enabled() {
+-                perf.record_counter(telos_observability::PerfCounter::CallableBodyFingerprintRefinedCalls, 1);
+-                Some(perf.span(telos_observability::PerfPhase::CallableBodyFingerprint))
+-            } else {
+-                None
+-            }
+-        };
+-        let fp = formal_input_at(inputs, body_range, None);
+-        #[cfg(feature = "perf-observability")]
+-        if let Some(span) = fp_span {
+-            span.finish(telos_observability::PerfOutcome::Success);
++        if telos_observability::PerfContext::current_thread().collects_details() {
++            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::CallableBodyFingerprintRefinedCalls, 1);
+         }
+-        fp
++        formal_input_at(inputs, body_range, None)
+     });
+     let current_source = formal_inputs
+         .and_then(|inputs| inputs.sources.get(callable.module()))
+@@ -6678,15 +6760,14 @@ fn query_callable_body_with_requirement_inner(
+         && (cached.body_range != body_range || previous_source != source)
+     {
+         #[cfg(feature = "perf-observability")]
+-        let reloc_span = {
+-            let perf = telos_observability::PerfContext::current_thread();
+-            if perf.is_enabled() {
+-                perf.record_counter(telos_observability::PerfCounter::CallableBodyFingerprintRelocationCalls, 1);
+-                Some(perf.span(telos_observability::PerfPhase::CallableBodyRelocation))
+-            } else {
+-                None
+-            }
+-        };
++        let reloc_span = CallableBodyPerfScope::new(telos_observability::PerfPhase::CallableBodyRelocation);
++        #[cfg(feature = "perf-observability")]
++        if reloc_span.is_some() {
++            telos_observability::PerfContext::current_thread().record_counter(
++                telos_observability::PerfCounter::CallableBodyFingerprintRelocationCalls,
++                if inputs.module_values.is_none() { 4 } else { 2 },
++            );
++        }
+         let retained_anchor = cached.body_range;
+         let refined = inputs.module_values.is_none().then(|| {
+             (
+@@ -6742,7 +6823,7 @@ fn query_callable_body_with_requirement_inner(
+         span.finish(telos_observability::PerfOutcome::Success);
+     }
+     #[cfg(feature = "perf-observability")]
+-    let was_current_before_reuse = db.is_current(&key);
++    let was_current_before_reuse = telos_observability::PerfContext::current_thread().collects_details() && db.is_current(&key);
+     if retained_definition_observation == current_definition_observation && validate_reuse_timed(db, &key, input_fingerprint, query_start) {
+         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_body()) {
+             db.metrics().record_hit();
+@@ -6758,12 +6839,10 @@ fn query_callable_body_with_requirement_inner(
+         }
+     }
+     #[cfg(feature = "perf-observability")]
+-    let _recompute_lifecycle_span = {
++    {
+         *lifecycle_kind = CallableBodyLifecycleKind::Recomputed;
+-        let perf = telos_observability::PerfContext::current_thread();
+-        perf.is_enabled()
+-            .then(|| perf.span(telos_observability::PerfPhase::CallableBodyRecomputeLifecycle))
+-    };
++        *prep_span = CallableBodyPerfScope::new(telos_observability::PerfPhase::CallableBodyRecomputeLifecycle);
++    }
+ 
+     // A ready product with a different input, or a non-ready state from an
+     // earlier attempt, cannot remain current while this generation recomputes
+@@ -6811,6 +6890,8 @@ fn query_callable_body_with_requirement_inner(
+         associated_families: formal_inputs.and_then(|inputs| inputs.associated_families),
+         conformance_semantics: formal_inputs.and_then(|inputs| inputs.conformance_semantics),
+     };
++    #[cfg(feature = "perf-observability")]
++    let checker_span = CallableBodyPerfScope::new(telos_observability::PerfPhase::CallableBodyChecker);
+     let crate::checker::body::ObservedCallableAnalysis {
+         mut analysis,
+         mut observations,
+@@ -6821,6 +6902,22 @@ fn query_callable_body_with_requirement_inner(
+     } else {
+         crate::checker::body::analyze_callable_body_with_observations(body_context, body_request)
+     };
++    #[cfg(feature = "perf-observability")]
++    if let Some(span) = checker_span {
++        use telos_observability::PerfOutcome;
++        let outcome = match analysis.status {
++            CallableAnalysisStatus::Cancelled => PerfOutcome::Cancelled,
++            CallableAnalysisStatus::BudgetExceeded => PerfOutcome::BudgetExceeded,
++            CallableAnalysisStatus::Blocked => PerfOutcome::Blocked,
++            CallableAnalysisStatus::InternalFailure(_) => PerfOutcome::OtherFailure,
++            _ => PerfOutcome::Success,
++        };
++        span.finish(outcome);
++    }
++    #[cfg(feature = "perf-observability")]
++    {
++        *post_span = CallableBodyPerfScope::new(telos_observability::PerfPhase::CallableBodyPostChecker);
++    }
+     budget = remaining_budget;
+ 
+     if let Some(surface) = trait_surface {
+diff --git a/telos-semantic/src/incremental/format.rs b/telos-semantic/src/incremental/format.rs
+index 298ad76ca..968a5bb49 100644
+--- a/telos-semantic/src/incremental/format.rs
++++ b/telos-semantic/src/incremental/format.rs
+@@ -10,6 +10,8 @@ use crate::artifact::portable_query_kind;
+ use crate::db::{QueryFingerprint, QueryKey, SemanticDb};
+ use crate::metadata::stable_identity::StableIdentityContext;
+ use std::collections::BTreeMap;
++#[cfg(feature = "perf-observability")]
++use std::time::Instant;
+ use telos_compiler_artifact::codec::{BinaryReader, BinaryWriter};
+ use telos_compiler_artifact::error::CodecError;
+ use telos_compiler_artifact::query::PortableQueryKindV1;
+@@ -321,11 +323,31 @@ fn read_key(reader: &mut BinaryReader<'_>, budget: IncrementalGraphBudget) -> Re
+ /// identity has no portable encoding for an unknown resolved project.
+ pub fn capture_incremental_graph(db: &SemanticDb, projects: &ProjectUniverse, producer: [u8; 32]) -> IncrementalQueryGraphV1 {
+     let identity = StableIdentityContext::new(projects);
++    #[cfg(feature = "perf-observability")]
++    let perf = telos_observability::PerfContext::current_thread();
++    #[cfg(feature = "perf-observability")]
++    let detailed = perf.collects_details();
++
+     let nodes = db.ready_query_evidence().filter_map(|(key, input, product, edges)| {
+         if !incremental_query_persistence(key.kind()).persists_evidence() {
+             return None;
+         }
++
++        #[cfg(feature = "perf-observability")]
++        let node_started = detailed.then(Instant::now);
++        #[cfg(feature = "perf-observability")]
++        let key_started = detailed.then(Instant::now);
+         let stable_key = StableQueryKeyV1::from_query_key(key, &identity)?;
++        #[cfg(feature = "perf-observability")]
++        if let Some(started) = key_started {
++            perf.record_distribution_sample(
++                "incremental_graph.stable_query_key_ns",
++                u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX),
++            );
++        }
++
++        #[cfg(feature = "perf-observability")]
++        let edges_started = detailed.then(Instant::now);
+         let dependencies = edges
+             .iter()
+             .map(|edge| {
+@@ -338,6 +360,25 @@ pub fn capture_incremental_graph(db: &SemanticDb, projects: &ProjectUniverse, pr
+                 })
+             })
+             .collect::<Option<Vec<_>>>()?;
++        #[cfg(feature = "perf-observability")]
++        if let Some(started) = edges_started {
++            perf.record_distribution_sample(
++                "incremental_graph.dependency_conversion_ns",
++                u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX),
++            );
++            perf.record_distribution_sample(
++                "incremental_graph.dependencies_per_node",
++                u64::try_from(dependencies.len()).unwrap_or(u64::MAX),
++            );
++        }
++        #[cfg(feature = "perf-observability")]
++        if let Some(started) = node_started {
++            perf.record_distribution_sample(
++                "incremental_graph.node_capture_ns",
++                u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX),
++            );
++        }
++
+         Some(IncrementalQueryEvidenceV1 {
+             key: stable_key,
+             input_fingerprint: input.fingerprint(),
+@@ -346,5 +387,16 @@ pub fn capture_incremental_graph(db: &SemanticDb, projects: &ProjectUniverse, pr
+             value: None,
+         })
+     });
+-    IncrementalQueryGraphV1::new(producer, nodes)
++
++    #[cfg(feature = "perf-observability")]
++    {
++        return telos_observability::PerfContext::current_thread()
++            .with_span(telos_observability::PerfPhase::IncrementalGraphCanonicalization, |_| {
++                IncrementalQueryGraphV1::new(producer, nodes)
++            });
++    }
++    #[cfg(not(feature = "perf-observability"))]
++    {
++        IncrementalQueryGraphV1::new(producer, nodes)
++    }
+ }
+diff --git a/telos-semantic/src/session.rs b/telos-semantic/src/session.rs
+index b46de1bdb..67e469d8b 100644
+--- a/telos-semantic/src/session.rs
++++ b/telos-semantic/src/session.rs
+@@ -9618,6 +9618,8 @@ impl SemanticWorkspaceSession {
+         #[cfg(feature = "perf-observability")]
+         let perf_initial_setup =
+             telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateCallableBodiesInitialSetup);
++        #[cfg(feature = "perf-observability")]
++        let perf_initial_setup_installed = perf_initial_setup.child_context().install_current_thread();
+ 
+         let mut callable_analyses = previous_snapshot.as_ref().map_or_else(HashMap::new, |snapshot| {
+             snapshot
+@@ -9769,11 +9771,15 @@ impl SemanticWorkspaceSession {
+             &mut convergence_change_cursor,
+         )?;
+ 
++        #[cfg(feature = "perf-observability")]
++        drop(perf_initial_setup_installed);
+         #[cfg(feature = "perf-observability")]
+         perf_initial_setup.finish(telos_observability::PerfOutcome::Success);
+         #[cfg(feature = "perf-observability")]
+         let perf_initial_first_pass =
+             telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateCallableBodiesInitialFirstPass);
++        #[cfg(feature = "perf-observability")]
++        let perf_initial_first_pass_installed = perf_initial_first_pass.child_context().install_current_thread();
+ 
+         // Trait defaults are checked once against the complete abstract
+         // contract. They receive the trait header directly instead of
+@@ -10600,23 +10606,7 @@ impl SemanticWorkspaceSession {
+                 {
+                     continue;
+                 }
+-                let module_fn_signature_snapshot = {
+-                    #[cfg(feature = "perf-observability")]
+-                    let _sig_snap_span = {
+-                        let perf = telos_observability::PerfContext::current_thread();
+-                        if perf.is_enabled() {
+-                            perf.record_counter(telos_observability::PerfCounter::CallableSignatureSnapshots, 1);
+-                            perf.record_counter(
+-                                telos_observability::PerfCounter::CallableSignatureSnapshotEntries,
+-                                callable_signatures.len() as u64,
+-                            );
+-                            Some(perf.span(telos_observability::PerfPhase::SemanticCallableSignatureSnapshot))
+-                        } else {
+-                            None
+-                        }
+-                    };
+-                    callable_signatures.clone()
+-                };
++                let module_fn_signature_snapshot = measured_callable_signature_snapshot(&callable_signatures);
+                 let module_fn_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
+                     trait_dispatch: &trait_dispatch_index,
+                     conformance_index: &conformance_index,
+@@ -10690,11 +10680,15 @@ impl SemanticWorkspaceSession {
+             }
+         }
+ 
++        #[cfg(feature = "perf-observability")]
++        drop(perf_initial_first_pass_installed);
+         #[cfg(feature = "perf-observability")]
+         perf_initial_first_pass.finish(telos_observability::PerfOutcome::Success);
+         #[cfg(feature = "perf-observability")]
+         let perf_initial_convergence =
+             telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateCallableBodiesInitialConvergence);
++        #[cfg(feature = "perf-observability")]
++        let perf_initial_convergence_installed = perf_initial_convergence.child_context().install_current_thread();
+ 
+         // Propagate actual published product transitions, not executions. A
+         // changed body never manufactures a changed callable signature root.
+@@ -10752,10 +10746,27 @@ impl SemanticWorkspaceSession {
+             }
+             downstream_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
+             #[cfg(feature = "perf-observability")]
++            {
++                let perf = telos_observability::PerfContext::current_thread();
++                if perf.collects_details() {
++                    perf.record_counter(telos_observability::PerfCounter::CallableBodyInitialConvergenceRounds, 1);
++                }
++            }
++            #[cfg(feature = "perf-observability")]
+             telos_observability::PerfContext::current_thread().record_counter(
+                 telos_observability::PerfCounter::SemanticCallableBodyDownstreamPassQueries,
+                 downstream_body_work.len() as u64,
+             );
++            #[cfg(feature = "perf-observability")]
++            {
++                let perf = telos_observability::PerfContext::current_thread();
++                if perf.collects_details() {
++                    perf.record_counter(
++                        telos_observability::PerfCounter::CallableBodyInitialConvergenceAdmissions,
++                        downstream_body_work.len() as u64,
++                    );
++                }
++            }
+             semantic_work_modules.extend(downstream_body_work.iter().map(|callable| callable.module().clone()));
+             let mut deferred_downstream = BTreeSet::new();
+             for callable in downstream_body_work {
+@@ -10763,23 +10774,7 @@ impl SemanticWorkspaceSession {
+                 let Some(unit) = retained_sources.get(callable.module()).cloned() else {
+                     continue;
+                 };
+-                let callable_signature_snapshot = {
+-                    #[cfg(feature = "perf-observability")]
+-                    let _sig_snap_span = {
+-                        let perf = telos_observability::PerfContext::current_thread();
+-                        if perf.is_enabled() {
+-                            perf.record_counter(telos_observability::PerfCounter::CallableSignatureSnapshots, 1);
+-                            perf.record_counter(
+-                                telos_observability::PerfCounter::CallableSignatureSnapshotEntries,
+-                                callable_signatures.len() as u64,
+-                            );
+-                            Some(perf.span(telos_observability::PerfPhase::SemanticCallableSignatureSnapshot))
+-                        } else {
+-                            None
+-                        }
+-                    };
+-                    callable_signatures.clone()
+-                };
++                let callable_signature_snapshot = measured_callable_signature_snapshot(&callable_signatures);
+                 let downstream_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
+                     trait_dispatch: &trait_dispatch_index,
+                     conformance_index: &conformance_index,
+@@ -11023,6 +11018,13 @@ impl SemanticWorkspaceSession {
+                 return Err(QueryOutcome::Cancelled);
+             }
+             convergence_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
++            #[cfg(feature = "perf-observability")]
++            {
++                let perf = telos_observability::PerfContext::current_thread();
++                if perf.collects_details() {
++                    perf.record_counter(telos_observability::PerfCounter::CallableBodyInitialConvergenceRounds, 1);
++                }
++            }
+             let frontier_before = convergence_work.clone();
+             let progress_before = ConvergenceProgress::capture(&self.db);
+             let mut made_progress = false;
+@@ -11122,6 +11124,16 @@ impl SemanticWorkspaceSession {
+                             .is_some_and(|unit| source_body_for_callable(callable, callable_definitions.get(callable), unit).is_some())
+                 })
+                 .collect::<BTreeSet<_>>();
++            #[cfg(feature = "perf-observability")]
++            {
++                let perf = telos_observability::PerfContext::current_thread();
++                if perf.collects_details() {
++                    perf.record_counter(
++                        telos_observability::PerfCounter::CallableBodyInitialConvergenceAdmissions,
++                        body_work.len() as u64,
++                    );
++                }
++            }
+             let mut deferred_bodies = BTreeSet::new();
+             for callable in &body_work {
+                 if !convergence_work.parked_body_can_retry(&self.db, callable, &conformance_index, &derived_conformance_rules, &conformance_witness_plans) {
+@@ -11133,23 +11145,7 @@ impl SemanticWorkspaceSession {
+                 let Some(unit) = retained_sources.get(callable.module()) else {
+                     continue;
+                 };
+-                let reanalysis_signature_snapshot = {
+-                    #[cfg(feature = "perf-observability")]
+-                    let _sig_snap_span = {
+-                        let perf = telos_observability::PerfContext::current_thread();
+-                        if perf.is_enabled() {
+-                            perf.record_counter(telos_observability::PerfCounter::CallableSignatureSnapshots, 1);
+-                            perf.record_counter(
+-                                telos_observability::PerfCounter::CallableSignatureSnapshotEntries,
+-                                callable_signatures.len() as u64,
+-                            );
+-                            Some(perf.span(telos_observability::PerfPhase::SemanticCallableSignatureSnapshot))
+-                        } else {
+-                            None
+-                        }
+-                    };
+-                    callable_signatures.clone()
+-                };
++                let reanalysis_signature_snapshot = measured_callable_signature_snapshot(&callable_signatures);
+                 let reanalysis_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
+                     trait_dispatch: &trait_dispatch_index,
+                     conformance_index: &conformance_index,
+@@ -11337,11 +11333,15 @@ impl SemanticWorkspaceSession {
+             callable_signatures: Some(&callable_signatures),
+         };
+ 
++        #[cfg(feature = "perf-observability")]
++        drop(perf_initial_convergence_installed);
+         #[cfg(feature = "perf-observability")]
+         perf_initial_convergence.finish(telos_observability::PerfOutcome::Success);
+         #[cfg(feature = "perf-observability")]
+         let perf_initial_main =
+             telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateCallableBodiesInitialMain);
++        #[cfg(feature = "perf-observability")]
++        let perf_initial_main_installed = perf_initial_main.child_context().install_current_thread();
+ 
+         let revision_changed_set: HashSet<QueryKey> = self.db.revision_product_changes().iter().map(|change| change.key.clone()).collect();
+         let main_work_modules: BTreeSet<ModuleId> = semantic_work_modules
+@@ -11426,6 +11426,8 @@ impl SemanticWorkspaceSession {
+             callable_analyses.insert(callable_id, Arc::new(analysis));
+         }
+ 
++        #[cfg(feature = "perf-observability")]
++        drop(perf_initial_main_installed);
+         #[cfg(feature = "perf-observability")]
+         perf_initial_main.finish(telos_observability::PerfOutcome::Success);
+         #[cfg(feature = "perf-observability")]
+@@ -11671,23 +11673,7 @@ impl SemanticWorkspaceSession {
+                 let was_current = self.db.is_current(&body_key);
+                 // A previous body may have published a newer callable contract.
+                 // Capture the signature view for this provider, not the entire pass.
+-                let module_body_signature_snapshot = {
+-                    #[cfg(feature = "perf-observability")]
+-                    let _sig_snap_span = {
+-                        let perf = telos_observability::PerfContext::current_thread();
+-                        if perf.is_enabled() {
+-                            perf.record_counter(telos_observability::PerfCounter::CallableSignatureSnapshots, 1);
+-                            perf.record_counter(
+-                                telos_observability::PerfCounter::CallableSignatureSnapshotEntries,
+-                                callable_signatures.len() as u64,
+-                            );
+-                            Some(perf.span(telos_observability::PerfPhase::SemanticCallableSignatureSnapshot))
+-                        } else {
+-                            None
+-                        }
+-                    };
+-                    callable_signatures.clone()
+-                };
++                let module_body_signature_snapshot = measured_callable_signature_snapshot(&callable_signatures);
+                 let module_body_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
+                     trait_dispatch: &trait_dispatch_index,
+                     conformance_index: &conformance_index,
+@@ -19366,20 +19352,59 @@ fn publish_effective_callable_state(
+     }
+ }
+ 
++fn measured_callable_signature_snapshot(signatures: &CallableSignatureTable) -> CallableSignatureTable {
++    #[cfg(feature = "perf-observability")]
++    {
++        let perf = telos_observability::PerfContext::current_thread();
++        if perf.collects_details() {
++            use telos_observability::{PerfCounter, PerfPhase};
++            perf.record_counter(PerfCounter::CallableSignatureSnapshots, 1);
++            perf.record_counter(PerfCounter::CallableSignatureSnapshotEntries, signatures.len() as u64);
++            perf.record_counter(PerfCounter::CallableSignatureSnapshotLocalEntries, signatures.local_len() as u64);
++            perf.record_counter(PerfCounter::CallableSignatureSnapshotOwnedEntries, signatures.owned_len() as u64);
++            return perf.with_span(PerfPhase::SemanticCallableSignatureSnapshot, |_| signatures.clone());
++        }
++    }
++    signatures.clone()
++}
++
+ fn refresh_cached_body_dependencies(
+     db: &mut SemanticDb,
+     body_key: &QueryKey,
+     formal_inputs: &FormalQueryInputs<'_>,
+     store: &mut TypeStore,
+ ) -> Result<(), QueryOutcome<()>> {
+-    ready_or_error(crate::db::query::try_revalidate_cached_formal_semantic_dependencies(
+-        db,
+-        body_key,
+-        formal_inputs,
+-        store,
+-        None,
+-        None,
+-    ))
++    #[cfg(feature = "perf-observability")]
++    let span = {
++        let perf = telos_observability::PerfContext::current_thread();
++        if perf.collects_details() {
++            perf.record_counter(
++                telos_observability::PerfCounter::CallableBodySessionDependencyReplayEdges,
++                db.index().dependencies_of(body_key).map_or(0, |edges| edges.len()) as u64,
++            );
++            Some(perf.span(telos_observability::PerfPhase::CallableBodySessionDependencyReplay))
++        } else {
++            None
++        }
++    };
++    #[cfg(feature = "perf-observability")]
++    let installed = span.as_ref().map(|span| span.child_context().install_current_thread());
++    let outcome = crate::db::query::try_revalidate_cached_formal_semantic_dependencies(db, body_key, formal_inputs, store, None, None);
++    #[cfg(feature = "perf-observability")]
++    {
++        drop(installed);
++        if let Some(span) = span {
++            use telos_observability::PerfOutcome;
++            span.finish(match &outcome {
++                QueryOutcome::Ready(_) => PerfOutcome::Success,
++                QueryOutcome::Cancelled => PerfOutcome::Cancelled,
++                QueryOutcome::BudgetExceeded(_) => PerfOutcome::BudgetExceeded,
++                QueryOutcome::Blocked(_) => PerfOutcome::Blocked,
++                QueryOutcome::Failed(_) => PerfOutcome::OtherFailure,
++            });
++        }
++    }
++    ready_or_error(outcome)
+ }
+ 
+ fn witness_specialization_terminal(error: crate::types::specialization::ReceiverSpecializationFailure, context: &str) -> crate::impls::ConformanceCompleteness {
+diff --git a/telos-semantic/src/signature.rs b/telos-semantic/src/signature.rs
+index d27228454..2716d3e61 100644
+--- a/telos-semantic/src/signature.rs
++++ b/telos-semantic/src/signature.rs
+@@ -1060,6 +1060,12 @@ impl<T: CallableTableEntry> CallableIndexedTable<T> {
+         self.parent.as_ref()
+     }
+ 
++    /// Owned map entries copied by Clone; frozen and parent entries are Arc-shared.
++    #[cfg(feature = "perf-observability")]
++    pub(crate) fn owned_len(&self) -> usize {
++        self.by_id.len()
++    }
++
+     pub fn local_len(&self) -> usize {
+         self.by_id.len() + self.frozen.as_ref().map_or(0, |frozen| frozen.entries.len())
+     }
+diff --git a/telos-semantic/src/static_value/membership.rs b/telos-semantic/src/static_value/membership.rs
+index 4d9e689be..c5758dff7 100644
+--- a/telos-semantic/src/static_value/membership.rs
++++ b/telos-semantic/src/static_value/membership.rs
+@@ -529,6 +529,7 @@ mod tests {
+         let parameter = types.intern_type_parameter(TypeParameterData::new(owner, 0, "T", KindId::TYPE));
+         let open = types.parameter_form(parameter);
+         let int = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
++        let _string = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::String));
+         let target = types.union(&[open, int]);
+         let hit = values.intern_int(7);
+         let miss = values.intern_string("unknown");
+@@ -553,6 +554,7 @@ mod tests {
+         let parameter = types.intern_type_parameter(TypeParameterData::new(owner, 0, "T", KindId::TYPE));
+         let open = types.parameter_form(parameter);
+         let int = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
++        let _string = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::String));
+         let target = types.intersection(&[open, int]);
+         let hit = values.intern_int(7);
+         let miss = values.intern_string("definitely-not-an-int");
+@@ -580,6 +582,7 @@ mod tests {
+         let parameter = types.intern_type_parameter(TypeParameterData::new(owner, 0, "T", KindId::TYPE));
+         let open = types.parameter_form(parameter);
+         let int = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
++        let _string = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::String));
+         let tuple = types.open_tuple(
+             Box::new([TupleTypeElement::unlabeled(int)]),
+             AnonymousTupleRemainder::Typed(open),

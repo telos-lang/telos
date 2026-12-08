@@ -1,0 +1,6006 @@
+{
+  "schema_version": 3,
+  "metadata": {
+    "run_id": "archon.check.cli.state-warm.01",
+    "started_unix_ns": 1796672198177675000,
+    "observability_level": "detailed",
+    "source_revision": "72e22ce169a5d7aa43a2ab25141b6c4ec0a97746",
+    "workload": "check"
+  },
+  "elapsed_ns": 4172253833,
+  "spans": [
+    {
+      "id": 1,
+      "phase": "archon.command",
+      "start_offset_ns": 1416,
+      "duration_ns": 4172247625,
+      "outcome": "success"
+    },
+    {
+      "id": 2,
+      "parent_id": 1,
+      "phase": "archon.project_discovery",
+      "start_offset_ns": 50041,
+      "duration_ns": 191542,
+      "outcome": "success"
+    },
+    {
+      "id": 3,
+      "parent_id": 1,
+      "phase": "archon.project_discovery",
+      "start_offset_ns": 259666,
+      "duration_ns": 64875,
+      "outcome": "success"
+    },
+    {
+      "id": 4,
+      "parent_id": 1,
+      "phase": "archon.dependency_resolution",
+      "start_offset_ns": 389041,
+      "duration_ns": 134000,
+      "outcome": "success"
+    },
+    {
+      "id": 5,
+      "parent_id": 1,
+      "phase": "archon.toolchain_load.total",
+      "start_offset_ns": 523583,
+      "duration_ns": 2049605625,
+      "outcome": "success"
+    },
+    {
+      "id": 6,
+      "parent_id": 5,
+      "phase": "archon.toolchain_load.definition",
+      "start_offset_ns": 523875,
+      "duration_ns": 30833,
+      "outcome": "success"
+    },
+    {
+      "id": 7,
+      "parent_id": 5,
+      "phase": "archon.toolchain_load.universe_digest",
+      "start_offset_ns": 556333,
+      "duration_ns": 53556667,
+      "outcome": "success"
+    },
+    {
+      "id": 8,
+      "parent_id": 5,
+      "phase": "archon.toolchain_load.universe",
+      "start_offset_ns": 54115625,
+      "duration_ns": 1995927333,
+      "outcome": "success"
+    },
+    {
+      "id": 9,
+      "parent_id": 8,
+      "phase": "universe_artifact.file_read",
+      "start_offset_ns": 54124625,
+      "duration_ns": 6564458,
+      "outcome": "success"
+    },
+    {
+      "id": 10,
+      "parent_id": 8,
+      "phase": "universe_artifact.container_validation",
+      "start_offset_ns": 60700666,
+      "duration_ns": 50547959,
+      "outcome": "success"
+    },
+    {
+      "id": 11,
+      "parent_id": 8,
+      "phase": "universe_artifact.section_validation",
+      "start_offset_ns": 111250000,
+      "duration_ns": 1236764416,
+      "outcome": "success"
+    },
+    {
+      "id": 12,
+      "parent_id": 8,
+      "phase": "universe_artifact.relocation",
+      "start_offset_ns": 1348015833,
+      "duration_ns": 126463292,
+      "outcome": "success"
+    },
+    {
+      "id": 13,
+      "parent_id": 8,
+      "phase": "universe_artifact.publication",
+      "start_offset_ns": 2049452000,
+      "duration_ns": 2917,
+      "outcome": "success"
+    },
+    {
+      "id": 14,
+      "parent_id": 1,
+      "phase": "archon.root_action",
+      "start_offset_ns": 2050189416,
+      "duration_ns": 2080901125,
+      "outcome": "success"
+    },
+    {
+      "id": 15,
+      "parent_id": 14,
+      "phase": "package.check",
+      "start_offset_ns": 2050203375,
+      "duration_ns": 2080885083,
+      "outcome": "success"
+    },
+    {
+      "id": 16,
+      "parent_id": 15,
+      "phase": "package.graph_realization",
+      "start_offset_ns": 2050203458,
+      "duration_ns": 917,
+      "outcome": "success"
+    },
+    {
+      "id": 17,
+      "parent_id": 15,
+      "phase": "package.dependency_admission",
+      "start_offset_ns": 2050464041,
+      "duration_ns": 14669125,
+      "outcome": "success"
+    },
+    {
+      "id": 18,
+      "parent_id": 15,
+      "phase": "package.capture.total",
+      "start_offset_ns": 2065212375,
+      "duration_ns": 2063619291,
+      "outcome": "success"
+    },
+    {
+      "id": 19,
+      "parent_id": 18,
+      "phase": "source_discovery",
+      "start_offset_ns": 2065215708,
+      "duration_ns": 4596292,
+      "outcome": "success"
+    },
+    {
+      "id": 20,
+      "parent_id": 18,
+      "phase": "semantic.session_init",
+      "start_offset_ns": 2069950708,
+      "duration_ns": 19631750,
+      "outcome": "success"
+    },
+    {
+      "id": 21,
+      "parent_id": 18,
+      "phase": "compilation",
+      "start_offset_ns": 2089583541,
+      "duration_ns": 2000470000,
+      "outcome": "success"
+    },
+    {
+      "id": 22,
+      "parent_id": 21,
+      "phase": "link",
+      "start_offset_ns": 2089584250,
+      "duration_ns": 636958,
+      "outcome": "success"
+    },
+    {
+      "id": 23,
+      "parent_id": 21,
+      "phase": "semantic.update.total",
+      "start_offset_ns": 2090781458,
+      "duration_ns": 1986423083,
+      "outcome": "success"
+    },
+    {
+      "id": 24,
+      "parent_id": 23,
+      "phase": "semantic.update.inputs",
+      "start_offset_ns": 2090784416,
+      "duration_ns": 156750,
+      "outcome": "success"
+    },
+    {
+      "id": 25,
+      "parent_id": 23,
+      "phase": "semantic.update.structural_shards",
+      "start_offset_ns": 2090941250,
+      "duration_ns": 1174250,
+      "outcome": "success"
+    },
+    {
+      "id": 26,
+      "parent_id": 23,
+      "phase": "semantic.update.invalidation",
+      "start_offset_ns": 2092115541,
+      "duration_ns": 14209,
+      "outcome": "success"
+    },
+    {
+      "id": 27,
+      "parent_id": 23,
+      "phase": "semantic.update.dependency_graphs",
+      "start_offset_ns": 2092129875,
+      "duration_ns": 1630500,
+      "outcome": "success"
+    },
+    {
+      "id": 28,
+      "parent_id": 23,
+      "phase": "semantic.update.declarations",
+      "start_offset_ns": 2093760500,
+      "duration_ns": 1809875,
+      "outcome": "success"
+    },
+    {
+      "id": 29,
+      "parent_id": 23,
+      "phase": "semantic.update.generic_headers",
+      "start_offset_ns": 2095570458,
+      "duration_ns": 1285667,
+      "outcome": "success"
+    },
+    {
+      "id": 30,
+      "parent_id": 23,
+      "phase": "semantic.update.declaration_surfaces",
+      "start_offset_ns": 2096856166,
+      "duration_ns": 19498458,
+      "outcome": "success"
+    },
+    {
+      "id": 31,
+      "parent_id": 23,
+      "phase": "semantic.update.callable_signatures",
+      "start_offset_ns": 2116354666,
+      "duration_ns": 472618666,
+      "outcome": "success"
+    },
+    {
+      "id": 32,
+      "parent_id": 23,
+      "phase": "semantic.update.conformances",
+      "start_offset_ns": 2588973458,
+      "duration_ns": 49583917,
+      "outcome": "success"
+    },
+    {
+      "id": 33,
+      "parent_id": 23,
+      "phase": "semantic.update.callable_bodies.initial",
+      "start_offset_ns": 2638757833,
+      "duration_ns": 1404652667,
+      "outcome": "success"
+    },
+    {
+      "id": 34,
+      "parent_id": 23,
+      "phase": "semantic.update.module_bodies",
+      "start_offset_ns": 4043410750,
+      "duration_ns": 8345833,
+      "outcome": "success"
+    },
+    {
+      "id": 35,
+      "parent_id": 34,
+      "phase": "semantic.update.module_bindings",
+      "start_offset_ns": 4043411208,
+      "duration_ns": 74042,
+      "outcome": "success"
+    },
+    {
+      "id": 36,
+      "parent_id": 34,
+      "phase": "semantic.update.module_initializers",
+      "start_offset_ns": 4043485250,
+      "duration_ns": 311583,
+      "outcome": "success"
+    },
+    {
+      "id": 37,
+      "parent_id": 34,
+      "phase": "semantic.update.callable_bodies.downstream",
+      "start_offset_ns": 4043796875,
+      "duration_ns": 6500666,
+      "outcome": "success"
+    },
+    {
+      "id": 38,
+      "parent_id": 34,
+      "phase": "semantic.update.diagnostics",
+      "start_offset_ns": 4050297666,
+      "duration_ns": 956667,
+      "outcome": "success"
+    },
+    {
+      "id": 39,
+      "parent_id": 34,
+      "phase": "semantic.update.module_publication_prep",
+      "start_offset_ns": 4051254375,
+      "duration_ns": 501875,
+      "outcome": "success"
+    },
+    {
+      "id": 40,
+      "parent_id": 23,
+      "phase": "semantic.update.source_index",
+      "start_offset_ns": 4051758000,
+      "duration_ns": 217208,
+      "outcome": "success"
+    },
+    {
+      "id": 41,
+      "parent_id": 23,
+      "phase": "semantic.update.advisory",
+      "start_offset_ns": 4051975333,
+      "duration_ns": 20000,
+      "outcome": "success"
+    },
+    {
+      "id": 42,
+      "parent_id": 23,
+      "phase": "semantic.update.formal_projection",
+      "start_offset_ns": 4051995375,
+      "duration_ns": 119666,
+      "outcome": "success"
+    },
+    {
+      "id": 43,
+      "parent_id": 23,
+      "phase": "semantic.update.static_definitions",
+      "start_offset_ns": 4052115083,
+      "duration_ns": 3613042,
+      "outcome": "success"
+    },
+    {
+      "id": 44,
+      "parent_id": 23,
+      "phase": "semantic.update.snapshot_publication",
+      "start_offset_ns": 4055728708,
+      "duration_ns": 18514000,
+      "outcome": "success"
+    },
+    {
+      "id": 45,
+      "parent_id": 23,
+      "phase": "semantic.update.effects",
+      "start_offset_ns": 4074243958,
+      "duration_ns": 404083,
+      "outcome": "success"
+    },
+    {
+      "id": 46,
+      "parent_id": 21,
+      "phase": "package.executable_finalize",
+      "start_offset_ns": 4077298000,
+      "duration_ns": 12666250,
+      "outcome": "success"
+    },
+    {
+      "id": 47,
+      "parent_id": 18,
+      "phase": "package.query_freeze",
+      "start_offset_ns": 4090454666,
+      "duration_ns": 4087333,
+      "outcome": "success"
+    },
+    {
+      "id": 48,
+      "parent_id": 18,
+      "phase": "package.dependency_fingerprints",
+      "start_offset_ns": 4094543000,
+      "duration_ns": 2011458,
+      "outcome": "success"
+    }
+  ],
+  "counters": {
+    "canonical_query.total_rows_examined": 1414,
+    "canonical_query.ready_eligible": 796,
+    "canonical_query.rejected": 558,
+    "canonical_query.immutable_hits": 3504,
+    "canonical_query_rejected_final_aggregate_mismatch": 19,
+    "canonical_query_rejected_unsupported_query_kind": 361,
+    "canonical_query_rejected_negative_local_candidate_set": 178,
+    "semantic_callable_body_downstream_pass_queries": 103,
+    "semantic_reverse_closure_seeds": 18,
+    "semantic_reverse_closure_nodes_visited": 18,
+    "semantic_db_undo_query_state_entries": 1414,
+    "semantic_db_undo_module_key_entries": 29,
+    "semantic_db_undo_product_entries": 1414,
+    "semantic_db_undo_last_known_good_entries": 1395,
+    "semantic_db_undo_dependency_entries": 2264,
+    "semantic_db_undo_dependency_forward_entries": 1414,
+    "semantic_db_undo_dependency_reverse_entries": 850,
+    "type_relation_subtype_checks": 4664,
+    "type_relation_assignability_checks": 770,
+    "type_relation_steps": 7040,
+    "type_relation_pairs_evaluated": 7040,
+    "type_relation_memo_misses": 7040,
+    "type_normalization_calls": 161197,
+    "type_substitution_nodes_visited": 5015,
+    "type_store_intern_requests": 153227,
+    "type_store_intern_hits": 148485,
+    "type_store_intern_misses": 4742,
+    "flow_loop_probes": 187,
+    "flow_join_calls": 1060,
+    "flow_states_joined": 2240,
+    "flow_bindings_visited": 8690,
+    "flow_fields_visited": 10448,
+    "flow_facts_visited": 212,
+    "flow_widen_calls": 186,
+    "flow_widen_bindings_visited": 622,
+    "flow_fixpoint_key_builds": 746,
+    "flow_fixpoint_entries_visited": 5489,
+    "generic_inference_sessions": 569,
+    "generic_inference_constraints_generated": 1291,
+    "generic_inference_solve_calls": 1592,
+    "generic_inference_constraints_visited": 1751,
+    "generic_inference_constraints_requeued": 460,
+    "generic_conformance_proof_queries": 11,
+    "generic_conformance_proof_attempts": 546,
+    "conformance_bucket_reads": 7412,
+    "conformance_contributions_examined": 1809,
+    "trait_surfaces_examined": 652,
+    "relation_hit_assumption_hashes": 3467,
+    "type_substitution_summary_hits": 92,
+    "type_substitution_summary_computations": 11
+  },
+  "query_metrics": [
+    {
+      "query_kind": "associated_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: attributes }"
+      },
+      "requests": 13,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 13,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 46541,
+      "recompute_duration_max_ns": 6750
+    },
+    {
+      "query_kind": "associated_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 6833,
+      "recompute_duration_max_ns": 4208
+    },
+    {
+      "query_kind": "associated_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: builder }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 5041,
+      "recompute_duration_max_ns": 2583
+    },
+    {
+      "query_kind": "associated_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 5667,
+      "recompute_duration_max_ns": 3000
+    },
+    {
+      "query_kind": "associated_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 8874,
+      "recompute_duration_max_ns": 5291
+    },
+    {
+      "query_kind": "associated_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 3,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 3,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 10209,
+      "recompute_duration_max_ns": 3625
+    },
+    {
+      "query_kind": "associated_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 8167,
+      "recompute_duration_max_ns": 4208
+    },
+    {
+      "query_kind": "associated_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: constraint }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 10292,
+      "recompute_duration_max_ns": 10292
+    },
+    {
+      "query_kind": "associated_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: decoder }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3250,
+      "recompute_duration_max_ns": 3250
+    },
+    {
+      "query_kind": "associated_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: error }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 4959,
+      "recompute_duration_max_ns": 4959
+    },
+    {
+      "query_kind": "associated_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: raw_matches }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3833,
+      "recompute_duration_max_ns": 3833
+    },
+    {
+      "query_kind": "associated_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 6792,
+      "recompute_duration_max_ns": 3459
+    },
+    {
+      "query_kind": "associated_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 7,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 7,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 26501,
+      "recompute_duration_max_ns": 5625
+    },
+    {
+      "query_kind": "associated_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3208,
+      "recompute_duration_max_ns": 3208
+    },
+    {
+      "query_kind": "callable_body",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }"
+      },
+      "requests": 31,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 31,
+      "invalidated": 2,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 30640084,
+      "recompute_duration_max_ns": 4815000
+    },
+    {
+      "query_kind": "callable_body",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: builder }"
+      },
+      "requests": 35,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 35,
+      "invalidated": 9,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 13738128,
+      "recompute_duration_max_ns": 871583
+    },
+    {
+      "query_kind": "callable_body",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }"
+      },
+      "requests": 15,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 13,
+      "invalidated": 7,
+      "blocked": 2,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 37897747,
+      "recompute_duration_max_ns": 8081167
+    },
+    {
+      "query_kind": "callable_body",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 37,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 34,
+      "invalidated": 23,
+      "blocked": 3,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 73717751,
+      "recompute_duration_max_ns": 6378833
+    },
+    {
+      "query_kind": "callable_body",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 3,
+      "invalidated": 1,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2352750,
+      "recompute_duration_max_ns": 1464917
+    },
+    {
+      "query_kind": "callable_body",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 3,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 3,
+      "invalidated": 2,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 45328625,
+      "recompute_duration_max_ns": 16630250
+    },
+    {
+      "query_kind": "callable_body",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: decoder }"
+      },
+      "requests": 13,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 13,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 16691917,
+      "recompute_duration_max_ns": 3033625
+    },
+    {
+      "query_kind": "callable_body",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: error }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "callable_body",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: help }"
+      },
+      "requests": 11,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 11,
+      "invalidated": 6,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 87037292,
+      "recompute_duration_max_ns": 18963167
+    },
+    {
+      "query_kind": "callable_body",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: raw_matches }"
+      },
+      "requests": 8,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 7,
+      "invalidated": 1,
+      "blocked": 1,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 13049710,
+      "recompute_duration_max_ns": 4486125
+    },
+    {
+      "query_kind": "callable_body",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }"
+      },
+      "requests": 16,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 16,
+      "invalidated": 8,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 78483544,
+      "recompute_duration_max_ns": 9790167
+    },
+    {
+      "query_kind": "callable_body",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 69,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 68,
+      "invalidated": 44,
+      "blocked": 2,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 230219588,
+      "recompute_duration_max_ns": 34224916
+    },
+    {
+      "query_kind": "callable_body",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 13,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 19,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 16802918,
+      "recompute_duration_max_ns": 10297000
+    },
+    {
+      "query_kind": "callable_declaration_contract",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: arguments }"
+      },
+      "requests": 2,
+      "direct_reuse": 1,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 7292,
+      "recompute_duration_max_ns": 7292
+    },
+    {
+      "query_kind": "callable_declaration_contract",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: attributes }"
+      },
+      "requests": 12,
+      "direct_reuse": 6,
+      "revalidated_reuse": 0,
+      "recomputed": 6,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 48208,
+      "recompute_duration_max_ns": 19000
+    },
+    {
+      "query_kind": "callable_declaration_contract",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }"
+      },
+      "requests": 75,
+      "direct_reuse": 46,
+      "revalidated_reuse": 0,
+      "recomputed": 29,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 61153667,
+      "recompute_duration_max_ns": 2545958
+    },
+    {
+      "query_kind": "callable_declaration_contract",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: builder }"
+      },
+      "requests": 78,
+      "direct_reuse": 52,
+      "revalidated_reuse": 0,
+      "recomputed": 26,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 53444045,
+      "recompute_duration_max_ns": 2565000
+    },
+    {
+      "query_kind": "callable_declaration_contract",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }"
+      },
+      "requests": 29,
+      "direct_reuse": 18,
+      "revalidated_reuse": 0,
+      "recomputed": 11,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 17172583,
+      "recompute_duration_max_ns": 2354083
+    },
+    {
+      "query_kind": "callable_declaration_contract",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 46,
+      "direct_reuse": 29,
+      "revalidated_reuse": 0,
+      "recomputed": 17,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 28899292,
+      "recompute_duration_max_ns": 2551958
+    },
+    {
+      "query_kind": "callable_declaration_contract",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 13,
+      "direct_reuse": 8,
+      "revalidated_reuse": 0,
+      "recomputed": 6,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2080708,
+      "recompute_duration_max_ns": 2037041
+    },
+    {
+      "query_kind": "callable_declaration_contract",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 14,
+      "direct_reuse": 7,
+      "revalidated_reuse": 0,
+      "recomputed": 7,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 1968584,
+      "recompute_duration_max_ns": 1921083
+    },
+    {
+      "query_kind": "callable_declaration_contract",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: constraint }"
+      },
+      "requests": 16,
+      "direct_reuse": 8,
+      "revalidated_reuse": 0,
+      "recomputed": 8,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 65959,
+      "recompute_duration_max_ns": 10625
+    },
+    {
+      "query_kind": "callable_declaration_contract",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: decoder }"
+      },
+      "requests": 31,
+      "direct_reuse": 18,
+      "revalidated_reuse": 0,
+      "recomputed": 13,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 27144666,
+      "recompute_duration_max_ns": 2341875
+    },
+    {
+      "query_kind": "callable_declaration_contract",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: error }"
+      },
+      "requests": 26,
+      "direct_reuse": 13,
+      "revalidated_reuse": 0,
+      "recomputed": 13,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 120457,
+      "recompute_duration_max_ns": 19875
+    },
+    {
+      "query_kind": "callable_declaration_contract",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: help }"
+      },
+      "requests": 10,
+      "direct_reuse": 5,
+      "revalidated_reuse": 0,
+      "recomputed": 5,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 10492750,
+      "recompute_duration_max_ns": 2341875
+    },
+    {
+      "query_kind": "callable_declaration_contract",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: raw_matches }"
+      },
+      "requests": 21,
+      "direct_reuse": 14,
+      "revalidated_reuse": 0,
+      "recomputed": 7,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 16128251,
+      "recompute_duration_max_ns": 2678042
+    },
+    {
+      "query_kind": "callable_declaration_contract",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }"
+      },
+      "requests": 20,
+      "direct_reuse": 10,
+      "revalidated_reuse": 0,
+      "recomputed": 10,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 16663250,
+      "recompute_duration_max_ns": 2670333
+    },
+    {
+      "query_kind": "callable_declaration_contract",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 103,
+      "direct_reuse": 61,
+      "revalidated_reuse": 0,
+      "recomputed": 42,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 53849038,
+      "recompute_duration_max_ns": 2489292
+    },
+    {
+      "query_kind": "callable_declaration_contract",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 66,
+      "direct_reuse": 51,
+      "revalidated_reuse": 0,
+      "recomputed": 21,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 28391540,
+      "recompute_duration_max_ns": 2462792
+    },
+    {
+      "query_kind": "callable_declaration_contract",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Universe, path: attribute }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 0,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "callable_definition",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: attributes }"
+      },
+      "requests": 6,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 6,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 24791,
+      "recompute_duration_max_ns": 5250
+    },
+    {
+      "query_kind": "callable_definition",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }"
+      },
+      "requests": 3,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 3,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 13332,
+      "recompute_duration_max_ns": 5875
+    },
+    {
+      "query_kind": "callable_definition",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 6,
+      "direct_reuse": 1,
+      "revalidated_reuse": 0,
+      "recomputed": 5,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 41291,
+      "recompute_duration_max_ns": 16584
+    },
+    {
+      "query_kind": "callable_definition",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 6,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 6,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 26918,
+      "recompute_duration_max_ns": 5250
+    },
+    {
+      "query_kind": "callable_definition",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: error }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 9584,
+      "recompute_duration_max_ns": 5792
+    },
+    {
+      "query_kind": "callable_definition",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 17,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 17,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 99168,
+      "recompute_duration_max_ns": 9709
+    },
+    {
+      "query_kind": "callable_definition",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 6,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 6,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 52707,
+      "recompute_duration_max_ns": 25333
+    },
+    {
+      "query_kind": "callable_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: arguments }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "callable_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: attributes }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 6,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "callable_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }"
+      },
+      "requests": 29,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 56,
+      "invalidated": 27,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 313627,
+      "recompute_duration_max_ns": 20375
+    },
+    {
+      "query_kind": "callable_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: builder }"
+      },
+      "requests": 26,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 50,
+      "invalidated": 24,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 302710,
+      "recompute_duration_max_ns": 17167
+    },
+    {
+      "query_kind": "callable_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }"
+      },
+      "requests": 8,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 21,
+      "invalidated": 10,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 95625,
+      "recompute_duration_max_ns": 17667
+    },
+    {
+      "query_kind": "callable_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 17,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 30,
+      "invalidated": 13,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 205086,
+      "recompute_duration_max_ns": 19500
+    },
+    {
+      "query_kind": "callable_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 8,
+      "invalidated": 2,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 12083,
+      "recompute_duration_max_ns": 12083
+    },
+    {
+      "query_kind": "callable_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 8,
+      "invalidated": 1,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 6959,
+      "recompute_duration_max_ns": 6959
+    },
+    {
+      "query_kind": "callable_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: constraint }"
+      },
+      "requests": 8,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 8,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 94792,
+      "recompute_duration_max_ns": 21375
+    },
+    {
+      "query_kind": "callable_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: decoder }"
+      },
+      "requests": 13,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 25,
+      "invalidated": 12,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 150086,
+      "recompute_duration_max_ns": 15209
+    },
+    {
+      "query_kind": "callable_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: error }"
+      },
+      "requests": 13,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 15,
+      "invalidated": 2,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 149040,
+      "recompute_duration_max_ns": 15916
+    },
+    {
+      "query_kind": "callable_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: help }"
+      },
+      "requests": 5,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 10,
+      "invalidated": 5,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 44709,
+      "recompute_duration_max_ns": 9959
+    },
+    {
+      "query_kind": "callable_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: raw_matches }"
+      },
+      "requests": 7,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 13,
+      "invalidated": 6,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 98083,
+      "recompute_duration_max_ns": 20333
+    },
+    {
+      "query_kind": "callable_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }"
+      },
+      "requests": 10,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 18,
+      "invalidated": 8,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 100292,
+      "recompute_duration_max_ns": 14500
+    },
+    {
+      "query_kind": "callable_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 26,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 93,
+      "invalidated": 51,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 338331,
+      "recompute_duration_max_ns": 18709
+    },
+    {
+      "query_kind": "callable_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 13,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 39,
+      "invalidated": 18,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 153210,
+      "recompute_duration_max_ns": 19875
+    },
+    {
+      "query_kind": "conformance_candidate_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: <root> }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "conformance_candidate_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: arguments }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "conformance_candidate_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: attributes }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "conformance_candidate_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "conformance_candidate_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: builder }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "conformance_candidate_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "conformance_candidate_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "conformance_candidate_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "conformance_candidate_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "conformance_candidate_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: constraint }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "conformance_candidate_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: decoder }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "conformance_candidate_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: error }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "conformance_candidate_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: help }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "conformance_candidate_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: raw_matches }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "conformance_candidate_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "conformance_candidate_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "conformance_candidate_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "conformance_dispatch",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: attributes }"
+      },
+      "requests": 13,
+      "direct_reuse": 13,
+      "revalidated_reuse": 0,
+      "recomputed": 13,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "conformance_dispatch",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 2,
+      "direct_reuse": 2,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "conformance_dispatch",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 3,
+      "direct_reuse": 3,
+      "revalidated_reuse": 0,
+      "recomputed": 3,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "constructor_initialization",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: arguments }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 6417,
+      "recompute_duration_max_ns": 6417
+    },
+    {
+      "query_kind": "constructor_initialization",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: attributes }"
+      },
+      "requests": 13,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 13,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 45375,
+      "recompute_duration_max_ns": 5542
+    },
+    {
+      "query_kind": "constructor_initialization",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 23000,
+      "recompute_duration_max_ns": 19167
+    },
+    {
+      "query_kind": "constructor_initialization",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: builder }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 13250,
+      "recompute_duration_max_ns": 8583
+    },
+    {
+      "query_kind": "constructor_initialization",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 7375,
+      "recompute_duration_max_ns": 4500
+    },
+    {
+      "query_kind": "constructor_initialization",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 9375,
+      "recompute_duration_max_ns": 4792
+    },
+    {
+      "query_kind": "constructor_initialization",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 3,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 3,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 9917,
+      "recompute_duration_max_ns": 3542
+    },
+    {
+      "query_kind": "constructor_initialization",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 8041,
+      "recompute_duration_max_ns": 4458
+    },
+    {
+      "query_kind": "constructor_initialization",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: constraint }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3875,
+      "recompute_duration_max_ns": 3875
+    },
+    {
+      "query_kind": "constructor_initialization",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: decoder }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 8792,
+      "recompute_duration_max_ns": 8792
+    },
+    {
+      "query_kind": "constructor_initialization",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: error }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3458,
+      "recompute_duration_max_ns": 3458
+    },
+    {
+      "query_kind": "constructor_initialization",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: raw_matches }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 4000,
+      "recompute_duration_max_ns": 4000
+    },
+    {
+      "query_kind": "constructor_initialization",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 6708,
+      "recompute_duration_max_ns": 3625
+    },
+    {
+      "query_kind": "constructor_initialization",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 7,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 7,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 29416,
+      "recompute_duration_max_ns": 8083
+    },
+    {
+      "query_kind": "constructor_initialization",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 10000,
+      "recompute_duration_max_ns": 6250
+    },
+    {
+      "query_kind": "constructor_initialization",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Universe, path: diagnostic.error }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 20916,
+      "recompute_duration_max_ns": 20916
+    },
+    {
+      "query_kind": "constructor_initialization",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Universe, path: object }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 8917,
+      "recompute_duration_max_ns": 8917
+    },
+    {
+      "query_kind": "data_declaration",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: attributes }"
+      },
+      "requests": 13,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 13,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 62873,
+      "recompute_duration_max_ns": 12125
+    },
+    {
+      "query_kind": "data_declaration",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 4209,
+      "recompute_duration_max_ns": 4209
+    },
+    {
+      "query_kind": "data_declaration",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 3,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 3,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 11626,
+      "recompute_duration_max_ns": 4167
+    },
+    {
+      "query_kind": "data_declaration",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 7583,
+      "recompute_duration_max_ns": 7583
+    },
+    {
+      "query_kind": "data_declaration",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 3,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 3,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 15834,
+      "recompute_duration_max_ns": 8459
+    },
+    {
+      "query_kind": "declaration_shell",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: attributes }"
+      },
+      "requests": 13,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 13,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 60539,
+      "recompute_duration_max_ns": 14083
+    },
+    {
+      "query_kind": "declaration_shell",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }"
+      },
+      "requests": 37,
+      "direct_reuse": 35,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 7375,
+      "recompute_duration_max_ns": 3709
+    },
+    {
+      "query_kind": "declaration_shell",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: builder }"
+      },
+      "requests": 40,
+      "direct_reuse": 38,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 11333,
+      "recompute_duration_max_ns": 8292
+    },
+    {
+      "query_kind": "declaration_shell",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }"
+      },
+      "requests": 12,
+      "direct_reuse": 10,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 5916,
+      "recompute_duration_max_ns": 3041
+    },
+    {
+      "query_kind": "declaration_shell",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 19,
+      "direct_reuse": 17,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 8625,
+      "recompute_duration_max_ns": 4750
+    },
+    {
+      "query_kind": "declaration_shell",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 3,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 3,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 11584,
+      "recompute_duration_max_ns": 4750
+    },
+    {
+      "query_kind": "declaration_shell",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 3,
+      "direct_reuse": 1,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 7375,
+      "recompute_duration_max_ns": 3833
+    },
+    {
+      "query_kind": "declaration_shell",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: constraint }"
+      },
+      "requests": 2,
+      "direct_reuse": 1,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3709,
+      "recompute_duration_max_ns": 3709
+    },
+    {
+      "query_kind": "declaration_shell",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: decoder }"
+      },
+      "requests": 8,
+      "direct_reuse": 7,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3917,
+      "recompute_duration_max_ns": 3917
+    },
+    {
+      "query_kind": "declaration_shell",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: error }"
+      },
+      "requests": 4,
+      "direct_reuse": 3,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3666,
+      "recompute_duration_max_ns": 3666
+    },
+    {
+      "query_kind": "declaration_shell",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: raw_matches }"
+      },
+      "requests": 11,
+      "direct_reuse": 10,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 4167,
+      "recompute_duration_max_ns": 4167
+    },
+    {
+      "query_kind": "declaration_shell",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }"
+      },
+      "requests": 4,
+      "direct_reuse": 2,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 10959,
+      "recompute_duration_max_ns": 7834
+    },
+    {
+      "query_kind": "declaration_shell",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 42,
+      "direct_reuse": 35,
+      "revalidated_reuse": 0,
+      "recomputed": 7,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 26666,
+      "recompute_duration_max_ns": 5500
+    },
+    {
+      "query_kind": "declaration_shell",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 10,
+      "direct_reuse": 9,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3708,
+      "recompute_duration_max_ns": 3708
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: attributes }"
+      },
+      "requests": 13,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 13,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 75001,
+      "recompute_duration_max_ns": 14958
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 585541,
+      "recompute_duration_max_ns": 344541
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: builder }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 1284250,
+      "recompute_duration_max_ns": 1118042
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 293874,
+      "recompute_duration_max_ns": 284708
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 481125,
+      "recompute_duration_max_ns": 412167
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 3,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 3,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 22874,
+      "recompute_duration_max_ns": 10250
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 41167,
+      "recompute_duration_max_ns": 32417
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: constraint }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 17208,
+      "recompute_duration_max_ns": 17208
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: decoder }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 215667,
+      "recompute_duration_max_ns": 215667
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: error }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 1,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 30791,
+      "recompute_duration_max_ns": 18833
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: raw_matches }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 221875,
+      "recompute_duration_max_ns": 221875
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 45083,
+      "recompute_duration_max_ns": 26375
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 7,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 7,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 889749,
+      "recompute_duration_max_ns": 798708
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 238458,
+      "recompute_duration_max_ns": 238458
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Universe, path: bool }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 9042,
+      "recompute_duration_max_ns": 5667
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Universe, path: callable.dispatch }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 7958,
+      "recompute_duration_max_ns": 7958
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Universe, path: option }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 7333,
+      "recompute_duration_max_ns": 3917
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Universe, path: reflect.routes }"
+      },
+      "requests": 3,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 3,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 14333,
+      "recompute_duration_max_ns": 6292
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Universe, path: type.domain }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 4584,
+      "recompute_duration_max_ns": 4584
+    },
+    {
+      "query_kind": "declaration_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Universe, path: type.type }"
+      },
+      "requests": 3,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 3,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 13750,
+      "recompute_duration_max_ns": 5625
+    },
+    {
+      "query_kind": "effective_witness_route",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 2,
+      "direct_reuse": 1,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 184792,
+      "recompute_duration_max_ns": 184792
+    },
+    {
+      "query_kind": "effective_witness_route",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 12,
+      "direct_reuse": 6,
+      "revalidated_reuse": 0,
+      "recomputed": 6,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2937376,
+      "recompute_duration_max_ns": 564458
+    },
+    {
+      "query_kind": "enum_declaration",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 4875,
+      "recompute_duration_max_ns": 4875
+    },
+    {
+      "query_kind": "enum_declaration",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 4500,
+      "recompute_duration_max_ns": 4500
+    },
+    {
+      "query_kind": "enum_declaration",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: constraint }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 9666,
+      "recompute_duration_max_ns": 9666
+    },
+    {
+      "query_kind": "enum_declaration",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: error }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 9708,
+      "recompute_duration_max_ns": 9708
+    },
+    {
+      "query_kind": "enum_declaration",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 7667,
+      "recompute_duration_max_ns": 4167
+    },
+    {
+      "query_kind": "enum_declaration",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 3,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 3,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 16540,
+      "recompute_duration_max_ns": 9541
+    },
+    {
+      "query_kind": "enum_requirements",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 4750,
+      "recompute_duration_max_ns": 4750
+    },
+    {
+      "query_kind": "enum_requirements",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 4000,
+      "recompute_duration_max_ns": 4000
+    },
+    {
+      "query_kind": "enum_requirements",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: constraint }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 4041,
+      "recompute_duration_max_ns": 4041
+    },
+    {
+      "query_kind": "enum_requirements",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: error }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 4209,
+      "recompute_duration_max_ns": 4209
+    },
+    {
+      "query_kind": "enum_requirements",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 11083,
+      "recompute_duration_max_ns": 7291
+    },
+    {
+      "query_kind": "enum_requirements",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 3,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 3,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 13126,
+      "recompute_duration_max_ns": 5667
+    },
+    {
+      "query_kind": "field_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }"
+      },
+      "requests": 16,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 16,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 29474624,
+      "recompute_duration_max_ns": 2132083
+    },
+    {
+      "query_kind": "field_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: builder }"
+      },
+      "requests": 10,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 10,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 19111042,
+      "recompute_duration_max_ns": 2050000
+    },
+    {
+      "query_kind": "field_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3530958,
+      "recompute_duration_max_ns": 1790125
+    },
+    {
+      "query_kind": "field_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 3,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 3,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 5952292,
+      "recompute_duration_max_ns": 2077500
+    },
+    {
+      "query_kind": "field_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: decoder }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 1848084,
+      "recompute_duration_max_ns": 1848084
+    },
+    {
+      "query_kind": "field_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: raw_matches }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 4135750,
+      "recompute_duration_max_ns": 2072792
+    },
+    {
+      "query_kind": "field_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 11,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 11,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 21541792,
+      "recompute_duration_max_ns": 2173042
+    },
+    {
+      "query_kind": "field_signature",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3861291,
+      "recompute_duration_max_ns": 2007916
+    },
+    {
+      "query_kind": "generic_conformance",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Universe, path: iteration.iter }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 22,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "generic_conformance",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Universe, path: iteration.iterate }"
+      },
+      "requests": 11,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 11,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 14022875,
+      "recompute_duration_max_ns": 1527917
+    },
+    {
+      "query_kind": "generic_conformance",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Universe, path: numeric.algebra }"
+      },
+      "requests": 4,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 4,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 187208,
+      "recompute_duration_max_ns": 62458
+    },
+    {
+      "query_kind": "hierarchy_edge",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: attributes }"
+      },
+      "requests": 13,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 13,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 74081,
+      "recompute_duration_max_ns": 12666
+    },
+    {
+      "query_kind": "hierarchy_edge",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 35834,
+      "recompute_duration_max_ns": 24584
+    },
+    {
+      "query_kind": "hierarchy_edge",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: builder }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 19999,
+      "recompute_duration_max_ns": 10083
+    },
+    {
+      "query_kind": "hierarchy_edge",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 16959,
+      "recompute_duration_max_ns": 10542
+    },
+    {
+      "query_kind": "hierarchy_edge",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 16251,
+      "recompute_duration_max_ns": 11042
+    },
+    {
+      "query_kind": "hierarchy_edge",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 3,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 3,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 18583,
+      "recompute_duration_max_ns": 8458
+    },
+    {
+      "query_kind": "hierarchy_edge",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 19750,
+      "recompute_duration_max_ns": 14875
+    },
+    {
+      "query_kind": "hierarchy_edge",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: constraint }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 4583,
+      "recompute_duration_max_ns": 4583
+    },
+    {
+      "query_kind": "hierarchy_edge",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: decoder }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 11666,
+      "recompute_duration_max_ns": 11666
+    },
+    {
+      "query_kind": "hierarchy_edge",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: error }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 5000,
+      "recompute_duration_max_ns": 5000
+    },
+    {
+      "query_kind": "hierarchy_edge",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: raw_matches }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 11250,
+      "recompute_duration_max_ns": 11250
+    },
+    {
+      "query_kind": "hierarchy_edge",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 15834,
+      "recompute_duration_max_ns": 9125
+    },
+    {
+      "query_kind": "hierarchy_edge",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 7,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 7,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 43417,
+      "recompute_duration_max_ns": 11417
+    },
+    {
+      "query_kind": "hierarchy_edge",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 10291,
+      "recompute_duration_max_ns": 10291
+    },
+    {
+      "query_kind": "linked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: <root> }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2417,
+      "recompute_duration_max_ns": 2417
+    },
+    {
+      "query_kind": "linked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: arguments }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2208,
+      "recompute_duration_max_ns": 2208
+    },
+    {
+      "query_kind": "linked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: attributes }"
+      },
+      "requests": 14,
+      "direct_reuse": 13,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2334,
+      "recompute_duration_max_ns": 2334
+    },
+    {
+      "query_kind": "linked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }"
+      },
+      "requests": 70,
+      "direct_reuse": 69,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2167,
+      "recompute_duration_max_ns": 2167
+    },
+    {
+      "query_kind": "linked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: builder }"
+      },
+      "requests": 62,
+      "direct_reuse": 61,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 1708,
+      "recompute_duration_max_ns": 1708
+    },
+    {
+      "query_kind": "linked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }"
+      },
+      "requests": 32,
+      "direct_reuse": 31,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 4333,
+      "recompute_duration_max_ns": 4333
+    },
+    {
+      "query_kind": "linked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 47,
+      "direct_reuse": 46,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2542,
+      "recompute_duration_max_ns": 2542
+    },
+    {
+      "query_kind": "linked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 11,
+      "direct_reuse": 10,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2833,
+      "recompute_duration_max_ns": 2833
+    },
+    {
+      "query_kind": "linked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 18,
+      "direct_reuse": 17,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2000,
+      "recompute_duration_max_ns": 2000
+    },
+    {
+      "query_kind": "linked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: constraint }"
+      },
+      "requests": 3,
+      "direct_reuse": 2,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2291,
+      "recompute_duration_max_ns": 2291
+    },
+    {
+      "query_kind": "linked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: decoder }"
+      },
+      "requests": 23,
+      "direct_reuse": 22,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2750,
+      "recompute_duration_max_ns": 2750
+    },
+    {
+      "query_kind": "linked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: error }"
+      },
+      "requests": 7,
+      "direct_reuse": 6,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2208,
+      "recompute_duration_max_ns": 2208
+    },
+    {
+      "query_kind": "linked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: help }"
+      },
+      "requests": 15,
+      "direct_reuse": 14,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 4417,
+      "recompute_duration_max_ns": 4417
+    },
+    {
+      "query_kind": "linked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: raw_matches }"
+      },
+      "requests": 24,
+      "direct_reuse": 23,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2250,
+      "recompute_duration_max_ns": 2250
+    },
+    {
+      "query_kind": "linked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }"
+      },
+      "requests": 40,
+      "direct_reuse": 39,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2084,
+      "recompute_duration_max_ns": 2084
+    },
+    {
+      "query_kind": "linked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 78,
+      "direct_reuse": 77,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2125,
+      "recompute_duration_max_ns": 2125
+    },
+    {
+      "query_kind": "linked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 30,
+      "direct_reuse": 29,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2041,
+      "recompute_duration_max_ns": 2041
+    },
+    {
+      "query_kind": "linked_name",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }"
+      },
+      "requests": 20,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 20,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 207419,
+      "recompute_duration_max_ns": 27542
+    },
+    {
+      "query_kind": "linked_name",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: builder }"
+      },
+      "requests": 21,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 21,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 229124,
+      "recompute_duration_max_ns": 17042
+    },
+    {
+      "query_kind": "linked_name",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }"
+      },
+      "requests": 18,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 18,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 211207,
+      "recompute_duration_max_ns": 25375
+    },
+    {
+      "query_kind": "linked_name",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 25,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 25,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 250955,
+      "recompute_duration_max_ns": 28458
+    },
+    {
+      "query_kind": "linked_name",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 6,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 6,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 69458,
+      "recompute_duration_max_ns": 21291
+    },
+    {
+      "query_kind": "linked_name",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 13,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 13,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 97792,
+      "recompute_duration_max_ns": 20458
+    },
+    {
+      "query_kind": "linked_name",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: decoder }"
+      },
+      "requests": 6,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 6,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 69750,
+      "recompute_duration_max_ns": 17541
+    },
+    {
+      "query_kind": "linked_name",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: error }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 25834,
+      "recompute_duration_max_ns": 18167
+    },
+    {
+      "query_kind": "linked_name",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: help }"
+      },
+      "requests": 9,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 9,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 142460,
+      "recompute_duration_max_ns": 25709
+    },
+    {
+      "query_kind": "linked_name",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: raw_matches }"
+      },
+      "requests": 12,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 12,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 137792,
+      "recompute_duration_max_ns": 17917
+    },
+    {
+      "query_kind": "linked_name",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }"
+      },
+      "requests": 27,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 27,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 354372,
+      "recompute_duration_max_ns": 33458
+    },
+    {
+      "query_kind": "linked_name",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 29,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 29,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 428749,
+      "recompute_duration_max_ns": 28166
+    },
+    {
+      "query_kind": "linked_name",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 12,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 12,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 154374,
+      "recompute_duration_max_ns": 25125
+    },
+    {
+      "query_kind": "module_behavior_route",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }"
+      },
+      "requests": 6,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 6,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 56210,
+      "recompute_duration_max_ns": 18708
+    },
+    {
+      "query_kind": "module_behavior_route",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: builder }"
+      },
+      "requests": 13,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 13,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 84459,
+      "recompute_duration_max_ns": 11500
+    },
+    {
+      "query_kind": "module_behavior_route",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }"
+      },
+      "requests": 4,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 4,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 33499,
+      "recompute_duration_max_ns": 13667
+    },
+    {
+      "query_kind": "module_behavior_route",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 11,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 11,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 82081,
+      "recompute_duration_max_ns": 17458
+    },
+    {
+      "query_kind": "module_behavior_route",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 3,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 3,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 19624,
+      "recompute_duration_max_ns": 8291
+    },
+    {
+      "query_kind": "module_behavior_route",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 4,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 4,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 28834,
+      "recompute_duration_max_ns": 13042
+    },
+    {
+      "query_kind": "module_behavior_route",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: decoder }"
+      },
+      "requests": 8,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 8,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 47502,
+      "recompute_duration_max_ns": 11917
+    },
+    {
+      "query_kind": "module_behavior_route",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: error }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 7959,
+      "recompute_duration_max_ns": 7959
+    },
+    {
+      "query_kind": "module_behavior_route",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: help }"
+      },
+      "requests": 5,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 5,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 38999,
+      "recompute_duration_max_ns": 14500
+    },
+    {
+      "query_kind": "module_behavior_route",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: raw_matches }"
+      },
+      "requests": 3,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 3,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 28250,
+      "recompute_duration_max_ns": 13500
+    },
+    {
+      "query_kind": "module_behavior_route",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }"
+      },
+      "requests": 11,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 11,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 94707,
+      "recompute_duration_max_ns": 22833
+    },
+    {
+      "query_kind": "module_behavior_route",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 10,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 10,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 103209,
+      "recompute_duration_max_ns": 26208
+    },
+    {
+      "query_kind": "module_behavior_route",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 8625,
+      "recompute_duration_max_ns": 8625
+    },
+    {
+      "query_kind": "module_static_binding_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: <root> }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2584,
+      "recompute_duration_max_ns": 2584
+    },
+    {
+      "query_kind": "module_static_binding_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: arguments }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 4166,
+      "recompute_duration_max_ns": 4166
+    },
+    {
+      "query_kind": "module_static_binding_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: attributes }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2042,
+      "recompute_duration_max_ns": 2042
+    },
+    {
+      "query_kind": "module_static_binding_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 1917,
+      "recompute_duration_max_ns": 1917
+    },
+    {
+      "query_kind": "module_static_binding_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: builder }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 1791,
+      "recompute_duration_max_ns": 1791
+    },
+    {
+      "query_kind": "module_static_binding_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 1625,
+      "recompute_duration_max_ns": 1625
+    },
+    {
+      "query_kind": "module_static_binding_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2375,
+      "recompute_duration_max_ns": 2375
+    },
+    {
+      "query_kind": "module_static_binding_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2208,
+      "recompute_duration_max_ns": 2208
+    },
+    {
+      "query_kind": "module_static_binding_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3792,
+      "recompute_duration_max_ns": 3792
+    },
+    {
+      "query_kind": "module_static_binding_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: constraint }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2666,
+      "recompute_duration_max_ns": 2666
+    },
+    {
+      "query_kind": "module_static_binding_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: decoder }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2417,
+      "recompute_duration_max_ns": 2417
+    },
+    {
+      "query_kind": "module_static_binding_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: error }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2334,
+      "recompute_duration_max_ns": 2334
+    },
+    {
+      "query_kind": "module_static_binding_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: help }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2125,
+      "recompute_duration_max_ns": 2125
+    },
+    {
+      "query_kind": "module_static_binding_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: raw_matches }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2459,
+      "recompute_duration_max_ns": 2459
+    },
+    {
+      "query_kind": "module_static_binding_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2458,
+      "recompute_duration_max_ns": 2458
+    },
+    {
+      "query_kind": "module_static_binding_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 5417,
+      "recompute_duration_max_ns": 5417
+    },
+    {
+      "query_kind": "module_static_binding_catalog",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2167,
+      "recompute_duration_max_ns": 2167
+    },
+    {
+      "query_kind": "module_static_bindings",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: <root> }"
+      },
+      "requests": 5,
+      "direct_reuse": 4,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 5500,
+      "recompute_duration_max_ns": 5500
+    },
+    {
+      "query_kind": "module_static_bindings",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: arguments }"
+      },
+      "requests": 5,
+      "direct_reuse": 4,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2917,
+      "recompute_duration_max_ns": 2917
+    },
+    {
+      "query_kind": "module_static_bindings",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: attributes }"
+      },
+      "requests": 5,
+      "direct_reuse": 4,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 5166,
+      "recompute_duration_max_ns": 5166
+    },
+    {
+      "query_kind": "module_static_bindings",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }"
+      },
+      "requests": 5,
+      "direct_reuse": 4,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2667,
+      "recompute_duration_max_ns": 2667
+    },
+    {
+      "query_kind": "module_static_bindings",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: builder }"
+      },
+      "requests": 5,
+      "direct_reuse": 4,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2458,
+      "recompute_duration_max_ns": 2458
+    },
+    {
+      "query_kind": "module_static_bindings",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }"
+      },
+      "requests": 5,
+      "direct_reuse": 4,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 7084,
+      "recompute_duration_max_ns": 7084
+    },
+    {
+      "query_kind": "module_static_bindings",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 5,
+      "direct_reuse": 4,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 6875,
+      "recompute_duration_max_ns": 6875
+    },
+    {
+      "query_kind": "module_static_bindings",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 5,
+      "direct_reuse": 4,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3167,
+      "recompute_duration_max_ns": 3167
+    },
+    {
+      "query_kind": "module_static_bindings",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 5,
+      "direct_reuse": 4,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 7250,
+      "recompute_duration_max_ns": 7250
+    },
+    {
+      "query_kind": "module_static_bindings",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: constraint }"
+      },
+      "requests": 5,
+      "direct_reuse": 4,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3125,
+      "recompute_duration_max_ns": 3125
+    },
+    {
+      "query_kind": "module_static_bindings",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: decoder }"
+      },
+      "requests": 5,
+      "direct_reuse": 4,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3042,
+      "recompute_duration_max_ns": 3042
+    },
+    {
+      "query_kind": "module_static_bindings",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: error }"
+      },
+      "requests": 5,
+      "direct_reuse": 4,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 8042,
+      "recompute_duration_max_ns": 8042
+    },
+    {
+      "query_kind": "module_static_bindings",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: help }"
+      },
+      "requests": 5,
+      "direct_reuse": 4,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 13208,
+      "recompute_duration_max_ns": 13208
+    },
+    {
+      "query_kind": "module_static_bindings",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: raw_matches }"
+      },
+      "requests": 5,
+      "direct_reuse": 4,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3292,
+      "recompute_duration_max_ns": 3292
+    },
+    {
+      "query_kind": "module_static_bindings",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }"
+      },
+      "requests": 5,
+      "direct_reuse": 4,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 6042,
+      "recompute_duration_max_ns": 6042
+    },
+    {
+      "query_kind": "module_static_bindings",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 5,
+      "direct_reuse": 4,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2625,
+      "recompute_duration_max_ns": 2625
+    },
+    {
+      "query_kind": "module_static_bindings",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 5,
+      "direct_reuse": 4,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2791,
+      "recompute_duration_max_ns": 2791
+    },
+    {
+      "query_kind": "parsed_module",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: <root> }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 1833,
+      "recompute_duration_max_ns": 1833
+    },
+    {
+      "query_kind": "parsed_module",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: arguments }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 1959,
+      "recompute_duration_max_ns": 1959
+    },
+    {
+      "query_kind": "parsed_module",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: attributes }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2250,
+      "recompute_duration_max_ns": 2250
+    },
+    {
+      "query_kind": "parsed_module",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2209,
+      "recompute_duration_max_ns": 2209
+    },
+    {
+      "query_kind": "parsed_module",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: builder }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3458,
+      "recompute_duration_max_ns": 3458
+    },
+    {
+      "query_kind": "parsed_module",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2084,
+      "recompute_duration_max_ns": 2084
+    },
+    {
+      "query_kind": "parsed_module",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2542,
+      "recompute_duration_max_ns": 2542
+    },
+    {
+      "query_kind": "parsed_module",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2333,
+      "recompute_duration_max_ns": 2333
+    },
+    {
+      "query_kind": "parsed_module",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2750,
+      "recompute_duration_max_ns": 2750
+    },
+    {
+      "query_kind": "parsed_module",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: constraint }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2375,
+      "recompute_duration_max_ns": 2375
+    },
+    {
+      "query_kind": "parsed_module",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: decoder }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3917,
+      "recompute_duration_max_ns": 3917
+    },
+    {
+      "query_kind": "parsed_module",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: error }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 4583,
+      "recompute_duration_max_ns": 4583
+    },
+    {
+      "query_kind": "parsed_module",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: help }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2542,
+      "recompute_duration_max_ns": 2542
+    },
+    {
+      "query_kind": "parsed_module",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: raw_matches }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2666,
+      "recompute_duration_max_ns": 2666
+    },
+    {
+      "query_kind": "parsed_module",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3792,
+      "recompute_duration_max_ns": 3792
+    },
+    {
+      "query_kind": "parsed_module",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 3875,
+      "recompute_duration_max_ns": 3875
+    },
+    {
+      "query_kind": "parsed_module",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2416,
+      "recompute_duration_max_ns": 2416
+    },
+    {
+      "query_kind": "public_export",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 2,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 2,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 7167,
+      "recompute_duration_max_ns": 4375
+    },
+    {
+      "query_kind": "public_export",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 6625,
+      "recompute_duration_max_ns": 6625
+    },
+    {
+      "query_kind": "public_export",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: decoder }"
+      },
+      "requests": 8,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 8,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 46833,
+      "recompute_duration_max_ns": 9875
+    },
+    {
+      "query_kind": "public_export",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: help }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 6750,
+      "recompute_duration_max_ns": 6750
+    },
+    {
+      "query_kind": "public_export",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 7000,
+      "recompute_duration_max_ns": 7000
+    },
+    {
+      "query_kind": "trait_dispatch_bucket",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Universe, path: option }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "trait_dispatch_bucket",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Universe, path: string }"
+      },
+      "requests": 0,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "trait_header",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: arguments }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2875,
+      "recompute_duration_max_ns": 2875
+    },
+    {
+      "query_kind": "trait_header",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 2583,
+      "recompute_duration_max_ns": 2583
+    },
+    {
+      "query_kind": "trait_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: arguments }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 15208,
+      "recompute_duration_max_ns": 15208
+    },
+    {
+      "query_kind": "trait_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 7,
+      "direct_reuse": 6,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 14792,
+      "recompute_duration_max_ns": 14792
+    },
+    {
+      "query_kind": "trait_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Universe, path: attribute }"
+      },
+      "requests": 30,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 0,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "trait_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Universe, path: iteration.iter }"
+      },
+      "requests": 22,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 0,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "trait_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Universe, path: iteration.iterate }"
+      },
+      "requests": 11,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 0,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "trait_surface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Universe, path: numeric.algebra }"
+      },
+      "requests": 4,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 0,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 0,
+      "recompute_duration_max_ns": 0
+    },
+    {
+      "query_kind": "unlinked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: <root> }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 130583,
+      "recompute_duration_max_ns": 130583
+    },
+    {
+      "query_kind": "unlinked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: arguments }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 8042,
+      "recompute_duration_max_ns": 8042
+    },
+    {
+      "query_kind": "unlinked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: attributes }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 39333,
+      "recompute_duration_max_ns": 39333
+    },
+    {
+      "query_kind": "unlinked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 43750,
+      "recompute_duration_max_ns": 43750
+    },
+    {
+      "query_kind": "unlinked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: builder }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 22792,
+      "recompute_duration_max_ns": 22792
+    },
+    {
+      "query_kind": "unlinked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 24292,
+      "recompute_duration_max_ns": 24292
+    },
+    {
+      "query_kind": "unlinked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 27792,
+      "recompute_duration_max_ns": 27792
+    },
+    {
+      "query_kind": "unlinked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: command }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 17250,
+      "recompute_duration_max_ns": 17250
+    },
+    {
+      "query_kind": "unlinked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 13791,
+      "recompute_duration_max_ns": 13791
+    },
+    {
+      "query_kind": "unlinked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: constraint }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 7916,
+      "recompute_duration_max_ns": 7916
+    },
+    {
+      "query_kind": "unlinked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: decoder }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 33750,
+      "recompute_duration_max_ns": 33750
+    },
+    {
+      "query_kind": "unlinked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: error }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 9542,
+      "recompute_duration_max_ns": 9542
+    },
+    {
+      "query_kind": "unlinked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: help }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 16166,
+      "recompute_duration_max_ns": 16166
+    },
+    {
+      "query_kind": "unlinked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: raw_matches }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 11625,
+      "recompute_duration_max_ns": 11625
+    },
+    {
+      "query_kind": "unlinked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 25875,
+      "recompute_duration_max_ns": 25875
+    },
+    {
+      "query_kind": "unlinked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 29583,
+      "recompute_duration_max_ns": 29583
+    },
+    {
+      "query_kind": "unlinked_interface",
+      "attribution": {
+        "scope": "workspace",
+        "module": "ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: value }"
+      },
+      "requests": 1,
+      "direct_reuse": 0,
+      "revalidated_reuse": 0,
+      "recomputed": 1,
+      "invalidated": 0,
+      "blocked": 0,
+      "cancelled": 0,
+      "budget_exceeded": 0,
+      "failed": 0,
+      "recompute_duration_ns": 20000,
+      "recompute_duration_max_ns": 20000
+    }
+  ],
+  "distributions": {
+    "generic_conformance_nested_proof_depth": {
+      "count": 546,
+      "sum": 738,
+      "max": 2
+    },
+    "generic_inference_constraints_per_solve": {
+      "count": 1592,
+      "sum": 3887,
+      "max": 21
+    }
+  }
+}

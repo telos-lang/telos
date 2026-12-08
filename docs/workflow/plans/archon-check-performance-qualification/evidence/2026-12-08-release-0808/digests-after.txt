@@ -1,0 +1,3 @@
+ae80c42ecc5638d06e541a8ac5b25e75796861dbc0617116ee09ceed3d431bb2  /Users/altunhasanli/telos-perf-targets/archon-perf-observability-7c6897a4d76f/release/archon
+ae80c42ecc5638d06e541a8ac5b25e75796861dbc0617116ee09ceed3d431bb2  docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-08-release-0808/archon.snapshot
+1821b335e90bcb324c4ec0bc1e107fd4fe3dd205fd7539987f1b0359467bd6a8  artifacts/universe.telosc

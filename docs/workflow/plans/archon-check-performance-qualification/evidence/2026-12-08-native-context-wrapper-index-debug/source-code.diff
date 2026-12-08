@@ -1,0 +1,3497 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index bc2afac51..b217b384f 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -112,6 +112,7 @@ dependencies = [
+  "telos-doc-site",
+  "telos-interactive",
+  "telos-modules",
++ "telos-observability",
+  "telos-semantic",
+  "telos-test-support",
+  "telos-toolchain-info",
+diff --git a/archon/Cargo.toml b/archon/Cargo.toml
+index 809c747dc..041b6611e 100644
+--- a/archon/Cargo.toml
++++ b/archon/Cargo.toml
+@@ -17,7 +17,7 @@ path = "src/main.rs"
+ default = []
+ opcode-histogram = ["telos-core/opcode-histogram"]
+ runtime-counters = ["telos-core/runtime-counters"]
+-perf-observability = ["telos-core/perf-observability", "telos-semantic/perf-observability", "telos-cli/perf-observability"]
++perf-observability = ["dep:telos-observability", "telos-core/perf-observability", "telos-semantic/perf-observability", "telos-cli/perf-observability"]
+ 
+ [dependencies]
+ clap = { version = "4.5.41", features = ["derive"] }
+@@ -34,6 +34,7 @@ telos-modules = { path = "../telos-modules" }
+ telos-compiler-artifact = { path = "../telos-compiler-artifact" }
+ telos-toolchain-info = { path = "../telos-toolchain-info" }
+ telos-cli = { path = "../telos-cli" }
++telos-observability = { path = "../telos-observability", optional = true }
+ telos-doc-site = { path = "../telos-doc-site" }
+ serde_json = { workspace = true }
+ blake3 = { workspace = true }
+diff --git a/archon/src/cli.rs b/archon/src/cli.rs
+index 8e2e13c2f..7c2f5afa4 100644
+--- a/archon/src/cli.rs
++++ b/archon/src/cli.rs
+@@ -74,6 +74,17 @@ pub struct Cli {
+     /// Emit terminal text or newline-delimited JSON diagnostics.
+     #[arg(long, value_enum, default_value_t = DiagnosticFormatArg::Text, global = true)]
+     pub diagnostic_format: DiagnosticFormatArg,
++    /// Write one machine-readable performance report for the command.
++    ///
++    /// Requires an Archon binary built with the `perf-observability` feature.
++    #[arg(long, value_name = "FILE", global = true)]
++    pub perf_report: Option<PathBuf>,
++    /// Performance collection detail. Defaults to `detailed` when --perf-report is used.
++    #[arg(long, value_enum, requires = "perf_report", global = true)]
++    pub perf_level: Option<PerfLevelArg>,
++    /// Stable run identifier stored in the performance report.
++    #[arg(long, value_name = "ID", requires = "perf_report", global = true)]
++    pub perf_run_id: Option<String>,
+     /// The operation to perform.
+     #[command(subcommand)]
+     pub command: Option<Command>,
+@@ -104,6 +115,25 @@ pub enum DiagnosticFormatArg {
+     Json,
+ }
+ 
++#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
++pub enum PerfLevelArg {
++    Summary,
++    #[default]
++    Detailed,
++    Trace,
++}
++
++#[cfg(feature = "perf-observability")]
++impl From<PerfLevelArg> for telos_observability::ObservabilityLevel {
++    fn from(value: PerfLevelArg) -> Self {
++        match value {
++            PerfLevelArg::Summary => Self::Summary,
++            PerfLevelArg::Detailed => Self::Detailed,
++            PerfLevelArg::Trace => Self::Trace,
++        }
++    }
++}
++
+ struct DiagnosticOptions {
+     config: RenderConfig,
+     detail: DiagnosticDetail,
+@@ -1055,15 +1085,72 @@ pub fn execute(args: impl IntoIterator<Item = OsString>) -> u8 {
+             DiagnosticFormatArg::Json => telos_core::diagnostics::toolchain::DiagnosticFormat::Json,
+         },
+     };
+-    match dispatch(command, &diagnostic_options) {
++    #[cfg(not(feature = "perf-observability"))]
++    if cli.perf_report.is_some() {
++        eprintln!("archon: --perf-report requires a binary built with --features perf-observability");
++        return 2;
++    }
++
++    #[cfg(feature = "perf-observability")]
++    if let Some(path) = cli.perf_report.as_ref() {
++        let workload = command_perf_name(&command);
++        let level = cli.perf_level.unwrap_or_default().into();
++        let run_id = cli.perf_run_id.clone().unwrap_or_else(|| format!("archon.{workload}"));
++        let metadata = telos_observability::PerfRunMetadata::new(run_id, level)
++            .with_source_revision(env!("TELOS_SOURCE_REVISION"))
++            .with_workload(workload);
++        let recorder = telos_observability::PerfRecorder::new(metadata);
++        let result = recorder.context().with_span_result(
++            telos_observability::PerfPhase::ArchonCommand,
++            |_| dispatch(command, &diagnostic_options),
++            |_| telos_observability::PerfOutcome::OtherFailure,
++        );
++        let report = recorder.report();
++        if let Err(error) = write_perf_report(path, &report) {
++            eprintln!("archon: failed to write performance report {}: {error}", path.display());
++            if result.is_ok() {
++                return 74;
++            }
++        }
++        return finish_dispatch_result(result, &diagnostic_options);
++    }
++
++    finish_dispatch_result(dispatch(command, &diagnostic_options), &diagnostic_options)
++}
++
++fn finish_dispatch_result(result: Result<(), ArchonError>, diagnostic_options: &DiagnosticOptions) -> u8 {
++    match result {
+         Ok(()) => 0,
+         Err(error) => {
+-            eprint!("{}", render_archon_error(&error, &diagnostic_options));
++            eprint!("{}", render_archon_error(&error, diagnostic_options));
+             archon_error_exit_code(&error)
+         }
+     }
+ }
+ 
++#[cfg(feature = "perf-observability")]
++fn write_perf_report(path: &Path, report: &telos_observability::PerfReport) -> Result<(), String> {
++    if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
++        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
++    }
++    let bytes = serde_json::to_vec_pretty(report).map_err(|error| error.to_string())?;
++    std::fs::write(path, bytes).map_err(|error| error.to_string())
++}
++
++#[cfg(feature = "perf-observability")]
++fn command_perf_name(command: &Command) -> &'static str {
++    match command {
++        Command::Check(_) => "check",
++        Command::Build(_) => "build",
++        Command::Run(_) => "run",
++        Command::Test(_) => "test",
++        Command::Bench(_) => "bench",
++        Command::Doc(_) => "doc",
++        Command::Workspace(_) => "workspace",
++        _ => "other",
++    }
++}
++
+ fn render_archon_error(error: &ArchonError, options: &DiagnosticOptions) -> String {
+     use telos_core::diagnostics::toolchain::{ToolchainDiagnosticContext, render_plan_execution_error};
+ 
+@@ -5184,7 +5271,10 @@ fn run_target_supervised(
+ 
+ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
+     let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
+-    let context = crate::discovery::discover_context(&current_dir, common.manifest_path.as_deref())?;
++    let context = crate::archon_perf_span_result!(
++        telos_observability::PerfPhase::ArchonProjectDiscovery,
++        || crate::discovery::discover_context(&current_dir, common.manifest_path.as_deref()).map_err(ArchonError::from),
++    )?;
+ 
+     match context {
+         crate::discovery::InvocationContext::Standalone(_) => {
+@@ -5215,7 +5305,10 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
+                 },
+             };
+             let mut builder = session.builder();
+-            let outcome = builder.run(&RootRequest { action, target })?;
++            let outcome = crate::archon_perf_span_result!(
++                telos_observability::PerfPhase::ArchonRootAction,
++                || builder.run(&RootRequest { action, target }).map_err(ArchonError::Build),
++            )?;
+             let name = &manifest.package.name;
+             match (action, &outcome.artifact) {
+                 (BuildAction::Check, _) => println!("checked {name} {}: no errors", manifest.package.version),
+@@ -5286,10 +5379,15 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
+                 registries: &reg_manager,
+                 cache: &cache,
+             };
+-            let res = crate::resolve::resolve_project_graph(&req).map_err(|e| match e {
+-                crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+-                other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+-            })?;
++            let res = crate::archon_perf_span_result!(
++                telos_observability::PerfPhase::ArchonDependencyResolution,
++                || {
++                    crate::resolve::resolve_project_graph(&req).map_err(|e| match e {
++                        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
++                        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
++                    })
++                },
++            )?;
+ 
+             if !common.locked && res.changes.lockfile_changed {
+                 if let Some(candidate_lock) = &res.lockfile {
+@@ -5321,7 +5419,10 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
+                     nodes_to_realize.push(node_id);
+                 }
+             }
+-            let realized = crate::realize::realize_nodes(&res.graph.resolved, &nodes_to_realize, &reg_manager, &cache, common.offline)?;
++            let realized = crate::archon_perf_span_result!(
++                telos_observability::PerfPhase::ArchonWorkspaceRealization,
++                || crate::realize::realize_nodes(&res.graph.resolved, &nodes_to_realize, &reg_manager, &cache, common.offline).map_err(ArchonError::from),
++            )?;
+             // Check needs the same frozen dependencies as build; compiling them
+             // here, once, keeps a library shared by several members from being
+             // frozen again for each of them.
+@@ -5331,7 +5432,10 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
+                 .clone()
+                 .unwrap_or_else(|| workspace.root_dir.join(".telos").join("build").join("debug"));
+             let scheduler = crate::scheduler::WorkspaceBuildExecutor::new(&toolchain, res.graph.resolved.clone(), realized, workspace, jobs, output_dir);
+-            let built_libs = scheduler.compile_libraries(&required_libs)?;
++            let built_libs = crate::archon_perf_span_result!(
++                telos_observability::PerfPhase::ArchonDependencyBuild,
++                || scheduler.compile_libraries(&required_libs),
++            )?;
+             for (node_id, built_pkg) in &built_libs {
+                 let lib = &res.graph.nodes[node_id.index()].manifest.package;
+                 println!("compiled {} {} -> {}", lib.name, lib.version, built_pkg.artifact.display());
+@@ -5356,7 +5460,10 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
+                         _ => target::select_build_target(&member.manifest, common.bin.as_deref())?,
+                     },
+                 };
+-                let outcome = builder.run(&RootRequest { action, target })?;
++                let outcome = crate::archon_perf_span_result!(
++                    telos_observability::PerfPhase::ArchonRootAction,
++                    || builder.run(&RootRequest { action, target }).map_err(ArchonError::Build),
++                )?;
+                 let name = &member.manifest.package.name;
+                 match (action, &outcome.artifact) {
+                     (BuildAction::Check, _) => println!("checked {name} {}: no errors", member.manifest.package.version),
+diff --git a/archon/src/lib.rs b/archon/src/lib.rs
+index 8fc8b3659..fb940e575 100644
+--- a/archon/src/lib.rs
++++ b/archon/src/lib.rs
+@@ -33,3 +33,36 @@ pub mod test_plan;
+ pub mod toolchain;
+ pub mod tx;
+ pub mod workspace;
++
++
++/// Records a synchronous successful Archon phase when performance observability is enabled.
++#[macro_export]
++macro_rules! archon_perf_span {
++    ($phase:expr, $operation:expr $(,)?) => {{
++        #[cfg(feature = "perf-observability")]
++        {
++            ::telos_observability::PerfContext::current_thread().with_span($phase, |_| ($operation)())
++        }
++        #[cfg(not(feature = "perf-observability"))]
++        {
++            ($operation)()
++        }
++    }};
++}
++
++/// Records a fallible Archon phase. Errors are classified as generic failures;
++/// lower layers retain their more specific semantic/compiler outcomes.
++#[macro_export]
++macro_rules! archon_perf_span_result {
++    ($phase:expr, $operation:expr $(,)?) => {{
++        #[cfg(feature = "perf-observability")]
++        {
++            ::telos_observability::PerfContext::current_thread()
++                .with_span_result($phase, |_| ($operation)(), |_| ::telos_observability::PerfOutcome::OtherFailure)
++        }
++        #[cfg(not(feature = "perf-observability"))]
++        {
++            ($operation)()
++        }
++    }};
++}
+diff --git a/archon/src/project_session.rs b/archon/src/project_session.rs
+index a0eee771e..bf7da9d37 100644
+--- a/archon/src/project_session.rs
++++ b/archon/src/project_session.rs
+@@ -38,13 +38,18 @@ pub fn open_project_context_with_details(
+     offline: bool,
+ ) -> Result<ProjectContext, ArchonError> {
+     let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
+-    let manifest_path = discovery::locate(manifest_path_opt, &current_dir)?;
++    let (manifest_path, root_manifest) = crate::archon_perf_span_result!(
++        telos_observability::PerfPhase::ArchonProjectDiscovery,
++        || {
++            let manifest_path = discovery::locate(manifest_path_opt, &current_dir)?;
++            let root_manifest = telos_modules::manifest::Manifest::load_file(&manifest_path).map_err(|e| ArchonError::Manifest {
++                path: manifest_path.clone(),
++                error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
++            })?;
++            Ok::<_, ArchonError>((manifest_path, root_manifest))
++        },
++    )?;
+     let root_dir = manifest_path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
+-
+-    let root_manifest = telos_modules::manifest::Manifest::load_file(&manifest_path).map_err(|e| ArchonError::Manifest {
+-        path: manifest_path.clone(),
+-        error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
+-    })?;
+     let existing_lock = crate::lockfile::Lockfile::load_from_dir(&root_dir)
+         .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
+ 
+@@ -66,10 +71,15 @@ pub fn open_project_context_with_details(
+         registries: &reg_manager,
+         cache: &cache,
+     };
+-    let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
+-        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+-        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+-    })?;
++    let res = crate::archon_perf_span_result!(
++        telos_observability::PerfPhase::ArchonDependencyResolution,
++        || {
++            crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
++                crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
++                other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
++            })
++        },
++    )?;
+ 
+     if !locked && res.changes.lockfile_changed {
+         if let Some(candidate_lock) = &res.lockfile {
+diff --git a/archon/src/scheduler.rs b/archon/src/scheduler.rs
+index 014d583b8..4f70dea72 100644
+--- a/archon/src/scheduler.rs
++++ b/archon/src/scheduler.rs
+@@ -168,9 +168,20 @@ impl<'a> WorkspaceBuildExecutor<'a> {
+         let condvar = Condvar::new();
+         let worker_count = self.jobs.min(required.len()).max(1);
+ 
++        #[cfg(feature = "perf-observability")]
++        let scheduler_perf = telos_observability::PerfContext::current_thread();
+         std::thread::scope(|scope| {
+             for _ in 0..worker_count {
+-                scope.spawn(|| loop {
++                let state = &state;
++                let condvar = &condvar;
++                let project_graph = &project_graph;
++                let executor = self;
++                #[cfg(feature = "perf-observability")]
++                let worker_perf = scheduler_perf.clone();
++                scope.spawn(move || {
++                    #[cfg(feature = "perf-observability")]
++                    let _perf_guard = worker_perf.install_current_thread();
++                    loop {
+                     let (node_id, built_snapshot) = {
+                         let mut guard = state.lock().unwrap();
+                         while guard.failure.is_none() && guard.ready.is_empty() && guard.in_flight > 0 {
+@@ -185,7 +196,7 @@ impl<'a> WorkspaceBuildExecutor<'a> {
+                         (node_id, snapshot)
+                     };
+ 
+-                    let mut builder = Builder::new(self.toolchain, &project_graph, self.output_dir.clone());
++                    let mut builder = Builder::new(executor.toolchain, project_graph, executor.output_dir.clone());
+                     for (id, pkg) in &built_snapshot {
+                         builder.inject_built_package(id.index(), pkg.clone());
+                     }
+@@ -214,6 +225,7 @@ impl<'a> WorkspaceBuildExecutor<'a> {
+                         }
+                     }
+                     condvar.notify_all();
++                    }
+                 });
+             }
+         });
+diff --git a/archon/src/toolchain.rs b/archon/src/toolchain.rs
+index 9204bee25..f5a7b05da 100644
+--- a/archon/src/toolchain.rs
++++ b/archon/src/toolchain.rs
+@@ -9,7 +9,6 @@
+ use serde::Deserialize;
+ use std::path::{Path, PathBuf};
+ use std::sync::Arc;
+-use telos_compiler_artifact::container::TeloscContainerView;
+ use telos_compiler_artifact::limits::ValidationLimits;
+ use telos_core::modules::canonical_artifact::{LoadedUniverseArtifact, load_universe_telosc};
+ use telos_core::toolchain::{ResolvedToolchainAuthority, ResolvedUniverseArtifact};
+@@ -127,12 +126,18 @@ impl Toolchain {
+     ///
+     /// Fails when the definition or Universe is unreadable, malformed, or invalid.
+     pub fn load(directory: &Path) -> Result<Self, ToolchainError> {
++        crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonToolchainLoad, || Self::load_inner(directory),)
++    }
++
++    fn load_inner(directory: &Path) -> Result<Self, ToolchainError> {
+         let definition_path = directory.join(TOOLCHAIN_FILE);
+-        let text = std::fs::read_to_string(&definition_path).map_err(|error| ToolchainError::Unreadable {
+-            path: definition_path.clone(),
+-            error: error.to_string(),
+-        })?;
+-        let raw: RawToolchain = toml::from_str(&text).map_err(|error| ToolchainError::Invalid(error.message().to_owned()))?;
++        let raw: RawToolchain = crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonToolchainDefinition, || {
++            let text = std::fs::read_to_string(&definition_path).map_err(|error| ToolchainError::Unreadable {
++                path: definition_path.clone(),
++                error: error.to_string(),
++            })?;
++            toml::from_str(&text).map_err(|error| ToolchainError::Invalid(error.message().to_owned()))
++        },)?;
+         if raw.id.is_empty() || raw.compatibility.is_empty() {
+             return Err(ToolchainError::Invalid("`id` and `compatibility` must not be empty".into()));
+         }
+@@ -146,12 +151,14 @@ impl Toolchain {
+             path: universe_path.clone(),
+             error,
+         };
+-        let bytes = std::fs::read(&universe_path).map_err(|error| universe_error(error.to_string()))?;
+-        let digest = TeloscContainerView::parse(&bytes, &limits)
+-            .map_err(|error| universe_error(error.to_string()))?
+-            .header()
+-            .artifact_digest;
+-        let universe = load_universe_telosc(&universe_path, &limits).map_err(|error| universe_error(error.to_string()))?;
++        let universe = crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonUniverseLoad, || load_universe_telosc(
++            &universe_path,
++            &limits
++        )
++        .map_err(|error| universe_error(error.to_string())),)?;
++        // Use the authenticated header of the very artifact we loaded. Reading
++        // and parsing the path again is redundant and can race replacement.
++        let digest = universe.artifact_digest();
+         for (kind, digests) in [
+             (telos_modules::TestingFrameworkPackage::Testkit, raw.testing_framework_artifacts.testkit),
+             (telos_modules::TestingFrameworkPackage::Hypothesis, raw.testing_framework_artifacts.hypothesis),
+diff --git a/telos-compiler-artifact/src/module_world_v5.rs b/telos-compiler-artifact/src/module_world_v5.rs
+index 1d27f5222..1ae63e5d0 100644
+--- a/telos-compiler-artifact/src/module_world_v5.rs
++++ b/telos-compiler-artifact/src/module_world_v5.rs
+@@ -1411,22 +1411,63 @@ impl ModuleWorldV5 {
+     /// Validates availability witnesses against the semantic runtime
+     /// requirements and import phases.
+     pub fn validate_execution_authority(&self, authority: &crate::semantic::world::ModuleExecutionAuthorityV1) -> Result<(), ArtifactError> {
++        let mut budget = AllocationBudget::new(usize::try_from(ValidationLimits::default().max_total_allocation_bytes).unwrap_or(usize::MAX));
++        self.validate_execution_authority_with_allocation_budget(authority, &mut budget)
++    }
++
++    /// Validate exact runtime authority using budgeted, borrowed candidate indexes.
++    /// Full witness predicates remain authoritative; indexes only narrow enumeration.
++    pub fn validate_execution_authority_with_allocation_budget(
++        &self,
++        authority: &crate::semantic::world::ModuleExecutionAuthorityV1,
++        budget: &mut AllocationBudget,
++    ) -> Result<(), ArtifactError> {
++        // Sort identity/position pairs so duplicate malformed rows retain the
++        // original first-position lookup behavior. No cloned identity strings.
++        let mut modules = budget.vector(self.modules.len()).map_err(ArtifactError::Allocation)?;
++        modules.extend(self.modules.iter().enumerate().map(|(i, module)| (&module.identity, i)));
++        modules.sort_unstable();
++        let module_index = |identity: &StableModuleRef| {
++            let start = modules.partition_point(|(key, _)| *key < identity);
++            modules.get(start).filter(|(key, _)| *key == identity).map(|(_, i)| *i)
++        };
++        let mut witnesses = budget.vector(self.availability_witnesses.len()).map_err(ArtifactError::Allocation)?;
++        for (i, witness) in self.availability_witnesses.iter().enumerate() {
++            if let (Some(importer), Some(dependency)) = (self.modules.get(witness.importer.0 as usize), self.module_identity(witness.dependency)) {
++                witnesses.push(((&importer.identity, dependency, witness.range.start, witness.range.end), i));
++            }
++        }
++        witnesses.sort_unstable();
++        let mut matched = budget.vector(self.availability_witnesses.len()).map_err(ArtifactError::Allocation)?;
++        matched.resize(self.availability_witnesses.len(), false);
++
+         for requirement in &authority.runtime_requirements {
+-            let importer = self
+-                .modules
+-                .iter()
+-                .position(|module| module.identity == requirement.importer)
+-                .ok_or_else(|| invalid("runtime requirement importer is absent from module world"))?;
+-            let dependency = self
+-                .module_ref_of(&requirement.dependency)
+-                .ok_or_else(|| invalid("runtime requirement dependency is absent from module world"))?;
++            let importer = module_index(&requirement.importer).ok_or_else(|| invalid("runtime requirement importer is absent from module world"))?;
++            let dependency = if let Some(index) = module_index(&requirement.dependency) {
++                local(ArtifactModuleId(u32::try_from(index).map_err(|_| invalid("module index exceeds u32"))?))
++            } else {
++                let index = self
++                    .external_modules
++                    .binary_search(&requirement.dependency)
++                    .map_err(|_| invalid("runtime requirement dependency is absent from module world"))?;
++                ModuleRefV1::External {
++                    module: ExternalModuleIndex(u32::try_from(index).map_err(|_| invalid("runtime requirement dependency is absent from module world"))?),
++                }
++            };
+             let importer_id = ArtifactModuleId(u32::try_from(importer).map_err(|_| invalid("module index exceeds u32"))?);
+-            if !self.modules[importer].runtime_dependencies.contains(&dependency)
+-                && !self
+-                    .availability_witnesses
+-                    .iter()
+-                    .any(|witness| self.witness_matches_requirement(witness, requirement))
+-            {
++            let key = (&requirement.importer, &requirement.dependency, requirement.range.start, requirement.range.end);
++            let first = witnesses.partition_point(|(candidate, _)| *candidate < key);
++            let last = witnesses.partition_point(|(candidate, _)| *candidate <= key);
++            let mut has_witness = false;
++            // Every matching witness is marked even for an eager requirement:
++            // the reverse check must still admit all exact matching witnesses.
++            for &(_, index) in &witnesses[first..last] {
++                if self.witness_matches_requirement(&self.availability_witnesses[index], requirement) {
++                    has_witness = true;
++                    matched[index] = true;
++                }
++            }
++            if !self.modules[importer].runtime_dependencies.contains(&dependency) && !has_witness {
+                 return Err(invalid("runtime requirement has neither an eager edge nor an exact availability witness"));
+             }
+             if requirement.provenance.consumer != requirement.importer || importer_id.0 as usize != importer {
+@@ -1434,12 +1475,8 @@ impl ModuleWorldV5 {
+             }
+         }
+ 
+-        for witness in &self.availability_witnesses {
+-            let matches_requirement = authority
+-                .runtime_requirements
+-                .iter()
+-                .any(|requirement| self.witness_matches_requirement(witness, requirement));
+-            if !matches_requirement && !self.is_source_import_witness(witness, authority) {
++        for (witness, matched) in self.availability_witnesses.iter().zip(matched) {
++            if !matched && !self.is_source_import_witness(witness, authority) {
+                 return Err(invalid(format!(
+                     "availability witness has no matching runtime requirement or runtime source import: {witness:?}"
+                 )));
+diff --git a/telos-compiler-artifact/tests/round_trip_test.rs b/telos-compiler-artifact/tests/round_trip_test.rs
+index bb91ba20a..277aac1ac 100644
+--- a/telos-compiler-artifact/tests/round_trip_test.rs
++++ b/telos-compiler-artifact/tests/round_trip_test.rs
+@@ -755,6 +755,31 @@ fn metadata_type_owner_availability_requires_its_persisted_runtime_requirement()
+         error.to_string().contains("availability witness has no matching runtime requirement"),
+         "{error}"
+     );
++    // V5 indexed validation must agree with the prior V3 linear authority
++    // predicate, including exact range, ownership, and orphan-witness failures.
++    let indexed = telos_compiler_artifact::module_world_v5::ModuleWorldV5::from(restored_module.clone());
++    let valid = &restored_semantic.module_execution_authority;
++    let mut wrong_range = valid.clone();
++    wrong_range.runtime_requirements[0].range.start += 1;
++    let mut wrong_owner = valid.clone();
++    wrong_owner.runtime_requirements[0].provenance.consumer = wrong_owner.runtime_requirements[0].dependency.clone();
++    for candidate in [valid, &missing_authority, &wrong_range, &wrong_owner] {
++        let expected = restored_module.validate_execution_authority(candidate);
++        let mut budget = AllocationBudget::new(1024 * 1024);
++        let actual = indexed.validate_execution_authority_with_allocation_budget(candidate, &mut budget);
++        assert_eq!(actual.is_ok(), expected.is_ok());
++        if let (Err(a), Err(b)) = (actual, expected) {
++            // The V1 and V2 diagnostic witness Debug payloads encode module
++            // references differently. Compare the rejection category.
++            let a = a.to_string();
++            let b = b.to_string();
++            assert_eq!(a.split(": RuntimeAvailabilityWitness").next(), b.split(": RuntimeAvailabilityWitness").next());
++        }
++        assert!(budget.requested() > 0);
++    }
++    let mut empty_budget = AllocationBudget::new(0);
++    assert!(indexed.validate_execution_authority_with_allocation_budget(valid, &mut empty_budget).is_err());
++
+ }
+ 
+ fn assert_v4_validation_matches_projected_v3(world: &SemanticWorldV4, case: &str, expected_valid: bool) {
+diff --git a/telos-core/src/artifact/validate.rs b/telos-core/src/artifact/validate.rs
+index 9ba43cba1..96c5db901 100644
+--- a/telos-core/src/artifact/validate.rs
++++ b/telos-core/src/artifact/validate.rs
+@@ -903,6 +903,25 @@ pub(crate) fn validate_executable_image(
+ ) -> Result<ValidatedExecutableImage, ExecutableValidationError> {
+     // The artifact layer owns fixed wire compatibility and bounded structural
+     // accounting; core adds host policy and loaded runtime/P7 authority checks.
++    #[cfg(feature = "perf-observability")]
++    let perf = telos_observability::PerfContext::current_thread();
++    #[cfg(feature = "perf-observability")]
++    let mut active = None::<(telos_observability::PerfContextInstallGuard, telos_observability::PerfSpanGuard)>;
++    macro_rules! validation_stage {
++        ($phase:ident) => {
++            #[cfg(feature = "perf-observability")]
++            if perf.collects_details() {
++                if let Some((context, span)) = active.take() {
++                    drop(context);
++                    span.finish(telos_observability::PerfOutcome::Success);
++                }
++                let span = perf.span(telos_observability::PerfPhase::$phase);
++                let context = span.child_context().install_current_thread();
++                active = Some((context, span));
++            }
++        };
++    }
++    validation_stage!(ExecutableWireValidation);
+     image.validate_structure(limits)?;
+     require_executable_schema(&image)?;
+     image.validate_native_abi_digest()?;
+@@ -910,33 +929,49 @@ pub(crate) fn validate_executable_image(
+         return Err(ExecutableValidationError::UnsupportedProfile(image.compatibility.compilation_profile.clone()));
+     }
+ 
++    validation_stage!(ExecutableContext);
+     let context = ExecutableValidationContext::new(linked_program, formal_image, metadata)?;
++    validation_stage!(ExecutableCoverage);
+     validate_module_coverage(&image, &context)?;
+     validate_bootstrap_dependencies(&image, &context)?;
+     validate_native_anchors(&image)?;
+     validate_primordial_roles(&image)?;
++    validation_stage!(ExecutableClasses);
+     validate_classes(&image, &context)?;
+     if let Some(snapshot) = context.snapshot {
+         validate_class_policy_authority(&image, &[], snapshot)?;
+     }
++    validation_stage!(ExecutablePrototypes);
+     validate_prototype_owner_shape(&image)?;
+     validate_formal_prototype_owner_authority(&image, &context)?;
+     validate_prototype_core_structure(&image)?;
+     validate_prototypes(&image, &context)?;
+     validate_method_recipes(&image)?;
+     validate_detached_methods(&image, &context)?;
++    validation_stage!(ExecutableProvenance);
+     let activations = collect_executable_provenance(&image, &context, true)?;
++    validation_stage!(ExecutableSemanticRoots);
+     validate_required_declarations(&image, &context)?;
+     validate_canonical_semantic_roots(&image, &context)?;
+     validate_semantic_pools(&image, &context)?;
++    validation_stage!(ExecutableSites);
+     validate_proxy_handler_coordinates(&image, formal_image.snapshot())?;
+     validate_proxy_handler_sites(&image, formal_image.snapshot(), formal_image.snapshot(), &activations)?;
+     validate_case_trait_sites(&image, formal_image.snapshot())?;
+     validate_acquired_family_sites(&image, formal_image.snapshot(), &activations)?;
++    validation_stage!(ExecutableRoutes);
+     let route_arms = validate_typed_routes(&image, context.snapshot)?;
+-    let wrapper_evidence = wrapper::collect_wrapper_body_evidence(&image,formal_image.snapshot(),&activations);
++    validation_stage!(ExecutableWrappers);
++    let wrapper_evidence = wrapper::collect_wrapper_body_evidence(&image, formal_image.snapshot(), &activations);
++    validation_stage!(ExecutableStaticGetters);
++    let static_getters = certify_static_getters(formal_image.snapshot(), &image)?;
++    #[cfg(feature = "perf-observability")]
++    if let Some((context, span)) = active.take() {
++        drop(context);
++        span.finish(telos_observability::PerfOutcome::Success);
++    }
+     Ok(ValidatedExecutableImage {
+-        static_getters: certify_static_getters(formal_image.snapshot(), &image)?,
++        static_getters,
+         image,
+         route_arms,
+         attributes: None,
+@@ -12681,6 +12716,11 @@ class Compare {
+             runtime_intrinsic_wrapper_target(snapshot, &getter(telos_native_meta::UniverseKey::Tuple)).is_none(),
+             "Tuple impl-owned size wrapper remains deferred"
+         );
++        assert_eq!(
++            wrapper::collect_wrapper_body_evidence(image, snapshot, &activations),
++            wrapper::collect_wrapper_body_evidence_linear(image, snapshot, &activations),
++            "indexed and streaming collection must establish identical evidence"
++        );
+         let stable = to_stable_callable(&callable);
+         let (body, method_constant) = activations
+             .iter()
+@@ -12816,6 +12856,11 @@ class Compare {
+         let mut wrong = activations.clone();
+         wrong[body].as_mut().unwrap().conformance_caller = ProvenanceFact::Exact(None);
+         assert!(wrapper::derive_wrapper_body_evidence(image, snapshot, &wrong, validated.attributes(), &callable).is_none());
++        assert_eq!(
++            wrapper::collect_wrapper_body_evidence(image, snapshot, &wrong),
++            wrapper::collect_wrapper_body_evidence_linear(image, snapshot, &wrong)
++        );
++
+     }
+ 
+     #[test]
+diff --git a/telos-core/src/artifact/validate/wrapper.rs b/telos-core/src/artifact/validate/wrapper.rs
+index d6f317269..8a76f57d1 100644
+--- a/telos-core/src/artifact/validate/wrapper.rs
++++ b/telos-core/src/artifact/validate/wrapper.rs
+@@ -55,6 +55,114 @@ pub(super) fn collect_wrapper_body_evidence(
+     image: &ExecutableImageV1,
+     snapshot: &telos_semantic::SemanticSnapshot,
+     activations: &[Option<PrototypeActivationProvenance>],
++) -> BTreeMap<StableCallableRef, WrapperBodyEvidence> {
++    let owners: Vec<_> = [
++        telos_native_meta::UniverseKey::Bytes,
++        telos_native_meta::UniverseKey::List,
++        telos_native_meta::UniverseKey::Array,
++        telos_native_meta::UniverseKey::Vector,
++        telos_native_meta::UniverseKey::Slice,
++        telos_native_meta::UniverseKey::Tuple,
++    ]
++    .into_iter()
++    .map(telos_semantic::core_surface::universe_declaration)
++    .collect();
++    // Only semantically eligible candidates get scratch entries. Never build
++    // an owned copy of the entire activation inventory, and fall back to the
++    // equivalent streaming scan if scratch reservation cannot be satisfied.
++    let mut candidates = Vec::new();
++    for (callable, _) in snapshot.callable_signatures.iter() {
++        if !callable.try_declaration_owner().is_some_and(|decl| owners.contains(decl)) {
++            continue;
++        }
++        let Some(target) = runtime_intrinsic_wrapper_target(snapshot, callable) else {
++            continue;
++        };
++        if candidates.try_reserve(1).is_err() {
++            return collect_wrapper_body_evidence_linear(image, snapshot, activations);
++        }
++        candidates.push(WrapperCandidate {
++            stable: to_stable_callable(callable),
++            order: candidates.len(),
++            target,
++            body: BodyMatch::Absent,
++        });
++    }
++    if candidates.is_empty() {
++        return BTreeMap::new();
++    }
++    // Preserve original iteration order for duplicate stable keys.
++    candidates.sort_unstable_by(|a, b| a.stable.cmp(&b.stable).then(a.order.cmp(&b.order)));
++    for (index, activation) in activations.iter().enumerate() {
++        let Some(activation) = activation.as_ref() else { continue };
++        let ProvenanceFact::Exact(Some(caller)) = &activation.conformance_caller else {
++            continue;
++        };
++        let first = candidates.partition_point(|candidate| &candidate.stable < caller);
++        if candidates.get(first).is_none_or(|candidate| &candidate.stable != caller) {
++            continue;
++        }
++        let Some(body) = exact_method_body(image, index, activation) else { continue };
++        for candidate in candidates[first..].iter_mut().take_while(|candidate| &candidate.stable == caller) {
++            candidate.body.record(body);
++        }
++    }
++    candidates
++        .into_iter()
++        .filter_map(|candidate| {
++            let BodyMatch::Unique((index, method_constant, layout)) = candidate.body else {
++                return None;
++            };
++            let evidence = normalize_forwarding_body(image, index, method_constant, layout, None, &candidate.target)?;
++            Some((evidence.wrapper.clone(), evidence))
++        })
++        .collect()
++}
++
++type MethodBody<'a> = (usize, usize, &'a StableClassRefV1);
++
++enum BodyMatch<'a> {
++    Absent,
++    Unique(MethodBody<'a>),
++    Ambiguous,
++}
++
++impl<'a> BodyMatch<'a> {
++    fn record(&mut self, body: MethodBody<'a>) {
++        *self = match self {
++            Self::Absent => Self::Unique(body),
++            Self::Unique(_) | Self::Ambiguous => Self::Ambiguous,
++        };
++    }
++}
++
++struct WrapperCandidate<'a> {
++    stable: StableCallableRef,
++    order: usize,
++    target: RuntimeIntrinsicWrapperTarget,
++    body: BodyMatch<'a>,
++}
++
++fn exact_method_body<'a>(image: &ExecutableImageV1, index: usize, activation: &'a PrototypeActivationProvenance) -> Option<MethodBody<'a>> {
++    // A nested closure inheriting a lexical caller is not the method body.
++    let ProvenanceFact::Exact(ActivationAuthority {
++        layout: FieldLayoutAuthority::Class(layout),
++        origin: ReceiverOrigin::Method { method_constant, .. },
++    }) = &activation.receiver
++    else {
++        return None;
++    };
++    let ConstantRecipeV1::Method { recipe } = image.constants.get(*method_constant)? else {
++        return None;
++    };
++    let (body, _) = method_body_prototype(image, *method_constant, &recipe.body).ok()?;
++    (body == Some(index)).then_some((index, *method_constant, layout))
++}
++
++pub(super) fn collect_wrapper_body_evidence_linear(
++    image: &ExecutableImageV1,
++    snapshot: &telos_semantic::SemanticSnapshot,
++    activations: &[Option<PrototypeActivationProvenance>],
+ ) -> BTreeMap<StableCallableRef, WrapperBodyEvidence> {
+     let owners: Vec<_> = [
+         telos_native_meta::UniverseKey::Bytes,
+@@ -71,10 +179,7 @@ pub(super) fn collect_wrapper_body_evidence(
+         .callable_signatures
+         .iter()
+         .filter_map(|(callable, _)| {
+-            if !callable
+-                .try_declaration_owner()
+-                .is_some_and(|decl| owners.contains(decl))
+-            {
++            if !callable.try_declaration_owner().is_some_and(|decl| owners.contains(decl)) {
+                 return None;
+             }
+             let evidence = derive_wrapper_body_evidence(image, snapshot, activations, None, callable)?;
+@@ -96,22 +201,10 @@ pub(super) fn derive_wrapper_body_evidence(
+     let stable = to_stable_callable(wrapper);
+     let mut bodies = activations.iter().enumerate().filter_map(|(index, activation)| {
+         let activation = activation.as_ref()?;
+-        if activation.conformance_caller != ProvenanceFact::Exact(Some(stable.clone())) {
++        if !matches!(&activation.conformance_caller, ProvenanceFact::Exact(Some(caller)) if caller == &stable) {
+             return None;
+         }
+-        // A nested closure inheriting a lexical caller is not the method body.
+-        let ProvenanceFact::Exact(ActivationAuthority {
+-            layout: FieldLayoutAuthority::Class(layout),
+-            origin: ReceiverOrigin::Method { method_constant, .. },
+-        }) = &activation.receiver
+-        else {
+-            return None;
+-        };
+-        let ConstantRecipeV1::Method { recipe } = image.constants.get(*method_constant)? else {
+-            return None;
+-        };
+-        let (body, _) = method_body_prototype(image, *method_constant, &recipe.body).ok()?;
+-        (body == Some(index)).then_some((index, *method_constant, layout))
++        exact_method_body(image, index, activation)
+     });
+     let (index, method_constant, layout) = bodies.next()?;
+     if bodies.next().is_some() {
+diff --git a/telos-core/src/modules/canonical_artifact.rs b/telos-core/src/modules/canonical_artifact.rs
+index 413eeb167..c93eea9e5 100644
+--- a/telos-core/src/modules/canonical_artifact.rs
++++ b/telos-core/src/modules/canonical_artifact.rs
+@@ -717,9 +717,7 @@ pub(crate) fn build_full_universe_telosc_with_provider_and_case_capture_policy_f
+             .lowering
+             .case_trait_invocations;
+         assert!(
+-            operations
+-                .values()
+-                .any(|operation| operation.callable.selector.encode() == expected_selector),
++            operations.values().any(|operation| operation.callable.selector.encode() == expected_selector),
+             "{stage}: case fixture {expected_selector} was not projected; Object diagnostics: {:?}",
+             snapshot.diagnostics.get(&module)
+         );
+@@ -793,13 +791,24 @@ fn relower_full_universe_telosc_with_capture_policy(
+             )
+         })
+         .map_err(|error| {
+-        #[cfg(test)]
+-        if let (Some(image), ExecutableValidationError::UnknownSemanticIdentity { pool, family: "call environment", row }) = (&fixture_image, &error) {
+-            let environment = image.semantic_pools.get(*pool).and_then(|pool| pool.call_environments.get(*row));
+-            eprintln!("provider fixture: rejected call environment {pool}:{row}, callable {:?}", environment.map(|row| &row.callable));
+-        }
+-        TeloscArtifactError::GeneratedExecutableValidation(error.into())
+-    })?;
++            #[cfg(test)]
++            if let (
++                Some(image),
++                ExecutableValidationError::UnknownSemanticIdentity {
++                    pool,
++                    family: "call environment",
++                    row,
++                },
++            ) = (&fixture_image, &error)
++            {
++                let environment = image.semantic_pools.get(*pool).and_then(|pool| pool.call_environments.get(*row));
++                eprintln!(
++                    "provider fixture: rejected call environment {pool}:{row}, callable {:?}",
++                    environment.map(|row| &row.callable)
++                );
++            }
++            TeloscArtifactError::GeneratedExecutableValidation(error.into())
++        })?;
+ 
+     let existing_attributes_bytes = compiler_view.get_section(SectionKind::Attributes);
+     let merged_attributes_bytes = if let Some(executable_attributes) = executable_attributes {
+@@ -924,6 +933,8 @@ pub fn write_full_universe_telosc(path: &Path, built: &BuiltUniverseTelosc) -> R
+ /// Loads a compiled `universe.telosc` artifact from disk (`PERF003.C2.P7.T12`).
+ pub fn load_universe_telosc(path: &Path, limits: &ValidationLimits) -> Result<Arc<LoadedUniverseArtifact>, TeloscArtifactError> {
+     let t0 = Instant::now();
++    #[cfg(feature = "perf-observability")]
++    let perf_file_read = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactFileRead);
+     let transaction_limit = usize::try_from(limits.max_total_allocation_bytes).map_err(|_| TeloscArtifactError::BudgetExceeded { limit_bytes: usize::MAX })?;
+     let mut allocations = AllocationBudget::new(transaction_limit);
+     let mut file = File::open(path)?;
+@@ -958,6 +969,8 @@ pub fn load_universe_telosc(path: &Path, limits: &ValidationLimits) -> Result<Ar
+         file_read: t0.elapsed(),
+         ..Default::default()
+     };
++    #[cfg(feature = "perf-observability")]
++    perf_file_read.finish(telos_observability::PerfOutcome::Success);
+     load_universe_telosc_from_bytes_with_timings_and_budget(&bytes, limits, &mut timings, &mut allocations)
+ }
+ 
+@@ -1036,8 +1049,30 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
+     timings: &mut TeloscLoadTimings,
+     allocations: &mut AllocationBudget,
+ ) -> Result<Arc<LoadedUniverseArtifact>, TeloscArtifactError> {
++    macro_rules! universe_stage {
++        ($phase:ident, $operation:expr) => {{
++            #[cfg(feature = "perf-observability")]
++            let result = {
++                let perf = telos_observability::PerfContext::current_thread();
++                if perf.collects_details() {
++                    perf.with_span_result(
++                        telos_observability::PerfPhase::$phase,
++                        |_| $operation,
++                        |_| telos_observability::PerfOutcome::OtherFailure,
++                    )
++                } else {
++                    $operation
++                }
++            };
++            #[cfg(not(feature = "perf-observability"))]
++            let result = $operation;
++            result
++        }};
++    }
+     let transaction_limit = usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX);
+     let t_container = Instant::now();
++    #[cfg(feature = "perf-observability")]
++    let perf_container = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactContainerValidation);
+     let container = TeloscContainerView::parse_with_allocation_budget(bytes, limits, allocations)?;
+     validate_reader_header(container.header())?;
+     let header = container
+@@ -1045,11 +1080,20 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
+         .clone_with_allocation_budget(allocations)
+         .map_err(|error| allocation_error(error, transaction_limit))?;
+     timings.container_validation = t_container.elapsed();
++    #[cfg(feature = "perf-observability")]
++    perf_container.finish(telos_observability::PerfOutcome::Success);
+ 
+     let t_section = Instant::now();
++    #[cfg(feature = "perf-observability")]
++    let perf_sections = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactSectionValidation);
++    #[cfg(feature = "perf-observability")]
++    let perf_sections_context = perf_sections.child_context().install_current_thread();
+     // Stage generic transport without allocating or relocating native products.
+     // Universe bootstrap semantics remain a separate publication policy.
+-    let staged = super::telosc_staging::StagedCompilerSections::from_compatible_container(&container)?;
++    let staged = universe_stage!(
++        UniverseArtifactSectionStaging,
++        super::telosc_staging::StagedCompilerSections::from_compatible_container(&container)
++    )?;
+     let module_world_sec = staged.module_world;
+     let semantic_world_sec = staged.semantic_world;
+     let query_image_sec = staged.query_image;
+@@ -1059,46 +1103,84 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
+     let portable_executable = executable_sec.is_some();
+     record_loader_allocation_diagnostic_stage(0, allocations);
+ 
+-    let module_world_v8 = decode_universe_module_world(module_world_sec, limits, allocations)?;
++    let module_world_v8 = universe_stage!(
++        UniverseArtifactModuleDecode,
++        decode_universe_module_world(module_world_sec, limits, allocations)
++    )?;
+     record_loader_allocation_diagnostic_stage(1, allocations);
+-    let modules = load_universe_module_world(&module_world_v8, limits, allocations)?;
++    let modules = universe_stage!(
++        UniverseArtifactModuleMaterialize,
++        load_universe_module_world(&module_world_v8, limits, allocations)
++    )?;
+     let module_world_v4 = module_world_v8.module_world.module_world;
+     record_loader_allocation_diagnostic_stage(2, allocations);
+     #[cfg(test)]
+     maybe_fail_after(LoaderTestBoundary::ModuleImport)?;
+ 
+-    let semantic_world_v4 = SemanticWorldV4::decode_with_allocation_budget(semantic_world_sec, limits, allocations)?;
+-    module_world_v4.validate_execution_authority(&semantic_world_v4.module_execution_authority)?;
++    let semantic_world_v4 = universe_stage!(
++        UniverseArtifactSemanticDecode,
++        SemanticWorldV4::decode_with_allocation_budget(semantic_world_sec, limits, allocations)
++    )?;
++    universe_stage!(
++        UniverseArtifactExecutionAuthority,
++        module_world_v4.validate_execution_authority_with_allocation_budget(&semantic_world_v4.module_execution_authority, allocations)
++    )?;
+     record_loader_allocation_diagnostic_stage(3, allocations);
+-    let attributes_section = attributes_sec
+-        .map(|bytes| AttributeArtifactSectionV1::decode_with_allocation_budget(bytes, limits, &AttributeSectionLimitsV1::default(), allocations))
+-        .transpose()?;
+-    let query_v4 = QueryImageV4::decode_with_allocation_budget(query_image_sec, limits, allocations)?;
++    let attributes_section = universe_stage!(
++        UniverseArtifactAttributesDecode,
++        attributes_sec
++            .map(|bytes| AttributeArtifactSectionV1::decode_with_allocation_budget(bytes, limits, &AttributeSectionLimitsV1::default(), allocations))
++            .transpose()
++    )?;
++    let query_v4 = universe_stage!(
++        UniverseArtifactQueryDecode,
++        QueryImageV4::decode_with_allocation_budget(query_image_sec, limits, allocations)
++    )?;
+     record_loader_allocation_diagnostic_stage(4, allocations);
+-    query_v4.validate(limits)?;
++    universe_stage!(UniverseArtifactQueryValidate, query_v4.validate(limits))?;
+     record_loader_allocation_diagnostic_stage(5, allocations);
+-    query_v4.validate_product_references(&module_world_v4, &semantic_world_v4)?;
++    universe_stage!(
++        UniverseArtifactQueryReferences,
++        query_v4.validate_product_references(&module_world_v4, &semantic_world_v4)
++    )?;
+     record_loader_allocation_diagnostic_stage(6, allocations);
+-    query_v4.validate_portable_structural_fingerprints_v4(&semantic_world_v4)?;
++    universe_stage!(
++        UniverseArtifactQueryFingerprints,
++        query_v4.validate_portable_structural_fingerprints_v4(&semantic_world_v4)
++    )?;
+     record_loader_allocation_diagnostic_stage(7, allocations);
+ 
+-    let parts = validate_and_import_semantic_world_with_attributes_and_module_world_and_project_universe_and_allocation_budget(
+-        semantic_world_v4,
+-        attributes_section.as_ref(),
+-        &module_world_v4,
+-        modules.linked().universe.as_ref(),
+-        limits,
+-        allocations,
++    let parts = universe_stage!(
++        UniverseArtifactSemanticImport,
++        validate_and_import_semantic_world_with_attributes_and_module_world_and_project_universe_and_allocation_budget(
++            semantic_world_v4,
++            attributes_section.as_ref(),
++            &module_world_v4,
++            modules.linked().universe.as_ref(),
++            limits,
++            allocations,
++        )
+     )?;
+     record_loader_allocation_diagnostic_stage(8, allocations);
+     #[cfg(test)]
+     maybe_fail_after(LoaderTestBoundary::SemanticImport)?;
+ 
+-    let meta_v1 = MetadataSectionV1::decode_with_allocation_budget(metadata_sec, limits, allocations)?;
++    let meta_v1 = universe_stage!(
++        UniverseArtifactMetadataDecode,
++        MetadataSectionV1::decode_with_allocation_budget(metadata_sec, limits, allocations)
++    )?;
+     record_loader_allocation_diagnostic_stage(9, allocations);
+     timings.section_validation = t_section.elapsed();
++    #[cfg(feature = "perf-observability")]
++    drop(perf_sections_context);
++    #[cfg(feature = "perf-observability")]
++    perf_sections.finish(telos_observability::PerfOutcome::Success);
+ 
+     let t_reloc = Instant::now();
++    #[cfg(feature = "perf-observability")]
++    let perf_relocation = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactRelocation);
++    #[cfg(feature = "perf-observability")]
++    let perf_relocation_context = perf_relocation.child_context().install_current_thread();
+     let package = container
+         .header()
+         .package_identity
+@@ -1121,7 +1203,10 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
+     let world_id = CanonicalSemanticWorldId::for_artifact_world(1, container.header().source_digest, compatibility);
+     record_loader_allocation_diagnostic_stage(10, allocations);
+ 
+-    let (query_image, fingerprints) = reconstruct_query_image_v4_with_allocation_budget(query_v4, &parts.snapshot, &world_id, &modules, limits, allocations)?;
++    let (query_image, fingerprints) = universe_stage!(
++        UniverseArtifactQueryReconstruct,
++        reconstruct_query_image_v4_with_allocation_budget(query_v4, &parts.snapshot, &world_id, &modules, limits, allocations)
++    )?;
+     record_loader_allocation_diagnostic_stage(11, allocations);
+     #[cfg(test)]
+     maybe_fail_after(LoaderTestBoundary::QueryImport)?;
+@@ -1134,7 +1219,10 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
+     };
+     let bundle_limits = telos_type_meta::ValidationLimits::default();
+     let expected_package_digest = *container.header().package_identity.digest().as_bytes();
+-    let metadata_bundle = meta_v1.decode_bundle_with_allocation_budget(&preflight_limits, &bundle_limits, &expected_package_digest, allocations)?;
++    let metadata_bundle = universe_stage!(
++        UniverseArtifactMetadataMaterialize,
++        meta_v1.decode_bundle_with_allocation_budget(&preflight_limits, &bundle_limits, &expected_package_digest, allocations)
++    )?;
+     validate_bootstrap_availability_contract(&module_world_v4, &metadata_bundle)?;
+     let availability = import_bootstrap_availability_contract_with_budget(&module_world_v4, &modules, allocations)?;
+     record_loader_allocation_diagnostic_stage(12, allocations);
+@@ -1142,25 +1230,38 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
+     maybe_fail_after(LoaderTestBoundary::MetadataValidation)?;
+ 
+     let modules = allocations.arc(modules).map_err(|error| allocation_error(error, transaction_limit))?;
+-    let formal_image = CanonicalUniverseFormalImage::from_loaded_artifact(world_id, modules, parts.snapshot, query_image, fingerprints, allocations)?;
++    let formal_image = universe_stage!(
++        UniverseArtifactFormalImage,
++        CanonicalUniverseFormalImage::from_loaded_artifact(world_id, modules, parts.snapshot, query_image, fingerprints, allocations)
++    )?;
+     record_loader_allocation_diagnostic_stage(13, allocations);
+ 
+     timings.relocation = t_reloc.elapsed();
++    #[cfg(feature = "perf-observability")]
++    drop(perf_relocation_context);
++    #[cfg(feature = "perf-observability")]
++    perf_relocation.finish(telos_observability::PerfOutcome::Success);
+ 
+     let metadata_bundle = allocations.arc(metadata_bundle).map_err(|error| allocation_error(error, transaction_limit))?;
+     let executable_attributes = attributes_section.as_ref().and_then(|section| section.executable.clone());
+     let executable = if let Some(bytes) = executable_sec {
+         let executable_limits = ExecutableImageLimitsV1::default();
+-        let decoded = ExecutableImageV1::decode(bytes, limits, &executable_limits, allocations)?;
++        let decoded = universe_stage!(
++            UniverseArtifactExecutableDecode,
++            ExecutableImageV1::decode(bytes, limits, &executable_limits, allocations)
++        )?;
+         let image = allocations.arc(decoded).map_err(|error| allocation_error(error, transaction_limit))?;
+         validate_executable_bootstrap_schedule(&module_world_v4, &image)?;
+         let executable_attributes = executable_attributes
+             .map(|attr| allocations.arc(attr).map_err(|error| allocation_error(error, transaction_limit)))
+             .transpose()?;
+         Some(
+-            crate::artifact::validate::validate_executable_image(image, formal_image.linked(), &formal_image, &metadata_bundle, &executable_limits)
+-                .and_then(|validated| validated.with_attributes(executable_attributes, Some(&formal_image.snapshot().attribute_publications)))
+-                .map_err(|error| TeloscArtifactError::ExecutableValidation(error.into()))?,
++            universe_stage!(
++                UniverseArtifactExecutableValidate,
++                crate::artifact::validate::validate_executable_image(image, formal_image.linked(), &formal_image, &metadata_bundle, &executable_limits)
++                    .and_then(|validated| validated.with_attributes(executable_attributes, Some(&formal_image.snapshot().attribute_publications)))
++            )
++            .map_err(|error| TeloscArtifactError::ExecutableValidation(error.into()))?,
+         )
+     } else {
+         if executable_attributes.is_some() {
+@@ -1215,6 +1316,8 @@ pub(crate) fn finish_loaded_universe_telosc(
+         return Err(TeloscArtifactError::Capability("missing required compiler-only capability"));
+     }
+     let t_pub = Instant::now();
++    #[cfg(feature = "perf-observability")]
++    let perf_publication = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactPublication);
+     let transaction_limit = allocation_budget.remaining().saturating_add(allocation_budget.requested());
+     let artifact = allocation_budget
+         .arc(LoadedUniverseArtifact {
+@@ -1231,6 +1334,8 @@ pub(crate) fn finish_loaded_universe_telosc(
+             testing_framework_authority: Default::default(),
+         })
+         .map_err(|error| allocation_error(error, transaction_limit))?;
++    #[cfg(feature = "perf-observability")]
++    perf_publication.finish(telos_observability::PerfOutcome::Success);
+     Ok(artifact)
+ }
+ 
+@@ -2339,8 +2444,7 @@ export fn carrierCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
+             "the formal fixture has exactly one semantic operation ordinal"
+         );
+         assert_eq!(
+-            prototype.case_trait_sites[0].instruction as usize,
+-            invoke_index,
++            prototype.case_trait_sites[0].instruction as usize, invoke_index,
+             "the operation ordinal is attached to the direct case invocation"
+         );
+ 
+@@ -2608,7 +2712,8 @@ export fn carrierCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
+             CaseCapturePolicy::PreserveForValidation,
+             &limits,
+             "carrierCaseGreater(_,on)",
+-        ).expect("positive compiler-captured carrier image must be admitted");
++        )
++        .expect("positive compiler-captured carrier image must be admitted");
+         let image = decode_executable(&built.bytes, &limits);
+         let prototype_index = image.prototypes.iter().position(|prototype| {
+             matches!(&prototype.owner, PrototypeOwnerV1::Callable { callable } if callable.selector.as_ref().starts_with("carrierCaseGreater("))
+@@ -2617,22 +2722,16 @@ export fn carrierCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
+         // Use the same hostile cases as package admission, but exercise the
+         // ordinary compiler-captured formal Universe image and its P7 authority.
+         let view = canonical.compiler_image_view().expect("canonical compiler view");
+-        crate::artifact::validate::exercise_carrier_case_hostile_matrix(
+-            &image,
+-            prototype_index,
+-            view.formal.snapshot(),
+-            |label, corrupt| {
+-                let result = crate::artifact::validate::validate_executable_image(
+-                    Arc::new(corrupt),
+-                    view.linked.as_program(),
+-                    view.formal,
+-                    view.metadata,
+-                    &ExecutableImageLimitsV1::default(),
+-                );
+-                assert!(result.is_err(), "formal admission accepted hostile carrier mutation: {label}");
+-            },
+-        );
+-
++        crate::artifact::validate::exercise_carrier_case_hostile_matrix(&image, prototype_index, view.formal.snapshot(), |label, corrupt| {
++            let result = crate::artifact::validate::validate_executable_image(
++                Arc::new(corrupt),
++                view.linked.as_program(),
++                view.formal,
++                view.metadata,
++                &ExecutableImageLimitsV1::default(),
++            );
++            assert!(result.is_err(), "formal admission accepted hostile carrier mutation: {label}");
++        });
+     }
+ 
+     #[test]
+diff --git a/telos-core/src/modules/compile.rs b/telos-core/src/modules/compile.rs
+index c3e966e83..ac615bf4a 100644
+--- a/telos-core/src/modules/compile.rs
++++ b/telos-core/src/modules/compile.rs
+@@ -2275,7 +2275,11 @@ fn link_analyze_finalize_in_session(
+         compile_mode,
+         session: semantic_session,
+     } = settings;
+-    let semantic = Arc::new(linker.link_semantic(entry.clone(), resolved)?);
++    let semantic = Arc::new(crate::perf_span_result!(
++        telos_observability::PerfPhase::Link,
++        || linker.link_semantic(entry.clone(), resolved),
++        |_| telos_observability::PerfOutcome::LinkError,
++    )?);
+     let attribute_execution_mode = semantic_attribute_execution_mode(compile_mode);
+     let semantic_input = telos_semantic::SemanticWorkspaceInput::new(semantic.to_unfinalized_program(), sources.clone(), generation)
+         .with_semantic_linked(semantic.clone())
+@@ -2289,16 +2293,26 @@ fn link_analyze_finalize_in_session(
+             &mut owned_semantic_session
+         }
+     };
+-    let snapshot = semantic_session
+-        .update_with_budget_and_cancel(
+-            semantic_input,
+-            telos_semantic::db::QueryBudget::default(),
+-            &telos_semantic::db::CancellationToken::new(),
+-        )
+-        .map_err(telos_semantic::SemanticUpdateFailure::from)?
+-        .snapshot;
+-
+-    let executable = finalize_analyzed_link_with_availability(linker, semantic.as_ref(), &snapshot, sources, runtime_modules, availability)?;
++    let snapshot = crate::perf_span_result!(
++        telos_observability::PerfPhase::SemanticUpdate,
++        || {
++            semantic_session
++                .update_with_budget_and_cancel(
++                    semantic_input,
++                    telos_semantic::db::QueryBudget::default(),
++                    &telos_semantic::db::CancellationToken::new(),
++                )
++                .map_err(telos_semantic::SemanticUpdateFailure::from)
++        },
++        |_| telos_observability::PerfOutcome::SemanticError,
++    )?
++    .snapshot;
++
++    let executable = crate::perf_span_result!(
++        telos_observability::PerfPhase::PackageExecutableFinalize,
++        || finalize_analyzed_link_with_availability(linker, semantic.as_ref(), &snapshot, sources, runtime_modules, availability),
++        |_| telos_observability::PerfOutcome::OtherFailure,
++    )?;
+     Ok((executable, snapshot))
+ }
+ 
+diff --git a/telos-core/src/modules/telosc_compiler_wire.rs b/telos-core/src/modules/telosc_compiler_wire.rs
+index 037c48399..5401b2066 100644
+--- a/telos-core/src/modules/telosc_compiler_wire.rs
++++ b/telos-core/src/modules/telosc_compiler_wire.rs
+@@ -163,11 +163,7 @@ impl ComposedArtifactSemanticBase {
+     /// Builds an immutable prefix over `projects` excluding `excluded`,
+     /// preserving the shared `TypeStore` and `StaticValueStore` lineage so
+     /// prior package queries remain prefix-compatible during incremental resume.
+-    pub(crate) fn prefix_without_project(
+-        &self,
+-        excluded: telos_modules::ResolvedProjectId,
+-        limits: &ValidationLimits,
+-    ) -> Result<Self, TeloscStagingError> {
++    pub(crate) fn prefix_without_project(&self, excluded: telos_modules::ResolvedProjectId, limits: &ValidationLimits) -> Result<Self, TeloscStagingError> {
+         let mut allocations = AllocationBudget::new(usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX));
+         let mut composition_budget = allocations.child(allocations.remaining());
+         let generations = self
+@@ -585,7 +581,7 @@ impl StagedTeloscCompilerWire {
+         module_world
+             .module_world
+             .module_world
+-            .validate_execution_authority(&semantic_world.module_execution_authority)?;
++            .validate_execution_authority_with_allocation_budget(&semantic_world.module_execution_authority, &mut decode_budget)?;
+ 
+         let query_image = QueryImageV4::decode_with_allocation_budget(sections.query_image, limits, &mut decode_budget)?;
+         query_image.validate(limits)?;
+diff --git a/telos-observability/src/context.rs b/telos-observability/src/context.rs
+index 85f229341..574a88fa9 100644
+--- a/telos-observability/src/context.rs
++++ b/telos-observability/src/context.rs
+@@ -1,7 +1,6 @@
+ use crate::{PerfAttribution, PerfCounter, PerfOutcome, PerfPhase, PerfQueryEvent, PerfSpanRecord};
+ use std::collections::BTreeMap;
+ use std::sync::Arc;
+-use std::time::Instant;
+ 
+ use crate::recorder::RecorderInner;
+ 
+@@ -32,6 +31,11 @@ impl PerfContext {
+         self.inner.is_some()
+     }
+ 
++    /// Whether this context is collecting detailed or trace-level attribution.
++    pub fn collects_details(&self) -> bool {
++        self.inner.as_ref().is_some_and(|inner| inner.level.collects_details())
++    }
++
+     /// Returns the context installed by the current run on this thread.
+     pub fn current_thread() -> Self {
+         CURRENT_CONTEXTS.with(|contexts| contexts.borrow().last().cloned().unwrap_or_default())
+@@ -126,7 +130,6 @@ impl PerfContext {
+         };
+         let id = inner.next_span_id();
+         let attribution = inner.level.collects_details().then(|| self.attribution.clone()).flatten();
+-        let started = Instant::now();
+         let start_offset_ns = inner.start_offset_ns();
+         PerfSpanGuard {
+             active: Some(ActiveSpan {
+@@ -135,7 +138,6 @@ impl PerfContext {
+                 parent_id: self.parent_id,
+                 phase,
+                 start_offset_ns,
+-                started,
+                 attribution,
+                 tags: BTreeMap::new(),
+             }),
+@@ -163,7 +165,6 @@ struct ActiveSpan {
+     parent_id: Option<u64>,
+     phase: PerfPhase,
+     start_offset_ns: u64,
+-    started: Instant,
+     attribution: Option<PerfAttribution>,
+     tags: BTreeMap<String, String>,
+ }
+@@ -207,12 +208,13 @@ impl PerfSpanGuard {
+         let Some(active) = self.active.take() else {
+             return;
+         };
++        let end_offset_ns = active.inner.start_offset_ns();
+         active.inner.finish_span(PerfSpanRecord {
+             id: active.id,
+             parent_id: active.parent_id,
+             phase: active.phase,
+             start_offset_ns: active.start_offset_ns,
+-            duration_ns: u64::try_from(active.started.elapsed().as_nanos()).unwrap_or(u64::MAX),
++            duration_ns: end_offset_ns.saturating_sub(active.start_offset_ns),
+             outcome: fallback,
+             attribution: active.attribution,
+             tags: active.tags,
+@@ -230,3 +232,37 @@ impl Drop for PerfSpanGuard {
+         self.close(fallback);
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::{ObservabilityLevel, PerfRecorder, PerfRunMetadata};
++
++    #[test]
++    fn nested_sequential_spans_share_one_epoch() {
++        let recorder = PerfRecorder::new(PerfRunMetadata::new("epoch-regression", ObservabilityLevel::Detailed));
++        let parent = recorder.context().span(PerfPhase::UniverseArtifactSectionValidation);
++        let context = parent.child_context();
++        for _ in 0..4096 {
++            context.with_span(PerfPhase::UniverseArtifactRelocation, |child| {
++                child.with_span(PerfPhase::UniverseArtifactPublication, |_| ());
++            });
++        }
++        parent.finish(PerfOutcome::Success);
++        let report = recorder.report();
++        let mut ends = BTreeMap::new();
++        let by_id: BTreeMap<_, _> = report.spans.iter().map(|s| (s.id, s)).collect();
++        for span in &report.spans {
++            let end = span.start_offset_ns + span.duration_ns;
++            if let Some(parent) = span.parent_id {
++                let p = by_id[&parent];
++                assert!(span.start_offset_ns >= p.start_offset_ns);
++                assert!(end <= p.start_offset_ns + p.duration_ns);
++                let last = ends.entry(parent).or_insert(p.start_offset_ns);
++                assert!(span.start_offset_ns >= *last);
++                *last = end;
++            }
++        }
++        assert_eq!(report.spans.len(), 8193);
++    }
++}
+diff --git a/telos-observability/src/phase.rs b/telos-observability/src/phase.rs
+index 17f5fa656..47d840b48 100644
+--- a/telos-observability/src/phase.rs
++++ b/telos-observability/src/phase.rs
+@@ -76,6 +76,128 @@ pub enum PerfPhase {
+     UniverseArtifactContainerValidation,
+     #[serde(rename = "universe_artifact.section_validation")]
+     UniverseArtifactSectionValidation,
++    #[serde(rename = "universe_artifact.section_staging")]
++    UniverseArtifactSectionStaging,
++    #[serde(rename = "universe_artifact.module_world.decode")]
++    UniverseArtifactModuleDecode,
++    #[serde(rename = "universe_artifact.module_world.materialize")]
++    UniverseArtifactModuleMaterialize,
++    #[serde(rename = "universe_artifact.semantic_world.decode")]
++    UniverseArtifactSemanticDecode,
++    #[serde(rename = "universe_artifact.semantic_world.execution_authority")]
++    UniverseArtifactExecutionAuthority,
++    #[serde(rename = "universe_artifact.attributes.decode")]
++    UniverseArtifactAttributesDecode,
++    #[serde(rename = "universe_artifact.query_image.decode")]
++    UniverseArtifactQueryDecode,
++    #[serde(rename = "universe_artifact.query_image.validate")]
++    UniverseArtifactQueryValidate,
++    #[serde(rename = "universe_artifact.query_image.product_references")]
++    UniverseArtifactQueryReferences,
++    #[serde(rename = "universe_artifact.query_image.structural_fingerprints")]
++    UniverseArtifactQueryFingerprints,
++    #[serde(rename = "universe_artifact.semantic_world.validate_and_import")]
++    UniverseArtifactSemanticImport,
++    #[serde(rename = "artifact.semantic_import.wire_validation")]
++    ArtifactSemanticImportWireValidation,
++    #[serde(rename = "artifact.semantic_import.execution_authority")]
++    ArtifactSemanticImportExecutionAuthority,
++    #[serde(rename = "artifact.semantic_import.type_graph")]
++    ArtifactSemanticImportTypeGraph,
++    #[serde(rename = "artifact.semantic_import.structural_contracts")]
++    ArtifactSemanticImportStructuralContracts,
++    #[serde(rename = "artifact.semantic_import.static_values")]
++    ArtifactSemanticImportStaticValues,
++    #[serde(rename = "artifact.semantic_import.callable_signatures")]
++    ArtifactSemanticImportCallableSignatures,
++    #[serde(rename = "artifact.semantic_import.trait_surfaces")]
++    ArtifactSemanticImportTraitSurfaces,
++    #[serde(rename = "artifact.semantic_import.dispatch_and_fields")]
++    ArtifactSemanticImportDispatchAndFields,
++    #[serde(rename = "artifact.semantic_import.conditional_inherent")]
++    ArtifactSemanticImportConditionalInherent,
++    #[serde(rename = "artifact.semantic_import.conformance_heads")]
++    ArtifactSemanticImportConformanceHeads,
++    #[serde(rename = "artifact.semantic_import.witness_plans")]
++    ArtifactSemanticImportWitnessPlans,
++    #[serde(rename = "artifact.semantic_import.callable_analyses")]
++    ArtifactSemanticImportCallableAnalyses,
++    #[serde(rename = "artifact.semantic_import.derived_conformance")]
++    ArtifactSemanticImportDerivedConformance,
++    #[serde(rename = "artifact.semantic_import.constructors")]
++    ArtifactSemanticImportConstructors,
++    #[serde(rename = "artifact.semantic_import.associated_and_static")]
++    ArtifactSemanticImportAssociatedAndStatic,
++    #[serde(rename = "artifact.semantic_import.formal_projection")]
++    ArtifactSemanticImportFormalProjection,
++    #[serde(rename = "artifact.semantic_import.snapshot")]
++    ArtifactSemanticImportSnapshot,
++    #[serde(rename = "artifact.semantic_import.owner_indexes")]
++    ArtifactSemanticImportOwnerIndexes,
++    #[serde(rename = "artifact.semantic_import.completion")]
++    ArtifactSemanticImportCompletion,
++    #[serde(rename = "universe_artifact.metadata.decode")]
++    UniverseArtifactMetadataDecode,
++    #[serde(rename = "universe_artifact.query_image.reconstruct")]
++    UniverseArtifactQueryReconstruct,
++    #[serde(rename = "universe_artifact.metadata.materialize")]
++    UniverseArtifactMetadataMaterialize,
++    #[serde(rename = "universe_artifact.formal_image")]
++    UniverseArtifactFormalImage,
++    #[serde(rename = "universe_artifact.executable.decode")]
++    UniverseArtifactExecutableDecode,
++    #[serde(rename = "universe_artifact.executable.validate")]
++    UniverseArtifactExecutableValidate,
++    #[serde(rename = "semantic.signature.contract.request")]
++    SignatureContractRequest,
++    #[serde(rename = "semantic.signature.field.request")]
++    SignatureFieldRequest,
++    #[serde(rename = "semantic.signature.preparation")]
++    SignaturePreparation,
++    #[serde(rename = "semantic.signature.source_lookup")]
++    SignatureSourceLookup,
++    #[serde(rename = "semantic.signature.input_fingerprint")]
++    SignatureInputFingerprint,
++    #[serde(rename = "semantic.signature.initializer_discovery")]
++    SignatureInitializerDiscovery,
++    #[serde(rename = "semantic.signature.reuse_validation")]
++    SignatureReuseValidation,
++    #[serde(rename = "semantic.signature.formation")]
++    SignatureFormation,
++    #[serde(rename = "semantic.signature.context_setup")]
++    SignatureContextSetup,
++    #[serde(rename = "checker.context.native_dispatch")]
++    CheckerNativeDispatch,
++    #[serde(rename = "checker.context.native_dispatch_reuse")]
++    CheckerNativeDispatchReuse,
++    #[serde(rename = "checker.context.native_availability")]
++    CheckerNativeAvailability,
++    #[serde(rename = "checker.context.initialize")]
++    CheckerContextInitialize,
++    #[serde(rename = "artifact.executable_validation.wire")]
++    ExecutableWireValidation,
++    #[serde(rename = "artifact.executable_validation.context")]
++    ExecutableContext,
++    #[serde(rename = "artifact.executable_validation.coverage")]
++    ExecutableCoverage,
++    #[serde(rename = "artifact.executable_validation.classes")]
++    ExecutableClasses,
++    #[serde(rename = "artifact.executable_validation.prototypes")]
++    ExecutablePrototypes,
++    #[serde(rename = "artifact.executable_validation.provenance")]
++    ExecutableProvenance,
++    #[serde(rename = "artifact.executable_validation.semantic_roots")]
++    ExecutableSemanticRoots,
++    #[serde(rename = "artifact.executable_validation.sites")]
++    ExecutableSites,
++    #[serde(rename = "artifact.executable_validation.routes")]
++    ExecutableRoutes,
++    #[serde(rename = "artifact.executable_validation.wrappers")]
++    ExecutableWrappers,
++    #[serde(rename = "artifact.executable_validation.static_getters")]
++    ExecutableStaticGetters,
++    #[serde(rename = "semantic.signature.publication")]
++    SignaturePublication,
+     #[serde(rename = "universe_artifact.relocation")]
+     UniverseArtifactRelocation,
+     #[serde(rename = "universe_artifact.publication")]
+diff --git a/telos-semantic/src/artifact/import.rs b/telos-semantic/src/artifact/import.rs
+index 3c10100a7..e1eae5819 100644
+--- a/telos-semantic/src/artifact/import.rs
++++ b/telos-semantic/src/artifact/import.rs
+@@ -3271,7 +3271,8 @@ fn import_checked_case_call_transfer(
+             formal_index: usize::try_from(argument.formal_index).map_err(|_| referential("checked case call formal index exceeds address space"))?,
+         });
+     }
+-    let carrier = *argument_bindings.get(row.carrier_argument_index as usize)
++    let carrier = *argument_bindings
++        .get(row.carrier_argument_index as usize)
+         .ok_or_else(|| referential("checked case call carrier argument is absent"))?;
+     Ok(CheckedCaseCallTransfer {
+         target: import_stable_callable_with_allocation_budget(&row.target, allocations)?,
+@@ -6718,8 +6719,11 @@ pub(super) fn import_callable_analysis_records(
+                     knowledge: fact.knowledge,
+                     callable: fact.callable,
+                     call_specialization: take_sparse(&mut specializations, wire.ordinal),
+-                    checked_case_call_transfer: record.checked_case_calls.0
+-                        .binary_search_by_key(&wire.ordinal, |row| row.expression).ok()
++                    checked_case_call_transfer: record
++                        .checked_case_calls
++                        .0
++                        .binary_search_by_key(&wire.ordinal, |row| row.expression)
++                        .ok()
+                         .map(|index| import_checked_case_call_transfer(&record.checked_case_calls.0[index], body, relocation, &mut child))
+                         .transpose()?,
+                     conditional_dispatch: fact.conditional_dispatch,
+@@ -6729,8 +6733,11 @@ pub(super) fn import_callable_analysis_records(
+                     alternate_conditional_capability: None,
+                     trait_dispatch: authority.trait_dispatch,
+                     case_trait_dispatch,
+-                    checked_case_operator: record.checked_case_operators.rows
+-                        .binary_search_by_key(&wire.ordinal, |row| row.expression).ok()
++                    checked_case_operator: record
++                        .checked_case_operators
++                        .rows
++                        .binary_search_by_key(&wire.ordinal, |row| row.expression)
++                        .ok()
+                         .map(|index| import_checked_case_operator(&record.checked_case_operators.rows[index].operator)),
+                     trait_dispatch_candidates: authority.trait_dispatch_candidates,
+                     contextual_realization: authority.contextual_realization,
+@@ -6763,11 +6770,7 @@ pub(super) fn import_callable_analysis_records(
+                 import_checked_case_result_binding(result, body, relocation, &mut child)?,
+             ));
+         }
+-        let checked_case_result_bindings = import_analysis_map(
+-            checked_case_result_bindings,
+-            &mut child,
+-            "checked case result binding rows are not canonical",
+-        )?;
++        let checked_case_result_bindings = import_analysis_map(checked_case_result_bindings, &mut child, "checked case result binding rows are not canonical")?;
+         record_callable_import_allocation_diagnostic_stage(6, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
+         let resolutions = import_callable_resolution_authority(record, body, relocation, store, source_plan_fingerprints, limits, &mut child)?;
+         record_callable_import_allocation_diagnostic_stage(7, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
+@@ -8124,7 +8127,26 @@ fn validate_and_import_semantic_world_inner_scoped(
+     limits: &ValidationLimits,
+     allocations: &mut AllocationBudget,
+ ) -> Result<ValidatedSemanticParts, ArtifactError> {
++    #[cfg(feature = "perf-observability")]
++    let import_perf = telos_observability::PerfContext::current_thread();
++    #[cfg(feature = "perf-observability")]
++    let mut import_span = None::<(telos_observability::PerfContextInstallGuard, telos_observability::PerfSpanGuard)>;
++    macro_rules! import_stage {
++        ($phase:ident) => {
++            #[cfg(feature = "perf-observability")]
++            if import_perf.collects_details() {
++                if let Some((context, span)) = import_span.take() {
++                    drop(context);
++                    span.finish(telos_observability::PerfOutcome::Success);
++                }
++                let span = import_perf.span(telos_observability::PerfPhase::$phase);
++                let context = span.child_context().install_current_thread();
++                import_span = Some((context, span));
++            }
++        };
++    }
+     record_import_allocation_diagnostic_stage(0, allocations);
++    import_stage!(ArtifactSemanticImportWireValidation);
+     // The wire's deferred references are resolved only against the admitted
+     // prefix, with the exact stable-owner relocation and its allocation budget.
+     let owner_catalog = match (module_world, projects) {
+@@ -8150,7 +8172,9 @@ fn validate_and_import_semantic_world_inner_scoped(
+     };
+     use telos_compiler_artifact::semantic::world::InvocationTargetV1;
+     let validate_upstream_structural = |target: &InvocationTargetV1, budget: &mut AllocationBudget| {
+-        let catalog = owner_catalog.as_ref().ok_or_else(|| referential("external structural invocation requires a module owner catalog"))?;
++        let catalog = owner_catalog
++            .as_ref()
++            .ok_or_else(|| referential("external structural invocation requires a module owner catalog"))?;
+         let owner = match target {
+             InvocationTargetV1::VariantConstructor { variant } => &variant.owner,
+             InvocationTargetV1::DataConstructor { owner } | InvocationTargetV1::DataComponent { owner, .. } => owner,
+@@ -8164,15 +8188,23 @@ fn validate_and_import_semantic_world_inner_scoped(
+             InvocationTargetV1::VariantConstructor { variant } => {
+                 let selector = import_stable_selector_with_allocation_budget(&variant.selector, budget)?;
+                 let id = crate::identity::VariantId::new(declaration, selector);
+-                upstream_static_contracts.variant_info(&id).is_some_and(|info| info.id == id && info.constructor.is_some())
++                upstream_static_contracts
++                    .variant_info(&id)
++                    .is_some_and(|info| info.id == id && info.constructor.is_some())
+             }
+             InvocationTargetV1::DataConstructor { .. } => upstream_static_contracts.data_info(&declaration).is_some_and(|info| info.owner == declaration),
+-            InvocationTargetV1::DataComponent { index, .. } => upstream_static_contracts.data_info(&declaration).is_some_and(|info| {
+-                info.owner == declaration && (*index as usize) < info.components.len()
+-            }),
++            InvocationTargetV1::DataComponent { index, .. } => upstream_static_contracts
++                .data_info(&declaration)
++                .is_some_and(|info| info.owner == declaration && (*index as usize) < info.components.len()),
+             InvocationTargetV1::Behavioral { .. } => unreachable!(),
+         };
+-        if admitted { Ok(()) } else { Err(referential(format!("external structural invocation has no exact admitted authority: {target:?}"))) }
++        if admitted {
++            Ok(())
++        } else {
++            Err(referential(format!(
++                "external structural invocation has no exact admitted authority: {target:?}"
++            )))
++        }
+     };
+     world.validate_with_scoped_invocation_authority(
+         limits,
+@@ -8183,6 +8215,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+     )?;
+     ensure_complete_callable_analysis_payload(&world.callable_analyses)?;
+     record_import_allocation_diagnostic_stage(1, allocations);
++    import_stage!(ArtifactSemanticImportExecutionAuthority);
+     let (import_phase_products, generated_runtime_requirements) = match module_world {
+         Some(module_world) => import_module_execution_authority(&world.module_execution_authority, module_world, allocations)?,
+         None if world.module_execution_authority.import_phase_products.is_empty()
+@@ -8204,6 +8237,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         ));
+     }
+     record_import_allocation_diagnostic_stage(2, allocations);
++    import_stage!(ArtifactSemanticImportTypeGraph);
+     // 3. Checked TypeRelocation. Multi-artifact callers may supply a private
+     // receiving candidate; legacy callers retain the exact fresh-store path.
+     let (mut type_store, type_relocation) = if let Some(receiver) = receiving_type_store.as_deref_mut() {
+@@ -8220,6 +8254,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         TypeStore::import_type_graph_with_owner_catalog_and_allocation_budget(&world.type_graph, owner_catalog.as_ref(), limits, allocations)?
+     };
+     record_import_allocation_diagnostic_stage(3, allocations);
++    import_stage!(ArtifactSemanticImportStructuralContracts);
+ 
+     // 4. Structural primary contracts (shells, hierarchy, aliases, data/enum contracts, signatures)
+     let structural_contracts = import_structural_primary_contracts_with_owner_catalog(
+@@ -8244,6 +8279,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         .map_err(|error| referential(format!("invalid paired static value capability: {error}")))?;
+     validate_wire_test_carriers(&world, &type_store, &type_relocation, &structural_contracts, upstream_static_contracts, limits)?;
+     record_import_allocation_diagnostic_stage(4, allocations);
++    import_stage!(ArtifactSemanticImportStaticValues);
+ 
+     // 5. Checked StaticValueStore relocation. Shared-generation callers use a
+     // private candidate while legacy imports retain the fresh-store path.
+@@ -8278,6 +8314,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         )?
+     };
+     record_import_allocation_diagnostic_stage(5, allocations);
++    import_stage!(ArtifactSemanticImportCallableSignatures);
+ 
+     // Cross-validate pending static references
+     validate_pending_static_references(&world.structural_contracts, &static_relocation)?;
+@@ -8347,6 +8384,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+     #[cfg(feature = "allocation-diagnostics")]
+     record_callable_import_allocation_diagnostic_stage(58, allocations, &mut callable_table_previous_observed, &mut callable_table_previous_ledger);
+     record_import_allocation_diagnostic_stage(6, allocations);
++    import_stage!(ArtifactSemanticImportTraitSurfaces);
+ 
+     // 10. Reconstruct trait surfaces and trait headers (P7.T7.B)
+     let mut trait_surface_entries = allocations
+@@ -8540,6 +8578,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+             crate::parent_map::FrozenParentMapError::DuplicateKey => referential("trait header owner is duplicated after identity relocation"),
+         })?;
+     record_import_allocation_diagnostic_stage(7, allocations);
++    import_stage!(ArtifactSemanticImportDispatchAndFields);
+ 
+     // 11. Reconstruct surfaces, dispatch resolver, and field signatures (P7.T7.B)
+     let field_signature_capacity = world
+@@ -8722,6 +8761,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         },
+     )?;
+     record_import_allocation_diagnostic_stage(8, allocations);
++    import_stage!(ArtifactSemanticImportConditionalInherent);
+ 
+     let domain_count = world
+         .conditional_inherent_sets
+@@ -8835,6 +8875,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         .with_frozen_conditional_import_entries(conditional_member_entries, inherent_domain_entries, allocations)
+         .map_err(map_dispatch_import_error)?;
+     record_import_allocation_diagnostic_stage(9, allocations);
++    import_stage!(ArtifactSemanticImportConformanceHeads);
+     // 12. Reconstruct immutable conformance heads without source B-tree indexes.
+     let mut conformance_entries = allocations
+         .vector::<(crate::identity::ConformanceHeadId, crate::impls::ConformanceContribution)>(world.conformance_heads.len())
+@@ -8890,6 +8931,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+             crate::parent_map::FrozenParentMapError::DuplicateKey => referential("conformance head is duplicated after identity relocation"),
+         })?;
+     record_import_allocation_diagnostic_stage(10, allocations);
++    import_stage!(ArtifactSemanticImportWitnessPlans);
+ 
+     #[cfg(feature = "allocation-diagnostics")]
+     let mut witness_diagnostic_previous_observed = telos_type_meta::allocation::current_observed_bytes().unwrap_or(0);
+@@ -9087,6 +9129,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         &mut witness_diagnostic_previous_ledger,
+     );
+     record_import_allocation_diagnostic_stage(11, allocations);
++    import_stage!(ArtifactSemanticImportCallableAnalyses);
+ 
+     let (callable_analyses, callable_binding_ranges) = import_callable_analysis_records(
+         &world.callable_analyses,
+@@ -9100,6 +9143,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         allocations,
+     )?;
+     record_import_allocation_diagnostic_stage(12, allocations);
++    import_stage!(ArtifactSemanticImportDerivedConformance);
+ 
+     let mut imported_derived_conformance_rules = allocations
+         .vector::<crate::derived_conformance::DerivedConformanceRule>(world.derived_conformance_rules.len())
+@@ -9132,6 +9176,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         })?;
+ 
+     record_import_allocation_diagnostic_stage(13, allocations);
++    import_stage!(ArtifactSemanticImportConstructors);
+ 
+     let mut constructor_entries = allocations.vector(world.constructor_initializations.len()).map_err(allocation_error)?;
+     for rec in &world.constructor_initializations {
+@@ -9195,6 +9240,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         crate::signature::ConstructorInitializationTable::from_frozen_entries_with_allocation_budget(constructor_entries, allocations)
+             .map_err(frozen_ordered_map_error)?;
+     record_import_allocation_diagnostic_stage(14, allocations);
++    import_stage!(ArtifactSemanticImportAssociatedAndStatic);
+ 
+     let ImportedAssociatedAuthority {
+         associated_surfaces,
+@@ -9220,6 +9266,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+     let static_constants = import_static_constant_owners(&world.static_constants, &static_relocation, &type_relocation, allocations)?;
+     let module_static_bindings = import_module_static_binding_indexes(&world.module_static_bindings, &world.callable_analyses, &type_relocation, allocations)?;
+     record_import_allocation_diagnostic_stage(15, allocations);
++    import_stage!(ArtifactSemanticImportFormalProjection);
+ 
+     let surfaces = dispatch_resolver.surfaces().clone();
+     let formal_projection = crate::presentation::FormalSemanticProjection::from_callable_analysis_table_with_binding_ranges_and_allocation_budget(
+@@ -9234,6 +9281,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+     })?;
+     let formal_projection = allocations.arc(formal_projection).map_err(allocation_error)?;
+     record_import_allocation_diagnostic_stage(16, allocations);
++    import_stage!(ArtifactSemanticImportSnapshot);
+     let imported_attributes = match attributes {
+         Some(attr_section) => super::attribute_import::import_semantic_attributes(
+             &attr_section.semantic_modules,
+@@ -9407,6 +9455,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+     // source-free image completeness check and final snapshot promotion.
+     let snapshot = allocations.arc(snapshot).map_err(allocation_error)?;
+     record_import_allocation_diagnostic_stage(17, allocations);
++    import_stage!(ArtifactSemanticImportOwnerIndexes);
+ 
+     // Build secondary owner indexes in a single O(N) pass (P7.T8)
+     let mut declarations = allocations
+@@ -9423,6 +9472,7 @@ fn validate_and_import_semantic_world_inner_scoped(
+         enums_by_module: import_module_owner_index(enums, allocations)?,
+     };
+     record_import_allocation_diagnostic_stage(18, allocations);
++    import_stage!(ArtifactSemanticImportCompletion);
+ 
+     record_import_allocation_diagnostic_stage(19, allocations);
+     let parts = ValidatedSemanticParts {
+@@ -9440,6 +9490,11 @@ fn validate_and_import_semantic_world_inner_scoped(
+     if let Some(receiver) = receiving_static_values {
+         *receiver = parts.static_values.as_ref().clone();
+     }
++    #[cfg(feature = "perf-observability")]
++    if let Some((context, span)) = import_span.take() {
++        drop(context);
++        span.finish(telos_observability::PerfOutcome::Success);
++    }
+     Ok(parts)
+ }
+ 
+diff --git a/telos-semantic/src/checker/context.rs b/telos-semantic/src/checker/context.rs
+index f6f07099c..d4be42c86 100644
+--- a/telos-semantic/src/checker/context.rs
++++ b/telos-semantic/src/checker/context.rs
+@@ -16,6 +16,7 @@ use crate::identity::{
+ };
+ use crate::signature::FieldSignatureTable;
+ use crate::surface::DeclarationSurface;
++use crate::types::TypeView;
+ use crate::types::annotation::{ModuleRouteResolution, TypeFormResolution, TypeFormationSite, TypeLevelBinding, TypeResolver};
+ use crate::types::denotation::{SemanticDenotation, ValueSemanticFact};
+ use crate::types::evidence::{ContractAssumptionEligibility, EvidenceOrigin, TypeKnowledge, UnknownReason};
+@@ -25,8 +26,9 @@ use crate::types::outcome::{DynamicBoundaryObligation, RelationOutcome};
+ use crate::types::relation::{TypeHierarchy, check_assignability_bounded, check_knowledge_against_type_bounded};
+ use crate::types::rigid::{LocalConstraint, LocalType, RigidArena};
+ use crate::types::specialization::SpecializationControl;
+-use crate::types::specialization::{ReceiverSpecialization, ReceiverSpecializationFailure, project_direct_supertype, projected_owner_environment, specialize_receiver_to_owner};
+-use crate::types::TypeView;
++use crate::types::specialization::{
++    ReceiverSpecialization, ReceiverSpecializationFailure, project_direct_supertype, projected_owner_environment, specialize_receiver_to_owner,
++};
+ use crate::types::store::{TypeData, TypeStore};
+ use std::cell::RefCell;
+ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+@@ -42,6 +44,127 @@ use telos_native_surface::NATIVE_SURFACES;
+ /// publication boundaries. Do not flip this gate independently of that work.
+ const CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED: bool = true;
+ 
++/// Retain first-occurrence order while resolving each distinct native owner once.
++fn native_core_available(resolver: &dyn TypeResolver, declarations: &DeclarationTypeTable, module: &ModuleId) -> bool {
++    static OWNERS: std::sync::OnceLock<Vec<telos_native_meta::UniverseKey>> = std::sync::OnceLock::new();
++    OWNERS
++        .get_or_init(|| {
++            let mut owners = Vec::new();
++            for record in NATIVE_SURFACES.iter() {
++                if !owners.contains(&record.owner()) {
++                    owners.push(record.owner());
++                }
++            }
++            owners
++        })
++        .iter()
++        .all(|&key| {
++            let owner = resolver
++                .resolve_type_name(module, key.name(), &[])
++                .unwrap_or_else(|| crate::core_surface::universe_declaration(key));
++            declarations.form(&owner).is_some()
++        })
++}
++
++struct NativeSignatureDispatch {
++    dispatch: SurfaceDispatchResolver,
++    // Replay native binder registrations in catalog order, preserving the
++    // current owner/index mapping and source attachments of the old constructor.
++    binders: Vec<(crate::types::id::TypeParameterId, crate::types::parameter::TypeParameterData)>,
++    store_id: crate::types::id::TypeStoreId,
++    types: usize,
++    kinds: usize,
++    parameters: usize,
++}
++
++/// One signature phase of a single candidate workspace update. The declaration
++/// table is borrowed immutably and only the caller's one append-only working
++/// store is used. Never retain across revisions or divergent store clones.
++pub(crate) struct NativeSignatureContextCache<'d> {
++    declarations: &'d DeclarationTypeTable,
++    complete: Option<NativeSignatureDispatch>,
++    incomplete: Option<NativeSignatureDispatch>,
++}
++
++impl<'d> NativeSignatureContextCache<'d> {
++    pub(crate) fn new(declarations: &'d DeclarationTypeTable) -> Self {
++        Self {
++            declarations,
++            complete: None,
++            incomplete: None,
++        }
++    }
++
++    fn dispatch(&mut self, store: &mut TypeStore, resolver: &dyn TypeResolver, module: &ModuleId) -> &SurfaceDispatchResolver {
++        #[cfg(feature = "perf-observability")]
++        let perf = telos_observability::PerfContext::current_thread();
++        #[cfg(feature = "perf-observability")]
++        let availability = perf
++            .collects_details()
++            .then(|| perf.span(telos_observability::PerfPhase::CheckerNativeAvailability));
++        // Resolve in the actual module/projection resolver on every request.
++        let complete = native_core_available(resolver, self.declarations, module);
++        #[cfg(feature = "perf-observability")]
++        if let Some(span) = availability {
++            span.finish(telos_observability::PerfOutcome::Success);
++        }
++        let entry = if complete { &mut self.complete } else { &mut self.incomplete };
++        #[cfg(feature = "perf-observability")]
++        let reuse = perf
++            .collects_details()
++            .then(|| perf.span(telos_observability::PerfPhase::CheckerNativeDispatchReuse));
++        let reusable = entry.as_ref().is_some_and(|cached| {
++            // The scoped caller guarantees the canonical store prefix. These
++            // additional checks reject resets/truncation and binder ID drift.
++            cached.store_id == store.id()
++                && cached.types <= store.type_count()
++                && cached.kinds <= store.kind_count()
++                && cached.parameters <= store.parameter_count()
++                && cached.binders.iter().all(|(id, data)| store.intern_type_parameter(data.clone()) == *id)
++        });
++        #[cfg(feature = "perf-observability")]
++        if let Some(mut span) = reuse {
++            span.tag("hit", reusable.to_string());
++            span.finish(telos_observability::PerfOutcome::Success);
++        }
++        if !reusable {
++            #[cfg(feature = "perf-observability")]
++            let span = perf
++                .collects_details()
++                .then(|| perf.span(telos_observability::PerfPhase::CheckerNativeDispatch));
++            let mut dispatch = SurfaceDispatchResolver::new();
++            let mut binders = Vec::new();
++            if complete {
++                let report = register_native_surfaces(store, self.declarations, resolver, module, &mut dispatch)
++                    .expect("canonical native surface must import during checking");
++                for (_, signature) in &report.callable_signatures {
++                    if let Some(generics) = &signature.generics {
++                        for &id in &generics.parameters {
++                            let mut data = store.type_parameter(id).clone();
++                            data.source = None;
++                            binders.push((id, data));
++                        }
++                    }
++                }
++            }
++            ensure_core_object_type_tests(store, self.declarations, &mut dispatch);
++            *entry = Some(NativeSignatureDispatch {
++                dispatch,
++                binders,
++                store_id: store.id(),
++                types: store.type_count(),
++                kinds: store.kind_count(),
++                parameters: store.parameter_count(),
++            });
++            #[cfg(feature = "perf-observability")]
++            if let Some(span) = span {
++                span.finish(telos_observability::PerfOutcome::Success);
++            }
++        }
++        &entry.as_ref().expect("native dispatch initialized").dispatch
++    }
++}
++
+ /// Storage abstraction for dispatch resolver avoiding per-callable cloning.
+ ///
+ /// Borrowed workspace dispatch remains read-only until a checker operation needs
+@@ -119,10 +242,7 @@ pub(crate) struct FiniteGrantKey {
+ pub(crate) enum FiniteGrantError {
+     Cancelled,
+     BudgetExceeded(BudgetReport),
+-    ExtentMismatch {
+-        recorded_steps: u64,
+-        requested_steps: u64,
+-    },
++    ExtentMismatch { recorded_steps: u64, requested_steps: u64 },
+ }
+ 
+ /// Shared control for one callable/query semantic analysis.
+@@ -187,12 +307,7 @@ impl CheckerControl {
+     /// Idempotently grants finite-iteration steps once per semantic iteration
+     /// instance (`key`), failing closed on cancellation, arithmetic overflow,
+     /// or conflicting extent without mutating the grant ledger or budget.
+-    pub(crate) fn grant_finite_iteration_steps(
+-        &self,
+-        key: FiniteGrantKey,
+-        item_count: usize,
+-        steps_per_item: u64,
+-    ) -> Result<bool, FiniteGrantError> {
++    pub(crate) fn grant_finite_iteration_steps(&self, key: FiniteGrantKey, item_count: usize, steps_per_item: u64) -> Result<bool, FiniteGrantError> {
+         if self.is_cancelled() {
+             return Err(FiniteGrantError::Cancelled);
+         }
+@@ -201,11 +316,7 @@ impl CheckerControl {
+             .and_then(|count| count.checked_mul(steps_per_item))
+             .ok_or_else(|| {
+                 let b = self.budget.borrow();
+-                FiniteGrantError::BudgetExceeded(BudgetReport::new(
+-                    crate::types::outcome::BudgetKind::Steps,
+-                    b.max_steps,
+-                    b.steps_taken,
+-                ))
++                FiniteGrantError::BudgetExceeded(BudgetReport::new(crate::types::outcome::BudgetKind::Steps, b.max_steps, b.steps_taken))
+             })?;
+         let mut grants = self.finite_grants.borrow_mut();
+         if let Some(&recorded_steps) = grants.get(&key) {
+@@ -218,10 +329,7 @@ impl CheckerControl {
+                 })
+             };
+         }
+-        self.budget
+-            .borrow_mut()
+-            .checked_grant_steps(steps)
+-            .map_err(FiniteGrantError::BudgetExceeded)?;
++        self.budget.borrow_mut().checked_grant_steps(steps).map_err(FiniteGrantError::BudgetExceeded)?;
+         grants.insert(key, steps);
+         Ok(true)
+     }
+@@ -1844,19 +1952,59 @@ impl<'a> CheckingContext<'a> {
+         current_module: ModuleId,
+     ) -> Self {
+         let mut dispatch = SurfaceDispatchResolver::new();
+-        let has_complete_native_core = NATIVE_SURFACES.iter().all(|record| {
+-            let owner = resolver
+-                .resolve_type_name(&current_module, record.owner().name(), &[])
+-                .unwrap_or_else(|| crate::core_surface::universe_declaration(record.owner()));
+-            declarations.form(&owner).is_some()
+-        });
++        #[cfg(feature = "perf-observability")]
++        let perf = telos_observability::PerfContext::current_thread();
++        #[cfg(feature = "perf-observability")]
++        let availability_span = perf
++            .collects_details()
++            .then(|| perf.span(telos_observability::PerfPhase::CheckerNativeAvailability));
++        let has_complete_native_core = native_core_available(resolver, declarations, &current_module);
++        #[cfg(feature = "perf-observability")]
++        if let Some(span) = availability_span {
++            span.finish(telos_observability::PerfOutcome::Success);
++        }
++        #[cfg(feature = "perf-observability")]
++        let native_span = perf
++            .collects_details()
++            .then(|| perf.span(telos_observability::PerfPhase::CheckerNativeDispatch));
+         if has_complete_native_core {
+             register_native_surfaces(store, declarations, resolver, &current_module, &mut dispatch)
+                 .expect("canonical native surface must import during checking");
+         }
+         ensure_core_object_type_tests(store, declarations, &mut dispatch);
+ 
+-        Self::new_with_dispatch(store, hierarchy, resolver, declarations, dispatch, current_module)
++        #[cfg(feature = "perf-observability")]
++        if let Some(span) = native_span {
++            span.finish(telos_observability::PerfOutcome::Success);
++        }
++        #[cfg(feature = "perf-observability")]
++        let initialize_span = perf
++            .collects_details()
++            .then(|| perf.span(telos_observability::PerfPhase::CheckerContextInitialize));
++        let context = Self::new_with_dispatch(store, hierarchy, resolver, declarations, dispatch, current_module);
++        #[cfg(feature = "perf-observability")]
++        if let Some(span) = initialize_span {
++            span.finish(telos_observability::PerfOutcome::Success);
++        }
++        context
++    }
++
++    /// Borrow the exact native-only authority, not the evolving workspace dispatch.
++    pub(crate) fn new_for_signature(
++        store: &'a mut TypeStore,
++        hierarchy: &'a dyn TypeHierarchy,
++        resolver: &'a dyn TypeResolver,
++        declarations: &'a DeclarationTypeTable,
++        current_module: ModuleId,
++        cache: Option<&'a mut NativeSignatureContextCache<'_>>,
++    ) -> Self {
++        if let Some(cache) = cache {
++            assert!(std::ptr::eq(declarations, cache.declarations));
++            let dispatch = cache.dispatch(store, resolver, &current_module);
++            Self::new_with_dispatch_ref(store, hierarchy, resolver, declarations, dispatch, current_module)
++        } else {
++            Self::new(store, hierarchy, resolver, declarations, current_module)
++        }
+     }
+ 
+     pub fn new_with_dispatch(
+@@ -3253,10 +3401,7 @@ impl<'a> CheckingContext<'a> {
+         context: super::expression::CaseCallTransferContext,
+         operation: impl FnOnce(&mut Self) -> R,
+     ) -> R {
+-        let previous = self
+-            .active_case_witness
+-            .as_mut()
+-            .map(|witness| witness.replace_transfer_context(context));
++        let previous = self.active_case_witness.as_mut().map(|witness| witness.replace_transfer_context(context));
+         let result = operation(self);
+         if let (Some(previous), Some(witness)) = (previous, self.active_case_witness.as_mut()) {
+             witness.replace_transfer_context(previous);
+@@ -3475,11 +3620,7 @@ impl<'a> CheckingContext<'a> {
+         }
+         self.control_terminal
+             .record(crate::checker::analysis::AnalysisControlTerminal::from_analysis_status(&status));
+-        if self
+-            .terminal_status
+-            .as_ref()
+-            .is_none_or(|current| status.precedence() > current.precedence())
+-        {
++        if self.terminal_status.as_ref().is_none_or(|current| status.precedence() > current.precedence()) {
+             self.terminal_status = Some(status);
+         }
+     }
+@@ -3489,7 +3630,10 @@ impl<'a> CheckingContext<'a> {
+     pub(crate) fn promote_callable_status(
+         &self,
+         status: crate::checker::analysis::CallableAnalysisStatus,
+-    ) -> (crate::checker::analysis::CallableAnalysisStatus, crate::checker::analysis::AnalysisControlTerminal) {
++    ) -> (
++        crate::checker::analysis::CallableAnalysisStatus,
++        crate::checker::analysis::AnalysisControlTerminal,
++    ) {
+         use crate::checker::analysis::{AnalysisControlTerminal, CallableAnalysisStatus};
+         match &self.control_terminal {
+             AnalysisControlTerminal::InternalFailure(incident) => (
+@@ -3497,10 +3641,9 @@ impl<'a> CheckingContext<'a> {
+                 AnalysisControlTerminal::InternalFailure(*incident),
+             ),
+             AnalysisControlTerminal::Cancelled => (CallableAnalysisStatus::Cancelled, AnalysisControlTerminal::Cancelled),
+-            AnalysisControlTerminal::BudgetExceeded(report) => (
+-                CallableAnalysisStatus::BudgetExceeded,
+-                AnalysisControlTerminal::BudgetExceeded(report.clone()),
+-            ),
++            AnalysisControlTerminal::BudgetExceeded(report) => {
++                (CallableAnalysisStatus::BudgetExceeded, AnalysisControlTerminal::BudgetExceeded(report.clone()))
++            }
+             AnalysisControlTerminal::None => (status, AnalysisControlTerminal::None),
+         }
+     }
+@@ -3512,9 +3655,9 @@ impl<'a> CheckingContext<'a> {
+             .and_then(|binding| self.flow.get_binding(binding))
+             .and_then(|state| state.explanation);
+         let hierarchy = &self.hierarchy;
+-        let outcome = self
+-            .control
+-            .relation(|budget, cancel| crate::checker::flow::transfer::apply_predicate_with_control(&mut self.flow, predicate, self.store, hierarchy, budget, cancel));
++        let outcome = self.control.relation(|budget, cancel| {
++            crate::checker::flow::transfer::apply_predicate_with_control(&mut self.flow, predicate, self.store, hierarchy, budget, cancel)
++        });
+         match &outcome {
+             crate::checker::flow::PredicateTransfer::Unchanged => {}
+             crate::checker::flow::PredicateTransfer::Cancelled => {
+@@ -4647,18 +4790,11 @@ impl<'a> CheckingContext<'a> {
+         self.staged_case_call_arguments.remove(&id)
+     }
+ 
+-    pub(crate) fn publish_checked_case_call_transfer(
+-        &mut self,
+-        id: ExpressionId,
+-        transfer: crate::checker::analysis::CheckedCaseCallTransfer,
+-    ) {
++    pub(crate) fn publish_checked_case_call_transfer(&mut self, id: ExpressionId, transfer: crate::checker::analysis::CheckedCaseCallTransfer) {
+         self.checked_case_call_transfers.insert(id, transfer);
+     }
+ 
+-    pub(crate) fn peek_checked_case_call_transfer(
+-        &self,
+-        id: ExpressionId,
+-    ) -> Option<&crate::checker::analysis::CheckedCaseCallTransfer> {
++    pub(crate) fn peek_checked_case_call_transfer(&self, id: ExpressionId) -> Option<&crate::checker::analysis::CheckedCaseCallTransfer> {
+         self.checked_case_call_transfers.get(&id)
+     }
+ 
+@@ -5069,23 +5205,15 @@ impl<'a> CheckingContext<'a> {
+         self.local_binding_types.insert(binding, local_type);
+     }
+ 
+-    pub(crate) fn publish_checked_case_result_binding(
+-        &mut self,
+-        relation: crate::checker::analysis::CheckedCaseResultBinding,
+-    ) {
++    pub(crate) fn publish_checked_case_result_binding(&mut self, relation: crate::checker::analysis::CheckedCaseResultBinding) {
+         self.checked_case_result_bindings.insert(relation.binding, relation);
+     }
+ 
+     /// Returns case-result provenance only while the exact binding is in a
+     /// current lexical scope. Completed callable analysis retains the row for
+     /// portable consumers after the lexical scope closes.
+-    pub(crate) fn checked_case_result_binding(
+-        &self,
+-        binding: BindingId,
+-    ) -> Option<&crate::checker::analysis::CheckedCaseResultBinding> {
+-        self.binding_is_live(binding)
+-            .then(|| self.checked_case_result_bindings.get(&binding))
+-            .flatten()
++    pub(crate) fn checked_case_result_binding(&self, binding: BindingId) -> Option<&crate::checker::analysis::CheckedCaseResultBinding> {
++        self.binding_is_live(binding).then(|| self.checked_case_result_bindings.get(&binding)).flatten()
+     }
+ 
+     pub(crate) fn binding_is_live(&self, binding: BindingId) -> bool {
+@@ -7565,9 +7693,9 @@ impl<'a> CheckingContext<'a> {
+             proof_predicates: std::sync::Arc::new(self.proof_predicates),
+             sequence_literals: std::sync::Arc::new(self.sequence_literals),
+             bindings,
+-            checked_case_result_bindings: std::sync::Arc::new(
+-                crate::checker::analysis::CheckedCaseResultBindingIndex::from_source(self.checked_case_result_bindings),
+-            ),
++            checked_case_result_bindings: std::sync::Arc::new(crate::checker::analysis::CheckedCaseResultBindingIndex::from_source(
++                self.checked_case_result_bindings,
++            )),
+             binding_origins,
+             associated_resolutions: std::sync::Arc::new(self.associated_resolutions),
+             callable_reference_resolutions: std::sync::Arc::new(self.callable_reference_resolutions),
+@@ -8131,6 +8259,53 @@ mod tests {
+     use std::rc::Rc;
+     use telos_common::range::SourceRange;
+ 
++    #[test]
++    fn native_signature_cache_restores_binders_and_isolates_incomplete_authority() {
++        use super::{NativeSignatureContextCache, native_core_available};
++        let module = ModuleId::universe_root();
++        let baseline = crate::canonical_baseline::canonical_universe_semantic_baseline();
++        let mut store = baseline.store.clone();
++        let declarations = &baseline.base_declarations;
++        let resolver = SimpleTypeResolver::new();
++        let hierarchy = MapTypeHierarchy::new();
++        assert!(native_core_available(&resolver, declarations, &module));
++        let mut cache = NativeSignatureContextCache::new(declarations);
++        let initial = cache.dispatch(&mut store, &resolver, &module).surfaces().clone();
++        assert!(!initial.is_empty());
++        let binders = cache.complete.as_ref().unwrap().binders.clone();
++        eprintln!("native binder registrations: {}", binders.len());
++        // Simulate an intervening source-owned binder replacing one native
++        // currentness entry, then require native registration semantics back.
++        for (id, data) in &binders {
++            let mut altered = data.clone();
++            altered.name = "changed_source_binder".into();
++            let changed = store.intern_type_parameter(altered);
++            assert_ne!(changed, *id);
++        }
++        {
++            let context = CheckingContext::new_for_signature(&mut store, &hierarchy, &resolver, declarations, module.clone(), Some(&mut cache));
++            assert!(std::sync::Arc::ptr_eq(context.dispatch.surfaces(), &initial));
++            for (id, data) in &binders {
++                assert_eq!(context.store.find_type_parameter_id(&data.owner, data.index), Some(*id));
++                assert_eq!(context.store.type_parameter(*id).source, None);
++            }
++        }
++        let mut shadowed = SimpleTypeResolver::new();
++        let owner = telos_native_surface::NATIVE_SURFACES[0].owner();
++        shadowed.insert(owner.name(), DeclarationId::new(module.clone(), "MissingNativeOwner".into()));
++        assert!(!native_core_available(&shadowed, declarations, &module));
++        let incomplete = cache.dispatch(&mut store, &shadowed, &module).surfaces().clone();
++        assert!(!std::sync::Arc::ptr_eq(&initial, &incomplete));
++        let fresh = CheckingContext::new(&mut store, &hierarchy, &shadowed, declarations, module.clone());
++        assert_eq!(incomplete.iter().map(|(id, surface)| (id.clone(), crate::db::fingerprint::declaration_surface_product_fingerprint(surface, fresh.store))).collect::<Vec<_>>(),
++            fresh.dispatch.surfaces().iter().map(|(id, surface)| (id.clone(), crate::db::fingerprint::declaration_surface_product_fingerprint(surface, fresh.store))).collect::<Vec<_>>());
++        drop(fresh);
++        assert!(std::sync::Arc::ptr_eq(&initial, cache.dispatch(&mut store, &resolver, &module).surfaces()));
++        let fresh = CheckingContext::new(&mut store, &hierarchy, &resolver, declarations, module);
++        assert_eq!(initial.iter().map(|(id, surface)| (id.clone(), crate::db::fingerprint::declaration_surface_product_fingerprint(surface, fresh.store))).collect::<Vec<_>>(),
++            fresh.dispatch.surfaces().iter().map(|(id, surface)| (id.clone(), crate::db::fingerprint::declaration_surface_product_fingerprint(surface, fresh.store))).collect::<Vec<_>>());
++    }
++
+     struct IdentityOnlyTypeResolver(TypeMemberDeclarationId);
+ 
+     impl TypeResolver for IdentityOnlyTypeResolver {
+diff --git a/telos-semantic/src/checker/declaration_signature.rs b/telos-semantic/src/checker/declaration_signature.rs
+index b4853bbd5..f7b73a27d 100644
+--- a/telos-semantic/src/checker/declaration_signature.rs
++++ b/telos-semantic/src/checker/declaration_signature.rs
+@@ -1661,6 +1661,16 @@ pub(crate) fn semantic_contract_for_member_in(
+     member: &ClassMember,
+ ) -> Option<crate::signature::CallableDeclarationContract> {
+     let callable = callable_id_for_member_in(owner, members, member)?;
++    semantic_contract_for_member_as(ctx, owner, member, callable)
++}
++
++/// Form the contract using the exact source identity already resolved by the caller.
++pub(crate) fn semantic_contract_for_member_as(
++    ctx: &mut CheckingContext<'_>,
++    owner: &DeclarationId,
++    member: &ClassMember,
++    callable: CallableId,
++) -> Option<crate::signature::CallableDeclarationContract> {
+     if callable.local.is_primary() {
+         return semantic_contract_for_member(ctx, owner, member);
+     }
+diff --git a/telos-semantic/src/db/query.rs b/telos-semantic/src/db/query.rs
+index ae012afb3..a13545033 100644
+--- a/telos-semantic/src/db/query.rs
++++ b/telos-semantic/src/db/query.rs
+@@ -367,20 +367,53 @@ fn class_definition_for<'a>(unit: &'a ParsedModuleUnit, declaration: &Declaratio
+     })
+ }
+ 
++fn source_callable_member<'a>(class_def: &'a ClassDef, callable: &CallableId) -> Option<&'a telos_ast::ast::ClassMember> {
++    use telos_ast::ast::ClassMember;
++    let owner = callable.declaration_owner();
++    let mut ordinal = 0usize;
++    for member in &class_def.members {
++        let Some(base) = crate::checker::declaration_signature::callable_id_for_member(owner, member) else {
++            continue;
++        };
++        if matches!(member, ClassMember::Initializer(_)) {
++            if base == *callable {
++                return Some(member);
++            }
++        } else if base.same_entry(callable) {
++            if u32::try_from(ordinal).unwrap_or(u32::MAX) == callable.local.0 {
++                return Some(member);
++            }
++            ordinal += 1;
++        }
++    }
++    None
++}
++
++fn source_callable_function<'a>(unit: &'a ParsedModuleUnit, callable: &CallableId) -> Option<&'a telos_ast::ast::FunctionDef> {
++    let mut ordinal = 0u32;
++    for statement in &unit.program.statements {
++        let Statement::Function(function) = statement else { continue };
++        if crate::module_functions::callable_id_for_function(unit.id.clone(), function).is_some_and(|base| base.same_entry(callable)) {
++            if ordinal == callable.local.0 {
++                return Some(function);
++            }
++            ordinal += 1;
++        }
++    }
++    None
++}
++
+ fn callable_source_has_computed_record_key(
+     unit: &ParsedModuleUnit,
+     callable: &CallableId,
++    source_member: Option<&telos_ast::ast::ClassMember>,
+     effective_definition: Option<&crate::impls::EffectiveCallableDefinition>,
+ ) -> bool {
+-    if let Some(declaration_owner) = callable.try_declaration_owner()
+-        && let Some(class_def) = class_definition_for(unit, declaration_owner)
+-        && class_def.members.iter().any(|member| {
+-            crate::checker::declaration_signature::callable_id_for_member_in(declaration_owner, &class_def.members, member).as_ref() == Some(callable)
+-                && crate::checker::declaration_signature::callable_type_annotations(member)
+-                    .into_iter()
+-                    .any(crate::checker::declaration_signature::annotation_has_computed_record_key)
+-        })
+-    {
++    if source_member.is_some_and(|member| {
++        crate::checker::declaration_signature::callable_type_annotations(member)
++            .into_iter()
++            .any(crate::checker::declaration_signature::annotation_has_computed_record_key)
++    }) {
+         return true;
+     }
+ 
+@@ -4414,11 +4447,69 @@ pub fn query_callable_signature(
+     )
+ }
+ 
++// Detailed-only query subphase boundaries. Completing the final active stage
++// in the wrapper preserves blocked, cancelled, and failed terminal outcomes.
++macro_rules! signature_stage {
++    ($scope:ident, $phase:ident) => {
++        #[cfg(feature = "perf-observability")]
++        if let Some(previous) = $scope.take() {
++            previous.finish(telos_observability::PerfOutcome::Success);
++            *$scope = CallableBodyPerfScope::new(telos_observability::PerfPhase::$phase);
++        }
++    };
++}
++
+ pub fn query_callable_declaration_contract_with_inputs(
+     db: &mut SemanticDb,
+     callable: CallableId,
+     unit: Arc<ParsedModuleUnit>,
+     inputs: SignatureQueryInputs<'_>,
++) -> QueryOutcome<Arc<crate::signature::CallableDeclarationContract>> {
++    query_callable_declaration_contract_with_inputs_cached(db, callable, unit, inputs, None)
++}
++
++fn query_callable_declaration_contract_with_inputs_cached(
++    db: &mut SemanticDb,
++    callable: CallableId,
++    unit: Arc<ParsedModuleUnit>,
++    inputs: SignatureQueryInputs<'_>,
++    native_cache: Option<&mut crate::checker::context::NativeSignatureContextCache<'_>>,
++) -> QueryOutcome<Arc<crate::signature::CallableDeclarationContract>> {
++    #[cfg(feature = "perf-observability")]
++    let request = CallableBodyPerfScope::new(telos_observability::PerfPhase::SignatureContractRequest);
++    #[cfg(feature = "perf-observability")]
++    let mut perf_stage = request
++        .as_ref()
++        .and_then(|_| CallableBodyPerfScope::new(telos_observability::PerfPhase::SignaturePreparation));
++    let outcome = query_callable_declaration_contract_inner(
++        db,
++        callable,
++        unit,
++        inputs,
++        native_cache,
++        #[cfg(feature = "perf-observability")]
++        &mut perf_stage,
++    );
++    #[cfg(feature = "perf-observability")]
++    {
++        let terminal = callable_body_perf_outcome(&outcome);
++        if let Some(stage) = perf_stage {
++            stage.finish(terminal);
++        }
++        if let Some(request) = request {
++            request.finish(terminal);
++        }
++    }
++    outcome
++}
++
++fn query_callable_declaration_contract_inner(
++    db: &mut SemanticDb,
++    callable: CallableId,
++    unit: Arc<ParsedModuleUnit>,
++    inputs: SignatureQueryInputs<'_>,
++    native_cache: Option<&mut crate::checker::context::NativeSignatureContextCache<'_>>,
++    #[cfg(feature = "perf-observability")] perf_stage: &mut Option<CallableBodyPerfScope>,
+ ) -> QueryOutcome<Arc<crate::signature::CallableDeclarationContract>> {
+     let query_start = Instant::now();
+     let SignatureQueryInputs {
+@@ -4454,7 +4545,18 @@ pub fn query_callable_declaration_contract_with_inputs(
+             return query_failure(db, key, "admitted definition and declaration contract disagree on callable identity");
+         }
+     }
+-    if record_key_projections.is_none() && callable_source_has_computed_record_key(&unit, &callable, effective_definition.as_deref()) {
++    signature_stage!(perf_stage, SignatureSourceLookup);
++    let source_class = callable.try_declaration_owner().and_then(|owner| class_definition_for(&unit, owner));
++    let source_member = source_class.and_then(|class_def| source_callable_member(class_def, &callable));
++    let source_function = if callable.is_module_function() {
++        source_callable_function(&unit, &callable)
++    } else {
++        None
++    };
++    let needs_projection =
++        record_key_projections.is_none() && callable_source_has_computed_record_key(&unit, &callable, source_member, effective_definition.as_deref());
++    signature_stage!(perf_stage, SignaturePreparation);
++    if needs_projection {
+         // A consumer without projection evidence may read the current owner,
+         // but must not re-form it with a different direct input fingerprint or
+         // overwrite its exact static dependencies using an unprojected resolver.
+@@ -4530,19 +4632,8 @@ pub fn query_callable_declaration_contract_with_inputs(
+     } else {
+         db.source_native_callable_binding(&callable)
+     };
++    signature_stage!(perf_stage, SignatureInputFingerprint);
+     let source_input_fingerprint = {
+-        let source_function = if callable.is_module_function() {
+-            unit.program.statements.iter().find_map(|stmt| {
+-                if let telos_ast::ast::Statement::Function(f) = stmt {
+-                    if crate::module_functions::callable_id_for_function_in(unit.id.clone(), &unit.program.statements, f).as_ref() == Some(&callable) {
+-                        return Some(f);
+-                    }
+-                }
+-                None
+-            })
+-        } else {
+-            None
+-        };
+         if let Some(function) = source_function {
+             crate::db::fingerprint::function_signature_direct_input_fingerprint(
+                 "CallableDeclarationContract",
+@@ -4552,12 +4643,6 @@ pub fn query_callable_declaration_contract_with_inputs(
+                 db.ready_product_fingerprint(&QueryKey::ResolvedImports(callable.module().clone())),
+             )
+         } else {
+-            let source_member = class_definition_for(&unit, callable.declaration_owner()).and_then(|class_def| {
+-                class_def.members.iter().find(|member| {
+-                    crate::checker::declaration_signature::callable_id_for_member_in(callable.declaration_owner(), &class_def.members, member)
+-                        .is_some_and(|candidate| candidate == callable)
+-                })
+-            });
+             crate::db::fingerprint::signature_projection_input_fingerprint(
+                 crate::db::fingerprint::signature_direct_input_fingerprint(
+                     "CallableDeclarationContract",
+@@ -4593,6 +4678,7 @@ pub fn query_callable_declaration_contract_with_inputs(
+     } else {
+         source_input_fingerprint
+     };
++    signature_stage!(perf_stage, SignatureReuseValidation);
+     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
+         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_declaration_contract()) {
+             db.metrics().record_hit();
+@@ -4604,23 +4690,18 @@ pub fn query_callable_declaration_contract_with_inputs(
+     }
+     db.metrics().record_miss();
+ 
++    signature_stage!(perf_stage, SignatureFormation);
+     let mut uses_generated_surface = false;
+     let (mut contract, mut captured_dependencies, contract_diagnostics) = if let Some(definition) = effective_definition {
+         (Arc::new(definition.contract.clone()), BTreeSet::new(), Arc::from([]))
+     } else if callable.is_module_function() {
+-        let function = unit.program.statements.iter().find_map(|stmt| {
+-            if let telos_ast::ast::Statement::Function(f) = stmt {
+-                if crate::module_functions::callable_id_for_function_in(unit.id.clone(), &unit.program.statements, f).as_ref() == Some(&callable) {
+-                    return Some(f);
+-                }
+-            }
+-            None
+-        });
+-        let Some(function) = function else {
++        let Some(function) = source_function else {
+             return query_failure(db, key, format!("source module does not declare module function {callable:?}"));
+         };
+         db.metrics().record_provider_execution(crate::db::QueryKind::CallableDeclarationContract);
+-        let mut context = crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, callable.module().clone());
++        signature_stage!(perf_stage, SignatureContextSetup);
++        let mut context = crate::checker::CheckingContext::new_for_signature(store, hierarchy, resolver, declarations, callable.module().clone(), native_cache);
++        signature_stage!(perf_stage, SignatureFormation);
+         if let Some(table) = trait_surfaces {
+             context.attach_trait_surface_table(table);
+         }
+@@ -4630,18 +4711,18 @@ pub fn query_callable_declaration_contract_with_inputs(
+         let dependencies = context.semantic_dependencies_snapshot();
+         let diagnostics = Arc::<[SemanticDiagnostic]>::from(context.diagnostics.into_boxed_slice());
+         (Arc::new(contract), dependencies, diagnostics)
+-    } else if let Some(class_def) = class_definition_for(&unit, callable.declaration_owner()) {
+-        if let Some(member) = class_def.members.iter().find(|member| {
+-            crate::checker::declaration_signature::callable_id_for_member_in(callable.declaration_owner(), &class_def.members, member)
+-                .is_some_and(|candidate| candidate == callable)
+-        }) {
++    } else if source_class.is_some() {
++        if let Some(member) = source_member {
+             db.metrics().record_provider_execution(crate::db::QueryKind::CallableDeclarationContract);
+-            let mut context = crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, callable.module().clone());
++            signature_stage!(perf_stage, SignatureContextSetup);
++            let mut context =
++                crate::checker::CheckingContext::new_for_signature(store, hierarchy, resolver, declarations, callable.module().clone(), native_cache);
++            signature_stage!(perf_stage, SignatureFormation);
+             if let Some(table) = trait_surfaces {
+                 context.attach_trait_surface_table(table);
+             }
+             let Some(contract) =
+-                crate::checker::declaration_signature::semantic_contract_for_member_in(&mut context, callable.declaration_owner(), &class_def.members, member)
++                crate::checker::declaration_signature::semantic_contract_for_member_as(&mut context, callable.declaration_owner(), member, callable.clone())
+             else {
+                 return query_failure(db, key, format!("source member cannot publish callable declaration contract {callable:?}"));
+             };
+@@ -4668,6 +4749,7 @@ pub fn query_callable_declaration_contract_with_inputs(
+         captured_dependencies.extend(projections.dependencies());
+     }
+ 
++    signature_stage!(perf_stage, SignaturePublication);
+     for dependency in &captured_dependencies {
+         match ensure_semantic_dependency_current(db, dependency, linked, declarations, type_aliases, import_products, Some(store), resolver) {
+             QueryOutcome::Ready(()) => {}
+@@ -4757,11 +4839,21 @@ pub fn query_callable_signature_with_inputs(
+     callable: CallableId,
+     unit: Arc<ParsedModuleUnit>,
+     inputs: SignatureQueryInputs<'_>,
++) -> QueryOutcome<Arc<CallableSemanticSignature>> {
++    query_callable_signature_with_inputs_cached(db, callable, unit, inputs, None)
++}
++
++pub(crate) fn query_callable_signature_with_inputs_cached(
++    db: &mut SemanticDb,
++    callable: CallableId,
++    unit: Arc<ParsedModuleUnit>,
++    inputs: SignatureQueryInputs<'_>,
++    native_cache: Option<&mut crate::checker::context::NativeSignatureContextCache<'_>>,
+ ) -> QueryOutcome<Arc<CallableSemanticSignature>> {
+     let query_start = Instant::now();
+     let key = QueryKey::CallableSignature(callable.clone());
+     let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+-    let contract = match query_callable_declaration_contract_with_inputs(
++    let contract = match query_callable_declaration_contract_with_inputs_cached(
+         db,
+         callable.clone(),
+         unit,
+@@ -4769,6 +4861,7 @@ pub fn query_callable_signature_with_inputs(
+             store: &mut *inputs.store,
+             ..inputs
+         },
++        native_cache,
+     ) {
+         QueryOutcome::Ready(contract) => contract,
+         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
+@@ -4933,12 +5026,58 @@ pub fn query_field_signature_with_inputs<'a>(
+     field: FieldId,
+     unit: Arc<ParsedModuleUnit>,
+     inputs: impl Into<FieldSignatureQueryInputs<'a>>,
++) -> QueryOutcome<Arc<FieldSemanticSignature>> {
++    query_field_signature_with_inputs_cached(db, field, unit, inputs, None)
++}
++
++pub(crate) fn query_field_signature_with_inputs_cached<'a>(
++    db: &mut SemanticDb,
++    field: FieldId,
++    unit: Arc<ParsedModuleUnit>,
++    inputs: impl Into<FieldSignatureQueryInputs<'a>>,
++    native_cache: Option<&mut crate::checker::context::NativeSignatureContextCache<'_>>,
++) -> QueryOutcome<Arc<FieldSemanticSignature>> {
++    #[cfg(feature = "perf-observability")]
++    let request = CallableBodyPerfScope::new(telos_observability::PerfPhase::SignatureFieldRequest);
++    #[cfg(feature = "perf-observability")]
++    let mut perf_stage = request
++        .as_ref()
++        .and_then(|_| CallableBodyPerfScope::new(telos_observability::PerfPhase::SignaturePreparation));
++    let outcome = query_field_signature_inner(
++        db,
++        field,
++        unit,
++        inputs.into(),
++        native_cache,
++        #[cfg(feature = "perf-observability")]
++        &mut perf_stage,
++    );
++    #[cfg(feature = "perf-observability")]
++    {
++        let terminal = callable_body_perf_outcome(&outcome);
++        if let Some(stage) = perf_stage {
++            stage.finish(terminal);
++        }
++        if let Some(request) = request {
++            request.finish(terminal);
++        }
++    }
++    outcome
++}
++
++fn query_field_signature_inner<'a>(
++    db: &mut SemanticDb,
++    field: FieldId,
++    unit: Arc<ParsedModuleUnit>,
++    inputs: FieldSignatureQueryInputs<'a>,
++    native_cache: Option<&mut crate::checker::context::NativeSignatureContextCache<'_>>,
++    #[cfg(feature = "perf-observability")] perf_stage: &mut Option<CallableBodyPerfScope>,
+ ) -> QueryOutcome<Arc<FieldSemanticSignature>> {
+     let query_start = Instant::now();
+     let FieldSignatureQueryInputs {
+         signature: inputs,
+         initializer_inference,
+-    } = inputs.into();
++    } = inputs;
+     let SignatureQueryInputs {
+         store,
+         hierarchy,
+@@ -5002,6 +5141,7 @@ pub fn query_field_signature_with_inputs<'a>(
+         QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
+     }
+ 
++    signature_stage!(perf_stage, SignatureSourceLookup);
+     let Some(class_def) = class_definition_for(&unit, &field.owner) else {
+         return query_failure(db, key, format!("missing class declaration for {:?}", field.owner));
+     };
+@@ -5027,6 +5167,7 @@ pub fn query_field_signature_with_inputs<'a>(
+     // ARTF003 S6: reuse is decided from syntax-derived direct input plus the
+     // current canonical field/callable table facts consumed by dependency
+     // discovery. The full signature provider runs only on a cache miss.
++    signature_stage!(perf_stage, SignatureInputFingerprint);
+     let mut input_fingerprint = crate::db::fingerprint::signature_projection_input_fingerprint(
+         crate::db::fingerprint::signature_direct_input_fingerprint(
+             "FieldSignature",
+@@ -5038,6 +5179,7 @@ pub fn query_field_signature_with_inputs<'a>(
+         record_key_projections,
+         store,
+     );
++    signature_stage!(perf_stage, SignatureInitializerDiscovery);
+     let initializer_table_input = if let Some(inference) = initializer_inference.as_ref() {
+         // Re-discover the initializer's canonical dependencies against the
+         // current batch tables before checking query reuse. Session-level SCC
+@@ -5073,6 +5215,7 @@ pub fn query_field_signature_with_inputs<'a>(
+         None
+     };
+ 
++    signature_stage!(perf_stage, SignatureInputFingerprint);
+     let mut inference_mode_hasher = StableHasher::new();
+     "FieldSignatureInitializerInferenceMode/v2".hash(&mut inference_mode_hasher);
+     input_fingerprint.hash(&mut inference_mode_hasher);
+@@ -5084,6 +5227,7 @@ pub fn query_field_signature_with_inputs<'a>(
+     }
+     initializer_inference.is_some().hash(&mut inference_mode_hasher);
+     input_fingerprint = InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(inference_mode_hasher.finish128()));
++    signature_stage!(perf_stage, SignatureReuseValidation);
+     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
+         if let Some(product) = db.product(&key).and_then(|product| product.as_field_signature()) {
+             db.metrics().record_hit();
+@@ -5095,12 +5239,15 @@ pub fn query_field_signature_with_inputs<'a>(
+     }
+     db.metrics().record_miss();
+ 
++    signature_stage!(perf_stage, SignatureFormation);
+     db.metrics().record_provider_execution(crate::db::QueryKind::FieldSignature);
++    signature_stage!(perf_stage, SignatureContextSetup);
+     let mut context = if let Some(inference) = initializer_inference.as_ref() {
+         crate::checker::CheckingContext::new_with_dispatch_ref(store, hierarchy, resolver, declarations, inference.dispatch, field.owner.module.clone())
+     } else {
+-        crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, field.owner.module.clone())
++        crate::checker::CheckingContext::new_for_signature(store, hierarchy, resolver, declarations, field.owner.module.clone(), native_cache)
+     };
++    signature_stage!(perf_stage, SignatureFormation);
+     if let Some(table) = trait_surfaces {
+         context.attach_trait_surface_table(table);
+     }
+@@ -5139,6 +5286,7 @@ pub fn query_field_signature_with_inputs<'a>(
+     if let Some(projections) = record_key_projections {
+         captured_dependencies.extend(projections.dependencies());
+     }
++    signature_stage!(perf_stage, SignaturePublication);
+     for dependency in &captured_dependencies {
+         let outcome = initializer_inference
+             .as_ref()
+@@ -7117,6 +7265,51 @@ mod exact_module_fact_tests {
+     use telos_modules::resolver::{ImportPathIdentity, ImportResolutionProduct, ResolutionTopologyDependencies};
+     use telos_modules::{ModuleComponent, ModuleId, ModuleKind, ModulePath, ResolvedProjectId};
+ 
++    #[test]
++    fn linear_source_lookup_matches_canonical_source_ordinals() {
++        let module = ModuleId::universe_root();
++        let text = r#"
++class Routes {
++    visit(_ value: Int) -> Int { value }
++    Self.visit(_ value: Int) -> Int { value }
++    other() -> Int { 1 }
++    visit(_ value: String) -> String { value }
++    visit(item value: Int) -> Int { value }
++    visit(_ value: Bool) -> Bool { value }
++}
++fn visit(_ value: Int) -> Int { value }
++fn other() -> Int { 1 }
++fn visit(_ value: String) -> String { value }
++fn visit(item value: Int) -> Int { value }
++fn visit(_ value: Bool) -> Bool { value }
++"#;
++        let parsed = telos_ast::parse(text, 0);
++        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
++        let unit = ParsedModuleUnit::new(module.clone(), ModuleKind::Module, None, Arc::from(text), Arc::new(parsed.program));
++        let owner = DeclarationId::new(module.clone(), "Routes".into());
++        let class = class_definition_for(&unit, &owner).unwrap();
++        let mut checked = 0;
++        for member in &class.members {
++            if let Some(id) = crate::checker::declaration_signature::callable_id_for_member_in(&owner, &class.members, member) {
++                assert!(std::ptr::eq(source_callable_member(class, &id).unwrap(), member), "{id:?}");
++                assert!(source_callable_member(class, &id.with_local(crate::identity::CallableLocalId(99))).is_none());
++                checked += 1;
++            }
++        }
++        assert_eq!(checked, 6);
++        let mut checked = 0;
++        for statement in &unit.program.statements {
++            if let Statement::Function(function) = statement {
++                if let Some(id) = crate::module_functions::callable_id_for_function_in(module.clone(), &unit.program.statements, function) {
++                    assert!(std::ptr::eq(source_callable_function(&unit, &id).unwrap(), function), "{id:?}");
++                    assert!(source_callable_function(&unit, &id.with_local(crate::identity::CallableLocalId(99))).is_none());
++                    checked += 1;
++                }
++            }
++        }
++        assert_eq!(checked, 5);
++    }
++
+     #[test]
+     fn module_behavior_route_products_track_present_and_absent_selectors() {
+         use crate::db::product::ModuleBehaviorRouteFact;
+diff --git a/telos-semantic/src/incremental/format.rs b/telos-semantic/src/incremental/format.rs
+index 298ad76ca..968a5bb49 100644
+--- a/telos-semantic/src/incremental/format.rs
++++ b/telos-semantic/src/incremental/format.rs
+@@ -10,6 +10,8 @@ use crate::artifact::portable_query_kind;
+ use crate::db::{QueryFingerprint, QueryKey, SemanticDb};
+ use crate::metadata::stable_identity::StableIdentityContext;
+ use std::collections::BTreeMap;
++#[cfg(feature = "perf-observability")]
++use std::time::Instant;
+ use telos_compiler_artifact::codec::{BinaryReader, BinaryWriter};
+ use telos_compiler_artifact::error::CodecError;
+ use telos_compiler_artifact::query::PortableQueryKindV1;
+@@ -321,11 +323,31 @@ fn read_key(reader: &mut BinaryReader<'_>, budget: IncrementalGraphBudget) -> Re
+ /// identity has no portable encoding for an unknown resolved project.
+ pub fn capture_incremental_graph(db: &SemanticDb, projects: &ProjectUniverse, producer: [u8; 32]) -> IncrementalQueryGraphV1 {
+     let identity = StableIdentityContext::new(projects);
++    #[cfg(feature = "perf-observability")]
++    let perf = telos_observability::PerfContext::current_thread();
++    #[cfg(feature = "perf-observability")]
++    let detailed = perf.collects_details();
++
+     let nodes = db.ready_query_evidence().filter_map(|(key, input, product, edges)| {
+         if !incremental_query_persistence(key.kind()).persists_evidence() {
+             return None;
+         }
++
++        #[cfg(feature = "perf-observability")]
++        let node_started = detailed.then(Instant::now);
++        #[cfg(feature = "perf-observability")]
++        let key_started = detailed.then(Instant::now);
+         let stable_key = StableQueryKeyV1::from_query_key(key, &identity)?;
++        #[cfg(feature = "perf-observability")]
++        if let Some(started) = key_started {
++            perf.record_distribution_sample(
++                "incremental_graph.stable_query_key_ns",
++                u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX),
++            );
++        }
++
++        #[cfg(feature = "perf-observability")]
++        let edges_started = detailed.then(Instant::now);
+         let dependencies = edges
+             .iter()
+             .map(|edge| {
+@@ -338,6 +360,25 @@ pub fn capture_incremental_graph(db: &SemanticDb, projects: &ProjectUniverse, pr
+                 })
+             })
+             .collect::<Option<Vec<_>>>()?;
++        #[cfg(feature = "perf-observability")]
++        if let Some(started) = edges_started {
++            perf.record_distribution_sample(
++                "incremental_graph.dependency_conversion_ns",
++                u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX),
++            );
++            perf.record_distribution_sample(
++                "incremental_graph.dependencies_per_node",
++                u64::try_from(dependencies.len()).unwrap_or(u64::MAX),
++            );
++        }
++        #[cfg(feature = "perf-observability")]
++        if let Some(started) = node_started {
++            perf.record_distribution_sample(
++                "incremental_graph.node_capture_ns",
++                u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX),
++            );
++        }
++
+         Some(IncrementalQueryEvidenceV1 {
+             key: stable_key,
+             input_fingerprint: input.fingerprint(),
+@@ -346,5 +387,16 @@ pub fn capture_incremental_graph(db: &SemanticDb, projects: &ProjectUniverse, pr
+             value: None,
+         })
+     });
+-    IncrementalQueryGraphV1::new(producer, nodes)
++
++    #[cfg(feature = "perf-observability")]
++    {
++        return telos_observability::PerfContext::current_thread()
++            .with_span(telos_observability::PerfPhase::IncrementalGraphCanonicalization, |_| {
++                IncrementalQueryGraphV1::new(producer, nodes)
++            });
++    }
++    #[cfg(not(feature = "perf-observability"))]
++    {
++        IncrementalQueryGraphV1::new(producer, nodes)
++    }
+ }
+diff --git a/telos-semantic/src/session.rs b/telos-semantic/src/session.rs
+index c374f5715..94a416d7d 100644
+--- a/telos-semantic/src/session.rs
++++ b/telos-semantic/src/session.rs
+@@ -6456,7 +6456,10 @@ impl SemanticWorkspaceSession {
+         perf_surfaces.finish(telos_observability::PerfOutcome::Success);
+         #[cfg(feature = "perf-observability")]
+         let perf_signatures = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateCallableSignatures);
++        #[cfg(feature = "perf-observability")]
++        let perf_signatures_context = perf_signatures.child_context().install_current_thread();
+ 
++        let mut native_signature_cache = crate::checker::context::NativeSignatureContextCache::new(&declarations);
+         let mut dispatch = previous_snapshot.as_ref().map_or_else(
+             || self.base_dispatch.clone(),
+             |snapshot| {
+@@ -6666,7 +6669,7 @@ impl SemanticWorkspaceSession {
+                     || self.db.query_state(&signature_key).is_none();
+ 
+                 let mut signature = if needs_formal_publication {
+-                    match query_callable_signature_with_inputs(
++                    match crate::db::query::query_callable_signature_with_inputs_cached(
+                         &mut self.db,
+                         callable.clone(),
+                         shard.source.clone(),
+@@ -6681,6 +6684,7 @@ impl SemanticWorkspaceSession {
+                             import_products: Some(&input.import_products),
+                             trait_surfaces: Some(&trait_surfaces),
+                         },
++                        Some(&mut native_signature_cache),
+                     ) {
+                         QueryOutcome::Ready(signature) => (*signature).clone(),
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+@@ -6708,7 +6712,14 @@ impl SemanticWorkspaceSession {
+ 
+             // Route formation consumes the same canonical signatures published
+             // above; it must never reconstruct a parallel function signature.
+-            let mut context = crate::checker::CheckingContext::new(Arc::make_mut(&mut self.store), &hierarchy, &resolver, &declarations, module_id.clone());
++            let mut context = crate::checker::CheckingContext::new_for_signature(
++                Arc::make_mut(&mut self.store),
++                &hierarchy,
++                &resolver,
++                &declarations,
++                module_id.clone(),
++                Some(&mut native_signature_cache),
++            );
+             let routes = crate::checker::route_formation::report_module_function_routes(&mut context, &published_module_functions);
+             self.module_routes.insert(module_id.clone(), routes);
+             if diagnostic_work_modules.contains(module_id) {
+@@ -6941,7 +6952,7 @@ impl SemanticWorkspaceSession {
+                 } else {
+                     None
+                 };
+-                match query_field_signature_with_inputs(
++                match crate::db::query::query_field_signature_with_inputs_cached(
+                     &mut self.db,
+                     field_id,
+                     parsed_unit.clone(),
+@@ -6956,6 +6967,7 @@ impl SemanticWorkspaceSession {
+                         import_products: Some(&input.import_products),
+                         trait_surfaces: Some(&trait_surfaces),
+                     },
++                    Some(&mut native_signature_cache),
+                 ) {
+                     QueryOutcome::Ready(signature) => field_signatures.insert((*signature).clone()),
+                     QueryOutcome::Blocked(reason) => {
+@@ -6968,8 +6980,12 @@ impl SemanticWorkspaceSession {
+             }
+             // Publish declaration-owned callable signatures first. Dispatch
+             // surfaces are compatibility projections of these facts.
+-            for member in &class_def.members {
+-                let Some(callable_id) = crate::checker::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member) else {
++            for (member, identity) in class_def
++                .members
++                .iter()
++                .zip(crate::checker::declaration_signature::callable_ids_for_members(&decl_id, &class_def.members))
++            {
++                let Some(callable_id) = identity else {
+                     continue;
+                 };
+                 // A previous snapshot does not prove that this callable already
+@@ -7068,7 +7084,7 @@ impl SemanticWorkspaceSession {
+                 } else {
+                     None
+                 };
+-                match query_callable_signature_with_inputs(
++                match crate::db::query::query_callable_signature_with_inputs_cached(
+                     &mut self.db,
+                     callable_id.clone(),
+                     parsed_unit.clone(),
+@@ -7083,6 +7099,7 @@ impl SemanticWorkspaceSession {
+                         import_products: Some(&input.import_products),
+                         trait_surfaces: Some(&trait_surfaces),
+                     },
++                    Some(&mut native_signature_cache),
+                 ) {
+                     QueryOutcome::Ready(signature) => {
+                         let mut signature = (*signature).clone();
+@@ -7167,8 +7184,12 @@ impl SemanticWorkspaceSession {
+             // before body analysis so a structurally unrelated edit
+             // cannot make incremental callers observe a different
+             // evidence level from a cold session.
+-            for member in &class_def.members {
+-                let Some(callable) = crate::checker::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member) else {
++            for (member, identity) in class_def
++                .members
++                .iter()
++                .zip(crate::checker::declaration_signature::callable_ids_for_members(&decl_id, &class_def.members))
++            {
++                let Some(callable) = identity else {
+                     continue;
+                 };
+                 let Some(signature) = callable_signatures.get(&callable) else {
+@@ -7712,7 +7733,7 @@ impl SemanticWorkspaceSession {
+                 // cyclic. Reopen dirty inferred properties so the current SCC
+                 // and its acyclic dependents are analyzed from this generation.
+                 self.db.discard_for_recompute(&QueryKey::FieldSignature(field.clone()));
+-                let outcome = query_field_signature_with_inputs(
++                let outcome = crate::db::query::query_field_signature_with_inputs_cached(
+                     &mut self.db,
+                     field.clone(),
+                     unit.clone(),
+@@ -7739,6 +7760,7 @@ impl SemanticWorkspaceSession {
+                             cyclic_fields: cyclic_fields.as_ref(),
+                         }),
+                     },
++                    Some(&mut native_signature_cache),
+                 );
+                 match outcome {
+                     QueryOutcome::Ready(signature) => field_signatures.insert((*signature).clone()),
+@@ -7819,6 +7841,9 @@ impl SemanticWorkspaceSession {
+         let mut inherent_contributions_by_module: BTreeMap<ModuleId, Vec<crate::impls::InherentImplContribution>> = BTreeMap::new();
+         let mut inherent_callable_record_key_projections: HashMap<(crate::identity::ImplId, usize), crate::static_key::ProjectedRecordKeySet<'_>> =
+             HashMap::new();
++        drop(native_signature_cache);
++        #[cfg(feature = "perf-observability")]
++        drop(perf_signatures_context);
+         #[cfg(feature = "perf-observability")]
+         perf_signatures.finish(telos_observability::PerfOutcome::Success);
+         #[cfg(feature = "perf-observability")]
+@@ -10606,14 +10631,14 @@ impl SemanticWorkspaceSession {
+                 {
+                     continue;
+                 }
+-                let module_fn_signature_snapshot = measured_callable_signature_snapshot(&callable_signatures, "module_first_pass");
++
+                 let module_fn_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
+                     trait_dispatch: &trait_dispatch_index,
+                     conformance_index: &conformance_index,
+                     witness_plans: &conformance_witness_plans,
+                     trait_surfaces: &trait_surfaces,
+                     derived_conformance_rules: &derived_conformance_rules,
+-                    callable_signatures: Some(&module_fn_signature_snapshot),
++                    callable_signatures: Some(&callable_signatures),
+                 };
+                 let module_fn_inputs = FormalQueryInputs {
+                     module_behaviors: Some(module_behaviors.as_ref()),
+@@ -10632,7 +10657,7 @@ impl SemanticWorkspaceSession {
+                     field_signatures: Some(&field_signatures),
+                     field_lifecycle: Some(&field_lifecycle),
+                     constructor_initializations: Some(&constructor_initializations),
+-                    callable_signatures: Some(&module_fn_signature_snapshot),
++                    callable_signatures: Some(&callable_signatures),
+                     data_semantics: Some(&data_semantics),
+                     enum_semantics: Some(&enum_semantics),
+                     associated_families: Some(&associated_surfaces_table),
+@@ -10654,14 +10679,24 @@ impl SemanticWorkspaceSession {
+                         definitions: &callable_definitions,
+                         store: Arc::make_mut(&mut self.store),
+                         hierarchy: &hierarchy,
+-                        dispatch: &mut dispatch,
+-                        callable_signatures: &mut callable_signatures,
+-                        callable_analyses: &mut callable_analyses,
+-                        callable_dispositions: &mut callable_dispositions,
++                        dispatch: &dispatch,
++                        callable_signatures: &callable_signatures,
+                         budget,
+                         cancel,
+                     },
+-                ) {
++                )
++                .and_then(|analysis| {
++                    integrate_downstream_callable_body(
++                        &mut self.db,
++                        &callable,
++                        &self.store,
++                        &mut callable_signatures,
++                        &mut dispatch,
++                        &mut callable_analyses,
++                        &mut callable_dispositions,
++                        analysis,
++                    )
++                }) {
+                     Ok(()) => {}
+                     Err(QueryOutcome::Blocked(reason)) if is_replayable_body_block(&reason) => {
+                         convergence_work.record_body_block(
+@@ -10774,14 +10809,14 @@ impl SemanticWorkspaceSession {
+                 let Some(unit) = retained_sources.get(callable.module()).cloned() else {
+                     continue;
+                 };
+-                let callable_signature_snapshot = measured_callable_signature_snapshot(&callable_signatures, "initial_downstream");
++
+                 let downstream_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
+                     trait_dispatch: &trait_dispatch_index,
+                     conformance_index: &conformance_index,
+                     witness_plans: &conformance_witness_plans,
+                     trait_surfaces: &trait_surfaces,
+                     derived_conformance_rules: &derived_conformance_rules,
+-                    callable_signatures: Some(&callable_signature_snapshot),
++                    callable_signatures: Some(&callable_signatures),
+                 };
+                 let is_constructor = callable_signatures.get_for_body(&callable).is_some_and(|signature| signature.is_constructor());
+                 let formal_inputs = FormalQueryInputs {
+@@ -10801,7 +10836,7 @@ impl SemanticWorkspaceSession {
+                     field_signatures: Some(&field_signatures),
+                     field_lifecycle: Some(if is_constructor { &default_field_lifecycle } else { &field_lifecycle }),
+                     constructor_initializations: Some(&constructor_initializations),
+-                    callable_signatures: Some(&callable_signature_snapshot),
++                    callable_signatures: Some(&callable_signatures),
+                     enum_semantics: Some(&enum_semantics),
+                     data_semantics: Some(&data_semantics),
+                     associated_families: Some(&associated_surfaces_table),
+@@ -10854,14 +10889,24 @@ impl SemanticWorkspaceSession {
+                         definitions: &callable_definitions,
+                         store: Arc::make_mut(&mut self.store),
+                         hierarchy: &hierarchy,
+-                        dispatch: &mut dispatch,
+-                        callable_signatures: &mut callable_signatures,
+-                        callable_analyses: &mut callable_analyses,
+-                        callable_dispositions: &mut callable_dispositions,
++                        dispatch: &dispatch,
++                        callable_signatures: &callable_signatures,
+                         budget,
+                         cancel,
+                     },
+-                ) {
++                )
++                .and_then(|analysis| {
++                    integrate_downstream_callable_body(
++                        &mut self.db,
++                        &callable,
++                        &self.store,
++                        &mut callable_signatures,
++                        &mut dispatch,
++                        &mut callable_analyses,
++                        &mut callable_dispositions,
++                        analysis,
++                    )
++                }) {
+                     Ok(()) => {
+                         made_progress |= deferred_pass1_bodies.remove(&callable);
+                         made_progress |= !was_current && self.db.is_current(&query_key);
+@@ -11145,14 +11190,14 @@ impl SemanticWorkspaceSession {
+                 let Some(unit) = retained_sources.get(callable.module()) else {
+                     continue;
+                 };
+-                let reanalysis_signature_snapshot = measured_callable_signature_snapshot(&callable_signatures, "settled_reanalysis");
++
+                 let reanalysis_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
+                     trait_dispatch: &trait_dispatch_index,
+                     conformance_index: &conformance_index,
+                     witness_plans: &conformance_witness_plans,
+                     trait_surfaces: &trait_surfaces,
+                     derived_conformance_rules: &derived_conformance_rules,
+-                    callable_signatures: Some(&reanalysis_signature_snapshot),
++                    callable_signatures: Some(&callable_signatures),
+                 };
+                 let formal_inputs = FormalQueryInputs {
+                     module_behaviors: Some(module_behaviors.as_ref()),
+@@ -11171,7 +11216,7 @@ impl SemanticWorkspaceSession {
+                     field_signatures: Some(&field_signatures),
+                     field_lifecycle: Some(&field_lifecycle),
+                     constructor_initializations: Some(&constructor_initializations),
+-                    callable_signatures: Some(&reanalysis_signature_snapshot),
++                    callable_signatures: Some(&callable_signatures),
+                     data_semantics: Some(&data_semantics),
+                     enum_semantics: Some(&enum_semantics),
+                     associated_families: Some(&associated_surfaces_table),
+@@ -11234,14 +11279,24 @@ impl SemanticWorkspaceSession {
+                         definitions: &callable_definitions,
+                         store: Arc::make_mut(&mut self.store),
+                         hierarchy: &hierarchy,
+-                        dispatch: &mut dispatch,
+-                        callable_signatures: &mut callable_signatures,
+-                        callable_analyses: &mut callable_analyses,
+-                        callable_dispositions: &mut callable_dispositions,
++                        dispatch: &dispatch,
++                        callable_signatures: &callable_signatures,
+                         budget,
+                         cancel,
+                     },
+-                ) {
++                )
++                .and_then(|analysis| {
++                    integrate_downstream_callable_body(
++                        &mut self.db,
++                        callable,
++                        &self.store,
++                        &mut callable_signatures,
++                        &mut dispatch,
++                        &mut callable_analyses,
++                        &mut callable_dispositions,
++                        analysis,
++                    )
++                }) {
+                     Ok(()) => {
+                         made_progress |= deferred_pass1_bodies.remove(callable);
+                         made_progress |= !was_current && self.db.is_current(&query_key);
+@@ -11672,15 +11727,15 @@ impl SemanticWorkspaceSession {
+                 let body_key = QueryKey::CallableBody(callable.clone());
+                 let was_current = self.db.is_current(&body_key);
+                 // A previous body may have published a newer callable contract.
+-                // Capture the signature view for this provider, not the entire pass.
+-                let module_body_signature_snapshot = measured_callable_signature_snapshot(&callable_signatures, "module_value_pass");
++                // Borrow the current signature view for this provider, not the entire pass.
++
+                 let module_body_conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
+                     trait_dispatch: &trait_dispatch_index,
+                     conformance_index: &conformance_index,
+                     witness_plans: &conformance_witness_plans,
+                     trait_surfaces: &trait_surfaces,
+                     derived_conformance_rules: &derived_conformance_rules,
+-                    callable_signatures: Some(&module_body_signature_snapshot),
++                    callable_signatures: Some(&callable_signatures),
+                 };
+                 let module_body_inputs = FormalQueryInputs {
+                     module_behaviors: Some(module_behaviors.as_ref()),
+@@ -11699,7 +11754,7 @@ impl SemanticWorkspaceSession {
+                     field_signatures: Some(&field_signatures),
+                     field_lifecycle: Some(&field_lifecycle),
+                     constructor_initializations: Some(&constructor_initializations),
+-                    callable_signatures: Some(&module_body_signature_snapshot),
++                    callable_signatures: Some(&callable_signatures),
+                     data_semantics: Some(&data_semantics),
+                     enum_semantics: Some(&enum_semantics),
+                     associated_families: Some(&associated_surfaces_table),
+@@ -11773,14 +11828,24 @@ impl SemanticWorkspaceSession {
+                             definitions: &callable_definitions,
+                             store: Arc::make_mut(&mut self.store),
+                             hierarchy: &hierarchy,
+-                            dispatch: &mut dispatch,
+-                            callable_signatures: &mut callable_signatures,
+-                            callable_analyses: &mut callable_analyses,
+-                            callable_dispositions: &mut callable_dispositions,
++                            dispatch: &dispatch,
++                            callable_signatures: &callable_signatures,
+                             budget,
+                             cancel,
+                         },
+-                    ) {
++                    )
++                    .and_then(|analysis| {
++                        integrate_downstream_callable_body(
++                            &mut self.db,
++                            &callable,
++                            &self.store,
++                            &mut callable_signatures,
++                            &mut dispatch,
++                            &mut callable_analyses,
++                            &mut callable_dispositions,
++                            analysis,
++                        )
++                    }) {
+                         Ok(()) => {
+                             made_progress |= !was_current && self.db.is_current(&body_key);
+                         }
+@@ -11822,14 +11887,24 @@ impl SemanticWorkspaceSession {
+                         definitions: &callable_definitions,
+                         store: Arc::make_mut(&mut self.store),
+                         hierarchy: &hierarchy,
+-                        dispatch: &mut dispatch,
+-                        callable_signatures: &mut callable_signatures,
+-                        callable_analyses: &mut callable_analyses,
+-                        callable_dispositions: &mut callable_dispositions,
++                        dispatch: &dispatch,
++                        callable_signatures: &callable_signatures,
+                         budget,
+                         cancel,
+                     },
+-                ) {
++                )
++                .and_then(|analysis| {
++                    integrate_downstream_callable_body(
++                        &mut self.db,
++                        &callable,
++                        &self.store,
++                        &mut callable_signatures,
++                        &mut dispatch,
++                        &mut callable_analyses,
++                        &mut callable_dispositions,
++                        analysis,
++                    )
++                }) {
+                     Ok(()) => {
+                         made_progress |= !was_current && self.db.is_current(&body_key);
+                     }
+@@ -18918,10 +18993,8 @@ struct DownstreamCallableBodyState<'a> {
+     definitions: &'a crate::parent_map::ParentMap<CallableId, crate::impls::EffectiveCallableDefinition>,
+     store: &'a mut TypeStore,
+     hierarchy: &'a MapTypeHierarchy,
+-    dispatch: &'a mut SurfaceDispatchResolver,
+-    callable_signatures: &'a mut CallableSignatureTable,
+-    callable_analyses: &'a mut HashMap<CallableId, Arc<crate::checker::CallableAnalysis>>,
+-    callable_dispositions: &'a mut BTreeMap<CallableId, CallableRevisionDisposition>,
++    dispatch: &'a SurfaceDispatchResolver,
++    callable_signatures: &'a CallableSignatureTable,
+     budget: QueryBudget,
+     cancel: &'a CancellationToken,
+ }
+@@ -19022,7 +19095,7 @@ fn revalidate_downstream_callable_body(
+     formal_inputs: &FormalQueryInputs<'_>,
+     default_field_lifecycle: &crate::checker::field_lifecycle::FieldLifecycleTable,
+     state: DownstreamCallableBodyState<'_>,
+-) -> Result<(), QueryOutcome<()>> {
++) -> Result<Option<Arc<crate::checker::CallableAnalysis>>, QueryOutcome<()>> {
+     measured_body_session_result!(SemanticBodySessionRevalidation, {
+         if callable.conformance_owner().is_some() {
+             let Some(view) = formal_inputs.conformance_semantics else {
+@@ -19048,8 +19121,6 @@ fn revalidate_downstream_callable_body(
+             hierarchy,
+             dispatch,
+             callable_signatures,
+-            callable_analyses,
+-            callable_dispositions,
+             budget,
+             cancel,
+         } = state;
+@@ -19069,7 +19140,7 @@ fn revalidate_downstream_callable_body(
+         });
+         if trait_surface.is_some() {
+             if trait_member.is_none() {
+-                return Ok(());
++                return Ok(None);
+             }
+             body_formal_inputs.field_signatures = None;
+             body_formal_inputs.field_lifecycle = None;
+@@ -19084,7 +19155,7 @@ fn revalidate_downstream_callable_body(
+             ready_or_error(query_callable_definition(db, store, definition.clone()))?;
+         }
+         let Some((body, body_range)) = source_body_for_callable(callable, definition.as_deref(), unit) else {
+-            return Ok(());
++            return Ok(None);
+         };
+         let body_context = definition.as_ref().and_then(|definition| definition.inherent_body_context.clone());
+         let mut type_parameters = HashMap::new();
+@@ -19162,23 +19233,7 @@ fn revalidate_downstream_callable_body(
+             }
+         };
+         match outcome {
+-            QueryOutcome::Ready(analysis) => {
+-                // A disposition records whether this revision recomputed the body at
+-                // all. A later pass that revisits a body already recomputed this
+-                // revision must not demote it to reuse.
+-                let recomputed = callable_dispositions.get(callable) == Some(&CallableRevisionDisposition::Recomputed) || db.recomputed_this_revision(&key);
+-                callable_dispositions.insert(
+-                    callable.clone(),
+-                    if recomputed {
+-                        CallableRevisionDisposition::Recomputed
+-                    } else {
+-                        CallableRevisionDisposition::Reused
+-                    },
+-                );
+-                publish_callable_body_validation(db, store, callable_signatures, dispatch, &analysis)?;
+-                callable_analyses.insert(callable.clone(), analysis);
+-                Ok(())
+-            }
++            QueryOutcome::Ready(analysis) => Ok(Some(analysis)),
+             QueryOutcome::Cancelled => Err(QueryOutcome::Cancelled),
+             QueryOutcome::BudgetExceeded(report) => Err(QueryOutcome::BudgetExceeded(report)),
+             QueryOutcome::Blocked(reason) => Err(QueryOutcome::Blocked(reason)),
+@@ -19206,7 +19261,7 @@ fn revalidate_conformance_witness_body(
+     formal_inputs: &FormalQueryInputs<'_>,
+     sources: ConformanceWitnessSources<'_>,
+     state: DownstreamCallableBodyState<'_>,
+-) -> Result<(), QueryOutcome<()>> {
++) -> Result<Option<Arc<crate::checker::CallableAnalysis>>, QueryOutcome<()>> {
+     measured_body_session_result!(SemanticBodySessionWitnessRevalidation, {
+         let DownstreamCallableBodyState {
+             tentative_reads: _,
+@@ -19215,19 +19270,17 @@ fn revalidate_conformance_witness_body(
+             hierarchy,
+             dispatch,
+             callable_signatures,
+-            callable_analyses,
+-            callable_dispositions,
+             budget,
+             cancel,
+         } = state;
+         let crate::identity::CallableOwnerId::Conformance(impl_id) = &callable.owner else {
+-            return Ok(());
++            return Ok(None);
+         };
+         let Some(Statement::Impl(impl_def)) = unit.program.statements.get(impl_id.local.0 as usize) else {
+-            return Ok(());
++            return Ok(None);
+         };
+         if !matches!(impl_def.kind, telos_ast::ast::ImplKind::Conformance { .. }) {
+-            return Ok(());
++            return Ok(None);
+         }
+         let (generic_signature, target_head, trait_declaration) = if let Some(contribution) = sources
+             .conformance_index
+@@ -19235,7 +19288,7 @@ fn revalidate_conformance_witness_body(
+             .find_map(|(_, contribution)| (&contribution.impl_id == impl_id).then_some(contribution))
+         {
+             if !contribution.is_lookup_eligible() {
+-                return Ok(());
++                return Ok(None);
+             }
+             (
+                 contribution.generic_signature.as_ref(),
+@@ -19245,19 +19298,19 @@ fn revalidate_conformance_witness_body(
+         } else if let Some(rule) = sources.derived_rules.iter().find(|rule| &rule.impl_id == impl_id) {
+             (Some(&rule.generic_signature), rule.target_template, &rule.trait_ref.declaration)
+         } else {
+-            return Ok(());
++            return Ok(None);
+         };
+         let Some(_trait_surface) = sources.trait_surfaces.get(trait_declaration) else {
+-            return Ok(());
++            return Ok(None);
+         };
+         let Some(signature) = callable_signatures.get(callable).cloned() else {
+-            return Ok(());
++            return Ok(None);
+         };
+         let Some(definition) = definitions.get(callable) else {
+-            return Ok(());
++            return Ok(None);
+         };
+         let Some((body, body_range)) = source_body_for_callable(callable, Some(definition), unit) else {
+-            return Ok(());
++            return Ok(None);
+         };
+         ready_or_error(query_callable_definition(db, store, Arc::new(definition.clone())))?;
+         let mut type_parameters = HashMap::new();
+@@ -19301,20 +19354,7 @@ fn revalidate_conformance_witness_body(
+             crate::checker::body::CallableBodyContent::Expression(expression) => crate::db::query_callable_expression_body(db, query, expression),
+         };
+         match outcome {
+-            QueryOutcome::Ready(analysis) => {
+-                let recomputed = callable_dispositions.get(callable) == Some(&CallableRevisionDisposition::Recomputed) || db.recomputed_this_revision(&key);
+-                callable_dispositions.insert(
+-                    callable.clone(),
+-                    if recomputed {
+-                        CallableRevisionDisposition::Recomputed
+-                    } else {
+-                        CallableRevisionDisposition::Reused
+-                    },
+-                );
+-                publish_callable_body_validation(db, store, callable_signatures, dispatch, &analysis)?;
+-                callable_analyses.insert(callable.clone(), analysis);
+-                Ok(())
+-            }
++            QueryOutcome::Ready(analysis) => Ok(Some(analysis)),
+             QueryOutcome::Cancelled => Err(QueryOutcome::Cancelled),
+             QueryOutcome::BudgetExceeded(report) => Err(QueryOutcome::BudgetExceeded(report)),
+             QueryOutcome::Blocked(reason) => Err(QueryOutcome::Blocked(reason)),
+@@ -19323,6 +19363,38 @@ fn revalidate_conformance_witness_body(
+     })
+ }
+ 
++/// Complete the body-demand transaction only after the borrowed signature view
++/// has gone out of use. The next request sees the newly published authority,
++/// not a stale pass-wide snapshot. A skipped body does not publish anything.
++fn integrate_downstream_callable_body(
++    db: &mut SemanticDb,
++    callable: &CallableId,
++    store: &TypeStore,
++    callable_signatures: &mut CallableSignatureTable,
++    dispatch: &mut SurfaceDispatchResolver,
++    callable_analyses: &mut HashMap<CallableId, Arc<crate::checker::CallableAnalysis>>,
++    callable_dispositions: &mut BTreeMap<CallableId, CallableRevisionDisposition>,
++    analysis: Option<Arc<crate::checker::CallableAnalysis>>,
++) -> Result<(), QueryOutcome<()>> {
++    let Some(analysis) = analysis else {
++        return Ok(());
++    };
++    let key = QueryKey::CallableBody(callable.clone());
++    // A revisit must not demote an earlier recomputation in this revision.
++    let recomputed = callable_dispositions.get(callable) == Some(&CallableRevisionDisposition::Recomputed) || db.recomputed_this_revision(&key);
++    callable_dispositions.insert(
++        callable.clone(),
++        if recomputed {
++            CallableRevisionDisposition::Recomputed
++        } else {
++            CallableRevisionDisposition::Reused
++        },
++    );
++    publish_callable_body_validation(db, store, callable_signatures, dispatch, &analysis)?;
++    callable_analyses.insert(callable.clone(), analysis);
++    Ok(())
++}
++
+ fn ready_or_error<T>(outcome: QueryOutcome<T>) -> Result<(), QueryOutcome<()>> {
+     match outcome {
+         QueryOutcome::Ready(_) => Ok(()),
+@@ -19408,69 +19480,6 @@ fn publish_effective_callable_state(
+     })
+ }
+ 
+-// Preserve the exact per-body snapshot lifetime while separately measuring
+-// construction and destruction. Only detailed recording adds tags or spans.
+-#[cfg(feature = "perf-observability")]
+-struct MeasuredCallableSignatureSnapshot {
+-    table: Option<CallableSignatureTable>,
+-    site: &'static str,
+-}
+-
+-#[cfg(feature = "perf-observability")]
+-impl std::ops::Deref for MeasuredCallableSignatureSnapshot {
+-    type Target = CallableSignatureTable;
+-    fn deref(&self) -> &Self::Target {
+-        self.table.as_ref().expect("live callable signature snapshot")
+-    }
+-}
+-
+-#[cfg(feature = "perf-observability")]
+-impl Drop for MeasuredCallableSignatureSnapshot {
+-    fn drop(&mut self) {
+-        let perf = telos_observability::PerfContext::current_thread();
+-        if perf.collects_details() {
+-            use telos_observability::{PerfOutcome, PerfPhase};
+-            let mut span = perf.span(PerfPhase::SemanticCallableSignatureSnapshotDrop);
+-            span.tag("site", self.site);
+-            drop(self.table.take());
+-            span.finish(PerfOutcome::Success);
+-        } else {
+-            drop(self.table.take());
+-        }
+-    }
+-}
+-
+-#[cfg(feature = "perf-observability")]
+-fn measured_callable_signature_snapshot(signatures: &CallableSignatureTable, site: &'static str) -> MeasuredCallableSignatureSnapshot {
+-    let perf = telos_observability::PerfContext::current_thread();
+-    let table = if perf.collects_details() {
+-        use telos_observability::{PerfCounter, PerfOutcome, PerfPhase};
+-        let visible = signatures.len();
+-        let local = signatures.local_len();
+-        let owned = signatures.owned_len();
+-        perf.record_counter(PerfCounter::CallableSignatureSnapshots, 1);
+-        perf.record_counter(PerfCounter::CallableSignatureSnapshotEntries, visible as u64);
+-        perf.record_counter(PerfCounter::CallableSignatureSnapshotLocalEntries, local as u64);
+-        perf.record_counter(PerfCounter::CallableSignatureSnapshotOwnedEntries, owned as u64);
+-        let mut span = perf.span(PerfPhase::SemanticCallableSignatureSnapshot);
+-        span.tag("site", site);
+-        span.tag("visible_entries", visible.to_string());
+-        span.tag("local_entries", local.to_string());
+-        span.tag("owned_entries", owned.to_string());
+-        let table = signatures.clone();
+-        span.finish(PerfOutcome::Success);
+-        table
+-    } else {
+-        signatures.clone()
+-    };
+-    MeasuredCallableSignatureSnapshot { table: Some(table), site }
+-}
+-
+-#[cfg(not(feature = "perf-observability"))]
+-fn measured_callable_signature_snapshot(signatures: &CallableSignatureTable, _site: &'static str) -> CallableSignatureTable {
+-    signatures.clone()
+-}
+-
+ fn refresh_cached_body_dependencies(
+     db: &mut SemanticDb,
+     body_key: &QueryKey,
+diff --git a/telos-semantic/src/static_value/membership.rs b/telos-semantic/src/static_value/membership.rs
+index 4d9e689be..c5758dff7 100644
+--- a/telos-semantic/src/static_value/membership.rs
++++ b/telos-semantic/src/static_value/membership.rs
+@@ -529,6 +529,7 @@ mod tests {
+         let parameter = types.intern_type_parameter(TypeParameterData::new(owner, 0, "T", KindId::TYPE));
+         let open = types.parameter_form(parameter);
+         let int = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
++        let _string = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::String));
+         let target = types.union(&[open, int]);
+         let hit = values.intern_int(7);
+         let miss = values.intern_string("unknown");
+@@ -553,6 +554,7 @@ mod tests {
+         let parameter = types.intern_type_parameter(TypeParameterData::new(owner, 0, "T", KindId::TYPE));
+         let open = types.parameter_form(parameter);
+         let int = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
++        let _string = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::String));
+         let target = types.intersection(&[open, int]);
+         let hit = values.intern_int(7);
+         let miss = values.intern_string("definitely-not-an-int");
+@@ -580,6 +582,7 @@ mod tests {
+         let parameter = types.intern_type_parameter(TypeParameterData::new(owner, 0, "T", KindId::TYPE));
+         let open = types.parameter_form(parameter);
+         let int = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
++        let _string = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::String));
+         let tuple = types.open_tuple(
+             Box::new([TupleTypeElement::unlabeled(int)]),
+             AnonymousTupleRemainder::Typed(open),

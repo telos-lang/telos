@@ -1,0 +1,11 @@
+{
+  "package": "ecom",
+  "exact_hit_samples_ms": [
+    3539.6,
+    3517.1,
+    3489.37,
+    3466.93,
+    3498.37
+  ],
+  "exact_hit_median_ms": 3498.37
+}

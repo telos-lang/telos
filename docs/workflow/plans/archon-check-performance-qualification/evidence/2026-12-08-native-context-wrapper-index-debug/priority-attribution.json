@@ -1,0 +1,304 @@
+{
+  "before_wca": {
+    "weave-composable-api/state-cold-01": {
+      "phase_ns": {
+        "archon.toolchain_load.universe": 3830102667,
+        "universe_artifact.executable.validate": 2043222583,
+        "artifact.executable_validation.provenance": 832868584,
+        "artifact.executable_validation.wrappers": 1046832459,
+        "semantic.update.callable_signatures": 9965957959,
+        "checker.context.native_availability": 2633881503,
+        "checker.context.native_dispatch": 6155835505,
+        "checker.context.initialize": 48788058
+      },
+      "span_counts": {
+        "archon.toolchain_load.universe": 1,
+        "universe_artifact.executable.validate": 1,
+        "artifact.executable_validation.provenance": 1,
+        "artifact.executable_validation.wrappers": 1,
+        "semantic.update.callable_signatures": 1,
+        "checker.context.native_availability": 769,
+        "checker.context.native_dispatch": 769,
+        "checker.context.initialize": 769
+      },
+      "reuse_hits": {},
+      "body_counters": {
+        "callable_body_requests": 990,
+        "callable_body_direct_reuse": 83,
+        "callable_body_recomputed": 907,
+        "callable_body_fingerprint_initial_calls": 990,
+        "callable_body_declaration_contract_acquisitions": 496,
+        "callable_body_declaration_contract_currentness_checks": 990,
+        "callable_body_declaration_contract_observations": 990,
+        "callable_body_fingerprint_calls": 990,
+        "callable_body_initial_convergence_rounds": 4,
+        "callable_body_initial_convergence_admissions": 321,
+        "callable_body_query_dependency_replay_edges": 12023,
+        "callable_body_session_dependency_replay_edges": 12023
+      },
+      "validation_issues": []
+    },
+    "weave-composable-api/state-warm-01": {
+      "phase_ns": {
+        "archon.toolchain_load.universe": 3767443291,
+        "universe_artifact.executable.validate": 2039551250,
+        "artifact.executable_validation.provenance": 832290334,
+        "artifact.executable_validation.wrappers": 1045361625,
+        "semantic.update.callable_signatures": 9673284834,
+        "checker.context.native_availability": 2583105937,
+        "checker.context.native_dispatch": 5989034070,
+        "checker.context.initialize": 45068586
+      },
+      "span_counts": {
+        "archon.toolchain_load.universe": 1,
+        "universe_artifact.executable.validate": 1,
+        "artifact.executable_validation.provenance": 1,
+        "artifact.executable_validation.wrappers": 1,
+        "semantic.update.callable_signatures": 1,
+        "checker.context.native_availability": 769,
+        "checker.context.native_dispatch": 769,
+        "checker.context.initialize": 769
+      },
+      "reuse_hits": {},
+      "body_counters": {
+        "callable_body_requests": 990,
+        "callable_body_direct_reuse": 83,
+        "callable_body_recomputed": 907,
+        "callable_body_fingerprint_initial_calls": 990,
+        "callable_body_declaration_contract_acquisitions": 496,
+        "callable_body_declaration_contract_currentness_checks": 990,
+        "callable_body_declaration_contract_observations": 990,
+        "callable_body_fingerprint_calls": 990,
+        "callable_body_initial_convergence_rounds": 4,
+        "callable_body_initial_convergence_admissions": 321,
+        "callable_body_query_dependency_replay_edges": 12023,
+        "callable_body_session_dependency_replay_edges": 12023
+      },
+      "validation_issues": []
+    }
+  },
+  "before_cli": {
+    "cli/state-cold-01": {
+      "phase_ns": {
+        "archon.toolchain_load.universe": 4594387250,
+        "universe_artifact.executable.validate": 2262983459,
+        "semantic.update.callable_signatures": 2581650000
+      },
+      "span_counts": {
+        "archon.toolchain_load.universe": 1,
+        "universe_artifact.executable.validate": 1,
+        "semantic.update.callable_signatures": 1
+      },
+      "reuse_hits": {},
+      "body_counters": {
+        "callable_body_requests": 263,
+        "callable_body_recomputed": 255,
+        "callable_body_blocked": 8,
+        "callable_body_fingerprint_initial_calls": 263,
+        "callable_body_declaration_contract_acquisitions": 99,
+        "callable_body_declaration_contract_currentness_checks": 263,
+        "callable_body_declaration_contract_observations": 263,
+        "callable_body_fingerprint_calls": 263,
+        "callable_body_initial_convergence_rounds": 4,
+        "callable_body_initial_convergence_admissions": 103,
+        "callable_body_query_dependency_replay_edges": 2179,
+        "callable_body_session_dependency_replay_edges": 2179
+      },
+      "validation_issues": []
+    },
+    "cli/state-warm-01": {
+      "phase_ns": {
+        "archon.toolchain_load.universe": 4543230083,
+        "universe_artifact.executable.validate": 2178933458,
+        "semantic.update.callable_signatures": 2655521250
+      },
+      "span_counts": {
+        "archon.toolchain_load.universe": 1,
+        "universe_artifact.executable.validate": 1,
+        "semantic.update.callable_signatures": 1
+      },
+      "reuse_hits": {},
+      "body_counters": {
+        "callable_body_requests": 263,
+        "callable_body_recomputed": 255,
+        "callable_body_blocked": 8,
+        "callable_body_fingerprint_initial_calls": 263,
+        "callable_body_declaration_contract_acquisitions": 99,
+        "callable_body_declaration_contract_currentness_checks": 263,
+        "callable_body_declaration_contract_observations": 263,
+        "callable_body_fingerprint_calls": 263,
+        "callable_body_initial_convergence_rounds": 4,
+        "callable_body_initial_convergence_admissions": 103,
+        "callable_body_query_dependency_replay_edges": 2179,
+        "callable_body_session_dependency_replay_edges": 2179
+      },
+      "validation_issues": []
+    }
+  },
+  "after": {
+    "cli/state-cold-01": {
+      "phase_ns": {
+        "archon.toolchain_load.universe": 3714185708,
+        "universe_artifact.executable.validate": 1995891584,
+        "artifact.executable_validation.provenance": 820453667,
+        "artifact.executable_validation.wrappers": 1015301208,
+        "semantic.update.callable_signatures": 237840500,
+        "checker.context.native_availability": 105539782,
+        "checker.context.native_dispatch_reuse": 11581873,
+        "checker.context.native_dispatch": 7563167
+      },
+      "span_counts": {
+        "archon.toolchain_load.universe": 1,
+        "universe_artifact.executable.validate": 1,
+        "artifact.executable_validation.provenance": 1,
+        "artifact.executable_validation.wrappers": 1,
+        "semantic.update.callable_signatures": 1,
+        "checker.context.native_availability": 213,
+        "checker.context.native_dispatch_reuse": 213,
+        "checker.context.native_dispatch": 1
+      },
+      "reuse_hits": {
+        "false": 1,
+        "true": 212
+      },
+      "body_counters": {
+        "callable_body_requests": 263,
+        "callable_body_recomputed": 255,
+        "callable_body_blocked": 8,
+        "callable_body_fingerprint_initial_calls": 263,
+        "callable_body_declaration_contract_acquisitions": 99,
+        "callable_body_declaration_contract_currentness_checks": 263,
+        "callable_body_declaration_contract_observations": 263,
+        "callable_body_fingerprint_calls": 263,
+        "callable_body_initial_convergence_rounds": 4,
+        "callable_body_initial_convergence_admissions": 103,
+        "callable_body_query_dependency_replay_edges": 2179,
+        "callable_body_session_dependency_replay_edges": 2179
+      },
+      "validation_issues": []
+    },
+    "cli/state-warm-01": {
+      "phase_ns": {
+        "archon.toolchain_load.universe": 3756801750,
+        "universe_artifact.executable.validate": 2011297875,
+        "artifact.executable_validation.provenance": 845062208,
+        "artifact.executable_validation.wrappers": 1011723208,
+        "semantic.update.callable_signatures": 243896542,
+        "checker.context.native_availability": 108802875,
+        "checker.context.native_dispatch_reuse": 11902256,
+        "checker.context.native_dispatch": 7647917
+      },
+      "span_counts": {
+        "archon.toolchain_load.universe": 1,
+        "universe_artifact.executable.validate": 1,
+        "artifact.executable_validation.provenance": 1,
+        "artifact.executable_validation.wrappers": 1,
+        "semantic.update.callable_signatures": 1,
+        "checker.context.native_availability": 213,
+        "checker.context.native_dispatch_reuse": 213,
+        "checker.context.native_dispatch": 1
+      },
+      "reuse_hits": {
+        "false": 1,
+        "true": 212
+      },
+      "body_counters": {
+        "callable_body_requests": 263,
+        "callable_body_recomputed": 255,
+        "callable_body_blocked": 8,
+        "callable_body_fingerprint_initial_calls": 263,
+        "callable_body_declaration_contract_acquisitions": 99,
+        "callable_body_declaration_contract_currentness_checks": 263,
+        "callable_body_declaration_contract_observations": 263,
+        "callable_body_fingerprint_calls": 263,
+        "callable_body_initial_convergence_rounds": 4,
+        "callable_body_initial_convergence_admissions": 103,
+        "callable_body_query_dependency_replay_edges": 2179,
+        "callable_body_session_dependency_replay_edges": 2179
+      },
+      "validation_issues": []
+    },
+    "weave-composable-api/state-cold-01": {
+      "phase_ns": {
+        "archon.toolchain_load.universe": 4016748250,
+        "universe_artifact.executable.validate": 2247235917,
+        "artifact.executable_validation.provenance": 803357458,
+        "artifact.executable_validation.wrappers": 1287239667,
+        "semantic.update.callable_signatures": 932817917,
+        "checker.context.native_availability": 425826239,
+        "checker.context.native_dispatch_reuse": 43392824,
+        "checker.context.native_dispatch": 7920917
+      },
+      "span_counts": {
+        "archon.toolchain_load.universe": 1,
+        "universe_artifact.executable.validate": 1,
+        "artifact.executable_validation.provenance": 1,
+        "artifact.executable_validation.wrappers": 1,
+        "semantic.update.callable_signatures": 1,
+        "checker.context.native_availability": 769,
+        "checker.context.native_dispatch_reuse": 769,
+        "checker.context.native_dispatch": 1
+      },
+      "reuse_hits": {
+        "false": 1,
+        "true": 768
+      },
+      "body_counters": {
+        "callable_body_requests": 990,
+        "callable_body_direct_reuse": 83,
+        "callable_body_recomputed": 907,
+        "callable_body_fingerprint_initial_calls": 990,
+        "callable_body_declaration_contract_acquisitions": 496,
+        "callable_body_declaration_contract_currentness_checks": 990,
+        "callable_body_declaration_contract_observations": 990,
+        "callable_body_fingerprint_calls": 990,
+        "callable_body_initial_convergence_rounds": 4,
+        "callable_body_initial_convergence_admissions": 321,
+        "callable_body_query_dependency_replay_edges": 12023,
+        "callable_body_session_dependency_replay_edges": 12023
+      },
+      "validation_issues": []
+    },
+    "weave-composable-api/state-warm-01": {
+      "phase_ns": {
+        "archon.toolchain_load.universe": 3970549959,
+        "universe_artifact.executable.validate": 2047026584,
+        "artifact.executable_validation.provenance": 889645250,
+        "artifact.executable_validation.wrappers": 1004036792,
+        "semantic.update.callable_signatures": 927572875,
+        "checker.context.native_availability": 436536669,
+        "checker.context.native_dispatch_reuse": 42534167,
+        "checker.context.native_dispatch": 7427166
+      },
+      "span_counts": {
+        "archon.toolchain_load.universe": 1,
+        "universe_artifact.executable.validate": 1,
+        "artifact.executable_validation.provenance": 1,
+        "artifact.executable_validation.wrappers": 1,
+        "semantic.update.callable_signatures": 1,
+        "checker.context.native_availability": 769,
+        "checker.context.native_dispatch_reuse": 769,
+        "checker.context.native_dispatch": 1
+      },
+      "reuse_hits": {
+        "false": 1,
+        "true": 768
+      },
+      "body_counters": {
+        "callable_body_requests": 990,
+        "callable_body_direct_reuse": 83,
+        "callable_body_recomputed": 907,
+        "callable_body_fingerprint_initial_calls": 990,
+        "callable_body_declaration_contract_acquisitions": 496,
+        "callable_body_declaration_contract_currentness_checks": 990,
+        "callable_body_declaration_contract_observations": 990,
+        "callable_body_fingerprint_calls": 990,
+        "callable_body_initial_convergence_rounds": 4,
+        "callable_body_initial_convergence_admissions": 321,
+        "callable_body_query_dependency_replay_edges": 12023,
+        "callable_body_session_dependency_replay_edges": 12023
+      },
+      "validation_issues": []
+    }
+  }
+}

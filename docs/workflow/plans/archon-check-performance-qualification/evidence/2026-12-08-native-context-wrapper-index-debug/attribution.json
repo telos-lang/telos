@@ -1,0 +1,1050 @@
+[
+  {
+    "report": "docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-08-native-context-wrapper-index-debug/matrix/cli/perf/state-cold-01.json",
+    "initial_phases": [
+      {
+        "wall_ns": 2920489875,
+        "partition_residual_ns": 4542,
+        "computational_residual_ns": 60007578,
+        "exclusive_sum_ns": 2920489875,
+        "overlap_ns": 0,
+        "outside_parent_ns": 0,
+        "partitions_ns": {
+          "semantic.update.callable_bodies.initial.setup": 23462500,
+          "semantic.update.callable_bodies.initial.first_pass": 1296353875,
+          "semantic.update.callable_bodies.initial.convergence": 1597306708,
+          "semantic.update.callable_bodies.initial.main": 3362250
+        },
+        "costs_ns": {
+          "unclassified session orchestration": 60007578,
+          "witness plan construction / publication": 18314333,
+          "generic conformance barrier": 880499,
+          "changed dependency wake traversal": 5094749,
+          "request remainder": 2695089,
+          "query preparation remainder": 19060452,
+          "query dependency replay": 12945750,
+          "contract acquisition": 1945667,
+          "contract currentness": 569052,
+          "formal fingerprint": 10437584,
+          "reuse validation": 10228253,
+          "recompute setup remainder": 10359567,
+          "checker": 2442473969,
+          "post-checker / publication": 270214916,
+          "session body validation publication": 1869341,
+          "field lifecycle settlement": 1606832,
+          "effective signature publication": 20156495,
+          "session body revalidation setup / integration": 16842630,
+          "session dependency replay": 14632994,
+          "session witness revalidation setup / integration": 154125
+        },
+        "partition_costs_ns": {
+          "outside partition": {
+            "unclassified session orchestration": 4542
+          },
+          "setup": {
+            "unclassified session orchestration": 6104542,
+            "witness plan construction / publication": 14014000,
+            "generic conformance barrier": 878416,
+            "changed dependency wake traversal": 2465542
+          },
+          "first_pass": {
+            "unclassified session orchestration": 26061742,
+            "request remainder": 1572462,
+            "query preparation remainder": 8037334,
+            "query dependency replay": 402131,
+            "contract acquisition": 1945667,
+            "contract currentness": 348832,
+            "formal fingerprint": 5874878,
+            "reuse validation": 678834,
+            "recompute setup remainder": 829652,
+            "checker": 1069568845,
+            "post-checker / publication": 161806915,
+            "session body validation publication": 1165171,
+            "field lifecycle settlement": 368958,
+            "effective signature publication": 15477286,
+            "session body revalidation setup / integration": 2133627,
+            "session dependency replay": 81541
+          },
+          "convergence": {
+            "unclassified session orchestration": 24474502,
+            "changed dependency wake traversal": 2629207,
+            "session body revalidation setup / integration": 14709003,
+            "session dependency replay": 14551453,
+            "request remainder": 1122627,
+            "query preparation remainder": 11023118,
+            "query dependency replay": 12543619,
+            "contract currentness": 220220,
+            "formal fingerprint": 4562706,
+            "reuse validation": 9549419,
+            "recompute setup remainder": 9529915,
+            "checker": 1372905124,
+            "post-checker / publication": 108408001,
+            "session body validation publication": 704170,
+            "effective signature publication": 4679209,
+            "session witness revalidation setup / integration": 154125,
+            "field lifecycle settlement": 1237874,
+            "witness plan construction / publication": 4300333,
+            "generic conformance barrier": 2083
+          },
+          "main": {
+            "unclassified session orchestration": 3362250
+          }
+        },
+        "request_count": 263,
+        "families": {
+          "declaration": {
+            "requests": 181,
+            "recompute": 181,
+            "outcome:success": 175,
+            "outcome:blocked": 6,
+            "distinct_keys": 99
+          },
+          "conformance_witness": {
+            "requests": 8,
+            "recompute": 8,
+            "outcome:success": 8,
+            "distinct_keys": 7
+          },
+          "definition_backed": {
+            "requests": 3,
+            "recompute": 3,
+            "outcome:success": 3,
+            "distinct_keys": 3
+          },
+          "module_function": {
+            "requests": 71,
+            "recompute": 71,
+            "outcome:success": 69,
+            "outcome:blocked": 2,
+            "distinct_keys": 51
+          }
+        },
+        "snapshot_outcomes": {},
+        "snapshot_sites": {},
+        "repeat_work": {
+          "first_recompute_count": 160,
+          "first_recompute_checker_ns": 1069568845,
+          "first_recompute_post_checker_ns": 161806915,
+          "repeat_after_nonready_count": 8,
+          "repeat_after_nonready_checker_ns": 258727585,
+          "repeat_after_nonready_post_checker_ns": 19498710,
+          "repeat_after_ready_count": 95,
+          "repeat_after_ready_checker_ns": 1114177539,
+          "repeat_after_ready_post_checker_ns": 88909291
+        },
+        "top_repeated_keys": [
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }, name: \"CliSchema\" }), selector: Selector { base: Named(\"validateStructure\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 3,
+            "checker_ns": 319056792,
+            "post_checker_ns": 11619876
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: help }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"renderHelp\"), kind: Method, slots: [Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 147439958,
+            "post_checker_ns": 6282333
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"completionItems\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 112917667,
+            "post_checker_ns": 5025708
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }, name: \"CliSchema\" }), selector: Selector { base: Named(\"validate\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 100574541,
+            "post_checker_ns": 5654625
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"scan\"), kind: Method, slots: [Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 83923624,
+            "post_checker_ns": 5618584
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"scanShortOptions\"), kind: Method, slots: [Positional, Positional, Positional, Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 83864417,
+            "post_checker_ns": 4797333
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }, name: \"CliSchema\" }), selector: Selector { base: Named(\"validateConstraintMembers\"), kind: Method, slots: [Positional, Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 3,
+            "checker_ns": 55989875,
+            "post_checker_ns": 7899125
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: help }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"positionalUsage\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 40235166,
+            "post_checker_ns": 2391417
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }, name: \"Cli\" }), selector: Selector { base: Named(\"parseGroup\"), kind: Method, slots: [Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 3,
+            "checker_ns": 40181167,
+            "post_checker_ns": 7499458
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }, name: \"Cli\" }), selector: Selector { base: Named(\"map\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 34280250,
+            "post_checker_ns": 2306126
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }, name: \"Cli\" }), selector: Selector { base: Named(\"parseAt\"), kind: Method, slots: [Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 3,
+            "checker_ns": 33796125,
+            "post_checker_ns": 4552501
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: help }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"optionUsage\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 33502167,
+            "post_checker_ns": 2491167
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }, name: \"CliSchema\" }), selector: Selector { base: Named(\"presentCount\"), kind: Method, slots: [Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 27411167,
+            "post_checker_ns": 2222166
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }, name: \"CommandCatalog\" }), selector: Selector { base: Named(\"init call\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 26753084,
+            "post_checker_ns": 2932833
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }, name: \"CliSchema\" }), selector: Selector { base: Named(\"namesOf\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 22843209,
+            "post_checker_ns": 1137584
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"group\"), kind: Method, slots: [Positional, Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 18828417,
+            "post_checker_ns": 2618167
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"rest\"), kind: Method, slots: [Positional, Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 18282875,
+            "post_checker_ns": 965000
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"versionedGroup\"), kind: Method, slots: [Positional, Positional, Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 18148125,
+            "post_checker_ns": 2319875
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"scanPositional\"), kind: Method, slots: [Positional, Positional, Positional, Positional, Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 17662208,
+            "post_checker_ns": 3398166
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }, name: \"CommandCatalog\" }), selector: Selector { base: Named(\"discover\"), kind: Method, slots: [Positional] }, side: Class, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 17638083,
+            "post_checker_ns": 1932417
+          }
+        ],
+        "wake_stale_edges_by_kind": {
+          "callable_signature": 82
+        }
+      }
+    ],
+    "validation_issues": []
+  },
+  {
+    "report": "docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-08-native-context-wrapper-index-debug/matrix/cli/perf/state-warm-01.json",
+    "initial_phases": [
+      {
+        "wall_ns": 2957896334,
+        "partition_residual_ns": 2082,
+        "computational_residual_ns": 59752667,
+        "exclusive_sum_ns": 2957896334,
+        "overlap_ns": 0,
+        "outside_parent_ns": 0,
+        "partitions_ns": {
+          "semantic.update.callable_bodies.initial.setup": 24092000,
+          "semantic.update.callable_bodies.initial.first_pass": 1288778959,
+          "semantic.update.callable_bodies.initial.convergence": 1641222334,
+          "semantic.update.callable_bodies.initial.main": 3800959
+        },
+        "costs_ns": {
+          "unclassified session orchestration": 59752667,
+          "witness plan construction / publication": 18809458,
+          "generic conformance barrier": 932708,
+          "changed dependency wake traversal": 4911875,
+          "request remainder": 2679675,
+          "query preparation remainder": 19072966,
+          "query dependency replay": 13006552,
+          "contract acquisition": 1954510,
+          "contract currentness": 561236,
+          "formal fingerprint": 10477988,
+          "reuse validation": 10797830,
+          "recompute setup remainder": 10307665,
+          "checker": 2480672124,
+          "post-checker / publication": 269086833,
+          "session body validation publication": 1853118,
+          "field lifecycle settlement": 1632792,
+          "effective signature publication": 19831209,
+          "session body revalidation setup / integration": 17154757,
+          "session dependency replay": 14276121,
+          "session witness revalidation setup / integration": 124250
+        },
+        "partition_costs_ns": {
+          "outside partition": {
+            "unclassified session orchestration": 2082
+          },
+          "setup": {
+            "unclassified session orchestration": 6277459,
+            "witness plan construction / publication": 14296416,
+            "generic conformance barrier": 927083,
+            "changed dependency wake traversal": 2591042
+          },
+          "first_pass": {
+            "unclassified session orchestration": 25010334,
+            "request remainder": 1507541,
+            "query preparation remainder": 7973511,
+            "query dependency replay": 396340,
+            "contract acquisition": 1954510,
+            "contract currentness": 333909,
+            "formal fingerprint": 5834777,
+            "reuse validation": 759751,
+            "recompute setup remainder": 810263,
+            "checker": 1067726493,
+            "post-checker / publication": 157737994,
+            "session body validation publication": 1131623,
+            "field lifecycle settlement": 358500,
+            "effective signature publication": 14978580,
+            "session body revalidation setup / integration": 2173624,
+            "session dependency replay": 91209
+          },
+          "convergence": {
+            "unclassified session orchestration": 24661833,
+            "changed dependency wake traversal": 2320833,
+            "session body revalidation setup / integration": 14981133,
+            "session dependency replay": 14184912,
+            "request remainder": 1172134,
+            "query preparation remainder": 11099455,
+            "query dependency replay": 12610212,
+            "contract currentness": 227327,
+            "formal fingerprint": 4643211,
+            "reuse validation": 10038079,
+            "recompute setup remainder": 9497402,
+            "checker": 1412945631,
+            "post-checker / publication": 111348839,
+            "session body validation publication": 721495,
+            "effective signature publication": 4852629,
+            "session witness revalidation setup / integration": 124250,
+            "field lifecycle settlement": 1274292,
+            "witness plan construction / publication": 4513042,
+            "generic conformance barrier": 5625
+          },
+          "main": {
+            "unclassified session orchestration": 3800959
+          }
+        },
+        "request_count": 263,
+        "families": {
+          "declaration": {
+            "requests": 181,
+            "recompute": 181,
+            "outcome:success": 175,
+            "outcome:blocked": 6,
+            "distinct_keys": 99
+          },
+          "conformance_witness": {
+            "requests": 8,
+            "recompute": 8,
+            "outcome:success": 8,
+            "distinct_keys": 7
+          },
+          "definition_backed": {
+            "requests": 3,
+            "recompute": 3,
+            "outcome:success": 3,
+            "distinct_keys": 3
+          },
+          "module_function": {
+            "requests": 71,
+            "recompute": 71,
+            "outcome:success": 69,
+            "outcome:blocked": 2,
+            "distinct_keys": 51
+          }
+        },
+        "snapshot_outcomes": {},
+        "snapshot_sites": {},
+        "repeat_work": {
+          "first_recompute_count": 160,
+          "first_recompute_checker_ns": 1067726493,
+          "first_recompute_post_checker_ns": 157737994,
+          "repeat_after_nonready_count": 8,
+          "repeat_after_nonready_checker_ns": 262253334,
+          "repeat_after_nonready_post_checker_ns": 20902377,
+          "repeat_after_ready_count": 95,
+          "repeat_after_ready_checker_ns": 1150692297,
+          "repeat_after_ready_post_checker_ns": 90446462
+        },
+        "top_repeated_keys": [
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }, name: \"CliSchema\" }), selector: Selector { base: Named(\"validateStructure\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 3,
+            "checker_ns": 323957709,
+            "post_checker_ns": 11763459
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: help }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"renderHelp\"), kind: Method, slots: [Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 151694584,
+            "post_checker_ns": 6533459
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }, name: \"CliSchema\" }), selector: Selector { base: Named(\"validate\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 119965958,
+            "post_checker_ns": 5574000
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: completion }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"completionItems\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 110945208,
+            "post_checker_ns": 4882500
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"scanShortOptions\"), kind: Method, slots: [Positional, Positional, Positional, Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 85848542,
+            "post_checker_ns": 5040251
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"scan\"), kind: Method, slots: [Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 82996917,
+            "post_checker_ns": 5628041
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }, name: \"CliSchema\" }), selector: Selector { base: Named(\"validateConstraintMembers\"), kind: Method, slots: [Positional, Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 3,
+            "checker_ns": 55154082,
+            "post_checker_ns": 7726542
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }, name: \"Cli\" }), selector: Selector { base: Named(\"parseGroup\"), kind: Method, slots: [Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 3,
+            "checker_ns": 41949666,
+            "post_checker_ns": 7939458
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: help }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"positionalUsage\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 41422667,
+            "post_checker_ns": 2308042
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }, name: \"Cli\" }), selector: Selector { base: Named(\"map\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 35409416,
+            "post_checker_ns": 2308208
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: help }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"optionUsage\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 33112708,
+            "post_checker_ns": 2192500
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }, name: \"Cli\" }), selector: Selector { base: Named(\"parseAt\"), kind: Method, slots: [Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 3,
+            "checker_ns": 32960500,
+            "post_checker_ns": 4279959
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }, name: \"CliSchema\" }), selector: Selector { base: Named(\"presentCount\"), kind: Method, slots: [Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 29291083,
+            "post_checker_ns": 2239125
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: schema }, name: \"CliSchema\" }), selector: Selector { base: Named(\"namesOf\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 28436209,
+            "post_checker_ns": 1416375
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: catalog }, name: \"CommandCatalog\" }), selector: Selector { base: Named(\"init call\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 26707333,
+            "post_checker_ns": 2774667
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"versionedGroup\"), kind: Method, slots: [Positional, Positional, Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 18963209,
+            "post_checker_ns": 2568542
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"repeatedDecoder\"), kind: Method, slots: [Positional, Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 18534833,
+            "post_checker_ns": 892542
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: cli }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"group\"), kind: Method, slots: [Positional, Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 18371583,
+            "post_checker_ns": 4308542
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: scanner }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"scanPositional\"), kind: Method, slots: [Positional, Positional, Positional, Positional, Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 18309374,
+            "post_checker_ns": 3112209
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2386417290)), path: binding }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"rest\"), kind: Method, slots: [Positional, Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 18118333,
+            "post_checker_ns": 1086708
+          }
+        ],
+        "wake_stale_edges_by_kind": {
+          "callable_signature": 82
+        }
+      }
+    ],
+    "validation_issues": []
+  },
+  {
+    "report": "docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-08-native-context-wrapper-index-debug/matrix/weave-composable-api/perf/state-cold-01.json",
+    "initial_phases": [
+      {
+        "wall_ns": 5567057917,
+        "partition_residual_ns": 2251,
+        "computational_residual_ns": 353612256,
+        "exclusive_sum_ns": 5567057917,
+        "overlap_ns": 0,
+        "outside_parent_ns": 0,
+        "partitions_ns": {
+          "semantic.update.callable_bodies.initial.setup": 96356459,
+          "semantic.update.callable_bodies.initial.first_pass": 3328283916,
+          "semantic.update.callable_bodies.initial.convergence": 2127622791,
+          "semantic.update.callable_bodies.initial.main": 14792500
+        },
+        "costs_ns": {
+          "unclassified session orchestration": 353612256,
+          "witness plan construction / publication": 104106250,
+          "generic conformance barrier": 3880874,
+          "changed dependency wake traversal": 24513250,
+          "request remainder": 11245858,
+          "query preparation remainder": 110368197,
+          "query dependency replay": 78938826,
+          "contract acquisition": 12559454,
+          "contract currentness": 2345430,
+          "formal fingerprint": 45427342,
+          "reuse validation": 63047169,
+          "recompute setup remainder": 42483167,
+          "checker": 3451135780,
+          "post-checker / publication": 953309998,
+          "session body validation publication": 7239241,
+          "field lifecycle settlement": 9370707,
+          "effective signature publication": 81026008,
+          "session body revalidation setup / integration": 120069609,
+          "session dependency replay": 87208123,
+          "session witness revalidation setup / integration": 5167337,
+          "conformance head / route settlement": 3041
+        },
+        "partition_costs_ns": {
+          "outside partition": {
+            "unclassified session orchestration": 2251
+          },
+          "setup": {
+            "unclassified session orchestration": 7549876,
+            "witness plan construction / publication": 71632042,
+            "generic conformance barrier": 3873582,
+            "changed dependency wake traversal": 13300959
+          },
+          "first_pass": {
+            "unclassified session orchestration": 245501803,
+            "request remainder": 7460382,
+            "query preparation remainder": 45819969,
+            "query dependency replay": 2502097,
+            "contract acquisition": 12559454,
+            "contract currentness": 1660299,
+            "formal fingerprint": 30520009,
+            "reuse validation": 3220255,
+            "recompute setup remainder": 4196672,
+            "checker": 2154507830,
+            "post-checker / publication": 698254953,
+            "session body validation publication": 5365603,
+            "field lifecycle settlement": 2206750,
+            "effective signature publication": 74484885,
+            "session body revalidation setup / integration": 39893286,
+            "session dependency replay": 129669
+          },
+          "convergence": {
+            "unclassified session orchestration": 85765826,
+            "changed dependency wake traversal": 11212291,
+            "session body revalidation setup / integration": 80176323,
+            "session dependency replay": 87078454,
+            "request remainder": 3785476,
+            "query preparation remainder": 64548228,
+            "query dependency replay": 76436729,
+            "contract currentness": 685131,
+            "formal fingerprint": 14907333,
+            "reuse validation": 59826914,
+            "recompute setup remainder": 38286495,
+            "checker": 1296627950,
+            "post-checker / publication": 255055045,
+            "session body validation publication": 1873638,
+            "effective signature publication": 6541123,
+            "session witness revalidation setup / integration": 5167337,
+            "field lifecycle settlement": 7163957,
+            "witness plan construction / publication": 32474208,
+            "generic conformance barrier": 7292,
+            "conformance head / route settlement": 3041
+          },
+          "main": {
+            "unclassified session orchestration": 14792500
+          }
+        },
+        "request_count": 990,
+        "families": {
+          "declaration": {
+            "requests": 703,
+            "recompute": 687,
+            "outcome:success": 703,
+            "direct_reuse": 16,
+            "distinct_keys": 496
+          },
+          "definition_backed": {
+            "requests": 49,
+            "recompute": 49,
+            "outcome:success": 49,
+            "distinct_keys": 35
+          },
+          "conformance_witness": {
+            "requests": 124,
+            "recompute": 91,
+            "outcome:success": 124,
+            "direct_reuse": 33,
+            "distinct_keys": 68
+          },
+          "module_function": {
+            "requests": 114,
+            "recompute": 80,
+            "outcome:success": 114,
+            "direct_reuse": 34,
+            "distinct_keys": 70
+          }
+        },
+        "snapshot_outcomes": {},
+        "snapshot_sites": {},
+        "repeat_work": {
+          "first_recompute_count": 669,
+          "first_recompute_checker_ns": 2154507830,
+          "first_recompute_post_checker_ns": 698254953,
+          "repeat_after_ready_count": 238,
+          "repeat_after_ready_checker_ns": 1296627950,
+          "repeat_after_ready_post_checker_ns": 255055045
+        },
+        "top_repeated_keys": [
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.registry }, name: \"Registry\" }), selector: Selector { base: Named(\"discover\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 68280208,
+            "post_checker_ns": 4794042
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: mirror.surface_compat }, name: \"SurfaceCompat\" }), selector: Selector { base: Named(\"compare\"), kind: Method, slots: [Positional, Positional, Positional, Positional] }, side: Class, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 61308666,
+            "post_checker_ns": 3966166
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.buses }, name: \"EventBus\" }), selector: Selector { base: Named(\"install\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 58300792,
+            "post_checker_ns": 6365625
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: intercept.contracts }, name: \"Contracts\" }), selector: Selector { base: Named(\"validate\"), kind: Method, slots: [Positional, Positional, Positional, Label(\"generics\")] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 43139167,
+            "post_checker_ns": 6483750
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.registry }, name: \"Registry\" }), selector: Selector { base: Named(\"find\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 42337959,
+            "post_checker_ns": 3035541
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: mirror.snapshot }, name: \"SnapshotDiff\" }), selector: Selector { base: Named(\"compareNodes\"), kind: Method, slots: [Positional, Positional, Positional, Positional, Positional, Positional] }, side: Class, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 41275458,
+            "post_checker_ns": 3283667
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.multimethod }, name: \"Multimethod\" }), selector: Selector { base: Named(\"select\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 39894666,
+            "post_checker_ns": 2897417
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: mirror.snapshot }, name: \"Inspector\" }), selector: Selector { base: Named(\"renderInto\"), kind: Method, slots: [Positional, Positional, Positional] }, side: Class, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 29530166,
+            "post_checker_ns": 2986333
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.buses }, name: \"HandlerDiscovery\" }), selector: Selector { base: Named(\"discover\"), kind: Method, slots: [Positional] }, side: Class, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 28497750,
+            "post_checker_ns": 1898500
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: mirror.snapshot }, name: \"Inspector\" }), selector: Selector { base: Named(\"walk\"), kind: Method, slots: [Positional, Positional, Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 28153875,
+            "post_checker_ns": 3993000
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: mirror.type_text }, name: \"TypeText\" }), selector: Selector { base: Named(\"generics\"), kind: Method, slots: [Positional] }, side: Class, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 27457541,
+            "post_checker_ns": 2503500
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.buses }, name: \"CommandBus\" }), selector: Selector { base: Named(\"install\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 27072250,
+            "post_checker_ns": 6493750
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.delegation }, name: \"Broadcast\" }), selector: Selector { base: Named(\"doesNotUnderstand\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 24893000,
+            "post_checker_ns": 2264375
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.delegation }, name: \"Failover\" }), selector: Selector { base: Named(\"doesNotUnderstand\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 20683292,
+            "post_checker_ns": 2239667
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: mirror.method_index }, name: \"MethodIndex\" }), selector: Selector { base: Named(\"attributed\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 20224583,
+            "post_checker_ns": 1632458
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: mirror.type_text }, name: \"TypeText\" }), selector: Selector { base: Named(\"packShape\"), kind: Method, slots: [Positional] }, side: Class, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 20096459,
+            "post_checker_ns": 2533875
+          },
+          {
+            "key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: intercept.retry }, local: ImplLocalId(7) }), selector: Selector { base: Named(\"intercept\"), kind: Method, slots: [Label(\"around\")] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 19811959,
+            "post_checker_ns": 2723750
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.buses }, name: \"CommandBus\" }), selector: Selector { base: Named(\"dispatch\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 18632958,
+            "post_checker_ns": 4506708
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: mirror.method_index }, name: \"MethodIndex\" }), selector: Selector { base: Named(\"init call\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 18505083,
+            "post_checker_ns": 2102709
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: mirror.type_text }, name: \"TypeText\" }), selector: Selector { base: Named(\"render\"), kind: Method, slots: [Positional] }, side: Class, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 18449584,
+            "post_checker_ns": 2439875
+          }
+        ],
+        "wake_stale_edges_by_kind": {
+          "callable_signature": 295
+        }
+      }
+    ],
+    "validation_issues": []
+  },
+  {
+    "report": "docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-08-native-context-wrapper-index-debug/matrix/weave-composable-api/perf/state-warm-01.json",
+    "initial_phases": [
+      {
+        "wall_ns": 5479609667,
+        "partition_residual_ns": 3582,
+        "computational_residual_ns": 348376169,
+        "exclusive_sum_ns": 5479609667,
+        "overlap_ns": 0,
+        "outside_parent_ns": 0,
+        "partitions_ns": {
+          "semantic.update.callable_bodies.initial.setup": 96269542,
+          "semantic.update.callable_bodies.initial.first_pass": 3196217959,
+          "semantic.update.callable_bodies.initial.convergence": 2172340292,
+          "semantic.update.callable_bodies.initial.main": 14778292
+        },
+        "costs_ns": {
+          "unclassified session orchestration": 348376169,
+          "witness plan construction / publication": 106450167,
+          "generic conformance barrier": 3821167,
+          "changed dependency wake traversal": 24255750,
+          "request remainder": 11308949,
+          "query preparation remainder": 111892811,
+          "query dependency replay": 79401332,
+          "contract acquisition": 12141796,
+          "contract currentness": 2373146,
+          "formal fingerprint": 44380548,
+          "reuse validation": 64700366,
+          "recompute setup remainder": 42847975,
+          "checker": 3378676027,
+          "post-checker / publication": 937003051,
+          "session body validation publication": 7151170,
+          "field lifecycle settlement": 9538459,
+          "effective signature publication": 79372589,
+          "session body revalidation setup / integration": 120511479,
+          "session dependency replay": 89781968,
+          "session witness revalidation setup / integration": 5620290,
+          "conformance head / route settlement": 4458
+        },
+        "partition_costs_ns": {
+          "outside partition": {
+            "unclassified session orchestration": 3582
+          },
+          "setup": {
+            "unclassified session orchestration": 7118917,
+            "witness plan construction / publication": 72476375,
+            "generic conformance barrier": 3811875,
+            "changed dependency wake traversal": 12862375
+          },
+          "first_pass": {
+            "unclassified session orchestration": 240102968,
+            "request remainder": 7099151,
+            "query preparation remainder": 45216831,
+            "query dependency replay": 2420960,
+            "contract acquisition": 12141796,
+            "contract currentness": 1675198,
+            "formal fingerprint": 29350963,
+            "reuse validation": 3178336,
+            "recompute setup remainder": 4139487,
+            "checker": 2054756306,
+            "post-checker / publication": 676376216,
+            "session body validation publication": 5047573,
+            "field lifecycle settlement": 2164959,
+            "effective signature publication": 73165131,
+            "session body revalidation setup / integration": 39258871,
+            "session dependency replay": 123213
+          },
+          "convergence": {
+            "unclassified session orchestration": 86372410,
+            "changed dependency wake traversal": 11393375,
+            "session body revalidation setup / integration": 81252608,
+            "session dependency replay": 89658755,
+            "request remainder": 4209798,
+            "query preparation remainder": 66675980,
+            "query dependency replay": 76980372,
+            "contract currentness": 697948,
+            "formal fingerprint": 15029585,
+            "reuse validation": 61522030,
+            "recompute setup remainder": 38708488,
+            "checker": 1323919721,
+            "post-checker / publication": 260626835,
+            "session body validation publication": 2103597,
+            "effective signature publication": 6207458,
+            "session witness revalidation setup / integration": 5620290,
+            "field lifecycle settlement": 7373500,
+            "witness plan construction / publication": 33973792,
+            "generic conformance barrier": 9292,
+            "conformance head / route settlement": 4458
+          },
+          "main": {
+            "unclassified session orchestration": 14778292
+          }
+        },
+        "request_count": 990,
+        "families": {
+          "declaration": {
+            "requests": 703,
+            "recompute": 687,
+            "outcome:success": 703,
+            "direct_reuse": 16,
+            "distinct_keys": 496
+          },
+          "definition_backed": {
+            "requests": 49,
+            "recompute": 49,
+            "outcome:success": 49,
+            "distinct_keys": 35
+          },
+          "conformance_witness": {
+            "requests": 124,
+            "recompute": 91,
+            "outcome:success": 124,
+            "direct_reuse": 33,
+            "distinct_keys": 68
+          },
+          "module_function": {
+            "requests": 114,
+            "recompute": 80,
+            "outcome:success": 114,
+            "direct_reuse": 34,
+            "distinct_keys": 70
+          }
+        },
+        "snapshot_outcomes": {},
+        "snapshot_sites": {},
+        "repeat_work": {
+          "first_recompute_count": 669,
+          "first_recompute_checker_ns": 2054756306,
+          "first_recompute_post_checker_ns": 676376216,
+          "repeat_after_ready_count": 238,
+          "repeat_after_ready_checker_ns": 1323919721,
+          "repeat_after_ready_post_checker_ns": 260626835
+        },
+        "top_repeated_keys": [
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.registry }, name: \"Registry\" }), selector: Selector { base: Named(\"discover\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 77523959,
+            "post_checker_ns": 5455500
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.buses }, name: \"EventBus\" }), selector: Selector { base: Named(\"install\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 66589042,
+            "post_checker_ns": 6612584
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: mirror.surface_compat }, name: \"SurfaceCompat\" }), selector: Selector { base: Named(\"compare\"), kind: Method, slots: [Positional, Positional, Positional, Positional] }, side: Class, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 58230208,
+            "post_checker_ns": 4236250
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: intercept.contracts }, name: \"Contracts\" }), selector: Selector { base: Named(\"validate\"), kind: Method, slots: [Positional, Positional, Positional, Label(\"generics\")] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 47409917,
+            "post_checker_ns": 6165208
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.registry }, name: \"Registry\" }), selector: Selector { base: Named(\"find\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 43966042,
+            "post_checker_ns": 2987250
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.multimethod }, name: \"Multimethod\" }), selector: Selector { base: Named(\"select\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 40368209,
+            "post_checker_ns": 2988542
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: mirror.snapshot }, name: \"SnapshotDiff\" }), selector: Selector { base: Named(\"compareNodes\"), kind: Method, slots: [Positional, Positional, Positional, Positional, Positional, Positional] }, side: Class, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 36793000,
+            "post_checker_ns": 3704083
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: mirror.snapshot }, name: \"Inspector\" }), selector: Selector { base: Named(\"renderInto\"), kind: Method, slots: [Positional, Positional, Positional] }, side: Class, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 29806125,
+            "post_checker_ns": 2983959
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.buses }, name: \"CommandBus\" }), selector: Selector { base: Named(\"install\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 29059667,
+            "post_checker_ns": 7701125
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.buses }, name: \"HandlerDiscovery\" }), selector: Selector { base: Named(\"discover\"), kind: Method, slots: [Positional] }, side: Class, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 28195959,
+            "post_checker_ns": 1906583
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.delegation }, name: \"Broadcast\" }), selector: Selector { base: Named(\"doesNotUnderstand\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 26655250,
+            "post_checker_ns": 2257584
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: mirror.type_text }, name: \"TypeText\" }), selector: Selector { base: Named(\"generics\"), kind: Method, slots: [Positional] }, side: Class, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 24856000,
+            "post_checker_ns": 2652959
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: mirror.snapshot }, name: \"Inspector\" }), selector: Selector { base: Named(\"walk\"), kind: Method, slots: [Positional, Positional, Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 21936250,
+            "post_checker_ns": 3458125
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.delegation }, name: \"Failover\" }), selector: Selector { base: Named(\"doesNotUnderstand\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 21725542,
+            "post_checker_ns": 2302500
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: mirror.method_index }, name: \"MethodIndex\" }), selector: Selector { base: Named(\"attributed\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 21107125,
+            "post_checker_ns": 1729708
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: mirror.type_text }, name: \"TypeText\" }), selector: Selector { base: Named(\"packShape\"), kind: Method, slots: [Positional] }, side: Class, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 20476459,
+            "post_checker_ns": 2453875
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.registry }, name: \"Registry\" }), selector: Selector { base: Named(\"publish\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 20032709,
+            "post_checker_ns": 2642292
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: mirror.method_index }, name: \"MethodIndex\" }), selector: Selector { base: Named(\"init call\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 1,
+            "checker_ns": 19814209,
+            "post_checker_ns": 2048000
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.buses }, name: \"CommandBus\" }), selector: Selector { base: Named(\"dispatch\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 19780875,
+            "post_checker_ns": 4734708
+          },
+          {
+            "key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(2211447827)), path: dispatch.registry }, name: \"Registry\" }), selector: Selector { base: Named(\"bind\"), kind: Method, slots: [Positional, Positional] }, side: Instance, local: CallableLocalId(0) }",
+            "attempts": 2,
+            "checker_ns": 18081707,
+            "post_checker_ns": 6621542
+          }
+        ],
+        "wake_stale_edges_by_kind": {
+          "callable_signature": 295
+        }
+      }
+    ],
+    "validation_issues": []
+  }
+]

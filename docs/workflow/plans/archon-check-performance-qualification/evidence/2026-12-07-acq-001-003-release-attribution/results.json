@@ -1,0 +1,440 @@
+{
+  "timestamp_utc": "2026-12-07T19:36:24.819338+00:00",
+  "source_ref": "working-tree package snapshot",
+  "source_commit": "72e22ce169a5d7aa43a2ab25141b6c4ec0a97746",
+  "developer_worktree_dirty": true,
+  "developer_worktree_status": [
+    "M Cargo.lock",
+    " M archon/Cargo.toml",
+    " M archon/src/cli.rs",
+    " M archon/src/lib.rs",
+    " M archon/src/project_session.rs",
+    " M archon/src/scheduler.rs",
+    " M archon/src/toolchain.rs",
+    " M artifacts/universe.telosc",
+    " M docs/plans/evaluate-data-opt/README.md",
+    " M docs/plans/evaluate-data-opt/STATUS.md",
+    " M docs/plans/evaluate-data-opt/checkpoints/README.md",
+    " M docs/plans/evaluate-data-opt/tickets/README.md",
+    " M docs/plans/optimization/audits/2026-12-03-architecture-verification/prioritized-findings.md",
+    " M docs/plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md",
+    " M docs/plans/optimization/evidence/post-weave/README.md",
+    " M docs/plans/optimization/evidence/post-weave/rank-01-opt.semantic.finite-grant-certification.md",
+    " M docs/plans/optimization/tickets/README.md",
+    " M docs/plans/semantic-analysis-budget-optimization/DECISIONS.md",
+    " M docs/plans/semantic-analysis-budget-optimization/README.md",
+    " M docs/plans/semantic-analysis-budget-optimization/STATUS.md",
+    " M docs/plans/semantic-analysis-budget-optimization/analysis/semantic-budget-architecture-audit.md",
+    " M docs/plans/semantic-analysis-budget-optimization/tickets/README.md",
+    " M docs/plans/semantic-analysis-budget-optimization/verification/consistency-audit.md",
+    " M docs/plans/semantic-compilation-next-wave/STATUS.md",
+    " M docs/plans/semantic-compilation-optimization/QUESTIONS.md",
+    " M docs/plans/semantic-compilation-optimization/README.md",
+    " M docs/plans/semantic-compilation-optimization/STATUS.md",
+    " M docs/plans/semantic-compilation-optimization/tickets/README.md",
+    " M docs/plans/semantic-compilation-optimization/verification/consistency-audit.md",
+    " M docs/workflow/logs/opt/results/2026-12-07-archon-check-release-baseline.md",
+    " M docs/workflow/plans/semantic-execution-optimization/README.md",
+    " M docs/workflow/plans/semantic-execution-optimization/STATUS.md",
+    " M docs/workflow/plans/semantic-execution-optimization/VERIFICATION.md",
+    " M docs/workflow/tasks/README.md",
+    " M docs/workflow/tasks/closed/opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes.md",
+    " M docs/workflow/tasks/closed/opt.semantic.cfg-dirty-worklist.md",
+    " M docs/workflow/tasks/closed/opt.semantic.row-normalization-and-lacks-index.md",
+    " M docs/workflow/tasks/open/opt.compile.qualification-baseline.md",
+    " D docs/workflow/tasks/open/opt.semantic.budget-dimension-ownership-and-enforcement.md",
+    " M docs/workflow/tasks/open/opt.semantic.cfg-worklist-loop-fixed-point-analysis.md",
+    " M docs/workflow/tasks/open/opt.semantic.coverage-gadt-row-budget-scaling.md",
+    " M docs/workflow/tasks/open/opt.semantic.finite-grant-certification.md",
+    " D docs/workflow/tasks/open/opt.semantic.finite-grants-and-static-budget-boundary.md",
+    " D docs/workflow/tasks/open/opt.semantic.lexical-scope-symbol-index.md",
+    " M docs/workflow/tasks/open/opt.semantic.lexical-symbol-index.md",
+    " M docs/workflow/tasks/open/opt.semantic.remaining-budget-coverage.md",
+    " M docs/workflow/tasks/open/opt.semantic.row-streaming-diff.md",
+    " D docs/workflow/tasks/open/opt.semantic.row-unification-streaming-diff.md",
+    " D docs/workflow/tasks/planned/opt.bytecode.scratch-free-intrinsic.md",
+    " M docs/workflow/tasks/planned/opt.call.exact-inline.md",
+    " D docs/workflow/tasks/planned/opt.call.selected-activation.md",
+    " M docs/workflow/tasks/planned/opt.call.unboxed-product-abi.md",
+    " M docs/workflow/tasks/planned/opt.call.virtual-callable-capability.md",
+    " M docs/workflow/tasks/planned/opt.data.alias-propagation.md",
+    " D docs/workflow/tasks/planned/opt.data.compact-i32.md",
+    " M docs/workflow/tasks/planned/opt.data.inlined-call-scalarization.md",
+    " M docs/workflow/tasks/planned/opt.data.lazy-materialization.md",
+    " M docs/workflow/tasks/planned/opt.data.materialization-attribution.md",
+    " D docs/workflow/tasks/planned/opt.data.prepared-projection.md",
+    " M docs/workflow/tasks/planned/opt.data.proven-native-slot-layout.md",
+    " M docs/workflow/tasks/planned/opt.data.static-folding.md",
+    " M docs/workflow/tasks/planned/opt.data.typed-collection-layout.md",
+    " M docs/workflow/tasks/planned/opt.product.arena-inline-payload.md",
+    " M docs/workflow/tasks/planned/opt.proof.numeric-range.md",
+    " M docs/workflow/tasks/planned/opt.proof.optimization-facts.md",
+    " D docs/workflow/tasks/planned/opt.runtime.reactor-safepoint-fast-path.md",
+    " D docs/workflow/tasks/planned/opt.semantic.cfg-transfer.md",
+    " D docs/workflow/tasks/planned/opt.semantic.snapshot-delta.md",
+    " M telos-core/src/modules/canonical_artifact.rs",
+    " M telos-core/src/modules/compile.rs",
+    " M telos-observability/src/context.rs",
+    " M telos-observability/src/phase.rs",
+    " M telos-semantic/src/incremental/format.rs",
+    " M telos-semantic/src/static_value/membership.rs",
+    "?? docs/workflow/plans/archon-check-performance-qualification/",
+    "?? scripts/archon_check_benchmark.py",
+    "?? scripts/compare_archon_perf.py",
+    "?? scripts/summarize_archon_perf.py"
+  ],
+  "sandbox_packages": [
+    "examples/ecom",
+    "packages/cli",
+    "packages/hypothesis",
+    "packages/measure",
+    "packages/testkit",
+    "packages/weave-composable-api"
+  ],
+  "archon_binary": "/Users/altunhasanli/telos-perf-targets/archon-perf-observability-7c6897a4d76f/release/archon.acq-72e22ce169a5",
+  "archon_sha256": "c858d65147fc88f9e8cc11f50f559fe4fcbbe3d600f760744e7e4d3c7746ce3d",
+  "universe_sha256": "1821b335e90bcb324c4ec0bc1e107fd4fe3dd205fd7539987f1b0359467bd6a8",
+  "host": "Darwin 25.5.0 arm64",
+  "rustc": "rustc 1.99.0-nightly (af3d95584 2026-07-09)",
+  "cold_runs": 1,
+  "warm_runs": 1,
+  "perf_reports": true,
+  "perf_level": "detailed",
+  "packages": [
+    {
+      "name": "cli",
+      "manifest": "packages/cli/Archon.toml",
+      "target_dir": "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/targets/cli",
+      "cold_state_removed": [
+        [
+          "examples/ecom/.telos",
+          "packages/cli/.telos",
+          "packages/hypothesis/.telos",
+          "packages/measure/.telos",
+          "packages/testkit/.telos",
+          "packages/weave-composable-api/.telos"
+        ]
+      ],
+      "cold_samples": [
+        {
+          "index": 1,
+          "elapsed_ms": 4472.637041006237,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-perf-targets/archon-perf-observability-7c6897a4d76f/release/archon.acq-72e22ce169a5",
+            "--perf-report",
+            "/Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-attribution/cli/perf/state-cold-01.json",
+            "--perf-level",
+            "detailed",
+            "--perf-run-id",
+            "archon.check.cli.state-cold.01",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/const-data",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/sandbox/packages/cli/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/targets/cli",
+            "--offline",
+            "--plain"
+          ],
+          "perf_report": "/Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-attribution/cli/perf/state-cold-01.json",
+          "perf_report_exists": true,
+          "perf_report_sha256": "db13741cca42f39e84d38b37499ad46853fa5cedcadc29f32d870c82cdba9efe"
+        }
+      ],
+      "warm_samples": [
+        {
+          "index": 1,
+          "elapsed_ms": 4189.386707992526,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-perf-targets/archon-perf-observability-7c6897a4d76f/release/archon.acq-72e22ce169a5",
+            "--perf-report",
+            "/Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-attribution/cli/perf/state-warm-01.json",
+            "--perf-level",
+            "detailed",
+            "--perf-run-id",
+            "archon.check.cli.state-warm.01",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/const-data",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/sandbox/packages/cli/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/targets/cli",
+            "--offline",
+            "--plain"
+          ],
+          "perf_report": "/Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-attribution/cli/perf/state-warm-01.json",
+          "perf_report_exists": true,
+          "perf_report_sha256": "70bbc73ad152cc639cb277172043770aee58821cc6bbb2e4eb3803015791c75a"
+        }
+      ],
+      "cold_summary": {
+        "successful": 1,
+        "failed": 0,
+        "median_ms": 4472.637041006237,
+        "mad_ms": 0.0,
+        "min_ms": 4472.637041006237,
+        "max_ms": 4472.637041006237
+      },
+      "warm_summary": {
+        "successful": 1,
+        "failed": 0,
+        "median_ms": 4189.386707992526,
+        "mad_ms": 0.0,
+        "min_ms": 4189.386707992526,
+        "max_ms": 4189.386707992526
+      }
+    },
+    {
+      "name": "measure",
+      "manifest": "packages/measure/Archon.toml",
+      "target_dir": "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/targets/measure",
+      "cold_state_removed": [
+        [
+          "packages/cli/.telos"
+        ]
+      ],
+      "cold_samples": [
+        {
+          "index": 1,
+          "elapsed_ms": 3757.3980830056826,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-perf-targets/archon-perf-observability-7c6897a4d76f/release/archon.acq-72e22ce169a5",
+            "--perf-report",
+            "/Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-attribution/measure/perf/state-cold-01.json",
+            "--perf-level",
+            "detailed",
+            "--perf-run-id",
+            "archon.check.measure.state-cold.01",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/const-data",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/sandbox/packages/measure/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/targets/measure",
+            "--offline",
+            "--plain"
+          ],
+          "perf_report": "/Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-attribution/measure/perf/state-cold-01.json",
+          "perf_report_exists": true,
+          "perf_report_sha256": "ecab7dd5bba945b15b0149b8defa0f2a59eb5c7a31cacea40538099c7f1d183b"
+        }
+      ],
+      "warm_samples": [
+        {
+          "index": 1,
+          "elapsed_ms": 3601.2984580011107,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-perf-targets/archon-perf-observability-7c6897a4d76f/release/archon.acq-72e22ce169a5",
+            "--perf-report",
+            "/Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-attribution/measure/perf/state-warm-01.json",
+            "--perf-level",
+            "detailed",
+            "--perf-run-id",
+            "archon.check.measure.state-warm.01",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/const-data",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/sandbox/packages/measure/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/targets/measure",
+            "--offline",
+            "--plain"
+          ],
+          "perf_report": "/Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-attribution/measure/perf/state-warm-01.json",
+          "perf_report_exists": true,
+          "perf_report_sha256": "d95636df5cf37563deb6009d2f037f1a7e1db5109ba3591a641a487b21b8c1e2"
+        }
+      ],
+      "cold_summary": {
+        "successful": 1,
+        "failed": 0,
+        "median_ms": 3757.3980830056826,
+        "mad_ms": 0.0,
+        "min_ms": 3757.3980830056826,
+        "max_ms": 3757.3980830056826
+      },
+      "warm_summary": {
+        "successful": 1,
+        "failed": 0,
+        "median_ms": 3601.2984580011107,
+        "mad_ms": 0.0,
+        "min_ms": 3601.2984580011107,
+        "max_ms": 3601.2984580011107
+      }
+    },
+    {
+      "name": "ecom",
+      "manifest": "examples/ecom/Archon.toml",
+      "target_dir": "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/targets/ecom",
+      "cold_state_removed": [
+        [
+          "packages/measure/.telos"
+        ]
+      ],
+      "cold_samples": [
+        {
+          "index": 1,
+          "elapsed_ms": 23965.827624997473,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-perf-targets/archon-perf-observability-7c6897a4d76f/release/archon.acq-72e22ce169a5",
+            "--perf-report",
+            "/Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-attribution/ecom/perf/state-cold-01.json",
+            "--perf-level",
+            "detailed",
+            "--perf-run-id",
+            "archon.check.ecom.state-cold.01",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/const-data",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/sandbox/examples/ecom/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/targets/ecom",
+            "--offline",
+            "--plain"
+          ],
+          "perf_report": "/Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-attribution/ecom/perf/state-cold-01.json",
+          "perf_report_exists": true,
+          "perf_report_sha256": "020838c245985a2afef5dbabe959a88f308f2d2c53fdea8b64e37860822097f5"
+        }
+      ],
+      "warm_samples": [
+        {
+          "index": 1,
+          "elapsed_ms": 7335.436417008168,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-perf-targets/archon-perf-observability-7c6897a4d76f/release/archon.acq-72e22ce169a5",
+            "--perf-report",
+            "/Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-attribution/ecom/perf/state-warm-01.json",
+            "--perf-level",
+            "detailed",
+            "--perf-run-id",
+            "archon.check.ecom.state-warm.01",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/const-data",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/sandbox/examples/ecom/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/targets/ecom",
+            "--offline",
+            "--plain"
+          ],
+          "perf_report": "/Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-attribution/ecom/perf/state-warm-01.json",
+          "perf_report_exists": true,
+          "perf_report_sha256": "2f6a877916b9556bbcd01d04affae4d73c3548c7824fce0545bd099b9aefa601"
+        }
+      ],
+      "cold_summary": {
+        "successful": 1,
+        "failed": 0,
+        "median_ms": 23965.827624997473,
+        "mad_ms": 0.0,
+        "min_ms": 23965.827624997473,
+        "max_ms": 23965.827624997473
+      },
+      "warm_summary": {
+        "successful": 1,
+        "failed": 0,
+        "median_ms": 7335.436417008168,
+        "mad_ms": 0.0,
+        "min_ms": 7335.436417008168,
+        "max_ms": 7335.436417008168
+      }
+    },
+    {
+      "name": "weave-composable-api",
+      "manifest": "packages/weave-composable-api/Archon.toml",
+      "target_dir": "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/targets/weave-composable-api",
+      "cold_state_removed": [
+        [
+          "packages/hypothesis/.telos",
+          "packages/measure/.telos",
+          "packages/testkit/.telos"
+        ]
+      ],
+      "cold_samples": [
+        {
+          "index": 1,
+          "elapsed_ms": 8746.782874994096,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-perf-targets/archon-perf-observability-7c6897a4d76f/release/archon.acq-72e22ce169a5",
+            "--perf-report",
+            "/Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-attribution/weave-composable-api/perf/state-cold-01.json",
+            "--perf-level",
+            "detailed",
+            "--perf-run-id",
+            "archon.check.weave-composable-api.state-cold.01",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/const-data",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/sandbox/packages/weave-composable-api/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/targets/weave-composable-api",
+            "--offline",
+            "--plain"
+          ],
+          "perf_report": "/Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-attribution/weave-composable-api/perf/state-cold-01.json",
+          "perf_report_exists": true,
+          "perf_report_sha256": "fb9892f1aca02ad261e3f9cf7deb50f9dc54a2fcbb8a4c00203b8f140c60e45b"
+        }
+      ],
+      "warm_samples": [
+        {
+          "index": 1,
+          "elapsed_ms": 8836.964957998134,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-perf-targets/archon-perf-observability-7c6897a4d76f/release/archon.acq-72e22ce169a5",
+            "--perf-report",
+            "/Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-attribution/weave-composable-api/perf/state-warm-01.json",
+            "--perf-level",
+            "detailed",
+            "--perf-run-id",
+            "archon.check.weave-composable-api.state-warm.01",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/const-data",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/sandbox/packages/weave-composable-api/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-woy_et55/targets/weave-composable-api",
+            "--offline",
+            "--plain"
+          ],
+          "perf_report": "/Users/altunhasanli/telos-lang/.worktrees/const-data/docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-attribution/weave-composable-api/perf/state-warm-01.json",
+          "perf_report_exists": true,
+          "perf_report_sha256": "fddfa0898ca38a1e0c4fb3aceac0db223c2e6cdd8fe08daa704ec7bd8a935085"
+        }
+      ],
+      "cold_summary": {
+        "successful": 1,
+        "failed": 0,
+        "median_ms": 8746.782874994096,
+        "mad_ms": 0.0,
+        "min_ms": 8746.782874994096,
+        "max_ms": 8746.782874994096
+      },
+      "warm_summary": {
+        "successful": 1,
+        "failed": 0,
+        "median_ms": 8836.964957998134,
+        "mad_ms": 0.0,
+        "min_ms": 8836.964957998134,
+        "max_ms": 8836.964957998134
+      }
+    }
+  ]
+}
