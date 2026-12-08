@@ -1,0 +1,19 @@
+# Internal iteration: fold and try_fold
+
+[Iterator.fold](https://github.com/rust-lang/rust/blob/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/iter/traits/iterator.rs#L2664-L2676) default consumes self and loops on next, updating accumulator. [try_fold](https://github.com/rust-lang/rust/blob/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/iter/traits/iterator.rs#L2486-L2498) borrows self mutably and uses Try to stop on residual, otherwise returns successful accumulator. The source is allowed to override these reduction methods while honoring behavior. [find](https://github.com/rust-lang/rust/blob/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/iter/traits/iterator.rs#L2959-L2974) constructs a ControlFlow callback that breaks with the matched element, then invokes try_fold. [sum](https://github.com/rust-lang/rust/blob/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/iter/traits/iterator.rs#L3669-L3676) delegates to Sum::sum; integer implementations in [accum.rs](https://github.com/rust-lang/rust/blob/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/iter/traits/accum.rs#L45-L90) use fold (with their own arithmetic/overflow rules).
+
+Map.fold delegates to inner.fold with composed mapper + consumer ([map.rs](https://github.com/rust-lang/rust/blob/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/iter/adapters/map.rs#L84-L129)); Filter.fold does similarly with predicate guarding consumer ([filter.rs](https://github.com/rust-lang/rust/blob/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/iter/adapters/filter.rs#L75-L87), [150–166](https://github.com/rust-lang/rust/blob/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/iter/adapters/filter.rs#L150-L166)); Copied.fold inserts dereference/copy ([copied.rs](https://github.com/rust-lang/rust/blob/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/iter/adapters/copied.rs#L35-L83)). FilterMap.fold calls consumer only for Some ([filter_map.rs](https://github.com/rust-lang/rust/blob/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/iter/adapters/filter_map.rs#L35-L57), [132–151](https://github.com/rust-lang/rust/blob/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/iter/adapters/filter_map.rs#L132-L151)). Try-fold variants propagate residuals and leave remaining iterator state according to protocol.
+
+Original explanatory expansion for xs.iter().copied().filter(p).map(m).fold(init,k):
+```text
+Map.fold(init,k)     -> Filter.fold(init, (a,x) => k(a,m(x)))
+Filter.fold(init,g)  -> Copied.fold(init, (a,x) => p(&x) ? g(a,x) : a)
+Copied.fold(init,h)  -> SliceIter.fold(init, (a,&x) => h(a,x))
+SliceIter.fold      -> single source traversal
+```
+
+This is consumer-passing library fusion, not an optimizer recognizing a pipeline syntax graph. Intermediate callbacks compose into concrete closure values; static dispatch and inlining expose one combined body. Even if callbacks remain dynamic, source traversal can remain fused. No proof of purity is needed merely to execute the documented lazy iteration order. However, reordering or eagerly evaluating potentially effectful callbacks is not allowed.
+
+For try_fold, evaluate only demanded elements until residual; then preserve the source's consumed position for later use. In the early probe, optimized IR computes wrapping multiplication even for rejected inputs because it is total and side-effect-free; conditional branch is only needed for exit. Separate effect-order test confirms observable callback trace for filter/map/find. It does not establish all iterator behavior.
+
+Telos: consider a verified consumer-passing library kernel plus higher-order specialization before designing dedicated pipeline IR. Need canonical generic fallback, explicit early-exit token/payload, precise failure and effect order, cursor validity, cleanup/rooting across user callbacks. Do not use Rust unsafe source assumptions for arbitrary Telos collections.

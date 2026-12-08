@@ -1,0 +1,41 @@
+from testkit import test, bench
+from testkit.assertions import expectEqual(_, _)
+
+fn pipeline() -> Int {
+  let values = <Int, 16>[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+  return values.iter
+    .filter |x| { x > 8 }
+    .map |x| { x * 3 }
+    .fold(initial: 0, using: |acc, x| { acc + x })
+}
+
+fn directControl() -> Int {
+  let values = <Int, 16>[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+  let mut i = 0
+  let mut acc = 0
+  while i < values.size {
+    let x = values[i]
+    if x > 8 {
+      acc = acc + x * 3
+    }
+    i = i + 1
+  }
+  return acc
+}
+
+@test
+fn filterMapFoldParity() -> Unit {
+  expectEqual(pipeline(), 300)
+  expectEqual(directControl(), 300)
+  expectEqual(pipeline(), directControl())
+}
+
+@bench
+fn lazyFilterMapFold() -> Unit {
+  if pipeline() != 300 { throw Error("HOF-E007 pipeline mismatch") }
+}
+
+@bench
+fn lazyFilterMapDirectControl() -> Unit {
+  if directControl() != 300 { throw Error("HOF-E007 control mismatch") }
+}

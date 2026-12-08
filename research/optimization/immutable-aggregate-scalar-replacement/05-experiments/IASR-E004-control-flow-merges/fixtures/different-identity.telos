@@ -1,0 +1,13 @@
+data Left(_ first: Int, _ second: Int)
+data Right(_ first: Int, _ second: Int)
+
+class Probe {
+  Self.left(_ condition: Bool) -> Int {
+    // Control fixture: equal physical/logical arity is not semantic identity.
+    let value: Any = if condition { Left(1, 2) } else { Right(3, 4) }
+    if value is Left { 1 } else { 2 }
+  }
+}
+
+let a = Probe.left(true)
+let b = Probe.left(false)

@@ -1,0 +1,10 @@
+data Holder(_ value: (Int, Int), _ tag: Int)
+
+class Probe {
+  Self.run() -> (Int, Int) {
+    let holder = Holder((10, 20), 7)
+    holder.value
+  }
+}
+
+let result = Probe.run()

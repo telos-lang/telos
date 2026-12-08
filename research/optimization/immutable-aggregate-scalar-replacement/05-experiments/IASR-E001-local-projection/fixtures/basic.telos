@@ -1,0 +1,10 @@
+data Pair(_ first: Int, _ second: Int)
+
+class Probe {
+  Self.run() -> Int {
+    let pair = Pair(10, 20)
+    pair.first * 100 + pair.second
+  }
+}
+
+let result = Probe.run()

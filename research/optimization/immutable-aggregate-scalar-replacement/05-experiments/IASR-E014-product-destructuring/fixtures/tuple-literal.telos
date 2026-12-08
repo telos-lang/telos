@@ -1,0 +1,8 @@
+class Probe {
+  Self.run() -> Int {
+    let (a, b) = (10, 20)
+    a * 100 + b
+  }
+}
+
+let result = Probe.run()

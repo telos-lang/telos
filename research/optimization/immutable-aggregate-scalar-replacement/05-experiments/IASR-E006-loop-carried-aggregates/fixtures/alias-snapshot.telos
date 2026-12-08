@@ -1,0 +1,12 @@
+data Pair(_ first: Int, _ second: Int)
+
+class Probe {
+  Self.run() -> Int {
+    let mut current = Pair(10, 20)
+    let old = current
+    current = Pair(30, 40)
+    old.first * 1000 + old.second * 100 + current.first * 10 + current.second
+  }
+}
+
+let result = Probe.run()

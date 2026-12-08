@@ -1,0 +1,15 @@
+data Point(_ x: Int, _ y: Int)
+
+class Probe {
+  Self.run() -> Int {
+    let point = Point(1, 2)
+    if true {
+      let point = Point(point.x + 10, point.y + 20)
+      point.x * 100 + point.y
+    } else {
+      0
+    }
+  }
+}
+
+let result = Probe.run()

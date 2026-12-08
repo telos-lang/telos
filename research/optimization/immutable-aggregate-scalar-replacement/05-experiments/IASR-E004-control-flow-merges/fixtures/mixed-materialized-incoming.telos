@@ -1,0 +1,17 @@
+data Pair(_ first: Int, _ second: Int)
+
+class Probe {
+  Self.identity(_ value: Pair) -> Pair = value
+
+  Self.choose(_ condition: Bool) -> Int {
+    let value = if condition {
+      Pair(10, 20)
+    } else {
+      Probe.identity(Pair(30, 40))
+    }
+    value.second
+  }
+}
+
+let direct = Probe.choose(true)
+let bridged = Probe.choose(false)

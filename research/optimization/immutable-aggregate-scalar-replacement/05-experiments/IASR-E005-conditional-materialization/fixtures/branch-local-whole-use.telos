@@ -1,0 +1,17 @@
+data Pair(_ first: Int, _ second: Int)
+
+class Probe {
+  Self.identity(_ value: Pair) -> Pair = value
+
+  Self.run(_ consumeWhole: Bool) -> Int {
+    let pair = Pair(10, 20)
+    if consumeWhole {
+      Probe.identity(pair).second
+    } else {
+      pair.first
+    }
+  }
+}
+
+let cold = Probe.run(false)
+let materialized = Probe.run(true)

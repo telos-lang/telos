@@ -1,0 +1,22 @@
+data Pair(_ first: Int, _ second: Int)
+
+class Sink {
+  mut Self.total: Int = 0
+  Self.add(_ value: Int) -> Unit {
+    total = total + value
+  }
+}
+
+class Probe {
+  Self.run(_ count: Int) -> Int {
+    let pair = Pair(10, 20)
+    let mut i = 0
+    while i < count {
+      Sink.add(pair.first)
+      i = i + 1
+    }
+    Sink.total + pair.second
+  }
+}
+
+let result = Probe.run(2)

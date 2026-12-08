@@ -1,0 +1,17 @@
+data Pair(_ first: Int, _ second: Int)
+
+class Probe {
+  Self.run(_ count: Int) -> Int {
+    let mut pair = Pair(1, 2)
+    let mut i = 0
+    while i < count {
+      pair = Pair(pair.second, pair.first)
+      i = i + 1
+    }
+    pair.first * 100 + pair.second
+  }
+}
+
+let zero = Probe.run(0)
+let one = Probe.run(1)
+let two = Probe.run(2)

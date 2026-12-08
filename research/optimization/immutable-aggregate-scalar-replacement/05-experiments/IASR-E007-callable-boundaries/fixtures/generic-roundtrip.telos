@@ -1,0 +1,12 @@
+data Boxed<T: Type>(_ value: T)
+
+fn identity<T: Type>(_ value: T) -> T { value }
+
+class Probe {
+  Self.run() -> Int {
+    let boxed = Boxed<Int>(42)
+    identity(boxed).value
+  }
+}
+
+let result = Probe.run()

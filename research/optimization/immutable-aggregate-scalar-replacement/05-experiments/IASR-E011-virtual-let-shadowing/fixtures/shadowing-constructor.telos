@@ -1,0 +1,15 @@
+data Pair(_ first: Int, _ second: Int)
+
+class Probe {
+  Self.run() -> Int {
+    let x = 7
+    if true {
+      let x = Pair(x, 2)
+      x.first * 10 + x.second
+    } else {
+      0
+    }
+  }
+}
+
+let result = Probe.run()

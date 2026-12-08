@@ -1,0 +1,8 @@
+class Probe {
+  Self.run() -> Int {
+    let record = { a: 30, b: 40 }
+    record.get(#a).unwrapOr(-1)
+  }
+}
+
+let result = Probe.run()

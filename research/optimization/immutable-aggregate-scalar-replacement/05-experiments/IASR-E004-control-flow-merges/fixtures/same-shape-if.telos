@@ -1,0 +1,15 @@
+data Pair(_ first: Int, _ second: Int)
+
+class Probe {
+  Self.choose(_ condition: Bool) -> Int {
+    let value = if condition {
+      Pair(10, 20)
+    } else {
+      Pair(30, 40)
+    }
+    value.first * 100 + value.second
+  }
+}
+
+let left = Probe.choose(true)
+let right = Probe.choose(false)

@@ -1,0 +1,14 @@
+data Limit(_ value: Int, _ spare: Int)
+
+class Probe {
+  Self.run() -> Int {
+    let limit = Limit(3, 99)
+    let mut i = 0
+    while i < limit.value {
+      i = i + 1
+    }
+    i + limit.spare
+  }
+}
+
+let result = Probe.run()

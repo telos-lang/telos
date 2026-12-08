@@ -1,0 +1,51 @@
+from universe.attribute import (
+  Attribute,
+  DataComponentTarget,
+  LayoutContext,
+  LayoutDerive,
+  StorageCell,
+  StorageRepresentation,
+)
+
+class Stats {
+  mut Self.logicalCalls: Int = 0
+  mut Self.initCalls: Int = 0
+}
+
+data Rep()
+impl Attribute for Rep {}
+
+impl StorageRepresentation<Int> for Rep {
+  type Physical = Int
+  initialize(_ logical: Int) -> Int {
+    Stats.initCalls = Stats.initCalls + 1
+    logical
+  }
+  read(_ cell: StorageCell<Int>) -> Int = cell.load
+  write(_ cell: StorageCell<Int>, _ value: Int) -> Unit { cell.store(value) }
+}
+
+impl<D> LayoutDerive<D, DataComponentTarget<D, Int>> for Rep {
+  deriveLayout(
+    _ target: DataComponentTarget<D, Int>,
+    _ context: LayoutContext<D, DataComponentTarget<D, Int>>,
+  ) -> Unit {
+    let kept = context.representComponent(target, using: self)
+  }
+}
+
+fn logical() -> Int {
+  Stats.logicalCalls = Stats.logicalCalls + 1
+  7
+}
+
+data Wrapped(@Rep _ value: Int)
+
+class Probe {
+  Self.run() -> Int {
+    let unused = Wrapped(logical())
+    Stats.logicalCalls * 100 + Stats.initCalls
+  }
+}
+
+let calls = Probe.run()

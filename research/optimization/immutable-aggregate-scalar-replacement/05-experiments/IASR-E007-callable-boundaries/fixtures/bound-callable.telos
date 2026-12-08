@@ -1,0 +1,15 @@
+data Money(_ minorUnits: Int)
+
+class Policy {
+  apply(_ amount: Money) -> Money = Money(amount.minorUnits - 1)
+}
+
+class Probe {
+  Self.run() -> Int {
+    let policy = Policy()
+    let apply = &policy.apply(_)
+    apply(Money(10)).minorUnits
+  }
+}
+
+let result = Probe.run()

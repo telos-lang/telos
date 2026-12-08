@@ -1,0 +1,9 @@
+[package]
+name = "hof-e002-capturing-closure"
+namespace = "hof_e002_capturing_closure"
+version = "0.1.0"
+
+[lib]
+
+[dependencies]
+testkit = { path = "../../../../../../../packages/testkit" }

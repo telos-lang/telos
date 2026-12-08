@@ -1,0 +1,9 @@
+[package]
+name = "hof-e001-known-callback"
+namespace = "hof_e001_known_callback"
+version = "0.1.0"
+
+[lib]
+
+[dependencies]
+testkit = { path = "../../../../../../../packages/testkit" }

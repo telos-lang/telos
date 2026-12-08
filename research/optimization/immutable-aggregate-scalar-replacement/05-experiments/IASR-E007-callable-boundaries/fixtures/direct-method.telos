@@ -1,0 +1,15 @@
+data Money(_ minorUnits: Int)
+
+impl Money {
+  plus(_ other: Money) -> Money = Money(minorUnits + other.minorUnits)
+}
+
+class Probe {
+  Self.run() -> Int {
+    let left = Money(10)
+    let right = Money(20)
+    left.plus(right).minorUnits
+  }
+}
+
+let result = Probe.run()

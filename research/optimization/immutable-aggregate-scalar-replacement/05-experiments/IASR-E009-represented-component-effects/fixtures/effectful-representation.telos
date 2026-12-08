@@ -1,0 +1,62 @@
+from universe.attribute import (
+  Attribute,
+  DataComponentTarget,
+  LayoutContext,
+  LayoutDerive,
+  StorageCell,
+  StorageRepresentation,
+)
+
+class Stats {
+  mut Self.initCalls: Int = 0
+  mut Self.readCalls: Int = 0
+}
+
+data TraceRep()
+impl Attribute for TraceRep {}
+
+impl StorageRepresentation<Int> for TraceRep {
+  type Physical = Int
+
+  initialize(_ logical: Int) -> Int {
+    Stats.initCalls = Stats.initCalls + 1
+    logical + 1000
+  }
+
+  read(_ cell: StorageCell<Int>) -> Int {
+    Stats.readCalls = Stats.readCalls + 1
+    cell.load - 1000
+  }
+
+  write(_ cell: StorageCell<Int>, _ value: Int) -> Unit {
+    cell.store(value + 1000)
+  }
+}
+
+impl<D> LayoutDerive<D, DataComponentTarget<D, Int>> for TraceRep {
+  deriveLayout(
+    _ target: DataComponentTarget<D, Int>,
+    _ context: LayoutContext<D, DataComponentTarget<D, Int>>,
+  ) -> Unit {
+    let kept = context.representComponent(target, using: self)
+  }
+}
+
+data Wrapped(@TraceRep _ value: Int)
+
+class Probe {
+  Self.project() -> Int {
+    let wrapped = Wrapped(41)
+    wrapped.value
+  }
+
+  Self.sink(_ consume: (Wrapped) -> Int) -> Int {
+    let wrapped = Wrapped(42)
+    let projected = wrapped.value
+    projected + consume(wrapped)
+  }
+}
+
+let projected = Probe.project()
+let initCallsAfterProjection = Stats.initCalls
+let readCallsAfterProjection = Stats.readCalls

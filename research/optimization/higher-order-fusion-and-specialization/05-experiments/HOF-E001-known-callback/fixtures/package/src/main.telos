@@ -1,0 +1,43 @@
+from testkit import test, bench
+from testkit.assertions import expectEqual(_, _)
+
+fn apply100(_ f: (Int) -> Int) -> Int {
+  let mut i = 0
+  let mut acc = 0
+  while i < 100 {
+    acc = acc + f.call(i)
+    i = i + 1
+  }
+  return acc
+}
+
+fn callbackLoop() -> Int {
+  return apply100(|x| { x + 1 })
+}
+
+fn directLoop() -> Int {
+  let mut i = 0
+  let mut acc = 0
+  while i < 100 {
+    acc = acc + (i + 1)
+    i = i + 1
+  }
+  return acc
+}
+
+@test
+fn exactKnownCallbackParity() -> Unit {
+  expectEqual(callbackLoop(), 5050)
+  expectEqual(directLoop(), 5050)
+  expectEqual(callbackLoop(), directLoop())
+}
+
+@bench
+fn exactKnownCallback() -> Unit {
+  if callbackLoop() != 5050 { throw Error("HOF-E001 pipeline mismatch") }
+}
+
+@bench
+fn exactKnownCallbackDirectControl() -> Unit {
+  if directLoop() != 5050 { throw Error("HOF-E001 control mismatch") }
+}

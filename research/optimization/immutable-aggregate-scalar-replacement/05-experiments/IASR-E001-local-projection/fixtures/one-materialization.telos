@@ -1,0 +1,14 @@
+data Pair(_ first: Int, _ second: Int)
+
+class Probe {
+  Self.identity(_ value: Pair) -> Pair = value
+
+  Self.run() -> Int {
+    let pair = Pair(10, 20)
+    let projected = pair.first
+    let whole = Probe.identity(pair)
+    projected * 100 + whole.second
+  }
+}
+
+let result = Probe.run()

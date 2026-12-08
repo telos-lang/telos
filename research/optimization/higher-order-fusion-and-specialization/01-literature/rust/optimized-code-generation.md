@@ -1,0 +1,9 @@
+# Matching-version compiler experiment
+
+See [full probe evidence](../../05-experiments/HOF-E007-filter-map-fold/rust-iterator-probe.md). The source revision equals installed rustc commit. Unoptimized MIR shows typed Map/Filter/Copied and captures. Optimized LLVM and ARM64 assembly show static callback pipeline compiled to arithmetic loop with four-element unrolled main loop, scalar tail, no calls or LLVM allocas in function body. Handwritten loop also has no calls or allocas; IR not identical and no speed parity claim. Assembly includes callee-saved register stack saves, so no LLVM alloca does not mean no physical stack traffic.
+
+Dynamic borrowed callbacks: adapter composition still yields a single source loop, two indirect call sites (predicate and mapper), vtable entries loaded before loop, one 8-byte stack slot for predicate reference argument. No direct guest/intermediate heap allocation site in body; invoked callbacks may allocate. This is the clearest evidence separating fusion from devirtualization.
+
+Early termination: no calls, no allocas; one loop with exit when predicate and match hold. Optimizer speculates total wrapping multiplication before conjunction. Option result becomes {i64,i64}. Pair accumulator: LLVM returns {i64,i64}, no allocas, vectorized sum and count derived from slice length, only vector reduction intrinsic call. Captured field: unoptimized MIR only captures first pair field; final IR adds x and 3.
+
+Two executable tests passed: 64 combinations across four input arrays, four thresholds, four factors comparing static/dynamic folds vs manual and early match vs reference; effect trace for lazy filter/map/find. No elapsed-time benchmark, no allocation instrumentation, no compile-time comparison, no isolated pass toggles. Test build uses default panic behavior, IR build uses panic=abort; disclose distinction. Runtime semantics qualified only for fixture cases.

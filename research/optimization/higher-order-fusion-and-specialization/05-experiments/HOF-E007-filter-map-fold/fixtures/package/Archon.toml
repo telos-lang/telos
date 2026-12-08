@@ -1,0 +1,9 @@
+[package]
+name = "hof-e007-filter-map-fold"
+namespace = "hof_e007_filter_map_fold"
+version = "0.1.0"
+
+[lib]
+
+[dependencies]
+testkit = { path = "../../../../../../../packages/testkit" }

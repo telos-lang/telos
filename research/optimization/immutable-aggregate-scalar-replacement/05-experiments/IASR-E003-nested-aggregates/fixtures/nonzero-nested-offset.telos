@@ -1,0 +1,17 @@
+data Point(_ x: Int, _ y: Int)
+data Tagged(_ tag: Int, _ point: Point)
+
+class Probe {
+  Self.nestedSecond() -> Int {
+    let value = Tagged(7, Point(10, 20))
+    return value.point.x * 100 + value.point.y
+  }
+
+  Self.nestedFirst() -> Int {
+    let value = (Point(30, 40), 9)
+    return value.0.x * 100 + value.0.y
+  }
+}
+
+let nestedSecond = Probe.nestedSecond()
+let nestedFirst = Probe.nestedFirst()

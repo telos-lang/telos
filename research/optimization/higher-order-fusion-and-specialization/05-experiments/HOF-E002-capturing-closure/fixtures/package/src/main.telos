@@ -1,0 +1,45 @@
+from testkit import test, bench
+from testkit.assertions import expectEqual(_, _)
+
+fn apply100(_ f: (Int) -> Int) -> Int {
+  let mut i = 0
+  let mut acc = 0
+  while i < 100 {
+    acc = acc + f.call(i)
+    i = i + 1
+  }
+  return acc
+}
+
+fn capturedCallbackLoop() -> Int {
+  let offset = 7
+  return apply100(|x| { x + offset })
+}
+
+fn capturedDirectLoop() -> Int {
+  let offset = 7
+  let mut i = 0
+  let mut acc = 0
+  while i < 100 {
+    acc = acc + (i + offset)
+    i = i + 1
+  }
+  return acc
+}
+
+@test
+fn immutableCaptureParity() -> Unit {
+  expectEqual(capturedCallbackLoop(), 5650)
+  expectEqual(capturedDirectLoop(), 5650)
+  expectEqual(capturedCallbackLoop(), capturedDirectLoop())
+}
+
+@bench
+fn immutableCapturedCallback() -> Unit {
+  if capturedCallbackLoop() != 5650 { throw Error("HOF-E002 pipeline mismatch") }
+}
+
+@bench
+fn immutableCapturedDirectControl() -> Unit {
+  if capturedDirectLoop() != 5650 { throw Error("HOF-E002 control mismatch") }
+}

@@ -1,0 +1,2 @@
+# Local research outputs only; retain compact evidence in tracked result directories.
+.artifacts/

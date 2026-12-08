@@ -1,0 +1,9 @@
+[package]
+name = "hof-e006-map-map-fusion"
+namespace = "hof_e006_map_map_fusion"
+version = "0.1.0"
+
+[lib]
+
+[dependencies]
+testkit = { path = "../../../../../../../packages/testkit" }

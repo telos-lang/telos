@@ -1,0 +1,19 @@
+class Stats {
+  mut Self.calls: Int = 0
+}
+
+fn next(_ value: Int) -> Int {
+  Stats.calls = Stats.calls + 1
+  value
+}
+
+data Pair(_ first: Int, _ second: Int)
+
+class Probe {
+  Self.run() -> Int {
+    let unused = Pair(next(10), next(20))
+    Stats.calls
+  }
+}
+
+let calls = Probe.run()
