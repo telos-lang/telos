@@ -411,6 +411,44 @@ impl UniverseSourceProvider {
         }
     }
 
+    /// Build-time source identity is available only for an unmodified
+    /// embedded provider. It does not read source or initialize the live tree.
+    pub fn embedded_source_digest(&self) -> Option<telos_compiler_artifact::digest::ArtifactDigest> {
+        if self.is_canonical() && matches!(&self.source, Source::Embedded) {
+            EMBEDDED_UNIVERSE_SOURCE_DIGEST.map(telos_compiler_artifact::digest::ArtifactDigest::from_bytes)
+        } else {
+            None
+        }
+    }
+
+    /// Exact digest of the complete immutable provider snapshot, using the
+    /// Universe artifact's source framing. Source read failures cannot turn
+    /// into a partial source identity. Honors the source-bootstrap guard.
+    pub fn source_digest(&self) -> Result<telos_compiler_artifact::digest::ArtifactDigest, ModuleLoadError> {
+        use telos_compiler_artifact::digest::{ArtifactHasher, DOMAIN_SOURCE};
+        let mut sources = BTreeMap::new();
+        for node in self.nodes() {
+            let path = ModulePath::from_components(
+                node.path
+                    .iter()
+                    .map(|part| crate::identity::ModuleComponent::from_identifier(part).expect("canonical Universe component"))
+                    .collect::<Vec<_>>(),
+            );
+            let module = ModuleId::universe(path);
+            let source = self.source_text(&module)?;
+            sources.insert(module, source);
+        }
+        let mut hash = ArtifactHasher::new_domain(DOMAIN_SOURCE);
+        for (module, source) in sources {
+            let module = module.to_string();
+            hash.write_u64(module.len() as u64);
+            hash.write(module.as_bytes());
+            hash.write_u64(source.len() as u64);
+            hash.write(source.as_bytes());
+        }
+        Ok(hash.finalize())
+    }
+
     /// Returns whether a canonical module path exists in this builtin graph.
     pub fn contains(&self, path: &ModulePath) -> bool {
         self.node_spec(path).is_some()

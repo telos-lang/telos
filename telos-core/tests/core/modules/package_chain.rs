@@ -599,6 +599,39 @@ fn diamond_of_package_artifacts_runs_from_artifacts_in_any_dependency_order() {
     }
 }
 
+/// Authenticated borrowed transport is admission-local, not a receipt for
+/// a changed byte slice or a different resource policy.
+#[test]
+fn borrowed_transport_rejects_mutation_and_stricter_limits() {
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_core::modules::package_executable::load_package_telosc_from_slices;
+
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let project = package(&root, "transportprobe", &[], &[(".telos", "expose .main\n"), ("main.telos", "System.print(1)\n")]);
+    let bytes = build_full_package_telosc(&project, &universe, &[], &limits).expect("build transport probe").bytes;
+    remove_package_source(&root);
+    let reference = load_package_telosc_from_bytes(&bytes, &universe, &[], &limits).expect("reference admission");
+    let mut changed = bytes.clone();
+    let container = TeloscContainerView::parse(&bytes, &limits).unwrap();
+    let section = container.require_section(SectionKind::Metadata).unwrap();
+    let offset = section.as_ptr() as usize - bytes.as_ptr() as usize;
+    changed[offset + section.len() - 1] ^= 1;
+    assert!(load_package_telosc_from_slices(&changed, &universe, &[], &limits).is_err());
+    let strict = ValidationLimits { max_artifact_bytes: bytes.len() as u64 - 1, ..limits };
+    assert!(load_package_telosc_from_slices(&bytes, &universe, &[], &strict).is_err());
+    let admitted = load_package_telosc_from_slices(&bytes, &universe, &[], &limits).expect("retry exact original transport");
+    assert_eq!(admitted.identity, reference.identity);
+    assert_eq!(admitted.project, reference.project);
+    assert_eq!(admitted.modules(), reference.modules());
+    assert_eq!(admitted.is_executable(), reference.is_executable());
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    admitted.install_into(&mut vm).expect("source-free execution after rejected admissions");
+}
+
 /// Bilateral operator lowering and source `unsupported()` declines travel as
 /// private probe control in schema 4 executables: the reflected orientation
 /// answers identically when the package runs from its artifact alone.

@@ -130,6 +130,30 @@ fn quoted(path: &[String]) -> String {
     format!("&[{}]", path.iter().map(|part| format!("{part:?}")).collect::<Vec<_>>().join(", "))
 }
 
+/// Same domain/framing as the artifact Universe source digest. Build-time
+/// computation lets embedded consumers establish source identity without
+/// invoking the source provider or parsing any source at runtime.
+fn embedded_source_digest(nodes: &[Node]) -> [u8; 32] {
+    let mut hash = blake3::Hasher::new();
+    let domain = b"telos.telosc.v1.source";
+    hash.update(&(domain.len() as u32).to_le_bytes());
+    hash.update(domain);
+    hash.update(&[0xff]);
+    for node in nodes {
+        let module = if node.path.is_empty() {
+            "universe:<root>".to_string()
+        } else {
+            format!("universe:{}", node.path.join("."))
+        };
+        let source = fs::read(&node.file).expect("read embedded Universe source");
+        hash.update(&(module.len() as u64).to_le_bytes());
+        hash.update(module.as_bytes());
+        hash.update(&(source.len() as u64).to_le_bytes());
+        hash.update(&source);
+    }
+    *hash.finalize().as_bytes()
+}
+
 fn main() {
     let modules_root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let manifest = modules_root.join("../packages/universe/Archon.toml");
@@ -148,6 +172,7 @@ fn main() {
             "pub const UNIVERSE_SOURCE_MODE: &str = \"live\";\n\
              pub const UNIVERSE_ROOT_PATH: &str = {:?};\n\
              pub const EMBEDDED_UNIVERSE_NODES: &[UniverseNodeSpec] = &[];\n\
+             pub const EMBEDDED_UNIVERSE_SOURCE_DIGEST: Option<[u8; 32]> = None;\n\
              fn embedded_source(_components: &[&str]) -> Option<&'static str> {{\n    None\n}}\n",
             root.display().to_string()
         );
@@ -180,6 +205,11 @@ fn main() {
         println!("cargo:rerun-if-changed={}", node.file.display());
     }
     catalog.push_str("];\n");
+    let _ = writeln!(
+        catalog,
+        "pub const EMBEDDED_UNIVERSE_SOURCE_DIGEST: Option<[u8; 32]> = Some({:?});",
+        embedded_source_digest(&nodes)
+    );
     lookup.push_str("        _ => None,\n    }\n}\n");
     fs::write(out, format!("{catalog}\n{lookup}")).expect("write universe catalog");
 }

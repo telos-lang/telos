@@ -2676,6 +2676,17 @@ tagged!(StaticSemanticDependencyV1 {
     28 => CallableDeclarationContract { callable: StableCallableRef },
 });
 
+impl StaticSemanticDependencyV1 {
+    /// Exact portable ordering key. Dependency collections represent
+    /// observations, not an execution sequence; order by the relocated wire
+    /// identity instead of the producer's arena slots.
+    pub fn canonical_order_key(&self) -> Result<Vec<u8>, ArtifactError> {
+        let mut out = BinaryWriter::new();
+        self.write(&mut out)?;
+        Ok(out.into_vec())
+    }
+}
+
 tagged!(StaticCallableBodyLaneV1 {
     0 => PublicEntry,
     1 => ReachableHelper,

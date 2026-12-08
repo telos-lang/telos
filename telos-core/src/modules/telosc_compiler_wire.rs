@@ -163,11 +163,7 @@ impl ComposedArtifactSemanticBase {
     /// Builds an immutable prefix over `projects` excluding `excluded`,
     /// preserving the shared `TypeStore` and `StaticValueStore` lineage so
     /// prior package queries remain prefix-compatible during incremental resume.
-    pub(crate) fn prefix_without_project(
-        &self,
-        excluded: telos_modules::ResolvedProjectId,
-        limits: &ValidationLimits,
-    ) -> Result<Self, TeloscStagingError> {
+    pub(crate) fn prefix_without_project(&self, excluded: telos_modules::ResolvedProjectId, limits: &ValidationLimits) -> Result<Self, TeloscStagingError> {
         let mut allocations = AllocationBudget::new(usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX));
         let mut composition_budget = allocations.child(allocations.remaining());
         let generations = self
@@ -413,6 +409,8 @@ impl StagedTeloscCompilerWire {
             });
         }
 
+        #[cfg(feature = "perf-observability")]
+        let mut perf_prefix = Vec::<String>::new();
         for index in order {
             let artifact = pending.get_mut(index).and_then(Option::take).ok_or_else(|| {
                 ArtifactError::from(ValidationError::ReferentialIntegrity(
@@ -446,6 +444,20 @@ impl StagedTeloscCompilerWire {
                 .iter()
                 .map(|generation| Arc::clone(&generation.snapshot.hierarchy))
                 .collect::<Vec<_>>();
+            #[cfg(feature = "perf-observability")]
+            let mut generation_span = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::ArtifactAdmissionSemanticGeneration);
+            #[cfg(feature = "perf-observability")]
+            let generation_context = generation_span.child_context().install_current_thread();
+            #[cfg(feature = "perf-observability")]
+            if telos_observability::PerfContext::current_thread().collects_details() {
+                generation_span.tag("artifact_digest", artifact.artifact_digest().to_string());
+                generation_span.tag("package", format!("{:?}", artifact.package_identity()));
+                generation_span.tag("ordered_package_prefix", perf_prefix.join(","));
+                generation_span.tag("type_count_before", receiving_types.len().to_string());
+                generation_span.tag("static_count_before", receiving_static_values.len().to_string());
+                generation_span.tag("budget_remaining_before", composition_budget.remaining().to_string());
+                perf_prefix.push(artifact.artifact_digest().to_string());
+            }
             let generation = artifact.stage_package_semantic_generation_into_shared_stores(
                 &project_candidate,
                 &prefix,
@@ -460,6 +472,16 @@ impl StagedTeloscCompilerWire {
                 limits,
                 &mut composition_budget,
             )?;
+            #[cfg(feature = "perf-observability")]
+            {
+                if telos_observability::PerfContext::current_thread().collects_details() {
+                    generation_span.tag("type_count_after", receiving_types.len().to_string());
+                    generation_span.tag("static_count_after", receiving_static_values.len().to_string());
+                    generation_span.tag("budget_remaining_after", composition_budget.remaining().to_string());
+                }
+                drop(generation_context);
+                generation_span.finish(telos_observability::PerfOutcome::Success);
+            }
             let next_projects = generation.modules.linked().universe.as_ref().clone();
             if !next_projects.preserves_authority_of(&project_candidate) {
                 return Err(ArtifactError::from(ValidationError::ReferentialIntegrity(
@@ -555,7 +577,7 @@ impl StagedTeloscCompilerWire {
     /// Decode one compiler-capable artifact without granting it semantic,
     /// module, or executable ownership. All allocations share the caller's
     /// cumulative transaction budget.
-    pub(crate) fn decode(bytes: &[u8], limits: &ValidationLimits, allocations: &mut AllocationBudget) -> Result<Self, TeloscStagingError> {
+    pub(crate) fn decode<'a>(bytes: &'a [u8], limits: &ValidationLimits, allocations: &mut AllocationBudget) -> Result<(Self, StagedCompilerSections<'a>), TeloscStagingError> {
         // Private decode transaction: any failure rolls back budget authority
         // as well as withholding all partially reconstructed wire products.
         let mut decode_budget = allocations.child(allocations.remaining());
@@ -585,7 +607,7 @@ impl StagedTeloscCompilerWire {
         module_world
             .module_world
             .module_world
-            .validate_execution_authority(&semantic_world.module_execution_authority)?;
+            .validate_execution_authority_with_allocation_budget(&semantic_world.module_execution_authority, &mut decode_budget)?;
 
         let query_image = QueryImageV4::decode_with_allocation_budget(sections.query_image, limits, &mut decode_budget)?;
         query_image.validate(limits)?;
@@ -646,7 +668,10 @@ impl StagedTeloscCompilerWire {
             test_entries,
         };
         allocations.commit_child(decode_budget).map_err(ArtifactError::Allocation)?;
-        Ok(staged)
+        // Return only the authenticated borrowed section slices; the owned
+        // container directory can drop here. The caller may materialize the
+        // same immutable transport without reparsing or rehashing its bytes.
+        Ok((staged, sections))
     }
 
     /// Completes semantic and immutable-query reconstruction for exactly one

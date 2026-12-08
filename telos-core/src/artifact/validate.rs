@@ -17,8 +17,8 @@ use telos_compiler_artifact::executable::module::{PortableClassAllocationV1, Por
 use telos_compiler_artifact::executable::prototype::{PortablePrototypeV1, PrototypeOwnerV1, UpvalueCaptureV1};
 use telos_compiler_artifact::executable::semantic::{
     PortableConformanceSlotEntryV1, PortableConformanceSlotV1, PortableFamilyTargetV1, PortableInvocationTargetV1, PortableKindRecipeV1,
-    PortableProxyCreationHandlerV1, PortableRuntimeTypeRecipeV1, PortableSemanticPoolV1, PortableTraitRequirementV1, PortableTraitSelectionTargetV1,
-    PortableStaticTypeArgumentV1, PortableTypeParameterOwnerV1, PortableTypeParameterRefV1, PortableTypeRecipeV1,
+    PortableProxyCreationHandlerV1, PortableRuntimeTypeRecipeV1, PortableSemanticPoolV1, PortableStaticTypeArgumentV1, PortableTraitRequirementV1,
+    PortableTraitSelectionTargetV1, PortableTypeParameterOwnerV1, PortableTypeParameterRefV1, PortableTypeRecipeV1,
 };
 use telos_modules::linker::{LinkedModule, LinkedReadSpec};
 use telos_semantic::canonical_image::CanonicalUniverseFormalImage;
@@ -283,7 +283,9 @@ impl ValidatedExecutableImage {
 
     #[allow(dead_code)]
     fn verify_wrapper_certificate(&self, claim: &telos_compiler_artifact::executable::wrapper::PortableRuntimeIntrinsicWrapperCertificateV1) -> bool {
-        self.wrapper_evidence.get(&claim.callable).is_some_and(|evidence| evidence.matches_certificate(claim))
+        self.wrapper_evidence
+            .get(&claim.callable)
+            .is_some_and(|evidence| evidence.matches_certificate(claim))
     }
 
     pub(crate) fn image(&self) -> &ExecutableImageV1 {
@@ -330,18 +332,18 @@ impl<'a> AuthenticatedWrapperAuthority<'a> {
         &self,
         claim: &telos_compiler_artifact::executable::wrapper::PortableRuntimeIntrinsicWrapperCertificateV1,
     ) -> Option<&'a wrapper::WrapperBodyEvidence> {
-        self.0
-            .get(&claim.callable)
-            .filter(|evidence| evidence.matches_certificate(claim))
+        self.0.get(&claim.callable).filter(|evidence| evidence.matches_certificate(claim))
     }
 
     pub(crate) fn certificates(
         &self,
-    ) -> impl Iterator<Item = (telos_compiler_artifact::executable::wrapper::PortableRuntimeIntrinsicWrapperCertificateV1, telos_common::runtime_intrinsic::RuntimeIntrinsicFastShape)> + '_
-    {
-        self.0
-            .values()
-            .map(|evidence| (evidence.certificate(), evidence.shape))
+    ) -> impl Iterator<
+        Item = (
+            telos_compiler_artifact::executable::wrapper::PortableRuntimeIntrinsicWrapperCertificateV1,
+            telos_common::runtime_intrinsic::RuntimeIntrinsicFastShape,
+        ),
+    > + '_ {
+        self.0.values().map(|evidence| (evidence.certificate(), evidence.shape))
     }
 }
 
@@ -481,7 +483,9 @@ impl<'a> ExecutableValidationContext<'a> {
             .iter()
             .map(|entry| stable_semantic_digest(entry.structural_fingerprint))
             .collect();
-        let canonical_value_digests = metadata.static_values.iter()
+        let canonical_value_digests = metadata
+            .static_values
+            .iter()
             .map(|entry| stable_value_digest(entry.structural_fingerprint))
             .collect();
 
@@ -555,20 +559,31 @@ impl<'a> ExecutableValidationContext<'a> {
         // Variant constructors are structural identities, not necessarily
         // installed callable metadata. Authenticate their binders from the
         // exact constructor signature in the formal semantic snapshot.
-        let StableTypeParameterOwnerRef::Callable(owner) = &parameter.owner else { return false };
-        let StableCallableOwnerRef::Variant(variant) = &owner.owner else { return false };
+        let StableTypeParameterOwnerRef::Callable(owner) = &parameter.owner else {
+            return false;
+        };
+        let StableCallableOwnerRef::Variant(variant) = &owner.owner else {
+            return false;
+        };
         if !self.has_p7_variant(variant) {
             return false;
         }
-        let Ok(variant) = telos_semantic::metadata::stable_identity::from_stable_variant(variant) else { return false };
+        let Ok(variant) = telos_semantic::metadata::stable_identity::from_stable_variant(variant) else {
+            return false;
+        };
         let constructor = telos_semantic::CallableId::variant_constructor(variant.clone());
         if to_stable_callable(&constructor) != *owner {
             return false;
         }
         let Some(snapshot) = self.snapshot else { return false };
-        let Some(signature) = snapshot.enum_semantics.variant_info(&variant)
+        let Some(signature) = snapshot
+            .enum_semantics
+            .variant_info(&variant)
             .and_then(|info| info.constructor.as_ref())
-            .and_then(|constructor| constructor.generic_signature.as_ref()) else { return false };
+            .and_then(|constructor| constructor.generic_signature.as_ref())
+        else {
+            return false;
+        };
         signature.parameters.iter().any(|id| {
             let binder = snapshot.store.type_parameter(*id);
             binder.index == parameter.index
@@ -903,6 +918,25 @@ pub(crate) fn validate_executable_image(
 ) -> Result<ValidatedExecutableImage, ExecutableValidationError> {
     // The artifact layer owns fixed wire compatibility and bounded structural
     // accounting; core adds host policy and loaded runtime/P7 authority checks.
+    #[cfg(feature = "perf-observability")]
+    let perf = telos_observability::PerfContext::current_thread();
+    #[cfg(feature = "perf-observability")]
+    let mut active = None::<(telos_observability::PerfContextInstallGuard, telos_observability::PerfSpanGuard)>;
+    macro_rules! validation_stage {
+        ($phase:ident) => {
+            #[cfg(feature = "perf-observability")]
+            if perf.collects_details() {
+                if let Some((context, span)) = active.take() {
+                    drop(context);
+                    span.finish(telos_observability::PerfOutcome::Success);
+                }
+                let span = perf.span(telos_observability::PerfPhase::$phase);
+                let context = span.child_context().install_current_thread();
+                active = Some((context, span));
+            }
+        };
+    }
+    validation_stage!(ExecutableWireValidation);
     image.validate_structure(limits)?;
     require_executable_schema(&image)?;
     image.validate_native_abi_digest()?;
@@ -910,33 +944,49 @@ pub(crate) fn validate_executable_image(
         return Err(ExecutableValidationError::UnsupportedProfile(image.compatibility.compilation_profile.clone()));
     }
 
+    validation_stage!(ExecutableContext);
     let context = ExecutableValidationContext::new(linked_program, formal_image, metadata)?;
+    validation_stage!(ExecutableCoverage);
     validate_module_coverage(&image, &context)?;
     validate_bootstrap_dependencies(&image, &context)?;
     validate_native_anchors(&image)?;
     validate_primordial_roles(&image)?;
+    validation_stage!(ExecutableClasses);
     validate_classes(&image, &context)?;
     if let Some(snapshot) = context.snapshot {
         validate_class_policy_authority(&image, &[], snapshot)?;
     }
+    validation_stage!(ExecutablePrototypes);
     validate_prototype_owner_shape(&image)?;
     validate_formal_prototype_owner_authority(&image, &context)?;
     validate_prototype_core_structure(&image)?;
     validate_prototypes(&image, &context)?;
     validate_method_recipes(&image)?;
     validate_detached_methods(&image, &context)?;
+    validation_stage!(ExecutableProvenance);
     let activations = collect_executable_provenance(&image, &context, true)?;
+    validation_stage!(ExecutableSemanticRoots);
     validate_required_declarations(&image, &context)?;
     validate_canonical_semantic_roots(&image, &context)?;
     validate_semantic_pools(&image, &context)?;
+    validation_stage!(ExecutableSites);
     validate_proxy_handler_coordinates(&image, formal_image.snapshot())?;
     validate_proxy_handler_sites(&image, formal_image.snapshot(), formal_image.snapshot(), &activations)?;
     validate_case_trait_sites(&image, formal_image.snapshot())?;
     validate_acquired_family_sites(&image, formal_image.snapshot(), &activations)?;
+    validation_stage!(ExecutableRoutes);
     let route_arms = validate_typed_routes(&image, context.snapshot)?;
-    let wrapper_evidence = wrapper::collect_wrapper_body_evidence(&image,formal_image.snapshot(),&activations);
+    validation_stage!(ExecutableWrappers);
+    let wrapper_evidence = wrapper::collect_wrapper_body_evidence(&image, formal_image.snapshot(), &activations);
+    validation_stage!(ExecutableStaticGetters);
+    let static_getters = certify_static_getters(formal_image.snapshot(), &image)?;
+    #[cfg(feature = "perf-observability")]
+    if let Some((context, span)) = active.take() {
+        drop(context);
+        span.finish(telos_observability::PerfOutcome::Success);
+    }
     Ok(ValidatedExecutableImage {
-        static_getters: certify_static_getters(formal_image.snapshot(), &image)?,
+        static_getters,
         image,
         route_arms,
         attributes: None,
@@ -3358,8 +3408,7 @@ fn validate_typed_routes(
                     } else {
                         StableDispatchSide::Instance
                     };
-                    let semantic_selector = canonical_method_identity_selector(&recipe.signature)
-                        .map_err(|detail| invalid(instruction_index, detail))?;
+                    let semantic_selector = canonical_method_identity_selector(&recipe.signature).map_err(|detail| invalid(instruction_index, detail))?;
                     let entry = (declaration.clone(), side, semantic_selector.encode());
                     let set = sets
                         .get(&entry)
@@ -3376,26 +3425,42 @@ fn validate_typed_routes(
                             return Err(invalid(instruction_index, "typed route arm holder differs from its installing class".into()));
                         }
                     }
-                    let source_signature = signatures.get(callable)
+                    let source_signature = signatures
+                        .get(callable)
                         .ok_or_else(|| invalid(instruction_index, "certified route arm has no callable signature".into()))?;
                     // A normalized fixed selector is not sufficient to
                     // authenticate a rest arm. The physical declaration
                     // spelling and capture coordinates must agree with the
                     // certified source formal layout, including aliases.
                     if recipe.signature.selector != crate::compiler::lib::runtime_callable_selector(source_signature) {
-                        return Err(invalid(instruction_index, "typed route arm declaration spelling differs from its certified callable".into()));
+                        return Err(invalid(
+                            instruction_index,
+                            "typed route arm declaration spelling differs from its certified callable".into(),
+                        ));
                     }
                     use telos_ast::ast::RestMode as M;
-                    let at = |mode| source_signature.parameters.iter().position(|p| p.rest == mode).and_then(|i| u16::try_from(i).ok());
+                    let at = |mode| {
+                        source_signature
+                            .parameters
+                            .iter()
+                            .position(|p| p.rest == mode)
+                            .and_then(|i| u16::try_from(i).ok())
+                    };
                     let actual = match recipe.signature.rest.as_ref().map(|rest| &rest.mode) {
                         None => (None, None, None),
                         Some(RestModeV1::Positional { param_index }) => (Some(*param_index), None, None),
                         Some(RestModeV1::Labeled { param_index }) => (None, Some(*param_index), None),
                         Some(RestModeV1::Complete { param_index }) => (None, None, Some(*param_index)),
-                        Some(RestModeV1::Split { positional_param_index, labeled_param_index }) => (Some(*positional_param_index), Some(*labeled_param_index), None),
+                        Some(RestModeV1::Split {
+                            positional_param_index,
+                            labeled_param_index,
+                        }) => (Some(*positional_param_index), Some(*labeled_param_index), None),
                     };
                     if actual != (at(M::Positional), at(M::Labeled), at(M::Complete)) {
-                        return Err(invalid(instruction_index, "typed route arm capture coordinates differ from its certified callable".into()));
+                        return Err(invalid(
+                            instruction_index,
+                            "typed route arm capture coordinates differ from its certified callable".into(),
+                        ));
                     }
                     let native = source_signature.implementation == telos_common::modifier::ImplementationKind::Native;
                     if is_inherited_alias {
@@ -3403,19 +3468,30 @@ fn validate_typed_routes(
                         use telos_semantic::routes::EffectiveRouteArmBinding;
                         let receiver = telos_semantic::metadata::stable_identity::from_stable_declaration(&declaration)
                             .map_err(|detail| invalid(instruction_index, detail))?;
-                        let semantic_side = if *class_side { telos_semantic::identity::DispatchSide::Class } else { telos_semantic::identity::DispatchSide::Instance };
-                        let effective_arm = snapshot.dispatch.effective_route(&receiver, semantic_side, &semantic_selector)
+                        let semantic_side = if *class_side {
+                            telos_semantic::identity::DispatchSide::Class
+                        } else {
+                            telos_semantic::identity::DispatchSide::Instance
+                        };
+                        let effective_arm = snapshot
+                            .dispatch
+                            .effective_route(&receiver, semantic_side, &semantic_selector)
                             .and_then(|route| route.arms.get(rank));
                         let valid_alias = match (&recipe.body, effective_arm) {
                             (
-                                MethodBodyV1::InheritedAlias { target: InheritedAliasTargetV1::RouteArm { parent_rank } },
+                                MethodBodyV1::InheritedAlias {
+                                    target: InheritedAliasTargetV1::RouteArm { parent_rank },
+                                },
                                 Some(effective),
                             ) => matches!(&effective.binding, EffectiveRouteArmBinding::Inherited { parent_rank: certified, .. }
                                 if certified == parent_rank && &effective.arm.source_callable == callable),
                             _ => false,
                         };
                         if !valid_alias || arm_owner.as_ref() == Some(&declaration) {
-                            return Err(invalid(instruction_index, "inherited typed route alias does not match its certified parent rank".into()));
+                            return Err(invalid(
+                                instruction_index,
+                                "inherited typed route alias does not match its certified parent rank".into(),
+                            ));
                         }
                     } else if arm_owner.as_ref() != Some(&declaration) || native != matches!(recipe.body, MethodBodyV1::Native { .. }) {
                         return Err(invalid(
@@ -3706,8 +3782,7 @@ fn validate_instruction_operand(
                         }
                         if representation.is_guaranteed() {
                             return Err(invalid(
-                                "TryRuntimeIntrinsic cannot reference a Guaranteed runtime-intrinsic site without a normal miss condition"
-                                    .to_owned(),
+                                "TryRuntimeIntrinsic cannot reference a Guaranteed runtime-intrinsic site without a normal miss condition".to_owned(),
                             ));
                         }
                     }
@@ -4759,11 +4834,60 @@ fn captured_local_has_reachable_write(image: &ExecutableImageV1, site: Instructi
     false
 }
 
+/// Optional image-local adjacency. Scratch is bounded and fallible; on large
+/// inputs or allocation failure use the exact original prototype scan. The
+/// index contains all lexical children, including unexecuted siblings, so it
+/// cannot omit a possible alias merely because its creation is unreachable.
+struct NestedPrototypeIndex(Option<Vec<(usize, usize)>>);
+
+impl NestedPrototypeIndex {
+    fn new(image: &ExecutableImageV1) -> Self {
+        let nested = image.prototypes.iter().filter(|p| matches!(p.owner, PrototypeOwnerV1::Nested { .. })).count();
+        // Keep additional validation scratch below 2 MiB.
+        if nested > 2 * 1024 * 1024 / std::mem::size_of::<(usize, usize)>() {
+            return Self(None);
+        }
+        let mut children = Vec::new();
+        if children.try_reserve_exact(nested).is_err() {
+            return Self(None);
+        }
+        for (child, prototype) in image.prototypes.iter().enumerate() {
+            if let PrototypeOwnerV1::Nested { parent, .. } = prototype.owner {
+                children.push((parent.0 as usize, child));
+            }
+        }
+        children.sort_unstable();
+        Self(Some(children))
+    }
+
+    fn for_each_child(&self, image: &ExecutableImageV1, parent: usize, mut visit: impl FnMut(usize, &PortablePrototypeV1)) {
+        if let Some(children) = &self.0 {
+            let start = children.partition_point(|&(owner, _)| owner < parent);
+            let end = children.partition_point(|&(owner, _)| owner <= parent);
+            for &(_, child) in &children[start..end] {
+                visit(child, &image.prototypes[child]);
+            }
+        } else {
+            for (child, prototype) in image.prototypes.iter().enumerate() {
+                if matches!(prototype.owner, PrototypeOwnerV1::Nested { parent: owner, .. } if owner.0 as usize == parent) {
+                    visit(child, prototype);
+                }
+            }
+        }
+    }
+}
+
 /// A captured local is an aliased VM cell, not an immutable value snapshot.
 /// Only propagate the value at a closure instruction if neither its creating
 /// frame nor any nested closure capable of sharing the cell can overwrite it.
 /// Conservative false positives become Unknown and fail closed at field uses.
-fn captured_cell_may_change(image: &ExecutableImageV1, parent: usize, creation_instruction: usize, capture: UpvalueCaptureV1) -> bool {
+fn captured_cell_may_change(
+    image: &ExecutableImageV1,
+    children: &NestedPrototypeIndex,
+    parent: usize,
+    creation_instruction: usize,
+    capture: UpvalueCaptureV1,
+) -> bool {
     use PortableInstructionV1 as I;
 
     if image.prototypes.get(parent).is_none() {
@@ -4787,15 +4911,13 @@ fn captured_cell_may_change(image: &ExecutableImageV1, parent: usize, creation_i
             ) {
                 return true;
             }
-            for (child_index, child) in image.prototypes.iter().enumerate() {
-                if matches!(child.owner, PrototypeOwnerV1::Nested { parent: owner, .. } if owner.0 as usize == parent) {
-                    for (slot_index, descriptor) in child.upvalues.iter().enumerate() {
-                        if *descriptor == UpvalueCaptureV1::Local(slot) {
-                            aliases.push((child_index, slot_index));
-                        }
+            children.for_each_child(image, parent, |child_index, child| {
+                for (slot_index, descriptor) in child.upvalues.iter().enumerate() {
+                    if *descriptor == UpvalueCaptureV1::Local(slot) {
+                        aliases.push((child_index, slot_index));
                     }
                 }
-            }
+            });
         }
         UpvalueCaptureV1::Upvalue(slot) => {
             aliases.push((parent, slot as usize));
@@ -4817,15 +4939,13 @@ fn captured_cell_may_change(image: &ExecutableImageV1, parent: usize, creation_i
         {
             return true;
         }
-        for (child_index, child) in image.prototypes.iter().enumerate() {
-            if matches!(child.owner, PrototypeOwnerV1::Nested { parent: owner, .. } if owner.0 as usize == owner_index) {
-                for (child_slot, descriptor) in child.upvalues.iter().enumerate() {
-                    if *descriptor == UpvalueCaptureV1::Upvalue(slot as u32) {
-                        aliases.push((child_index, child_slot));
-                    }
+        children.for_each_child(image, owner_index, |child_index, child| {
+            for (child_slot, descriptor) in child.upvalues.iter().enumerate() {
+                if *descriptor == UpvalueCaptureV1::Upvalue(slot as u32) {
+                    aliases.push((child_index, child_slot));
                 }
             }
-        }
+        });
     }
     false
 }
@@ -4874,7 +4994,27 @@ fn collect_executable_provenance(
     context: &ExecutableValidationContext<'_>,
     full_validation: bool,
 ) -> Result<Vec<Option<PrototypeActivationProvenance>>, ExecutableValidationError> {
+    #[cfg(feature = "perf-observability")]
+    let perf = telos_observability::PerfContext::current_thread();
+    #[cfg(feature = "perf-observability")]
+    let mut active = None::<(telos_observability::PerfContextInstallGuard, telos_observability::PerfSpanGuard)>;
+    macro_rules! stage {
+        ($phase:ident) => {
+            #[cfg(feature = "perf-observability")]
+            if perf.collects_details() {
+                if let Some((context, span)) = active.take() {
+                    drop(context);
+                    span.finish(telos_observability::PerfOutcome::Success);
+                }
+                let span = perf.span(telos_observability::PerfPhase::$phase);
+                let context = span.child_context().install_current_thread();
+                active = Some((context, span));
+            }
+        };
+    }
+    stage!(ExecutableProvenanceSetup);
     let roles = classify_prototype_activation_roles(image)?;
+    let children = NestedPrototypeIndex::new(image);
     let mut activations = vec![None::<PrototypeActivationProvenance>; image.prototypes.len()];
     let mut pending = std::collections::VecDeque::new();
     for (index, prototype) in image.prototypes.iter().enumerate() {
@@ -4958,6 +5098,7 @@ fn collect_executable_provenance(
         }
     }
 
+    stage!(ExecutableProvenanceDataflow);
     while let Some(prototype_index) = pending.pop_front() {
         let Some(prototype) = image.prototypes.get(prototype_index) else {
             continue;
@@ -4965,7 +5106,16 @@ fn collect_executable_provenance(
         let activation = activations[prototype_index]
             .clone()
             .unwrap_or_else(|| activation_with_unknown_captures(prototype, ProvenanceFact::Unknown));
-        let effects = analyze_prototype_provenance(image, context, prototype_index, prototype, &activation, roles[prototype_index], full_validation)?;
+        let effects = analyze_prototype_provenance(
+            image,
+            context,
+            &children,
+            prototype_index,
+            prototype,
+            &activation,
+            roles[prototype_index],
+            full_validation,
+        )?;
 
         for (declaration, site) in effects.class_allocations {
             class_allocations.entry(declaration).or_default().insert(site);
@@ -5008,10 +5158,12 @@ fn collect_executable_provenance(
         }
     }
 
+    stage!(ExecutableProvenanceForwardedAuthority);
     if full_validation {
         validate_forwarded_conformance_authority(image, context, &activations)?;
     }
 
+    stage!(ExecutableProvenanceInstallationCheck);
     for installation in installs_by_method.values() {
         if let InstallationTarget::Class {
             allocation: AllocationIdentity::Instruction(site),
@@ -5042,6 +5194,11 @@ fn collect_executable_provenance(
         }
     }
 
+    #[cfg(feature = "perf-observability")]
+    if let Some((context, span)) = active.take() {
+        drop(context);
+        span.finish(telos_observability::PerfOutcome::Success);
+    }
     Ok(activations)
 }
 
@@ -5067,6 +5224,88 @@ fn conformance_slot_has_forwarding(slot: &PortableConformanceSlotV1) -> bool {
     }
 }
 
+/// Exact match cardinality, not merely a set of stable IDs. The original
+/// signature iterator includes parent and frozen entries; even two identical
+/// native IDs from distinct entries must retain the old ambiguity rejection.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum CallerSignatureMatch<'a> {
+    Missing,
+    Unique(&'a telos_semantic::identity::CallableId),
+    Ambiguous,
+}
+
+impl<'a> CallerSignatureMatch<'a> {
+    fn observe(&mut self, id: &'a telos_semantic::identity::CallableId) {
+        *self = match self {
+            Self::Missing => Self::Unique(id),
+            Self::Unique(_) | Self::Ambiguous => Self::Ambiguous,
+        };
+    }
+
+    fn unique(self) -> Option<&'a telos_semantic::identity::CallableId> {
+        match self {
+            Self::Unique(id) => Some(id),
+            _ => None,
+        }
+    }
+}
+
+/// Index only callers requested by exact activations, borrowing both stable
+/// keys and native IDs. Build once on first forwarding lookup from the same
+/// signature iterator and ambient identity scope as the reference scan.
+/// No reverse conversion (which could lose source-local typed-arm ordinals).
+struct ForwardingCallerIndex<'a> {
+    entries: Option<Vec<(&'a StableCallableRef, CallerSignatureMatch<'a>)>>,
+}
+
+impl<'a> ForwardingCallerIndex<'a> {
+    fn new(
+        callers: impl Iterator<Item = &'a StableCallableRef>,
+        ids: impl Iterator<Item = &'a telos_semantic::identity::CallableId>,
+        max_callers: usize,
+    ) -> Self {
+        let mut entries = Vec::new();
+        // Bound optional scratch independently of hostile image size; fall
+        // back to the reference scan if the index cannot be allocated.
+        if max_callers > 2 * 1024 * 1024 / std::mem::size_of::<(&StableCallableRef, CallerSignatureMatch<'_>)>()
+            || entries.try_reserve_exact(max_callers).is_err()
+        {
+            return Self { entries: None };
+        }
+        for caller in callers {
+            if entries.len() == max_callers {
+                return Self { entries: None };
+            }
+            entries.push((caller, CallerSignatureMatch::Missing));
+        }
+        entries.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
+        entries.dedup_by(|(left, _), (right, _)| *left == *right);
+        for id in ids {
+            let stable = to_stable_callable(id);
+            if let Ok(index) = entries.binary_search_by(|(caller, _)| (*caller).cmp(&stable)) {
+                entries[index].1.observe(id);
+            }
+        }
+        Self { entries: Some(entries) }
+    }
+
+    fn resolve(
+        &self,
+        callable: &StableCallableRef,
+        ids: impl Iterator<Item = &'a telos_semantic::identity::CallableId>,
+    ) -> Option<&'a telos_semantic::identity::CallableId> {
+        if let Some(entries) = &self.entries {
+            return entries
+                .binary_search_by(|(candidate, _)| (*candidate).cmp(callable))
+                .ok()
+                .and_then(|index| entries[index].1.unique());
+        }
+        let mut matches = ids.filter(|id| to_stable_callable(id) == *callable);
+        let first = matches.next()?;
+        matches.next().is_none().then_some(first)
+    }
+}
+
 fn validate_forwarded_conformance_authority(
     image: &ExecutableImageV1,
     context: &ExecutableValidationContext<'_>,
@@ -5074,6 +5313,7 @@ fn validate_forwarded_conformance_authority(
 ) -> Result<(), ExecutableValidationError> {
     let mut checked = BTreeSet::new();
     let mut limits = BTreeMap::<StableCallableRef, usize>::new();
+    let mut caller_index = None;
     for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
         let pool_index = prototype.semantics.0 as usize;
         let Some(pool) = image.semantic_pools.get(pool_index) else { continue };
@@ -5099,16 +5339,20 @@ fn validate_forwarded_conformance_authority(
                         *limit
                     } else {
                         let snapshot = context.snapshot.ok_or_else(|| invalid("caller has no imported semantic authority".into()))?;
-                        let matches = snapshot
-                            .callable_signatures
-                            .iter()
-                            .filter(|(id, _)| to_stable_callable(id) == *callable)
-                            .map(|(id, _)| id)
-                            .collect::<Vec<_>>();
-                        if matches.len() != 1 {
+                        let index = caller_index.get_or_insert_with(|| {
+                            ForwardingCallerIndex::new(
+                                activations.iter().filter_map(|activation| match &activation.as_ref()?.conformance_caller {
+                                    ProvenanceFact::Exact(Some(callable)) => Some(callable),
+                                    _ => None,
+                                }),
+                                snapshot.callable_signatures.iter().map(|(id, _)| id),
+                                activations.len(),
+                            )
+                        });
+                        let Some(id) = index.resolve(callable, snapshot.callable_signatures.iter().map(|(id, _)| id)) else {
                             return Err(invalid(format!("caller {callable:?} has no unique canonical signature")));
-                        }
-                        let evidence = crate::modules::compile::callable_generic_evidence(snapshot, matches[0])
+                        };
+                        let evidence = crate::modules::compile::callable_generic_evidence(snapshot, id)
                             .map_err(|error| invalid(format!("caller evidence layout failed: {error}")))?;
                         let limit = evidence.len();
                         limits.insert(callable.clone(), limit);
@@ -5197,6 +5441,7 @@ fn merge_activation(
 fn analyze_prototype_provenance(
     image: &ExecutableImageV1,
     context: &ExecutableValidationContext<'_>,
+    children: &NestedPrototypeIndex,
     prototype_index: usize,
     prototype: &PortablePrototypeV1,
     activation: &PrototypeActivationProvenance,
@@ -5219,7 +5464,7 @@ fn analyze_prototype_provenance(
     let mut effects = PrototypeProvenanceEffects::default();
 
     while let Some(instruction_index) = pending.pop() {
-        let state = states[instruction_index].clone().ok_or(ExecutableValidationError::InvalidInstruction {
+        let mut state = states[instruction_index].clone().ok_or(ExecutableValidationError::InvalidInstruction {
             prototype: prototype_index,
             instruction: instruction_index,
             operand: "reachable provenance state",
@@ -5244,7 +5489,6 @@ fn analyze_prototype_provenance(
             instruction: instruction_index,
         };
         let mut special_push = None::<ProvenanceFact<RuntimeValueProvenance>>;
-        let mut state_after_local_write = state.clone();
 
         match *instruction {
             I::Constant { operand0 } => {
@@ -5286,7 +5530,7 @@ fn analyze_prototype_provenance(
                             .upvalues
                             .iter()
                             .map(|descriptor| {
-                                if captured_cell_may_change(image, prototype_index, instruction_index, *descriptor) {
+                                if captured_cell_may_change(image, children, prototype_index, instruction_index, *descriptor) {
                                     return ProvenanceFact::Unknown;
                                 }
                                 match descriptor {
@@ -5401,8 +5645,10 @@ fn analyze_prototype_provenance(
                 special_push = Some(state.values.get(usize::from(operand0)).cloned().unwrap_or(ProvenanceFact::Unknown));
             }
             I::SetLocal { operand0 } => {
-                if let (Some(target), Some(value)) = (state_after_local_write.values.get_mut(usize::from(operand0)), state.values.last()) {
-                    *target = value.clone();
+                if let Some(value) = state.values.last().cloned()
+                    && let Some(target) = state.values.get_mut(usize::from(operand0))
+                {
+                    *target = value;
                 }
             }
             I::Dup {} => {
@@ -5453,7 +5699,7 @@ fn analyze_prototype_provenance(
                 let StackTransfer::Linear(delta) = transfer else {
                     return Err(invalid_stack_transfer_classification(prototype_index, instruction_index, control_flow));
                 };
-                let outgoing = apply_provenance_delta(&state_after_local_write, delta, special_push, instruction);
+                let outgoing = apply_provenance_delta(state, delta, special_push, instruction);
                 let target = instruction_index
                     .checked_add(fallthrough_width(instruction))
                     .filter(|target| *target < prototype.code.len())
@@ -5477,7 +5723,7 @@ fn analyze_prototype_provenance(
                     target: i64::MAX,
                 })?;
                 let target = validate_branch_target(prototype_index, instruction_index, prototype.code.len(), offset)?;
-                let outgoing = apply_provenance_delta(&state_after_local_write, delta, special_push, instruction);
+                let outgoing = apply_provenance_delta(state, delta, special_push, instruction);
                 enqueue_provenance_state(&mut pending, &mut states, prototype_index, instruction_index, target, outgoing, prototype)?;
             }
             ControlFlowKindV1::ConditionalBranch => {
@@ -5509,7 +5755,7 @@ fn analyze_prototype_provenance(
                     prototype_index,
                     instruction_index,
                     target,
-                    apply_provenance_delta(&state_after_local_write, taken, special_push.clone(), instruction),
+                    apply_provenance_delta(state.clone(), taken, special_push.clone(), instruction),
                     prototype,
                 )?;
                 enqueue_provenance_state(
@@ -5518,7 +5764,7 @@ fn analyze_prototype_provenance(
                     prototype_index,
                     instruction_index,
                     fallthrough,
-                    apply_provenance_delta(&state_after_local_write, normal, special_push, instruction),
+                    apply_provenance_delta(state, normal, special_push, instruction),
                     prototype,
                 )?;
             }
@@ -5529,32 +5775,29 @@ fn analyze_prototype_provenance(
 }
 
 fn apply_provenance_delta(
-    state: &ProvenanceState,
+    state: ProvenanceState,
     delta: StackDelta,
     special_push: Option<ProvenanceFact<RuntimeValueProvenance>>,
     instruction: &PortableInstructionV1,
 ) -> ProvenanceState {
     match *instruction {
         PortableInstructionV1::ReserveScratchLocal { operand0 } => {
-            let mut values = state.values.clone();
+            let mut values = state.values;
             values.insert(usize::from(operand0), ProvenanceFact::Unknown);
             return ProvenanceState { values };
         }
         PortableInstructionV1::ReleaseScratchLocal { operand0 } => {
-            let mut values = state.values.clone();
+            let mut values = state.values;
             values.remove(usize::from(operand0));
             return ProvenanceState { values };
         }
         _ => {}
     }
-    let mut values = state.values.clone();
+    let mut values = state.values;
     values.truncate(values.len().saturating_sub(delta.pop));
-    for index in 0..delta.push {
-        if index == 0 {
-            values.push(special_push.clone().unwrap_or(ProvenanceFact::Unknown));
-        } else {
-            values.push(ProvenanceFact::Unknown);
-        }
+    if delta.push != 0 {
+        values.push(special_push.unwrap_or(ProvenanceFact::Unknown));
+        values.resize(values.len() + delta.push - 1, ProvenanceFact::Unknown);
     }
     ProvenanceState { values }
 }
@@ -5597,17 +5840,28 @@ fn enqueue_provenance_state(
             incoming: incoming.values.len(),
         });
     }
-    let merged = existing_state
-        .values
-        .iter()
-        .zip(&incoming.values)
-        .map(|(left, right)| join_provenance(left, right))
-        .collect::<Vec<_>>();
-    if merged != existing_state.values {
-        existing_state.values = merged;
+    if merge_provenance_values(&mut existing_state.values, incoming.values) {
         pending.push(target);
     }
     Ok(())
+}
+
+/// The incoming and retained vectors have already passed the exact height
+/// check. Join in place; equal facts do not need to be cloned or reallocated.
+fn merge_provenance_values(existing: &mut [ProvenanceFact<RuntimeValueProvenance>], incoming: Vec<ProvenanceFact<RuntimeValueProvenance>>) -> bool {
+    debug_assert_eq!(existing.len(), incoming.len());
+    let mut changed = false;
+    for (left, right) in existing.iter_mut().zip(incoming) {
+        if *left == right {
+            continue;
+        }
+        let merged = join_provenance(left, &right);
+        if *left != merged {
+            *left = merged;
+            changed = true;
+        }
+    }
+    changed
 }
 
 fn local_constant_index(prototype: &PortablePrototypeV1, local: u16) -> Option<usize> {
@@ -6466,9 +6720,9 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
                 && let Some(target) = pool.variant_targets.get(*variant as usize)
                 && context.has_p7_variant(target)
                 && let Ok(variant) = telos_semantic::metadata::stable_identity::from_stable_variant(target)
-                && context.snapshot.is_some_and(|snapshot| {
-                    snapshot.enum_semantics.variant_info(&variant).is_some_and(|info| info.constructor.is_some())
-                })
+                && context
+                    .snapshot
+                    .is_some_and(|snapshot| snapshot.enum_semantics.variant_info(&variant).is_some_and(|info| info.constructor.is_some()))
             {
                 variant_constructor_recipes.insert((
                     pool_index,
@@ -6777,7 +7031,10 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
             validate_type_parameter_identity(context, pool_index, "type-parameter class receiver", row, parameter)?;
         }
         for (row, spec) in pool.proxy_creation_specs.iter().enumerate() {
-            if let Some(PortableProxyCreationHandlerV1::ExactAt { site_parameter, arm_parameter, .. }) = &spec.handler {
+            if let Some(PortableProxyCreationHandlerV1::ExactAt {
+                site_parameter, arm_parameter, ..
+            }) = &spec.handler
+            {
                 validate_type_parameter_identity(context, pool_index, "proxy-creation handler site parameter", row, site_parameter)?;
                 validate_type_parameter_identity(context, pool_index, "proxy-creation handler arm parameter", row, arm_parameter)?;
             }
@@ -6820,14 +7077,18 @@ fn validate_proxy_handler_sites(
             continue;
         }
         for expression in analysis.expressions.values() {
-            let Some(specialization) = expression.call_specialization.as_ref() else { continue };
+            let Some(specialization) = expression.call_specialization.as_ref() else {
+                continue;
+            };
             if telos_semantic::core_surface::proxy_handler_surface_parameter(&specialization.callable).is_none()
                 && crate::modules::semantic_lowering::proxy_creation_evidence_parameter(&specialization.callable).is_none()
             {
                 continue;
             }
-            sites.entry((module.clone(), expression.range.start as u64, expression.range.end as u64))
-                .or_default().push((caller, analysis, specialization));
+            sites
+                .entry((module.clone(), expression.range.start as u64, expression.range.end as u64))
+                .or_default()
+                .push((caller, analysis, specialization));
         }
     }
     for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
@@ -6835,28 +7096,42 @@ fn validate_proxy_handler_sites(
             continue;
         }
         let module = from_stable_module(prototype_module(image, prototype_index)?).map_err(ExecutableValidationError::PackageAuthority)?;
-        let lexical = activations.get(prototype_index).and_then(Option::as_ref).map(|activation| &activation.conformance_caller);
+        let lexical = activations
+            .get(prototype_index)
+            .and_then(Option::as_ref)
+            .map(|activation| &activation.conformance_caller);
         let pool = &image.semantic_pools[prototype.semantics.0 as usize];
         for site in &prototype.proxy_creation_sites {
             let instruction = site.instruction as usize;
             let invalid = |detail: &str| ExecutableValidationError::InvalidInstruction {
-                prototype: prototype_index, instruction, operand: "proxy handler evidence", detail: detail.to_owned(),
+                prototype: prototype_index,
+                instruction,
+                operand: "proxy handler evidence",
+                detail: detail.to_owned(),
             };
-            let spec = pool.proxy_creation_specs.get(site.spec as usize).ok_or_else(|| invalid("missing proxy creation spec"))?;
+            let spec = pool
+                .proxy_creation_specs
+                .get(site.spec as usize)
+                .ok_or_else(|| invalid("missing proxy creation spec"))?;
             let wrapper_filter = match &spec.handler {
-                Some(PortableProxyCreationHandlerV1::ExactAt { wrapper, .. })
-                | Some(PortableProxyCreationHandlerV1::ForwardedAt { wrapper, .. }) => Some(wrapper),
+                Some(PortableProxyCreationHandlerV1::ExactAt { wrapper, .. }) | Some(PortableProxyCreationHandlerV1::ForwardedAt { wrapper, .. }) => {
+                    Some(wrapper)
+                }
                 Some(_) => return Err(invalid("legacy coordinate-free handler")),
                 None => None,
             };
             let span = prototype.spans.get(instruction).ok_or_else(|| invalid("missing source span"))?;
-            let candidates = sites.get(&(module.clone(), span.start, span.end)).ok_or_else(|| invalid("no checked proxy creation at this site"))?;
+            let candidates = sites
+                .get(&(module.clone(), span.start, span.end))
+                .ok_or_else(|| invalid("no checked proxy creation at this site"))?;
             let mut matching = candidates.iter().filter(|(caller, analysis, checked)| {
                 wrapper_filter.is_none_or(|wrapper| to_stable_callable(&checked.callable) == *wrapper)
                     && match lexical {
                         Some(ProvenanceFact::Exact(Some(owner))) => to_stable_callable(caller) == *owner,
-                        Some(ProvenanceFact::Exact(None)) => matches!(&analysis.body_source_owner, Some(SourceOwner::Module(source)) if *source == module)
-                            || caller.try_declaration_owner().is_some_and(|owner| owner.name.as_ref() == "<main>"),
+                        Some(ProvenanceFact::Exact(None)) => {
+                            matches!(&analysis.body_source_owner, Some(SourceOwner::Module(source)) if *source == module)
+                                || caller.try_declaration_owner().is_some_and(|owner| owner.name.as_ref() == "<main>")
+                        }
                         _ => false,
                     }
             });
@@ -6875,24 +7150,35 @@ fn validate_proxy_handler_sites(
             if spec.argument_map_identity != expected_identity {
                 return Err(invalid("proxy creation argument-map identity flag disagrees with the checked call"));
             }
-            if spec.transform.is_some()
-                && crate::modules::semantic_lowering::proxy_transform_argument(&snapshot.store, checked).is_none()
-            {
+            if spec.transform.is_some() && crate::modules::semantic_lowering::proxy_transform_argument(&snapshot.store, checked).is_none() {
                 return Err(invalid("proxy creation transform recipe has no checked transform type argument"));
             }
             let Some(handler) = &spec.handler else { continue };
             let (kind, _wrapper, evidence_slot, exact_invocation) = match handler {
-                PortableProxyCreationHandlerV1::ExactAt { kind, wrapper, evidence_slot, handler_invocation, .. } => (kind, wrapper, *evidence_slot, Some(*handler_invocation)),
+                PortableProxyCreationHandlerV1::ExactAt {
+                    kind,
+                    wrapper,
+                    evidence_slot,
+                    handler_invocation,
+                    ..
+                } => (kind, wrapper, *evidence_slot, Some(*handler_invocation)),
                 PortableProxyCreationHandlerV1::ForwardedAt { kind, wrapper, evidence_slot } => (kind, wrapper, *evidence_slot, None),
                 _ => return Err(invalid("legacy coordinate-free handler")),
             };
             let kind = match kind {
-                telos_compiler_artifact::executable::semantic::PortableInterceptionHandlerKindV1::Interceptor => crate::modules::semantic_lowering::InterceptionHandlerKind::Interceptor,
-                telos_compiler_artifact::executable::semantic::PortableInterceptionHandlerKindV1::Transformer => crate::modules::semantic_lowering::InterceptionHandlerKind::Transformer,
+                telos_compiler_artifact::executable::semantic::PortableInterceptionHandlerKindV1::Interceptor => {
+                    crate::modules::semantic_lowering::InterceptionHandlerKind::Interceptor
+                }
+                telos_compiler_artifact::executable::semantic::PortableInterceptionHandlerKindV1::Transformer => {
+                    crate::modules::semantic_lowering::InterceptionHandlerKind::Transformer
+                }
             };
             let (_, requirement) = crate::modules::semantic_lowering::canonical_proxy_handler_coordinate(proof_snapshot, kind)
                 .map_err(|_| invalid("canonical handler obligation unavailable"))?;
-            let mut bindings = checked.conformances.iter().filter(|binding| binding.callee_conformance.trait_ref.declaration == requirement.owner);
+            let mut bindings = checked
+                .conformances
+                .iter()
+                .filter(|binding| binding.callee_conformance.trait_ref.declaration == requirement.owner);
             let binding = bindings.next().ok_or_else(|| invalid("checked call lacks the handler obligation"))?;
             if bindings.next().is_some() {
                 return Err(invalid("checked call carries ambiguous handler obligations"));
@@ -6900,8 +7186,14 @@ fn validate_proxy_handler_sites(
             let Some(PortableInstructionV1::InvokeSpecialized { operand2, .. }) = prototype.code.get(instruction) else {
                 return Err(invalid("handler has no specialized call environment"));
             };
-            let environment = pool.call_environments.get(*operand2 as usize).ok_or_else(|| invalid("missing call environment"))?;
-            let slot = environment.conformance_slots.get(usize::from(evidence_slot)).ok_or_else(|| invalid("missing handler slot"))?;
+            let environment = pool
+                .call_environments
+                .get(*operand2 as usize)
+                .ok_or_else(|| invalid("missing call environment"))?;
+            let slot = environment
+                .conformance_slots
+                .get(usize::from(evidence_slot))
+                .ok_or_else(|| invalid("missing handler slot"))?;
             match &binding.source {
                 Source::Forwarded { caller_conformance } => {
                     if exact_invocation.is_some() {
@@ -6917,10 +7209,14 @@ fn validate_proxy_handler_sites(
                     }
                 }
                 Source::Exact { evidence } => {
-                    let selected = evidence.requirements.get(&requirement).and_then(telos_semantic::trait_dispatch::selected_callable)
+                    let selected = evidence
+                        .requirements
+                        .get(&requirement)
+                        .and_then(telos_semantic::trait_dispatch::selected_callable)
                         .ok_or_else(|| invalid("checked handler conformance has no selected callable"))?;
                     let expected = to_stable_callable(&selected);
-                    let invocation = exact_invocation.and_then(|index| pool.trait_invocations.get(index as usize))
+                    let invocation = exact_invocation
+                        .and_then(|index| pool.trait_invocations.get(index as usize))
                         .ok_or_else(|| invalid("exact proof lacks its invocation record"))?;
                     if invocation.source_impl != to_stable_impl(&evidence.source_impl)
                         || !matches!(&invocation.selection, PortableTraitSelectionTargetV1::Callable { callable } if *callable == expected)
@@ -6930,12 +7226,13 @@ fn validate_proxy_handler_sites(
                     }
                 }
                 Source::Derived { evidence } => {
-                    let selected = evidence.requirements().get(&requirement).and_then(telos_semantic::trait_dispatch::selected_callable)
+                    let selected = evidence
+                        .requirements()
+                        .get(&requirement)
+                        .and_then(telos_semantic::trait_dispatch::selected_callable)
                         .ok_or_else(|| invalid("checked derived handler conformance has no selected callable"))?;
                     let expected = to_stable_callable(&selected);
-                    if exact_invocation.is_some()
-                        || !matches!(slot, PortableConformanceSlotV1::DerivedConditional { callable, .. } if *callable == expected)
-                    {
+                    if exact_invocation.is_some() || !matches!(slot, PortableConformanceSlotV1::DerivedConditional { callable, .. } if *callable == expected) {
                         return Err(invalid("derived handler selection disagrees with the checked conformance"));
                     }
                 }
@@ -6949,20 +7246,22 @@ fn validate_proxy_handler_sites(
 /// Shared semantic admission for package and formal executable images.
 /// Structural validation ties each creation row to its call-entry recipe;
 /// this check ties the coordinate to the canonical wrapper obligation.
-fn validate_proxy_handler_coordinates(
-    image: &ExecutableImageV1,
-    snapshot: &telos_semantic::SemanticSnapshot,
-) -> Result<(), ExecutableValidationError> {
+fn validate_proxy_handler_coordinates(image: &ExecutableImageV1, snapshot: &telos_semantic::SemanticSnapshot) -> Result<(), ExecutableValidationError> {
     for (pool_index, pool) in image.semantic_pools.iter().enumerate() {
-                use telos_compiler_artifact::executable::semantic::PortableInterceptionHandlerKindV1;
+        use telos_compiler_artifact::executable::semantic::PortableInterceptionHandlerKindV1;
         for (row, spec) in pool.proxy_creation_specs.iter().enumerate() {
             if let Some(handler) = &spec.handler {
                 use crate::modules::semantic_lowering::InterceptionHandlerKind;
                 let invalid = |detail: String| ExecutableValidationError::InvalidSemanticProduct {
-                    pool: pool_index, family: "proxy creation spec", row, detail,
+                    pool: pool_index,
+                    family: "proxy creation spec",
+                    row,
+                    detail,
                 };
                 let (kind, wrapper, evidence_slot) = match handler {
-                    PortableProxyCreationHandlerV1::ExactAt { kind, wrapper, evidence_slot, .. }
+                    PortableProxyCreationHandlerV1::ExactAt {
+                        kind, wrapper, evidence_slot, ..
+                    }
                     | PortableProxyCreationHandlerV1::ForwardedAt { kind, wrapper, evidence_slot } => (kind, wrapper, evidence_slot),
                     _ => return Err(invalid("legacy handler has no canonical evidence coordinate; rebuild artifact".into())),
                 };
@@ -6970,13 +7269,21 @@ fn validate_proxy_handler_coordinates(
                     PortableInterceptionHandlerKindV1::Interceptor => InterceptionHandlerKind::Interceptor,
                     PortableInterceptionHandlerKindV1::Transformer => InterceptionHandlerKind::Transformer,
                 };
-                let (expected, requirement) = crate::modules::semantic_lowering::canonical_proxy_handler_coordinate(snapshot, kind)
-                    .map_err(|error| invalid(error.to_string()))?;
+                let (expected, requirement) =
+                    crate::modules::semantic_lowering::canonical_proxy_handler_coordinate(snapshot, kind).map_err(|error| invalid(error.to_string()))?;
                 if expected.wrapper != *wrapper || expected.slot != *evidence_slot {
                     return Err(invalid("proxy handler coordinate does not match the canonical wrapper layout".into()));
                 }
-                if let PortableProxyCreationHandlerV1::ExactAt { handler_invocation, site_parameter, arm_parameter, .. } = handler {
-                    let invocation = pool.trait_invocations.get(*handler_invocation as usize)
+                if let PortableProxyCreationHandlerV1::ExactAt {
+                    handler_invocation,
+                    site_parameter,
+                    arm_parameter,
+                    ..
+                } = handler
+                {
+                    let invocation = pool
+                        .trait_invocations
+                        .get(*handler_invocation as usize)
                         .ok_or_else(|| invalid(format!("handler invocation {handler_invocation} is out of bounds")))?;
                     if invocation.requirement.owner != to_stable_declaration(&requirement.owner)
                         || invocation.requirement.selector != requirement.selector.encode()
@@ -6988,8 +7295,7 @@ fn validate_proxy_handler_coordinates(
                         return Err(invalid("proxy handler does not select a callable".into()));
                     };
                     let owns = |parameter: &PortableTypeParameterRefV1, index| {
-                        parameter.index == index
-                            && matches!(&parameter.owner, PortableTypeParameterOwnerV1::Callable { owner } if owner == callable)
+                        parameter.index == index && matches!(&parameter.owner, PortableTypeParameterOwnerV1::Callable { owner } if owner == callable)
                     };
                     if !owns(site_parameter, 0) || !owns(arm_parameter, 1) {
                         return Err(invalid("proxy handler Site/Arm roles do not belong to the selected callable".into()));
@@ -7136,11 +7442,22 @@ fn validate_family_target(
         PortableFamilyTargetV1::SpecializedSingleton { variant, construction }
         | PortableFamilyTargetV1::SpecializedVariantConstructor { variant, construction } => {
             require_p7_variant(context, pool_index, family, row, variant)?;
-            let spec = pool.variant_constructions.get(*construction as usize).ok_or_else(|| ExecutableValidationError::InvalidSemanticProduct {
-                pool: pool_index, family, row, detail: "missing family variant construction".into(),
-            })?;
+            let spec = pool
+                .variant_constructions
+                .get(*construction as usize)
+                .ok_or_else(|| ExecutableValidationError::InvalidSemanticProduct {
+                    pool: pool_index,
+                    family,
+                    row,
+                    detail: "missing family variant construction".into(),
+                })?;
             if &spec.variant != variant || (matches!(target, PortableFamilyTargetV1::SpecializedSingleton { .. }) && spec.arity != 0) {
-                return Err(ExecutableValidationError::InvalidSemanticProduct { pool: pool_index, family, row, detail: "family variant construction identity or singleton arity mismatch".into() });
+                return Err(ExecutableValidationError::InvalidSemanticProduct {
+                    pool: pool_index,
+                    family,
+                    row,
+                    detail: "family variant construction identity or singleton arity mismatch".into(),
+                });
             }
             validate_runtime_type_recipe(pool_index, family, row, pool, &spec.type_recipe)
         }
@@ -7276,7 +7593,11 @@ fn validate_runtime_intrinsic_sites(
         }
 
         // Rule 3 & 4: Guaranteed proof must carry a valid basis independently verified by the binding.
-        if let RuntimeRepresentationProof::Guaranteed { shape: guaranteed_shape, basis } = representation {
+        if let RuntimeRepresentationProof::Guaranteed {
+            shape: guaranteed_shape,
+            basis,
+        } = representation
+        {
             match basis {
                 RuntimeRepresentationGuaranteeBasis::CanonicalDomain => {
                     if !binding.proves_canonical_domain(guaranteed_shape) {
@@ -7296,10 +7617,7 @@ fn validate_runtime_intrinsic_sites(
         if registry.execution_lane_contract(binding, shape, coverage).is_none() {
             return Err(fail(
                 row,
-                format!(
-                    "no trusted execution-lane contract exists for ({:?}, {:?}, {:?})",
-                    operation, shape, coverage
-                ),
+                format!("no trusted execution-lane contract exists for ({:?}, {:?}, {:?})", operation, shape, coverage),
             ));
         }
 
@@ -7319,10 +7637,7 @@ fn validate_runtime_intrinsic_sites(
                     | RuntimeIntrinsicOperation::NumberCompare
             );
             if !bilateral_op {
-                return Err(fail(
-                    row,
-                    format!("bilateral orientation is not semantically meaningful for {:?}", operation),
-                ));
+                return Err(fail(row, format!("bilateral orientation is not semantically meaningful for {:?}", operation)));
             }
         }
 
@@ -7470,8 +7785,7 @@ fn validate_package_runtime_intrinsics(
             let callable = materialize_runtime_intrinsic_callable(&site.callable).map_err(|detail| fail(row, detail))?;
             let (binding, cert_evidence) = match (&site.authority, authority) {
                 (PortableRuntimeIntrinsicAuthorityV1::ExactCallable, RuntimeIntrinsicAuthoritySpec::ExactCallable) => {
-                    let in_p7_authority =
-                        proof_snapshot.callable_signatures.get(&callable).is_some() || registry.binding_for_callable(&callable).is_some();
+                    let in_p7_authority = proof_snapshot.callable_signatures.get(&callable).is_some() || registry.binding_for_callable(&callable).is_some();
                     if !in_p7_authority {
                         return Err(ExecutableValidationError::UnknownSemanticIdentity {
                             pool: pool_index,
@@ -7487,15 +7801,9 @@ fn validate_package_runtime_intrinsics(
                     };
                     (binding, None)
                 }
-                (
-                    PortableRuntimeIntrinsicAuthorityV1::CertifiedWrapper { certificate },
-                    RuntimeIntrinsicAuthoritySpec::CertifiedWrapper,
-                ) => {
+                (PortableRuntimeIntrinsicAuthorityV1::CertifiedWrapper { certificate }, RuntimeIntrinsicAuthoritySpec::CertifiedWrapper) => {
                     let Some(cert) = pool.runtime_intrinsic_wrapper_certificates.get(certificate.0 as usize) else {
-                        return Err(fail(
-                            row,
-                            format!("wrapper certificate {} is out of bounds", certificate.0),
-                        ));
+                        return Err(fail(row, format!("wrapper certificate {} is out of bounds", certificate.0)));
                     };
                     if cert.callable != site.callable {
                         return Err(fail(
@@ -7504,28 +7812,16 @@ fn validate_package_runtime_intrinsics(
                         ));
                     }
                     if runtime_intrinsic_operation(&cert.operation) != operation {
-                        return Err(fail(
-                            row,
-                            "CertifiedWrapper site operation disagrees with certificate operation".to_owned(),
-                        ));
+                        return Err(fail(row, "CertifiedWrapper site operation disagrees with certificate operation".to_owned()));
                     }
                     let Some(auth) = wrapper_authority else {
-                        return Err(fail(
-                            row,
-                            "CertifiedWrapper site requires authenticated Universe wrapper authority".to_owned(),
-                        ));
+                        return Err(fail(row, "CertifiedWrapper site requires authenticated Universe wrapper authority".to_owned()));
                     };
                     let Some(evidence) = auth.verify(cert) else {
-                        return Err(fail(
-                            row,
-                            "CertifiedWrapper certificate failed authenticated Universe verification".to_owned(),
-                        ));
+                        return Err(fail(row, "CertifiedWrapper certificate failed authenticated Universe verification".to_owned()));
                     };
                     if !representation.is_guarded() {
-                        return Err(fail(
-                            row,
-                            "CertifiedWrapper site must use a Guarded representation proof".to_owned(),
-                        ));
+                        return Err(fail(row, "CertifiedWrapper site must use a Guarded representation proof".to_owned()));
                     }
                     if representation.shape() != evidence.shape {
                         return Err(fail(
@@ -7537,8 +7833,7 @@ fn validate_package_runtime_intrinsics(
                             ),
                         ));
                     }
-                    let delegated =
-                        materialize_runtime_intrinsic_callable(&cert.delegated_callable).map_err(|detail| fail(row, detail))?;
+                    let delegated = materialize_runtime_intrinsic_callable(&cert.delegated_callable).map_err(|detail| fail(row, detail))?;
                     let Some(binding) = registry.binding_for_callable(&delegated) else {
                         return Err(fail(
                             row,
@@ -7568,7 +7863,11 @@ fn validate_package_runtime_intrinsics(
                     format!("shape {:?} is not supported by canonical binding for {:?}", shape, operation),
                 ));
             }
-            if let RuntimeRepresentationProof::Guaranteed { shape: guaranteed_shape, basis } = representation {
+            if let RuntimeRepresentationProof::Guaranteed {
+                shape: guaranteed_shape,
+                basis,
+            } = representation
+            {
                 match basis {
                     RuntimeRepresentationGuaranteeBasis::CanonicalDomain => {
                         if !binding.proves_canonical_domain(guaranteed_shape) {
@@ -7586,10 +7885,7 @@ fn validate_package_runtime_intrinsics(
             if registry.execution_lane_contract(binding, shape, coverage).is_none() {
                 return Err(fail(
                     row,
-                    format!(
-                        "no trusted execution-lane contract exists for ({:?}, {:?}, {:?})",
-                        operation, shape, coverage
-                    ),
+                    format!("no trusted execution-lane contract exists for ({:?}, {:?}, {:?})", operation, shape, coverage),
                 ));
             }
             if site.orientation.is_some() {
@@ -7607,10 +7903,7 @@ fn validate_package_runtime_intrinsics(
                         | RuntimeIntrinsicOperation::NumberCompare
                 );
                 if !bilateral_op {
-                    return Err(fail(
-                        row,
-                        format!("bilateral orientation is not semantically meaningful for {:?}", operation),
-                    ));
+                    return Err(fail(row, format!("bilateral orientation is not semantically meaningful for {:?}", operation)));
                 }
             }
             match authority {
@@ -7622,10 +7915,7 @@ fn validate_package_runtime_intrinsics(
                         ));
                     }
                     let Some(expected_key) = binding.native_key else {
-                        return Err(fail(
-                            row,
-                            format!("canonical binding for {:?} has no native PrimitiveKey", operation),
-                        ));
+                        return Err(fail(row, format!("canonical binding for {:?} has no native PrimitiveKey", operation)));
                     };
                     let Some(catalog_record) = telos_native_surface::NATIVE_SURFACE_CATALOG
                         .iter()
@@ -7648,14 +7938,17 @@ fn validate_package_runtime_intrinsics(
                         ));
                     }
                     if catalog_record.visibility() != telos_native_meta::NativeVisibility::Public {
-                        return Err(fail(row, format!("package runtime intrinsic cannot bypass non-public native access: {:?}", expected_key)));
+                        return Err(fail(
+                            row,
+                            format!("package runtime intrinsic cannot bypass non-public native access: {:?}", expected_key),
+                        ));
                     }
                     let expected_binding_key = crate::native::primitive_binding_key(expected_key);
                     // The first executable prefix is the authenticated Universe.
                     // Dependency/sibling package images cannot supply native authority.
-                    let prefix_anchor = prefixes.first().and_then(|universe| {
-                        universe.native_anchors.iter().find(|anchor| anchor.binding_key == expected_binding_key)
-                    });
+                    let prefix_anchor = prefixes
+                        .first()
+                        .and_then(|universe| universe.native_anchors.iter().find(|anchor| anchor.binding_key == expected_binding_key));
                     if let Some(anchor) = prefix_anchor {
                         let callable_matches_anchor = matches!(
                             &site.callable.owner,
@@ -7674,10 +7967,7 @@ fn validate_package_runtime_intrinsics(
                             ));
                         }
                     } else {
-                        return Err(fail(
-                            row,
-                            format!("Universe prefix is missing native anchor '{}'", expected_binding_key),
-                        ));
+                        return Err(fail(row, format!("Universe prefix is missing native anchor '{}'", expected_binding_key)));
                     }
                 }
                 RuntimeIntrinsicAuthoritySpec::CertifiedWrapper => {
@@ -7689,10 +7979,7 @@ fn validate_package_runtime_intrinsics(
                     }
                     let (evidence, delegated) = cert_evidence.expect("CertifiedWrapper evidence verified above");
                     let Some(expected_key) = binding.native_key else {
-                        return Err(fail(
-                            row,
-                            format!("canonical binding for {:?} has no native PrimitiveKey", operation),
-                        ));
+                        return Err(fail(row, format!("canonical binding for {:?} has no native PrimitiveKey", operation)));
                     };
                     let Some(catalog_record) = telos_native_surface::NATIVE_SURFACE_CATALOG
                         .iter()
@@ -7715,14 +8002,11 @@ fn validate_package_runtime_intrinsics(
                         ));
                     }
                     let expected_binding_key = crate::native::primitive_binding_key(expected_key);
-                    let prefix_anchor = prefixes.first().and_then(|universe| {
-                        universe.native_anchors.iter().find(|anchor| anchor.binding_key == expected_binding_key)
-                    });
+                    let prefix_anchor = prefixes
+                        .first()
+                        .and_then(|universe| universe.native_anchors.iter().find(|anchor| anchor.binding_key == expected_binding_key));
                     let Some(anchor) = prefix_anchor else {
-                        return Err(fail(
-                            row,
-                            format!("Universe prefix is missing native anchor '{}'", expected_binding_key),
-                        ));
+                        return Err(fail(row, format!("Universe prefix is missing native anchor '{}'", expected_binding_key)));
                     };
                     let delegated_matches_anchor = matches!(
                         &evidence.delegated.owner,
@@ -7747,13 +8031,14 @@ fn validate_package_runtime_intrinsics(
 
     // Validate instruction-level RuntimeIntrinsicSite references on every package prototype.
     for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
-        let pool = image.semantic_pools.get(prototype.semantics.0 as usize).ok_or_else(|| {
-            ExecutableValidationError::InvalidExecutableReference {
+        let pool = image
+            .semantic_pools
+            .get(prototype.semantics.0 as usize)
+            .ok_or_else(|| ExecutableValidationError::InvalidExecutableReference {
                 table: "prototype semantic pools",
                 index: prototype_index,
                 detail: format!("semantic pool {} is absent", prototype.semantics.0),
-            }
-        })?;
+            })?;
         for (instruction_index, instruction) in prototype.code.iter().enumerate() {
             let invalid = |detail: String| ExecutableValidationError::InvalidInstruction {
                 prototype: prototype_index,
@@ -7776,9 +8061,7 @@ fn validate_package_runtime_intrinsics(
                         )));
                     }
                     if representation.is_guaranteed() {
-                        return Err(invalid(
-                            "TryRuntimeIntrinsic cannot reference a Guaranteed runtime-intrinsic site".to_owned(),
-                        ));
+                        return Err(invalid("TryRuntimeIntrinsic cannot reference a Guaranteed runtime-intrinsic site".to_owned()));
                     }
                 }
                 PortableInstructionV1::RuntimeIntrinsic { site, operands } => {
@@ -8998,30 +9281,59 @@ pub(crate) fn exercise_carrier_case_hostile_matrix(
     use telos_compiler_artifact::executable::prototype::PortableCaseAnchorKindV1 as A;
 
     let prototype = &image.prototypes[prototype_index];
-    let mut calls = prototype.case_provenance_anchors.iter().enumerate().filter_map(|(index, anchor)| {
-        if let A::CheckedCall { expression, case_local, variant } = anchor.kind {
-            Some((index, anchor.instruction as usize, expression, case_local, variant))
-        } else {
-            None
-        }
-    }).collect::<Vec<_>>();
+    let mut calls = prototype
+        .case_provenance_anchors
+        .iter()
+        .enumerate()
+        .filter_map(|(index, anchor)| {
+            if let A::CheckedCall {
+                expression,
+                case_local,
+                variant,
+            } = anchor.kind
+            {
+                Some((index, anchor.instruction as usize, expression, case_local, variant))
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
     calls.sort_by_key(|(_, instruction, _, _, _)| *instruction);
-    let [(left_anchor, left_call, left_expression, left_case_local, left_variant), (_, right_call, right_expression, _, _)] = calls.as_slice() else {
+    let [
+        (left_anchor, left_call, left_expression, left_case_local, left_variant),
+        (_, right_call, right_expression, _, _),
+    ] = calls.as_slice()
+    else {
         panic!("carrier fixture must have exactly two checked call anchors");
     };
-    let (left_anchor, left_call, left_expression, left_case_local, left_variant, right_call, right_expression) =
-        (*left_anchor, *left_call, *left_expression, *left_case_local, *left_variant, *right_call, *right_expression);
+    let (left_anchor, left_call, left_expression, left_case_local, left_variant, right_call, right_expression) = (
+        *left_anchor,
+        *left_call,
+        *left_expression,
+        *left_case_local,
+        *left_variant,
+        *right_call,
+        *right_expression,
+    );
     let I::InvokeResolvedAssociated { target, arity: 2 } = prototype.code[left_call] else {
         panic!("carrier fixture must invoke the fixed two-argument target");
     };
     let pool_index = prototype.semantics.0 as usize;
-    let env_index = prototype.resolved_call_environments.iter()
-        .find(|site| site.instruction as usize == left_call).expect("left call environment").environment as usize;
+    let env_index = prototype
+        .resolved_call_environments
+        .iter()
+        .find(|site| site.instruction as usize == left_call)
+        .expect("left call environment")
+        .environment as usize;
     let pool = &image.semantic_pools[pool_index];
     let binding = &pool.call_environments[env_index].bindings[0];
-    let PortableRuntimeTypeRecipeV1::Template { ty } = &binding.recipe else { panic!("case template") };
+    let PortableRuntimeTypeRecipeV1::Template { ty } = &binding.recipe else {
+        panic!("case template")
+    };
     let recipe_index = ty.0 as usize;
-    let PortableTypeRecipeV1::Parameter { parameter: case_parameter } = &pool.type_recipes[recipe_index] else { panic!("case parameter recipe") };
+    let PortableTypeRecipeV1::Parameter { parameter: case_parameter } = &pool.type_recipes[recipe_index] else {
+        panic!("case parameter recipe")
+    };
     let binder = binding.parameter.clone();
     let case_parameter = case_parameter.clone();
 
@@ -9029,9 +9341,13 @@ pub(crate) fn exercise_carrier_case_hostile_matrix(
     // payload, then the independently typed caller parameter. Discover the
     // read anchors by their positions rather than hard-coding source spans.
     let read_pair = |call: usize| {
-        let reads = prototype.case_provenance_anchors.iter().enumerate()
+        let reads = prototype
+            .case_provenance_anchors
+            .iter()
+            .enumerate()
             .filter(|(_, anchor)| (anchor.instruction as usize) < call && matches!(anchor.kind, A::BindingRead { .. }))
-            .map(|(i, anchor)| (i, anchor.instruction as usize)).collect::<Vec<_>>();
+            .map(|(i, anchor)| (i, anchor.instruction as usize))
+            .collect::<Vec<_>>();
         let pair = &reads[reads.len() - 2..];
         assert_eq!(pair[0].1 + 1, pair[1].1, "carrier and context are adjacent local reads");
         assert_eq!(pair[1].1 + 1, call, "context read immediately precedes checked call");
@@ -9041,7 +9357,11 @@ pub(crate) fn exercise_carrier_case_hostile_matrix(
     let ((_, right_carrier_read), (_, _)) = read_pair(right_call);
     assert!(matches!(prototype.code[carrier_read], I::GetLocal { .. }));
     assert!(matches!(prototype.code[context_read], I::GetLocal { .. }));
-    let test_anchor = prototype.case_provenance_anchors.iter().position(|anchor| matches!(anchor.kind, A::VariantTest { .. })).expect("case opening");
+    let test_anchor = prototype
+        .case_provenance_anchors
+        .iter()
+        .position(|anchor| matches!(anchor.kind, A::VariantTest { .. }))
+        .expect("case opening");
     let site_instruction = prototype.case_trait_sites[0].instruction as usize;
 
     // Require a positive proof before attributing any rejection to a hostile
@@ -9073,7 +9393,9 @@ pub(crate) fn exercise_carrier_case_hostile_matrix(
         let pool = &mut corrupt.semantic_pools[pool_index];
         match mutation {
             "target selector" => {
-                let PortableInvocationTargetV1::Behavioral { callable, .. } = &mut pool.associated_targets[target as usize] else { panic!("behavioral target") };
+                let PortableInvocationTargetV1::Behavioral { callable, .. } = &mut pool.associated_targets[target as usize] else {
+                    panic!("behavioral target")
+                };
                 callable.selector = "wrongCarrier(_,on)".into();
             }
             "callee binder" => pool.call_environments[env_index].bindings[0].parameter = case_parameter.clone(),
@@ -9089,7 +9411,9 @@ pub(crate) fn exercise_carrier_case_hostile_matrix(
                 };
             }
             "unauthorized forwarded evidence" => {
-                pool.call_environments[env_index].conformance_slots.push(PortableConformanceSlotV1::Forwarded { slot: 0 });
+                pool.call_environments[env_index]
+                    .conformance_slots
+                    .push(PortableConformanceSlotV1::Forwarded { slot: 0 });
             }
             "missing binding" => pool.call_environments[env_index].bindings.clear(),
             "missing call environment" => p.resolved_call_environments.retain(|site| site.instruction as usize != left_call),
@@ -9101,11 +9425,13 @@ pub(crate) fn exercise_carrier_case_hostile_matrix(
                 p.case_provenance_anchors[carrier_anchor].instruction = carrier_read as u32;
                 p.case_provenance_anchors[context_anchor].instruction = context_read as u32;
             }
-            "substituted checked expression" => p.case_provenance_anchors[left_anchor].kind = A::CheckedCall {
-                expression: right_expression,
-                case_local: left_case_local,
-                variant: left_variant,
-            },
+            "substituted checked expression" => {
+                p.case_provenance_anchors[left_anchor].kind = A::CheckedCall {
+                    expression: right_expression,
+                    case_local: left_case_local,
+                    variant: left_variant,
+                }
+            }
             "wrong checked-call case local" => {
                 let wrong_local = if left_case_local == 1 { 2 } else { 1 };
                 p.case_provenance_anchors[left_anchor].kind = A::CheckedCall {
@@ -9126,19 +9452,32 @@ pub(crate) fn exercise_carrier_case_hostile_matrix(
                 };
             }
             "wrong case arm" => {
-                let A::VariantTest { match_expression, arm } = p.case_provenance_anchors[test_anchor].kind else { unreachable!() };
-                p.case_provenance_anchors[test_anchor].kind = A::VariantTest { match_expression, arm: arm.wrapping_add(1) };
+                let A::VariantTest { match_expression, arm } = p.case_provenance_anchors[test_anchor].kind else {
+                    unreachable!()
+                };
+                p.case_provenance_anchors[test_anchor].kind = A::VariantTest {
+                    match_expression,
+                    arm: arm.wrapping_add(1),
+                };
             }
             "unrelated operation expression" => {
-                p.case_trait_sites.iter_mut().find(|site| site.instruction as usize == site_instruction).unwrap().operation = left_expression;
+                p.case_trait_sites
+                    .iter_mut()
+                    .find(|site| site.instruction as usize == site_instruction)
+                    .unwrap()
+                    .operation = left_expression;
             }
             _ => unreachable!(),
         }
-        corrupt.validate_structure(&ExecutableImageLimitsV1::default()).unwrap_or_else(|error| panic!("{mutation}: mutation must remain wire-valid: {error:?}"));
+        corrupt
+            .validate_structure(&ExecutableImageLimitsV1::default())
+            .unwrap_or_else(|error| panic!("{mutation}: mutation must remain wire-valid: {error:?}"));
         validate_prototype_core_structure(&corrupt).unwrap_or_else(|error| panic!("{mutation}: mutation must remain CFG/stack-valid: {error:?}"));
         let error = validate_case_trait_sites(&corrupt, snapshot).expect_err("hostile carrier must fail callable-local proof");
-        assert!(matches!(&error, ExecutableValidationError::InvalidInstruction { operand, .. } if *operand == expected_operand),
-            "{mutation}: expected {expected_operand}, got {error:?}");
+        assert!(
+            matches!(&error, ExecutableValidationError::InvalidInstruction { operand, .. } if *operand == expected_operand),
+            "{mutation}: expected {expected_operand}, got {error:?}"
+        );
         check_admission(mutation, corrupt);
     }
 }
@@ -9641,6 +9980,25 @@ mod tests {
     }
 
     #[test]
+    fn provenance_in_place_join_matches_original_lattice() {
+        let facts = [
+            ProvenanceFact::Unknown,
+            ProvenanceFact::Conflict,
+            ProvenanceFact::Exact(RuntimeValueProvenance::Method { constant: 1 }),
+            ProvenanceFact::Exact(RuntimeValueProvenance::Method { constant: 2 }),
+        ];
+        for left in &facts {
+            for right in &facts {
+                let expected = join_provenance(left, right);
+                let mut existing = vec![left.clone()];
+                let changed = merge_provenance_values(&mut existing, vec![right.clone()]);
+                assert_eq!(existing, vec![expected.clone()]);
+                assert_eq!(changed, *left != expected);
+            }
+        }
+    }
+
+    #[test]
     fn scratch_local_release_preserves_exact_class_receiver_provenance() {
         use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
 
@@ -9784,6 +10142,53 @@ mod tests {
         image.prototypes.push(grandchild);
 
         validate_executable_provenance(&image, &context).unwrap();
+    }
+
+    #[test]
+    fn nested_capture_index_matches_scan_including_sibling_and_forwarded_writes() {
+        use PortableInstructionV1 as I;
+        use telos_compiler_artifact::executable::prototype::PrototypeId;
+        let (mut image, _) = field_method_fixture(&["Foo"], false, 0, 1);
+        image.prototypes[2].upvalues = vec![UpvalueCaptureV1::Local(0)];
+        let mut sibling = image.prototypes[2].clone();
+        sibling.owner = PrototypeOwnerV1::Nested {
+            parent: PrototypeId(1),
+            ordinal: 1,
+        };
+        sibling.upvalues = vec![UpvalueCaptureV1::Local(0)];
+        sibling.code = vec![I::Nil {}, I::SetUpvalue { operand0: 0 }, I::Return {}];
+        image.prototypes.push(sibling);
+        let mut descendant = image.prototypes[2].clone();
+        descendant.owner = PrototypeOwnerV1::Nested {
+            parent: PrototypeId(2),
+            ordinal: 0,
+        };
+        descendant.upvalues = vec![UpvalueCaptureV1::Upvalue(0)];
+        descendant.code = vec![I::Nil {}, I::SetUpvalue { operand0: 0 }, I::Return {}];
+        image.prototypes.push(descendant);
+        for mode in 0..3 {
+            if mode == 1 {
+                image.prototypes[3].code = vec![I::Nil {}, I::Return {}];
+            } else if mode == 2 {
+                image.prototypes[4].code = vec![I::Nil {}, I::Return {}];
+            }
+            let index = NestedPrototypeIndex::new(&image);
+            assert!(index.0.is_some());
+            let scan = NestedPrototypeIndex(None);
+            for parent in 0..=image.prototypes.len() {
+                for site in 0..=image.prototypes.get(parent).map_or(0, |p| p.code.len()) {
+                    for slot in 0..3 {
+                        for capture in [UpvalueCaptureV1::Local(slot), UpvalueCaptureV1::Upvalue(slot)] {
+                            assert_eq!(
+                                captured_cell_may_change(&image, &index, parent, site, capture),
+                                captured_cell_may_change(&image, &scan, parent, site, capture)
+                            );
+                        }
+                    }
+                }
+            }
+            assert_eq!(captured_cell_may_change(&image, &index, 1, 0, UpvalueCaptureV1::Local(0)), mode != 2);
+        }
     }
 
     #[test]
@@ -10403,12 +10808,12 @@ mod tests {
         use telos_compiler_artifact::executable::compatibility::ExecutableCompatibilityV1;
         use telos_compiler_artifact::executable::module::{PortableModuleV1, PortableSourceMapV1};
         use telos_compiler_artifact::executable::prototype::{
-            PortableCaseAnchorKindV1 as A, PortableCaseProvenanceAnchorV1, PortableCaseTraitSiteV1,
-            PortableResolvedCallEnvironmentSiteV1, PrototypeId, SourceMapId,
+            PortableCaseAnchorKindV1 as A, PortableCaseProvenanceAnchorV1, PortableCaseTraitSiteV1, PortableResolvedCallEnvironmentSiteV1, PrototypeId,
+            SourceMapId,
         };
         use telos_compiler_artifact::executable::semantic::{
-            PortableCallEnvironmentV1, PortableRestModeV1, PortableTraitRequirementInvocationV1,
-            PortableTraitRequirementV1, PortableTypeBindingV1, PortableTypeRecipeId,
+            PortableCallEnvironmentV1, PortableRestModeV1, PortableTraitRequirementInvocationV1, PortableTraitRequirementV1, PortableTypeBindingV1,
+            PortableTypeRecipeId,
         };
 
         let source: Arc<str> = Arc::from(
@@ -10463,8 +10868,20 @@ class Compare {
         let second_binding_id = analysis.expressions.get(&dispatch.right_expression).unwrap().binding_read.unwrap();
         let first_relation = analysis.checked_case_result_bindings.get(&first_binding_id).unwrap();
         let second_relation = analysis.checked_case_result_bindings.get(&second_binding_id).unwrap();
-        let first_transfer = analysis.expressions.get(&first_relation.producer).unwrap().checked_case_call_transfer.as_ref().unwrap();
-        let second_transfer = analysis.expressions.get(&second_relation.producer).unwrap().checked_case_call_transfer.as_ref().unwrap();
+        let first_transfer = analysis
+            .expressions
+            .get(&first_relation.producer)
+            .unwrap()
+            .checked_case_call_transfer
+            .as_ref()
+            .unwrap();
+        let second_transfer = analysis
+            .expressions
+            .get(&second_relation.producer)
+            .unwrap()
+            .checked_case_call_transfer
+            .as_ref()
+            .unwrap();
         let left_carrier = first_transfer.carrier.argument_expression;
         let right_carrier = second_transfer.carrier.argument_expression;
         let left_payload_binding = analysis.expressions.get(&left_carrier).unwrap().binding_read.unwrap();
@@ -10500,7 +10917,11 @@ class Compare {
             I::Pop {},
             I::GetLocal { operand0: 5 },
             I::GetLocal { operand0: 6 },
-            I::InvokeCaseTraitRequirement { slot: 0, case_local: 1, variant: 0 },
+            I::InvokeCaseTraitRequirement {
+                slot: 0,
+                case_local: 1,
+                variant: 0,
+            },
             I::Return {},
             I::Nil {},
             I::Return {},
@@ -10517,13 +10938,21 @@ class Compare {
             operation: ordinals.expression(expression.id).unwrap(),
         }];
         prototype.resolved_call_environments = vec![
-            PortableResolvedCallEnvironmentSiteV1 { instruction: 15, environment: 0 },
-            PortableResolvedCallEnvironmentSiteV1 { instruction: 21, environment: 0 },
+            PortableResolvedCallEnvironmentSiteV1 {
+                instruction: 15,
+                environment: 0,
+            },
+            PortableResolvedCallEnvironmentSiteV1 {
+                instruction: 21,
+                environment: 0,
+            },
         ];
         prototype.case_provenance_anchors = vec![
             PortableCaseProvenanceAnchorV1 {
                 instruction: 2,
-                kind: A::BindingRead { expression: ordinals.expression(scrutinee).unwrap() },
+                kind: A::BindingRead {
+                    expression: ordinals.expression(scrutinee).unwrap(),
+                },
             },
             PortableCaseProvenanceAnchorV1 {
                 instruction: 3,
@@ -10549,11 +10978,15 @@ class Compare {
             },
             PortableCaseProvenanceAnchorV1 {
                 instruction: 13,
-                kind: A::BindingRead { expression: ordinals.expression(left_carrier).unwrap() },
+                kind: A::BindingRead {
+                    expression: ordinals.expression(left_carrier).unwrap(),
+                },
             },
             PortableCaseProvenanceAnchorV1 {
                 instruction: 14,
-                kind: A::BindingRead { expression: ordinals.expression(first_transfer.argument_bindings[1].argument_expression).unwrap() },
+                kind: A::BindingRead {
+                    expression: ordinals.expression(first_transfer.argument_bindings[1].argument_expression).unwrap(),
+                },
             },
             PortableCaseProvenanceAnchorV1 {
                 instruction: 15,
@@ -10572,11 +11005,15 @@ class Compare {
             },
             PortableCaseProvenanceAnchorV1 {
                 instruction: 19,
-                kind: A::BindingRead { expression: ordinals.expression(right_carrier).unwrap() },
+                kind: A::BindingRead {
+                    expression: ordinals.expression(right_carrier).unwrap(),
+                },
             },
             PortableCaseProvenanceAnchorV1 {
                 instruction: 20,
-                kind: A::BindingRead { expression: ordinals.expression(second_transfer.argument_bindings[1].argument_expression).unwrap() },
+                kind: A::BindingRead {
+                    expression: ordinals.expression(second_transfer.argument_bindings[1].argument_expression).unwrap(),
+                },
             },
             PortableCaseProvenanceAnchorV1 {
                 instruction: 21,
@@ -10595,11 +11032,15 @@ class Compare {
             },
             PortableCaseProvenanceAnchorV1 {
                 instruction: 25,
-                kind: A::BindingRead { expression: ordinals.expression(dispatch.left_expression).unwrap() },
+                kind: A::BindingRead {
+                    expression: ordinals.expression(dispatch.left_expression).unwrap(),
+                },
             },
             PortableCaseProvenanceAnchorV1 {
                 instruction: 26,
-                kind: A::BindingRead { expression: ordinals.expression(dispatch.right_expression).unwrap() },
+                kind: A::BindingRead {
+                    expression: ordinals.expression(dispatch.right_expression).unwrap(),
+                },
             },
         ];
 
@@ -10633,7 +11074,8 @@ class Compare {
             requirement_slot: dispatch.slot,
             call_environment: None,
         });
-        let mut exporter = telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic);
+        let mut exporter =
+            telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic);
         let binder = crate::artifact::semantic::portable_type_parameter(&exporter.export_type_parameter(first_transfer.binder).unwrap());
         let case_parameter = crate::artifact::semantic::portable_type_parameter(&exporter.export_type_parameter(first_transfer.constructor_parameter).unwrap());
         let callable = to_stable_callable(&first_transfer.target);
@@ -10646,7 +11088,10 @@ class Compare {
         pool.type_recipes.push(PortableTypeRecipeV1::Parameter { parameter: case_parameter });
         pool.call_environments.push(PortableCallEnvironmentV1 {
             callable,
-            bindings: vec![PortableTypeBindingV1 { parameter: binder, recipe: PortableRuntimeTypeRecipeV1::Template { ty: PortableTypeRecipeId(0) } }],
+            bindings: vec![PortableTypeBindingV1 {
+                parameter: binder,
+                recipe: PortableRuntimeTypeRecipeV1::Template { ty: PortableTypeRecipeId(0) },
+            }],
             conformance_slots: vec![],
         });
         image.semantic_pools.push(pool);
@@ -10677,15 +11122,23 @@ class Compare {
         );
         let source: Arc<str> = if carrier {
             assert!(checked_call);
-            Arc::from(source
-                .replace("data Comparison {", "data Carrier<T>(_ value: T)\ndata Comparison {")
-                .replace("_ left: X, _ right: X", "_ left: Carrier<X>, _ right: Carrier<X>")
-                .replace("class Compare {", "fn evaluate<T>(_ value: Carrier<T>, on context: Comparison) -> T { value.value }\nclass Compare {")
-                .replace("_ comparison: Comparison) -> Bool", "_ comparison: Comparison, on context: Comparison) -> Bool")
-                .replace("left > right", "evaluate(left, on: context) > evaluate(right, on: context)"))
+            Arc::from(
+                source
+                    .replace("data Comparison {", "data Carrier<T>(_ value: T)\ndata Comparison {")
+                    .replace("_ left: X, _ right: X", "_ left: Carrier<X>, _ right: Carrier<X>")
+                    .replace(
+                        "class Compare {",
+                        "fn evaluate<T>(_ value: Carrier<T>, on context: Comparison) -> T { value.value }\nclass Compare {",
+                    )
+                    .replace("_ comparison: Comparison) -> Bool", "_ comparison: Comparison, on context: Comparison) -> Bool")
+                    .replace("left > right", "evaluate(left, on: context) > evaluate(right, on: context)"),
+            )
         } else if checked_call {
-            Arc::from(source.replace("class Compare {", "fn identity<T>(_ value: T) -> T { value }\nclass Compare {")
-                .replace("left > right", "identity(left) > identity(right)"))
+            Arc::from(
+                source
+                    .replace("class Compare {", "fn identity<T>(_ value: T) -> T { value }\nclass Compare {")
+                    .replace("left > right", "identity(left) > identity(right)"),
+            )
         } else {
             source
         };
@@ -10719,7 +11172,12 @@ class Compare {
         let carrier_expression = |id| {
             let operand = analysis.expressions.get(&id).unwrap();
             if checked_call {
-                operand.checked_case_call_transfer.as_ref().expect("native checked-call authority").carrier.argument_expression
+                operand
+                    .checked_case_call_transfer
+                    .as_ref()
+                    .expect("native checked-call authority")
+                    .carrier
+                    .argument_expression
             } else {
                 id
             }
@@ -10737,7 +11195,15 @@ class Compare {
             I::ReserveScratchLocal { operand0: right_local },
             I::GetLocal { operand0: 1 },
             I::IsVariant { operand0: 0 },
-            I::JumpIfFalse { operand0: if carrier { 16 } else if checked_call { 14 } else { 12 } },
+            I::JumpIfFalse {
+                operand0: if carrier {
+                    16
+                } else if checked_call {
+                    14
+                } else {
+                    12
+                },
+            },
             I::GetLocal { operand0: 1 },
             I::GetVariantPayload { operand0: 0 },
             I::SetLocal { operand0: left_local },
@@ -10753,7 +11219,10 @@ class Compare {
         }
         let left_call_instruction = code.len() as u32;
         if checked_call {
-            code.push(I::InvokeResolvedAssociated { target: 0, arity: if carrier { 2 } else { 1 } });
+            code.push(I::InvokeResolvedAssociated {
+                target: 0,
+                arity: if carrier { 2 } else { 1 },
+            });
         }
         let right_read_instruction = code.len() as u32;
         code.push(I::GetLocal { operand0: right_local });
@@ -10762,11 +11231,18 @@ class Compare {
         }
         let right_call_instruction = code.len() as u32;
         if checked_call {
-            code.push(I::InvokeResolvedAssociated { target: 0, arity: if carrier { 2 } else { 1 } });
+            code.push(I::InvokeResolvedAssociated {
+                target: 0,
+                arity: if carrier { 2 } else { 1 },
+            });
         }
         let operation_instruction = code.len() as u32;
         code.extend([
-            I::InvokeCaseTraitRequirement { slot: 0, case_local: 1, variant: 0 },
+            I::InvokeCaseTraitRequirement {
+                slot: 0,
+                case_local: 1,
+                variant: 0,
+            },
             I::Return {},
             I::Nil {},
             I::Return {},
@@ -10826,7 +11302,10 @@ class Compare {
         ];
         if checked_call {
             use telos_compiler_artifact::executable::prototype::PortableResolvedCallEnvironmentSiteV1;
-            for (instruction, expression) in [(left_call_instruction, dispatch.left_expression), (right_call_instruction, dispatch.right_expression)] {
+            for (instruction, expression) in [
+                (left_call_instruction, dispatch.left_expression),
+                (right_call_instruction, dispatch.right_expression),
+            ] {
                 if carrier {
                     let transfer = analysis.expressions.get(&expression).unwrap().checked_case_call_transfer.as_ref().unwrap();
                     assert_eq!(transfer.argument_bindings.len(), 2);
@@ -10834,7 +11313,9 @@ class Compare {
                     assert_eq!(context.formal_index, 1);
                     prototype.case_provenance_anchors.push(PortableCaseProvenanceAnchorV1 {
                         instruction: instruction - 1,
-                        kind: A::BindingRead { expression: ordinals.expression(context.argument_expression).unwrap() },
+                        kind: A::BindingRead {
+                            expression: ordinals.expression(context.argument_expression).unwrap(),
+                        },
                     });
                 }
                 prototype.case_provenance_anchors.push(PortableCaseProvenanceAnchorV1 {
@@ -10845,7 +11326,9 @@ class Compare {
                         variant: 0,
                     },
                 });
-                prototype.resolved_call_environments.push(PortableResolvedCallEnvironmentSiteV1 { instruction, environment: 0 });
+                prototype
+                    .resolved_call_environments
+                    .push(PortableResolvedCallEnvironmentSiteV1 { instruction, environment: 0 });
             }
             prototype.case_provenance_anchors.sort_by_key(|anchor| anchor.instruction);
         }
@@ -10881,8 +11364,15 @@ class Compare {
         });
         if checked_call {
             use telos_compiler_artifact::executable::semantic::{PortableCallEnvironmentV1, PortableRestModeV1, PortableTypeBindingV1, PortableTypeRecipeId};
-            let transfer = analysis.expressions.get(&dispatch.left_expression).unwrap().checked_case_call_transfer.as_ref().unwrap();
-            let mut exporter = telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic);
+            let transfer = analysis
+                .expressions
+                .get(&dispatch.left_expression)
+                .unwrap()
+                .checked_case_call_transfer
+                .as_ref()
+                .unwrap();
+            let mut exporter =
+                telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic);
             let binder = crate::artifact::semantic::portable_type_parameter(&exporter.export_type_parameter(transfer.binder).unwrap());
             let case_parameter = crate::artifact::semantic::portable_type_parameter(&exporter.export_type_parameter(transfer.constructor_parameter).unwrap());
             let callable = to_stable_callable(&transfer.target);
@@ -10895,7 +11385,10 @@ class Compare {
             pool.type_recipes.push(PortableTypeRecipeV1::Parameter { parameter: case_parameter });
             pool.call_environments.push(PortableCallEnvironmentV1 {
                 callable,
-                bindings: vec![PortableTypeBindingV1 { parameter: binder, recipe: PortableRuntimeTypeRecipeV1::Template { ty: PortableTypeRecipeId(0) } }],
+                bindings: vec![PortableTypeBindingV1 {
+                    parameter: binder,
+                    recipe: PortableRuntimeTypeRecipeV1::Template { ty: PortableTypeRecipeId(0) },
+                }],
                 conformance_slots: vec![],
             });
         }
@@ -10906,13 +11399,19 @@ class Compare {
     #[test]
     fn variant_constructor_parameter_requires_exact_structural_authority() {
         let (_, _, snapshot) = direct_case_provenance_fixture();
-        let dispatch = snapshot.callable_analyses.values().flat_map(|analysis| analysis.expressions.values())
-            .find_map(|expression| expression.case_trait_dispatch.as_deref()).expect("case dispatch");
-        let mut exporter = telos_semantic::metadata::MetadataExporter::new(
-            &snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic,
-        );
+        let dispatch = snapshot
+            .callable_analyses
+            .values()
+            .flat_map(|analysis| analysis.expressions.values())
+            .find_map(|expression| expression.case_trait_dispatch.as_deref())
+            .expect("case dispatch");
+        let mut exporter =
+            telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic);
         let parameter = exporter.export_type_parameter(dispatch.constructor_parameter).unwrap();
-        let mut context = ExecutableValidationContext { snapshot: Some(&snapshot), ..Default::default() };
+        let mut context = ExecutableValidationContext {
+            snapshot: Some(&snapshot),
+            ..Default::default()
+        };
         assert!(!context.has_p7_type_parameter(&parameter), "unpublished variant cannot authorize a parameter");
         context.variants.insert(to_stable_variant(&dispatch.variant));
         assert!(context.has_p7_variant_constructor_parameter(&parameter));
@@ -10921,7 +11420,9 @@ class Compare {
         wrong_index.index = u32::MAX;
         assert!(!context.has_p7_type_parameter(&wrong_index));
         let mut wrong_selector = parameter;
-        let StableTypeParameterOwnerRef::Callable(owner) = &mut wrong_selector.owner else { unreachable!() };
+        let StableTypeParameterOwnerRef::Callable(owner) = &mut wrong_selector.owner else {
+            unreachable!()
+        };
         owner.selector = "other(_)".into();
         assert!(!context.has_p7_type_parameter(&wrong_selector));
     }
@@ -10935,7 +11436,9 @@ class Compare {
             let mut corrupt = image.clone();
             match mutation {
                 0 => {
-                    let PortableInvocationTargetV1::Behavioral { callable, .. } = &mut corrupt.semantic_pools[0].associated_targets[0] else { unreachable!() };
+                    let PortableInvocationTargetV1::Behavioral { callable, .. } = &mut corrupt.semantic_pools[0].associated_targets[0] else {
+                        unreachable!()
+                    };
                     callable.selector = "Wrong".into();
                 }
                 1 => corrupt.semantic_pools[0].call_environments[0].bindings.clear(),
@@ -10944,7 +11447,10 @@ class Compare {
                 4 => corrupt.prototypes[1].resolved_call_environments.retain(|site| site.instruction != 14),
                 _ => unreachable!(),
             }
-            assert!(case_provenance::validate_case_trait_sites(&corrupt, &snapshot).is_err(), "hostile checked call mutation {mutation} was admitted");
+            assert!(
+                case_provenance::validate_case_trait_sites(&corrupt, &snapshot).is_err(),
+                "hostile checked call mutation {mutation} was admitted"
+            );
         }
     }
 
@@ -10952,9 +11458,7 @@ class Compare {
     fn labeled_carrier_case_provenance_package_admission_matrix() {
         let (image, scope, snapshot) = case_provenance_fixture(true, true);
         let limits = ExecutableImageLimitsV1::default();
-        let admit = |candidate| validate_package_executable_image(
-            Arc::new(candidate), &scope, &[], &BTreeSet::new(), &snapshot, &limits,
-        );
+        let admit = |candidate| validate_package_executable_image(Arc::new(candidate), &scope, &[], &BTreeSet::new(), &snapshot, &limits);
         if let Err(error) = admit(image.clone()) {
             panic!("positive labeled invariant carrier package fixture must be admitted: {error:?}");
         }
@@ -11436,21 +11940,30 @@ class Compare {
             let mut executable = empty_image();
             let mut pool = empty_semantic_pool();
             let handler = PortableProxyCreationHandlerV1::ForwardedAt {
-                kind: portable_kind.clone(), wrapper: coordinate.wrapper.clone(), evidence_slot: coordinate.slot,
+                kind: portable_kind.clone(),
+                wrapper: coordinate.wrapper.clone(),
+                evidence_slot: coordinate.slot,
             };
             pool.proxy_creation_specs.push(PortableProxyCreationSpecV1 {
-                selectors: None, handler: Some(handler.clone()), transform: None, argument_map_identity: false,
+                selectors: None,
+                handler: Some(handler.clone()),
+                transform: None,
+                argument_map_identity: false,
             });
             executable.semantic_pools.push(pool);
             assert!(validate_proxy_handler_coordinates(&executable, snapshot).is_ok());
             executable.semantic_pools[0].proxy_creation_specs[0].handler = Some(PortableProxyCreationHandlerV1::ForwardedAt {
-                kind: portable_kind.clone(), wrapper: coordinate.wrapper.clone(), evidence_slot: coordinate.slot.checked_add(1).unwrap(),
+                kind: portable_kind.clone(),
+                wrapper: coordinate.wrapper.clone(),
+                evidence_slot: coordinate.slot.checked_add(1).unwrap(),
             });
             assert!(validate_proxy_handler_coordinates(&executable, snapshot).is_err());
             let mut wrong_wrapper = coordinate.wrapper;
             wrong_wrapper.selector = "rawSynthesize(_,_)".into();
             executable.semantic_pools[0].proxy_creation_specs[0].handler = Some(PortableProxyCreationHandlerV1::ForwardedAt {
-                kind: portable_kind.clone(), wrapper: wrong_wrapper, evidence_slot: coordinate.slot,
+                kind: portable_kind.clone(),
+                wrapper: wrong_wrapper,
+                evidence_slot: coordinate.slot,
             });
             assert!(validate_proxy_handler_coordinates(&executable, snapshot).is_err());
             executable.semantic_pools[0].proxy_creation_specs[0].handler = Some(PortableProxyCreationHandlerV1::Forwarded { kind: portable_kind });
@@ -11473,6 +11986,36 @@ class Compare {
         }];
         assert!(validate_conformance_slot_entries(1446, 0, &pool, &context, &nested, Some(27)).is_ok());
         assert!(validate_conformance_slot_entries(1446, 0, &pool, &context, &nested, Some(26)).is_err());
+    }
+
+    #[test]
+    fn forwarding_caller_index_preserves_exact_identity_and_cardinality() {
+        use telos_semantic::identity::{CallableId, CallableLocalId, DispatchSide};
+        let owner = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Number);
+        let primary = CallableId::new(
+            owner,
+            telos_common::selector::Selector::try_decode_exact("*(_)").unwrap(),
+            DispatchSide::Instance,
+        );
+        let secondary = primary.with_local(CallableLocalId(1));
+        let missing = primary.with_local(CallableLocalId(2));
+        let keys = [to_stable_callable(&primary), to_stable_callable(&secondary), to_stable_callable(&missing)];
+        let ids = [&primary, &secondary, &secondary];
+        let index = ForwardingCallerIndex::new(keys.iter(), ids.into_iter(), keys.len());
+        let fallback = ForwardingCallerIndex { entries: None };
+        assert!(index.entries.is_some());
+        for key in &keys {
+            assert_eq!(index.resolve(key, ids.into_iter()), fallback.resolve(key, ids.into_iter()));
+        }
+        assert_eq!(index.resolve(&keys[0], ids.into_iter()), Some(&primary));
+        assert_eq!(index.resolve(&keys[1], ids.into_iter()), None);
+        assert_eq!(index.resolve(&keys[2], ids.into_iter()), None);
+        let unique = [&primary, &secondary];
+        let index = ForwardingCallerIndex::new(keys.iter(), unique.into_iter(), keys.len());
+        assert_eq!(index.resolve(&keys[1], unique.into_iter()), Some(&secondary));
+        let bounded = ForwardingCallerIndex::new(keys.iter(), unique.into_iter(), usize::MAX);
+        assert!(bounded.entries.is_none());
+        assert_eq!(bounded.resolve(&keys[1], unique.into_iter()), Some(&secondary));
     }
 
     #[test]
@@ -12152,26 +12695,22 @@ class Compare {
 
     #[test]
     fn runtime_intrinsic_formal_admission_rejects_all_hostile_mutations_and_round_trips() {
+        use telos_common::runtime_intrinsic::RuntimeIntrinsicOperation;
+        use telos_compiler_artifact::ValidationLimits;
         use telos_compiler_artifact::executable::compatibility::PortableNativeAnchorV1;
-        use telos_compiler_artifact::executable::constant::{
-            MethodSignatureKindV1, MethodSignatureV1, NativeAnchorId, StableClassRefV1,
-        };
+        use telos_compiler_artifact::executable::constant::{MethodSignatureKindV1, MethodSignatureV1, NativeAnchorId, StableClassRefV1};
         use telos_compiler_artifact::executable::image::ExecutableImageLimitsV1;
         use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
         use telos_compiler_artifact::executable::semantic::{
-            PortableBilateralOrientationV1, PortableRuntimeIntrinsicAuthorityV1, PortableRuntimeIntrinsicCoverageV1,
-            PortableRuntimeIntrinsicFastShapeV1, PortableRuntimeIntrinsicOperationV1, PortableRuntimeIntrinsicSiteV1,
-            PortableRuntimeRepresentationGuaranteeBasisV1, PortableRuntimeRepresentationProofV1,
+            PortableBilateralOrientationV1, PortableRuntimeIntrinsicAuthorityV1, PortableRuntimeIntrinsicCoverageV1, PortableRuntimeIntrinsicFastShapeV1,
+            PortableRuntimeIntrinsicOperationV1, PortableRuntimeIntrinsicSiteV1, PortableRuntimeRepresentationGuaranteeBasisV1,
+            PortableRuntimeRepresentationProofV1,
         };
-        use telos_compiler_artifact::executable::{
-            EXECUTABLE_SCHEMA_V36, PORTABLE_BYTECODE_ABI_V18,
-        };
-        use telos_compiler_artifact::ValidationLimits;
-        use telos_common::runtime_intrinsic::RuntimeIntrinsicOperation;
+        use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V36, PORTABLE_BYTECODE_ABI_V18};
         use telos_semantic::metadata::stable_identity::to_stable_callable;
         use telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry;
-        use telos_type_meta::identity::StableCallableOwnerRef;
         use telos_type_meta::AllocationBudget;
+        use telos_type_meta::identity::StableCallableOwnerRef;
 
         let registry = RuntimeIntrinsicRegistry::canonical();
         let (mul_callable_id, mul_binding) = registry
@@ -12249,27 +12788,9 @@ class Compare {
             },
         ];
         base_image.native_anchors.sort_by(|a, b| a.binding_key.cmp(&b.binding_key));
-        let mul_anchor_id = NativeAnchorId(
-            base_image
-                .native_anchors
-                .iter()
-                .position(|a| a.binding_key == mul_binding_key)
-                .unwrap() as u32,
-        );
-        let other_arm_anchor_id = NativeAnchorId(
-            base_image
-                .native_anchors
-                .iter()
-                .position(|a| a.binding_key == other_arm_binding_key)
-                .unwrap() as u32,
-        );
-        let unrelated_anchor_id = NativeAnchorId(
-            base_image
-                .native_anchors
-                .iter()
-                .position(|a| a.binding_key == unrelated_binding_key)
-                .unwrap() as u32,
-        );
+        let mul_anchor_id = NativeAnchorId(base_image.native_anchors.iter().position(|a| a.binding_key == mul_binding_key).unwrap() as u32);
+        let other_arm_anchor_id = NativeAnchorId(base_image.native_anchors.iter().position(|a| a.binding_key == other_arm_binding_key).unwrap() as u32);
+        let unrelated_anchor_id = NativeAnchorId(base_image.native_anchors.iter().position(|a| a.binding_key == unrelated_binding_key).unwrap() as u32);
         base_image.semantic_pools[0].runtime_intrinsics.push(PortableRuntimeIntrinsicSiteV1 {
             operation: PortableRuntimeIntrinsicOperationV1::NumberMul,
             callable: mul_callable.clone(),
@@ -12338,14 +12859,12 @@ class Compare {
             proto.spans = vec![telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 }; proto.code.len()];
         }
         if base_image.source_maps.is_empty() {
-            base_image
-                .source_maps
-                .push(telos_compiler_artifact::executable::module::PortableSourceMapV1 {
-                    logical_uri: "test://rif.telos".into(),
-                    module: test_module(),
-                    line_starts: vec![0],
-                    source_span: None,
-                });
+            base_image.source_maps.push(telos_compiler_artifact::executable::module::PortableSourceMapV1 {
+                logical_uri: "test://rif.telos".into(),
+                module: test_module(),
+                line_starts: vec![0],
+                source_span: None,
+            });
         }
 
         // Baseline valid V37/ABI V19 image must pass schema, semantic pool, operand, stack, and codec round-trip checks.
@@ -12354,8 +12873,7 @@ class Compare {
         require_executable_schema(&base_image).expect("V37 schema accepted");
         validate_semantic_pools(&base_image, &context).expect("valid runtime intrinsic pool accepted");
         validate_prototype_operands(&base_image, &context, 1, &base_image.prototypes[1]).expect("valid operands accepted");
-        validate_prototype_stack(&base_image, 1, &base_image.prototypes[1], PrototypeActivationRoles::default())
-            .expect("valid stack depths accepted");
+        validate_prototype_stack(&base_image, 1, &base_image.prototypes[1], PrototypeActivationRoles::default()).expect("valid stack depths accepted");
         let encoded = base_image.encode().expect("V37 encode");
         let decoded = ExecutableImageV1::decode(
             &encoded,
@@ -12368,13 +12886,8 @@ class Compare {
 
         // Source-free materialization of decoded semantic pool into a live Chunk must resolve to IntMulI64.
         let mut vm = crate::vm::VM::new();
-        let materialized = super::super::semantic_materialize::materialize_semantic_pool(
-            &mut vm,
-            &decoded.semantic_pools[0],
-            &[],
-            &decoded.native_anchors,
-        )
-        .expect("source-free semantic pool materialization");
+        let materialized = super::super::semantic_materialize::materialize_semantic_pool(&mut vm, &decoded.semantic_pools[0], &[], &decoded.native_anchors)
+            .expect("source-free semantic pool materialization");
         let mut chunk = crate::chunk::Chunk::new();
         chunk.executable_semantics = materialized.0;
         chunk.materialize_runtime_intrinsics().expect("materialize resolved intrinsic");
@@ -12422,15 +12935,19 @@ class Compare {
         let mut complete_int = base_image.clone();
         complete_int.semantic_pools[0].runtime_intrinsics[0].coverage = PortableRuntimeIntrinsicCoverageV1::CompleteSemanticDomain;
         assert!(validate_semantic_pools(&complete_int, &context).is_ok(), "complete Int coverage");
-        let (float_callable_id, _) = registry.iter_callables()
-            .find(|(_, entry)| entry.native_key == Some(other_arm_key)).expect("other typed arm");
+        let (float_callable_id, _) = registry
+            .iter_callables()
+            .find(|(_, entry)| entry.native_key == Some(other_arm_key))
+            .expect("other typed arm");
         let float_callable = to_stable_callable(float_callable_id);
         context.callables.insert(float_callable.clone());
         let mut bad = base_image.clone();
         let float_site = &mut bad.semantic_pools[0].runtime_intrinsics[0];
         float_site.callable = float_callable.clone();
         float_site.native_anchor = Some(other_arm_anchor_id);
-        float_site.representation = PortableRuntimeRepresentationProofV1::Guarded { shape: PortableRuntimeIntrinsicFastShapeV1::FloatFloat };
+        float_site.representation = PortableRuntimeRepresentationProofV1::Guarded {
+            shape: PortableRuntimeIntrinsicFastShapeV1::FloatFloat,
+        };
         assert!(validate_semantic_pools(&bad, &context).is_ok(), "valid Float coverage");
         bad.semantic_pools[0].runtime_intrinsics[0].coverage = PortableRuntimeIntrinsicCoverageV1::CompleteSemanticDomain;
         assert!(validate_semantic_pools(&bad, &context).is_err(), "4: unsupported Float CompleteSemanticDomain");
@@ -12487,7 +13004,10 @@ class Compare {
             operands: 1,
             miss_offset: 1,
         };
-        assert!(validate_prototype_operands(&bad, &context, 1, &bad.prototypes[1]).is_err(), "13: operand count mismatch");
+        assert!(
+            validate_prototype_operands(&bad, &context, 1, &bad.prototypes[1]).is_err(),
+            "13: operand count mismatch"
+        );
 
         // 14. Invalid miss jump target (out of bounds).
         let mut bad = base_image.clone();
@@ -12537,12 +13057,7 @@ class Compare {
 
         // 17. Unconditional RuntimeIntrinsic referencing a Guarded site.
         let mut bad = base_image.clone();
-        bad.prototypes[1].code = vec![
-            I::Nil {},
-            I::Nil {},
-            I::RuntimeIntrinsic { site: 0, operands: 2 },
-            I::Return {},
-        ];
+        bad.prototypes[1].code = vec![I::Nil {}, I::Nil {}, I::RuntimeIntrinsic { site: 0, operands: 2 }, I::Return {}];
         assert!(
             validate_prototype_operands(&bad, &context, 1, &bad.prototypes[1]).is_err(),
             "17: RuntimeIntrinsic on Guarded site"
@@ -12591,7 +13106,7 @@ class Compare {
         // source facts and hostile imported facts. Use a fresh source analysis
         // table so the immutable admitted snapshot is never mutated.
         use telos_semantic::caller_contract::{CallBoundaryAnalysis, CallerSendContract, ProvenSendContract};
-        use telos_semantic::types::evidence::{TypeKnowledge, EvidenceOrigin};
+        use telos_semantic::types::evidence::{EvidenceOrigin, TypeKnowledge};
         let analysis = snapshot.callable_analyses.get(&callable).unwrap();
         let call_id = analysis.expressions.values().find(|e| e.callable.is_some()).unwrap().id;
         let receiver_id = analysis.expressions.values().find(|e| e.callable.is_none()).unwrap().id;
@@ -12599,37 +13114,42 @@ class Compare {
         let result_type = analysis.expressions.get(&call_id).unwrap().knowledge.ty().unwrap();
         let fresh_analysis = || {
             let mut clone = analysis.as_ref().clone();
-            clone.expressions = analysis.expressions.iter().map(|(id, row)| (*id,row.clone())).collect();
+            clone.expressions = analysis.expressions.iter().map(|(id, row)| (*id, row.clone())).collect();
             clone
         };
         let check = |analysis: telos_semantic::checker::analysis::CallableAnalysis| {
             let mut changed = snapshot.as_ref().clone();
             let mut table = telos_semantic::checker::analysis::CallableAnalysisTable::new();
-            table.insert_source(callable.clone(),Arc::new(analysis)).unwrap();
+            table.insert_source(callable.clone(), Arc::new(analysis)).unwrap();
             changed.callable_analyses = Arc::new(table);
-            runtime_intrinsic_wrapper_target(&changed,&callable)
+            runtime_intrinsic_wrapper_target(&changed, &callable)
         };
         let mut explicit = fresh_analysis();
         let call = explicit.expressions.get_source_mut(&call_id).unwrap().unwrap();
         call.caller_surface = Some(receiver_type);
         call.call_boundary = Some(CallBoundaryAnalysis::Proven(ProvenSendContract::default()));
-        assert_eq!(check(explicit),Some(target.clone()));
+        assert_eq!(check(explicit), Some(target.clone()));
         let mut bad = fresh_analysis();
-        bad.expressions.get_source_mut(&call_id).unwrap().unwrap().call_boundary =
-            Some(CallBoundaryAnalysis::Checked(CallerSendContract {message_type:result_type,arguments:result_type,result:result_type}));
+        bad.expressions.get_source_mut(&call_id).unwrap().unwrap().call_boundary = Some(CallBoundaryAnalysis::Checked(CallerSendContract {
+            message_type: result_type,
+            arguments: result_type,
+            result: result_type,
+        }));
         assert!(check(bad).is_none());
         let mut bad = fresh_analysis();
-        bad.expressions.get_source_mut(&call_id).unwrap().unwrap().call_boundary =
-            Some(CallBoundaryAnalysis::Proven(ProvenSendContract {arguments:None,result:Some(result_type)}));
+        bad.expressions.get_source_mut(&call_id).unwrap().unwrap().call_boundary = Some(CallBoundaryAnalysis::Proven(ProvenSendContract {
+            arguments: None,
+            result: Some(result_type),
+        }));
         assert!(check(bad).is_none());
         let mut bad = fresh_analysis();
         bad.expressions.get_source_mut(&call_id).unwrap().unwrap().caller_surface = Some(result_type);
         assert!(check(bad).is_none());
         let mut bad = fresh_analysis();
-        bad.expressions.get_source_mut(&receiver_id).unwrap().unwrap().knowledge = TypeKnowledge::established(result_type,EvidenceOrigin::Flow);
+        bad.expressions.get_source_mut(&receiver_id).unwrap().unwrap().knowledge = TypeKnowledge::established(result_type, EvidenceOrigin::Flow);
         assert!(check(bad).is_none());
         let mut bad = fresh_analysis();
-        bad.expressions.get_source_mut(&call_id).unwrap().unwrap().knowledge = TypeKnowledge::established(receiver_type,EvidenceOrigin::Flow);
+        bad.expressions.get_source_mut(&call_id).unwrap().unwrap().knowledge = TypeKnowledge::established(receiver_type, EvidenceOrigin::Flow);
         assert!(check(bad).is_none());
         let mut bad = fresh_analysis();
         bad.exits.normal_returns.push(bad.exits.normal_returns[0].clone());
@@ -12638,9 +13158,7 @@ class Compare {
         bad.exits.throws.push(bad.exits.normal_returns[0].flow.clone());
         assert!(check(bad).is_none());
 
-        let evidence = validated
-            .wrapper_body_evidence(&callable)
-            .expect("canonical Bytes forwarding body").clone();
+        let evidence = validated.wrapper_body_evidence(&callable).expect("canonical Bytes forwarding body").clone();
         assert_eq!(evidence.wrapper, to_stable_callable(&callable));
         assert_eq!(evidence.delegated, to_stable_callable(&target.delegated));
         assert_eq!(evidence.operation, RuntimeIntrinsicOperation::BytesSize);
@@ -12680,6 +13198,11 @@ class Compare {
         assert!(
             runtime_intrinsic_wrapper_target(snapshot, &getter(telos_native_meta::UniverseKey::Tuple)).is_none(),
             "Tuple impl-owned size wrapper remains deferred"
+        );
+        assert_eq!(
+            wrapper::collect_wrapper_body_evidence(image, snapshot, &activations),
+            wrapper::collect_wrapper_body_evidence_linear(image, snapshot, &activations),
+            "indexed and streaming collection must establish identical evidence"
         );
         let stable = to_stable_callable(&callable);
         let (body, method_constant) = activations
@@ -12816,6 +13339,10 @@ class Compare {
         let mut wrong = activations.clone();
         wrong[body].as_mut().unwrap().conformance_caller = ProvenanceFact::Exact(None);
         assert!(wrapper::derive_wrapper_body_evidence(image, snapshot, &wrong, validated.attributes(), &callable).is_none());
+        assert_eq!(
+            wrapper::collect_wrapper_body_evidence(image, snapshot, &wrong),
+            wrapper::collect_wrapper_body_evidence_linear(image, snapshot, &wrong)
+        );
     }
 
     #[test]
@@ -12824,8 +13351,8 @@ class Compare {
         use telos_compiler_artifact::executable::constant::{MethodSignatureKindV1, NativeAnchorId};
         use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
         use telos_compiler_artifact::executable::semantic::{
-            PortableRuntimeIntrinsicAuthorityV1, PortableRuntimeIntrinsicCoverageV1, PortableRuntimeIntrinsicFastShapeV1,
-            PortableRuntimeIntrinsicOperationV1, PortableRuntimeIntrinsicSiteV1, PortableRuntimeRepresentationProofV1,
+            PortableRuntimeIntrinsicAuthorityV1, PortableRuntimeIntrinsicCoverageV1, PortableRuntimeIntrinsicFastShapeV1, PortableRuntimeIntrinsicOperationV1,
+            PortableRuntimeIntrinsicSiteV1, PortableRuntimeRepresentationProofV1,
         };
         use telos_semantic::metadata::stable_identity::to_stable_callable;
         use telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry;
@@ -12842,7 +13369,10 @@ class Compare {
         let mut universe_prefix = empty_image();
         universe_prefix.native_anchors.push(PortableNativeAnchorV1 {
             binding_key: crate::native::primitive_binding_key(binding.native_key.expect("canonical native key")),
-            owner: StableClassRefV1 { declaration: owner.clone(), side: stable_callable.side },
+            owner: StableClassRefV1 {
+                declaration: owner.clone(),
+                side: stable_callable.side,
+            },
             signature: MethodSignatureV1 {
                 selector: callable.selector.encode(),
                 kind: MethodSignatureKindV1::Method { slots: 1 },
@@ -12907,40 +13437,65 @@ class Compare {
         // forged for a Number-owned typed arm or another physical shape.
         use telos_compiler_artifact::executable::semantic::PortableRuntimeRepresentationGuaranteeBasisV1 as Basis;
         let mut forged_int = pkg_image.clone();
-        forged_int.semantic_pools[0].runtime_intrinsics[0].representation =
-            PortableRuntimeRepresentationProofV1::Guaranteed {
-                shape: PortableRuntimeIntrinsicFastShapeV1::ImmediateIntImmediateInt,
-                basis: Basis::CanonicalDomain,
-            };
-        forged_int.prototypes[0].code = vec![I::Nil {},I::Nil {},I::RuntimeIntrinsic {site:0,operands:2},I::Return {}];
-        assert!(validate_package_runtime_intrinsics(&forged_int,&prefixes,&snapshot,None).is_err());
+        forged_int.semantic_pools[0].runtime_intrinsics[0].representation = PortableRuntimeRepresentationProofV1::Guaranteed {
+            shape: PortableRuntimeIntrinsicFastShapeV1::ImmediateIntImmediateInt,
+            basis: Basis::CanonicalDomain,
+        };
+        forged_int.prototypes[0].code = vec![I::Nil {}, I::Nil {}, I::RuntimeIntrinsic { site: 0, operands: 2 }, I::Return {}];
+        assert!(validate_package_runtime_intrinsics(&forged_int, &prefixes, &snapshot, None).is_err());
 
-        let (finite_callable,finite_binding) = registry.iter_callables()
-            .find(|(_, b)| b.operation == RuntimeIntrinsicOperation::FloatIsFinite).unwrap();
+        let (finite_callable, finite_binding) = registry
+            .iter_callables()
+            .find(|(_, b)| b.operation == RuntimeIntrinsicOperation::FloatIsFinite)
+            .unwrap();
         let finite_stable = to_stable_callable(finite_callable);
-        let StableCallableOwnerRef::Declaration(finite_owner) = &finite_stable.owner else { panic!("Float owner") };
+        let StableCallableOwnerRef::Declaration(finite_owner) = &finite_stable.owner else {
+            panic!("Float owner")
+        };
         let mut finite_prefix = universe_prefix.clone();
         finite_prefix.native_anchors.push(PortableNativeAnchorV1 {
             binding_key: crate::native::primitive_binding_key(finite_binding.native_key.unwrap()),
-            owner: StableClassRefV1 { declaration: finite_owner.clone(), side: finite_stable.side },
-            signature: MethodSignatureV1 { selector: finite_callable.selector.encode(), kind: MethodSignatureKindV1::Getter, positional_arity: 0, rest: None },
+            owner: StableClassRefV1 {
+                declaration: finite_owner.clone(),
+                side: finite_stable.side,
+            },
+            signature: MethodSignatureV1 {
+                selector: finite_callable.selector.encode(),
+                kind: MethodSignatureKindV1::Getter,
+                positional_arity: 0,
+                rest: None,
+            },
             contract_identity: None,
         });
         let mut finite = pkg_image.clone();
         let site = &mut finite.semantic_pools[0].runtime_intrinsics[0];
         site.operation = PortableRuntimeIntrinsicOperationV1::FloatIsFinite;
         site.callable = finite_stable;
-        site.representation = PortableRuntimeRepresentationProofV1::Guaranteed {shape:PortableRuntimeIntrinsicFastShapeV1::Float,basis:Basis::CanonicalDomain};
+        site.representation = PortableRuntimeRepresentationProofV1::Guaranteed {
+            shape: PortableRuntimeIntrinsicFastShapeV1::Float,
+            basis: Basis::CanonicalDomain,
+        };
         // A synthetic Nil producer illustrates the limit of this metadata
         // validator. The live unconditional handler MUST still reject it.
-        finite.prototypes[0].code = vec![I::Nil {},I::RuntimeIntrinsic {site:0,operands:1},I::Return {}];
-        assert!(validate_package_runtime_intrinsics(&finite,&[&finite_prefix],&snapshot,None).is_ok());
+        finite.prototypes[0].code = vec![I::Nil {}, I::RuntimeIntrinsic { site: 0, operands: 1 }, I::Return {}];
+        assert!(validate_package_runtime_intrinsics(&finite, &[&finite_prefix], &snapshot, None).is_ok());
         let mut bad = finite.clone();
-        bad.semantic_pools[0].runtime_intrinsics[0].representation = PortableRuntimeRepresentationProofV1::Guaranteed {shape:PortableRuntimeIntrinsicFastShapeV1::Bool,basis:Basis::CanonicalDomain};
-        assert!(validate_package_runtime_intrinsics(&bad,&[&finite_prefix],&snapshot,None).is_err());
+        bad.semantic_pools[0].runtime_intrinsics[0].representation = PortableRuntimeRepresentationProofV1::Guaranteed {
+            shape: PortableRuntimeIntrinsicFastShapeV1::Bool,
+            basis: Basis::CanonicalDomain,
+        };
+        assert!(validate_package_runtime_intrinsics(&bad, &[&finite_prefix], &snapshot, None).is_err());
         let mut bad = finite.clone();
-        bad.prototypes[0].code = vec![I::Nil {},I::TryRuntimeIntrinsic {site:0,operands:1,miss_offset:0},I::Return {}];
-        assert!(validate_package_runtime_intrinsics(&bad,&[&finite_prefix],&snapshot,None).is_err());
+        bad.prototypes[0].code = vec![
+            I::Nil {},
+            I::TryRuntimeIntrinsic {
+                site: 0,
+                operands: 1,
+                miss_offset: 0,
+            },
+            I::Return {},
+        ];
+        assert!(validate_package_runtime_intrinsics(&bad, &[&finite_prefix], &snapshot, None).is_err());
 
         // 1. Package site must not carry an image-local native_anchor.
         let mut bad_anchor = pkg_image.clone();
@@ -12959,7 +13514,8 @@ class Compare {
         );
 
         // A genuine Universe native anchor is not a grant of internal access.
-        let (internal_callable, internal_binding) = registry.iter_callables()
+        let (internal_callable, internal_binding) = registry
+            .iter_callables()
             .find(|(_, binding)| binding.operation == RuntimeIntrinsicOperation::ListLength)
             .expect("canonical internal ListLength binding");
         let internal_stable = to_stable_callable(internal_callable);
@@ -12969,7 +13525,10 @@ class Compare {
         let mut internal_prefix = universe_prefix.clone();
         internal_prefix.native_anchors.push(PortableNativeAnchorV1 {
             binding_key: crate::native::primitive_binding_key(internal_binding.native_key.unwrap()),
-            owner: StableClassRefV1 { declaration: internal_owner.clone(), side: internal_stable.side },
+            owner: StableClassRefV1 {
+                declaration: internal_owner.clone(),
+                side: internal_stable.side,
+            },
             signature: MethodSignatureV1 {
                 selector: internal_callable.selector.encode(),
                 kind: MethodSignatureKindV1::Getter,
@@ -13009,9 +13568,8 @@ class Compare {
         use telos_compiler_artifact::executable::constant::NativeAnchorId;
         use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
         use telos_compiler_artifact::executable::semantic::{
-            PortableRuntimeIntrinsicAuthorityV1, PortableRuntimeIntrinsicCoverageV1, PortableRuntimeIntrinsicFastShapeV1,
-            PortableRuntimeIntrinsicOperationV1, PortableRuntimeIntrinsicSiteV1, PortableRuntimeRepresentationProofV1,
-            RuntimeIntrinsicWrapperCertificateId,
+            PortableRuntimeIntrinsicAuthorityV1, PortableRuntimeIntrinsicCoverageV1, PortableRuntimeIntrinsicFastShapeV1, PortableRuntimeIntrinsicOperationV1,
+            PortableRuntimeIntrinsicSiteV1, PortableRuntimeRepresentationProofV1, RuntimeIntrinsicWrapperCertificateId,
         };
 
         let limits = ValidationLimits::default();
@@ -13019,8 +13577,7 @@ class Compare {
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../artifacts/universe.telosc")));
         let universe_bytes = std::fs::read(path).expect("read canonical Universe artifact");
-        let universe = crate::modules::canonical_artifact::load_universe_telosc_from_bytes(&universe_bytes, &limits)
-            .expect("load canonical Universe artifact");
+        let universe = crate::modules::canonical_artifact::load_universe_telosc_from_bytes(&universe_bytes, &limits).expect("load canonical Universe artifact");
         let validated_universe = universe.executable().expect("Universe executable");
         let auth = validated_universe.wrapper_authority();
         let (cert, shape) = auth
@@ -13029,8 +13586,8 @@ class Compare {
             .expect("canonical Universe must have Bytes.size wrapper certificate");
 
         let registry = telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry::canonical();
-        let delegated_callable = crate::artifact::semantic_materialize::materialize_runtime_intrinsic_callable(&cert.delegated_callable)
-            .expect("delegated callable");
+        let delegated_callable =
+            crate::artifact::semantic_materialize::materialize_runtime_intrinsic_callable(&cert.delegated_callable).expect("delegated callable");
         let delegated_binding = registry.binding_for_callable(&delegated_callable).expect("delegated binding");
         let expected_binding_key = crate::native::primitive_binding_key(delegated_binding.native_key.unwrap());
 

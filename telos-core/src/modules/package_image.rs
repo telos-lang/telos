@@ -267,16 +267,18 @@ impl PackageCompilerImage {
         availability: Arc<telos_modules::AvailabilityContract>,
         limits: &ValidationLimits,
     ) -> Result<(), PackageCompilerImageError> {
-        Self::capture_resolved_root_in_mode(
-            root,
-            base,
-            base_header,
-            availability,
-            limits,
-            PackageSemanticSessionSeed::Cold,
-            PackageCaptureMode::CheckOnly,
-        )
-        .map(|_| ())
+        Self::check_resolved_root_with_seed(root, base, base_header, availability, limits, PackageSemanticSessionSeed::Cold)
+    }
+
+    pub(crate) fn check_resolved_root_with_seed(
+        root: ResolvedPackageRoot,
+        base: Arc<ComposedArtifactSemanticBase>,
+        base_header: Arc<TeloscHeaderV2>,
+        availability: Arc<telos_modules::AvailabilityContract>,
+        limits: &ValidationLimits,
+        session_seed: PackageSemanticSessionSeed<'_>,
+    ) -> Result<(), PackageCompilerImageError> {
+        Self::capture_resolved_root_in_mode(root, base, base_header, availability, limits, session_seed, PackageCaptureMode::CheckOnly).map(|_| ())
     }
 
     /// Shared capture body. Returns `None` only for [`PackageCaptureMode::CheckOnly`].

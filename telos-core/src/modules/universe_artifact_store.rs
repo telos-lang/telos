@@ -42,7 +42,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
-use telos_compiler_artifact::digest::{ArtifactDigest, ArtifactHasher, DOMAIN_SOURCE};
+use telos_compiler_artifact::digest::{ArtifactDigest, DOMAIN_SOURCE};
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::presentation::DocumentationRetentionV1;
 use telos_modules::{ModuleComponent, ModuleId, ModulePath, UniverseSourceProvider};
@@ -106,30 +106,9 @@ pub fn configured_universe_artifact_path() -> Option<PathBuf> {
 /// header: every Universe module with source text, in module-id order, hashed
 /// as length-prefixed module id and source text under [`DOMAIN_SOURCE`].
 pub fn universe_source_digest() -> ArtifactDigest {
-    let provider = UniverseSourceProvider::new();
-    let sources = provider
-        .nodes()
-        .iter()
-        .filter_map(|node| {
-            let path = ModulePath::from_components(
-                node.path
-                    .iter()
-                    .map(|component| ModuleComponent::from_identifier(component).expect("canonical Universe component"))
-                    .collect::<Vec<_>>(),
-            );
-            let module = ModuleId::universe(path);
-            provider.source_text(&module).ok().map(|text| (module, text))
-        })
-        .collect::<BTreeMap<_, _>>();
-    let mut hasher = ArtifactHasher::new_domain(DOMAIN_SOURCE);
-    for (module, source) in &sources {
-        let module = module.to_string();
-        hasher.write_u64(module.len() as u64);
-        hasher.write(module.as_bytes());
-        hasher.write_u64(source.len() as u64);
-        hasher.write(source.as_bytes());
-    }
-    hasher.finalize()
+    UniverseSourceProvider::new()
+        .source_digest()
+        .expect("complete canonical Universe source identity")
 }
 
 /// Deprecated alias for [`universe_source_digest`].

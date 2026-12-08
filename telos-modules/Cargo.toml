@@ -22,5 +22,6 @@ semver = "1"
 tempfile = "3.17"
 
 [build-dependencies]
+blake3 = { workspace = true }
 telos-common = { path = "../telos-common" }
 toml = { workspace = true }

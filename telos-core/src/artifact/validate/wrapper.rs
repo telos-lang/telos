@@ -56,6 +56,148 @@ pub(super) fn collect_wrapper_body_evidence(
     snapshot: &telos_semantic::SemanticSnapshot,
     activations: &[Option<PrototypeActivationProvenance>],
 ) -> BTreeMap<StableCallableRef, WrapperBodyEvidence> {
+    #[cfg(feature = "perf-observability")]
+    let perf = telos_observability::PerfContext::current_thread();
+    #[cfg(feature = "perf-observability")]
+    let mut active = None::<(telos_observability::PerfContextInstallGuard, telos_observability::PerfSpanGuard)>;
+    macro_rules! stage {
+        ($phase:ident) => {
+            #[cfg(feature = "perf-observability")]
+            if perf.collects_details() {
+                if let Some((context, span)) = active.take() {
+                    drop(context);
+                    span.finish(telos_observability::PerfOutcome::Success);
+                }
+                let span = perf.span(telos_observability::PerfPhase::$phase);
+                let context = span.child_context().install_current_thread();
+                active = Some((context, span));
+            }
+        };
+    }
+    macro_rules! finish {
+        () => {
+            #[cfg(feature = "perf-observability")]
+            if let Some((context, span)) = active.take() {
+                drop(context);
+                span.finish(telos_observability::PerfOutcome::Success);
+            }
+        };
+    }
+    stage!(ExecutableWrapperCandidates);
+    let owners: Vec<_> = [
+        telos_native_meta::UniverseKey::Bytes,
+        telos_native_meta::UniverseKey::List,
+        telos_native_meta::UniverseKey::Array,
+        telos_native_meta::UniverseKey::Vector,
+        telos_native_meta::UniverseKey::Slice,
+        telos_native_meta::UniverseKey::Tuple,
+    ]
+    .into_iter()
+    .map(telos_semantic::core_surface::universe_declaration)
+    .collect();
+    // Only semantically eligible candidates get scratch entries. Never build
+    // an owned copy of the entire activation inventory, and fall back to the
+    // equivalent streaming scan if scratch reservation cannot be satisfied.
+    let mut candidates = Vec::new();
+    for (callable, _) in snapshot.callable_signatures.iter() {
+        if !callable.try_declaration_owner().is_some_and(|decl| owners.contains(decl)) {
+            continue;
+        }
+        let Some(target) = runtime_intrinsic_wrapper_target(snapshot, callable) else {
+            continue;
+        };
+        if candidates.try_reserve(1).is_err() {
+            finish!();
+            return collect_wrapper_body_evidence_linear(image, snapshot, activations);
+        }
+        candidates.push(WrapperCandidate {
+            stable: to_stable_callable(callable),
+            order: candidates.len(),
+            target,
+            body: BodyMatch::Absent,
+        });
+    }
+    if candidates.is_empty() {
+        finish!();
+        return BTreeMap::new();
+    }
+    // Preserve original iteration order for duplicate stable keys.
+    candidates.sort_unstable_by(|a, b| a.stable.cmp(&b.stable).then(a.order.cmp(&b.order)));
+    stage!(ExecutableWrapperActivationMatch);
+    for (index, activation) in activations.iter().enumerate() {
+        let Some(activation) = activation.as_ref() else { continue };
+        let ProvenanceFact::Exact(Some(caller)) = &activation.conformance_caller else {
+            continue;
+        };
+        let first = candidates.partition_point(|candidate| &candidate.stable < caller);
+        if candidates.get(first).is_none_or(|candidate| &candidate.stable != caller) {
+            continue;
+        }
+        let Some(body) = exact_method_body(image, index, activation) else { continue };
+        for candidate in candidates[first..].iter_mut().take_while(|candidate| &candidate.stable == caller) {
+            candidate.body.record(body);
+        }
+    }
+    stage!(ExecutableWrapperNormalize);
+    let evidence = candidates
+        .into_iter()
+        .filter_map(|candidate| {
+            let BodyMatch::Unique((index, method_constant, layout)) = candidate.body else {
+                return None;
+            };
+            let evidence = normalize_forwarding_body(image, index, method_constant, layout, None, &candidate.target)?;
+            Some((evidence.wrapper.clone(), evidence))
+        })
+        .collect();
+    finish!();
+    evidence
+}
+
+type MethodBody<'a> = (usize, usize, &'a StableClassRefV1);
+
+enum BodyMatch<'a> {
+    Absent,
+    Unique(MethodBody<'a>),
+    Ambiguous,
+}
+
+impl<'a> BodyMatch<'a> {
+    fn record(&mut self, body: MethodBody<'a>) {
+        *self = match self {
+            Self::Absent => Self::Unique(body),
+            Self::Unique(_) | Self::Ambiguous => Self::Ambiguous,
+        };
+    }
+}
+
+struct WrapperCandidate<'a> {
+    stable: StableCallableRef,
+    order: usize,
+    target: RuntimeIntrinsicWrapperTarget,
+    body: BodyMatch<'a>,
+}
+
+fn exact_method_body<'a>(image: &ExecutableImageV1, index: usize, activation: &'a PrototypeActivationProvenance) -> Option<MethodBody<'a>> {
+    // A nested closure inheriting a lexical caller is not the method body.
+    let ProvenanceFact::Exact(ActivationAuthority {
+        layout: FieldLayoutAuthority::Class(layout),
+        origin: ReceiverOrigin::Method { method_constant, .. },
+    }) = &activation.receiver
+    else {
+        return None;
+    };
+    let ConstantRecipeV1::Method { recipe } = image.constants.get(*method_constant)? else {
+        return None;
+    };
+    let (body, _) = method_body_prototype(image, *method_constant, &recipe.body).ok()?;
+    (body == Some(index)).then_some((index, *method_constant, layout))
+}
+
+pub(super) fn collect_wrapper_body_evidence_linear(
+    image: &ExecutableImageV1,
+    snapshot: &telos_semantic::SemanticSnapshot,
+    activations: &[Option<PrototypeActivationProvenance>],
+) -> BTreeMap<StableCallableRef, WrapperBodyEvidence> {
     let owners: Vec<_> = [
         telos_native_meta::UniverseKey::Bytes,
         telos_native_meta::UniverseKey::List,
@@ -71,10 +213,7 @@ pub(super) fn collect_wrapper_body_evidence(
         .callable_signatures
         .iter()
         .filter_map(|(callable, _)| {
-            if !callable
-                .try_declaration_owner()
-                .is_some_and(|decl| owners.contains(decl))
-            {
+            if !callable.try_declaration_owner().is_some_and(|decl| owners.contains(decl)) {
                 return None;
             }
             let evidence = derive_wrapper_body_evidence(image, snapshot, activations, None, callable)?;
@@ -96,22 +235,10 @@ pub(super) fn derive_wrapper_body_evidence(
     let stable = to_stable_callable(wrapper);
     let mut bodies = activations.iter().enumerate().filter_map(|(index, activation)| {
         let activation = activation.as_ref()?;
-        if activation.conformance_caller != ProvenanceFact::Exact(Some(stable.clone())) {
+        if !matches!(&activation.conformance_caller, ProvenanceFact::Exact(Some(caller)) if caller == &stable) {
             return None;
         }
-        // A nested closure inheriting a lexical caller is not the method body.
-        let ProvenanceFact::Exact(ActivationAuthority {
-            layout: FieldLayoutAuthority::Class(layout),
-            origin: ReceiverOrigin::Method { method_constant, .. },
-        }) = &activation.receiver
-        else {
-            return None;
-        };
-        let ConstantRecipeV1::Method { recipe } = image.constants.get(*method_constant)? else {
-            return None;
-        };
-        let (body, _) = method_body_prototype(image, *method_constant, &recipe.body).ok()?;
-        (body == Some(index)).then_some((index, *method_constant, layout))
+        exact_method_body(image, index, activation)
     });
     let (index, method_constant, layout) = bodies.next()?;
     if bodies.next().is_some() {
@@ -194,7 +321,7 @@ fn normalize_forwarding_body(
     {
         return None;
     }
-    let lane = telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry::canonical().execution_lane_contract(
+    let lane = telos_semantic::runtime_intrinsic::execution_lane_contract(
         &target.binding,
         target.shape,
         telos_common::runtime_intrinsic::RuntimeIntrinsicCoverage::FastShapeOnly,

@@ -1411,22 +1411,63 @@ impl ModuleWorldV5 {
     /// Validates availability witnesses against the semantic runtime
     /// requirements and import phases.
     pub fn validate_execution_authority(&self, authority: &crate::semantic::world::ModuleExecutionAuthorityV1) -> Result<(), ArtifactError> {
+        let mut budget = AllocationBudget::new(usize::try_from(ValidationLimits::default().max_total_allocation_bytes).unwrap_or(usize::MAX));
+        self.validate_execution_authority_with_allocation_budget(authority, &mut budget)
+    }
+
+    /// Validate exact runtime authority using budgeted, borrowed candidate indexes.
+    /// Full witness predicates remain authoritative; indexes only narrow enumeration.
+    pub fn validate_execution_authority_with_allocation_budget(
+        &self,
+        authority: &crate::semantic::world::ModuleExecutionAuthorityV1,
+        budget: &mut AllocationBudget,
+    ) -> Result<(), ArtifactError> {
+        // Sort identity/position pairs so duplicate malformed rows retain the
+        // original first-position lookup behavior. No cloned identity strings.
+        let mut modules = budget.vector(self.modules.len()).map_err(ArtifactError::Allocation)?;
+        modules.extend(self.modules.iter().enumerate().map(|(i, module)| (&module.identity, i)));
+        modules.sort_unstable();
+        let module_index = |identity: &StableModuleRef| {
+            let start = modules.partition_point(|(key, _)| *key < identity);
+            modules.get(start).filter(|(key, _)| *key == identity).map(|(_, i)| *i)
+        };
+        let mut witnesses = budget.vector(self.availability_witnesses.len()).map_err(ArtifactError::Allocation)?;
+        for (i, witness) in self.availability_witnesses.iter().enumerate() {
+            if let (Some(importer), Some(dependency)) = (self.modules.get(witness.importer.0 as usize), self.module_identity(witness.dependency)) {
+                witnesses.push(((&importer.identity, dependency, witness.range.start, witness.range.end), i));
+            }
+        }
+        witnesses.sort_unstable();
+        let mut matched = budget.vector(self.availability_witnesses.len()).map_err(ArtifactError::Allocation)?;
+        matched.resize(self.availability_witnesses.len(), false);
+
         for requirement in &authority.runtime_requirements {
-            let importer = self
-                .modules
-                .iter()
-                .position(|module| module.identity == requirement.importer)
-                .ok_or_else(|| invalid("runtime requirement importer is absent from module world"))?;
-            let dependency = self
-                .module_ref_of(&requirement.dependency)
-                .ok_or_else(|| invalid("runtime requirement dependency is absent from module world"))?;
+            let importer = module_index(&requirement.importer).ok_or_else(|| invalid("runtime requirement importer is absent from module world"))?;
+            let dependency = if let Some(index) = module_index(&requirement.dependency) {
+                local(ArtifactModuleId(u32::try_from(index).map_err(|_| invalid("module index exceeds u32"))?))
+            } else {
+                let index = self
+                    .external_modules
+                    .binary_search(&requirement.dependency)
+                    .map_err(|_| invalid("runtime requirement dependency is absent from module world"))?;
+                ModuleRefV1::External {
+                    module: ExternalModuleIndex(u32::try_from(index).map_err(|_| invalid("runtime requirement dependency is absent from module world"))?),
+                }
+            };
             let importer_id = ArtifactModuleId(u32::try_from(importer).map_err(|_| invalid("module index exceeds u32"))?);
-            if !self.modules[importer].runtime_dependencies.contains(&dependency)
-                && !self
-                    .availability_witnesses
-                    .iter()
-                    .any(|witness| self.witness_matches_requirement(witness, requirement))
-            {
+            let key = (&requirement.importer, &requirement.dependency, requirement.range.start, requirement.range.end);
+            let first = witnesses.partition_point(|(candidate, _)| *candidate < key);
+            let last = witnesses.partition_point(|(candidate, _)| *candidate <= key);
+            let mut has_witness = false;
+            // Every matching witness is marked even for an eager requirement:
+            // the reverse check must still admit all exact matching witnesses.
+            for &(_, index) in &witnesses[first..last] {
+                if self.witness_matches_requirement(&self.availability_witnesses[index], requirement) {
+                    has_witness = true;
+                    matched[index] = true;
+                }
+            }
+            if !self.modules[importer].runtime_dependencies.contains(&dependency) && !has_witness {
                 return Err(invalid("runtime requirement has neither an eager edge nor an exact availability witness"));
             }
             if requirement.provenance.consumer != requirement.importer || importer_id.0 as usize != importer {
@@ -1434,12 +1475,8 @@ impl ModuleWorldV5 {
             }
         }
 
-        for witness in &self.availability_witnesses {
-            let matches_requirement = authority
-                .runtime_requirements
-                .iter()
-                .any(|requirement| self.witness_matches_requirement(witness, requirement));
-            if !matches_requirement && !self.is_source_import_witness(witness, authority) {
+        for (witness, matched) in self.availability_witnesses.iter().zip(matched) {
+            if !matched && !self.is_source_import_witness(witness, authority) {
                 return Err(invalid(format!(
                     "availability witness has no matching runtime requirement or runtime source import: {witness:?}"
                 )));

@@ -717,9 +717,7 @@ pub(crate) fn build_full_universe_telosc_with_provider_and_case_capture_policy_f
             .lowering
             .case_trait_invocations;
         assert!(
-            operations
-                .values()
-                .any(|operation| operation.callable.selector.encode() == expected_selector),
+            operations.values().any(|operation| operation.callable.selector.encode() == expected_selector),
             "{stage}: case fixture {expected_selector} was not projected; Object diagnostics: {:?}",
             snapshot.diagnostics.get(&module)
         );
@@ -793,13 +791,24 @@ fn relower_full_universe_telosc_with_capture_policy(
             )
         })
         .map_err(|error| {
-        #[cfg(test)]
-        if let (Some(image), ExecutableValidationError::UnknownSemanticIdentity { pool, family: "call environment", row }) = (&fixture_image, &error) {
-            let environment = image.semantic_pools.get(*pool).and_then(|pool| pool.call_environments.get(*row));
-            eprintln!("provider fixture: rejected call environment {pool}:{row}, callable {:?}", environment.map(|row| &row.callable));
-        }
-        TeloscArtifactError::GeneratedExecutableValidation(error.into())
-    })?;
+            #[cfg(test)]
+            if let (
+                Some(image),
+                ExecutableValidationError::UnknownSemanticIdentity {
+                    pool,
+                    family: "call environment",
+                    row,
+                },
+            ) = (&fixture_image, &error)
+            {
+                let environment = image.semantic_pools.get(*pool).and_then(|pool| pool.call_environments.get(*row));
+                eprintln!(
+                    "provider fixture: rejected call environment {pool}:{row}, callable {:?}",
+                    environment.map(|row| &row.callable)
+                );
+            }
+            TeloscArtifactError::GeneratedExecutableValidation(error.into())
+        })?;
 
     let existing_attributes_bytes = compiler_view.get_section(SectionKind::Attributes);
     let merged_attributes_bytes = if let Some(executable_attributes) = executable_attributes {
@@ -924,6 +933,8 @@ pub fn write_full_universe_telosc(path: &Path, built: &BuiltUniverseTelosc) -> R
 /// Loads a compiled `universe.telosc` artifact from disk (`PERF003.C2.P7.T12`).
 pub fn load_universe_telosc(path: &Path, limits: &ValidationLimits) -> Result<Arc<LoadedUniverseArtifact>, TeloscArtifactError> {
     let t0 = Instant::now();
+    #[cfg(feature = "perf-observability")]
+    let perf_file_read = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactFileRead);
     let transaction_limit = usize::try_from(limits.max_total_allocation_bytes).map_err(|_| TeloscArtifactError::BudgetExceeded { limit_bytes: usize::MAX })?;
     let mut allocations = AllocationBudget::new(transaction_limit);
     let mut file = File::open(path)?;
@@ -958,6 +969,8 @@ pub fn load_universe_telosc(path: &Path, limits: &ValidationLimits) -> Result<Ar
         file_read: t0.elapsed(),
         ..Default::default()
     };
+    #[cfg(feature = "perf-observability")]
+    perf_file_read.finish(telos_observability::PerfOutcome::Success);
     load_universe_telosc_from_bytes_with_timings_and_budget(&bytes, limits, &mut timings, &mut allocations)
 }
 
@@ -1036,8 +1049,30 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
     timings: &mut TeloscLoadTimings,
     allocations: &mut AllocationBudget,
 ) -> Result<Arc<LoadedUniverseArtifact>, TeloscArtifactError> {
+    macro_rules! universe_stage {
+        ($phase:ident, $operation:expr) => {{
+            #[cfg(feature = "perf-observability")]
+            let result = {
+                let perf = telos_observability::PerfContext::current_thread();
+                if perf.collects_details() {
+                    perf.with_span_result(
+                        telos_observability::PerfPhase::$phase,
+                        |_| $operation,
+                        |_| telos_observability::PerfOutcome::OtherFailure,
+                    )
+                } else {
+                    $operation
+                }
+            };
+            #[cfg(not(feature = "perf-observability"))]
+            let result = $operation;
+            result
+        }};
+    }
     let transaction_limit = usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX);
     let t_container = Instant::now();
+    #[cfg(feature = "perf-observability")]
+    let perf_container = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactContainerValidation);
     let container = TeloscContainerView::parse_with_allocation_budget(bytes, limits, allocations)?;
     validate_reader_header(container.header())?;
     let header = container
@@ -1045,11 +1080,25 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
         .clone_with_allocation_budget(allocations)
         .map_err(|error| allocation_error(error, transaction_limit))?;
     timings.container_validation = t_container.elapsed();
+    #[cfg(feature = "perf-observability")]
+    perf_container.finish(telos_observability::PerfOutcome::Success);
 
     let t_section = Instant::now();
+    #[cfg(feature = "perf-observability")]
+    let mut perf_sections = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactSectionValidation);
+    #[cfg(feature = "perf-observability")]
+    if telos_observability::PerfContext::current_thread().collects_details() {
+        perf_sections.tag("artifact_digest", header.artifact_digest.to_string());
+        perf_sections.tag("limits", format!("{limits:?}"));
+    }
+    #[cfg(feature = "perf-observability")]
+    let perf_sections_context = perf_sections.child_context().install_current_thread();
     // Stage generic transport without allocating or relocating native products.
     // Universe bootstrap semantics remain a separate publication policy.
-    let staged = super::telosc_staging::StagedCompilerSections::from_compatible_container(&container)?;
+    let staged = universe_stage!(
+        UniverseArtifactSectionStaging,
+        super::telosc_staging::StagedCompilerSections::from_compatible_container(&container)
+    )?;
     let module_world_sec = staged.module_world;
     let semantic_world_sec = staged.semantic_world;
     let query_image_sec = staged.query_image;
@@ -1059,46 +1108,84 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
     let portable_executable = executable_sec.is_some();
     record_loader_allocation_diagnostic_stage(0, allocations);
 
-    let module_world_v8 = decode_universe_module_world(module_world_sec, limits, allocations)?;
+    let module_world_v8 = universe_stage!(
+        UniverseArtifactModuleDecode,
+        decode_universe_module_world(module_world_sec, limits, allocations)
+    )?;
     record_loader_allocation_diagnostic_stage(1, allocations);
-    let modules = load_universe_module_world(&module_world_v8, limits, allocations)?;
+    let modules = universe_stage!(
+        UniverseArtifactModuleMaterialize,
+        load_universe_module_world(&module_world_v8, limits, allocations)
+    )?;
     let module_world_v4 = module_world_v8.module_world.module_world;
     record_loader_allocation_diagnostic_stage(2, allocations);
     #[cfg(test)]
     maybe_fail_after(LoaderTestBoundary::ModuleImport)?;
 
-    let semantic_world_v4 = SemanticWorldV4::decode_with_allocation_budget(semantic_world_sec, limits, allocations)?;
-    module_world_v4.validate_execution_authority(&semantic_world_v4.module_execution_authority)?;
+    let semantic_world_v4 = universe_stage!(
+        UniverseArtifactSemanticDecode,
+        SemanticWorldV4::decode_with_allocation_budget(semantic_world_sec, limits, allocations)
+    )?;
+    universe_stage!(
+        UniverseArtifactExecutionAuthority,
+        module_world_v4.validate_execution_authority_with_allocation_budget(&semantic_world_v4.module_execution_authority, allocations)
+    )?;
     record_loader_allocation_diagnostic_stage(3, allocations);
-    let attributes_section = attributes_sec
-        .map(|bytes| AttributeArtifactSectionV1::decode_with_allocation_budget(bytes, limits, &AttributeSectionLimitsV1::default(), allocations))
-        .transpose()?;
-    let query_v4 = QueryImageV4::decode_with_allocation_budget(query_image_sec, limits, allocations)?;
+    let attributes_section = universe_stage!(
+        UniverseArtifactAttributesDecode,
+        attributes_sec
+            .map(|bytes| AttributeArtifactSectionV1::decode_with_allocation_budget(bytes, limits, &AttributeSectionLimitsV1::default(), allocations))
+            .transpose()
+    )?;
+    let query_v4 = universe_stage!(
+        UniverseArtifactQueryDecode,
+        QueryImageV4::decode_with_allocation_budget(query_image_sec, limits, allocations)
+    )?;
     record_loader_allocation_diagnostic_stage(4, allocations);
-    query_v4.validate(limits)?;
+    universe_stage!(UniverseArtifactQueryValidate, query_v4.validate(limits))?;
     record_loader_allocation_diagnostic_stage(5, allocations);
-    query_v4.validate_product_references(&module_world_v4, &semantic_world_v4)?;
+    universe_stage!(
+        UniverseArtifactQueryReferences,
+        query_v4.validate_product_references(&module_world_v4, &semantic_world_v4)
+    )?;
     record_loader_allocation_diagnostic_stage(6, allocations);
-    query_v4.validate_portable_structural_fingerprints_v4(&semantic_world_v4)?;
+    universe_stage!(
+        UniverseArtifactQueryFingerprints,
+        query_v4.validate_portable_structural_fingerprints_v4(&semantic_world_v4)
+    )?;
     record_loader_allocation_diagnostic_stage(7, allocations);
 
-    let parts = validate_and_import_semantic_world_with_attributes_and_module_world_and_project_universe_and_allocation_budget(
-        semantic_world_v4,
-        attributes_section.as_ref(),
-        &module_world_v4,
-        modules.linked().universe.as_ref(),
-        limits,
-        allocations,
+    let parts = universe_stage!(
+        UniverseArtifactSemanticImport,
+        validate_and_import_semantic_world_with_attributes_and_module_world_and_project_universe_and_allocation_budget(
+            semantic_world_v4,
+            attributes_section.as_ref(),
+            &module_world_v4,
+            modules.linked().universe.as_ref(),
+            limits,
+            allocations,
+        )
     )?;
     record_loader_allocation_diagnostic_stage(8, allocations);
     #[cfg(test)]
     maybe_fail_after(LoaderTestBoundary::SemanticImport)?;
 
-    let meta_v1 = MetadataSectionV1::decode_with_allocation_budget(metadata_sec, limits, allocations)?;
+    let meta_v1 = universe_stage!(
+        UniverseArtifactMetadataDecode,
+        MetadataSectionV1::decode_with_allocation_budget(metadata_sec, limits, allocations)
+    )?;
     record_loader_allocation_diagnostic_stage(9, allocations);
     timings.section_validation = t_section.elapsed();
+    #[cfg(feature = "perf-observability")]
+    drop(perf_sections_context);
+    #[cfg(feature = "perf-observability")]
+    perf_sections.finish(telos_observability::PerfOutcome::Success);
 
     let t_reloc = Instant::now();
+    #[cfg(feature = "perf-observability")]
+    let perf_relocation = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactRelocation);
+    #[cfg(feature = "perf-observability")]
+    let perf_relocation_context = perf_relocation.child_context().install_current_thread();
     let package = container
         .header()
         .package_identity
@@ -1121,7 +1208,10 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
     let world_id = CanonicalSemanticWorldId::for_artifact_world(1, container.header().source_digest, compatibility);
     record_loader_allocation_diagnostic_stage(10, allocations);
 
-    let (query_image, fingerprints) = reconstruct_query_image_v4_with_allocation_budget(query_v4, &parts.snapshot, &world_id, &modules, limits, allocations)?;
+    let (query_image, fingerprints) = universe_stage!(
+        UniverseArtifactQueryReconstruct,
+        reconstruct_query_image_v4_with_allocation_budget(query_v4, &parts.snapshot, &world_id, &modules, limits, allocations)
+    )?;
     record_loader_allocation_diagnostic_stage(11, allocations);
     #[cfg(test)]
     maybe_fail_after(LoaderTestBoundary::QueryImport)?;
@@ -1134,7 +1224,10 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
     };
     let bundle_limits = telos_type_meta::ValidationLimits::default();
     let expected_package_digest = *container.header().package_identity.digest().as_bytes();
-    let metadata_bundle = meta_v1.decode_bundle_with_allocation_budget(&preflight_limits, &bundle_limits, &expected_package_digest, allocations)?;
+    let metadata_bundle = universe_stage!(
+        UniverseArtifactMetadataMaterialize,
+        meta_v1.decode_bundle_with_allocation_budget(&preflight_limits, &bundle_limits, &expected_package_digest, allocations)
+    )?;
     validate_bootstrap_availability_contract(&module_world_v4, &metadata_bundle)?;
     let availability = import_bootstrap_availability_contract_with_budget(&module_world_v4, &modules, allocations)?;
     record_loader_allocation_diagnostic_stage(12, allocations);
@@ -1142,25 +1235,38 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
     maybe_fail_after(LoaderTestBoundary::MetadataValidation)?;
 
     let modules = allocations.arc(modules).map_err(|error| allocation_error(error, transaction_limit))?;
-    let formal_image = CanonicalUniverseFormalImage::from_loaded_artifact(world_id, modules, parts.snapshot, query_image, fingerprints, allocations)?;
+    let formal_image = universe_stage!(
+        UniverseArtifactFormalImage,
+        CanonicalUniverseFormalImage::from_loaded_artifact(world_id, modules, parts.snapshot, query_image, fingerprints, allocations)
+    )?;
     record_loader_allocation_diagnostic_stage(13, allocations);
 
     timings.relocation = t_reloc.elapsed();
+    #[cfg(feature = "perf-observability")]
+    drop(perf_relocation_context);
+    #[cfg(feature = "perf-observability")]
+    perf_relocation.finish(telos_observability::PerfOutcome::Success);
 
     let metadata_bundle = allocations.arc(metadata_bundle).map_err(|error| allocation_error(error, transaction_limit))?;
     let executable_attributes = attributes_section.as_ref().and_then(|section| section.executable.clone());
     let executable = if let Some(bytes) = executable_sec {
         let executable_limits = ExecutableImageLimitsV1::default();
-        let decoded = ExecutableImageV1::decode(bytes, limits, &executable_limits, allocations)?;
+        let decoded = universe_stage!(
+            UniverseArtifactExecutableDecode,
+            ExecutableImageV1::decode(bytes, limits, &executable_limits, allocations)
+        )?;
         let image = allocations.arc(decoded).map_err(|error| allocation_error(error, transaction_limit))?;
         validate_executable_bootstrap_schedule(&module_world_v4, &image)?;
         let executable_attributes = executable_attributes
             .map(|attr| allocations.arc(attr).map_err(|error| allocation_error(error, transaction_limit)))
             .transpose()?;
         Some(
-            crate::artifact::validate::validate_executable_image(image, formal_image.linked(), &formal_image, &metadata_bundle, &executable_limits)
-                .and_then(|validated| validated.with_attributes(executable_attributes, Some(&formal_image.snapshot().attribute_publications)))
-                .map_err(|error| TeloscArtifactError::ExecutableValidation(error.into()))?,
+            universe_stage!(
+                UniverseArtifactExecutableValidate,
+                crate::artifact::validate::validate_executable_image(image, formal_image.linked(), &formal_image, &metadata_bundle, &executable_limits)
+                    .and_then(|validated| validated.with_attributes(executable_attributes, Some(&formal_image.snapshot().attribute_publications)))
+            )
+            .map_err(|error| TeloscArtifactError::ExecutableValidation(error.into()))?,
         )
     } else {
         if executable_attributes.is_some() {
@@ -1215,6 +1321,8 @@ pub(crate) fn finish_loaded_universe_telosc(
         return Err(TeloscArtifactError::Capability("missing required compiler-only capability"));
     }
     let t_pub = Instant::now();
+    #[cfg(feature = "perf-observability")]
+    let perf_publication = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactPublication);
     let transaction_limit = allocation_budget.remaining().saturating_add(allocation_budget.requested());
     let artifact = allocation_budget
         .arc(LoadedUniverseArtifact {
@@ -1231,6 +1339,8 @@ pub(crate) fn finish_loaded_universe_telosc(
             testing_framework_authority: Default::default(),
         })
         .map_err(|error| allocation_error(error, transaction_limit))?;
+    #[cfg(feature = "perf-observability")]
+    perf_publication.finish(telos_observability::PerfOutcome::Success);
     Ok(artifact)
 }
 
@@ -2339,8 +2449,7 @@ export fn carrierCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
             "the formal fixture has exactly one semantic operation ordinal"
         );
         assert_eq!(
-            prototype.case_trait_sites[0].instruction as usize,
-            invoke_index,
+            prototype.case_trait_sites[0].instruction as usize, invoke_index,
             "the operation ordinal is attached to the direct case invocation"
         );
 
@@ -2608,7 +2717,8 @@ export fn carrierCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
             CaseCapturePolicy::PreserveForValidation,
             &limits,
             "carrierCaseGreater(_,on)",
-        ).expect("positive compiler-captured carrier image must be admitted");
+        )
+        .expect("positive compiler-captured carrier image must be admitted");
         let image = decode_executable(&built.bytes, &limits);
         let prototype_index = image.prototypes.iter().position(|prototype| {
             matches!(&prototype.owner, PrototypeOwnerV1::Callable { callable } if callable.selector.as_ref().starts_with("carrierCaseGreater("))
@@ -2617,22 +2727,16 @@ export fn carrierCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
         // Use the same hostile cases as package admission, but exercise the
         // ordinary compiler-captured formal Universe image and its P7 authority.
         let view = canonical.compiler_image_view().expect("canonical compiler view");
-        crate::artifact::validate::exercise_carrier_case_hostile_matrix(
-            &image,
-            prototype_index,
-            view.formal.snapshot(),
-            |label, corrupt| {
-                let result = crate::artifact::validate::validate_executable_image(
-                    Arc::new(corrupt),
-                    view.linked.as_program(),
-                    view.formal,
-                    view.metadata,
-                    &ExecutableImageLimitsV1::default(),
-                );
-                assert!(result.is_err(), "formal admission accepted hostile carrier mutation: {label}");
-            },
-        );
-
+        crate::artifact::validate::exercise_carrier_case_hostile_matrix(&image, prototype_index, view.formal.snapshot(), |label, corrupt| {
+            let result = crate::artifact::validate::validate_executable_image(
+                Arc::new(corrupt),
+                view.linked.as_program(),
+                view.formal,
+                view.metadata,
+                &ExecutableImageLimitsV1::default(),
+            );
+            assert!(result.is_err(), "formal admission accepted hostile carrier mutation: {label}");
+        });
     }
 
     #[test]

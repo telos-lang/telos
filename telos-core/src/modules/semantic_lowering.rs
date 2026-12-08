@@ -2056,6 +2056,33 @@ fn project_attribute_chain(
     })
 }
 
+/// Snapshot-local literal block target nominated for higher-order optimization.
+///
+/// This is deliberately not execution authority: code generation must still
+/// validate body availability and block control/environment requirements before
+/// specializing an invocation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HigherOrderBlockTargetLoweringSpec {
+    pub site: telos_semantic::identity::SourceSiteId,
+    pub module: ModuleId,
+    pub range: SourceRange,
+    /// Present only for the deliberately narrow first specialization lane:
+    /// fixed parameters, one expression body, and no runtime variable reads
+    /// except those parameters.
+    pub specialization: Option<HigherOrderBlockSpecializationSpec>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HigherOrderBlockSpecializationSpec {
+    pub fixed_arity: u16,
+}
+
+/// Closed advisory target set attached to one higher-order `call(...)` source site.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HigherOrderCallCandidateLoweringSpec {
+    pub targets: Box<[HigherOrderBlockTargetLoweringSpec]>,
+}
+
 /// Complete compiled lowering semantics for a single module.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModuleLoweringSemantics {
@@ -2161,6 +2188,10 @@ pub struct ModuleLoweringSemantics {
     pub sequence_literals: BTreeMap<SourceRange, SequenceLiteralLoweringSpec>,
     /// Certified reified closure/block types keyed by `Expr::Block` range.
     pub block_types: BTreeMap<SourceRange, RuntimeTypeRecipe>,
+    /// Same-snapshot higher-order call candidates projected from advisory
+    /// block-target flow. These nominate optimization only; they do not
+    /// authorize bypassing ordinary Function-call semantics.
+    pub higher_order_call_candidates: BTreeMap<SourceRange, HigherOrderCallCandidateLoweringSpec>,
     /// Certified type-test operations keyed by the test's source range.
     pub type_tests: BTreeMap<SourceRange, TypeTestLoweringSpec>,
     /// Statements the checker proved unreachable and never analyzed. They carry
@@ -2881,6 +2912,7 @@ impl ModuleLoweringSemantics {
             known_invalid_positional_expansions: BTreeMap::new(),
             sequence_literals: BTreeMap::new(),
             block_types: BTreeMap::new(),
+            higher_order_call_candidates: BTreeMap::new(),
             type_tests: BTreeMap::new(),
             unreachable_statements: BTreeSet::new(),
             detached_methods: BTreeMap::new(),
@@ -3238,6 +3270,72 @@ fn project_data_constructor_target(
         constructor: constructor.clone(),
         construction,
     })
+}
+
+fn collect_block_target_sites(
+    shape: &telos_semantic::advisory::ValueShape,
+    out: &mut Vec<telos_semantic::identity::SourceSiteId>,
+) -> bool {
+    match shape {
+        telos_semantic::advisory::ValueShape::BlockSite(site) => {
+            out.push(site.clone());
+            true
+        }
+        telos_semantic::advisory::ValueShape::Union(alternatives) => {
+            !alternatives.is_empty() && alternatives.iter().all(|shape| collect_block_target_sites(shape, out))
+        }
+        _ => false,
+    }
+}
+
+fn source_site_owner_module(owner: &telos_semantic::identity::SourceOwner) -> ModuleId {
+    match owner {
+        telos_semantic::identity::SourceOwner::Module(module) => module.clone(),
+        telos_semantic::identity::SourceOwner::Callable(callable) => callable.module().clone(),
+    }
+}
+
+fn project_higher_order_call_candidates(
+    module: &ModuleId,
+    snapshot: &SemanticSnapshot,
+    block_specializations: &BTreeMap<SourceRange, HigherOrderBlockSpecializationSpec>,
+) -> BTreeMap<SourceRange, HigherOrderCallCandidateLoweringSpec> {
+    let Some(shard) = snapshot.advisory().module(module) else {
+        return BTreeMap::new();
+    };
+    let mut projected = BTreeMap::new();
+    for (call_site_id, fact) in shard.higher_order_calls.iter() {
+        let Some(call_site) = snapshot.source_site(call_site_id) else {
+            continue;
+        };
+        let mut target_ids = Vec::new();
+        if !collect_block_target_sites(&fact.shape, &mut target_ids) {
+            continue;
+        }
+        target_ids.sort();
+        target_ids.dedup();
+        let mut targets = Vec::with_capacity(target_ids.len());
+        let mut complete = true;
+        for target_id in target_ids {
+            let Some(target_site) = snapshot.source_site(&target_id) else {
+                complete = false;
+                break;
+            };
+            targets.push(HigherOrderBlockTargetLoweringSpec {
+                module: source_site_owner_module(&target_id.owner),
+                range: target_site.range,
+                specialization: block_specializations.get(&target_site.range).cloned(),
+                site: target_id,
+            });
+        }
+        if complete && !targets.is_empty() {
+            projected.insert(
+                call_site.range,
+                HigherOrderCallCandidateLoweringSpec { targets: targets.into_boxed_slice() },
+            );
+        }
+    }
+    projected
 }
 
 /// Projects formal snapshot products into an immutable `ModuleLoweringSemantics` bundle.
@@ -4775,6 +4873,9 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
         }
     }
 
+    let higher_order_block_specializations = source_program.map(higher_order_block_specializations).unwrap_or_default();
+    let higher_order_call_candidates = project_higher_order_call_candidates(module, snapshot, &higher_order_block_specializations);
+
     let runtime_intrinsics = project_runtime_intrinsics(
         module.project.is_universe(),
         &source_id,
@@ -4844,6 +4945,7 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
         known_invalid_positional_expansions,
         sequence_literals,
         block_types,
+        higher_order_call_candidates,
         type_tests,
         unreachable_statements,
         detached_methods,
@@ -7679,7 +7781,7 @@ fn static_product_label(label: &telos_ast::ast::ProductLabel) -> Option<Box<str>
 
 trait AstSiteSink {
     fn push(&mut self, source: AnonymousProductSource);
-    fn record_block(&mut self, _range: SourceRange) {}
+    fn record_block(&mut self, _block: &telos_ast::ast::BlockExpr) {}
     fn include_declarations(&self) -> bool {
         false
     }
@@ -7698,12 +7800,76 @@ struct BlockRangeSink {
 
 impl AstSiteSink for BlockRangeSink {
     fn push(&mut self, _: AnonymousProductSource) {}
-    fn record_block(&mut self, range: SourceRange) {
-        self.ranges.insert(range);
+    fn record_block(&mut self, block: &telos_ast::ast::BlockExpr) {
+        self.ranges.insert(block.range);
     }
     fn include_declarations(&self) -> bool {
         true
     }
+}
+
+#[derive(Default)]
+struct HigherOrderBlockSpecializationSink {
+    specs: BTreeMap<SourceRange, HigherOrderBlockSpecializationSpec>,
+}
+
+impl AstSiteSink for HigherOrderBlockSpecializationSink {
+    fn push(&mut self, _: AnonymousProductSource) {}
+    fn record_block(&mut self, block: &telos_ast::ast::BlockExpr) {
+        if let Some(spec) = classify_higher_order_block_specialization(block) {
+            self.specs.insert(block.range, spec);
+        }
+    }
+    fn include_declarations(&self) -> bool {
+        true
+    }
+}
+
+fn classify_higher_order_block_specialization(
+    block: &telos_ast::ast::BlockExpr,
+) -> Option<HigherOrderBlockSpecializationSpec> {
+    if block.params.positional_rest.is_some() || block.body.len() != 1 {
+        return None;
+    }
+    let telos_ast::ast::Statement::Expr { expr, .. } = &block.body[0] else {
+        return None;
+    };
+    if !higher_order_expr_reads_only_parameters(expr, &block.params) {
+        return None;
+    }
+    Some(HigherOrderBlockSpecializationSpec {
+        fixed_arity: u16::try_from(block.params.fixed.len()).ok()?,
+    })
+}
+
+fn higher_order_expr_reads_only_parameters(
+    expr: &telos_ast::ast::Expr,
+    params: &telos_ast::ast::ClosureParameters,
+) -> bool {
+    use telos_ast::ast::Expr;
+    match expr {
+        Expr::Char { .. }
+        | Expr::Int { .. }
+        | Expr::Float { .. }
+        | Expr::Imaginary { .. }
+        | Expr::String { .. }
+        | Expr::Boolean { .. }
+        | Expr::Symbol(_) => true,
+        Expr::Var { value, .. } => params.fixed.iter().any(|parameter| parameter.name == *value),
+        // Removing a real block frame changes traceback provenance if the
+        // inlined body can raise. Until inline-origin metadata exists, keep
+        // the executable lane to leaves that cannot perform user/runtime
+        // operations after argument evaluation.
+        _ => false,
+    }
+}
+
+fn higher_order_block_specializations(
+    program: &telos_ast::ast::Program,
+) -> BTreeMap<SourceRange, HigherOrderBlockSpecializationSpec> {
+    let mut sink = HigherOrderBlockSpecializationSink::default();
+    collect_anonymous_product_statements(&program.statements, &mut sink);
+    sink.specs
 }
 
 fn collect_anonymous_product_expr<S: AstSiteSink>(expr: &telos_ast::ast::Expr, out: &mut S) {
@@ -7879,7 +8045,7 @@ fn collect_anonymous_product_expr<S: AstSiteSink>(expr: &telos_ast::ast::Expr, o
             collect_anonymous_product_expr(&e.value, out);
         }
         Expr::Block(e) => {
-            out.record_block(e.range);
+            out.record_block(e);
             collect_anonymous_product_statements(&e.body, out);
         }
         Expr::AssociatedLookup(e) => collect_anonymous_product_expr(&e.receiver, out),
@@ -12725,6 +12891,71 @@ mod tests {
             .find(|(_, binding)| binding.native_key == Some(key))
             .map(|(callable, _)| callable.clone())
             .expect("canonical Number::*(_) Int arm must exist in runtime intrinsic registry")
+    }
+
+    #[test]
+    fn higher_order_call_candidates_project_snapshot_local_block_targets() {
+        let source = r#"
+class Service {
+  init Self() { }
+  apply(_ f: (Int) -> Int) -> Int { f.call(1) }
+}
+class Probe {
+  run() -> Int { Service().apply(|x| { x }) }
+}
+"#;
+        let lowering = lower_source_for_runtime_intrinsic_test(source);
+        assert_eq!(lowering.higher_order_call_candidates.len(), 1, "{:#?}", lowering.higher_order_call_candidates);
+        let (call_range, candidate) = lowering.higher_order_call_candidates.iter().next().expect("one HOF call candidate");
+        let call_offset = source.find("f.call").expect("higher-order call source");
+        assert!(call_range.start <= call_offset && call_offset < call_range.end, "call range {call_range:?} must cover f.call");
+        assert_eq!(candidate.targets.len(), 1);
+        let target = &candidate.targets[0];
+        assert_eq!(target.specialization.as_ref().map(|spec| spec.fixed_arity), Some(1));
+        let block_offset = source.find("|x| { x }").expect("block literal source");
+        assert!(target.range.start <= block_offset && block_offset < target.range.end, "target range {:?} must cover callback block", target.range);
+    }
+
+    #[test]
+    fn higher_order_call_candidate_keeps_potentially_raising_arithmetic_block_out_of_frame_elision() {
+        let source = r#"
+class Service {
+  init Self() { }
+  apply(_ f: (Int) -> Int) -> Int { f.call(1) }
+}
+class Probe {
+  run() -> Int { Service().apply(|x| { x + 1 }) }
+}
+"#;
+        let lowering = lower_source_for_runtime_intrinsic_test(source);
+        assert_eq!(lowering.higher_order_call_candidates.len(), 1);
+        let candidate = lowering.higher_order_call_candidates.values().next().expect("one HOF call candidate");
+        assert_eq!(candidate.targets.len(), 1);
+        assert!(
+            candidate.targets[0].specialization.is_none(),
+            "arithmetic callback must retain its real block frame until inline traceback provenance exists"
+        );
+    }
+
+    #[test]
+    fn higher_order_call_candidate_keeps_captured_block_out_of_specialization_lane() {
+        let source = r#"
+class Service {
+  init Self() { }
+  apply(_ f: (Int) -> Int) -> Int { f.call(1) }
+}
+class Probe {
+  run() -> Int {
+    let offset = 7
+    Service().apply(|x| { x + offset })
+  }
+}
+"#;
+        let lowering = lower_source_for_runtime_intrinsic_test(source);
+        assert_eq!(lowering.higher_order_call_candidates.len(), 1);
+        let candidate = lowering.higher_order_call_candidates.values().next().expect("one HOF call candidate");
+        assert_eq!(candidate.targets.len(), 1);
+        assert!(candidate.targets[0].specialization.is_none(), "captured block must retain ordinary closure environment");
     }
 
     #[test]

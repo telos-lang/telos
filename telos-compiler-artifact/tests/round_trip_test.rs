@@ -755,6 +755,31 @@ fn metadata_type_owner_availability_requires_its_persisted_runtime_requirement()
         error.to_string().contains("availability witness has no matching runtime requirement"),
         "{error}"
     );
+    // V5 indexed validation must agree with the prior V3 linear authority
+    // predicate, including exact range, ownership, and orphan-witness failures.
+    let indexed = telos_compiler_artifact::module_world_v5::ModuleWorldV5::from(restored_module.clone());
+    let valid = &restored_semantic.module_execution_authority;
+    let mut wrong_range = valid.clone();
+    wrong_range.runtime_requirements[0].range.start += 1;
+    let mut wrong_owner = valid.clone();
+    wrong_owner.runtime_requirements[0].provenance.consumer = wrong_owner.runtime_requirements[0].dependency.clone();
+    for candidate in [valid, &missing_authority, &wrong_range, &wrong_owner] {
+        let expected = restored_module.validate_execution_authority(candidate);
+        let mut budget = AllocationBudget::new(1024 * 1024);
+        let actual = indexed.validate_execution_authority_with_allocation_budget(candidate, &mut budget);
+        assert_eq!(actual.is_ok(), expected.is_ok());
+        if let (Err(a), Err(b)) = (actual, expected) {
+            // The V1 and V2 diagnostic witness Debug payloads encode module
+            // references differently. Compare the rejection category.
+            let a = a.to_string();
+            let b = b.to_string();
+            assert_eq!(a.split(": RuntimeAvailabilityWitness").next(), b.split(": RuntimeAvailabilityWitness").next());
+        }
+        assert!(budget.requested() > 0);
+    }
+    let mut empty_budget = AllocationBudget::new(0);
+    assert!(indexed.validate_execution_authority_with_allocation_budget(valid, &mut empty_budget).is_err());
+
 }
 
 fn assert_v4_validation_matches_projected_v3(world: &SemanticWorldV4, case: &str, expected_valid: bool) {

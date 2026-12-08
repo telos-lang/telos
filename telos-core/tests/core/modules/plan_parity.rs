@@ -343,6 +343,41 @@ fn corrupt_or_foreign_artifact_authority_fails_without_source_fallback() {
 }
 
 #[test]
+fn authenticated_transport_is_local_to_one_admission_and_limit_policy() {
+    use telos_core::modules::package_executable::load_package_telosc;
+
+    let fixture = Fixture::new();
+    let load = |limits: &ValidationLimits| load_package_telosc(&fixture.keys_path, &fixture.universe, &[], limits);
+    let admitted = load(&fixture.limits).expect("first valid admission");
+    assert!(admitted.is_executable());
+    let modules = admitted.modules();
+
+    // The same path after mutation is a new admission, not a reusable receipt.
+    let mut corrupt = fixture.keys_bytes.clone();
+    let middle = corrupt.len() / 2;
+    corrupt[middle] ^= 0xff;
+    std::fs::write(&fixture.keys_path, corrupt).expect("replace fixture artifact with corrupt bytes");
+    assert!(load(&fixture.limits).is_err());
+    std::fs::write(&fixture.keys_path, &fixture.keys_bytes).expect("restore fixture artifact");
+
+    let smaller = ValidationLimits {
+        max_artifact_bytes: fixture.keys_bytes.len() as u64 - 1,
+        ..fixture.limits
+    };
+    assert!(load(&smaller).is_err(), "prior admission cannot authorize a lower size limit");
+    let allocation_limited = ValidationLimits {
+        max_total_allocation_bytes: 1,
+        ..fixture.limits
+    };
+    assert!(load(&allocation_limited).is_err(), "prior admission cannot authorize a lower allocation limit");
+
+    let restored = load(&fixture.limits).expect("valid bytes still admit after failure");
+    assert_eq!(restored.modules(), modules);
+    assert_eq!(restored.project, admitted.project);
+    assert!(restored.is_executable());
+}
+
+#[test]
 fn plan_naming_a_different_universe_is_rejected() {
     let fixture = Fixture::new();
     let mut plan = fixture.plan(fixture.keys_digest(), fixture.keys_path.clone());
@@ -385,6 +420,19 @@ fn package_incremental_reconstruction_matches_cold_across_edits() {
     assert!(matches!(initial.disposition, Disposition::Cold(_)));
     let initial_bytes = std::fs::read(&destination).unwrap();
 
+    // Check-only capture may acquire the prior typed generation, but must not
+    // bless changed source or replace the full-build generation.
+    check_package_with_state(&validated, &fixture.universe, &fixture.limits, &state_path).unwrap();
+    let main_path = fixture.app_dir.join("src/main.telos");
+    let original_main = std::fs::read(&main_path).unwrap();
+    std::fs::write(&main_path, "import app.helper\nlet answer: Int = \"not an int\"\nSystem.print(answer)\n").unwrap();
+    assert!(check_package(&validated, &fixture.universe, &fixture.limits).is_err());
+    assert!(check_package_with_state(&validated, &fixture.universe, &fixture.limits, &state_path).is_err());
+    assert!(check_package_with_state_and_prior_reuse(&validated, &fixture.universe, &fixture.limits, &state_path).is_err());
+    std::fs::write(&main_path, &original_main).unwrap();
+    assert_eq!(std::fs::read(&destination).unwrap(), initial_bytes);
+    check_package_with_state(&validated, &fixture.universe, &fixture.limits, &state_path).unwrap();
+
     // 2. No-op rebuild.
     let noop = build_package_artifact_incremental(&validated, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
     assert_eq!(noop.disposition, Disposition::Unchanged);
@@ -396,6 +444,26 @@ fn package_incremental_reconstruction_matches_cold_across_edits() {
         "import app.helper\nlet answer = helper.Helper.value.toString() + \"!\"\nSystem.print(answer)\n",
     )
     .unwrap();
+    check_package(&validated, &fixture.universe, &fixture.limits).unwrap();
+    check_package_with_state(&validated, &fixture.universe, &fixture.limits, &state_path).unwrap();
+    #[cfg(feature = "perf-observability")]
+    let prior_check_recorder = telos_observability::PerfRecorder::new(telos_observability::PerfRunMetadata::new(
+        "changed-source-prefix-reuse", telos_observability::ObservabilityLevel::Detailed,
+    ));
+    #[cfg(feature = "perf-observability")]
+    let prior_check_context = prior_check_recorder.context().install_current_thread();
+    check_package_with_state_and_prior_reuse(&validated, &fixture.universe, &fixture.limits, &state_path).unwrap();
+    #[cfg(feature = "perf-observability")]
+    {
+        drop(prior_check_context);
+        let report = prior_check_recorder.report();
+        let admissions = report.spans.iter().filter(|span| span.phase == telos_observability::PerfPhase::ArtifactAdmissionSet).collect::<Vec<_>>();
+        eprintln!("changed-source check: {} admission sets, tags={:?}", admissions.len(), admissions.iter().map(|span| &span.tags).collect::<Vec<_>>());
+        assert_eq!(admissions.len(), 1, "exact admitted prior dependency prefix should not be admitted twice");
+        assert_eq!(admissions[0].tags.get("artifact_count").map(String::as_str), Some("2"), "prior root and dependency must both be admitted");
+        assert!(report.spans.iter().any(|span| span.phase == telos_observability::PerfPhase::PackageCapture), "changed source must execute semantic capture");
+    }
+    assert_eq!(std::fs::read(&destination).unwrap(), initial_bytes, "check must not publish a new executable");
     let body_inc = build_package_artifact_incremental(&validated, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
     assert_eq!(body_inc.disposition, Disposition::Incremental, "expected incremental disposition, got {:?}", body_inc.disposition);
     assert!(
@@ -443,7 +511,8 @@ fn package_incremental_reconstruction_matches_cold_across_edits() {
     std::fs::write(fixture.app_dir.join("src/.telos"), "expose .main\nexpose .helper\n").unwrap();
     std::fs::remove_file(fixture.app_dir.join("src/extra.telos")).unwrap();
     let remove_inc = build_package_artifact_incremental(&validated, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
-    assert_eq!(remove_inc.disposition, Disposition::Incremental);
+    assert_eq!(remove_inc.disposition, Disposition::Restored);
+    assert!(remove_inc.stats.queries_recomputed.is_empty());
     let remove_inc_bytes = std::fs::read(&destination).unwrap();
     build_package_artifact_incremental(&cold_validated, &fixture.universe, &fixture.limits, &options, &cold_state_path, true).unwrap();
     assert_eq!(remove_inc_bytes, std::fs::read(&cold_destination).unwrap(), "remove module incremental != cold");

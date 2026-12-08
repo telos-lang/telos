@@ -2275,7 +2275,11 @@ fn link_analyze_finalize_in_session(
         compile_mode,
         session: semantic_session,
     } = settings;
-    let semantic = Arc::new(linker.link_semantic(entry.clone(), resolved)?);
+    let semantic = Arc::new(crate::perf_span_result!(
+        telos_observability::PerfPhase::Link,
+        || linker.link_semantic(entry.clone(), resolved),
+        |_| telos_observability::PerfOutcome::LinkError,
+    )?);
     let attribute_execution_mode = semantic_attribute_execution_mode(compile_mode);
     let semantic_input = telos_semantic::SemanticWorkspaceInput::new(semantic.to_unfinalized_program(), sources.clone(), generation)
         .with_semantic_linked(semantic.clone())
@@ -2289,16 +2293,26 @@ fn link_analyze_finalize_in_session(
             &mut owned_semantic_session
         }
     };
-    let snapshot = semantic_session
-        .update_with_budget_and_cancel(
-            semantic_input,
-            telos_semantic::db::QueryBudget::default(),
-            &telos_semantic::db::CancellationToken::new(),
-        )
-        .map_err(telos_semantic::SemanticUpdateFailure::from)?
-        .snapshot;
+    let snapshot = crate::perf_span_result!(
+        telos_observability::PerfPhase::SemanticUpdate,
+        || {
+            semantic_session
+                .update_with_budget_and_cancel(
+                    semantic_input,
+                    telos_semantic::db::QueryBudget::default(),
+                    &telos_semantic::db::CancellationToken::new(),
+                )
+                .map_err(telos_semantic::SemanticUpdateFailure::from)
+        },
+        |_| telos_observability::PerfOutcome::SemanticError,
+    )?
+    .snapshot;
 
-    let executable = finalize_analyzed_link_with_availability(linker, semantic.as_ref(), &snapshot, sources, runtime_modules, availability)?;
+    let executable = crate::perf_span_result!(
+        telos_observability::PerfPhase::PackageExecutableFinalize,
+        || finalize_analyzed_link_with_availability(linker, semantic.as_ref(), &snapshot, sources, runtime_modules, availability),
+        |_| telos_observability::PerfOutcome::OtherFailure,
+    )?;
     Ok((executable, snapshot))
 }
 
@@ -3242,6 +3256,7 @@ impl ProgramCompiler {
         let mut runtime_root_specs = Vec::<(ModuleId, SourceRange, telos_semantic::types::id::TypeId, String)>::new();
         let mut runtime_data_root_specs = Vec::<(ModuleId, telos_semantic::types::id::TypeId, String)>::new();
         let mut runtime_route_root_specs = Vec::<(ModuleId, telos_semantic::types::id::TypeId, String)>::new();
+        let mut unordered_runtime_route_roots = Vec::<(ModuleId, &'static str, BTreeSet<TypeId>)>::new();
         let mut runtime_call_root_specs = Vec::<RuntimeCallRootSpec>::new();
         let mut runtime_trait_root_specs = Vec::<RuntimeTraitEnvironmentRootSpec>::new();
         let mut runtime_trait_root_seen = BTreeSet::new();
@@ -3397,12 +3412,8 @@ impl ProgramCompiler {
                     type_test_targets.insert(ty);
                 }
             }
-            for (ordinal, surface) in caller_surfaces.into_iter().enumerate() {
-                runtime_route_root_specs.push((id.clone(), surface, format!("caller-surface-{ordinal}")));
-            }
-            for (ordinal, target) in type_test_targets.into_iter().enumerate() {
-                runtime_route_root_specs.push((id.clone(), target, format!("type-test-target-{ordinal}")));
-            }
+            unordered_runtime_route_roots.push((id.clone(), "caller-surface", caller_surfaces));
+            unordered_runtime_route_roots.push((id.clone(), "type-test-target", type_test_targets));
             for &(callable, analysis) in module_analyses {
                 for expression in analysis.expressions.values() {
                     if let Some(realization) = expression.contextual_realization.as_ref() {
@@ -3699,6 +3710,36 @@ impl ProgramCompiler {
             || telos_semantic::metadata::stable_identity::StableIdentityContext::new(&analyzed.project_universe),
             |(_, context, _)| context,
         );
+        // These two root censuses are sets, not source-position sequences.
+        // Order their ordinals by portable type meaning before the real
+        // metadata exporter allocates any pool entries. Keep the scratch
+        // fingerprint exporter separate so its traversal cannot affect pool ids.
+        {
+            let mut order = telos_semantic::metadata::MetadataExporter::new(
+                &forward_type_store,
+                Some(analyzed.semantic.declarations()),
+                Some(analyzed.semantic.callable_signatures().as_ref()),
+                None,
+                options.metadata_profile,
+            )
+            .with_identity_context(identity_context)
+            .with_algebraic_semantics(&analyzed.semantic.data_semantics, &analyzed.semantic.enum_semantics)
+            .with_associated_static_domains(analyzed.semantic.associated_static_domains.as_ref())
+            .with_aliases(analyzed.semantic.type_aliases.as_ref())
+            .with_class_instantiation(&analyzed.semantic.class_instantiation)
+            .with_static_definitions(analyzed.semantic.static_definitions());
+            for (module, family, roots) in unordered_runtime_route_roots {
+                let mut keyed = roots.into_iter().map(|ty| {
+                    let fingerprint = order.type_fingerprint(ty)
+                        .map_err(|error| ProgramCompileError::Io(format!("metadata root ordering error in {module}: {error}")))?;
+                    Ok((fingerprint, ty))
+                }).collect::<Result<Vec<_>, ProgramCompileError>>()?;
+                keyed.sort_unstable_by_key(|(fingerprint, _)| *fingerprint);
+                for (ordinal, (_, ty)) in keyed.into_iter().enumerate() {
+                    runtime_route_root_specs.push((module.clone(), ty, format!("{family}-{ordinal}")));
+                }
+            }
+        }
         // Canonicalize producers before any metadata pool allocation. Positional
         // root references and their runtime recipes must share this exact order.
         use telos_semantic::metadata::stable_identity::{

@@ -164,26 +164,39 @@ impl ResolvedProject {
     /// File paths are sorted before hashing so filesystem enumeration order and
     /// project-graph allocation order cannot affect durable identity.
     pub fn revision_fingerprint(&self) -> crate::identity::ProjectRevisionFingerprint {
+        revision_fingerprint_for_source_root(&self.source_root).0
+    }
+
+    /// Computes the same revision fingerprint, with file and successful-read
+    /// byte counts for bounded capture diagnostics.
+    pub fn revision_fingerprint_with_stats(&self) -> (crate::identity::ProjectRevisionFingerprint, u64, u64) {
         revision_fingerprint_for_source_root(&self.source_root)
     }
 }
 
-fn revision_fingerprint_for_source_root(source_root: &Path) -> crate::identity::ProjectRevisionFingerprint {
+fn revision_fingerprint_for_source_root(source_root: &Path) -> (crate::identity::ProjectRevisionFingerprint, u64, u64) {
     let mut files = Vec::new();
     collect_source_files(source_root, &mut files);
     files.sort();
 
     let mut state = 0x6c62272e07bb014262b821756295c58du128;
+    let file_count = files.len() as u64;
+    let mut bytes_read = 0u64;
     for path in files {
         let relative = path.strip_prefix(source_root).unwrap_or(&path);
         update_revision_hash(&mut state, relative.to_string_lossy().as_bytes());
         if let Ok(bytes) = std::fs::read(&path) {
+            bytes_read = bytes_read.saturating_add(bytes.len() as u64);
             update_revision_hash(&mut state, &bytes);
         } else {
             update_revision_hash(&mut state, b"<unreadable>");
         }
     }
-    crate::identity::ProjectRevisionFingerprint::from_bytes(state.to_be_bytes())
+    (
+        crate::identity::ProjectRevisionFingerprint::from_bytes(state.to_be_bytes()),
+        file_count,
+        bytes_read,
+    )
 }
 
 fn collect_source_files(root: &Path, files: &mut Vec<PathBuf>) {
