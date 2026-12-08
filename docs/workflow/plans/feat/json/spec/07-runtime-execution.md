@@ -99,11 +99,17 @@ An unescaped input String can take a fast path. Escaped input decodes directly i
 
 The semantic contract does not require a particular allocation strategy.
 
+## Dynamic container construction
+
+`json.Array` and `json.Object` are immutable published values even if the parser uses private mutable builders internally. The construction path must not expose a partially built container or retain caller-visible aliases to mutable backing storage.
+
+The dynamic parser therefore follows the same all-or-nothing value-publication principle as typed product decoding: parse/build privately, then publish the completed JSON value.
+
 ## Raw
 
-`json.Raw` stores one validated JSON source value and supports direct re-emission without parsing into `json.Value`.
+`json.Raw` stores one validated JSON source value as logically immutable source octets and supports direct re-emission without parsing into `json.Value`.
 
-A typed product component of type Raw may capture the exact source representation of the nested JSON value after validating it.
+A typed product component of type Raw may capture the exact source representation of the nested JSON value after validating it. If mutable `Bytes` storage is used internally, the captured bytes are privately owned/copy-isolated and never exposed as mutable backing.
 
 Raw construction is always validated through public APIs.
 

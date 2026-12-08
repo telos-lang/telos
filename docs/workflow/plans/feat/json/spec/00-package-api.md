@@ -19,6 +19,7 @@ The package must not make generic names such as `parse` or `stringify` globally 
 The initial package surface contains the following semantic types:
 
 - `json.Value` — fully materialized dynamic JSON value;
+- `json.Array` — immutable runtime-sized ordered JSON-value sequence;
 - `json.Object` — immutable dynamic JSON object with String keys;
 - `json.Number` — exact JSON number representation;
 - `json.Null` — canonical singleton JSON-null type;

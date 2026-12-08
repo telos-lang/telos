@@ -68,8 +68,8 @@ data Value {
   Boolean(_ value: Bool)
   Number(_ value: Number)
   String(_ value: String)
-  Array(_ values: List<Value>)
-  Object(_ value: Object)
+  Array(_ value: json.Array)
+  Object(_ value: json.Object)
 }
 ```
 
@@ -81,9 +81,24 @@ json.Value::Null(json.Null::Null)
 
 just as parsing a JSON boolean produces a `Value::Boolean(Bool)`.
 
-The concrete sequence type used by `Array` may change for performance without changing the semantic model.
+`json.Array` is a dedicated immutable runtime-sized sequence of `json.Value`. It is not Universe `List<T>` (which is mutable) and it is not the statically dimensioned `Vector<T,N>`. Its physical backing is private and may use mutable builder storage during construction so long as no mutability or allocation identity is observable after publication.
 
 `json.Value` is not `Dynamic`. Every reachable value is guaranteed to belong to the JSON algebra.
+
+## Array semantics
+
+`json.Array` is a dedicated immutable value collection.
+
+Required semantics:
+
+- runtime-determined length;
+- zero-based ordered access;
+- semantic equality by length and corresponding `json.Value` equality;
+- no public mutation;
+- iteration in element order;
+- private representation, including freedom to use a compact contiguous or persistent backing.
+
+A parser may construct an array through a private mutable builder and freeze/publish only the completed `json.Array`.
 
 ## Object semantics
 
@@ -135,11 +150,11 @@ Numeric equality may follow exact mathematical value, with positive and negative
 
 ## Raw values
 
-`json.Raw` owns UTF-8 source bytes that have already been validated as exactly one complete JSON value under the standard profile.
+`json.Raw` logically owns an immutable UTF-8 octet sequence that has already been validated as exactly one complete JSON value under the standard profile.
 
 Its invariant is stronger than String or Bytes. Public construction therefore validates input.
 
-Raw preserves the captured source representation for verbatim re-emission, including whitespace, number spellings, String escape spellings, and member order.
+Raw preserves the captured source representation for verbatim re-emission, including whitespace, number spellings, String escape spellings, and member order. Its implementation may use a privately owned copied `Bytes` buffer, but mutable Universe `Bytes` must never be exposed in a way that can invalidate the Raw value after validation.
 
 For `raw(String)`, the source String is UTF-8 encoded without semantic rewriting before validation/capture.
 
