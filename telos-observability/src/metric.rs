@@ -292,6 +292,9 @@ pub enum PerfCounter {
     DependencyStateCopyEntries,
     DependencyStateCopyBytes,
     PriorObjectReadCount,
+    HistoricalGenerationLookupCount,
+    HistoricalGenerationRestoreCount,
+    HistoricalGenerationRejectCount,
     PriorQueryGraphLoadCount,
     TypeParameterHistoryScans,
     TypeParameterHistoryUnrelatedVisited,
@@ -321,6 +324,8 @@ pub enum PerfCounter {
     CallableBodyDirectReuse,
     CallableBodyRevalidatedReuse,
     CallableBodyRelocatedReuse,
+    /// A detached prior checked value was validated and installed before its provider.
+    CallableBodyAcquiredPriorValue,
     CallableBodyRecomputed,
     CallableBodyBlocked,
     CallableBodyBudgetExceeded,

@@ -9,7 +9,6 @@
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_core::modules::canonical_artifact::{LoadedUniverseArtifact, load_universe_telosc};
 use telos_core::toolchain::{ResolvedToolchainAuthority, ResolvedUniverseArtifact};
@@ -127,12 +126,18 @@ impl Toolchain {
     ///
     /// Fails when the definition or Universe is unreadable, malformed, or invalid.
     pub fn load(directory: &Path) -> Result<Self, ToolchainError> {
+        crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonToolchainLoad, || Self::load_inner(directory),)
+    }
+
+    fn load_inner(directory: &Path) -> Result<Self, ToolchainError> {
         let definition_path = directory.join(TOOLCHAIN_FILE);
-        let text = std::fs::read_to_string(&definition_path).map_err(|error| ToolchainError::Unreadable {
-            path: definition_path.clone(),
-            error: error.to_string(),
-        })?;
-        let raw: RawToolchain = toml::from_str(&text).map_err(|error| ToolchainError::Invalid(error.message().to_owned()))?;
+        let raw: RawToolchain = crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonToolchainDefinition, || {
+            let text = std::fs::read_to_string(&definition_path).map_err(|error| ToolchainError::Unreadable {
+                path: definition_path.clone(),
+                error: error.to_string(),
+            })?;
+            toml::from_str(&text).map_err(|error| ToolchainError::Invalid(error.message().to_owned()))
+        },)?;
         if raw.id.is_empty() || raw.compatibility.is_empty() {
             return Err(ToolchainError::Invalid("`id` and `compatibility` must not be empty".into()));
         }
@@ -146,12 +151,14 @@ impl Toolchain {
             path: universe_path.clone(),
             error,
         };
-        let bytes = std::fs::read(&universe_path).map_err(|error| universe_error(error.to_string()))?;
-        let digest = TeloscContainerView::parse(&bytes, &limits)
-            .map_err(|error| universe_error(error.to_string()))?
-            .header()
-            .artifact_digest;
-        let universe = load_universe_telosc(&universe_path, &limits).map_err(|error| universe_error(error.to_string()))?;
+        let universe = crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonUniverseLoad, || load_universe_telosc(
+            &universe_path,
+            &limits
+        )
+        .map_err(|error| universe_error(error.to_string())),)?;
+        // Use the authenticated header of the very artifact we loaded. Reading
+        // and parsing the path again is redundant and can race replacement.
+        let digest = universe.artifact_digest();
         for (kind, digests) in [
             (telos_modules::TestingFrameworkPackage::Testkit, raw.testing_framework_artifacts.testkit),
             (telos_modules::TestingFrameworkPackage::Hypothesis, raw.testing_framework_artifacts.hypothesis),

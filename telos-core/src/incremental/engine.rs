@@ -77,6 +77,8 @@ pub enum BuildError<E = String> {
 pub enum Disposition {
     /// Current generation is fresh. Nothing was compiled or written.
     Unchanged,
+    /// A retained exact-input generation was admitted and made current without compilation.
+    Restored,
     /// Reassembled artifact from existing products (container change only).
     Reassembled,
     /// Re-lowered executable products from existing semantic world.
@@ -185,6 +187,46 @@ pub struct ResolvedDependencyArtifact {
     pub interface_digest: ArtifactDigest,
 }
 
+/// A prior semantic generation independently admitted under the current exact
+/// dependency closure. Changed source inputs can seed revalidation, but never
+/// authorize an unchanged-check result.
+#[derive(Debug)]
+pub enum SemanticPrior<P> {
+    Unavailable,
+    Fresh(P),
+    ChangedSources(P),
+}
+
+/// Classifies dependency changes without treating the module-world digest as
+/// complete semantic interface authority. Only Exact authorizes existing reuse.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DependencyChange {
+    Exact,
+    SameModuleWorld,
+    InterfaceOrTopologyChanged,
+}
+
+/// Manifest dependency names, artifact digests and module-world digests are
+/// compared independently. Duplicate names and changed Universe/configuration
+/// are conservatively excluded from the same-module-world candidate class.
+pub fn classify_dependency_changes(previous: &[super::manifest::DependencyManifestEntry], current: &[ResolvedDependencyArtifact]) -> DependencyChange {
+    let mut old = previous.iter().map(|d| (&d.name, d.artifact_digest, d.interface_digest)).collect::<Vec<_>>();
+    let mut new = current.iter().map(|d| (&d.name, d.artifact_digest, d.interface_digest)).collect::<Vec<_>>();
+    old.sort_unstable();
+    new.sort_unstable();
+    if old == new {
+        return DependencyChange::Exact;
+    }
+    if old.len() != new.len() || old.windows(2).any(|w| w[0].0 == w[1].0) || new.windows(2).any(|w| w[0].0 == w[1].0) {
+        return DependencyChange::InterfaceOrTopologyChanged;
+    }
+    if old.iter().zip(&new).all(|(a, b)| a.0 == b.0 && a.2 == b.2 && (!a.0.starts_with('@') || a.1 == b.1)) {
+        DependencyChange::SameModuleWorld
+    } else {
+        DependencyChange::InterfaceOrTopologyChanged
+    }
+}
+
 /// Build request specifying inputs, options, and target directories.
 #[derive(Clone, Debug)]
 pub struct BuildRequest<'a> {
@@ -277,6 +319,7 @@ impl IncrementalBuilder {
         self.build_inner(
             request,
             false,
+            false,
             |request, staging, _prior: Option<&PriorBuild<'_, ()>>| {
                 compiler(request, staging).map(|bytes| CompiledArtifact {
                     bytes,
@@ -296,7 +339,7 @@ impl IncrementalBuilder {
         F: FnOnce(&BuildRequest<'_>, &Path, Option<&PriorBuild<'_, ()>>) -> Result<CompiledArtifact, E>,
         E: std::fmt::Display + std::fmt::Debug,
     {
-        self.build_inner(request, true, compiler, |_, _| Ok(()), |_, _| Ok(()))
+        self.build_inner(request, true, false, compiler, |_, _| Ok(()), |_, _| Ok(()))
     }
 
     /// Validates cached compiler products under the package lock before either
@@ -314,13 +357,22 @@ impl IncrementalBuilder {
         V: FnOnce(&GenerationManifest, &[u8]) -> Result<(), String>,
         E: std::fmt::Display + std::fmt::Debug,
     {
-        self.build_inner(request, true, compiler, validate_cached, |_, _| Ok(()))
+        let mut validate_cached = Some(validate_cached);
+        self.build_inner(
+            request,
+            true,
+            false,
+            compiler,
+            |manifest, bytes| validate_cached.take().expect("single prior validation")(manifest, bytes),
+            |_, _| Ok(()),
+        )
     }
 
     /// Typed variant of [`Self::build_with_validated_incremental_compiler`] that
     /// checks manifest-only warm-start eligibility before reading prior bytes
     /// and threads a non-forgeable typed receipt `P` from `validate_cached`
-    /// directly into `compiler`.
+    /// directly into `compiler`. Exact historical generations are tried first;
+    /// rejection can invoke validation again for the current warm prior.
     pub fn build_with_typed_validated_incremental_compiler<P, F, V, W, E>(
         &self,
         request: &BuildRequest<'_>,
@@ -330,11 +382,11 @@ impl IncrementalBuilder {
     ) -> Result<BuildReport, BuildError<E>>
     where
         F: FnOnce(&BuildRequest<'_>, &Path, Option<&PriorBuild<'_, P>>) -> Result<CompiledArtifact, E>,
-        V: FnOnce(&GenerationManifest, &[u8]) -> Result<P, String>,
+        V: FnMut(&GenerationManifest, &[u8]) -> Result<P, String>,
         W: FnOnce(&GenerationManifest, &Disposition) -> Result<(), String>,
         E: std::fmt::Display + std::fmt::Debug,
     {
-        self.build_inner(request, true, compiler, validate_cached, check_warm_eligible)
+        self.build_inner(request, true, true, compiler, validate_cached, check_warm_eligible)
     }
 
     /// Runs a cold/no-op compiler that returns artifact provenance and metrics.
@@ -344,6 +396,7 @@ impl IncrementalBuilder {
     {
         self.build_inner(
             request,
+            false,
             false,
             |request, staging, _: Option<&PriorBuild<'_, ()>>| compiler(request, staging),
             |_, _| Ok(()),
@@ -365,13 +418,30 @@ impl IncrementalBuilder {
     where
         V: FnOnce(&GenerationManifest, &[u8]) -> Result<(), String>,
     {
+        Ok(matches!(self.probe_semantic_prior_impl(request, false, validate_cached)?, SemanticPrior::Fresh(())))
+    }
+
+    /// Acquires an independently validated typed prior for check-only semantic
+    /// revalidation. A changed-source result must execute ordinary semantic
+    /// analysis with the admitted prior as a seed; it is not a freshness hit.
+    pub fn probe_semantic_prior<P, V>(&self, request: &BuildRequest<'_>, validate_cached: V) -> Result<SemanticPrior<P>, BuildError<()>>
+    where
+        V: FnOnce(&GenerationManifest, &[u8]) -> Result<P, String>,
+    {
+        self.probe_semantic_prior_impl(request, true, validate_cached)
+    }
+
+    pub(crate) fn probe_semantic_prior_impl<P, V>(&self, request: &BuildRequest<'_>, allow_changed_sources: bool, validate_cached: V) -> Result<SemanticPrior<P>, BuildError<()>>
+    where
+        V: FnOnce(&GenerationManifest, &[u8]) -> Result<P, String>,
+    {
         if request.force_cold || !request.state_dir.exists() {
-            return Ok(false);
+            return Ok(SemanticPrior::Unavailable);
         }
         let state = PackageStateDir::open(request.state_dir)?;
         let _lock = state.lock()?;
         let Some(previous_generation_id) = state.read_current(&request.profile) else {
-            return Ok(false);
+            return Ok(SemanticPrior::Unavailable);
         };
         let Some(prev) = state.read_manifest(&previous_generation_id).ok().filter(|manifest| {
             manifest.build_key == previous_generation_id
@@ -379,56 +449,54 @@ impl IncrementalBuilder {
                 && manifest.package_namespace == request.package_namespace
                 && manifest.package_version == request.package_version
                 && manifest.profile == request.profile
+                && manifest.objects.contains(&manifest.artifact_digest)
         }) else {
-            return Ok(false);
+            return Ok(SemanticPrior::Unavailable);
         };
         let producer_fps = request.producer_fingerprints();
         if prev.producer_fingerprints.frontend != producer_fps.frontend
             || prev.producer_fingerprints.semantic != producer_fps.semantic
             || prev.producer_fingerprints.shared != producer_fps.shared
         {
-            return Ok(false);
+            return Ok(SemanticPrior::Unavailable);
+        }
+        // Reject a known incompatible dependency closure before source scanning
+        // or admitting the prior artifact. Equal module-world digests alone
+        // do not certify reusable semantic products.
+        if classify_dependency_changes(&prev.dependencies, request.dependencies) != DependencyChange::Exact {
+            return Ok(SemanticPrior::Unavailable);
         }
         let (_, module_fingerprints, _) = self.scan_and_hash_sources(request, &state)?;
-        if prev.module_fingerprints != module_fingerprints {
-            return Ok(false);
-        }
-        let mut old_dependencies = prev
-            .dependencies
-            .iter()
-            .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
-            .collect::<Vec<_>>();
-        let mut new_dependencies = request
-            .dependencies
-            .iter()
-            .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
-            .collect::<Vec<_>>();
-        old_dependencies.sort();
-        new_dependencies.sort();
-        if old_dependencies != new_dependencies {
-            return Ok(false);
+        let unchanged_sources = prev.module_fingerprints == module_fingerprints;
+        if !unchanged_sources && !allow_changed_sources {
+            return Ok(SemanticPrior::Unavailable);
         }
         let Some(bytes) = fs::read(state.object_path(&prev.artifact_digest))
             .ok()
             .filter(|bytes| ArtifactDigest::digest(bytes) == prev.artifact_digest)
         else {
-            return Ok(false);
+            return Ok(SemanticPrior::Unavailable);
         };
         crate::perf_counter!(telos_observability::PerfCounter::PriorObjectReadCount, 1);
-        Ok(validate_cached(&prev, &bytes).is_ok())
+        Ok(match validate_cached(&prev, &bytes) {
+            Ok(value) if unchanged_sources => SemanticPrior::Fresh(value),
+            Ok(value) => SemanticPrior::ChangedSources(value),
+            Err(_) => SemanticPrior::Unavailable,
+        })
     }
 
     fn build_inner<P, F, V, W, E>(
         &self,
         request: &BuildRequest<'_>,
         supports_warm_start: bool,
+        supports_historical_reuse: bool,
         compiler: F,
-        validate_cached: V,
+        mut validate_cached: V,
         check_warm_eligible: W,
     ) -> Result<BuildReport, BuildError<E>>
     where
         F: FnOnce(&BuildRequest<'_>, &Path, Option<&PriorBuild<'_, P>>) -> Result<CompiledArtifact, E>,
-        V: FnOnce(&GenerationManifest, &[u8]) -> Result<P, String>,
+        V: FnMut(&GenerationManifest, &[u8]) -> Result<P, String>,
         W: FnOnce(&GenerationManifest, &Disposition) -> Result<(), String>,
         E: std::fmt::Display + std::fmt::Debug,
     {
@@ -469,6 +537,55 @@ impl IncrementalBuilder {
         let producer_fps = request.producer_override.unwrap_or(PRODUCER);
         let build_key = self.compute_build_key(request, &source_digest, &module_fingerprints, &producer_fps);
 
+        // A retained exact generation is a candidate, not a receipt. Look it
+        // up directly by the computed key, before reconstructing the current
+        // generation. Only the independently validated typed path opts in.
+        // A failed historical candidate must not poison ordinary warm start.
+        if supports_historical_reuse && !request.force_cold && previous_manifest.is_some() && previous_generation_id != Some(build_key) {
+            crate::perf_counter!(telos_observability::PerfCounter::HistoricalGenerationLookupCount, 1);
+            if let Ok(historical) = state.read_manifest(&build_key) {
+                let t_val = std::time::Instant::now();
+                if exact_generation_matches(&historical, request, build_key, &module_fingerprints, &producer_fps)
+                    && let Ok(bytes) = fs::read(state.object_path(&historical.artifact_digest))
+                    && ArtifactDigest::digest(&bytes) == historical.artifact_digest
+                {
+                    crate::perf_counter!(telos_observability::PerfCounter::PriorObjectReadCount, 1);
+                    if validate_cached(&historical, &bytes).is_ok() {
+                        let validate_ns = t_val.elapsed().as_nanos() as u64;
+                        // Reuse the immutable object and manifest. Commit the
+                        // pointer before projection exactly as on publication.
+                        check_failpoint(FailPoint::BeforeCommit)?;
+                        state.write_current(&request.profile, &build_key)?;
+                        check_failpoint(FailPoint::AfterCommitBeforeProjection)?;
+                        state.update_index(&request.profile, &build_key)?;
+                        if let Some(projection) = request.projection {
+                            check_failpoint(FailPoint::BeforeProjection)?;
+                            write_projection(projection, &bytes)?;
+                        }
+                        crate::perf_counter!(telos_observability::PerfCounter::HistoricalGenerationRestoreCount, 1);
+                        return Ok(BuildReport {
+                            disposition: Disposition::Restored,
+                            generation: build_key,
+                            artifact_digest: historical.artifact_digest,
+                            stats: BuildStats {
+                                executable_modules_reused: module_fingerprints.len(),
+                                sources_changed: stat_changes.0,
+                                sources_added: stat_changes.1,
+                                sources_deleted: stat_changes.2,
+                                phase_timings: PhaseTimings {
+                                    parse_ns: scan_ns,
+                                    validate_ns,
+                                    ..PhaseTimings::default()
+                                },
+                                ..BuildStats::default()
+                            },
+                        });
+                    }
+                }
+                crate::perf_counter!(telos_observability::PerfCounter::HistoricalGenerationRejectCount, 1);
+            }
+        }
+
         // 4. Classify before any prior object read, validation, or query-graph load.
         let mut prior_rejection: Option<String> = None;
         let mut prior_bytes: Option<Vec<u8>> = None;
@@ -496,10 +613,7 @@ impl IncrementalBuilder {
         if hard_cold.is_none()
             && let Some(prev) = &previous_manifest
         {
-            let is_exact_fresh = !request.force_cold
-                && prev.build_key == build_key
-                && prev.producer_fingerprints == producer_fps
-                && prev.module_fingerprints == module_fingerprints;
+            let is_exact_fresh = !request.force_cold && exact_generation_matches(prev, request, build_key, &module_fingerprints, &producer_fps);
 
             let eligible_for_object_read = if is_exact_fresh {
                 true
@@ -885,6 +999,42 @@ impl IncrementalBuilder {
 
         hasher.finalize()
     }
+}
+
+/// A stored key alone is not sufficient: independently compare the manifest's
+/// complete input coordinates. The artifact's producer-specific source
+/// provenance is checked by the typed admission callback, not the scanner.
+fn exact_generation_matches(
+    manifest: &GenerationManifest,
+    request: &BuildRequest<'_>,
+    build_key: ArtifactDigest,
+    modules: &BTreeMap<String, ArtifactDigest>,
+    producers: &ProducerFingerprints,
+) -> bool {
+    if manifest.build_key != build_key
+        || manifest.package_name != request.package_name
+        || manifest.package_namespace != request.package_namespace
+        || manifest.package_version != request.package_version
+        || manifest.profile != request.profile
+        || &manifest.producer_fingerprints != producers
+        || &manifest.module_fingerprints != modules
+        || !manifest.objects.contains(&manifest.artifact_digest)
+    {
+        return false;
+    }
+    let mut recorded = manifest
+        .dependencies
+        .iter()
+        .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
+        .collect::<Vec<_>>();
+    let mut requested = request
+        .dependencies
+        .iter()
+        .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
+        .collect::<Vec<_>>();
+    recorded.sort_unstable();
+    requested.sort_unstable();
+    recorded == requested
 }
 
 fn write_hasher_str(hasher: &mut ArtifactHasher, s: &str) {

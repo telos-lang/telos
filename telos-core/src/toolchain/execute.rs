@@ -156,21 +156,9 @@ pub fn build_package_artifact_incremental(
             } else if canonical_framework.is_some() {
                 rejection = Some("canonical testing framework requires a cold build".into());
             } else {
-                let mut old_deps = prior
-                    .manifest
-                    .dependencies
-                    .iter()
-                    .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
-                    .collect::<Vec<_>>();
-                let mut new_deps = request
-                    .dependencies
-                    .iter()
-                    .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
-                    .collect::<Vec<_>>();
-                old_deps.sort();
-                new_deps.sort();
-                if old_deps != new_deps {
-                    rejection = Some("package dependencies changed".into());
+                let dependency_change = crate::incremental::classify_dependency_changes(&prior.manifest.dependencies, request.dependencies);
+                if dependency_change != crate::incremental::DependencyChange::Exact {
+                    rejection = Some(format!("package dependencies changed: {dependency_change:?}"));
                 } else {
                     prior_loaded = Some(loaded);
                     prior_graph_for_incremental = prior.incremental_graph;
@@ -243,7 +231,7 @@ pub fn build_package_artifact_incremental(
             }
             let dep_slices = dep_set.as_slices();
             let loaded =
-                crate::modules::package_executable::load_package_telosc_from_slices(bytes, universe, &dep_slices, limits).map_err(|error| error.to_string())?;
+                crate::modules::package_executable::load_package_telosc_for_prior_reuse(bytes, universe, &dep_slices, limits).map_err(|error| error.to_string())?;
             if !loaded.is_executable() {
                 return Err("prior package lacks executable products".into());
             }
@@ -259,19 +247,9 @@ pub fn build_package_artifact_incremental(
             if canonical_framework.is_some() {
                 return Err("canonical testing framework requires a cold build".into());
             }
-            let mut old_deps = manifest
-                .dependencies
-                .iter()
-                .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
-                .collect::<Vec<_>>();
-            let mut new_deps = dependencies
-                .iter()
-                .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
-                .collect::<Vec<_>>();
-            old_deps.sort();
-            new_deps.sort();
-            if old_deps != new_deps {
-                return Err("package dependencies changed".into());
+            let dependency_change = crate::incremental::classify_dependency_changes(&manifest.dependencies, &dependencies);
+            if dependency_change != crate::incremental::DependencyChange::Exact {
+                return Err(format!("package dependencies changed: {dependency_change:?}"));
             }
             Ok(())
         },
@@ -451,6 +429,30 @@ pub fn check_package_with_state(
     limits: &ValidationLimits,
     state_dir: &Path,
 ) -> Result<(), PlanExecutionError> {
+    check_package_with_state_impl(plan, universe, limits, state_dir, false)
+}
+
+/// Experimental changed-source structural prior acquisition. An exact hit
+/// behaves like `check_package_with_state`; edited source may reuse admitted
+/// structural query values but must still be checked. Kept opt-in because the
+/// additional admission cost exceeded the saved semantic work in the focused
+/// Ecom debug measurement. Not used by the default Archon check path.
+pub fn check_package_with_state_and_prior_reuse(
+    plan: &ValidatedBuildPlan,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+    state_dir: &Path,
+) -> Result<(), PlanExecutionError> {
+    check_package_with_state_impl(plan, universe, limits, state_dir, true)
+}
+
+fn check_package_with_state_impl(
+    plan: &ValidatedBuildPlan,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+    state_dir: &Path,
+    allow_changed_sources: bool,
+) -> Result<(), PlanExecutionError> {
     crate::perf_span_result!(
         telos_observability::PerfPhase::PackageCheck,
         || {
@@ -480,12 +482,31 @@ pub fn check_package_with_state(
                     producer_override: None,
                 };
                 let dep_slices = graph.dependency_artifacts.as_slices();
-                if let Ok(true) = crate::incremental::IncrementalBuilder.probe_semantic_freshness(&request, |_, bytes| {
-                    crate::modules::package_executable::load_package_telosc_from_slices(bytes, universe, &dep_slices, limits)
-                        .map(|_| ())
-                        .map_err(|error| error.to_string())
-                }) {
-                    return Ok(());
+                use crate::incremental::SemanticPrior;
+                let prior = crate::incremental::IncrementalBuilder.probe_semantic_prior_impl(&request, allow_changed_sources, |manifest, bytes| {
+                    let load = if allow_changed_sources {
+                        crate::modules::package_executable::load_package_telosc_for_prior_reuse
+                    } else {
+                        crate::modules::package_executable::load_package_telosc_from_slices
+                    };
+                    let loaded = load(bytes, universe, &dep_slices, limits).map_err(|error| error.to_string())?;
+                    if loaded.admitted_source_digest() != Some(manifest.source_digest) {
+                        return Err("prior package source provenance disagrees with its source manifest".into());
+                    }
+                    match &loaded.identity {
+                        telos_type_meta::identity::StableProjectRef::Package { package, version, .. }
+                            if package.as_ref() == root.package.name.as_str() && version.as_ref() == root.package.version.as_str() => {}
+                        _ => return Err("prior package identity disagrees with check root".into()),
+                    }
+                    Ok(loaded)
+                });
+                match prior {
+                    Ok(SemanticPrior::Fresh(_)) => return Ok(()),
+                    Ok(SemanticPrior::ChangedSources(loaded)) => {
+                        crate::modules::package_executable::check_incremental_package_from_resolved_graph(graph, universe, limits, &loaded)?;
+                        return Ok(());
+                    }
+                    _ => {}
                 }
             }
             check_package_from_resolved_graph(graph, universe, limits)?;

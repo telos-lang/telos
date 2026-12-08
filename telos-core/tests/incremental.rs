@@ -785,8 +785,10 @@ fn semantic_freshness_probe_respects_producer_families_and_admission() {
     let report = builder.build_with_compiler(&request, dummy_compiler).unwrap();
     assert_eq!(report.disposition, Disposition::Cold(ColdCause::NoState));
 
-    // Exact match -> hit.
+    // Exact match -> hit, returning the validator's typed authority.
     assert!(builder.probe_semantic_freshness(&request, |_, _| Ok(())).unwrap());
+    use telos_core::incremental::SemanticPrior;
+    assert!(matches!(builder.probe_semantic_prior(&request, |_, _| Ok(42u32)).unwrap(), SemanticPrior::Fresh(42)));
 
     // Admission failure -> miss (fail closed).
     assert!(!builder.probe_semantic_freshness(&request, |_, _| Err("rejected".into())).unwrap());
@@ -821,6 +823,12 @@ fn semantic_freshness_probe_respects_producer_families_and_admission() {
     )
     .unwrap();
     assert!(!builder.probe_semantic_freshness(&request, |_, _| Ok(())).unwrap());
+    assert!(matches!(builder.probe_semantic_prior(&request, |_, _| Ok(42u32)).unwrap(), SemanticPrior::ChangedSources(42)));
+    assert!(matches!(builder.probe_semantic_prior(&request, |_, _| Err::<u32, _>("rejected".into())).unwrap(), SemanticPrior::Unavailable));
+    let mut different_dependencies = request.clone();
+    let deps = [telos_core::incremental::ResolvedDependencyArtifact { name: "changed".into(), artifact_digest: ArtifactDigest([1; 32]), interface_digest: ArtifactDigest([2; 32]) }];
+    different_dependencies.dependencies = &deps;
+    assert!(matches!(builder.probe_semantic_prior(&different_dependencies, |_, _| -> Result<u32, String> { panic!("changed dependencies must not be admitted as a prior") }).unwrap(), SemanticPrior::Unavailable));
     fs::write(pkg_root.join("main.telos"), orig).unwrap();
     assert!(builder.probe_semantic_freshness(&request, |_, _| Ok(())).unwrap());
 
@@ -828,4 +836,230 @@ fn semantic_freshness_probe_respects_producer_families_and_admission() {
     let state = PackageStateDir::open(&state_dir).unwrap();
     fs::write(state.object_path(&report.artifact_digest), b"corrupt").unwrap();
     assert!(!builder.probe_semantic_freshness(&request, |_, _| Ok(())).unwrap());
+}
+
+#[test]
+fn dependency_change_classification_is_not_semantic_authority() {
+    use telos_core::incremental::{DependencyChange, ResolvedDependencyArtifact, classify_dependency_changes};
+    use telos_core::incremental::manifest::DependencyManifestEntry;
+    let old = vec![
+        DependencyManifestEntry { name: "dep@1".into(), artifact_digest: ArtifactDigest([1; 32]), interface_digest: ArtifactDigest([2; 32]) },
+        DependencyManifestEntry { name: "@universe".into(), artifact_digest: ArtifactDigest([3; 32]), interface_digest: ArtifactDigest([4; 32]) },
+    ];
+    let mut new = old.iter().map(|d| ResolvedDependencyArtifact { name: d.name.clone(), artifact_digest: d.artifact_digest, interface_digest: d.interface_digest }).collect::<Vec<_>>();
+    new.reverse();
+    assert_eq!(classify_dependency_changes(&old, &new), DependencyChange::Exact);
+    new[1].artifact_digest = ArtifactDigest([5; 32]);
+    assert_eq!(classify_dependency_changes(&old, &new), DependencyChange::SameModuleWorld);
+    new[1].interface_digest = ArtifactDigest([6; 32]);
+    assert_eq!(classify_dependency_changes(&old, &new), DependencyChange::InterfaceOrTopologyChanged);
+    new[1].interface_digest = old[0].interface_digest;
+    new[0].artifact_digest = ArtifactDigest([7; 32]);
+    assert_eq!(classify_dependency_changes(&old, &new), DependencyChange::InterfaceOrTopologyChanged);
+    new.pop();
+    assert_eq!(classify_dependency_changes(&old, &new), DependencyChange::InterfaceOrTopologyChanged);
+}
+
+/// Historical lookup is only enabled for the typed validated build path.
+fn validated_dummy_build(
+    builder: &IncrementalBuilder,
+    request: &BuildRequest<'_>,
+    compile: impl FnOnce(
+        &BuildRequest<'_>,
+        &Path,
+        Option<&telos_core::incremental::PriorBuild<'_, ()>>,
+    ) -> Result<telos_core::incremental::CompiledArtifact, String>,
+    validate: impl FnMut(&telos_core::incremental::GenerationManifest, &[u8]) -> Result<(), String>,
+) -> Result<telos_core::incremental::BuildReport, BuildError<String>> {
+    builder.build_with_typed_validated_incremental_compiler(request, compile, validate, |_, _| Ok(()))
+}
+
+fn compile_history_dummy(
+    request: &BuildRequest<'_>,
+    staging: &Path,
+    _: Option<&telos_core::incremental::PriorBuild<'_, ()>>,
+) -> Result<telos_core::incremental::CompiledArtifact, String> {
+    Ok(telos_core::incremental::CompiledArtifact {
+        bytes: dummy_compiler(request, staging)?,
+        ..Default::default()
+    })
+}
+
+#[test]
+fn historical_generation_restore_is_exact_validated_and_transactional() {
+    let temp = tempfile::tempdir().unwrap();
+    let (pkg_root, state_dir, projection) = setup_test_package(temp.path());
+    let builder = IncrementalBuilder::new();
+    let request = BuildRequest {
+        package_root: &pkg_root,
+        package_name: "my_package".into(),
+        package_namespace: None,
+        package_version: "0.1.0".into(),
+        profile: "debug".into(),
+        state_dir: &state_dir,
+        projection: Some(&projection),
+        dependencies: &[],
+        force_cold: false,
+        producer_override: None,
+    };
+    let path = pkg_root.join("main.telos");
+    let original = fs::read(&path).unwrap();
+    let a = validated_dummy_build(&builder, &request, compile_history_dummy, |_, _| Ok(())).unwrap();
+    let original_bytes = fs::read(&projection).unwrap();
+    fs::write(&path, b"class Main { static changed() {} }").unwrap();
+    let b = validated_dummy_build(&builder, &request, compile_history_dummy, |_, _| Ok(())).unwrap();
+    let edited_bytes = fs::read(&projection).unwrap();
+    assert_ne!(a.generation, b.generation);
+    fs::write(&path, &original).unwrap();
+    let state = PackageStateDir::open(&state_dir).unwrap();
+    let mut admitted = 0;
+    let mut validate = |manifest: &telos_core::incremental::GenerationManifest, bytes: &[u8]| {
+        assert_eq!(manifest.build_key, a.generation);
+        assert_eq!(bytes, original_bytes);
+        admitted += 1;
+        Ok(())
+    };
+    let no_compile = |_: &BuildRequest<'_>,
+                      _: &Path,
+                      _: Option<&telos_core::incremental::PriorBuild<'_, ()>>|
+     -> Result<telos_core::incremental::CompiledArtifact, String> { panic!("exact history must not compile") };
+    set_failpoint(Some(FailPoint::BeforeCommit));
+    assert!(matches!(
+        validated_dummy_build(&builder, &request, no_compile, &mut validate),
+        Err(BuildError::InjectedCrash(FailPoint::BeforeCommit))
+    ));
+    assert_eq!(state.read_current("debug"), Some(b.generation));
+    assert_eq!(fs::read(&projection).unwrap(), edited_bytes);
+    set_failpoint(Some(FailPoint::AfterCommitBeforeProjection));
+    assert!(matches!(
+        validated_dummy_build(&builder, &request, no_compile, &mut validate),
+        Err(BuildError::InjectedCrash(FailPoint::AfterCommitBeforeProjection))
+    ));
+    assert_eq!(state.read_current("debug"), Some(a.generation));
+    assert_eq!(fs::read(&projection).unwrap(), edited_bytes);
+    let recovered = validated_dummy_build(&builder, &request, no_compile, &mut validate).unwrap();
+    assert_eq!(recovered.disposition, Disposition::Unchanged);
+    assert_eq!(fs::read(&projection).unwrap(), original_bytes);
+    fs::write(&path, b"class Main { static changed() {} }").unwrap();
+    let restored_b = validated_dummy_build(&builder, &request, no_compile, |manifest, _| {
+        assert_eq!(manifest.build_key, b.generation);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(restored_b.disposition, Disposition::Restored);
+    fs::write(&path, &original).unwrap();
+    let restored = validated_dummy_build(&builder, &request, no_compile, &mut validate).unwrap();
+    assert_eq!(restored.disposition, Disposition::Restored);
+    assert_eq!(restored.generation, a.generation);
+    assert_eq!(restored.artifact_digest, a.artifact_digest);
+    assert!(!restored.stats.artifact_written);
+    assert!(restored.stats.queries_recomputed.is_empty());
+    assert_eq!(restored.stats.executable_modules_rebuilt, 0);
+    assert_eq!(fs::read(&projection).unwrap(), original_bytes);
+    assert_eq!(admitted, 4);
+}
+
+#[test]
+fn historical_generation_rejection_preserves_warm_start() {
+    use telos_core::incremental::ResolvedDependencyArtifact;
+    // Each case has independent A and B generations.
+    for failure in ["missing", "corrupt", "admission", "manifest", "dependency", "producer", "gc", "forced"] {
+        let temp = tempfile::tempdir().unwrap();
+        let (pkg_root, state_dir, projection) = setup_test_package(temp.path());
+        let builder = IncrementalBuilder::new();
+        let deps = [ResolvedDependencyArtifact {
+            name: "dep".into(),
+            artifact_digest: ArtifactDigest([1; 32]),
+            interface_digest: ArtifactDigest([2; 32]),
+        }];
+        let mut request = BuildRequest {
+            package_root: &pkg_root,
+            package_name: "my_package".into(),
+            package_namespace: None,
+            package_version: "0.1.0".into(),
+            profile: "debug".into(),
+            state_dir: &state_dir,
+            projection: Some(&projection),
+            dependencies: &deps,
+            force_cold: false,
+            producer_override: None,
+        };
+        let path = pkg_root.join("main.telos");
+        let original = fs::read(&path).unwrap();
+        let a = validated_dummy_build(&builder, &request, compile_history_dummy, |_, _| Ok(())).unwrap();
+        fs::write(&path, b"class Main { static changed() {} }").unwrap();
+        let b = validated_dummy_build(&builder, &request, compile_history_dummy, |_, _| Ok(())).unwrap();
+        let state = PackageStateDir::open(&state_dir).unwrap();
+        let manifest = state.read_manifest(&a.generation).unwrap();
+        match failure {
+            "missing" => fs::remove_file(state.object_path(&a.artifact_digest)).unwrap(),
+            "corrupt" => fs::write(state.object_path(&a.artifact_digest), b"corrupt").unwrap(),
+            "manifest" => {
+                let mut invalid = manifest;
+                invalid.package_version = "wrong".into();
+                state.write_manifest(&invalid).unwrap();
+            }
+            "dependency" => {
+                let mut invalid = manifest;
+                invalid.dependencies[0].artifact_digest = ArtifactDigest([3; 32]);
+                state.write_manifest(&invalid).unwrap();
+            }
+            "producer" => {
+                let mut invalid = manifest;
+                invalid.producer_fingerprints.lowering.0[0] ^= 1;
+                state.write_manifest(&invalid).unwrap();
+            }
+            "gc" => {
+                let _lock = state.lock().unwrap();
+                state.collect_garbage(0).unwrap();
+            }
+            "forced" => request.force_cold = true,
+            "admission" => {}
+            _ => unreachable!(),
+        }
+        fs::write(&path, &original).unwrap();
+        let mut validations = Vec::new();
+        let mut compiled = false;
+        let report = validated_dummy_build(
+            &builder,
+            &request,
+            |req, staging, prior| {
+                compiled = true;
+                if failure == "forced" {
+                    assert!(prior.is_none());
+                } else {
+                    assert_eq!(prior.unwrap().manifest.build_key, b.generation, "{failure}");
+                }
+                compile_history_dummy(req, staging, prior)
+            },
+            |manifest, _| {
+                validations.push(manifest.build_key);
+                if manifest.build_key == a.generation {
+                    assert_eq!(failure, "admission");
+                    return Err("ordinary admission rejected history".into());
+                }
+                assert_eq!(manifest.build_key, b.generation);
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert!(compiled, "{failure}");
+        assert_eq!(report.generation, a.generation, "{failure}");
+        assert_eq!(report.artifact_digest, a.artifact_digest, "{failure}");
+        assert_eq!(
+            report.disposition,
+            if failure == "forced" {
+                Disposition::Cold(ColdCause::Forced)
+            } else {
+                Disposition::Incremental
+            },
+            "{failure}"
+        );
+        let expected = match failure {
+            "admission" => vec![a.generation, b.generation],
+            "forced" => vec![],
+            _ => vec![b.generation],
+        };
+        assert_eq!(validations, expected, "{failure}");
+    }
 }

@@ -112,6 +112,7 @@ dependencies = [
  "telos-doc-site",
  "telos-interactive",
  "telos-modules",
+ "telos-observability",
  "telos-semantic",
  "telos-test-support",
  "telos-toolchain-info",

@@ -74,6 +74,17 @@ pub struct Cli {
     /// Emit terminal text or newline-delimited JSON diagnostics.
     #[arg(long, value_enum, default_value_t = DiagnosticFormatArg::Text, global = true)]
     pub diagnostic_format: DiagnosticFormatArg,
+    /// Write one machine-readable performance report for the command.
+    ///
+    /// Requires an Archon binary built with the `perf-observability` feature.
+    #[arg(long, value_name = "FILE", global = true)]
+    pub perf_report: Option<PathBuf>,
+    /// Performance collection detail. Defaults to `detailed` when --perf-report is used.
+    #[arg(long, value_enum, requires = "perf_report", global = true)]
+    pub perf_level: Option<PerfLevelArg>,
+    /// Stable run identifier stored in the performance report.
+    #[arg(long, value_name = "ID", requires = "perf_report", global = true)]
+    pub perf_run_id: Option<String>,
     /// The operation to perform.
     #[command(subcommand)]
     pub command: Option<Command>,
@@ -102,6 +113,25 @@ pub enum DiagnosticFormatArg {
     #[default]
     Text,
     Json,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
+pub enum PerfLevelArg {
+    Summary,
+    #[default]
+    Detailed,
+    Trace,
+}
+
+#[cfg(feature = "perf-observability")]
+impl From<PerfLevelArg> for telos_observability::ObservabilityLevel {
+    fn from(value: PerfLevelArg) -> Self {
+        match value {
+            PerfLevelArg::Summary => Self::Summary,
+            PerfLevelArg::Detailed => Self::Detailed,
+            PerfLevelArg::Trace => Self::Trace,
+        }
+    }
 }
 
 struct DiagnosticOptions {
@@ -1055,12 +1085,69 @@ pub fn execute(args: impl IntoIterator<Item = OsString>) -> u8 {
             DiagnosticFormatArg::Json => telos_core::diagnostics::toolchain::DiagnosticFormat::Json,
         },
     };
-    match dispatch(command, &diagnostic_options) {
+    #[cfg(not(feature = "perf-observability"))]
+    if cli.perf_report.is_some() {
+        eprintln!("archon: --perf-report requires a binary built with --features perf-observability");
+        return 2;
+    }
+
+    #[cfg(feature = "perf-observability")]
+    if let Some(path) = cli.perf_report.as_ref() {
+        let workload = command_perf_name(&command);
+        let level = cli.perf_level.unwrap_or_default().into();
+        let run_id = cli.perf_run_id.clone().unwrap_or_else(|| format!("archon.{workload}"));
+        let metadata = telos_observability::PerfRunMetadata::new(run_id, level)
+            .with_source_revision(env!("TELOS_SOURCE_REVISION"))
+            .with_workload(workload);
+        let recorder = telos_observability::PerfRecorder::new(metadata);
+        let result = recorder.context().with_span_result(
+            telos_observability::PerfPhase::ArchonCommand,
+            |_| dispatch(command, &diagnostic_options),
+            |_| telos_observability::PerfOutcome::OtherFailure,
+        );
+        let report = recorder.report();
+        if let Err(error) = write_perf_report(path, &report) {
+            eprintln!("archon: failed to write performance report {}: {error}", path.display());
+            if result.is_ok() {
+                return 74;
+            }
+        }
+        return finish_dispatch_result(result, &diagnostic_options);
+    }
+
+    finish_dispatch_result(dispatch(command, &diagnostic_options), &diagnostic_options)
+}
+
+fn finish_dispatch_result(result: Result<(), ArchonError>, diagnostic_options: &DiagnosticOptions) -> u8 {
+    match result {
         Ok(()) => 0,
         Err(error) => {
-            eprint!("{}", render_archon_error(&error, &diagnostic_options));
+            eprint!("{}", render_archon_error(&error, diagnostic_options));
             archon_error_exit_code(&error)
         }
+    }
+}
+
+#[cfg(feature = "perf-observability")]
+fn write_perf_report(path: &Path, report: &telos_observability::PerfReport) -> Result<(), String> {
+    if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let bytes = serde_json::to_vec_pretty(report).map_err(|error| error.to_string())?;
+    std::fs::write(path, bytes).map_err(|error| error.to_string())
+}
+
+#[cfg(feature = "perf-observability")]
+fn command_perf_name(command: &Command) -> &'static str {
+    match command {
+        Command::Check(_) => "check",
+        Command::Build(_) => "build",
+        Command::Run(_) => "run",
+        Command::Test(_) => "test",
+        Command::Bench(_) => "bench",
+        Command::Doc(_) => "doc",
+        Command::Workspace(_) => "workspace",
+        _ => "other",
     }
 }
 
@@ -5184,7 +5271,10 @@ fn run_target_supervised(
 
 fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
     let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
-    let context = crate::discovery::discover_context(&current_dir, common.manifest_path.as_deref())?;
+    let context = crate::archon_perf_span_result!(
+        telos_observability::PerfPhase::ArchonProjectDiscovery,
+        || crate::discovery::discover_context(&current_dir, common.manifest_path.as_deref()).map_err(ArchonError::from),
+    )?;
 
     match context {
         crate::discovery::InvocationContext::Standalone(_) => {
@@ -5215,7 +5305,10 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                 },
             };
             let mut builder = session.builder();
-            let outcome = builder.run(&RootRequest { action, target })?;
+            let outcome = crate::archon_perf_span_result!(
+                telos_observability::PerfPhase::ArchonRootAction,
+                || builder.run(&RootRequest { action, target }).map_err(ArchonError::Build),
+            )?;
             let name = &manifest.package.name;
             match (action, &outcome.artifact) {
                 (BuildAction::Check, _) => println!("checked {name} {}: no errors", manifest.package.version),
@@ -5286,10 +5379,15 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                 registries: &reg_manager,
                 cache: &cache,
             };
-            let res = crate::resolve::resolve_project_graph(&req).map_err(|e| match e {
-                crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
-                other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
-            })?;
+            let res = crate::archon_perf_span_result!(
+                telos_observability::PerfPhase::ArchonDependencyResolution,
+                || {
+                    crate::resolve::resolve_project_graph(&req).map_err(|e| match e {
+                        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+                        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+                    })
+                },
+            )?;
 
             if !common.locked && res.changes.lockfile_changed {
                 if let Some(candidate_lock) = &res.lockfile {
@@ -5321,7 +5419,10 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                     nodes_to_realize.push(node_id);
                 }
             }
-            let realized = crate::realize::realize_nodes(&res.graph.resolved, &nodes_to_realize, &reg_manager, &cache, common.offline)?;
+            let realized = crate::archon_perf_span_result!(
+                telos_observability::PerfPhase::ArchonWorkspaceRealization,
+                || crate::realize::realize_nodes(&res.graph.resolved, &nodes_to_realize, &reg_manager, &cache, common.offline).map_err(ArchonError::from),
+            )?;
             // Check needs the same frozen dependencies as build; compiling them
             // here, once, keeps a library shared by several members from being
             // frozen again for each of them.
@@ -5331,7 +5432,10 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                 .clone()
                 .unwrap_or_else(|| workspace.root_dir.join(".telos").join("build").join("debug"));
             let scheduler = crate::scheduler::WorkspaceBuildExecutor::new(&toolchain, res.graph.resolved.clone(), realized, workspace, jobs, output_dir);
-            let built_libs = scheduler.compile_libraries(&required_libs)?;
+            let built_libs = crate::archon_perf_span_result!(
+                telos_observability::PerfPhase::ArchonDependencyBuild,
+                || scheduler.compile_libraries(&required_libs),
+            )?;
             for (node_id, built_pkg) in &built_libs {
                 let lib = &res.graph.nodes[node_id.index()].manifest.package;
                 println!("compiled {} {} -> {}", lib.name, lib.version, built_pkg.artifact.display());
@@ -5356,7 +5460,10 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                         _ => target::select_build_target(&member.manifest, common.bin.as_deref())?,
                     },
                 };
-                let outcome = builder.run(&RootRequest { action, target })?;
+                let outcome = crate::archon_perf_span_result!(
+                    telos_observability::PerfPhase::ArchonRootAction,
+                    || builder.run(&RootRequest { action, target }).map_err(ArchonError::Build),
+                )?;
                 let name = &member.manifest.package.name;
                 match (action, &outcome.artifact) {
                     (BuildAction::Check, _) => println!("checked {name} {}: no errors", member.manifest.package.version),

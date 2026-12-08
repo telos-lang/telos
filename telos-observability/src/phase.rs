@@ -68,6 +68,8 @@ pub enum PerfPhase {
     PackageIncrementalGraph,
     #[serde(rename = "package.executable_finalize")]
     PackageExecutableFinalize,
+    #[serde(rename = "incremental_graph.node_capture")]
+    IncrementalGraphNodeCapture,
     #[serde(rename = "incremental_graph.canonicalization")]
     IncrementalGraphCanonicalization,
     #[serde(rename = "universe_artifact.file_read")]
@@ -76,6 +78,152 @@ pub enum PerfPhase {
     UniverseArtifactContainerValidation,
     #[serde(rename = "universe_artifact.section_validation")]
     UniverseArtifactSectionValidation,
+    #[serde(rename = "universe_artifact.section_staging")]
+    UniverseArtifactSectionStaging,
+    #[serde(rename = "universe_artifact.module_world.decode")]
+    UniverseArtifactModuleDecode,
+    #[serde(rename = "universe_artifact.module_world.materialize")]
+    UniverseArtifactModuleMaterialize,
+    #[serde(rename = "universe_artifact.semantic_world.decode")]
+    UniverseArtifactSemanticDecode,
+    #[serde(rename = "universe_artifact.semantic_world.execution_authority")]
+    UniverseArtifactExecutionAuthority,
+    #[serde(rename = "universe_artifact.attributes.decode")]
+    UniverseArtifactAttributesDecode,
+    #[serde(rename = "universe_artifact.query_image.decode")]
+    UniverseArtifactQueryDecode,
+    #[serde(rename = "universe_artifact.query_image.validate")]
+    UniverseArtifactQueryValidate,
+    #[serde(rename = "universe_artifact.query_image.product_references")]
+    UniverseArtifactQueryReferences,
+    #[serde(rename = "universe_artifact.query_image.structural_fingerprints")]
+    UniverseArtifactQueryFingerprints,
+    #[serde(rename = "universe_artifact.semantic_world.validate_and_import")]
+    UniverseArtifactSemanticImport,
+    #[serde(rename = "artifact.admission.set")]
+    ArtifactAdmissionSet,
+    #[serde(rename = "artifact.admission.decode")]
+    ArtifactAdmissionDecode,
+    #[serde(rename = "artifact.admission.semantic_generation")]
+    ArtifactAdmissionSemanticGeneration,
+    #[serde(rename = "artifact.semantic_import.wire_validation")]
+    ArtifactSemanticImportWireValidation,
+    #[serde(rename = "artifact.semantic_import.execution_authority")]
+    ArtifactSemanticImportExecutionAuthority,
+    #[serde(rename = "artifact.semantic_import.type_graph")]
+    ArtifactSemanticImportTypeGraph,
+    #[serde(rename = "artifact.semantic_import.structural_contracts")]
+    ArtifactSemanticImportStructuralContracts,
+    #[serde(rename = "artifact.semantic_import.static_values")]
+    ArtifactSemanticImportStaticValues,
+    #[serde(rename = "artifact.semantic_import.callable_signatures")]
+    ArtifactSemanticImportCallableSignatures,
+    #[serde(rename = "artifact.semantic_import.trait_surfaces")]
+    ArtifactSemanticImportTraitSurfaces,
+    #[serde(rename = "artifact.semantic_import.dispatch_and_fields")]
+    ArtifactSemanticImportDispatchAndFields,
+    #[serde(rename = "artifact.semantic_import.conditional_inherent")]
+    ArtifactSemanticImportConditionalInherent,
+    #[serde(rename = "artifact.semantic_import.conformance_heads")]
+    ArtifactSemanticImportConformanceHeads,
+    #[serde(rename = "artifact.semantic_import.witness_plans")]
+    ArtifactSemanticImportWitnessPlans,
+    #[serde(rename = "artifact.semantic_import.callable_analyses")]
+    ArtifactSemanticImportCallableAnalyses,
+    #[serde(rename = "artifact.semantic_import.derived_conformance")]
+    ArtifactSemanticImportDerivedConformance,
+    #[serde(rename = "artifact.semantic_import.constructors")]
+    ArtifactSemanticImportConstructors,
+    #[serde(rename = "artifact.semantic_import.associated_and_static")]
+    ArtifactSemanticImportAssociatedAndStatic,
+    #[serde(rename = "artifact.semantic_import.formal_projection")]
+    ArtifactSemanticImportFormalProjection,
+    #[serde(rename = "artifact.semantic_import.snapshot")]
+    ArtifactSemanticImportSnapshot,
+    #[serde(rename = "artifact.semantic_import.owner_indexes")]
+    ArtifactSemanticImportOwnerIndexes,
+    #[serde(rename = "artifact.semantic_import.completion")]
+    ArtifactSemanticImportCompletion,
+    #[serde(rename = "universe_artifact.metadata.decode")]
+    UniverseArtifactMetadataDecode,
+    #[serde(rename = "universe_artifact.query_image.reconstruct")]
+    UniverseArtifactQueryReconstruct,
+    #[serde(rename = "universe_artifact.metadata.materialize")]
+    UniverseArtifactMetadataMaterialize,
+    #[serde(rename = "universe_artifact.formal_image")]
+    UniverseArtifactFormalImage,
+    #[serde(rename = "universe_artifact.executable.decode")]
+    UniverseArtifactExecutableDecode,
+    #[serde(rename = "universe_artifact.executable.validate")]
+    UniverseArtifactExecutableValidate,
+    #[serde(rename = "semantic.signature.contract.request")]
+    SignatureContractRequest,
+    #[serde(rename = "semantic.signature.field.request")]
+    SignatureFieldRequest,
+    #[serde(rename = "semantic.signature.preparation")]
+    SignaturePreparation,
+    #[serde(rename = "semantic.signature.source_lookup")]
+    SignatureSourceLookup,
+    #[serde(rename = "semantic.signature.input_fingerprint")]
+    SignatureInputFingerprint,
+    #[serde(rename = "semantic.signature.initializer_discovery")]
+    SignatureInitializerDiscovery,
+    #[serde(rename = "semantic.signature.reuse_validation")]
+    SignatureReuseValidation,
+    #[serde(rename = "semantic.signature.formation")]
+    SignatureFormation,
+    #[serde(rename = "semantic.signature.context_setup")]
+    SignatureContextSetup,
+    #[serde(rename = "checker.context.native_dispatch")]
+    CheckerNativeDispatch,
+    #[serde(rename = "checker.context.native_dispatch_reuse")]
+    CheckerNativeDispatchReuse,
+    #[serde(rename = "checker.context.native_availability")]
+    CheckerNativeAvailability,
+    #[serde(rename = "checker.context.initialize")]
+    CheckerContextInitialize,
+    #[serde(rename = "artifact.executable_validation.wire")]
+    ExecutableWireValidation,
+    #[serde(rename = "artifact.executable_validation.context")]
+    ExecutableContext,
+    #[serde(rename = "artifact.executable_validation.coverage")]
+    ExecutableCoverage,
+    #[serde(rename = "artifact.executable_validation.classes")]
+    ExecutableClasses,
+    #[serde(rename = "artifact.executable_validation.prototypes")]
+    ExecutablePrototypes,
+    #[serde(rename = "artifact.executable_validation.provenance")]
+    ExecutableProvenance,
+    #[serde(rename = "artifact.executable_validation.semantic_roots")]
+    ExecutableSemanticRoots,
+    #[serde(rename = "artifact.executable_validation.sites")]
+    ExecutableSites,
+    #[serde(rename = "artifact.executable_validation.routes")]
+    ExecutableRoutes,
+    #[serde(rename = "artifact.executable_validation.wrappers")]
+    ExecutableWrappers,
+    #[serde(rename = "semantic.runtime_intrinsic.registry_initialize")]
+    RuntimeIntrinsicRegistryInitialize,
+    #[serde(rename = "semantic.canonical_universe_baseline.build")]
+    CanonicalUniverseBaselineBuild,
+    #[serde(rename = "artifact.executable_validation.wrappers.candidates")]
+    ExecutableWrapperCandidates,
+    #[serde(rename = "artifact.executable_validation.wrappers.activation_match")]
+    ExecutableWrapperActivationMatch,
+    #[serde(rename = "artifact.executable_validation.wrappers.normalize")]
+    ExecutableWrapperNormalize,
+    #[serde(rename = "artifact.executable_validation.provenance.setup")]
+    ExecutableProvenanceSetup,
+    #[serde(rename = "artifact.executable_validation.provenance.dataflow")]
+    ExecutableProvenanceDataflow,
+    #[serde(rename = "artifact.executable_validation.provenance.forwarded_authority")]
+    ExecutableProvenanceForwardedAuthority,
+    #[serde(rename = "artifact.executable_validation.provenance.installation_check")]
+    ExecutableProvenanceInstallationCheck,
+    #[serde(rename = "artifact.executable_validation.static_getters")]
+    ExecutableStaticGetters,
+    #[serde(rename = "semantic.signature.publication")]
+    SignaturePublication,
     #[serde(rename = "universe_artifact.relocation")]
     UniverseArtifactRelocation,
     #[serde(rename = "universe_artifact.publication")]

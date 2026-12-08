@@ -17,7 +17,7 @@ path = "src/main.rs"
 default = []
 opcode-histogram = ["telos-core/opcode-histogram"]
 runtime-counters = ["telos-core/runtime-counters"]
-perf-observability = ["telos-core/perf-observability", "telos-semantic/perf-observability", "telos-cli/perf-observability"]
+perf-observability = ["dep:telos-observability", "telos-core/perf-observability", "telos-semantic/perf-observability", "telos-cli/perf-observability"]
 
 [dependencies]
 clap = { version = "4.5.41", features = ["derive"] }
@@ -34,6 +34,7 @@ telos-modules = { path = "../telos-modules" }
 telos-compiler-artifact = { path = "../telos-compiler-artifact" }
 telos-toolchain-info = { path = "../telos-toolchain-info" }
 telos-cli = { path = "../telos-cli" }
+telos-observability = { path = "../telos-observability", optional = true }
 telos-doc-site = { path = "../telos-doc-site" }
 serde_json = { workspace = true }
 blake3 = { workspace = true }

@@ -38,13 +38,18 @@ pub fn open_project_context_with_details(
     offline: bool,
 ) -> Result<ProjectContext, ArchonError> {
     let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
-    let manifest_path = discovery::locate(manifest_path_opt, &current_dir)?;
+    let (manifest_path, root_manifest) = crate::archon_perf_span_result!(
+        telos_observability::PerfPhase::ArchonProjectDiscovery,
+        || {
+            let manifest_path = discovery::locate(manifest_path_opt, &current_dir)?;
+            let root_manifest = telos_modules::manifest::Manifest::load_file(&manifest_path).map_err(|e| ArchonError::Manifest {
+                path: manifest_path.clone(),
+                error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
+            })?;
+            Ok::<_, ArchonError>((manifest_path, root_manifest))
+        },
+    )?;
     let root_dir = manifest_path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
-
-    let root_manifest = telos_modules::manifest::Manifest::load_file(&manifest_path).map_err(|e| ArchonError::Manifest {
-        path: manifest_path.clone(),
-        error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
-    })?;
     let existing_lock = crate::lockfile::Lockfile::load_from_dir(&root_dir)
         .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
 
@@ -66,10 +71,15 @@ pub fn open_project_context_with_details(
         registries: &reg_manager,
         cache: &cache,
     };
-    let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
-        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
-        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
-    })?;
+    let res = crate::archon_perf_span_result!(
+        telos_observability::PerfPhase::ArchonDependencyResolution,
+        || {
+            crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
+                crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+                other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+            })
+        },
+    )?;
 
     if !locked && res.changes.lockfile_changed {
         if let Some(candidate_lock) = &res.lockfile {

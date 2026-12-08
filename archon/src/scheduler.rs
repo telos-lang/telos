@@ -168,9 +168,20 @@ impl<'a> WorkspaceBuildExecutor<'a> {
         let condvar = Condvar::new();
         let worker_count = self.jobs.min(required.len()).max(1);
 
+        #[cfg(feature = "perf-observability")]
+        let scheduler_perf = telos_observability::PerfContext::current_thread();
         std::thread::scope(|scope| {
             for _ in 0..worker_count {
-                scope.spawn(|| loop {
+                let state = &state;
+                let condvar = &condvar;
+                let project_graph = &project_graph;
+                let executor = self;
+                #[cfg(feature = "perf-observability")]
+                let worker_perf = scheduler_perf.clone();
+                scope.spawn(move || {
+                    #[cfg(feature = "perf-observability")]
+                    let _perf_guard = worker_perf.install_current_thread();
+                    loop {
                     let (node_id, built_snapshot) = {
                         let mut guard = state.lock().unwrap();
                         while guard.failure.is_none() && guard.ready.is_empty() && guard.in_flight > 0 {
@@ -185,7 +196,7 @@ impl<'a> WorkspaceBuildExecutor<'a> {
                         (node_id, snapshot)
                     };
 
-                    let mut builder = Builder::new(self.toolchain, &project_graph, self.output_dir.clone());
+                    let mut builder = Builder::new(executor.toolchain, project_graph, executor.output_dir.clone());
                     for (id, pkg) in &built_snapshot {
                         builder.inject_built_package(id.index(), pkg.clone());
                     }
@@ -214,6 +225,7 @@ impl<'a> WorkspaceBuildExecutor<'a> {
                         }
                     }
                     condvar.notify_all();
+                    }
                 });
             }
         });

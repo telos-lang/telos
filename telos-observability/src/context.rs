@@ -1,7 +1,6 @@
 use crate::{PerfAttribution, PerfCounter, PerfOutcome, PerfPhase, PerfQueryEvent, PerfSpanRecord};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::Instant;
 
 use crate::recorder::RecorderInner;
 
@@ -30,6 +29,11 @@ impl PerfContext {
 
     pub fn is_enabled(&self) -> bool {
         self.inner.is_some()
+    }
+
+    /// Whether this context is collecting detailed or trace-level attribution.
+    pub fn collects_details(&self) -> bool {
+        self.inner.as_ref().is_some_and(|inner| inner.level.collects_details())
     }
 
     /// Returns the context installed by the current run on this thread.
@@ -126,7 +130,6 @@ impl PerfContext {
         };
         let id = inner.next_span_id();
         let attribution = inner.level.collects_details().then(|| self.attribution.clone()).flatten();
-        let started = Instant::now();
         let start_offset_ns = inner.start_offset_ns();
         PerfSpanGuard {
             active: Some(ActiveSpan {
@@ -135,7 +138,6 @@ impl PerfContext {
                 parent_id: self.parent_id,
                 phase,
                 start_offset_ns,
-                started,
                 attribution,
                 tags: BTreeMap::new(),
             }),
@@ -163,7 +165,6 @@ struct ActiveSpan {
     parent_id: Option<u64>,
     phase: PerfPhase,
     start_offset_ns: u64,
-    started: Instant,
     attribution: Option<PerfAttribution>,
     tags: BTreeMap<String, String>,
 }
@@ -207,12 +208,13 @@ impl PerfSpanGuard {
         let Some(active) = self.active.take() else {
             return;
         };
+        let end_offset_ns = active.inner.start_offset_ns();
         active.inner.finish_span(PerfSpanRecord {
             id: active.id,
             parent_id: active.parent_id,
             phase: active.phase,
             start_offset_ns: active.start_offset_ns,
-            duration_ns: u64::try_from(active.started.elapsed().as_nanos()).unwrap_or(u64::MAX),
+            duration_ns: end_offset_ns.saturating_sub(active.start_offset_ns),
             outcome: fallback,
             attribution: active.attribution,
             tags: active.tags,
@@ -228,5 +230,39 @@ impl Drop for PerfSpanGuard {
             PerfOutcome::OtherFailure
         };
         self.close(fallback);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{ObservabilityLevel, PerfRecorder, PerfRunMetadata};
+
+    #[test]
+    fn nested_sequential_spans_share_one_epoch() {
+        let recorder = PerfRecorder::new(PerfRunMetadata::new("epoch-regression", ObservabilityLevel::Detailed));
+        let parent = recorder.context().span(PerfPhase::UniverseArtifactSectionValidation);
+        let context = parent.child_context();
+        for _ in 0..4096 {
+            context.with_span(PerfPhase::UniverseArtifactRelocation, |child| {
+                child.with_span(PerfPhase::UniverseArtifactPublication, |_| ());
+            });
+        }
+        parent.finish(PerfOutcome::Success);
+        let report = recorder.report();
+        let mut ends = BTreeMap::new();
+        let by_id: BTreeMap<_, _> = report.spans.iter().map(|s| (s.id, s)).collect();
+        for span in &report.spans {
+            let end = span.start_offset_ns + span.duration_ns;
+            if let Some(parent) = span.parent_id {
+                let p = by_id[&parent];
+                assert!(span.start_offset_ns >= p.start_offset_ns);
+                assert!(end <= p.start_offset_ns + p.duration_ns);
+                let last = ends.entry(parent).or_insert(p.start_offset_ns);
+                assert!(span.start_offset_ns >= *last);
+                *last = end;
+            }
+        }
+        assert_eq!(report.spans.len(), 8193);
     }
 }
