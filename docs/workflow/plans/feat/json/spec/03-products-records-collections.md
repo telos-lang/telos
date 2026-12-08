@@ -4,16 +4,18 @@
 
 ## Topology drives product representation
 
-Telos distinguishes ordered and unordered products. Default JSON derivation follows that semantic topology.
+Telos distinguishes ordered and unordered products. Default JSON codec resolution follows that semantic topology.
 
 - ordered products encode as arrays by ordinal coordinate;
 - unordered products encode as objects by projected member name.
 
-This applies to structural products and explicitly derived nominal data products.
+For anonymous structural Tuple/Record types this is **structural codec resolution**, not implicit trait conformance. Telos conformance targets remain nominal.
+
+For nominal data products, the same topology is used only after the declaration explicitly publishes the corresponding default JSON codec.
 
 ## Tuple
 
-A structural Tuple encodes as a JSON array with exact arity.
+A structural Tuple has a default JSON array codec when every element has a default JSON value codec.
 
 For target Tuple `(Int, String)`:
 
@@ -23,7 +25,7 @@ For target Tuple `(Int, String)`:
 
 is valid, while shorter or longer arrays are errors.
 
-Tuple element types must each provide JSON value codecs.
+No nominal `json.Encode`/`json.Decode` conformance is synthesized for the anonymous Tuple type merely because its structural codec can be resolved.
 
 ## Ordered nominal data
 
@@ -48,7 +50,7 @@ Because positional formats are version-fragile, public API DTOs should generally
 
 ## Structural Record
 
-A structural Record maps to a JSON object when every effective key has a valid JSON member-name representation and every member has a valid field codec.
+A structural Record has a default JSON object codec when every effective key has a valid JSON member-name representation and every member has a valid field codec.
 
 Required and optional member presence is preserved exactly.
 
@@ -62,7 +64,7 @@ type User = {
 }
 ```
 
-requires `id` and `name` and permits `nickname` to be absent.
+requires `id` and `name` and permits `nickname` to be absent. On encoding, an absent optional structural member is omitted; a present member is encoded with its declared value codec.
 
 ### Closed structural Records
 
@@ -92,7 +94,7 @@ Default automatic structural mapping supports keys whose effective wire name is 
 
 Other structural key classes, including Int or Bool keys, require explicit key representation rather than implicit stringification.
 
-If two distinct Telos fields map to the same effective JSON member name, codec derivation fails.
+If two distinct Telos fields map to the same effective JSON member name, codec resolution fails.
 
 ## Record-shaped nominal data
 
@@ -116,9 +118,9 @@ A deliberately derived zero-coordinate ordered product may encode as `[]`. A zer
 
 ## Sequences
 
-Homogeneous sequence types map to arrays when their element type has a JSON value codec.
+Supported homogeneous nominal sequence types map to arrays when their element type has a JSON value codec.
 
-The implementation may support List, Array, Vector, FrozenList, or other standard sequence capabilities through explicit library conformances rather than hard-coding every nominal container in the compiler.
+The JSON package should express standard collection support through explicit package-owned conditional codec rules/conformances rather than hard-coding every nominal container in the compiler. Structural Tuple remains handled by structural codec resolution.
 
 The JSON mapping does not imply mutability or preservation of a particular internal collection implementation.
 
@@ -126,14 +128,7 @@ The JSON mapping does not imply mutability or preservation of a particular inter
 
 `Map<String,T>` may map to a JSON object when T has a JSON value codec.
 
-Other key types require explicit reversible key capability, conceptually:
-
-```text
-json.KeyEncode<K>
-json.KeyDecode<K>
-```
-
-No automatic use of `toString` occurs.
+Other key types require an explicit reversible key codec/provider. No automatic use of `toString` occurs.
 
 Encoding must reject a key set in which distinct Telos keys produce the same JSON member name.
 

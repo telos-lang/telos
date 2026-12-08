@@ -2,20 +2,41 @@
 
 **Status:** Draft normative proposal
 
-## Capability model
+## Two related concepts: codec resolution and nominal capability
 
-The JSON package defines independent nominal capabilities:
+The JSON system distinguishes:
+
+1. **default codec resolution for an exact type** — a compiler/package query that can resolve primitives, structural types, standard containers, and explicitly published nominal codecs;
+2. **nominal `json.Encode` / `json.Decode` capability evidence** — an explicit public contract carried by nominal types and usable in generic constraints.
+
+These are intentionally not identical because Telos traits have nominal conformance targets: anonymous Tuple and Record types cannot acquire ordinary trait conformance merely from their shape.
+
+## Nominal capability model
+
+The JSON package defines directional nominal capabilities:
 
 ```text
 json.Encode
 json.Decode
 ```
 
-Encode and Decode are intentionally separate because accepted input and emitted output need not be symmetric.
+They mean that the nominal target publishes a canonical default JSON encode/decode contract.
 
-A combined convenience alias or constraint may exist later, but it must not erase directional semantics.
+Encode and Decode are separate because accepted input and emitted output need not be symmetric.
 
-## Explicit derivation
+For abstract generic T, `T |= json.Decode` or `T |= json.Encode` is sufficient evidence that the corresponding default codec can be selected.
+
+The capability evidence is non-behavioral metadata/evidence for codec selection; it does not require per-value virtual dispatch.
+
+## Structural default codec resolution
+
+Concrete structural Tuple and Record types can have default codecs synthesized from their exact structural type form.
+
+This does not synthesize `T |= json.Decode` or `T |= json.Encode` for those anonymous types. It is a JSON codec-resolution rule, not a structural trait-conformance rule.
+
+Generic APIs that must accept such types use an explicit `json.Decoder<T>`/`json.Encoder<T>` parameter when nominal evidence is unavailable.
+
+## Explicit nominal derivation
 
 Nominal data does not become JSON serializable merely because its components happen to have codecs.
 
@@ -30,9 +51,7 @@ data User {
 
 This makes wire representation an intentional API contract.
 
-## Structural types
-
-Structural Tuple and Record types may receive structural codec evidence directly from their type form when their components satisfy the required codec obligations. They have no nominal declaration on which to place a deriving clause.
+The current compiler only recognizes a limited built-in derivation set. Supporting `json.Encode`/`json.Decode` therefore requires a deliberate extension of derivation resolution; these names are proposed behavior, not a claim that the current parser/compiler already accepts them.
 
 ## Generic obligations
 
@@ -46,9 +65,21 @@ data Page<T> {
 } deriving json.Decode
 ```
 
-the semantic result is equivalent to a `Page<T> |= json.Decode` conformance requiring decode evidence for T and any container-level requirements.
+the derived nominal capability is conditional on a default decode codec for the component graph, normally including `T |= json.Decode` when T itself is an abstract nominal type parameter.
 
 The compiler should preserve generic parameterization where profitable rather than fully cloning the entire codec at every use.
+
+## Capability provenance
+
+A successful nominal `json.Decode` or `json.Encode` conformance must carry JSON codec-recipe provenance.
+
+A bare source conformance with no codec recipe is not sufficient to publish the default codec in the initial design. Initially, nominal default capability comes from:
+
+- compiler semantic derivation requested by trailing `deriving`;
+- JSON-package/compiler-owned built-in or conditional rules;
+- a future explicitly specified default-codec provider mechanism.
+
+This prevents an empty marker `impl json.Decode for T {}` from claiming behavior that has no implementation.
 
 ## Derivation phase
 
@@ -60,8 +91,8 @@ The desired pipeline is:
 DerivationSyntax
     -> resolved declaration/type
     -> semantic derivation provider
-    -> conformance evidence
-    -> canonical Json codec recipe
+    -> nominal conformance evidence
+    -> canonical JSON codec recipe
     -> lowering/code generation
 ```
 
@@ -76,6 +107,10 @@ Proposed package-owned attribute:
 ```telos
 from json import Json
 ```
+
+`Json` is ordinary typed attribute metadata consumed by the JSON derivation provider. It does not gain authority to create conformances itself; the trailing deriving request remains the authority.
+
+Because derivation consumes the metadata at publication time, the applied metadata must reduce to closed static values.
 
 Example:
 
@@ -104,9 +139,10 @@ Declaration-level:
 - rename-all case policy;
 - unknown-field policy;
 - sum representation/tag/content names;
-- transparent/newtype representation when legal.
+- transparent/newtype representation when legal;
+- whole-type selected custom codec.
 
-Component-level:
+Product-component level:
 
 - canonical wire name;
 - decode aliases;
@@ -119,6 +155,8 @@ Variant-level:
 
 - canonical wire tag/name;
 - decode aliases.
+
+Per-component metadata inside inline sum-case payloads is deferred until the language gives those components a retained attribute attachment point.
 
 The initial design deliberately excludes broad flattening and arbitrary untagged trial decoding.
 
@@ -134,7 +172,8 @@ Derivation must reject:
 - contradictory unknown-field policies;
 - a skipped decode component without any legal construction value;
 - invalid use of transparent representation;
-- incompatible custom codec direction.
+- incompatible custom codec direction;
+- non-static derivation-consumed metadata.
 
 ## Constructor authority
 
@@ -144,17 +183,11 @@ Runtime reflection must not bypass restricted constructors.
 
 An explicit `deriving json.Decode` on a type with a restricted raw structural constructor is an authorization by the type owner, but tooling should warn when that constructor appears to protect an invariant.
 
-Invariant-preserving types should normally publish an explicit custom decoder that invokes their validating factory.
+Invariant-preserving types should normally select a validating custom decoder rather than derive raw structural construction.
 
-## Custom codec conformance
+## Explicit alternate codec providers
 
-A type owner may implement JSON capability manually. The implementation is ordinary typed Telos code and may choose any valid wire representation.
-
-The framework never guesses a codec from method names such as `parse`, `new`, or `toString`.
-
-## Explicit alternate codec values
-
-Multiple representations of one type are normal. Therefore callers and fields can select a codec value explicitly:
+Multiple representations of one type are normal. Therefore callers and fields can select provider values explicitly:
 
 ```telos
 json.decodeWith<Instant>(text, using: unixSeconds)
@@ -170,10 +203,22 @@ data Event {
 } deriving json.Decode
 ```
 
-Static selection must permit full specialization. A codec value is not required to be a heap object.
+The selected provider must be statically type-compatible with `json.Decoder<T>` or `json.Encoder<T>` for the relevant direction. Derivation-consumed provider values must be static.
+
+Static selection must permit full specialization. A provider value is not required to be a heap object.
+
+## Whole-type custom default codec
+
+A nominal declaration that wants a non-structural default representation, such as UUID-as-String, may select a whole-type codec in its `@Json` metadata and still explicitly derive the directional capability.
+
+The derivation then publishes that selected provider as the nominal default rather than exposing private physical/product structure.
+
+## No name-based conventions
+
+The framework never guesses a codec from methods named `parse`, `new`, `toString`, or similar conventions.
 
 ## No runtime reflection fallback
 
-If derivation or capability resolution fails, compilation fails unless the programmer explicitly selects a dynamic/reflection facility.
+If default codec resolution fails, compilation fails unless the programmer explicitly selects a dynamic/reflection facility.
 
 The compiler must not silently ship reflection descriptors and “try anyway” at runtime.

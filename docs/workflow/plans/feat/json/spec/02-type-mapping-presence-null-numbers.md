@@ -22,6 +22,8 @@ The package defines singleton proper type `json.Null` and transparent type alias
 type Nullable<T> = T | json.Null
 ```
 
+The one `json.Null` inhabitant is also the payload carried by dynamic `json.Value::Null`; there is not a second independent null atom.
+
 Therefore:
 
 | Telos type | JSON states |
@@ -135,6 +137,7 @@ Thus:
 | `1.0` | 1 |
 | `1e3` | 1000 |
 | `10e-1` | 1 |
+| `-0` | 0 |
 | `1.5` | type/value error |
 | `1e-1` | type/value error |
 
@@ -144,7 +147,9 @@ The decoder determines integrality from the exact decimal representation. It doe
 
 A target `Float` selects IEEE-754 binary64 conversion. Finite JSON numbers may round according to the Float conversion contract. Conversion that cannot produce a finite Float is an error.
 
-Encoding non-finite Float values is an error because JSON has no NaN or infinity values.
+Lexical JSON `-0` decodes to negative-zero Float. A negative-zero Float should encode using a negative-zero JSON spelling so a typed Float round trip preserves its sign.
+
+Encoding NaN and infinities is an error because JSON has no corresponding number values.
 
 ## No primitive coercion
 

@@ -19,14 +19,15 @@ The proposal is based on current Telos contracts including:
 - required versus optional structural Record member presence;
 - `Option<T>` as presence/absence rather than nullability;
 - exact unbounded `Int` and IEEE-754 binary64 `Float`;
-- proper type unions;
-- explicit trait conformance and trailing `deriving (...)` syntax;
-- component attributes retained by product syntax;
+- proper type unions and transparent type aliases;
+- explicit nominal trait conformance and trailing `deriving (...)` syntax;
+- compiler-defined derived/synthesized conformance rules only where an authoritative specification explicitly grants them;
+- typed attributes, with derivation-consumed metadata statically reduced;
 - constructor/visibility authority;
 - static evaluation through `const`;
 - representation freedom and scalar-replacement legality for immutable products.
 
-Relevant owners include `docs/spec/lang/product/`, `docs/spec/lang/typing/`, `docs/spec/lang/traits/`, `docs/spec/lang/objects/`, and accepted TDRs.
+Relevant owners include `docs/spec/lang/product/`, `docs/spec/lang/typing/`, `docs/spec/lang/traits/`, `docs/spec/lang/objects/`, the staged attribute specifications, and accepted TDRs.
 
 ## Specification index
 
@@ -45,19 +46,24 @@ Relevant owners include `docs/spec/lang/product/`, `docs/spec/lang/typing/`, `do
 
 The initial specification fixes the following rather than leaving them as implementation options:
 
-- standard `json` is strict JSON; permissive JSON dialects are separate formats;
-- duplicate object member names are rejected;
-- JSON null is a JSON-domain value, not `Option::None` and not `Unit`;
+- standard `json` is a strict JSON profile; permissive JSON dialects are separate formats;
+- UTF-8 byte input carrying a leading BOM is rejected by standard `json`;
+- duplicate object member names are rejected after escape decoding;
+- JSON null has one canonical JSON-domain singleton value/type and is not `Option::None` or `Unit`;
+- dynamic `json.Value::Null` wraps that canonical `json.Null` value rather than introducing a second null atom;
 - `Option<T>` represents member absence only in a field/member context and has no universal JSON value representation;
 - structural Record required/optional presence is preserved exactly;
 - ordinary typed decoding bypasses `json.Value`;
-- dynamic numbers preserve exact JSON numeric value and are never reduced through `Float` by default;
+- dynamic numbers preserve exact JSON numeric value, including the sign of lexical negative zero, and are never reduced through `Float` by default;
 - `Int` decoding is exact and unbounded;
-- nominal wire capability is explicit through `deriving (json.Encode, json.Decode)` or explicit conformance;
+- structural Tuple/Record codecs are resolved structurally and do not imply nominal trait conformance;
+- nominal default wire capability is explicit through `deriving (json.Encode, json.Decode)` or an explicitly specified default-codec mechanism;
+- generic abstract code uses nominal `json.Encode`/`json.Decode` evidence or accepts an explicit `json.Encoder<T>`/`json.Decoder<T>`;
 - derivation configuration is compile-time metadata; runtime reflection is not a fallback;
 - closed structural records reject undeclared object members unless an open/captured remainder is part of the requested type;
 - nominal `data` decoding rejects unknown members by default, with explicit ignore/capture policy available;
-- payload-bearing sums use deterministic tagged representation; arbitrary order-dependent untagged decoding is not part of the initial contract;
+- every derived sum uses one stable tagged-object default representation; String enum representation is explicit rather than shape-dependent;
+- arbitrary order-dependent untagged decoding is not part of the initial contract;
 - codec meaning is represented by canonical semantic products and directional encode/decode fingerprints;
 - static and runtime JSON execution must agree on wire semantics.
 

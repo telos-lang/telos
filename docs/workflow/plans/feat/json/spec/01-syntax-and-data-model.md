@@ -4,11 +4,12 @@
 
 ## Standard profile
 
-The `json` package accepts strict JSON compatible with RFC 8259 while deliberately resolving interoperability hazards in the strict direction.
+The `json` package accepts a deliberately strict JSON profile compatible with the RFC 8259 grammar while resolving known interoperability hazards in the strict direction.
 
 The standard profile requires:
 
 - UTF-8 input for byte-oriented APIs;
+- a leading UTF-8 BOM is rejected rather than ignored;
 - exactly one complete top-level JSON value;
 - leading and trailing JSON whitespace only;
 - no comments;
@@ -43,13 +44,27 @@ Duplicate rejection applies equally to:
 
 A typed decoder may use specialized tracking, but it may not weaken this semantic rule.
 
+## Canonical JSON-null value
+
+The package owns one JSON-null singleton:
+
+```telos
+data Null {
+  Null
+}
+```
+
+The inhabitant `json.Null::Null` is the typed JSON-domain representation of the JSON atom `null`.
+
+Dynamic JSON does not introduce a second independent null value.
+
 ## Dynamic value algebra
 
-The dynamic JSON model is a closed sum:
+The dynamic JSON model is a closed sum conceptually equivalent to:
 
 ```telos
 data Value {
-  Null
+  Null(_ value: json.Null)
   Boolean(_ value: Bool)
   Number(_ value: Number)
   String(_ value: String)
@@ -57,6 +72,14 @@ data Value {
   Object(_ value: Object)
 }
 ```
+
+Parsing JSON `null` therefore produces:
+
+```telos
+json.Value::Null(json.Null::Null)
+```
+
+just as parsing a JSON boolean produces a `Value::Boolean(Bool)`.
 
 The concrete sequence type used by `Array` may change for performance without changing the semantic model.
 
@@ -79,11 +102,19 @@ Object ordering is presentation information, not semantic object identity.
 
 ## Number semantics
 
-`json.Number` represents the exact finite mathematical value described by a valid JSON number token.
+`json.Number` represents the exact finite decimal value described by a valid JSON number token without reducing it through binary64.
 
-It must not be implemented semantically as `Float`.
+Its semantic state preserves:
 
-A conforming representation may use a normalized decimal coefficient/exponent pair, a validated lexeme plus cached conversions, or another exact finite-decimal form. The following must not lose precision merely by parsing into `json.Value`:
+- exact decimal magnitude;
+- sign;
+- the sign of lexical zero, so `-0` can be re-emitted and converted to negative-zero Float.
+
+It need not preserve insignificant lexical scale or exponent spelling. Thus `1`, `1.0`, and `1e0` may normalize to the same exact nonzero numeric value, while `-0` retains its zero sign.
+
+A conforming representation may use a normalized decimal coefficient/exponent pair plus a zero-sign bit, a validated lexeme plus cached conversions, or another exact finite-decimal form.
+
+The following must not lose precision merely by parsing into `json.Value`:
 
 ```json
 1234567890123456789012345678901234567890
@@ -98,23 +129,25 @@ Useful semantic operations include:
 - exact-integrality test;
 - exact conversion to `Int` when integral;
 - checked conversion to `Float`;
-- canonical non-lossy JSON number rendering.
+- valid non-lossy JSON number rendering.
 
-Exact original lexical preservation is the role of `json.Raw` rather than `json.Number`.
+Numeric equality may follow exact mathematical value, with positive and negative zero equal and hash-compatible, while the retained zero sign remains available for representation/conversion. Exact original lexical preservation beyond that is the role of `json.Raw`.
 
 ## Raw values
 
-`json.Raw` owns source bytes/text that have already been validated as exactly one complete JSON value.
+`json.Raw` owns UTF-8 source bytes that have already been validated as exactly one complete JSON value under the standard profile.
 
 Its invariant is stronger than String or Bytes. Public construction therefore validates input.
 
-Raw preserves enough lexical representation for exact pass-through re-emission, including whitespace, number spellings, and member order within the captured source.
+Raw preserves the captured source representation for verbatim re-emission, including whitespace, number spellings, String escape spellings, and member order.
+
+For `raw(String)`, the source String is UTF-8 encoded without semantic rewriting before validation/capture.
 
 ## Unicode
 
 JSON strings decode to ordinary Telos String values. The parser rejects malformed UTF-8 and unpaired surrogate escape sequences. It does not apply NFC/NFD or other normalization.
 
-Consequently the two Unicode sequences that render similarly but are different String values remain distinct member names unless Telos String itself specifies otherwise.
+Consequently two Unicode sequences that render similarly but are different String values remain distinct member names unless Telos String itself specifies otherwise.
 
 ## Complete-validation guarantee
 

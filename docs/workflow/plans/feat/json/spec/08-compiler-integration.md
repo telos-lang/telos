@@ -6,7 +6,18 @@
 
 JSON wire meaning is established during semantic analysis from canonical type/declaration facts. Runtime code does not rediscover the type by reflection.
 
-The compiler should produce directional semantic products conceptually equivalent to:
+The compiler owns a **default-codec resolution query** for an exact target and direction. Resolution may return a canonical recipe from one of four sources:
+
+1. primitive/JSON-domain built-ins;
+2. structural Tuple/Record synthesis;
+3. JSON-package-owned standard nominal collection rules;
+4. explicit nominal default-codec capability/derivation.
+
+Explicit `decodeWith`/`encodeWith` bypass default selection and use the supplied provider.
+
+## Directional recipes
+
+The compiler should produce semantic products conceptually equivalent to:
 
 ```text
 JsonEncodeRecipe<T>
@@ -15,12 +26,16 @@ JsonDecodeRecipe<T>
 
 These are compiler concepts, not necessarily public runtime types.
 
+A structural recipe does not imply nominal trait conformance for T.
+
+A nominal `json.Encode`/`json.Decode` conformance must point to or carry provenance for the corresponding canonical recipe.
+
 ## Recipe inputs
 
 A recipe uses canonical facts such as:
 
 - exact target type identity;
-- data declaration/constructor identity;
+- structural type form or nominal data declaration/constructor identity;
 - exact applicable variants;
 - component identity and type;
 - required/optional structural presence;
@@ -63,6 +78,7 @@ Examples of changes that invalidate Decode:
 - constructor default changes;
 - decode alias changes;
 - unknown-field policy changes;
+- sum representation/tag changes;
 - nested decoder fingerprint changes.
 
 Examples that should not invalidate it:
@@ -75,11 +91,11 @@ Examples that should not invalidate it:
 
 ## Cross-package artifacts
 
-A downstream package must be able to use exported JSON conformance without source files.
+A downstream package must be able to use an exported nominal default JSON capability without source files.
 
-Artifacts therefore publish the necessary conformance and codec implementation/recipe information, using the normal artifact provenance model.
+Artifacts therefore publish the necessary conformance and codec implementation/recipe provenance using the normal artifact model.
 
-Source AST is not downstream codec authority.
+Structural recipes may be reconstructed from the canonical structural type itself plus imported nested codec evidence; source AST is never downstream codec authority.
 
 ## General semantic derivation
 
@@ -93,6 +109,17 @@ resolved deriving request
 ```
 
 JSON should not permanently become another hard-coded source-AST expansion in the parser.
+
+The derivation provider must respect existing Telos rules that attributes cannot themselves originate trait conformance: `@Json` configures the independently authorized deriving request.
+
+## Generic abstract code
+
+At a generic definition with abstract T, structural codec synthesis cannot assume an eventual anonymous shape. The compiler requires either:
+
+- nominal evidence such as `T |= json.Decode`/`json.Encode`; or
+- an explicit `json.Decoder<T>`/`json.Encoder<T>` parameter.
+
+At a concrete instantiation/call site, structural Tuple/Record codecs may resolve directly without fabricating trait evidence.
 
 ## Runtime reflection
 
@@ -160,6 +187,7 @@ Codec derivation must be measured for:
 
 - cold semantic analysis;
 - warm incremental analysis;
+- default-codec resolution query count;
 - recipe cache reuse;
 - downstream invalidation;
 - generated IR size;

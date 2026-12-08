@@ -8,33 +8,9 @@ Telos sum-shaped `data` declarations are closed nominal sums with exact variant 
 
 JSON tags are data. They never trigger runtime type loading, class lookup, or arbitrary constructor discovery.
 
-## All-nullary sums
+## Stable default representation
 
-A sum in which every applicable variant is nullary uses a JSON String by default when it explicitly derives JSON capability.
-
-Example:
-
-```telos
-data Status {
-  Pending
-  Running
-  Complete
-} deriving (json.Encode, json.Decode)
-```
-
-Default wire values are:
-
-```json
-"Pending"
-```
-
-Variant renaming metadata may change canonical strings. Decode aliases may accept legacy strings without changing canonical encoding.
-
-An unknown string is a decode error unless the user explicitly models an unknown/catch-all case with a custom codec.
-
-## Payload-bearing sums
-
-If any applicable variant carries payload state, the default representation is adjacently tagged.
+Every sum-shaped `data` that derives the default JSON codec uses the same **adjacently tagged object representation**, regardless of whether its current variants are nullary or payload-bearing.
 
 Canonical default keys:
 
@@ -59,9 +35,48 @@ Wire forms:
 {"type":"Heartbeat"}
 ```
 
-The payload itself uses the exact variant payload product codec.
+A nullary-only sum therefore also uses tagged objects by default:
 
-## Why adjacent tagging is the default
+```telos
+data Status {
+  Pending
+  Running
+  Complete
+} deriving (json.Encode, json.Decode)
+```
+
+maps to values such as:
+
+```json
+{"type":"Pending"}
+```
+
+This avoids a shape-dependent default in which adding one payload-bearing variant would silently change the representation of every existing nullary variant.
+
+## Explicit String-enum representation
+
+An all-nullary sum may explicitly request String representation:
+
+```telos
+@Json(sum: json.SumStyle::String)
+data Status {
+  Pending
+  Running
+  Complete
+} deriving (json.Encode, json.Decode)
+```
+
+which yields:
+
+```json
+"Pending"
+```
+
+String representation is illegal for a sum with payload-bearing applicable variants.
+
+Variant renaming metadata may change canonical String/tag values. Decode aliases may accept legacy values without changing canonical encoding.
+
+## Why adjacent tagging is the general default
 
 Adjacent tagging is uniform across:
 
@@ -70,7 +85,7 @@ Adjacent tagging is uniform across:
 - record payloads;
 - nullary cases.
 
-It permits dispatch after reading one known tag and avoids speculative N-variant decoding.
+It permits dispatch after reading one known tag and avoids speculative N-variant decoding. Its shape also remains stable as new payload-bearing variants are added.
 
 ## Configurable tags
 
@@ -102,7 +117,7 @@ External tagging may be supported explicitly where desired, for example:
 {"Created": {...}}
 ```
 
-It is not the default because it is less natural for common HTTP/event payloads and extension handling.
+It is not the default because the adjacent representation gives one uniform envelope and explicit tag member for common API/event protocols.
 
 ## Untagged sums
 
@@ -121,6 +136,14 @@ If applicable-case specialization cannot be resolved at derivation time, the com
 ## Root structural requirements
 
 Common root structural requirements on sum-shaped data are schema/projection facts, not duplicate storage. Encoding serializes exact-case state once. A root requirement must not cause the same logical component to be emitted a second time.
+
+## Inline variant-payload metadata
+
+Current Telos attribute placement is not yet fully symmetric for inline sum-case payload components. Initial JSON derivation therefore must not require per-component `@Json` metadata inside an inline variant payload.
+
+When a payload needs field-level customization, wrap it in a named product `data` type whose components have ordinary JSON metadata. Variant-level metadata itself is supported.
+
+A later language-level completion of case-payload component attributes may remove this restriction without changing wire semantics.
 
 ## Unknown variants and protocol evolution
 
