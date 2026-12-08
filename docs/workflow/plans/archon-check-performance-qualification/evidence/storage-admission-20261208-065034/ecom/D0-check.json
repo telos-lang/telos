@@ -1,0 +1,1835 @@
+{
+  "schema_version": 3,
+  "metadata": {
+    "run_id": "D0-check",
+    "started_unix_ns": 1796702310347654000,
+    "observability_level": "detailed",
+    "source_revision": "89fa9338f45d5be29527602568db8453853e3abb",
+    "workload": "check"
+  },
+  "elapsed_ns": 5237472083,
+  "spans": [
+    {
+      "id": 1,
+      "phase": "archon.command",
+      "start_offset_ns": 11791,
+      "duration_ns": 5237424792,
+      "outcome": "success"
+    },
+    {
+      "id": 2,
+      "parent_id": 1,
+      "phase": "archon.project_discovery",
+      "start_offset_ns": 143833,
+      "duration_ns": 4697625,
+      "outcome": "success"
+    },
+    {
+      "id": 3,
+      "parent_id": 1,
+      "phase": "archon.project_discovery",
+      "start_offset_ns": 4892916,
+      "duration_ns": 158417,
+      "outcome": "success"
+    },
+    {
+      "id": 4,
+      "parent_id": 1,
+      "phase": "archon.dependency_resolution",
+      "start_offset_ns": 8225875,
+      "duration_ns": 5686666,
+      "outcome": "success"
+    },
+    {
+      "id": 5,
+      "parent_id": 1,
+      "phase": "archon.toolchain_load.total",
+      "start_offset_ns": 13919333,
+      "duration_ns": 2249560208,
+      "outcome": "success"
+    },
+    {
+      "id": 6,
+      "parent_id": 5,
+      "phase": "archon.toolchain_load.definition",
+      "start_offset_ns": 13922708,
+      "duration_ns": 795875,
+      "outcome": "success"
+    },
+    {
+      "id": 7,
+      "parent_id": 5,
+      "phase": "archon.toolchain_load.universe",
+      "start_offset_ns": 14728166,
+      "duration_ns": 2248661917,
+      "outcome": "success"
+    },
+    {
+      "id": 8,
+      "parent_id": 7,
+      "phase": "universe_artifact.file_read",
+      "start_offset_ns": 14730291,
+      "duration_ns": 91262334,
+      "outcome": "success"
+    },
+    {
+      "id": 9,
+      "parent_id": 7,
+      "phase": "universe_artifact.container_validation",
+      "start_offset_ns": 106008041,
+      "duration_ns": 67401750,
+      "outcome": "success"
+    },
+    {
+      "id": 10,
+      "parent_id": 7,
+      "phase": "universe_artifact.section_validation",
+      "start_offset_ns": 173413791,
+      "duration_ns": 1288933292,
+      "outcome": "success"
+    },
+    {
+      "id": 11,
+      "parent_id": 10,
+      "phase": "universe_artifact.section_staging",
+      "start_offset_ns": 173416208,
+      "duration_ns": 17769875,
+      "outcome": "success"
+    },
+    {
+      "id": 12,
+      "parent_id": 10,
+      "phase": "universe_artifact.module_world.decode",
+      "start_offset_ns": 191194291,
+      "duration_ns": 11531459,
+      "outcome": "success"
+    },
+    {
+      "id": 13,
+      "parent_id": 10,
+      "phase": "universe_artifact.module_world.materialize",
+      "start_offset_ns": 202727375,
+      "duration_ns": 35507333,
+      "outcome": "success"
+    },
+    {
+      "id": 14,
+      "parent_id": 10,
+      "phase": "universe_artifact.semantic_world.decode",
+      "start_offset_ns": 238238458,
+      "duration_ns": 215616375,
+      "outcome": "success"
+    },
+    {
+      "id": 15,
+      "parent_id": 10,
+      "phase": "universe_artifact.semantic_world.execution_authority",
+      "start_offset_ns": 453865375,
+      "duration_ns": 10833625,
+      "outcome": "success"
+    },
+    {
+      "id": 16,
+      "parent_id": 10,
+      "phase": "universe_artifact.attributes.decode",
+      "start_offset_ns": 464701958,
+      "duration_ns": 497208,
+      "outcome": "success"
+    },
+    {
+      "id": 17,
+      "parent_id": 10,
+      "phase": "universe_artifact.query_image.decode",
+      "start_offset_ns": 465201041,
+      "duration_ns": 6855584,
+      "outcome": "success"
+    },
+    {
+      "id": 18,
+      "parent_id": 10,
+      "phase": "universe_artifact.query_image.validate",
+      "start_offset_ns": 472057833,
+      "duration_ns": 643500,
+      "outcome": "success"
+    },
+    {
+      "id": 19,
+      "parent_id": 10,
+      "phase": "universe_artifact.query_image.product_references",
+      "start_offset_ns": 472702000,
+      "duration_ns": 960416,
+      "outcome": "success"
+    },
+    {
+      "id": 20,
+      "parent_id": 10,
+      "phase": "universe_artifact.query_image.structural_fingerprints",
+      "start_offset_ns": 473663000,
+      "duration_ns": 115792916,
+      "outcome": "success"
+    },
+    {
+      "id": 21,
+      "parent_id": 10,
+      "phase": "universe_artifact.semantic_world.validate_and_import",
+      "start_offset_ns": 589459458,
+      "duration_ns": 864534833,
+      "outcome": "success"
+    },
+    {
+      "id": 22,
+      "parent_id": 21,
+      "phase": "artifact.semantic_import.wire_validation",
+      "start_offset_ns": 589487583,
+      "duration_ns": 88265458,
+      "outcome": "success"
+    },
+    {
+      "id": 23,
+      "parent_id": 21,
+      "phase": "artifact.semantic_import.execution_authority",
+      "start_offset_ns": 677756916,
+      "duration_ns": 60509709,
+      "outcome": "success"
+    },
+    {
+      "id": 24,
+      "parent_id": 21,
+      "phase": "artifact.semantic_import.type_graph",
+      "start_offset_ns": 738268458,
+      "duration_ns": 18032792,
+      "outcome": "success"
+    },
+    {
+      "id": 25,
+      "parent_id": 21,
+      "phase": "artifact.semantic_import.structural_contracts",
+      "start_offset_ns": 756303208,
+      "duration_ns": 11401292,
+      "outcome": "success"
+    },
+    {
+      "id": 26,
+      "parent_id": 21,
+      "phase": "artifact.semantic_import.static_values",
+      "start_offset_ns": 767706166,
+      "duration_ns": 106250,
+      "outcome": "success"
+    },
+    {
+      "id": 27,
+      "parent_id": 21,
+      "phase": "artifact.semantic_import.callable_signatures",
+      "start_offset_ns": 767812791,
+      "duration_ns": 43622875,
+      "outcome": "success"
+    },
+    {
+      "id": 28,
+      "parent_id": 21,
+      "phase": "artifact.semantic_import.trait_surfaces",
+      "start_offset_ns": 811437833,
+      "duration_ns": 3536250,
+      "outcome": "success"
+    },
+    {
+      "id": 29,
+      "parent_id": 21,
+      "phase": "artifact.semantic_import.dispatch_and_fields",
+      "start_offset_ns": 814974750,
+      "duration_ns": 51504791,
+      "outcome": "success"
+    },
+    {
+      "id": 30,
+      "parent_id": 21,
+      "phase": "artifact.semantic_import.conditional_inherent",
+      "start_offset_ns": 866480750,
+      "duration_ns": 738083,
+      "outcome": "success"
+    },
+    {
+      "id": 31,
+      "parent_id": 21,
+      "phase": "artifact.semantic_import.conformance_heads",
+      "start_offset_ns": 867219166,
+      "duration_ns": 2477875,
+      "outcome": "success"
+    },
+    {
+      "id": 32,
+      "parent_id": 21,
+      "phase": "artifact.semantic_import.witness_plans",
+      "start_offset_ns": 869697458,
+      "duration_ns": 39153417,
+      "outcome": "success"
+    },
+    {
+      "id": 33,
+      "parent_id": 21,
+      "phase": "artifact.semantic_import.callable_analyses",
+      "start_offset_ns": 908853000,
+      "duration_ns": 379046083,
+      "outcome": "success"
+    },
+    {
+      "id": 34,
+      "parent_id": 21,
+      "phase": "artifact.semantic_import.derived_conformance",
+      "start_offset_ns": 1287900958,
+      "duration_ns": 8525708,
+      "outcome": "success"
+    },
+    {
+      "id": 35,
+      "parent_id": 21,
+      "phase": "artifact.semantic_import.constructors",
+      "start_offset_ns": 1296428458,
+      "duration_ns": 609000,
+      "outcome": "success"
+    },
+    {
+      "id": 36,
+      "parent_id": 21,
+      "phase": "artifact.semantic_import.associated_and_static",
+      "start_offset_ns": 1297037708,
+      "duration_ns": 2549125,
+      "outcome": "success"
+    },
+    {
+      "id": 37,
+      "parent_id": 21,
+      "phase": "artifact.semantic_import.formal_projection",
+      "start_offset_ns": 1299587333,
+      "duration_ns": 109920833,
+      "outcome": "success"
+    },
+    {
+      "id": 38,
+      "parent_id": 21,
+      "phase": "artifact.semantic_import.snapshot",
+      "start_offset_ns": 1409510250,
+      "duration_ns": 367333,
+      "outcome": "success"
+    },
+    {
+      "id": 39,
+      "parent_id": 21,
+      "phase": "artifact.semantic_import.owner_indexes",
+      "start_offset_ns": 1409880416,
+      "duration_ns": 878625,
+      "outcome": "success"
+    },
+    {
+      "id": 40,
+      "parent_id": 21,
+      "phase": "artifact.semantic_import.completion",
+      "start_offset_ns": 1410759375,
+      "duration_ns": 750,
+      "outcome": "success"
+    },
+    {
+      "id": 41,
+      "parent_id": 10,
+      "phase": "universe_artifact.metadata.decode",
+      "start_offset_ns": 1453997583,
+      "duration_ns": 8348083,
+      "outcome": "success"
+    },
+    {
+      "id": 42,
+      "parent_id": 7,
+      "phase": "universe_artifact.relocation",
+      "start_offset_ns": 1462347958,
+      "duration_ns": 333445333,
+      "outcome": "success"
+    },
+    {
+      "id": 43,
+      "parent_id": 42,
+      "phase": "universe_artifact.query_image.reconstruct",
+      "start_offset_ns": 1462350458,
+      "duration_ns": 190501208,
+      "outcome": "success"
+    },
+    {
+      "id": 44,
+      "parent_id": 42,
+      "phase": "universe_artifact.metadata.materialize",
+      "start_offset_ns": 1652873750,
+      "duration_ns": 85787083,
+      "outcome": "success"
+    },
+    {
+      "id": 45,
+      "parent_id": 42,
+      "phase": "universe_artifact.formal_image",
+      "start_offset_ns": 1759982916,
+      "duration_ns": 35808334,
+      "outcome": "success"
+    },
+    {
+      "id": 46,
+      "parent_id": 7,
+      "phase": "universe_artifact.executable.decode",
+      "start_offset_ns": 1796156208,
+      "duration_ns": 24537083,
+      "outcome": "success"
+    },
+    {
+      "id": 47,
+      "parent_id": 7,
+      "phase": "universe_artifact.executable.validate",
+      "start_offset_ns": 1820740625,
+      "duration_ns": 441619166,
+      "outcome": "success"
+    },
+    {
+      "id": 48,
+      "parent_id": 47,
+      "phase": "artifact.executable_validation.wire",
+      "start_offset_ns": 1820744166,
+      "duration_ns": 6210834,
+      "outcome": "success"
+    },
+    {
+      "id": 49,
+      "parent_id": 47,
+      "phase": "artifact.executable_validation.context",
+      "start_offset_ns": 1826956625,
+      "duration_ns": 11115666,
+      "outcome": "success"
+    },
+    {
+      "id": 50,
+      "parent_id": 47,
+      "phase": "artifact.executable_validation.coverage",
+      "start_offset_ns": 1838073791,
+      "duration_ns": 5627709,
+      "outcome": "success"
+    },
+    {
+      "id": 51,
+      "parent_id": 47,
+      "phase": "artifact.executable_validation.classes",
+      "start_offset_ns": 1843701916,
+      "duration_ns": 8659959,
+      "outcome": "success"
+    },
+    {
+      "id": 52,
+      "parent_id": 47,
+      "phase": "artifact.executable_validation.prototypes",
+      "start_offset_ns": 1852362125,
+      "duration_ns": 80535500,
+      "outcome": "success"
+    },
+    {
+      "id": 53,
+      "parent_id": 47,
+      "phase": "artifact.executable_validation.provenance",
+      "start_offset_ns": 1932899791,
+      "duration_ns": 284880542,
+      "outcome": "success"
+    },
+    {
+      "id": 54,
+      "parent_id": 53,
+      "phase": "artifact.executable_validation.provenance.setup",
+      "start_offset_ns": 1932901208,
+      "duration_ns": 3825542,
+      "outcome": "success"
+    },
+    {
+      "id": 55,
+      "parent_id": 53,
+      "phase": "artifact.executable_validation.provenance.dataflow",
+      "start_offset_ns": 1936728708,
+      "duration_ns": 225279292,
+      "outcome": "success"
+    },
+    {
+      "id": 56,
+      "parent_id": 53,
+      "phase": "artifact.executable_validation.provenance.forwarded_authority",
+      "start_offset_ns": 2162009875,
+      "duration_ns": 29282541,
+      "outcome": "success"
+    },
+    {
+      "id": 57,
+      "parent_id": 53,
+      "phase": "artifact.executable_validation.provenance.installation_check",
+      "start_offset_ns": 2191293291,
+      "duration_ns": 25490917,
+      "outcome": "success"
+    },
+    {
+      "id": 58,
+      "parent_id": 47,
+      "phase": "artifact.executable_validation.semantic_roots",
+      "start_offset_ns": 2217781000,
+      "duration_ns": 32930958,
+      "outcome": "success"
+    },
+    {
+      "id": 59,
+      "parent_id": 47,
+      "phase": "artifact.executable_validation.sites",
+      "start_offset_ns": 2250713416,
+      "duration_ns": 674334,
+      "outcome": "success"
+    },
+    {
+      "id": 60,
+      "parent_id": 47,
+      "phase": "artifact.executable_validation.routes",
+      "start_offset_ns": 2251388000,
+      "duration_ns": 3109125,
+      "outcome": "success"
+    },
+    {
+      "id": 61,
+      "parent_id": 47,
+      "phase": "artifact.executable_validation.wrappers",
+      "start_offset_ns": 2254498125,
+      "duration_ns": 3584875,
+      "outcome": "success"
+    },
+    {
+      "id": 62,
+      "parent_id": 61,
+      "phase": "artifact.executable_validation.wrappers.candidates",
+      "start_offset_ns": 2254499500,
+      "duration_ns": 1393500,
+      "outcome": "success"
+    },
+    {
+      "id": 63,
+      "parent_id": 61,
+      "phase": "artifact.executable_validation.wrappers.activation_match",
+      "start_offset_ns": 2255893458,
+      "duration_ns": 763417,
+      "outcome": "success"
+    },
+    {
+      "id": 64,
+      "parent_id": 61,
+      "phase": "artifact.executable_validation.wrappers.normalize",
+      "start_offset_ns": 2256657041,
+      "duration_ns": 1420459,
+      "outcome": "success"
+    },
+    {
+      "id": 65,
+      "parent_id": 47,
+      "phase": "artifact.executable_validation.static_getters",
+      "start_offset_ns": 2258083250,
+      "duration_ns": 14083,
+      "outcome": "success"
+    },
+    {
+      "id": 66,
+      "parent_id": 7,
+      "phase": "universe_artifact.publication",
+      "start_offset_ns": 2262362666,
+      "duration_ns": 6917,
+      "outcome": "success"
+    },
+    {
+      "id": 67,
+      "parent_id": 1,
+      "phase": "archon.root_action",
+      "start_offset_ns": 2263582208,
+      "duration_ns": 2886267292,
+      "outcome": "success"
+    },
+    {
+      "id": 68,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.wire_validation",
+      "start_offset_ns": 2318905208,
+      "duration_ns": 2739208,
+      "outcome": "success"
+    },
+    {
+      "id": 69,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.execution_authority",
+      "start_offset_ns": 2321646041,
+      "duration_ns": 2640334,
+      "outcome": "success"
+    },
+    {
+      "id": 70,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.type_graph",
+      "start_offset_ns": 2324287875,
+      "duration_ns": 2481250,
+      "outcome": "success"
+    },
+    {
+      "id": 71,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.structural_contracts",
+      "start_offset_ns": 2326769875,
+      "duration_ns": 1809416,
+      "outcome": "success"
+    },
+    {
+      "id": 72,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.static_values",
+      "start_offset_ns": 2328579958,
+      "duration_ns": 16958,
+      "outcome": "success"
+    },
+    {
+      "id": 73,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.callable_signatures",
+      "start_offset_ns": 2328597125,
+      "duration_ns": 3453458,
+      "outcome": "success"
+    },
+    {
+      "id": 74,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.trait_surfaces",
+      "start_offset_ns": 2332050916,
+      "duration_ns": 8750,
+      "outcome": "success"
+    },
+    {
+      "id": 75,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.dispatch_and_fields",
+      "start_offset_ns": 2332059833,
+      "duration_ns": 4819250,
+      "outcome": "success"
+    },
+    {
+      "id": 76,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.conditional_inherent",
+      "start_offset_ns": 2336880458,
+      "duration_ns": 10833,
+      "outcome": "success"
+    },
+    {
+      "id": 77,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.conformance_heads",
+      "start_offset_ns": 2336891583,
+      "duration_ns": 216917,
+      "outcome": "success"
+    },
+    {
+      "id": 78,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.witness_plans",
+      "start_offset_ns": 2337108791,
+      "duration_ns": 1179792,
+      "outcome": "success"
+    },
+    {
+      "id": 79,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.callable_analyses",
+      "start_offset_ns": 2338289083,
+      "duration_ns": 39540917,
+      "outcome": "success"
+    },
+    {
+      "id": 80,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.derived_conformance",
+      "start_offset_ns": 2377832291,
+      "duration_ns": 42125,
+      "outcome": "success"
+    },
+    {
+      "id": 81,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.constructors",
+      "start_offset_ns": 2377874750,
+      "duration_ns": 77458,
+      "outcome": "success"
+    },
+    {
+      "id": 82,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.associated_and_static",
+      "start_offset_ns": 2377952375,
+      "duration_ns": 378083,
+      "outcome": "success"
+    },
+    {
+      "id": 83,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.formal_projection",
+      "start_offset_ns": 2378330708,
+      "duration_ns": 7355958,
+      "outcome": "success"
+    },
+    {
+      "id": 84,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.snapshot",
+      "start_offset_ns": 2385687166,
+      "duration_ns": 331167,
+      "outcome": "success"
+    },
+    {
+      "id": 85,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.owner_indexes",
+      "start_offset_ns": 2386018708,
+      "duration_ns": 187625,
+      "outcome": "success"
+    },
+    {
+      "id": 86,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.completion",
+      "start_offset_ns": 2386206791,
+      "duration_ns": 36500,
+      "outcome": "success"
+    },
+    {
+      "id": 87,
+      "parent_id": 67,
+      "phase": "semantic.runtime_intrinsic.registry_initialize",
+      "start_offset_ns": 2478023375,
+      "duration_ns": 30400375,
+      "outcome": "success",
+      "tags": {
+        "authority": "verified-source-projection",
+        "caller": "telos-core/src/artifact/validate.rs:7753"
+      }
+    },
+    {
+      "id": 88,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.wire_validation",
+      "start_offset_ns": 2663358083,
+      "duration_ns": 2904042,
+      "outcome": "success"
+    },
+    {
+      "id": 89,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.execution_authority",
+      "start_offset_ns": 2666263458,
+      "duration_ns": 2507000,
+      "outcome": "success"
+    },
+    {
+      "id": 90,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.type_graph",
+      "start_offset_ns": 2668770791,
+      "duration_ns": 2270250,
+      "outcome": "success"
+    },
+    {
+      "id": 91,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.structural_contracts",
+      "start_offset_ns": 2671041416,
+      "duration_ns": 1418667,
+      "outcome": "success"
+    },
+    {
+      "id": 92,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.static_values",
+      "start_offset_ns": 2672460375,
+      "duration_ns": 12333,
+      "outcome": "success"
+    },
+    {
+      "id": 93,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.callable_signatures",
+      "start_offset_ns": 2672472916,
+      "duration_ns": 3491125,
+      "outcome": "success"
+    },
+    {
+      "id": 94,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.trait_surfaces",
+      "start_offset_ns": 2675964416,
+      "duration_ns": 8417,
+      "outcome": "success"
+    },
+    {
+      "id": 95,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.dispatch_and_fields",
+      "start_offset_ns": 2675973000,
+      "duration_ns": 4480375,
+      "outcome": "success"
+    },
+    {
+      "id": 96,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.conditional_inherent",
+      "start_offset_ns": 2680453791,
+      "duration_ns": 9750,
+      "outcome": "success"
+    },
+    {
+      "id": 97,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.conformance_heads",
+      "start_offset_ns": 2680463750,
+      "duration_ns": 185625,
+      "outcome": "success"
+    },
+    {
+      "id": 98,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.witness_plans",
+      "start_offset_ns": 2680649708,
+      "duration_ns": 1071125,
+      "outcome": "success"
+    },
+    {
+      "id": 99,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.callable_analyses",
+      "start_offset_ns": 2681721125,
+      "duration_ns": 38875416,
+      "outcome": "success"
+    },
+    {
+      "id": 100,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.derived_conformance",
+      "start_offset_ns": 2720598833,
+      "duration_ns": 30083,
+      "outcome": "success"
+    },
+    {
+      "id": 101,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.constructors",
+      "start_offset_ns": 2720629208,
+      "duration_ns": 57708,
+      "outcome": "success"
+    },
+    {
+      "id": 102,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.associated_and_static",
+      "start_offset_ns": 2720687125,
+      "duration_ns": 336333,
+      "outcome": "success"
+    },
+    {
+      "id": 103,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.formal_projection",
+      "start_offset_ns": 2721023791,
+      "duration_ns": 7593000,
+      "outcome": "success"
+    },
+    {
+      "id": 104,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.snapshot",
+      "start_offset_ns": 2728618666,
+      "duration_ns": 269959,
+      "outcome": "success"
+    },
+    {
+      "id": 105,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.owner_indexes",
+      "start_offset_ns": 2728889041,
+      "duration_ns": 165084,
+      "outcome": "success"
+    },
+    {
+      "id": 106,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.completion",
+      "start_offset_ns": 2729054375,
+      "duration_ns": 24833,
+      "outcome": "success"
+    },
+    {
+      "id": 107,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.wire_validation",
+      "start_offset_ns": 2760440666,
+      "duration_ns": 7499459,
+      "outcome": "success"
+    },
+    {
+      "id": 108,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.execution_authority",
+      "start_offset_ns": 2767942166,
+      "duration_ns": 12482542,
+      "outcome": "success"
+    },
+    {
+      "id": 109,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.type_graph",
+      "start_offset_ns": 2780426458,
+      "duration_ns": 6595125,
+      "outcome": "success"
+    },
+    {
+      "id": 110,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.structural_contracts",
+      "start_offset_ns": 2787022291,
+      "duration_ns": 2766042,
+      "outcome": "success"
+    },
+    {
+      "id": 111,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.static_values",
+      "start_offset_ns": 2789788833,
+      "duration_ns": 33417,
+      "outcome": "success"
+    },
+    {
+      "id": 112,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.callable_signatures",
+      "start_offset_ns": 2789822500,
+      "duration_ns": 8046333,
+      "outcome": "success"
+    },
+    {
+      "id": 113,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.trait_surfaces",
+      "start_offset_ns": 2797870958,
+      "duration_ns": 209167,
+      "outcome": "success"
+    },
+    {
+      "id": 114,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.dispatch_and_fields",
+      "start_offset_ns": 2798080541,
+      "duration_ns": 8806042,
+      "outcome": "success"
+    },
+    {
+      "id": 115,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.conditional_inherent",
+      "start_offset_ns": 2806888458,
+      "duration_ns": 13125,
+      "outcome": "success"
+    },
+    {
+      "id": 116,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.conformance_heads",
+      "start_offset_ns": 2806901833,
+      "duration_ns": 687792,
+      "outcome": "success"
+    },
+    {
+      "id": 117,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.witness_plans",
+      "start_offset_ns": 2807589875,
+      "duration_ns": 3130125,
+      "outcome": "success"
+    },
+    {
+      "id": 118,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.callable_analyses",
+      "start_offset_ns": 2810720416,
+      "duration_ns": 101758292,
+      "outcome": "success"
+    },
+    {
+      "id": 119,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.derived_conformance",
+      "start_offset_ns": 2912480833,
+      "duration_ns": 316583,
+      "outcome": "success"
+    },
+    {
+      "id": 120,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.constructors",
+      "start_offset_ns": 2912797750,
+      "duration_ns": 211333,
+      "outcome": "success"
+    },
+    {
+      "id": 121,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.associated_and_static",
+      "start_offset_ns": 2913009375,
+      "duration_ns": 508083,
+      "outcome": "success"
+    },
+    {
+      "id": 122,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.formal_projection",
+      "start_offset_ns": 2913517750,
+      "duration_ns": 27205291,
+      "outcome": "success"
+    },
+    {
+      "id": 123,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.snapshot",
+      "start_offset_ns": 2940725208,
+      "duration_ns": 384500,
+      "outcome": "success"
+    },
+    {
+      "id": 124,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.owner_indexes",
+      "start_offset_ns": 2941111208,
+      "duration_ns": 346458,
+      "outcome": "success"
+    },
+    {
+      "id": 125,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.completion",
+      "start_offset_ns": 2941458000,
+      "duration_ns": 34500,
+      "outcome": "success"
+    },
+    {
+      "id": 126,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.wire_validation",
+      "start_offset_ns": 3268467875,
+      "duration_ns": 9470500,
+      "outcome": "success"
+    },
+    {
+      "id": 127,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.execution_authority",
+      "start_offset_ns": 3277939833,
+      "duration_ns": 4953875,
+      "outcome": "success"
+    },
+    {
+      "id": 128,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.type_graph",
+      "start_offset_ns": 3282893958,
+      "duration_ns": 1653542,
+      "outcome": "success"
+    },
+    {
+      "id": 129,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.structural_contracts",
+      "start_offset_ns": 3284547791,
+      "duration_ns": 1384209,
+      "outcome": "success"
+    },
+    {
+      "id": 130,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.static_values",
+      "start_offset_ns": 3285932583,
+      "duration_ns": 3353792,
+      "outcome": "success"
+    },
+    {
+      "id": 131,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.callable_signatures",
+      "start_offset_ns": 3289286875,
+      "duration_ns": 6911083,
+      "outcome": "success"
+    },
+    {
+      "id": 132,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.trait_surfaces",
+      "start_offset_ns": 3296201791,
+      "duration_ns": 475292,
+      "outcome": "success"
+    },
+    {
+      "id": 133,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.dispatch_and_fields",
+      "start_offset_ns": 3296677500,
+      "duration_ns": 3848625,
+      "outcome": "success"
+    },
+    {
+      "id": 134,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.conditional_inherent",
+      "start_offset_ns": 3300526541,
+      "duration_ns": 399167,
+      "outcome": "success"
+    },
+    {
+      "id": 135,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.conformance_heads",
+      "start_offset_ns": 3300926083,
+      "duration_ns": 1565167,
+      "outcome": "success"
+    },
+    {
+      "id": 136,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.witness_plans",
+      "start_offset_ns": 3302491541,
+      "duration_ns": 5006750,
+      "outcome": "success"
+    },
+    {
+      "id": 137,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.callable_analyses",
+      "start_offset_ns": 3307499541,
+      "duration_ns": 58378334,
+      "outcome": "success"
+    },
+    {
+      "id": 138,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.derived_conformance",
+      "start_offset_ns": 3365880041,
+      "duration_ns": 899334,
+      "outcome": "success"
+    },
+    {
+      "id": 139,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.constructors",
+      "start_offset_ns": 3366780708,
+      "duration_ns": 34625,
+      "outcome": "success"
+    },
+    {
+      "id": 140,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.associated_and_static",
+      "start_offset_ns": 3366815583,
+      "duration_ns": 4217625,
+      "outcome": "success"
+    },
+    {
+      "id": 141,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.formal_projection",
+      "start_offset_ns": 3371033708,
+      "duration_ns": 16062458,
+      "outcome": "success"
+    },
+    {
+      "id": 142,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.snapshot",
+      "start_offset_ns": 3387097958,
+      "duration_ns": 4072417,
+      "outcome": "success"
+    },
+    {
+      "id": 143,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.owner_indexes",
+      "start_offset_ns": 3391171291,
+      "duration_ns": 152209,
+      "outcome": "success"
+    },
+    {
+      "id": 144,
+      "parent_id": 67,
+      "phase": "artifact.semantic_import.completion",
+      "start_offset_ns": 3391323791,
+      "duration_ns": 29875,
+      "outcome": "success"
+    },
+    {
+      "id": 145,
+      "parent_id": 67,
+      "phase": "package.check",
+      "start_offset_ns": 3560379375,
+      "duration_ns": 1589462708,
+      "outcome": "success"
+    },
+    {
+      "id": 146,
+      "parent_id": 145,
+      "phase": "package.graph_realization",
+      "start_offset_ns": 3560381083,
+      "duration_ns": 26027417,
+      "outcome": "success"
+    },
+    {
+      "id": 147,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.wire_validation",
+      "start_offset_ns": 3859388375,
+      "duration_ns": 4307500,
+      "outcome": "success"
+    },
+    {
+      "id": 148,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.execution_authority",
+      "start_offset_ns": 3863697500,
+      "duration_ns": 5239791,
+      "outcome": "success"
+    },
+    {
+      "id": 149,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.type_graph",
+      "start_offset_ns": 3868938833,
+      "duration_ns": 1722458,
+      "outcome": "success"
+    },
+    {
+      "id": 150,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.structural_contracts",
+      "start_offset_ns": 3870661750,
+      "duration_ns": 1102750,
+      "outcome": "success"
+    },
+    {
+      "id": 151,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.static_values",
+      "start_offset_ns": 3871764958,
+      "duration_ns": 3552167,
+      "outcome": "success"
+    },
+    {
+      "id": 152,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.callable_signatures",
+      "start_offset_ns": 3875317583,
+      "duration_ns": 6890750,
+      "outcome": "success"
+    },
+    {
+      "id": 153,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.trait_surfaces",
+      "start_offset_ns": 3882208625,
+      "duration_ns": 438875,
+      "outcome": "success"
+    },
+    {
+      "id": 154,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.dispatch_and_fields",
+      "start_offset_ns": 3882647875,
+      "duration_ns": 3902791,
+      "outcome": "success"
+    },
+    {
+      "id": 155,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.conditional_inherent",
+      "start_offset_ns": 3886552625,
+      "duration_ns": 444833,
+      "outcome": "success"
+    },
+    {
+      "id": 156,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.conformance_heads",
+      "start_offset_ns": 3886997750,
+      "duration_ns": 1659833,
+      "outcome": "success"
+    },
+    {
+      "id": 157,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.witness_plans",
+      "start_offset_ns": 3888657916,
+      "duration_ns": 5171209,
+      "outcome": "success"
+    },
+    {
+      "id": 158,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.callable_analyses",
+      "start_offset_ns": 3893830333,
+      "duration_ns": 61147958,
+      "outcome": "success"
+    },
+    {
+      "id": 159,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.derived_conformance",
+      "start_offset_ns": 3954980333,
+      "duration_ns": 811958,
+      "outcome": "success"
+    },
+    {
+      "id": 160,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.constructors",
+      "start_offset_ns": 3955792666,
+      "duration_ns": 26042,
+      "outcome": "success"
+    },
+    {
+      "id": 161,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.associated_and_static",
+      "start_offset_ns": 3955818875,
+      "duration_ns": 4288500,
+      "outcome": "success"
+    },
+    {
+      "id": 162,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.formal_projection",
+      "start_offset_ns": 3960109166,
+      "duration_ns": 18810625,
+      "outcome": "success"
+    },
+    {
+      "id": 163,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.snapshot",
+      "start_offset_ns": 3978921833,
+      "duration_ns": 4188000,
+      "outcome": "success"
+    },
+    {
+      "id": 164,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.owner_indexes",
+      "start_offset_ns": 3983110916,
+      "duration_ns": 153625,
+      "outcome": "success"
+    },
+    {
+      "id": 165,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.completion",
+      "start_offset_ns": 3983264791,
+      "duration_ns": 26375,
+      "outcome": "success"
+    },
+    {
+      "id": 166,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.wire_validation",
+      "start_offset_ns": 4023140000,
+      "duration_ns": 2865458,
+      "outcome": "success"
+    },
+    {
+      "id": 167,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.execution_authority",
+      "start_offset_ns": 4026007125,
+      "duration_ns": 2598625,
+      "outcome": "success"
+    },
+    {
+      "id": 168,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.type_graph",
+      "start_offset_ns": 4028605958,
+      "duration_ns": 2517000,
+      "outcome": "success"
+    },
+    {
+      "id": 169,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.structural_contracts",
+      "start_offset_ns": 4031123458,
+      "duration_ns": 1459417,
+      "outcome": "success"
+    },
+    {
+      "id": 170,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.static_values",
+      "start_offset_ns": 4032583250,
+      "duration_ns": 14625,
+      "outcome": "success"
+    },
+    {
+      "id": 171,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.callable_signatures",
+      "start_offset_ns": 4032598041,
+      "duration_ns": 3641500,
+      "outcome": "success"
+    },
+    {
+      "id": 172,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.trait_surfaces",
+      "start_offset_ns": 4036241291,
+      "duration_ns": 12792,
+      "outcome": "success"
+    },
+    {
+      "id": 173,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.dispatch_and_fields",
+      "start_offset_ns": 4036254291,
+      "duration_ns": 5094084,
+      "outcome": "success"
+    },
+    {
+      "id": 174,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.conditional_inherent",
+      "start_offset_ns": 4041349458,
+      "duration_ns": 12000,
+      "outcome": "success"
+    },
+    {
+      "id": 175,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.conformance_heads",
+      "start_offset_ns": 4041361666,
+      "duration_ns": 227084,
+      "outcome": "success"
+    },
+    {
+      "id": 176,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.witness_plans",
+      "start_offset_ns": 4041589000,
+      "duration_ns": 2176958,
+      "outcome": "success"
+    },
+    {
+      "id": 177,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.callable_analyses",
+      "start_offset_ns": 4043767708,
+      "duration_ns": 40645708,
+      "outcome": "success"
+    },
+    {
+      "id": 178,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.derived_conformance",
+      "start_offset_ns": 4084415375,
+      "duration_ns": 31041,
+      "outcome": "success"
+    },
+    {
+      "id": 179,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.constructors",
+      "start_offset_ns": 4084446583,
+      "duration_ns": 59125,
+      "outcome": "success"
+    },
+    {
+      "id": 180,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.associated_and_static",
+      "start_offset_ns": 4084505916,
+      "duration_ns": 385334,
+      "outcome": "success"
+    },
+    {
+      "id": 181,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.formal_projection",
+      "start_offset_ns": 4084892458,
+      "duration_ns": 7257375,
+      "outcome": "success"
+    },
+    {
+      "id": 182,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.snapshot",
+      "start_offset_ns": 4092150291,
+      "duration_ns": 266084,
+      "outcome": "success"
+    },
+    {
+      "id": 183,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.owner_indexes",
+      "start_offset_ns": 4092416791,
+      "duration_ns": 154834,
+      "outcome": "success"
+    },
+    {
+      "id": 184,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.completion",
+      "start_offset_ns": 4092571833,
+      "duration_ns": 31250,
+      "outcome": "success"
+    },
+    {
+      "id": 185,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.wire_validation",
+      "start_offset_ns": 4125048458,
+      "duration_ns": 7510875,
+      "outcome": "success"
+    },
+    {
+      "id": 186,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.execution_authority",
+      "start_offset_ns": 4132561125,
+      "duration_ns": 13242333,
+      "outcome": "success"
+    },
+    {
+      "id": 187,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.type_graph",
+      "start_offset_ns": 4145805583,
+      "duration_ns": 6779917,
+      "outcome": "success"
+    },
+    {
+      "id": 188,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.structural_contracts",
+      "start_offset_ns": 4152586166,
+      "duration_ns": 3530209,
+      "outcome": "success"
+    },
+    {
+      "id": 189,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.static_values",
+      "start_offset_ns": 4156117625,
+      "duration_ns": 57333,
+      "outcome": "success"
+    },
+    {
+      "id": 190,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.callable_signatures",
+      "start_offset_ns": 4156175250,
+      "duration_ns": 8262916,
+      "outcome": "success"
+    },
+    {
+      "id": 191,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.trait_surfaces",
+      "start_offset_ns": 4164439458,
+      "duration_ns": 194083,
+      "outcome": "success"
+    },
+    {
+      "id": 192,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.dispatch_and_fields",
+      "start_offset_ns": 4164633916,
+      "duration_ns": 8862542,
+      "outcome": "success"
+    },
+    {
+      "id": 193,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.conditional_inherent",
+      "start_offset_ns": 4173497083,
+      "duration_ns": 60208,
+      "outcome": "success"
+    },
+    {
+      "id": 194,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.conformance_heads",
+      "start_offset_ns": 4173560083,
+      "duration_ns": 730542,
+      "outcome": "success"
+    },
+    {
+      "id": 195,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.witness_plans",
+      "start_offset_ns": 4174291250,
+      "duration_ns": 4120958,
+      "outcome": "success"
+    },
+    {
+      "id": 196,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.callable_analyses",
+      "start_offset_ns": 4178413333,
+      "duration_ns": 100672375,
+      "outcome": "success"
+    },
+    {
+      "id": 197,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.derived_conformance",
+      "start_offset_ns": 4279087791,
+      "duration_ns": 326459,
+      "outcome": "success"
+    },
+    {
+      "id": 198,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.constructors",
+      "start_offset_ns": 4279414583,
+      "duration_ns": 213750,
+      "outcome": "success"
+    },
+    {
+      "id": 199,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.associated_and_static",
+      "start_offset_ns": 4279628541,
+      "duration_ns": 523292,
+      "outcome": "success"
+    },
+    {
+      "id": 200,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.formal_projection",
+      "start_offset_ns": 4280152250,
+      "duration_ns": 31831583,
+      "outcome": "success"
+    },
+    {
+      "id": 201,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.snapshot",
+      "start_offset_ns": 4311985916,
+      "duration_ns": 342917,
+      "outcome": "success"
+    },
+    {
+      "id": 202,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.owner_indexes",
+      "start_offset_ns": 4312329208,
+      "duration_ns": 332583,
+      "outcome": "success"
+    },
+    {
+      "id": 203,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.completion",
+      "start_offset_ns": 4312662125,
+      "duration_ns": 32708,
+      "outcome": "success"
+    },
+    {
+      "id": 204,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.wire_validation",
+      "start_offset_ns": 4379291125,
+      "duration_ns": 17441708,
+      "outcome": "success"
+    },
+    {
+      "id": 205,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.execution_authority",
+      "start_offset_ns": 4396734500,
+      "duration_ns": 19687750,
+      "outcome": "success"
+    },
+    {
+      "id": 206,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.type_graph",
+      "start_offset_ns": 4416423750,
+      "duration_ns": 10607375,
+      "outcome": "success"
+    },
+    {
+      "id": 207,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.structural_contracts",
+      "start_offset_ns": 4427032000,
+      "duration_ns": 5579291,
+      "outcome": "success"
+    },
+    {
+      "id": 208,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.static_values",
+      "start_offset_ns": 4432611708,
+      "duration_ns": 1981458,
+      "outcome": "success"
+    },
+    {
+      "id": 209,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.callable_signatures",
+      "start_offset_ns": 4434593708,
+      "duration_ns": 11056917,
+      "outcome": "success"
+    },
+    {
+      "id": 210,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.trait_surfaces",
+      "start_offset_ns": 4445652000,
+      "duration_ns": 105291,
+      "outcome": "success"
+    },
+    {
+      "id": 211,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.dispatch_and_fields",
+      "start_offset_ns": 4445757666,
+      "duration_ns": 16060417,
+      "outcome": "success"
+    },
+    {
+      "id": 212,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.conditional_inherent",
+      "start_offset_ns": 4461818458,
+      "duration_ns": 285792,
+      "outcome": "success"
+    },
+    {
+      "id": 213,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.conformance_heads",
+      "start_offset_ns": 4462104500,
+      "duration_ns": 291833,
+      "outcome": "success"
+    },
+    {
+      "id": 214,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.witness_plans",
+      "start_offset_ns": 4462396541,
+      "duration_ns": 2822750,
+      "outcome": "success"
+    },
+    {
+      "id": 215,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.callable_analyses",
+      "start_offset_ns": 4465219541,
+      "duration_ns": 160760334,
+      "outcome": "success"
+    },
+    {
+      "id": 216,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.derived_conformance",
+      "start_offset_ns": 4625982041,
+      "duration_ns": 64834,
+      "outcome": "success"
+    },
+    {
+      "id": 217,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.constructors",
+      "start_offset_ns": 4626047125,
+      "duration_ns": 4916,
+      "outcome": "success"
+    },
+    {
+      "id": 218,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.associated_and_static",
+      "start_offset_ns": 4626052166,
+      "duration_ns": 3141209,
+      "outcome": "success"
+    },
+    {
+      "id": 219,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.formal_projection",
+      "start_offset_ns": 4629193750,
+      "duration_ns": 26906166,
+      "outcome": "success"
+    },
+    {
+      "id": 220,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.snapshot",
+      "start_offset_ns": 4656101333,
+      "duration_ns": 11813125,
+      "outcome": "success"
+    },
+    {
+      "id": 221,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.owner_indexes",
+      "start_offset_ns": 4667916041,
+      "duration_ns": 432459,
+      "outcome": "success"
+    },
+    {
+      "id": 222,
+      "parent_id": 145,
+      "phase": "artifact.semantic_import.completion",
+      "start_offset_ns": 4668348833,
+      "duration_ns": 33792,
+      "outcome": "success"
+    },
+    {
+      "id": 223,
+      "parent_id": 145,
+      "phase": "artifact.executable_validation.provenance.setup",
+      "start_offset_ns": 5042166958,
+      "duration_ns": 1226583,
+      "outcome": "success"
+    },
+    {
+      "id": 224,
+      "parent_id": 145,
+      "phase": "artifact.executable_validation.provenance.dataflow",
+      "start_offset_ns": 5043394666,
+      "duration_ns": 23749084,
+      "outcome": "success"
+    },
+    {
+      "id": 225,
+      "parent_id": 145,
+      "phase": "artifact.executable_validation.provenance.forwarded_authority",
+      "start_offset_ns": 5067144791,
+      "duration_ns": 709,
+      "outcome": "success"
+    },
+    {
+      "id": 226,
+      "parent_id": 145,
+      "phase": "artifact.executable_validation.provenance.installation_check",
+      "start_offset_ns": 5067145708,
+      "duration_ns": 512917,
+      "outcome": "success"
+    }
+  ],
+  "counters": {
+    "type_relation_subtype_checks": 347,
+    "type_relation_steps": 358,
+    "type_relation_pairs_evaluated": 358,
+    "type_relation_memo_misses": 358,
+    "type_store_intern_requests": 5573,
+    "type_store_intern_hits": 893,
+    "type_store_intern_misses": 4680,
+    "prior_object_read_count": 4,
+    "relation_hit_assumption_hashes": 233
+  }
+}

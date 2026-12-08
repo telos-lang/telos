@@ -1,0 +1,2158 @@
+{
+  "binary": "/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/archon",
+  "sha256": "d554ffc3b5517266bf18ca6a927955bada82b9d3bf8f9e08c52ab29f4e36836e",
+  "commit": "89fa9338f45d5be29527602568db8453853e3abb",
+  "universe_sha256": "1821b335e90bcb324c4ec0bc1e107fd4fe3dd205fd7539987f1b0359467bd6a8",
+  "runs": [
+    {
+      "scenario": "D0-build",
+      "action": "build",
+      "wall_ms": 44893.548666999995,
+      "exit": 0,
+      "before": {
+        "examples/ecom": {},
+        "packages/hypothesis": {},
+        "packages/measure": {},
+        "packages/slotmap": {},
+        "packages/testkit": {}
+      },
+      "after": {
+        "examples/ecom": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "3431242bb38fa0616f9a12d6ee220a34f3ea6556e90aa2077163a939425121bb"
+        },
+        "packages/hypothesis": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "8b8f33faa2581ebb5ecd02a7a38e7a0e9fc66e04236d3a9c0c9c19bef71011c9"
+        },
+        "packages/measure": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "cf8291052d45c52f04695de7b94b883b68cb5858eb415be94f5e543bb89a360c"
+        },
+        "packages/slotmap": {},
+        "packages/testkit": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "5e8f0d58b8eb05635179373250998423cd5f96deeaa78b0f0ada43e19b030449"
+        }
+      },
+      "before_artifacts": {
+        "examples/ecom": {},
+        "packages/hypothesis": {},
+        "packages/measure": {},
+        "packages/slotmap": {},
+        "packages/testkit": {}
+      },
+      "after_artifacts": {
+        "examples/ecom": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "9e251f87c528d53aa70702e7a886affd023c9ab451eca3fc9aa2ad885fe08790"
+        },
+        "packages/hypothesis": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "8226f4d4db461241311938e599b5ffc14b02c04da542e79c4df5c4f16a57f1c4"
+        },
+        "packages/measure": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "dfa9acd8984a73efd8e6ada345be0f83a023b34fcf21d39aa965815c2eac7f2f"
+        },
+        "packages/slotmap": {},
+        "packages/testkit": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "4d8e9f69ce40a5a7681cf31783d64296ed0fd0bfe347c8f65e33748323fd84a1"
+        }
+      },
+      "edit": null,
+      "phases": {
+        "archon.command": {
+          "count": 1,
+          "ms": 44680.805333
+        },
+        "archon.project_discovery": {
+          "count": 2,
+          "ms": 2.79075
+        },
+        "archon.dependency_resolution": {
+          "count": 1,
+          "ms": 1.83475
+        },
+        "archon.toolchain_load.total": {
+          "count": 1,
+          "ms": 2598.551917
+        },
+        "archon.toolchain_load.definition": {
+          "count": 1,
+          "ms": 0.632583
+        },
+        "archon.toolchain_load.universe": {
+          "count": 1,
+          "ms": 2597.765166
+        },
+        "universe_artifact.file_read": {
+          "count": 1,
+          "ms": 23.4965
+        },
+        "universe_artifact.container_validation": {
+          "count": 1,
+          "ms": 75.57625
+        },
+        "universe_artifact.section_validation": {
+          "count": 1,
+          "ms": 1324.79875
+        },
+        "universe_artifact.section_staging": {
+          "count": 1,
+          "ms": 17.804667
+        },
+        "universe_artifact.module_world.decode": {
+          "count": 1,
+          "ms": 12.446584
+        },
+        "universe_artifact.module_world.materialize": {
+          "count": 1,
+          "ms": 38.207
+        },
+        "universe_artifact.semantic_world.decode": {
+          "count": 1,
+          "ms": 211.797166
+        },
+        "universe_artifact.semantic_world.execution_authority": {
+          "count": 1,
+          "ms": 11.250625
+        },
+        "universe_artifact.attributes.decode": {
+          "count": 1,
+          "ms": 0.652708
+        },
+        "universe_artifact.query_image.decode": {
+          "count": 1,
+          "ms": 7.351042
+        },
+        "universe_artifact.query_image.validate": {
+          "count": 1,
+          "ms": 0.641709
+        },
+        "universe_artifact.query_image.product_references": {
+          "count": 1,
+          "ms": 0.955708
+        },
+        "universe_artifact.query_image.structural_fingerprints": {
+          "count": 1,
+          "ms": 113.256291
+        },
+        "universe_artifact.semantic_world.validate_and_import": {
+          "count": 1,
+          "ms": 901.584292
+        },
+        "artifact.semantic_import.wire_validation": {
+          "count": 13,
+          "ms": 156.772873
+        },
+        "artifact.semantic_import.execution_authority": {
+          "count": 13,
+          "ms": 148.658874
+        },
+        "artifact.semantic_import.type_graph": {
+          "count": 13,
+          "ms": 69.51895699999997
+        },
+        "artifact.semantic_import.structural_contracts": {
+          "count": 13,
+          "ms": 40.851001
+        },
+        "artifact.semantic_import.static_values": {
+          "count": 13,
+          "ms": 13.206669000000002
+        },
+        "artifact.semantic_import.callable_signatures": {
+          "count": 13,
+          "ms": 123.046498
+        },
+        "artifact.semantic_import.trait_surfaces": {
+          "count": 13,
+          "ms": 6.220540000000001
+        },
+        "artifact.semantic_import.dispatch_and_fields": {
+          "count": 13,
+          "ms": 143.181416
+        },
+        "artifact.semantic_import.conditional_inherent": {
+          "count": 13,
+          "ms": 2.647585
+        },
+        "artifact.semantic_import.conformance_heads": {
+          "count": 13,
+          "ms": 11.863958
+        },
+        "artifact.semantic_import.witness_plans": {
+          "count": 13,
+          "ms": 77.55004
+        },
+        "artifact.semantic_import.callable_analyses": {
+          "count": 13,
+          "ms": 1319.735582
+        },
+        "artifact.semantic_import.derived_conformance": {
+          "count": 13,
+          "ms": 12.470499000000002
+        },
+        "artifact.semantic_import.constructors": {
+          "count": 13,
+          "ms": 1.818751
+        },
+        "artifact.semantic_import.associated_and_static": {
+          "count": 13,
+          "ms": 23.774874999999998
+        },
+        "artifact.semantic_import.formal_projection": {
+          "count": 13,
+          "ms": 309.74349899999993
+        },
+        "artifact.semantic_import.snapshot": {
+          "count": 13,
+          "ms": 28.673626
+        },
+        "artifact.semantic_import.owner_indexes": {
+          "count": 13,
+          "ms": 3.8357920000000005
+        },
+        "artifact.semantic_import.completion": {
+          "count": 13,
+          "ms": 0.366877
+        },
+        "universe_artifact.metadata.decode": {
+          "count": 1,
+          "ms": 8.731958
+        },
+        "universe_artifact.relocation": {
+          "count": 1,
+          "ms": 329.972167
+        },
+        "universe_artifact.query_image.reconstruct": {
+          "count": 1,
+          "ms": 189.343333
+        },
+        "universe_artifact.metadata.materialize": {
+          "count": 1,
+          "ms": 83.07375
+        },
+        "universe_artifact.formal_image": {
+          "count": 1,
+          "ms": 35.938
+        },
+        "universe_artifact.executable.decode": {
+          "count": 1,
+          "ms": 25.431667
+        },
+        "universe_artifact.executable.validate": {
+          "count": 1,
+          "ms": 816.49975
+        },
+        "artifact.executable_validation.wire": {
+          "count": 1,
+          "ms": 6.617334
+        },
+        "artifact.executable_validation.context": {
+          "count": 1,
+          "ms": 13.477917
+        },
+        "artifact.executable_validation.coverage": {
+          "count": 1,
+          "ms": 7.320708
+        },
+        "artifact.executable_validation.classes": {
+          "count": 1,
+          "ms": 9.52375
+        },
+        "artifact.executable_validation.prototypes": {
+          "count": 1,
+          "ms": 79.088792
+        },
+        "artifact.executable_validation.provenance": {
+          "count": 1,
+          "ms": 653.849542
+        },
+        "artifact.executable_validation.provenance.setup": {
+          "count": 3,
+          "ms": 5.602333
+        },
+        "artifact.executable_validation.provenance.dataflow": {
+          "count": 3,
+          "ms": 390.45725000000004
+        },
+        "artifact.executable_validation.provenance.forwarded_authority": {
+          "count": 3,
+          "ms": 284.953042
+        },
+        "artifact.executable_validation.provenance.installation_check": {
+          "count": 3,
+          "ms": 25.995375
+        },
+        "artifact.executable_validation.semantic_roots": {
+          "count": 1,
+          "ms": 33.30175
+        },
+        "artifact.executable_validation.sites": {
+          "count": 1,
+          "ms": 0.752917
+        },
+        "artifact.executable_validation.routes": {
+          "count": 1,
+          "ms": 3.32075
+        },
+        "artifact.executable_validation.wrappers": {
+          "count": 1,
+          "ms": 4.474042
+        },
+        "artifact.executable_validation.wrappers.candidates": {
+          "count": 1,
+          "ms": 1.57975
+        },
+        "artifact.executable_validation.wrappers.activation_match": {
+          "count": 1,
+          "ms": 0.70825
+        },
+        "artifact.executable_validation.wrappers.normalize": {
+          "count": 1,
+          "ms": 2.18075
+        },
+        "artifact.executable_validation.static_getters": {
+          "count": 1,
+          "ms": 0.020583
+        },
+        "universe_artifact.publication": {
+          "count": 1,
+          "ms": 0.032
+        },
+        "archon.root_action": {
+          "count": 1,
+          "ms": 41790.716333
+        },
+        "package.dependency_admission": {
+          "count": 4,
+          "ms": 1113.2116660000002
+        },
+        "package.capture.total": {
+          "count": 4,
+          "ms": 21530.560875
+        },
+        "source_discovery": {
+          "count": 4,
+          "ms": 91.666668
+        },
+        "semantic.session_init": {
+          "count": 4,
+          "ms": 286.526001
+        },
+        "compilation": {
+          "count": 4,
+          "ms": 20380.000958999997
+        },
+        "link": {
+          "count": 4,
+          "ms": 27.6255
+        },
+        "semantic.update.total": {
+          "count": 4,
+          "ms": 19921.935458
+        },
+        "semantic.update.inputs": {
+          "count": 4,
+          "ms": 4.237833999999999
+        },
+        "semantic.update.structural_shards": {
+          "count": 4,
+          "ms": 47.54325
+        },
+        "semantic.update.invalidation": {
+          "count": 4,
+          "ms": 0.612667
+        },
+        "semantic.update.dependency_graphs": {
+          "count": 4,
+          "ms": 65.29620700000001
+        },
+        "semantic.update.declarations": {
+          "count": 4,
+          "ms": 54.650209
+        },
+        "semantic.update.generic_headers": {
+          "count": 4,
+          "ms": 53.773083
+        },
+        "semantic.update.declaration_surfaces": {
+          "count": 4,
+          "ms": 331.488541
+        },
+        "semantic.update.callable_signatures": {
+          "count": 4,
+          "ms": 517.509626
+        },
+        "checker.context.native_availability": {
+          "count": 1087,
+          "ms": 302.27908099999996
+        },
+        "checker.context.native_dispatch_reuse": {
+          "count": 678,
+          "ms": 37.30742300000002
+        },
+        "checker.context.native_dispatch": {
+          "count": 413,
+          "ms": 3181.3342509999998
+        },
+        "semantic.signature.contract.request": {
+          "count": 728,
+          "ms": 265.33358100000004
+        },
+        "semantic.signature.preparation": {
+          "count": 1549,
+          "ms": 34.03120899999998
+        },
+        "semantic.signature.source_lookup": {
+          "count": 821,
+          "ms": 5.617425999999998
+        },
+        "semantic.signature.input_fingerprint": {
+          "count": 914,
+          "ms": 5.483719999999992
+        },
+        "semantic.signature.reuse_validation": {
+          "count": 821,
+          "ms": 5.414110999999999
+        },
+        "semantic.signature.formation": {
+          "count": 1379,
+          "ms": 49.43294299999975
+        },
+        "semantic.signature.context_setup": {
+          "count": 558,
+          "ms": 78.46786100000006
+        },
+        "semantic.signature.publication": {
+          "count": 821,
+          "ms": 111.81389800000002
+        },
+        "semantic.signature.field.request": {
+          "count": 93,
+          "ms": 27.369664000000004
+        },
+        "semantic.signature.initializer_discovery": {
+          "count": 93,
+          "ms": 0.022750000000000013
+        },
+        "semantic.update.conformances": {
+          "count": 4,
+          "ms": 3451.225125
+        },
+        "checker.context.initialize": {
+          "count": 409,
+          "ms": 24.393291
+        },
+        "semantic.update.callable_bodies.initial": {
+          "count": 4,
+          "ms": 9141.058709
+        },
+        "semantic.update.callable_bodies.initial.setup": {
+          "count": 4,
+          "ms": 304.12945900000005
+        },
+        "semantic.body_session.witness_plans": {
+          "count": 8,
+          "ms": 320.98016499999994
+        },
+        "semantic.body_session.generic_barrier": {
+          "count": 8,
+          "ms": 31.560373000000006
+        },
+        "callable_body.wake_roots": {
+          "count": 34,
+          "ms": 44.546457999999994
+        },
+        "semantic.update.callable_bodies.initial.first_pass": {
+          "count": 4,
+          "ms": 6105.92671
+        },
+        "callable_body.request": {
+          "count": 1215,
+          "ms": 7906.803077999996
+        },
+        "callable_body.preparation": {
+          "count": 1215,
+          "ms": 225.97129000000012
+        },
+        "callable_body.dependency_replay.query": {
+          "count": 1215,
+          "ms": 74.82579299999996
+        },
+        "callable_body.declaration_contract": {
+          "count": 216,
+          "ms": 5.105205999999998
+        },
+        "callable_body.contract_currentness": {
+          "count": 1214,
+          "ms": 3.1453449999999945
+        },
+        "callable_body.fingerprint": {
+          "count": 1215,
+          "ms": 48.04588199999999
+        },
+        "callable_body.reuse_validation": {
+          "count": 720,
+          "ms": 55.33551799999991
+        },
+        "callable_body.recompute_lifecycle": {
+          "count": 1183,
+          "ms": 7611.36996199999
+        },
+        "callable_body.checker": {
+          "count": 1183,
+          "ms": 6089.297838000008
+        },
+        "callable_body.post_checker": {
+          "count": 1183,
+          "ms": 1475.1608340000002
+        },
+        "semantic.body_session.validation_publication": {
+          "count": 1213,
+          "ms": 123.26785999999983
+        },
+        "semantic.body_session.field_lifecycle": {
+          "count": 14,
+          "ms": 3.01625
+        },
+        "semantic.body_session.effective_signature_publication": {
+          "count": 995,
+          "ms": 114.106466
+        },
+        "semantic.body_session.revalidation": {
+          "count": 464,
+          "ms": 4688.482504
+        },
+        "callable_body.dependency_replay.session": {
+          "count": 504,
+          "ms": 81.91616699999999
+        },
+        "semantic.update.callable_bodies.initial.convergence": {
+          "count": 4,
+          "ms": 2525.103001
+        },
+        "semantic.update.callable_bodies.initial.main": {
+          "count": 4,
+          "ms": 205.865042
+        },
+        "semantic.update.module_bodies": {
+          "count": 4,
+          "ms": 978.9623320000001
+        },
+        "semantic.update.module_bindings": {
+          "count": 4,
+          "ms": 6.5195419999999995
+        },
+        "semantic.update.module_initializers": {
+          "count": 4,
+          "ms": 173.947418
+        },
+        "semantic.update.callable_bodies.downstream": {
+          "count": 4,
+          "ms": 736.6503749999999
+        },
+        "semantic.update.diagnostics": {
+          "count": 4,
+          "ms": 33.198
+        },
+        "semantic.update.module_publication_prep": {
+          "count": 4,
+          "ms": 28.593581999999998
+        },
+        "semantic.update.source_index": {
+          "count": 4,
+          "ms": 2335.495334
+        },
+        "semantic.update.advisory": {
+          "count": 4,
+          "ms": 0.48458300000000004
+        },
+        "semantic.update.formal_projection": {
+          "count": 4,
+          "ms": 388.85850100000005
+        },
+        "semantic.update.static_definitions": {
+          "count": 4,
+          "ms": 1802.590625
+        },
+        "semantic.update.snapshot_publication": {
+          "count": 4,
+          "ms": 685.344542
+        },
+        "semantic.update.effects": {
+          "count": 4,
+          "ms": 11.873417
+        },
+        "package.executable_finalize": {
+          "count": 4,
+          "ms": 398.989249
+        },
+        "package.query_freeze": {
+          "count": 4,
+          "ms": 133.800792
+        },
+        "package.dependency_fingerprints": {
+          "count": 4,
+          "ms": 37.623166999999995
+        },
+        "package.documentation": {
+          "count": 4,
+          "ms": 31.151042
+        },
+        "package.incremental_graph": {
+          "count": 4,
+          "ms": 427.30237500000004
+        },
+        "incremental_graph.node_capture": {
+          "count": 4,
+          "ms": 388.57825
+        },
+        "incremental_graph.canonicalization": {
+          "count": 4,
+          "ms": 12.618459
+        },
+        "semantic.runtime_intrinsic.registry_initialize": {
+          "count": 1,
+          "ms": 32.093375
+        },
+        "vm.kernel": {
+          "count": 4,
+          "ms": 2.812042
+        },
+        "semantic.body_session.witness_revalidation": {
+          "count": 70,
+          "ms": 349.0392520000001
+        },
+        "semantic.body_session.conformance_settlement": {
+          "count": 3,
+          "ms": 0.007959
+        }
+      },
+      "counters": {
+        "canonical_query.total_rows_examined": 13837,
+        "canonical_query.ready_eligible": 7098,
+        "canonical_query.rejected": 6322,
+        "canonical_query.immutable_hits": 15505,
+        "canonical_query_rejected_final_aggregate_mismatch": 135,
+        "canonical_query_rejected_unsupported_query_kind": 4949,
+        "canonical_query_rejected_negative_local_candidate_set": 1208,
+        "canonical_query_rejected_mutable_dependency": 30,
+        "semantic_callable_body_downstream_pass_queries": 157,
+        "semantic_callable_body_module_pass_queries": 66,
+        "semantic_reverse_closure_seeds": 243,
+        "semantic_reverse_closure_nodes_visited": 293,
+        "semantic_reverse_closure_edges_considered": 97,
+        "semantic_db_undo_query_state_entries": 13837,
+        "semantic_db_undo_module_key_entries": 184,
+        "semantic_db_undo_product_entries": 13837,
+        "semantic_db_undo_last_known_good_entries": 13683,
+        "semantic_db_undo_dependency_entries": 22129,
+        "semantic_db_undo_dependency_forward_entries": 13837,
+        "semantic_db_undo_dependency_reverse_entries": 8292,
+        "runtime_specialization_requests": 3540,
+        "runtime_specialization_cache_hits": 3388,
+        "runtime_specialization_cache_misses": 152,
+        "runtime_binding_recipe_requests": 247,
+        "runtime_binding_recipe_cache_hits": 24,
+        "runtime_binding_recipe_cache_misses": 49,
+        "runtime_type_recipe_instantiations": 328,
+        "runtime_closed_environment_reuses": 24,
+        "runtime_type_environment_intern_requests": 677,
+        "runtime_type_environment_entries_created": 196,
+        "runtime_type_adapter_constructions": 394,
+        "type_relation_subtype_checks": 24606,
+        "type_relation_assignability_checks": 2719,
+        "type_relation_steps": 38189,
+        "type_relation_pairs_evaluated": 38189,
+        "type_relation_memo_misses": 38189,
+        "type_normalization_calls": 66494,
+        "type_substitution_nodes_visited": 25133,
+        "type_substitution_nodes_rebuilt": 1023,
+        "type_substitution_subtrees_skipped": 50,
+        "type_store_intern_requests": 198357,
+        "type_store_intern_hits": 186909,
+        "type_store_intern_misses": 11448,
+        "flow_loop_probes": 413,
+        "flow_join_calls": 2391,
+        "flow_states_joined": 5002,
+        "flow_bindings_visited": 39742,
+        "flow_fields_visited": 12652,
+        "flow_facts_visited": 1547,
+        "flow_widen_calls": 403,
+        "flow_widen_bindings_visited": 2964,
+        "flow_fixpoint_key_builds": 1632,
+        "flow_fixpoint_entries_visited": 14653,
+        "generic_inference_sessions": 1649,
+        "generic_inference_constraints_generated": 3886,
+        "generic_inference_solve_calls": 3692,
+        "generic_inference_constraints_visited": 5467,
+        "generic_inference_constraints_requeued": 1577,
+        "generic_conformance_proof_queries": 2728,
+        "generic_conformance_proof_attempts": 3086,
+        "generic_conformance_derived_proofs": 213,
+        "compiler_modules_lowered": 137,
+        "relation_scoped_cache_hits": 99,
+        "relation_scoped_cache_misses": 81,
+        "conformance_bucket_reads": 24776,
+        "conformance_contributions_examined": 39963,
+        "trait_surfaces_examined": 1797,
+        "relation_hit_assumption_hashes": 5049,
+        "type_substitution_summary_hits": 697,
+        "type_substitution_summary_computations": 294,
+        "callable_body_requests": 1215,
+        "callable_body_direct_reuse": 32,
+        "callable_body_recomputed": 1181,
+        "callable_body_blocked": 2,
+        "callable_body_fingerprint_initial_calls": 1215,
+        "callable_body_declaration_contract_acquisitions": 216,
+        "callable_body_declaration_contract_currentness_checks": 1214,
+        "callable_body_declaration_contract_observations": 1214,
+        "callable_body_fingerprint_calls": 1215,
+        "callable_body_initial_convergence_rounds": 10,
+        "callable_body_initial_convergence_admissions": 189,
+        "callable_body_query_dependency_replay_edges": 11563,
+        "callable_body_session_dependency_replay_edges": 11563
+      }
+    },
+    {
+      "scenario": "D0-check",
+      "action": "check",
+      "wall_ms": 5972.439583000003,
+      "exit": 0,
+      "before": {
+        "examples/ecom": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "3431242bb38fa0616f9a12d6ee220a34f3ea6556e90aa2077163a939425121bb"
+        },
+        "packages/hypothesis": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "8b8f33faa2581ebb5ecd02a7a38e7a0e9fc66e04236d3a9c0c9c19bef71011c9"
+        },
+        "packages/measure": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "cf8291052d45c52f04695de7b94b883b68cb5858eb415be94f5e543bb89a360c"
+        },
+        "packages/slotmap": {},
+        "packages/testkit": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "5e8f0d58b8eb05635179373250998423cd5f96deeaa78b0f0ada43e19b030449"
+        }
+      },
+      "after": {
+        "examples/ecom": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "3431242bb38fa0616f9a12d6ee220a34f3ea6556e90aa2077163a939425121bb"
+        },
+        "packages/hypothesis": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "8b8f33faa2581ebb5ecd02a7a38e7a0e9fc66e04236d3a9c0c9c19bef71011c9"
+        },
+        "packages/measure": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "cf8291052d45c52f04695de7b94b883b68cb5858eb415be94f5e543bb89a360c"
+        },
+        "packages/slotmap": {},
+        "packages/testkit": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "5e8f0d58b8eb05635179373250998423cd5f96deeaa78b0f0ada43e19b030449"
+        }
+      },
+      "before_artifacts": {
+        "examples/ecom": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "9e251f87c528d53aa70702e7a886affd023c9ab451eca3fc9aa2ad885fe08790"
+        },
+        "packages/hypothesis": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "8226f4d4db461241311938e599b5ffc14b02c04da542e79c4df5c4f16a57f1c4"
+        },
+        "packages/measure": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "dfa9acd8984a73efd8e6ada345be0f83a023b34fcf21d39aa965815c2eac7f2f"
+        },
+        "packages/slotmap": {},
+        "packages/testkit": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "4d8e9f69ce40a5a7681cf31783d64296ed0fd0bfe347c8f65e33748323fd84a1"
+        }
+      },
+      "after_artifacts": {
+        "examples/ecom": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "9e251f87c528d53aa70702e7a886affd023c9ab451eca3fc9aa2ad885fe08790"
+        },
+        "packages/hypothesis": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "8226f4d4db461241311938e599b5ffc14b02c04da542e79c4df5c4f16a57f1c4"
+        },
+        "packages/measure": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "dfa9acd8984a73efd8e6ada345be0f83a023b34fcf21d39aa965815c2eac7f2f"
+        },
+        "packages/slotmap": {},
+        "packages/testkit": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "4d8e9f69ce40a5a7681cf31783d64296ed0fd0bfe347c8f65e33748323fd84a1"
+        }
+      },
+      "edit": null,
+      "phases": {
+        "archon.command": {
+          "count": 1,
+          "ms": 5944.588791
+        },
+        "archon.project_discovery": {
+          "count": 2,
+          "ms": 0.79375
+        },
+        "archon.dependency_resolution": {
+          "count": 1,
+          "ms": 1.042375
+        },
+        "archon.toolchain_load.total": {
+          "count": 1,
+          "ms": 2615.234625
+        },
+        "archon.toolchain_load.definition": {
+          "count": 1,
+          "ms": 0.202542
+        },
+        "archon.toolchain_load.universe": {
+          "count": 1,
+          "ms": 2614.93875
+        },
+        "universe_artifact.file_read": {
+          "count": 1,
+          "ms": 21.14275
+        },
+        "universe_artifact.container_validation": {
+          "count": 1,
+          "ms": 73.61375
+        },
+        "universe_artifact.section_validation": {
+          "count": 1,
+          "ms": 1329.941042
+        },
+        "universe_artifact.section_staging": {
+          "count": 1,
+          "ms": 19.204292
+        },
+        "universe_artifact.module_world.decode": {
+          "count": 1,
+          "ms": 11.839333
+        },
+        "universe_artifact.module_world.materialize": {
+          "count": 1,
+          "ms": 37.52775
+        },
+        "universe_artifact.semantic_world.decode": {
+          "count": 1,
+          "ms": 215.789375
+        },
+        "universe_artifact.semantic_world.execution_authority": {
+          "count": 1,
+          "ms": 11.264042
+        },
+        "universe_artifact.attributes.decode": {
+          "count": 1,
+          "ms": 0.43975
+        },
+        "universe_artifact.query_image.decode": {
+          "count": 1,
+          "ms": 7.42875
+        },
+        "universe_artifact.query_image.validate": {
+          "count": 1,
+          "ms": 0.675084
+        },
+        "universe_artifact.query_image.product_references": {
+          "count": 1,
+          "ms": 1.099625
+        },
+        "universe_artifact.query_image.structural_fingerprints": {
+          "count": 1,
+          "ms": 119.105084
+        },
+        "universe_artifact.semantic_world.validate_and_import": {
+          "count": 1,
+          "ms": 897.241541
+        },
+        "artifact.semantic_import.wire_validation": {
+          "count": 9,
+          "ms": 142.387877
+        },
+        "artifact.semantic_import.execution_authority": {
+          "count": 9,
+          "ms": 126.613708
+        },
+        "artifact.semantic_import.type_graph": {
+          "count": 9,
+          "ms": 53.820499
+        },
+        "artifact.semantic_import.structural_contracts": {
+          "count": 9,
+          "ms": 30.557834
+        },
+        "artifact.semantic_import.static_values": {
+          "count": 9,
+          "ms": 10.151
+        },
+        "artifact.semantic_import.callable_signatures": {
+          "count": 9,
+          "ms": 107.02912299999998
+        },
+        "artifact.semantic_import.trait_surfaces": {
+          "count": 9,
+          "ms": 5.718208
+        },
+        "artifact.semantic_import.dispatch_and_fields": {
+          "count": 9,
+          "ms": 117.11216599999999
+        },
+        "artifact.semantic_import.conditional_inherent": {
+          "count": 9,
+          "ms": 2.052333
+        },
+        "artifact.semantic_import.conformance_heads": {
+          "count": 9,
+          "ms": 8.155501000000001
+        },
+        "artifact.semantic_import.witness_plans": {
+          "count": 9,
+          "ms": 62.51483499999999
+        },
+        "artifact.semantic_import.callable_analyses": {
+          "count": 9,
+          "ms": 992.430167
+        },
+        "artifact.semantic_import.derived_conformance": {
+          "count": 9,
+          "ms": 11.361707000000001
+        },
+        "artifact.semantic_import.constructors": {
+          "count": 9,
+          "ms": 1.3269599999999997
+        },
+        "artifact.semantic_import.associated_and_static": {
+          "count": 9,
+          "ms": 16.858292000000002
+        },
+        "artifact.semantic_import.formal_projection": {
+          "count": 9,
+          "ms": 243.341333
+        },
+        "artifact.semantic_import.snapshot": {
+          "count": 9,
+          "ms": 21.376125000000002
+        },
+        "artifact.semantic_import.owner_indexes": {
+          "count": 9,
+          "ms": 2.8651660000000003
+        },
+        "artifact.semantic_import.completion": {
+          "count": 9,
+          "ms": 0.26437700000000003
+        },
+        "universe_artifact.metadata.decode": {
+          "count": 1,
+          "ms": 8.278458
+        },
+        "universe_artifact.relocation": {
+          "count": 1,
+          "ms": 332.489458
+        },
+        "universe_artifact.query_image.reconstruct": {
+          "count": 1,
+          "ms": 191.00275
+        },
+        "universe_artifact.metadata.materialize": {
+          "count": 1,
+          "ms": 83.438083
+        },
+        "universe_artifact.formal_image": {
+          "count": 1,
+          "ms": 36.869167
+        },
+        "universe_artifact.executable.decode": {
+          "count": 1,
+          "ms": 24.278333
+        },
+        "universe_artifact.executable.validate": {
+          "count": 1,
+          "ms": 831.946083
+        },
+        "artifact.executable_validation.wire": {
+          "count": 1,
+          "ms": 6.137959
+        },
+        "artifact.executable_validation.context": {
+          "count": 1,
+          "ms": 11.359709
+        },
+        "artifact.executable_validation.coverage": {
+          "count": 1,
+          "ms": 5.507083
+        },
+        "artifact.executable_validation.classes": {
+          "count": 1,
+          "ms": 9.04725
+        },
+        "artifact.executable_validation.prototypes": {
+          "count": 1,
+          "ms": 79.869625
+        },
+        "artifact.executable_validation.provenance": {
+          "count": 1,
+          "ms": 674.376375
+        },
+        "artifact.executable_validation.provenance.setup": {
+          "count": 2,
+          "ms": 4.5570829999999996
+        },
+        "artifact.executable_validation.provenance.dataflow": {
+          "count": 2,
+          "ms": 379.45104100000003
+        },
+        "artifact.executable_validation.provenance.forwarded_authority": {
+          "count": 2,
+          "ms": 290.90287500000005
+        },
+        "artifact.executable_validation.provenance.installation_check": {
+          "count": 2,
+          "ms": 25.42925
+        },
+        "artifact.executable_validation.semantic_roots": {
+          "count": 1,
+          "ms": 32.951834
+        },
+        "artifact.executable_validation.sites": {
+          "count": 1,
+          "ms": 0.766333
+        },
+        "artifact.executable_validation.routes": {
+          "count": 1,
+          "ms": 2.929209
+        },
+        "artifact.executable_validation.wrappers": {
+          "count": 1,
+          "ms": 4.391541
+        },
+        "artifact.executable_validation.wrappers.candidates": {
+          "count": 1,
+          "ms": 1.368208
+        },
+        "artifact.executable_validation.wrappers.activation_match": {
+          "count": 1,
+          "ms": 0.770583
+        },
+        "artifact.executable_validation.wrappers.normalize": {
+          "count": 1,
+          "ms": 2.247209
+        },
+        "artifact.executable_validation.static_getters": {
+          "count": 1,
+          "ms": 0.017
+        },
+        "universe_artifact.publication": {
+          "count": 1,
+          "ms": 0.007166
+        },
+        "archon.root_action": {
+          "count": 1,
+          "ms": 3236.908166
+        },
+        "semantic.runtime_intrinsic.registry_initialize": {
+          "count": 1,
+          "ms": 12.224916
+        },
+        "package.check": {
+          "count": 1,
+          "ms": 1636.03575
+        },
+        "package.graph_realization": {
+          "count": 1,
+          "ms": 26.650417
+        }
+      },
+      "counters": {
+        "type_relation_subtype_checks": 347,
+        "type_relation_steps": 358,
+        "type_relation_pairs_evaluated": 358,
+        "type_relation_memo_misses": 358,
+        "type_store_intern_requests": 5573,
+        "type_store_intern_hits": 893,
+        "type_store_intern_misses": 4680,
+        "prior_object_read_count": 4,
+        "relation_hit_assumption_hashes": 233
+      }
+    },
+    {
+      "scenario": "E2-private-dependency-body",
+      "action": "check",
+      "wall_ms": 19408.860499999995,
+      "exit": 0,
+      "before": {
+        "examples/ecom": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "3431242bb38fa0616f9a12d6ee220a34f3ea6556e90aa2077163a939425121bb"
+        },
+        "packages/hypothesis": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "8b8f33faa2581ebb5ecd02a7a38e7a0e9fc66e04236d3a9c0c9c19bef71011c9"
+        },
+        "packages/measure": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "cf8291052d45c52f04695de7b94b883b68cb5858eb415be94f5e543bb89a360c"
+        },
+        "packages/slotmap": {},
+        "packages/testkit": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "5e8f0d58b8eb05635179373250998423cd5f96deeaa78b0f0ada43e19b030449"
+        }
+      },
+      "after": {
+        "examples/ecom": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "3431242bb38fa0616f9a12d6ee220a34f3ea6556e90aa2077163a939425121bb"
+        },
+        "packages/hypothesis": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "8b8f33faa2581ebb5ecd02a7a38e7a0e9fc66e04236d3a9c0c9c19bef71011c9"
+        },
+        "packages/measure": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "3c2feec8b079dbedc561ebd6188f99279aef3f4971897edfaeac11b46bb7d3ce"
+        },
+        "packages/slotmap": {},
+        "packages/testkit": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "5e8f0d58b8eb05635179373250998423cd5f96deeaa78b0f0ada43e19b030449"
+        }
+      },
+      "before_artifacts": {
+        "examples/ecom": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "9e251f87c528d53aa70702e7a886affd023c9ab451eca3fc9aa2ad885fe08790"
+        },
+        "packages/hypothesis": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "8226f4d4db461241311938e599b5ffc14b02c04da542e79c4df5c4f16a57f1c4"
+        },
+        "packages/measure": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "dfa9acd8984a73efd8e6ada345be0f83a023b34fcf21d39aa965815c2eac7f2f"
+        },
+        "packages/slotmap": {},
+        "packages/testkit": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "4d8e9f69ce40a5a7681cf31783d64296ed0fd0bfe347c8f65e33748323fd84a1"
+        }
+      },
+      "after_artifacts": {
+        "examples/ecom": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "9e251f87c528d53aa70702e7a886affd023c9ab451eca3fc9aa2ad885fe08790"
+        },
+        "packages/hypothesis": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "8226f4d4db461241311938e599b5ffc14b02c04da542e79c4df5c4f16a57f1c4"
+        },
+        "packages/measure": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "dbf7dee88fe9ed4bdc4d227d7d0130e8d2d3438aed56860cc1fe68d84c8b9a32"
+        },
+        "packages/slotmap": {},
+        "packages/testkit": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "4d8e9f69ce40a5a7681cf31783d64296ed0fd0bfe347c8f65e33748323fd84a1"
+        }
+      },
+      "edit": {
+        "file": "packages/measure/src/dimension/dimension.telos",
+        "old": "    match terms {\n      DimensionTerms::Empty => 0\n\n      DimensionTerms::Cons(term, rest) => {\n        if term.axis == axis",
+        "new": "    match terms {\n      DimensionTerms::Empty => (0 + 0)\n\n      DimensionTerms::Cons(term, rest) => {\n        if term.axis == axis"
+      },
+      "phases": {
+        "archon.command": {
+          "count": 1,
+          "ms": 19290.445959
+        },
+        "archon.project_discovery": {
+          "count": 2,
+          "ms": 0.591583
+        },
+        "archon.dependency_resolution": {
+          "count": 1,
+          "ms": 0.748375
+        },
+        "archon.toolchain_load.total": {
+          "count": 1,
+          "ms": 2603.587125
+        },
+        "archon.toolchain_load.definition": {
+          "count": 1,
+          "ms": 0.051
+        },
+        "archon.toolchain_load.universe": {
+          "count": 1,
+          "ms": 2603.434708
+        },
+        "universe_artifact.file_read": {
+          "count": 1,
+          "ms": 9.818292
+        },
+        "universe_artifact.container_validation": {
+          "count": 1,
+          "ms": 72.077208
+        },
+        "universe_artifact.section_validation": {
+          "count": 1,
+          "ms": 1342.49775
+        },
+        "universe_artifact.section_staging": {
+          "count": 1,
+          "ms": 18.59825
+        },
+        "universe_artifact.module_world.decode": {
+          "count": 1,
+          "ms": 11.595083
+        },
+        "universe_artifact.module_world.materialize": {
+          "count": 1,
+          "ms": 40.671666
+        },
+        "universe_artifact.semantic_world.decode": {
+          "count": 1,
+          "ms": 197.992583
+        },
+        "universe_artifact.semantic_world.execution_authority": {
+          "count": 1,
+          "ms": 10.872375
+        },
+        "universe_artifact.attributes.decode": {
+          "count": 1,
+          "ms": 0.447
+        },
+        "universe_artifact.query_image.decode": {
+          "count": 1,
+          "ms": 7.228375
+        },
+        "universe_artifact.query_image.validate": {
+          "count": 1,
+          "ms": 0.644667
+        },
+        "universe_artifact.query_image.product_references": {
+          "count": 1,
+          "ms": 1.031875
+        },
+        "universe_artifact.query_image.structural_fingerprints": {
+          "count": 1,
+          "ms": 124.236958
+        },
+        "universe_artifact.semantic_world.validate_and_import": {
+          "count": 1,
+          "ms": 920.770292
+        },
+        "artifact.semantic_import.wire_validation": {
+          "count": 9,
+          "ms": 125.23216500000001
+        },
+        "artifact.semantic_import.execution_authority": {
+          "count": 9,
+          "ms": 125.24024999999999
+        },
+        "artifact.semantic_import.type_graph": {
+          "count": 9,
+          "ms": 43.53400099999999
+        },
+        "artifact.semantic_import.structural_contracts": {
+          "count": 9,
+          "ms": 25.259581999999998
+        },
+        "artifact.semantic_import.static_values": {
+          "count": 9,
+          "ms": 11.057627
+        },
+        "artifact.semantic_import.callable_signatures": {
+          "count": 9,
+          "ms": 91.071792
+        },
+        "artifact.semantic_import.trait_surfaces": {
+          "count": 9,
+          "ms": 5.405668
+        },
+        "artifact.semantic_import.dispatch_and_fields": {
+          "count": 9,
+          "ms": 95.67575
+        },
+        "artifact.semantic_import.conditional_inherent": {
+          "count": 9,
+          "ms": 2.119041
+        },
+        "artifact.semantic_import.conformance_heads": {
+          "count": 9,
+          "ms": 9.654668
+        },
+        "artifact.semantic_import.witness_plans": {
+          "count": 9,
+          "ms": 65.159999
+        },
+        "artifact.semantic_import.callable_analyses": {
+          "count": 9,
+          "ms": 947.714001
+        },
+        "artifact.semantic_import.derived_conformance": {
+          "count": 9,
+          "ms": 11.855709000000001
+        },
+        "artifact.semantic_import.constructors": {
+          "count": 9,
+          "ms": 1.322665
+        },
+        "artifact.semantic_import.associated_and_static": {
+          "count": 9,
+          "ms": 17.8925
+        },
+        "artifact.semantic_import.formal_projection": {
+          "count": 9,
+          "ms": 245.37012499999997
+        },
+        "artifact.semantic_import.snapshot": {
+          "count": 9,
+          "ms": 14.015584
+        },
+        "artifact.semantic_import.owner_indexes": {
+          "count": 9,
+          "ms": 2.5445830000000003
+        },
+        "artifact.semantic_import.completion": {
+          "count": 9,
+          "ms": 0.24533300000000005
+        },
+        "universe_artifact.metadata.decode": {
+          "count": 1,
+          "ms": 8.358166
+        },
+        "universe_artifact.relocation": {
+          "count": 1,
+          "ms": 329.399041
+        },
+        "universe_artifact.query_image.reconstruct": {
+          "count": 1,
+          "ms": 190.201875
+        },
+        "universe_artifact.metadata.materialize": {
+          "count": 1,
+          "ms": 82.366625
+        },
+        "universe_artifact.formal_image": {
+          "count": 1,
+          "ms": 35.941875
+        },
+        "universe_artifact.executable.decode": {
+          "count": 1,
+          "ms": 23.999958
+        },
+        "universe_artifact.executable.validate": {
+          "count": 1,
+          "ms": 824.085125
+        },
+        "artifact.executable_validation.wire": {
+          "count": 1,
+          "ms": 6.449333
+        },
+        "artifact.executable_validation.context": {
+          "count": 1,
+          "ms": 10.81525
+        },
+        "artifact.executable_validation.coverage": {
+          "count": 1,
+          "ms": 5.523333
+        },
+        "artifact.executable_validation.classes": {
+          "count": 1,
+          "ms": 8.701959
+        },
+        "artifact.executable_validation.prototypes": {
+          "count": 1,
+          "ms": 80.24475
+        },
+        "artifact.executable_validation.provenance": {
+          "count": 1,
+          "ms": 663.59625
+        },
+        "artifact.executable_validation.provenance.setup": {
+          "count": 1,
+          "ms": 3.109125
+        },
+        "artifact.executable_validation.provenance.dataflow": {
+          "count": 1,
+          "ms": 348.553333
+        },
+        "artifact.executable_validation.provenance.forwarded_authority": {
+          "count": 1,
+          "ms": 285.337
+        },
+        "artifact.executable_validation.provenance.installation_check": {
+          "count": 1,
+          "ms": 25.508625
+        },
+        "artifact.executable_validation.semantic_roots": {
+          "count": 1,
+          "ms": 36.26325
+        },
+        "artifact.executable_validation.sites": {
+          "count": 1,
+          "ms": 0.748958
+        },
+        "artifact.executable_validation.routes": {
+          "count": 1,
+          "ms": 3.264083
+        },
+        "artifact.executable_validation.wrappers": {
+          "count": 1,
+          "ms": 3.992417
+        },
+        "artifact.executable_validation.wrappers.candidates": {
+          "count": 1,
+          "ms": 1.428042
+        },
+        "artifact.executable_validation.wrappers.activation_match": {
+          "count": 1,
+          "ms": 0.747417
+        },
+        "artifact.executable_validation.wrappers.normalize": {
+          "count": 1,
+          "ms": 1.81275
+        },
+        "artifact.executable_validation.static_getters": {
+          "count": 1,
+          "ms": 0.012916
+        },
+        "universe_artifact.publication": {
+          "count": 1,
+          "ms": 0.007541
+        },
+        "archon.root_action": {
+          "count": 1,
+          "ms": 16547.423042
+        },
+        "semantic.runtime_intrinsic.registry_initialize": {
+          "count": 1,
+          "ms": 10.564166
+        },
+        "source_discovery": {
+          "count": 2,
+          "ms": 68.057458
+        },
+        "compilation": {
+          "count": 2,
+          "ms": 10267.004375
+        },
+        "link": {
+          "count": 2,
+          "ms": 24.119917
+        },
+        "semantic.update.total": {
+          "count": 2,
+          "ms": 9964.784167000002
+        },
+        "semantic.update.inputs": {
+          "count": 2,
+          "ms": 2.717042
+        },
+        "semantic.update.structural_shards": {
+          "count": 2,
+          "ms": 28.565417
+        },
+        "semantic.update.invalidation": {
+          "count": 2,
+          "ms": 0.22749999999999998
+        },
+        "semantic.update.dependency_graphs": {
+          "count": 2,
+          "ms": 40.181541
+        },
+        "semantic.update.declarations": {
+          "count": 2,
+          "ms": 30.250958999999998
+        },
+        "semantic.update.generic_headers": {
+          "count": 2,
+          "ms": 39.029917
+        },
+        "semantic.update.declaration_surfaces": {
+          "count": 2,
+          "ms": 224.68
+        },
+        "checker.context.native_availability": {
+          "count": 561,
+          "ms": 213.71022500000004
+        },
+        "checker.context.native_dispatch": {
+          "count": 305,
+          "ms": 2321.0585480000004
+        },
+        "checker.context.initialize": {
+          "count": 303,
+          "ms": 17.081881000000006
+        },
+        "semantic.update.callable_signatures": {
+          "count": 2,
+          "ms": 220.226042
+        },
+        "checker.context.native_dispatch_reuse": {
+          "count": 258,
+          "ms": 13.93915800000001
+        },
+        "semantic.signature.contract.request": {
+          "count": 418,
+          "ms": 151.41948399999993
+        },
+        "semantic.signature.preparation": {
+          "count": 836,
+          "ms": 17.126248000000015
+        },
+        "semantic.signature.source_lookup": {
+          "count": 418,
+          "ms": 2.5274969999999994
+        },
+        "semantic.signature.input_fingerprint": {
+          "count": 418,
+          "ms": 3.825113999999999
+        },
+        "semantic.signature.reuse_validation": {
+          "count": 418,
+          "ms": 8.234375000000004
+        },
+        "semantic.signature.formation": {
+          "count": 608,
+          "ms": 18.32350999999995
+        },
+        "semantic.signature.context_setup": {
+          "count": 190,
+          "ms": 42.99175499999999
+        },
+        "semantic.signature.publication": {
+          "count": 418,
+          "ms": 57.26825399999997
+        },
+        "semantic.update.conformances": {
+          "count": 2,
+          "ms": 2455.7037920000002
+        },
+        "semantic.update.callable_bodies.initial": {
+          "count": 2,
+          "ms": 3847.9643340000002
+        },
+        "semantic.update.callable_bodies.initial.setup": {
+          "count": 2,
+          "ms": 199.14299999999997
+        },
+        "semantic.body_session.witness_plans": {
+          "count": 4,
+          "ms": 226.60204199999998
+        },
+        "semantic.body_session.generic_barrier": {
+          "count": 4,
+          "ms": 14.378542
+        },
+        "callable_body.wake_roots": {
+          "count": 19,
+          "ms": 25.18596
+        },
+        "semantic.update.callable_bodies.initial.first_pass": {
+          "count": 2,
+          "ms": 3110.2629989999996
+        },
+        "semantic.body_session.field_lifecycle": {
+          "count": 7,
+          "ms": 0.032126999999999996
+        },
+        "callable_body.request": {
+          "count": 710,
+          "ms": 3232.123678
+        },
+        "callable_body.preparation": {
+          "count": 710,
+          "ms": 86.28050700000003
+        },
+        "callable_body.dependency_replay.query": {
+          "count": 710,
+          "ms": 31.141006000000026
+        },
+        "callable_body.contract_currentness": {
+          "count": 710,
+          "ms": 1.832169999999997
+        },
+        "callable_body.fingerprint": {
+          "count": 710,
+          "ms": 18.485225999999987
+        },
+        "callable_body.recompute_lifecycle": {
+          "count": 689,
+          "ms": 3112.1070409999998
+        },
+        "callable_body.checker": {
+          "count": 689,
+          "ms": 2271.7565879999997
+        },
+        "callable_body.post_checker": {
+          "count": 689,
+          "ms": 813.261307
+        },
+        "semantic.body_session.validation_publication": {
+          "count": 710,
+          "ms": 55.22034799999997
+        },
+        "semantic.body_session.effective_signature_publication": {
+          "count": 491,
+          "ms": 50.88746400000004
+        },
+        "callable_body.declaration_contract": {
+          "count": 2,
+          "ms": 0.057707999999999995
+        },
+        "callable_body.reuse_validation": {
+          "count": 313,
+          "ms": 26.18474899999999
+        },
+        "semantic.update.callable_bodies.initial.convergence": {
+          "count": 2,
+          "ms": 449.992793
+        },
+        "semantic.body_session.conformance_settlement": {
+          "count": 2,
+          "ms": 0.007041
+        },
+        "semantic.body_session.revalidation": {
+          "count": 271,
+          "ms": 2250.805015
+        },
+        "callable_body.dependency_replay.session": {
+          "count": 311,
+          "ms": 34.892959999999995
+        },
+        "semantic.body_session.witness_revalidation": {
+          "count": 44,
+          "ms": 100.32433299999998
+        },
+        "semantic.update.callable_bodies.initial.main": {
+          "count": 2,
+          "ms": 88.560167
+        },
+        "semantic.update.module_bodies": {
+          "count": 2,
+          "ms": 818.928
+        },
+        "semantic.update.module_bindings": {
+          "count": 2,
+          "ms": 5.571583
+        },
+        "semantic.update.module_initializers": {
+          "count": 2,
+          "ms": 149.316625
+        },
+        "semantic.update.callable_bodies.downstream": {
+          "count": 2,
+          "ms": 623.679125
+        },
+        "semantic.update.diagnostics": {
+          "count": 2,
+          "ms": 21.161541
+        },
+        "semantic.update.module_publication_prep": {
+          "count": 2,
+          "ms": 19.176958
+        },
+        "semantic.update.source_index": {
+          "count": 2,
+          "ms": 396.75
+        },
+        "semantic.update.advisory": {
+          "count": 2,
+          "ms": 0.20266699999999999
+        },
+        "semantic.update.formal_projection": {
+          "count": 2,
+          "ms": 42.134667
+        },
+        "semantic.update.static_definitions": {
+          "count": 2,
+          "ms": 1443.179416
+        },
+        "semantic.update.snapshot_publication": {
+          "count": 2,
+          "ms": 336.239251
+        },
+        "semantic.update.effects": {
+          "count": 2,
+          "ms": 6.424833
+        },
+        "package.executable_finalize": {
+          "count": 2,
+          "ms": 256.500625
+        },
+        "package.query_freeze": {
+          "count": 2,
+          "ms": 76.190541
+        },
+        "package.dependency_fingerprints": {
+          "count": 2,
+          "ms": 19.697292
+        },
+        "package.documentation": {
+          "count": 1,
+          "ms": 6.810959
+        },
+        "package.incremental_graph": {
+          "count": 1,
+          "ms": 45.195
+        },
+        "incremental_graph.node_capture": {
+          "count": 1,
+          "ms": 40.910541
+        },
+        "incremental_graph.canonicalization": {
+          "count": 1,
+          "ms": 1.679709
+        },
+        "vm.kernel": {
+          "count": 1,
+          "ms": 0.606583
+        },
+        "package.check": {
+          "count": 1,
+          "ms": 6863.290958
+        },
+        "package.graph_realization": {
+          "count": 1,
+          "ms": 26.519458
+        },
+        "package.dependency_admission": {
+          "count": 1,
+          "ms": 826.824417
+        },
+        "package.capture.total": {
+          "count": 1,
+          "ms": 5950.637709
+        },
+        "semantic.session_init": {
+          "count": 1,
+          "ms": 107.03275
+        }
+      },
+      "counters": {
+        "canonical_query.total_rows_examined": 8383,
+        "canonical_query.ready_eligible": 4276,
+        "canonical_query.rejected": 3813,
+        "canonical_query.immutable_hits": 8310,
+        "canonical_query_rejected_final_aggregate_mismatch": 79,
+        "canonical_query_rejected_unsupported_query_kind": 2944,
+        "canonical_query_rejected_negative_local_candidate_set": 774,
+        "canonical_query_rejected_mutable_dependency": 16,
+        "semantic_callable_body_downstream_pass_queries": 36,
+        "semantic_callable_body_module_pass_queries": 66,
+        "semantic_reverse_closure_seeds": 182,
+        "semantic_reverse_closure_nodes_visited": 217,
+        "semantic_reverse_closure_edges_considered": 69,
+        "semantic_db_undo_query_state_entries": 8383,
+        "semantic_db_undo_module_key_entries": 101,
+        "semantic_db_undo_product_entries": 7844,
+        "semantic_db_undo_last_known_good_entries": 7758,
+        "semantic_db_undo_dependency_entries": 12739,
+        "semantic_db_undo_dependency_forward_entries": 7653,
+        "semantic_db_undo_dependency_reverse_entries": 5086,
+        "runtime_specialization_requests": 2,
+        "runtime_specialization_cache_hits": 1,
+        "runtime_specialization_cache_misses": 1,
+        "runtime_binding_recipe_requests": 1,
+        "runtime_type_environment_intern_requests": 4,
+        "runtime_type_environment_entries_created": 3,
+        "runtime_type_adapter_constructions": 1,
+        "type_relation_subtype_checks": 10507,
+        "type_relation_assignability_checks": 808,
+        "type_relation_steps": 16261,
+        "type_relation_pairs_evaluated": 16261,
+        "type_relation_memo_misses": 16261,
+        "type_normalization_calls": 37501,
+        "type_substitution_nodes_visited": 16050,
+        "type_substitution_nodes_rebuilt": 941,
+        "type_substitution_subtrees_skipped": 50,
+        "type_store_intern_requests": 108190,
+        "type_store_intern_hits": 101920,
+        "type_store_intern_misses": 6270,
+        "flow_loop_probes": 91,
+        "flow_join_calls": 594,
+        "flow_states_joined": 1256,
+        "flow_bindings_visited": 6382,
+        "flow_facts_visited": 386,
+        "flow_widen_calls": 90,
+        "flow_widen_bindings_visited": 532,
+        "flow_fixpoint_key_builds": 362,
+        "flow_fixpoint_entries_visited": 2209,
+        "generic_inference_sessions": 963,
+        "generic_inference_constraints_generated": 2234,
+        "generic_inference_solve_calls": 1961,
+        "generic_inference_constraints_visited": 3377,
+        "generic_inference_constraints_requeued": 1139,
+        "generic_conformance_proof_queries": 1791,
+        "generic_conformance_proof_attempts": 2079,
+        "generic_conformance_derived_proofs": 208,
+        "compiler_modules_lowered": 37,
+        "prior_object_read_count": 3,
+        "historical_generation_lookup_count": 1,
+        "prior_query_graph_load_count": 1,
+        "relation_scoped_cache_hits": 97,
+        "relation_scoped_cache_misses": 73,
+        "conformance_bucket_reads": 18496,
+        "conformance_contributions_examined": 34217,
+        "trait_surfaces_examined": 1317,
+        "relation_hit_assumption_hashes": 2082,
+        "type_substitution_summary_hits": 654,
+        "type_substitution_summary_computations": 186,
+        "callable_body_requests": 710,
+        "callable_body_direct_reuse": 21,
+        "callable_body_recomputed": 689,
+        "callable_body_fingerprint_initial_calls": 710,
+        "callable_body_declaration_contract_acquisitions": 2,
+        "callable_body_declaration_contract_currentness_checks": 710,
+        "callable_body_declaration_contract_observations": 710,
+        "callable_body_fingerprint_calls": 710,
+        "callable_body_initial_convergence_rounds": 5,
+        "callable_body_initial_convergence_admissions": 57,
+        "callable_body_query_dependency_replay_edges": 5751,
+        "callable_body_session_dependency_replay_edges": 5751
+      }
+    },
+    {
+      "scenario": "E2-private-dependency-body-restored",
+      "action": "check",
+      "wall_ms": 6017.826541999994,
+      "exit": 0,
+      "before": {
+        "examples/ecom": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "3431242bb38fa0616f9a12d6ee220a34f3ea6556e90aa2077163a939425121bb"
+        },
+        "packages/hypothesis": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "8b8f33faa2581ebb5ecd02a7a38e7a0e9fc66e04236d3a9c0c9c19bef71011c9"
+        },
+        "packages/measure": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "3c2feec8b079dbedc561ebd6188f99279aef3f4971897edfaeac11b46bb7d3ce"
+        },
+        "packages/slotmap": {},
+        "packages/testkit": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "5e8f0d58b8eb05635179373250998423cd5f96deeaa78b0f0ada43e19b030449"
+        }
+      },
+      "after": {
+        "examples/ecom": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "3431242bb38fa0616f9a12d6ee220a34f3ea6556e90aa2077163a939425121bb"
+        },
+        "packages/hypothesis": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "8b8f33faa2581ebb5ecd02a7a38e7a0e9fc66e04236d3a9c0c9c19bef71011c9"
+        },
+        "packages/measure": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "cf8291052d45c52f04695de7b94b883b68cb5858eb415be94f5e543bb89a360c"
+        },
+        "packages/slotmap": {},
+        "packages/testkit": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "5e8f0d58b8eb05635179373250998423cd5f96deeaa78b0f0ada43e19b030449"
+        }
+      },
+      "before_artifacts": {
+        "examples/ecom": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "9e251f87c528d53aa70702e7a886affd023c9ab451eca3fc9aa2ad885fe08790"
+        },
+        "packages/hypothesis": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "8226f4d4db461241311938e599b5ffc14b02c04da542e79c4df5c4f16a57f1c4"
+        },
+        "packages/measure": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "dbf7dee88fe9ed4bdc4d227d7d0130e8d2d3438aed56860cc1fe68d84c8b9a32"
+        },
+        "packages/slotmap": {},
+        "packages/testkit": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "4d8e9f69ce40a5a7681cf31783d64296ed0fd0bfe347c8f65e33748323fd84a1"
+        }
+      },
+      "after_artifacts": {
+        "examples/ecom": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "9e251f87c528d53aa70702e7a886affd023c9ab451eca3fc9aa2ad885fe08790"
+        },
+        "packages/hypothesis": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "8226f4d4db461241311938e599b5ffc14b02c04da542e79c4df5c4f16a57f1c4"
+        },
+        "packages/measure": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "dfa9acd8984a73efd8e6ada345be0f83a023b34fcf21d39aa965815c2eac7f2f"
+        },
+        "packages/slotmap": {},
+        "packages/testkit": {
+          "debug-9de77e609203c7e086bf257ee16075cea6a57f88b9f5349eed36681ca1f48405": "4d8e9f69ce40a5a7681cf31783d64296ed0fd0bfe347c8f65e33748323fd84a1"
+        }
+      },
+      "edit": null,
+      "phases": {
+        "archon.command": {
+          "count": 1,
+          "ms": 5981.932375
+        },
+        "archon.project_discovery": {
+          "count": 2,
+          "ms": 0.851459
+        },
+        "archon.dependency_resolution": {
+          "count": 1,
+          "ms": 1.080459
+        },
+        "archon.toolchain_load.total": {
+          "count": 1,
+          "ms": 2542.827167
+        },
+        "archon.toolchain_load.definition": {
+          "count": 1,
+          "ms": 0.210708
+        },
+        "archon.toolchain_load.universe": {
+          "count": 1,
+          "ms": 2542.514208
+        },
+        "universe_artifact.file_read": {
+          "count": 1,
+          "ms": 21.343917
+        },
+        "universe_artifact.container_validation": {
+          "count": 1,
+          "ms": 66.7435
+        },
+        "universe_artifact.section_validation": {
+          "count": 1,
+          "ms": 1261.86
+        },
+        "universe_artifact.section_staging": {
+          "count": 1,
+          "ms": 17.238458
+        },
+        "universe_artifact.module_world.decode": {
+          "count": 1,
+          "ms": 11.478209
+        },
+        "universe_artifact.module_world.materialize": {
+          "count": 1,
+          "ms": 35.446583
+        },
+        "universe_artifact.semantic_world.decode": {
+          "count": 1,
+          "ms": 189.739333
+        },
+        "universe_artifact.semantic_world.execution_authority": {
+          "count": 1,
+          "ms": 10.770791
+        },
+        "universe_artifact.attributes.decode": {
+          "count": 1,
+          "ms": 0.411708
+        },
+        "universe_artifact.query_image.decode": {
+          "count": 1,
+          "ms": 7.245667
+        },
+        "universe_artifact.query_image.validate": {
+          "count": 1,
+          "ms": 0.642375
+        },
+        "universe_artifact.query_image.product_references": {
+          "count": 1,
+          "ms": 0.968209
+        },
+        "universe_artifact.query_image.structural_fingerprints": {
+          "count": 1,
+          "ms": 113.202041
+        },
+        "universe_artifact.semantic_world.validate_and_import": {
+          "count": 1,
+          "ms": 866.512959
+        },
+        "artifact.semantic_import.wire_validation": {
+          "count": 9,
+          "ms": 135.97025099999996
+        },
+        "artifact.semantic_import.execution_authority": {
+          "count": 9,
+          "ms": 122.417833
+        },
+        "artifact.semantic_import.type_graph": {
+          "count": 9,
+          "ms": 53.120793000000006
+        },
+        "artifact.semantic_import.structural_contracts": {
+          "count": 9,
+          "ms": 29.414708
+        },
+        "artifact.semantic_import.static_values": {
+          "count": 9,
+          "ms": 9.199582999999999
+        },
+        "artifact.semantic_import.callable_signatures": {
+          "count": 9,
+          "ms": 95.477626
+        },
+        "artifact.semantic_import.trait_surfaces": {
+          "count": 9,
+          "ms": 4.62396
+        },
+        "artifact.semantic_import.dispatch_and_fields": {
+          "count": 9,
+          "ms": 109.175083
+        },
+        "artifact.semantic_import.conditional_inherent": {
+          "count": 9,
+          "ms": 1.9531679999999998
+        },
+        "artifact.semantic_import.conformance_heads": {
+          "count": 9,
+          "ms": 8.06904
+        },
+        "artifact.semantic_import.witness_plans": {
+          "count": 9,
+          "ms": 63.578666
+        },
+        "artifact.semantic_import.callable_analyses": {
+          "count": 9,
+          "ms": 1013.7411649999999
+        },
+        "artifact.semantic_import.derived_conformance": {
+          "count": 9,
+          "ms": 10.914000999999997
+        },
+        "artifact.semantic_import.constructors": {
+          "count": 9,
+          "ms": 1.3023770000000001
+        },
+        "artifact.semantic_import.associated_and_static": {
+          "count": 9,
+          "ms": 16.558584
+        },
+        "artifact.semantic_import.formal_projection": {
+          "count": 9,
+          "ms": 242.000793
+        },
+        "artifact.semantic_import.snapshot": {
+          "count": 9,
+          "ms": 21.509585
+        },
+        "artifact.semantic_import.owner_indexes": {
+          "count": 9,
+          "ms": 2.7434580000000004
+        },
+        "artifact.semantic_import.completion": {
+          "count": 9,
+          "ms": 0.28724999999999995
+        },
+        "universe_artifact.metadata.decode": {
+          "count": 1,
+          "ms": 8.150875
+        },
+        "universe_artifact.relocation": {
+          "count": 1,
+          "ms": 334.918791
+        },
+        "universe_artifact.query_image.reconstruct": {
+          "count": 1,
+          "ms": 188.777667
+        },
+        "universe_artifact.metadata.materialize": {
+          "count": 1,
+          "ms": 85.539834
+        },
+        "universe_artifact.formal_image": {
+          "count": 1,
+          "ms": 39.600375
+        },
+        "universe_artifact.executable.decode": {
+          "count": 1,
+          "ms": 25.369833
+        },
+        "universe_artifact.executable.validate": {
+          "count": 1,
+          "ms": 830.838917
+        },
+        "artifact.executable_validation.wire": {
+          "count": 1,
+          "ms": 6.570375
+        },
+        "artifact.executable_validation.context": {
+          "count": 1,
+          "ms": 11.26975
+        },
+        "artifact.executable_validation.coverage": {
+          "count": 1,
+          "ms": 5.816166
+        },
+        "artifact.executable_validation.classes": {
+          "count": 1,
+          "ms": 9.903917
+        },
+        "artifact.executable_validation.prototypes": {
+          "count": 1,
+          "ms": 82.310791
+        },
+        "artifact.executable_validation.provenance": {
+          "count": 1,
+          "ms": 668.509792
+        },
+        "artifact.executable_validation.provenance.setup": {
+          "count": 2,
+          "ms": 4.77525
+        },
+        "artifact.executable_validation.provenance.dataflow": {
+          "count": 2,
+          "ms": 377.17033399999997
+        },
+        "artifact.executable_validation.provenance.forwarded_authority": {
+          "count": 2,
+          "ms": 290.253625
+        },
+        "artifact.executable_validation.provenance.installation_check": {
+          "count": 2,
+          "ms": 25.544541000000002
+        },
+        "artifact.executable_validation.semantic_roots": {
+          "count": 1,
+          "ms": 34.696208
+        },
+        "artifact.executable_validation.sites": {
+          "count": 1,
+          "ms": 0.804583
+        },
+        "artifact.executable_validation.routes": {
+          "count": 1,
+          "ms": 3.025458
+        },
+        "artifact.executable_validation.wrappers": {
+          "count": 1,
+          "ms": 3.621708
+        },
+        "artifact.executable_validation.wrappers.candidates": {
+          "count": 1,
+          "ms": 1.399084
+        },
+        "artifact.executable_validation.wrappers.activation_match": {
+          "count": 1,
+          "ms": 0.732125
+        },
+        "artifact.executable_validation.wrappers.normalize": {
+          "count": 1,
+          "ms": 1.485292
+        },
+        "artifact.executable_validation.static_getters": {
+          "count": 1,
+          "ms": 0.021208
+        },
+        "universe_artifact.publication": {
+          "count": 1,
+          "ms": 0.007084
+        },
+        "archon.root_action": {
+          "count": 1,
+          "ms": 3333.2885
+        },
+        "semantic.runtime_intrinsic.registry_initialize": {
+          "count": 1,
+          "ms": 31.395583
+        },
+        "package.check": {
+          "count": 1,
+          "ms": 1668.6615
+        },
+        "package.graph_realization": {
+          "count": 1,
+          "ms": 26.685209
+        }
+      },
+      "counters": {
+        "type_relation_subtype_checks": 347,
+        "type_relation_steps": 358,
+        "type_relation_pairs_evaluated": 358,
+        "type_relation_memo_misses": 358,
+        "type_store_intern_requests": 5573,
+        "type_store_intern_hits": 893,
+        "type_store_intern_misses": 4680,
+        "prior_object_read_count": 4,
+        "historical_generation_lookup_count": 1,
+        "historical_generation_restore_count": 1,
+        "relation_hit_assumption_hashes": 233
+      }
+    }
+  ],
+  "packages": [
+    "examples/ecom",
+    "packages/hypothesis",
+    "packages/measure",
+    "packages/slotmap",
+    "packages/testkit"
+  ]
+}

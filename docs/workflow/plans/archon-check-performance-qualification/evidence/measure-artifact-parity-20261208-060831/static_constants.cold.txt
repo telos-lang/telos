@@ -1,0 +1,926 @@
+StaticConstantRecordV1 {
+    symbol: StaticConstantSymbolV1 {
+        module: StableModuleRef {
+            project: Package {
+                package: "measure",
+                version: "0.1.0",
+                artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+            },
+            path: [
+                "standard",
+                "si",
+                "geometry",
+            ],
+        },
+        name: "cm2",
+    },
+    declaration_source: SpanV1 {
+        start: 246,
+        end: 306,
+    },
+    initializer_source: SpanV1 {
+        start: 258,
+        end: 306,
+    },
+    input_fingerprint: StaticConstantInputRevision(
+        Fingerprint128(a575613e8f477edc55ae82c6e3b48516),
+    ),
+    dependencies: [
+        DeclarationShell {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "int",
+                    ],
+                },
+                path: [
+                    "Int",
+                ],
+            },
+        },
+        DeclarationShell {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "numeric",
+                        "algebra",
+                    ],
+                },
+                path: [
+                    "I",
+                ],
+            },
+        },
+        DeclarationShell {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "numeric",
+                        "algebra",
+                    ],
+                },
+                path: [
+                    "J",
+                ],
+            },
+        },
+        DeclarationShell {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "numeric",
+                        "algebra",
+                    ],
+                },
+                path: [
+                    "K",
+                ],
+            },
+        },
+        DeclarationShell {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "string",
+                    ],
+                },
+                path: [
+                    "String",
+                ],
+            },
+        },
+        DeclarationShell {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Package {
+                        package: "measure",
+                        version: "0.1.0",
+                        artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                    },
+                    path: [
+                        "standard",
+                        "kinds",
+                    ],
+                },
+                path: [
+                    "Area",
+                ],
+            },
+        },
+        DeclarationShell {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Package {
+                        package: "measure",
+                        version: "0.1.0",
+                        artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                    },
+                    path: [
+                        "unit",
+                        "linear",
+                    ],
+                },
+                path: [
+                    "LinearUnit",
+                ],
+            },
+        },
+        CallableSignature {
+            callable: StableCallableRef {
+                owner: Declaration(
+                    StableDeclarationRef {
+                        module: StableModuleRef {
+                            project: Builtin {
+                                namespace: "universe",
+                                version: "0.1.0",
+                            },
+                            path: [
+                                "number",
+                            ],
+                        },
+                        path: [
+                            "Number",
+                        ],
+                    },
+                ),
+                side: Instance,
+                selector: "**(from)",
+            },
+        },
+        CallableSignature {
+            callable: StableCallableRef {
+                owner: Declaration(
+                    StableDeclarationRef {
+                        module: StableModuleRef {
+                            project: Package {
+                                package: "measure",
+                                version: "0.1.0",
+                                artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                            },
+                            path: [
+                                "unit",
+                                "linear",
+                            ],
+                        },
+                        path: [
+                            "LinearUnit",
+                        ],
+                    },
+                ),
+                side: Instance,
+                selector: "**(_)",
+            },
+        },
+        CallableSignature {
+            callable: StableCallableRef {
+                owner: Declaration(
+                    StableDeclarationRef {
+                        module: StableModuleRef {
+                            project: Package {
+                                package: "measure",
+                                version: "0.1.0",
+                                artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                            },
+                            path: [
+                                "unit",
+                                "linear",
+                            ],
+                        },
+                        path: [
+                            "LinearUnit",
+                        ],
+                    },
+                ),
+                side: Class,
+                selector: "define(_,_,_)",
+            },
+        },
+        DeclarationSurface {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "any",
+                    ],
+                },
+                path: [
+                    "Any",
+                ],
+            },
+        },
+        DeclarationSurface {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "behavior",
+                    ],
+                },
+                path: [
+                    "Behavior",
+                ],
+            },
+        },
+        DeclarationSurface {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "class",
+                    ],
+                },
+                path: [
+                    "Class",
+                ],
+            },
+        },
+        DeclarationSurface {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "data",
+                    ],
+                },
+                path: [
+                    "Data",
+                ],
+            },
+        },
+        DeclarationSurface {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "int",
+                    ],
+                },
+                path: [
+                    "Int",
+                ],
+            },
+        },
+        DeclarationSurface {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "number",
+                    ],
+                },
+                path: [
+                    "Number",
+                ],
+            },
+        },
+        DeclarationSurface {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "object",
+                    ],
+                },
+                path: [
+                    "Object",
+                ],
+            },
+        },
+        DeclarationSurface {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "type",
+                        "type",
+                    ],
+                },
+                path: [
+                    "Meta",
+                ],
+            },
+        },
+        DeclarationSurface {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "type",
+                        "type",
+                    ],
+                },
+                path: [
+                    "SubtypeOf",
+                ],
+            },
+        },
+        DeclarationSurface {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "type",
+                        "type",
+                    ],
+                },
+                path: [
+                    "TestOf",
+                ],
+            },
+        },
+        DeclarationSurface {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "value",
+                    ],
+                },
+                path: [
+                    "Value",
+                ],
+            },
+        },
+        DeclarationSurface {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Package {
+                        package: "measure",
+                        version: "0.1.0",
+                        artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                    },
+                    path: [
+                        "standard",
+                        "kinds",
+                    ],
+                },
+                path: [
+                    "Area",
+                ],
+            },
+        },
+        DeclarationSurface {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Package {
+                        package: "measure",
+                        version: "0.1.0",
+                        artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                    },
+                    path: [
+                        "unit",
+                        "linear",
+                    ],
+                },
+                path: [
+                    "LinearUnit",
+                ],
+            },
+        },
+        TraitSurface {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Package {
+                        package: "measure",
+                        version: "0.1.0",
+                        artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                    },
+                    path: [
+                        "algebra",
+                        "kind",
+                    ],
+                },
+                path: [
+                    "QuantityKind",
+                ],
+            },
+        },
+        ConformanceHeadDispatch {
+            head: StableConformanceHeadRefV1 {
+                source_impl: StableImplRef {
+                    module: StableModuleRef {
+                        project: Package {
+                            package: "measure",
+                            version: "0.1.0",
+                            artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                        },
+                        path: [
+                            "standard",
+                            "kinds",
+                        ],
+                    },
+                    local_id: 17,
+                },
+                index: 0,
+            },
+        },
+        ConformanceHeadDispatch {
+            head: StableConformanceHeadRefV1 {
+                source_impl: StableImplRef {
+                    module: StableModuleRef {
+                        project: Package {
+                            package: "measure",
+                            version: "0.1.0",
+                            artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                        },
+                        path: [
+                            "standard",
+                            "kinds",
+                        ],
+                    },
+                    local_id: 18,
+                },
+                index: 0,
+            },
+        },
+        GenericConformance {
+            subject: Canonical {
+                ty: ArtifactTypeId(
+                    72,
+                ),
+            },
+            trait_ref: TraitRefV1 {
+                declaration: StableDeclarationRef {
+                    module: StableModuleRef {
+                        project: Package {
+                            package: "measure",
+                            version: "0.1.0",
+                            artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                        },
+                        path: [
+                            "algebra",
+                            "kind",
+                        ],
+                    },
+                    path: [
+                        "QuantityKind",
+                    ],
+                },
+                arguments: [],
+            },
+        },
+        GenericConformance {
+            subject: Canonical {
+                ty: ArtifactTypeId(
+                    38,
+                ),
+            },
+            trait_ref: TraitRefV1 {
+                declaration: StableDeclarationRef {
+                    module: StableModuleRef {
+                        project: Package {
+                            package: "measure",
+                            version: "0.1.0",
+                            artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                        },
+                        path: [
+                            "algebra",
+                            "kind",
+                        ],
+                    },
+                    path: [
+                        "QuantityKind",
+                    ],
+                },
+                arguments: [],
+            },
+        },
+        HierarchyEdge {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "any",
+                    ],
+                },
+                path: [
+                    "Any",
+                ],
+            },
+        },
+        HierarchyEdge {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "behavior",
+                    ],
+                },
+                path: [
+                    "Behavior",
+                ],
+            },
+        },
+        HierarchyEdge {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "class",
+                    ],
+                },
+                path: [
+                    "Class",
+                ],
+            },
+        },
+        HierarchyEdge {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "data",
+                    ],
+                },
+                path: [
+                    "Data",
+                ],
+            },
+        },
+        HierarchyEdge {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "int",
+                    ],
+                },
+                path: [
+                    "Int",
+                ],
+            },
+        },
+        HierarchyEdge {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "number",
+                    ],
+                },
+                path: [
+                    "Number",
+                ],
+            },
+        },
+        HierarchyEdge {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "object",
+                    ],
+                },
+                path: [
+                    "Object",
+                ],
+            },
+        },
+        HierarchyEdge {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "type",
+                        "type",
+                    ],
+                },
+                path: [
+                    "Meta",
+                ],
+            },
+        },
+        HierarchyEdge {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "type",
+                        "type",
+                    ],
+                },
+                path: [
+                    "SubtypeOf",
+                ],
+            },
+        },
+        HierarchyEdge {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "type",
+                        "type",
+                    ],
+                },
+                path: [
+                    "TestOf",
+                ],
+            },
+        },
+        HierarchyEdge {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "type",
+                        "type",
+                    ],
+                },
+                path: [
+                    "TypeForm",
+                ],
+            },
+        },
+        HierarchyEdge {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Builtin {
+                        namespace: "universe",
+                        version: "0.1.0",
+                    },
+                    path: [
+                        "value",
+                    ],
+                },
+                path: [
+                    "Value",
+                ],
+            },
+        },
+        HierarchyEdge {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Package {
+                        package: "measure",
+                        version: "0.1.0",
+                        artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                    },
+                    path: [
+                        "standard",
+                        "kinds",
+                    ],
+                },
+                path: [
+                    "Area",
+                ],
+            },
+        },
+        HierarchyEdge {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Package {
+                        package: "measure",
+                        version: "0.1.0",
+                        artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                    },
+                    path: [
+                        "unit",
+                        "linear",
+                    ],
+                },
+                path: [
+                    "LinearUnit",
+                ],
+            },
+        },
+        DataDeclaration {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Package {
+                        package: "measure",
+                        version: "0.1.0",
+                        artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                    },
+                    path: [
+                        "standard",
+                        "kinds",
+                    ],
+                },
+                path: [
+                    "Area",
+                ],
+            },
+        },
+        DataDeclaration {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: Package {
+                        package: "measure",
+                        version: "0.1.0",
+                        artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                    },
+                    path: [
+                        "unit",
+                        "linear",
+                    ],
+                },
+                path: [
+                    "LinearUnit",
+                ],
+            },
+        },
+        StaticConstant {
+            symbol: StaticConstantSymbolV1 {
+                module: StableModuleRef {
+                    project: Package {
+                        package: "measure",
+                        version: "0.1.0",
+                        artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                    },
+                    path: [
+                        "standard",
+                        "si",
+                        "base",
+                    ],
+                },
+                name: "cm",
+            },
+        },
+        ModuleStaticBindingCatalog {
+            module: StableModuleRef {
+                project: Package {
+                    package: "measure",
+                    version: "0.1.0",
+                    artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                },
+                path: [
+                    "standard",
+                    "si",
+                    "geometry",
+                ],
+            },
+        },
+        LinkedName {
+            module: StableModuleRef {
+                project: Package {
+                    package: "measure",
+                    version: "0.1.0",
+                    artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                },
+                path: [
+                    "standard",
+                    "si",
+                    "geometry",
+                ],
+            },
+            name: "Area",
+        },
+        LinkedName {
+            module: StableModuleRef {
+                project: Package {
+                    package: "measure",
+                    version: "0.1.0",
+                    artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                },
+                path: [
+                    "standard",
+                    "si",
+                    "geometry",
+                ],
+            },
+            name: "LinearUnit",
+        },
+        ModuleBehaviorRoute {
+            module: StableModuleRef {
+                project: Package {
+                    package: "measure",
+                    version: "0.1.0",
+                    artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                },
+                path: [
+                    "standard",
+                    "si",
+                    "geometry",
+                ],
+            },
+            selector: ExactSelectorV1 {
+                base: Named {
+                    name: "Area",
+                },
+                kind: Method,
+                slots: [],
+            },
+        },
+    ],
+    static_constant_reads: [
+        StaticConstantSymbolV1 {
+            module: StableModuleRef {
+                project: Package {
+                    package: "measure",
+                    version: "0.1.0",
+                    artifact_fingerprint: Fingerprint128(8a56cd1a2fa6454e38a533c4a033646c),
+                },
+                path: [
+                    "standard",
+                    "si",
+                    "base",
+                ],
+            },
+            name: "cm",
+        },
+    ],
+    record_key_static_constant_reads: [],
+    result_type: Some(
+        ArtifactTypeId(
+            264,
+        ),
+    ),
+    outcome: Reduced {
+        value: ArtifactStaticValueId(
+            217,
+        ),
+    },
+    lkg_value: Some(
+        ArtifactStaticValueId(
+            217,
+        ),
+    ),
+    diagnostics: [],
+}

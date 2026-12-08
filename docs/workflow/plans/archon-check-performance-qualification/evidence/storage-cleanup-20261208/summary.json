@@ -1,0 +1,36 @@
+{
+  "free_bytes": {
+    "before": 3765379072,
+    "after-variants": 11348516864,
+    "after-generations": 20916744192,
+    "after-compression": 24293216256,
+    "after-generated": 30001770496,
+    "final": 29964963840
+  },
+  "net_free_bytes": 26199584768,
+  "archive_original_bytes": 4645855424,
+  "archive_compressed_bytes": 979754573,
+  "incremental_removed": {
+    "variants": {
+      "count": 14,
+      "allocated_bytes": 7653224448,
+      "fully_contained_bytes": 7576338432
+    },
+    "generations": {
+      "count": 57,
+      "allocated_bytes": 10344869888,
+      "fully_contained_bytes": 9574834176
+    },
+    "combined": {
+      "count": 71,
+      "allocated_bytes": 17998094336,
+      "fully_contained_bytes": 17151172608
+    }
+  },
+  "generated_allocated_bytes": {
+    "sandbox": 1083686912,
+    "graphify-ast": 1264812032,
+    "next-output": 991240192,
+    "graphify-history": 2361823232
+  }
+}

@@ -1,0 +1,3 @@
+d554ffc3b5517266bf18ca6a927955bada82b9d3bf8f9e08c52ab29f4e36836e  /Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/archon
+ad0f471f039532715f0dca34368423f9256013749e2795ca4f4c12257961cbfa  /Users/altunhasanli/telos-perf-targets/archon-perf-observability-7c6897a4d76f/release/archon.expanded-check-2026-12-08
+1821b335e90bcb324c4ec0bc1e107fd4fe3dd205fd7539987f1b0359467bd6a8  artifacts/universe.telosc

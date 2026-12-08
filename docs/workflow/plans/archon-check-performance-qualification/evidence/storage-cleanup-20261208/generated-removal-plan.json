@@ -1,0 +1,87 @@
+[
+  {
+    "kind": "sandbox",
+    "path": "/private/tmp/archon-perf-cancel-sandbox",
+    "allocated_bytes": 1083686912
+  },
+  {
+    "kind": "graphify-ast",
+    "path": "/Users/altunhasanli/telos-lang/.worktrees/const-data/graphify-out/cache/ast",
+    "allocated_bytes": 1264812032
+  },
+  {
+    "kind": "next-output",
+    "path": "/Users/altunhasanli/telos-lang/.worktrees/const-data/apps/telos-homepage/.next",
+    "allocated_bytes": 991240192
+  },
+  {
+    "kind": "graphify-history",
+    "path": "/Users/altunhasanli/telos-lang/.worktrees/const-data/graphify-out/2026-11-20",
+    "allocated_bytes": 8007680
+  },
+  {
+    "kind": "graphify-history",
+    "path": "/Users/altunhasanli/telos-lang/.worktrees/const-data/graphify-out/2026-11-21",
+    "allocated_bytes": 19345408
+  },
+  {
+    "kind": "graphify-history",
+    "path": "/Users/altunhasanli/telos-lang/.worktrees/const-data/graphify-out/2026-11-22",
+    "allocated_bytes": 26148864
+  },
+  {
+    "kind": "graphify-history",
+    "path": "/Users/altunhasanli/telos-lang/.worktrees/const-data/graphify-out/2026-11-23",
+    "allocated_bytes": 196161536
+  },
+  {
+    "kind": "graphify-history",
+    "path": "/Users/altunhasanli/telos-lang/.worktrees/const-data/graphify-out/2026-11-24",
+    "allocated_bytes": 197332992
+  },
+  {
+    "kind": "graphify-history",
+    "path": "/Users/altunhasanli/telos-lang/.worktrees/const-data/graphify-out/2026-11-25",
+    "allocated_bytes": 197529600
+  },
+  {
+    "kind": "graphify-history",
+    "path": "/Users/altunhasanli/telos-lang/.worktrees/const-data/graphify-out/2026-11-26",
+    "allocated_bytes": 198594560
+  },
+  {
+    "kind": "graphify-history",
+    "path": "/Users/altunhasanli/telos-lang/.worktrees/const-data/graphify-out/2026-11-30",
+    "allocated_bytes": 206626816
+  },
+  {
+    "kind": "graphify-history",
+    "path": "/Users/altunhasanli/telos-lang/.worktrees/const-data/graphify-out/2026-12-01",
+    "allocated_bytes": 206655488
+  },
+  {
+    "kind": "graphify-history",
+    "path": "/Users/altunhasanli/telos-lang/.worktrees/const-data/graphify-out/2026-12-02",
+    "allocated_bytes": 214507520
+  },
+  {
+    "kind": "graphify-history",
+    "path": "/Users/altunhasanli/telos-lang/.worktrees/const-data/graphify-out/2026-12-03",
+    "allocated_bytes": 219144192
+  },
+  {
+    "kind": "graphify-history",
+    "path": "/Users/altunhasanli/telos-lang/.worktrees/const-data/graphify-out/2026-12-04",
+    "allocated_bytes": 220962816
+  },
+  {
+    "kind": "graphify-history",
+    "path": "/Users/altunhasanli/telos-lang/.worktrees/const-data/graphify-out/2026-12-05",
+    "allocated_bytes": 223809536
+  },
+  {
+    "kind": "graphify-history",
+    "path": "/Users/altunhasanli/telos-lang/.worktrees/const-data/graphify-out/2026-12-06",
+    "allocated_bytes": 226996224
+  }
+]

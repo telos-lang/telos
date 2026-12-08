@@ -1,0 +1,842 @@
+[
+  {
+    "path": "packages/testkit/Archon.toml",
+    "sha256": "99107f800b723683f9e971d3b7b6081c8f8960867f82c957af36e28cacafaa9c",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/tests/runtime/src/main.telos",
+    "sha256": "c942a9993f39e107ad89a8fe071663304f501435c5d46b04a767039e200d4cde",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/tests/runtime/src/registration/class-discovery-test.telos",
+    "sha256": "dab64506e3a820fc213ddcbf801de557aa8e9fef8958d0b2d3f701049af1a8d9",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/tests/runtime/src/context/explicit-context-test.telos",
+    "sha256": "b014a61a68433fabf194cf678975314db155168140c68f60776d54081e3d8480",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/tests/runtime/src/legacy/filter-selection-test.telos",
+    "sha256": "013e85df3bbee84a04f6467d6d18633689b163c6e36af4a61eaf715a3bf412b6",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/tests/runtime/src/legacy/structured-before-render-test.telos",
+    "sha256": "2282edc2f4fbc9c65deed8025f90a30f264d5bc507d2205eaaab69195d44f20e",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/tests/runtime/src/legacy/harness-compat-test.telos",
+    "sha256": "6df1c3e3f15b6843bc00d57a2aa40bf958851d15c7459471c8a6f025a7eb40da",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/tests/runtime/src/assertions/extended-assertions-test.telos",
+    "sha256": "02f8d886256b66c372bc8765a7111123f2c8f7651305a7e75a8021713c9201d2",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/tests/runtime/src/assertions/user-assertions-test.telos",
+    "sha256": "c5df2759ccc86d541ef151cbe8899902dacc8c5dc58b0587f3d33e1f6fb9fbff",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/tests/runtime/src/outcome/terminal-algebra-test.telos",
+    "sha256": "b52c1b0305f89549ccc4379712f053182187a9f30c3518189941c950a4b99430",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/tests/runtime/src/support/check.telos",
+    "sha256": "833e4a3f45be0339be49d8136d82e60e46edaf283fa97d25f03c75512f6d5d29",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/tests/runtime/src/origin/timeout-crash-test.telos",
+    "sha256": "5d33db775d3eefb2fdf445dccd6e03370806e4664a530b0b2c411f8c5023a479",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/tests/runtime/src/origin/raised-equality-test.telos",
+    "sha256": "94105a1b09f76790832dd01703239518a610c702aac496b73c637936a987ca70",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/tests/runtime/src/origin/assertion-equality-test.telos",
+    "sha256": "8db0177d6b6954e378861e9942f078f9a099af88435727703785389a1a1b8018",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/tests/runtime/src/events/event-wire-test.telos",
+    "sha256": "4fdbb8d31a8480756340da5d40379b6801ba45c96789088c7622dfd2be186b61",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/tests/runtime/src/events/event-lifecycle-test.telos",
+    "sha256": "346d5308c9c247807759bbf93fc5dbbb4763e4f10d166246051537a935478413",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/src/event-stream.telos",
+    "sha256": "ce432c1c87f39a2198175f945c16ad525e79440fe900b32e75944dc9ca923892",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/src/context.telos",
+    "sha256": "3d1db846499503e433d72d9f96ad2561b34886cf1c746ad7c5026abbb14e5574",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/src/registration.telos",
+    "sha256": "a6f5d3462b00bd796e495cb602a943627dd42ed7e081643324296962b3820f3c",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/src/assertions.telos",
+    "sha256": "4f76db189d8b6794c4ef22ff8a5c1525320d7c955ee79e06e5a973cedf151471",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/src/value.telos",
+    "sha256": "54a3ba001831e8fb8de62687e12ca22817ed03be37efe14a55729402d7af24d7",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/src/origin.telos",
+    "sha256": "fa4ad8e0daeec59152d421d4cc3b437d699e6390b2fcb5e158272fd764def9b0",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/src/phase.telos",
+    "sha256": "2d443390824080ec495726ace94bc2efee8f8f9b1902eedee0da16a6ad415c7a",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/src/assertion.telos",
+    "sha256": "53b8bc64181df34881457ab6ac807aed2db7465cc422f59d655a99b52eecc6a0",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/src/identity.telos",
+    "sha256": "2d732d9b43d823ae63a7b0f79cc3f98537e608b03f8b7ca25eb1a107df7227dd",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/src/outcome.telos",
+    "sha256": "f131da53ecfcde6204acbf57d134f4cfae91754cd198c1962aa8e8e09d2e6bc9",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/src/event.telos",
+    "sha256": "3973e3b45835cd49dc70ca5673c9e2e63e67a35f701cb4271aa24eb401354db7",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/src/wire.telos",
+    "sha256": "4b22a3ab8d61f37aa763ba1bfa328e2006dfadc2aa52115ebe51a09a297cfbc2",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/src/failure.telos",
+    "sha256": "b208ba63589bc9c8e963522c3e4cf704b60f43d0e8bacad083a9f1f51f1bb2a2",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/src/legacy.telos",
+    "sha256": "3c2cedbb758f83ffdb7ead35d484abf1e5ec82c40858949dc179762be9e1f716",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/src/suite.telos",
+    "sha256": "7e7df103289e686bc256680fe0749afb77e632f3e1443b0223a3717f9e09884a",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/testkit/src/harness.telos",
+    "sha256": "8282b531cfb27a50163f36e47e73357972ea660db9ac9d1bb376d4069da42e38",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/README.md",
+    "sha256": "72438546a48adc3ad5ded9b078e6d0ef4cf14ba768c6c6ad627286426b372797",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/Archon.toml",
+    "sha256": "4cbdda2021f50674c4fe2990cb219c00767702ee3654f91a26edc857d296562c",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/BENCH-RESULTS.md",
+    "sha256": "42a609163802a0262e873f2cc034ea05f9f849b95a1cc541d4bf1c01cb8e0068",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/Archon.lock",
+    "sha256": "15488cadc81f41af07563a4adcbb395c1b811d2906aff977b9e1c9eef41a3f1d",
+    "matches_worktree": false
+  },
+  {
+    "path": "packages/weave-composable-api/probes/cached_on_method.telos",
+    "sha256": "11c1e5e2b75c36cfcc20f87d30ebc0985a3eedb44a499ba4e01a83f0c87d4b2d",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/metered_negative_limit.telos",
+    "sha256": "b2bca844d379238a043b0ac5bd2e47e190cbc05b77ff6dacfcc0459b040bf6f4",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/rate_limit_zero_capacity.telos",
+    "sha256": "f57b36fae690e2c1ab2e31746c613adf170bd29d514a5c55afe4beea799a918e",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/composition.telos",
+    "sha256": "c948f7c87c565f28236ba751cfc830d704df70f9c207fb16d76f087619898ca1",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/lru_on_setter.telos",
+    "sha256": "dd582783cf4dd47a5dae2ae7dd08161d424a02f3e791f3028a5f3f0d8118c390",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/circuit_negative_cooldown.telos",
+    "sha256": "e247a52cb7f451fcdbef3bee5be0dbf3b0f678b320d7b5f8ec2379718a4b3152",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/lru_zero_capacity.telos",
+    "sha256": "fcc68fda9d44ed1273441f394dbd7be199cb0378c17046f716d52cd4eb581055",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/selector_literal.telos",
+    "sha256": "b2a12b804ee553d832bc889e309fd67cf0d8ef76fcc1b82b576330843e8e498f",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/quota_negative_limit.telos",
+    "sha256": "b6d301d59c55910eaa003d371ea24179f12e6c11190cfb6069d91b1a4a0e77fc",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/rate_limit_snake_zero_capacity.telos",
+    "sha256": "27ca4b9baa333811ac4f27c1462e234d2dc3578333719a337e6ec0cac89cafa4",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/rate_limit_negative_capacity.telos",
+    "sha256": "1538cf66d95e705f38d5d163fc93a02c81b36ae22bbf63f4152f12d438606547",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/runtime_smoke.telos",
+    "sha256": "40fa8a012524e051a18bed98a8ad21d9fafec5a7212e1280876e16bf21c1727d",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/circuit_snake_zero_threshold.telos",
+    "sha256": "1518884a94eb96a64ca26177ed2f2385ad0c1bb3e34491aa33f1f19ee9a8b260",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/README.md",
+    "sha256": "54ef0b2a9fcc2c2f47423891ca463973e872ff1c724f72cb4f22333cfbc8af7f",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/circuit_negative_threshold.telos",
+    "sha256": "e7179b237c0adf120bac5eb272d00c9ae6e1c86bc9b0e2aa105329a14b6afb79",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/rate_limit_negative_rate.telos",
+    "sha256": "89d5aea8b678d0e10fd6ae80077899026c532764fbe3dd84e509a838fafc24e3",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/retry_zero_attempts.telos",
+    "sha256": "ab8c3cf0a645138800d48e3728639dc0499871d877af17dd6676105a0c64c0cc",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/circuit_snake_negative_cooldown.telos",
+    "sha256": "49560ea207c7855869ba1d1ac0756eef94736d02647f98c70b38f560423a2877",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/rest_call.telos",
+    "sha256": "8821d88ed5c69c403166f2abe8626d43ffd8bbe1711d3bd742084092279bd7df",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/rate_limit_zero_rate.telos",
+    "sha256": "f5e59d29285a79f0f2ee863079a71245e4503c326d13339d9d1b2db799ac54e4",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/direct_transforms.telos",
+    "sha256": "81a1ebbb66b9cec91f2d28f36d1dfcf426631ead05b92f8f30186ff1515ad95e",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/transform_send.telos",
+    "sha256": "9d1f6d24e6acf997bac3ad75b052150195b85963143e5e9a7009ec931ad06499",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/metered_zero_limit.telos",
+    "sha256": "7f9ca1d8b5ee991efe18d59d844c4a312a57f60f527c25998613ce8dd13e3e7a",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/proxy_creation.telos",
+    "sha256": "f6292f0b74d2b9a37798d173ba979b6da5fd393c7fc1befb30670a4f3a3aa6f1",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/reroute.telos",
+    "sha256": "0323b111a40685219fd93d4d91bbef5bcc61d2c421139dc93b4f4ea2579375e8",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/quota_zero_limit.telos",
+    "sha256": "0bbb6c1f73349142ab0baf88aa29e401eea950a18d6e730558291af77a72c4ad",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/circuit_zero_threshold.telos",
+    "sha256": "e364a1907f054f46b80afb22a01f87a2290520a7a3c580e5b5484ef5b19fcd17",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/rate_limit_snake_zero_rate.telos",
+    "sha256": "2b8428ec9cfb20d690ccecba5a711c1fa42657b8ee8741f9bcbf19be7e04cafb",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/retry_negative_attempts.telos",
+    "sha256": "58d0354fd2ed50f9542460195ab618397c890d65c8d2e9f9f14d38631fa318bb",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/lru_negative_capacity.telos",
+    "sha256": "923cfdb6bcf5edb01684c533f01e3445ec3a2aed6757560fdfe124881e594f41",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/dynamic_send.telos",
+    "sha256": "239c07cdf744f5b69663c6a8b90f65479afd7cbf1ce696541a552aaeb3f10ab8",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/checked_contract_composition_blocked.telos",
+    "sha256": "6a3585a7b6046e8b64e3278e94bddea6f8001a1c1b2ef73aacd195e311df51ae",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/composition_core/producer.telos",
+    "sha256": "1135e12c50a14d9cf8a0178e4a4d20e93329ddd4db0732ce484e8fcd00d06334",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/composition_core/consumer.telos",
+    "sha256": "4b9f6975d7c1ba63f46e49e01d0326b0829f4a68b8bac29264e5434eb9fcb7b0",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/variadic_callable/producer.telos",
+    "sha256": "8180bd34eb1ea14442ec42eef3e230c913f2e8e526ceee9478000becfce6f9a0",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/variadic_callable/consumer.telos",
+    "sha256": "886fc1f6c54fc4020a2a5762fce4e55f6c5d8bea94af5e575dbe9e62d41fe0d0",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/public_instruments/testing.telos",
+    "sha256": "4061f83be85bf2a7819dbdb4f4fb38d9fafb78a232a88673222ad9ce641cda19",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/public_instruments/contracts.telos",
+    "sha256": "491d5f7d8d8d43c9ca43619f8c921d29e2d5f0687350b4d7c8febc3ab49d87c7",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/public_instruments/multimethod.telos",
+    "sha256": "134d32e2fc87158c4a047d6d37e7e9aded8e57b78d1dbcdcdc643ea4ed748b24",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/public_instruments/inspector.telos",
+    "sha256": "38d0f4e81687cf20311a5b436bca5b995950e8c66fa68717246f55f578b3e92b",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/public_instruments/buses.telos",
+    "sha256": "acab637e667c271cdd80a77aa35cce52162e0bb6adf12a6a34badd3b37ce2e1f",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/probes/public_instruments/instruments.telos",
+    "sha256": "2d61d1d21fa726d109c3bb1791b72c3f05222265aecc37e9b4ebd86876f5ecec",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/transformers_test.telos",
+    "sha256": "730837122bcea9b71bc56963813531430f4d4ac38b6167902c3e733ab809e935",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/bench_intercept_overhead.telos",
+    "sha256": "8ea80d60e490b101adf8500dfb2d994e0f9a70355f8e9152f0fdc728a7fa9582",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/cache_attributes_test.telos",
+    "sha256": "17a2edd78829be7502f2b7a12a83192c22b36a17c288eabe864fc5cb00784253",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/tape_test.telos",
+    "sha256": "797c06ef2ba8387214576877defda01917e6861f3e174679605507aab36c719a",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/dispatch_test.telos",
+    "sha256": "d0b92a5b529c16b9a56a741d9a4b1af6f7efb3eabc8f4b81ccc5105de2f14c8a",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/compat_test.telos",
+    "sha256": "01c46de98d3c64097752c94ac1020a03237deed01b0662d68784d26098fb751d",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/composition_test.telos",
+    "sha256": "62561086576171b9b9eb74b9e8640d6325c07b4743216f9ab322985f8eb16c42",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/aspects_test.telos",
+    "sha256": "3d1fdf23c1261e0e65593a7538328c2d9e760d1038952de6679ffd500cfe9ca3",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/example_cache_attributes.telos",
+    "sha256": "9f742eb0dc060cb4fd1a179fca429c104c4094d04b02233c5dca36937b7d2b9a",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/mirror_test.telos",
+    "sha256": "8ce0c63b2589b489fbd2bd1b08a9036d5d5e7b6e774685424d1311552aed51af",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/interception_test.telos",
+    "sha256": "44557fc517da4ab399a588e758362e004dc3fc0852cdbf830000921453afa8e3",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/expect_test.telos",
+    "sha256": "2ba8fd46bd1c3539059db85bdf76da96192ae3517136e6a6d5cdd22632228fe3",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/stress_test.telos",
+    "sha256": "d85000ad5ec0a80ac94b4f6bf670679d959c8e9b2c1490e8f49517a50f1b2028",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/reflective_test.telos",
+    "sha256": "0b459022f6ab5f3619c3af5bd83919874ea12df68b041cba30bc421aa39482cf",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/bench_reflection_cost.telos",
+    "sha256": "605d4f874fc723ff861ba26358e0fdc794980444b02279d31da2edce372c43e2",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/public_instruments_test.telos",
+    "sha256": "6ae8b32bdfe5ebde088d5b18038dde598f7178b280c3992107efd5a6227bc720",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/capability_test.telos",
+    "sha256": "ce4bd0e215021446be1ebfb1e5e63bf61c952c4d5d7c4119c47611f443e75f74",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/bench_dispatch_paths.telos",
+    "sha256": "4984a2004f4d20cb13dbcfc0fbe4352f5fa1183fb705b4b8489e5975173404bd",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/laws_test.telos",
+    "sha256": "d29329a627655fde48dee3b46c3d8e2607a349484af940d52e66c5f4ca1191af",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/bench_cache_attributes.telos",
+    "sha256": "f11587c65e6630567dba127c090de7dc00056529df0a20d4cfeb43849096a5b4",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/bench_memory_churn.telos",
+    "sha256": "efda4bb6149d8fbf6c8c01ddfccf47efc3124dbf6ab60d77e2c32a036d1f2a1f",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/snapshot_test.telos",
+    "sha256": "cb3ec677dc922375b3bbbcafbe147463d54be6bbea69cae615a9be4e064ebb3e",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/example_service_stack.telos",
+    "sha256": "6ac827e07da04f7125e0288af5cc89577fdbc68b53b71ada8bd53210edcad951",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/support/lists.telos",
+    "sha256": "8a4b433a564df59333a147b9ec9eb5170e15f07efbe0bcffd3e44b267b08bae0",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/support/fixtures.telos",
+    "sha256": "15dbc405e81d2b9055c63e0696a67eb6913047b3a53dd0fe6a3ef7ecbe9e59a3",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/support/expect.telos",
+    "sha256": "0626619226046d6bf698ba1c911af77dadf2b1ccf19bec6f47e30a98f3d52a30",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/support/tag.telos",
+    "sha256": "2d656654b407419301386ff46c848dff8b7310c886f9e508eb1aa39c30bf3436",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/support/test.telos",
+    "sha256": "b613bfdf51077ce4cccfd78aa54bca760b062e8a8eb0de7bce980048831aa2c3",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/support/lcg.telos",
+    "sha256": "38aa807a62907915cedbd38e641f5a26212c08bedb2f43606489c325dcb280e5",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/tests/support/args.telos",
+    "sha256": "883ac39e42f364354a14d8ce9cd733c33679130257592a9f8c8dbcced0de6f43",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/docs/PUBLIC-INSTRUMENTS-IMPLEMENTATION.md",
+    "sha256": "b5ab93de133ca3ded80bd351a88ba493b8de4ad57253c523ab9c5a6612ed70bf",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/docs/CONTRACTS-INSPECTION-DISPATCH-IMPLEMENTATION.md",
+    "sha256": "dcf7b0fc91192320fc1bb87d87a633cf4b0e3dccf23ea9ef39f81494c15d4e0c",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/docs/REGISTRY-INSTRUMENTS-VERIFICATION.md",
+    "sha256": "94d1b6cee33a10336dc523b1b24e30ea2a23b352e564e62ae9fe5698fc2498c8",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/docs/DESIGN.md",
+    "sha256": "74faaccbe48f0b3cb9a127ca26cfaf8bd94fd6f300d94b674808b54371b49172",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/docs/COMPOSABLE-API-IMPLEMENTATION.md",
+    "sha256": "fea2c220fef01c00292435ebeb0fbafd074285ebb654f104dca1ad691d374cb0",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/docs/HANDOFF.md",
+    "sha256": "c664b54a68c9953add34605dfc488acf084e8359fc367d020df9c9e3192b620b",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/scripts/probe.sh",
+    "sha256": "26e888cc967dadab46a9c18cb475818975c1d8ec1124d0e2dced1d41b9780086",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/scripts/verify.sh",
+    "sha256": "25ca6c225df796e378a77ac49edd6cd8b55180d773bfdec5001d7cc1da51d829",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/scripts/probe_tally.py",
+    "sha256": "6edaecac5cd4d55eff425a21d785ac699e7bbbce97c7a12c5c1e8bf13d6733d6",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/scripts/measure-memory.sh",
+    "sha256": "00d8601aa5d62fb655ee4256d600ec9e6f8d0038b732172e3217aeb5fc6b487b",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/scripts/check/missing.py",
+    "sha256": "0642cfa9ccf96b5a2d17b852ac1b988a58bb070d6d9c5374786304fd34b55988",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/scripts/check/composition_core.py",
+    "sha256": "718cbcf805de3045d6dd9c44b039e7d6efdb5d90bfda19f7baacf5e733ccaf93",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/scripts/check/imports.py",
+    "sha256": "b09522aa751f5253c43927f503a0930716f344263fb622c3af825b256605522d",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/scripts/check/public_instruments.py",
+    "sha256": "8b6fb456189bcf4e698ee3271242d3b8155186e099ef4df199a5b4a5b7ee2acf",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/scripts/check/unused.py",
+    "sha256": "b6b0a4bacbb342db6063146673236fc056167c6cb9829c9af7ea85d5cbc12929",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/transform.telos",
+    "sha256": "52a714845c31a5c2f10965064dff00265c57b9bb5fb06542646e1a20f0e4fca7",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/composition.telos",
+    "sha256": "8d9478317d8365863a6149b13f97a7af3813d5d8bae882f8f2cbe6dbbb546a40",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/errors.telos",
+    "sha256": "af511da1db62cb89ec8ccc54f6e1cde0f450bf864677b740cdcf80eb21501477",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/layers.telos",
+    "sha256": "7d280fa8a40179fa9fabd7e99e04a65b066df33b17ac02243013dd370418f2d0",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/instruments.telos",
+    "sha256": "d62291f455f8114eb2ff479b33315ec1d2b9f9215a2b90c5b5f5ef534e54ae5d",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/dispatch/reflective.telos",
+    "sha256": "6044fdb5fed2bc3e77670e33b5fb96beec6c0df350be72e4df729422ca758589",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/dispatch/delegation.telos",
+    "sha256": "50f1a2b2dcfe76c11ed070abb55f2a20c7c0d471d3d641ac65a796900831a35d",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/dispatch/multimethod.telos",
+    "sha256": "ad4be659c6bad7ab070b1ae802c7f452d4ae78d844a2bde0732cc1371d3b1161",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/dispatch/buses.telos",
+    "sha256": "148afea13587e5f7472cff3af788049753aceedb1b7c21b1ac0766d868af6856",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/dispatch/registry.telos",
+    "sha256": "f9167c79853b6227a50f659627a80f85cf521fdac1cc95fc20641173629396b0",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/intercept/weaver.telos",
+    "sha256": "456500f9a7426692787bd617f804963115780cef74730046ae439759e6f43f41",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/intercept/gate.telos",
+    "sha256": "47444a1b20593c4c3743ffd9f7710593fbb74bca834a76e078ff3e6786560633",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/intercept/transform.telos",
+    "sha256": "43c81454416030f28dac21c35a70f8ed0e3f0367b33733b72e80d48bb6f19711",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/intercept/contracts.telos",
+    "sha256": "48866d2f0b6d21f8d88b64d352e1232b5075950b840608926b3e0eb8d40b5763",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/intercept/breaker.telos",
+    "sha256": "9a03e5f1239bf00a54d3211bb572012bd368215aa80dbadfaa943d4d4a2d2e77",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/intercept/retry.telos",
+    "sha256": "bea440b0fd58e6142bc91d7b9ddac951e5d873f8a3f4ba9da0326d4907e0a727",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/intercept/record.telos",
+    "sha256": "6dcdb7b908d1c582ddd9258ce92491730d55d298e893fabddb510510c5566bcc",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/intercept/tracing.telos",
+    "sha256": "4a099823d33cb30d1c68bb41628f67b982b5fa2755926309c71a663929bdfd86",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/intercept/selection.telos",
+    "sha256": "bb48da417fe79945a182d6fa4739f9be4367b736cde23c0eaa6dd052dc6dc0c9",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/intercept/memoize.telos",
+    "sha256": "48dfd30c758487ecce28b19907f996cec48599ce53ddca6a4bfb4788d9828e79",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/intercept/timing.telos",
+    "sha256": "503c0eca7ba4a59e474979e79793ced6c102650e9b0ea8deaeefdefe6d0b1d47",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/intercept/rewrite.telos",
+    "sha256": "60b47bce97ef6edcfbe977f06254c03a0072b306491a8f739c95253666e00f8c",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/intercept/limiter.telos",
+    "sha256": "f9bd9e24e78dd9211c38be569696391c76aa289b5e3221de2433d5658b5d00fa",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/intercept/histogram.telos",
+    "sha256": "c6df2c4e2d20ae51484626ddefeff87a7a5d5228e3c920ceff6695221afeb079",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/testing/checked.telos",
+    "sha256": "4bf4628fb2dbd88b2661ef3d404fd2b972b1b2f440675cab1263bba1590833f6",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/testing/doubles.telos",
+    "sha256": "f017c0e547796d270d128702ba94947ad0ab93f7d2fbbb2e83d59d6ddd44f53d",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/testing/tape.telos",
+    "sha256": "ab46454ea1b65424741472cb83312a0f1c5c387e7203285a4323b234471174a9",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/attributes/retry.telos",
+    "sha256": "e49e4802a339113d23e6a27650c46d5b17ef03255a00737b58a25591c22af049",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/attributes/rate_limit.telos",
+    "sha256": "b1157d5ebed86d843c9ce54cabd33fade89fea0bb69ad13123ea6bb85e002eee",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/attributes/cached.telos",
+    "sha256": "cf4766e0cfddd06d1ff89f935f596af254afa7d70b997ab179f0b5c7e1c04497",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/attributes/metered.telos",
+    "sha256": "62a0371d00f67134dcbdbe95458cb4cdff297309d3972cf69b18cb3bfa22fd8a",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/attributes/circuit_breaker.telos",
+    "sha256": "45849ce0bb27e1b78ae1fe1224333cff909fc6efe811c9dc4a54740db5a4e100",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/attributes/lru.telos",
+    "sha256": "db96097176109b234a79968226540542f9915d86adb55564cdd27beaab3da78e",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/support/lists.telos",
+    "sha256": "9725a638b0de72c8712a5d60c6d2259507e2497cf9d3ba47f0412a96ea1f8d36",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/support/viewer.telos",
+    "sha256": "6742f96d43fe378d44c9ce0069c29cd52ec522a9964a198d98e12d2610d71c74",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/support/packs.telos",
+    "sha256": "81d81384ae5438a250ff1935fcf293d6d5f563dcf61e4158b688aef5e24a7467",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/support/exact_route.telos",
+    "sha256": "5777ff8aa3c61fe6b67cdb7f142ed3fe64a55c2c0053bc501e8ddb30e1a3bf24",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/support/attempt.telos",
+    "sha256": "f1df2f5fddb9c48c1ce421bb1b107e55bc0baea5efca6733b3adc732710ffb40",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/support/lru.telos",
+    "sha256": "f0729d56172e0fb9a563c31d2a709109b64a7f64489db9c69f17be8e3aa74318",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/mirror/surface_compat.telos",
+    "sha256": "9fbdc1c6d64d834c8a3892fa1aebda5e68013098ddaf7e1f602b48feda8be11f",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/mirror/mirror.telos",
+    "sha256": "c0d8ccf8de93b05e496d4ea68296bfa879eb1f7bae1a645e861efb19043f28cc",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/mirror/type_text.telos",
+    "sha256": "4faab7bba17e4a339aadf843d0931a5ebcd37969a58388add1f44c895c742fee",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/mirror/conformance.telos",
+    "sha256": "65db3e4faddeccfd389d4999e55741c1e916b5b31c7057433d82e0df4246c9cf",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/mirror/method_index.telos",
+    "sha256": "5863eddf92246e8857de2ff185bb2cdd94340c6e7d7916d0b8074b56dba293ab",
+    "matches_worktree": true
+  },
+  {
+    "path": "packages/weave-composable-api/src/mirror/snapshot.telos",
+    "sha256": "07a56bf004c07e798a8be5e2159481238fec8c4050f1f646b27e0793034dc9c1",
+    "matches_worktree": true
+  }
+]

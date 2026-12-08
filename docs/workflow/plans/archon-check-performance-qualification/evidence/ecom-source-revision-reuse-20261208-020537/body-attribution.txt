@@ -1,0 +1,162 @@
+
+docs/workflow/plans/archon-check-performance-qualification/evidence/ecom-source-revision-reuse-20261208-020537/matrix/ecom/perf/state-cold-01.json
+  Structural validation: PASS
+  Initial phase 1: 1144.002 ms
+  partition_residual_ns: 0.002 ms (0.00%)
+  computational_residual_ns: 136.174 ms (11.90%)
+  exclusive_sum_ns: 1144.002 ms (100.00%)
+  overlap_ns: 0.000 ms (0.00%)
+  outside_parent_ns: 0.000 ms (0.00%)
+    checker                                           749.207 ms
+    post-checker / publication                        166.706 ms
+    unclassified session orchestration                136.174 ms
+    effective signature publication                    13.454 ms
+    witness plan construction / publication            12.989 ms
+    query preparation remainder                        12.869 ms
+    session dependency replay                           8.511 ms
+    session body revalidation setup / integration       8.373 ms
+    query dependency replay                             7.900 ms
+    reuse validation                                    6.354 ms
+    recompute setup remainder                           5.572 ms
+    changed dependency wake traversal                   4.850 ms
+    formal fingerprint                                  4.372 ms
+    request remainder                                   1.825 ms
+    contract acquisition                                1.617 ms
+    session body validation publication                 1.243 ms
+    generic conformance barrier                         1.198 ms
+    field lifecycle settlement                          0.445 ms
+    contract currentness                                0.345 ms
+  Body families: {"conformance_witness": {"distinct_keys": 10, "outcome:success": 10, "recompute": 10, "requests": 10}, "declaration": {"distinct_keys": 76, "outcome:blocked": 2, "outcome:success": 101, "recompute": 103, "requests": 103}, "definition_backed": {"distinct_keys": 18, "outcome:success": 20, "recompute": 20, "requests": 20}, "module_function": {"distinct_keys": 30, "outcome:success": 30, "recompute": 30, "requests": 30}}
+  Repeat work: {'first_recompute_count': 134, 'first_recompute_checker_ns': 498695662, 'first_recompute_post_checker_ns': 133945831, 'repeat_after_ready_count': 27, 'repeat_after_ready_checker_ns': 217254251, 'repeat_after_ready_post_checker_ns': 29913500, 'repeat_after_nonready_count': 2, 'repeat_after_nonready_checker_ns': 33256626, 'repeat_after_nonready_post_checker_ns': 2846792}
+  Snapshot outcomes: {}
+  Snapshot sites: {}
+  Wake edges by root kind: {'callable_signature': 54}
+  Initial phase 2: 3695.813 ms
+  partition_residual_ns: 0.006 ms (0.00%)
+  computational_residual_ns: 127.038 ms (3.44%)
+  exclusive_sum_ns: 3695.813 ms (100.00%)
+  overlap_ns: 0.000 ms (0.00%)
+  outside_parent_ns: 0.000 ms (0.00%)
+    checker                                          2858.537 ms
+    post-checker / publication                        396.897 ms
+    unclassified session orchestration                127.038 ms
+    witness plan construction / publication           117.427 ms
+    query preparation remainder                        30.632 ms
+    session dependency replay                          27.732 ms
+    effective signature publication                    27.224 ms
+    query dependency replay                            25.032 ms
+    reuse validation                                   19.193 ms
+    recompute setup remainder                          15.024 ms
+    formal fingerprint                                 13.887 ms
+    changed dependency wake traversal                  11.280 ms
+    session body revalidation setup / integration       7.691 ms
+    request remainder                                   3.762 ms
+    contract acquisition                                3.292 ms
+    session witness revalidation setup / integration      2.713 ms
+    session body validation publication                 2.604 ms
+    generic conformance barrier                         2.559 ms
+    field lifecycle settlement                          2.542 ms
+    contract currentness                                0.743 ms
+    conformance head / route settlement                 0.003 ms
+  Body families: {"conformance_witness": {"direct_reuse": 5, "distinct_keys": 52, "outcome:success": 72, "recompute": 67, "requests": 72}, "declaration": {"direct_reuse": 6, "distinct_keys": 138, "outcome:success": 186, "recompute": 180, "requests": 186}, "definition_backed": {"distinct_keys": 17, "outcome:success": 20, "recompute": 20, "requests": 20}, "module_function": {"distinct_keys": 31, "outcome:success": 32, "recompute": 32, "requests": 32}, "trait_default": {"distinct_keys": 1, "outcome:success": 1, "recompute": 1, "requests": 1}}
+  Repeat work: {'first_recompute_count': 239, 'first_recompute_checker_ns': 1647480588, 'first_recompute_post_checker_ns': 301596671, 'repeat_after_ready_count': 61, 'repeat_after_ready_checker_ns': 1211056416, 'repeat_after_ready_post_checker_ns': 95299912}
+  Snapshot outcomes: {}
+  Snapshot sites: {}
+  Wake edges by root kind: {'callable_signature': 87}
+  Initial phase 3: 1086.787 ms
+  partition_residual_ns: 0.003 ms (0.00%)
+  computational_residual_ns: 195.551 ms (17.99%)
+  exclusive_sum_ns: 1086.787 ms (100.00%)
+  overlap_ns: 0.000 ms (0.00%)
+  outside_parent_ns: 0.000 ms (0.00%)
+    checker                                           381.240 ms
+    post-checker / publication                        231.240 ms
+    unclassified session orchestration                195.551 ms
+    witness plan construction / publication           183.227 ms
+    effective signature publication                    27.982 ms
+    query preparation remainder                        10.891 ms
+    query dependency replay                             8.888 ms
+    formal fingerprint                                  8.604 ms
+    session dependency replay                           8.278 ms
+    changed dependency wake traversal                   7.948 ms
+    reuse validation                                    6.181 ms
+    recompute setup remainder                           5.644 ms
+    request remainder                                   2.965 ms
+    session body revalidation setup / integration       2.735 ms
+    generic conformance barrier                         2.002 ms
+    session body validation publication                 1.977 ms
+    contract currentness                                0.815 ms
+    session witness revalidation setup / integration      0.520 ms
+    contract acquisition                                0.059 ms
+    field lifecycle settlement                          0.038 ms
+    conformance head / route settlement                 0.003 ms
+  Body families: {"conformance_witness": {"direct_reuse": 2, "distinct_keys": 146, "outcome:success": 154, "recompute": 152, "requests": 154}, "declaration": {"direct_reuse": 2, "distinct_keys": 2, "outcome:success": 4, "recompute": 2, "requests": 4}, "definition_backed": {"distinct_keys": 141, "outcome:success": 166, "recompute": 166, "requests": 166}}
+  Repeat work: {'first_recompute_count': 289, 'first_recompute_checker_ns': 326296841, 'first_recompute_post_checker_ns': 206604538, 'repeat_after_ready_count': 31, 'repeat_after_ready_checker_ns': 54943332, 'repeat_after_ready_post_checker_ns': 24635794}
+  Snapshot outcomes: {}
+  Snapshot sites: {}
+  Wake edges by root kind: {'callable_signature': 33}
+  Initial phase 4: 2831.788 ms
+  partition_residual_ns: 0.005 ms (0.00%)
+  computational_residual_ns: 444.487 ms (15.70%)
+  exclusive_sum_ns: 2831.788 ms (100.00%)
+  overlap_ns: 0.000 ms (0.00%)
+  outside_parent_ns: 0.000 ms (0.00%)
+    checker                                          1664.981 ms
+    post-checker / publication                        522.155 ms
+    unclassified session orchestration                444.487 ms
+    witness plan construction / publication            39.334 ms
+    effective signature publication                    35.263 ms
+    changed dependency wake traversal                  18.360 ms
+    session dependency replay                          18.050 ms
+    session body revalidation setup / integration      16.219 ms
+    query preparation remainder                        15.967 ms
+    query dependency replay                            15.571 ms
+    recompute setup remainder                          11.426 ms
+    reuse validation                                   11.156 ms
+    formal fingerprint                                  8.046 ms
+    request remainder                                   4.020 ms
+    generic conformance barrier                         2.796 ms
+    session body validation publication                 2.557 ms
+    contract currentness                                1.015 ms
+    session witness revalidation setup / integration      0.361 ms
+    field lifecycle settlement                          0.018 ms
+    conformance head / route settlement                 0.004 ms
+  Body families: {"conformance_witness": {"direct_reuse": 1, "distinct_keys": 23, "outcome:success": 25, "recompute": 24, "requests": 25}, "definition_backed": {"direct_reuse": 1, "distinct_keys": 87, "outcome:success": 103, "recompute": 102, "requests": 103}, "module_function": {"direct_reuse": 15, "distinct_keys": 188, "outcome:success": 223, "recompute": 208, "requests": 223}}
+  Repeat work: {'first_recompute_count': 298, 'first_recompute_checker_ns': 1419566089, 'first_recompute_post_checker_ns': 478862596, 'repeat_after_ready_count': 36, 'repeat_after_ready_checker_ns': 245415164, 'repeat_after_ready_post_checker_ns': 43292876}
+  Snapshot outcomes: {}
+  Snapshot sites: {}
+  Wake edges by root kind: {'callable_signature': 45}
+
+docs/workflow/plans/archon-check-performance-qualification/evidence/ecom-source-revision-reuse-20261208-020537/matrix/ecom/perf/state-warm-01.json
+  Structural validation: PASS
+  Initial phase 1: 2944.586 ms
+  partition_residual_ns: 0.005 ms (0.00%)
+  computational_residual_ns: 455.488 ms (15.47%)
+  exclusive_sum_ns: 2944.586 ms (100.00%)
+  overlap_ns: 0.000 ms (0.00%)
+  outside_parent_ns: 0.000 ms (0.00%)
+    checker                                          1751.445 ms
+    post-checker / publication                        531.331 ms
+    unclassified session orchestration                455.488 ms
+    witness plan construction / publication            38.320 ms
+    effective signature publication                    35.999 ms
+    changed dependency wake traversal                  20.201 ms
+    session dependency replay                          17.486 ms
+    session body revalidation setup / integration      16.301 ms
+    query preparation remainder                        16.138 ms
+    query dependency replay                            15.345 ms
+    reuse validation                                   14.829 ms
+    recompute setup remainder                          11.321 ms
+    formal fingerprint                                  8.812 ms
+    request remainder                                   4.291 ms
+    generic conformance barrier                         3.114 ms
+    session body validation publication                 2.678 ms
+    contract currentness                                1.156 ms
+    session witness revalidation setup / integration      0.316 ms
+    field lifecycle settlement                          0.011 ms
+    conformance head / route settlement                 0.003 ms
+  Body families: {"conformance_witness": {"direct_reuse": 1, "distinct_keys": 23, "outcome:success": 25, "recompute": 24, "requests": 25}, "definition_backed": {"direct_reuse": 1, "distinct_keys": 87, "outcome:success": 103, "recompute": 102, "requests": 103}, "module_function": {"direct_reuse": 15, "distinct_keys": 188, "outcome:success": 223, "recompute": 208, "requests": 223}}
+  Repeat work: {'first_recompute_count': 298, 'first_recompute_checker_ns': 1502907329, 'first_recompute_post_checker_ns': 489292574, 'repeat_after_ready_count': 36, 'repeat_after_ready_checker_ns': 248537916, 'repeat_after_ready_post_checker_ns': 42038878}
+  Snapshot outcomes: {}
+  Snapshot sites: {}
+  Wake edges by root kind: {'callable_signature': 45}

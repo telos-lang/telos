@@ -1,0 +1,30 @@
+type_graph equal=true
+structural_contracts equal=true
+enum_requirements equal=true
+static_values equal=true
+static_definitions equal=true
+static_constants equal=false
+module_static_bindings equal=true
+witness_plans equal=true
+derived_conformance_rules equal=true
+callable_signatures equal=true
+callable_definitions equal=true
+callable_analyses equal=false
+trait_surfaces equal=true
+dispatch_surfaces equal=true
+conditional_inherent_sets equal=true
+conformance_heads equal=true
+constructor_initializations equal=true
+type_member_declarations equal=true
+associated_static_domains equal=true
+static_case_catalogs equal=true
+static_case_signatures equal=true
+associated_surfaces equal=true
+module_execution_authority equal=true
+static_callable_bodies equal=true
+class_instantiations equal=true
+static_constants lengths 87 87 differing indices 6
+FIRST ROW static_constants 55
+callable_analyses lengths 326 326 differing indices 9
+FIRST ROW callable_analyses 129
+complete semantic world equal after diagnostic order normalization: true

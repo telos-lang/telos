@@ -1,0 +1,19 @@
+
+docs/workflow/plans/archon-check-performance-qualification/evidence/ecom-source-revision-reuse-20261208-020537/matrix/ecom/perf/state-cold-01.json
+  command=34559.127 ms; graph=127.460 ms (3 captures)
+  node_capture=114.246 ms; canonicalization=4.980 ms
+  incremental_graph.dependencies_per_node: {'count': 5232, 'sum': 3909, 'max': 10}
+  incremental_graph.dependency_conversion_ns: {'count': 5232, 'sum': 34224099, 'max': 1128167}
+  incremental_graph.node_capture_ns: {'count': 5232, 'sum': 97768529, 'max': 4650291}
+  incremental_graph.source_revision_bytes: {'count': 6, 'sum': 598118, 'max': 144575}
+  incremental_graph.source_revision_files: {'count': 6, 'sum': 198, 'max': 44}
+  incremental_graph.source_revision_fingerprint_ns: {'count': 3, 'sum': 9781208, 'max': 4593458}
+  incremental_graph.source_revision_reused: {'count': 8914, 'sum': 8914, 'max': 1}
+  incremental_graph.source_revision_verify_ns: {'count': 3, 'sum': 8169333, 'max': 3747000}
+  incremental_graph.stable_query_key_ns: {'count': 5280, 'sum': 59784354, 'max': 4645792}
+  fallback requests=8917; initial scans=3; verification scans=3; hits=8914; changed=0
+
+docs/workflow/plans/archon-check-performance-qualification/evidence/ecom-source-revision-reuse-20261208-020537/matrix/ecom/perf/state-warm-01.json
+  command=11885.319 ms; graph=0.000 ms (0 captures)
+  node_capture=0.000 ms; canonicalization=0.000 ms
+  fallback requests=0; initial scans=0; verification scans=0; hits=0; changed=0
