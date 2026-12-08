@@ -1,14 +1,22 @@
 # Status
 
-Date: 2026-12-07  
-State: **ACTIVE**  
+Date: 2026-12-08<br>
+State: **INTEGRATION STABILIZATION — ACQ-039 qualified; facade qualification blocked**<br>
 Primary lifecycle task: [opt.compile.qualification-baseline](../../tasks/open/opt.compile.qualification-baseline.md)
 
 ## Current gate
 
-**Q2 — real-CLI phase/provider attribution: COMPLETE. Q3 — edited-source locality/reuse matrix: NEXT.**
+**ACQ-039 is the checked-body acquisition stopping boundary.** Its provider-avoidance implementation and qualification evidence are approved. Persistent acquisition, receiving-generation authority, transport, economics, and production policy remain deferred to ACQ-040/042/041/043/044.
 
-Measurement correctness, corrected release wall-time baselines, real-CLI perf-report generation, package-level phase ownership, semantic-update internal ownership, query/provider attribution, and incremental-graph drill-down are now implemented and exercised. The final semantic-focused generation covers 99.82–99.91% of `semantic.update.total` and fully decomposes `semantic.update.module_bodies`. No optimization ticket is activated. The next gate is Q3: measure provider execution, pre-provider reuse, and invalidation fanout under representative source edits before optimization priorities are ratified.
+Branch-wide stabilization remains open. The explicit Archon check for `packages/telos` fails during dependency resolution: the call from `PackageIndex.metrics` to `Iterate.fold` has no runtime recipe for the cursor's `Iter` conformance because the `Iter.chain` requirement has no matching evidence binding. The evidence does not yet establish whether semantic analysis must publish that binding or compiler recipe construction must derive it.
+
+The audit described `packages/telos` as a root Cargo workspace member. The live root `Cargo.toml` lists Rust crates explicitly and does not include `packages/*`, so Cargo workspace exclusion would not address this standalone Archon check.
+
+Before calling the branch stable, resolve the conformance-evidence owner, make the facade check pass, run the promoted parser and semantic package tests, and complete a final branch-level qualification. Do not begin ACQ-040 while this integration gate remains open.
+
+## Historical Q2/Q3 planning state (2026-12-07)
+
+The following Q2/Q3 notes record the qualification plan's earlier gate. They remain useful history; the ACQ-039 and integration-stabilization state above is current.
 
 ## Completed in this plan
 
@@ -51,17 +59,17 @@ A subsequent smoke removed every path named `.telos`, including required `src/.t
 
 The harness now removes only package-root `.telos` directories for the copied package closure.
 
-## Active task lifecycle
+## Historical task lifecycle note (2026-12-07)
 
 No lifecycle move is required in this turn: `opt.compile.qualification-baseline` is already under `docs/workflow/tasks/open`.
 
 Planned optimization tasks such as `opt.compile.pre-provider-reuse` and `opt.compile.lazy-semantic-import` remain planned through Q3 and final target ratification. When a measured target is selected for implementation, its lifecycle task must be moved to `open` before implementation proceeds.
 
-## Next bounded turn
+## Historical next step recorded on 2026-12-07
 
-Run the Q3 edited-source locality/reuse matrix against representative root and dependency workloads: private body edit, public signature edit, import edit, conformance edit, dependency body edit, dependency public-interface edit, and edit → revert. Record provider executions, direct/revalidated reuse, recomputation, invalidation fanout, and phase wall time for each case. The primary acceptance signal for a one-body edit remains `unrelated eligible body providers == 0`.
+At the time, the planned next step was the Q3 edited-source locality/reuse matrix across private-body, public-signature, import, conformance, dependency-body, dependency-interface, and edit/revert cases. ACQ-039 later established a provider-avoidance stopping boundary, but the matrix remains open. Resolve the facade integration gate before deciding whether that historical Q3 gate should be resumed.
 
-Do **not** activate or implement an optimization ticket until that matrix is complete and the final target ranking is ratified.
+The earlier instruction to defer optimization tickets until Q3 completion is retained as historical planning context. The current instruction is to stabilize the promoted package integration before opening ACQ-040.
 
 ## 2026-12-08 — runtime execution authority and remaining priorities
 

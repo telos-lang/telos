@@ -30,7 +30,7 @@ The reports contain whole-process provider invocation totals of 1183 for W1 and 
 - `telos-semantic-lib-suite.log`: 811 passed, 0 failed.
 - `git-diff-check-final.log`: scoped whitespace check passed.
 - `universe-before.sha256`, `universe-after-builds.sha256`, `retained-universe-before.sha256`, and `retained-universe-after.sha256`: repository and retained Universe hashes are unchanged.
-- `status-after.txt`: final branch and shared-worktree status.
+- `status-after.txt`: worktree snapshot at the end of the ACQ-039 qualification run, before commits `626f25011616379a8d161a4b21bd8d47f01e6470` and `8a6f3070267a750cb7d5448fd75d1e62504b2790` were created.
 
 No release build or release performance measurement was run.
 

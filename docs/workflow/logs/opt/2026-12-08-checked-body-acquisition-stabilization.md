@@ -4,7 +4,7 @@
 |---|---|
 | Date | 2026-12-08 |
 | Qualification | [ACQ-039](../../plans/archon-check-performance-qualification/tickets/ACQ-039-provider-avoidance-and-acquisition-stabilization.md); T0094/T0095 remain open. |
-| Branch | `feat/const-data`; no commit or push in this slice. |
+| Qualification-run state | No commit or push occurred during the test slice. The qualified changes were later committed as `626f25011616379a8d161a4b21bd8d47f01e6470` and `8a6f3070267a750cb7d5448fd75d1e62504b2790`. |
 | Evidence | [ACQ-039 run files](../../plans/archon-check-performance-qualification/evidence/acq-039-20261208/README.md) |
 
 ## Milestone chain

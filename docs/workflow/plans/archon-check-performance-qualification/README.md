@@ -1,8 +1,8 @@
 # Archon check performance qualification and optimization targets
 
-State: **ACTIVE — Q2 complete; Q3 partial; scoped optimizations implemented and recorded; full edited-source locality and release qualification remain open**  
+State: **ACQ-039 qualified; branch integration stabilization remains open on the `packages/telos` Archon check and promoted-package tests**<br>
 Branch: `feat/const-data`  
-Date: 2026-12-07  
+Date: 2026-12-08<br>
 Primary task: [opt.compile.qualification-baseline](../../tasks/open/opt.compile.qualification-baseline.md)
 
 ## Mission
