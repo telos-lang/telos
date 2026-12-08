@@ -31,7 +31,7 @@ Compare old/new or reference/optimized using stable canonical identities: expres
 
 | Ticket | Vary | Hold fixed | Acceptance |
 |---|---|---|---|
-| [opt.semantic.cfg-transfer](../../tasks/planned/opt.semantic.cfg-transfer.md) | Invariant loop work | Changed facts | No production replay on certified lanes; count final publication separately |
+| [opt.semantic.cfg-worklist-loop-fixed-point-analysis](../../tasks/open/opt.semantic.cfg-worklist-loop-fixed-point-analysis.md) | Invariant loop work | Changed facts | No production replay on certified lanes; count final publication separately |
 | [opt.semantic.inference-edge-worklist](../../tasks/open/opt.semantic.inference-edge-worklist.md) | Disconnected edges | Affected component | No unrelated edge visits after initialization |
 | [opt.semantic.candidate-transaction](../../tasks/planned/opt.semantic.candidate-transaction.md) | Inherited solver size | Candidate mutations | Rollback cost follows mutation count |
 | [opt.semantic.candidate-pruning](../../tasks/planned/opt.semantic.candidate-pruning.md) | Definitely incompatible candidates | Viable candidates | Full probes limited to viable alternatives |
@@ -39,7 +39,7 @@ Compare old/new or reference/optimized using stable canonical identities: expres
 | [opt.semantic.substitution-deps](../../tasks/open/opt.semantic.substitution-deps.md) | Unaffected type size | Affected binder path | No traversal on certified disjoint subtrees |
 | [opt.semantic.candidate-index](../../tasks/open/opt.semantic.candidate-index.md) | Unrelated traits/conformances | Applicable buckets | No unrelated enumeration |
 | [opt.compile.pre-provider-reuse](../../tasks/planned/opt.compile.pre-provider-reuse.md) | Unchanged prior bodies | Edited bodies | Usable values served without provider |
-| [opt.semantic.snapshot-delta](../../tasks/planned/opt.semantic.snapshot-delta.md) | Untouched modules/history | Changed body | No full-root copy for optimized roots |
+| [opt.semantic.retained-session-delta-floor](../../tasks/open/opt.semantic.retained-session-delta-floor.md) | Untouched modules/history | Changed body | No full-root copy for optimized roots |
 | [opt.compile.lazy-semantic-import](../../tasks/planned/opt.compile.lazy-semantic-import.md) | Unreferenced exports | Referenced products | Optional materialization follows demand; mandatory validation separate |
 
 ## G3 — matched integrated release qualification
