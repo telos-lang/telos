@@ -409,6 +409,63 @@ impl<'vm> Compiler<'vm> {
         Ok(labels)
     }
 
+    /// Compiles an exact literal block `call(...)` without materializing the
+    /// block on the guarded fast path. Arguments are staged before block
+    /// parameters are introduced so every argument observes caller scope.
+    fn compile_inline_literal_block_call(
+        &mut self,
+        block: telos_ast::ast::BlockExpr,
+        args: Vec<PackItem>,
+        fallback: Box<telos_ast::ast::MethodCallExpr>,
+        range: SourceRange,
+    ) -> Result<(), CompilerError> {
+        debug_assert_eq!(block.params.fixed.len(), args.len());
+        debug_assert!(block.params.positional_rest.is_none());
+        debug_assert!(args.iter().all(|arg| matches!(arg, PackItem::Positional { .. })));
+
+        let guard = self.emit_forward_jump(Bytecode::GuardBlock, range);
+
+        let first_staging = if args.is_empty() {
+            None
+        } else {
+            Some(self.reserve_pack_scratch("$hof_arg", range)?)
+        };
+        let mut staging_slots = Vec::with_capacity(args.len());
+        if let Some(first) = first_staging {
+            staging_slots.push(first);
+            for _ in 1..args.len() {
+                staging_slots.push(self.reserve_pack_scratch("$hof_arg", range)?);
+            }
+        }
+        for (arg, slot) in args.into_iter().zip(staging_slots.iter().copied()) {
+            self.compile_pack_item(arg)?;
+            self.emit(Bytecode::SetLocal(slot), range);
+            self.emit(Bytecode::Pop, range);
+        }
+
+        self.begin_scope();
+        for (parameter, source_slot) in block.params.fixed.iter().zip(staging_slots.iter().copied()) {
+            let symbol = self.vm.interner.intern(&parameter.name);
+            self.add_local(symbol, false)?;
+            let parameter_slot = (self.functions.last().unwrap().num_locals - 1) as u16;
+            self.emit(Bytecode::ReserveScratchLocal(parameter_slot), parameter.range);
+            self.emit(Bytecode::GetLocal(source_slot), parameter.range);
+            self.emit(Bytecode::SetLocal(parameter_slot), parameter.range);
+            self.emit(Bytecode::Pop, parameter.range);
+        }
+        self.compile_inline_block_body(block)?;
+        self.end_scope_releasing_locals(range);
+        if let Some(first) = first_staging {
+            self.release_pack_scratch_from(first, staging_slots.len(), range);
+        }
+
+        let to_end = self.emit_forward_jump(Bytecode::Jump, range);
+        self.patch_forward_jump(guard);
+        self.with_deopt_fallback(|compiler| compiler.compile_expr(Expr::MethodCall(fallback)))?;
+        self.patch_forward_jump(to_end);
+        Ok(())
+    }
+
     /// Lowers a statically shaped F.1 pack contribution.
     pub(super) fn compile_pack_item(&mut self, item: PackItem) -> Result<(), CompilerError> {
         match item {
@@ -1487,6 +1544,32 @@ impl<'vm> Compiler<'vm> {
                     };
                     let selector_sym = self.vm.interner.intern(&selector);
                     return self.compile_super_send(selector_sym, mc.args, argc, mc.range);
+                }
+
+                // HOF first executable lane: an exact literal block receiver can
+                // execute inline when semantic lowering nominates that exact block site
+                // and the conservative specialization profile proves a fixed-arity,
+                // capture-free expression body. The ordinary call remains the guarded
+                // fallback, so this does not treat advisory target flow as open-world
+                // execution authority.
+                if !self.in_deopt_fallback()
+                    && method_call.method == "call"
+                    && method_call.args.iter().all(|arg| matches!(arg, PackItem::Positional { .. }))
+                    && let Expr::Block(block) = &method_call.object
+                    && let Some(candidate) = self
+                        .lowering()
+                        .and_then(|lowering| lowering.higher_order_call_candidates.get(&method_call.range))
+                    && candidate.targets.len() == 1
+                    && candidate.targets[0].range == block.range
+                    && candidate.targets[0]
+                        .specialization
+                        .as_ref()
+                        .is_some_and(|spec| usize::from(spec.fixed_arity) == method_call.args.len())
+                {
+                    let fallback = method_call.clone();
+                    let block = (**block).clone();
+                    let args = method_call.args.clone();
+                    return self.compile_inline_literal_block_call(block, args, fallback, method_call.range);
                 }
 
                 // U5 Layer 1 (control-flow.md §3, ADR-0018): a sacred

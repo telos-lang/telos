@@ -495,14 +495,14 @@ pub enum Bytecode {
     /// [ADR-0018](../../../docs/adr/accepted/0018-sacred-selector-inliner-and-override-guard.md)).
     GuardBool(i32),
 
-    /// Deopt guard for the `Block`-receiver sacred selectors (`whileTrue(_)`).
+    /// Deopt guard for compiler-inlined literal-Block operations: the sacred
+    /// `whileTrue(_)` fast path and exact literal-block `call(...)` HOF path.
     ///
     /// Unlike [`Bytecode::GuardBool`], this does **not** peek a receiver
-    /// value: the receiver of an inlined `whileTrue` is always a
-    /// compiler-materialized block literal (`{ cond }.whileTrue { body }`),
-    /// so its *type* is already statically Block — the only thing that can
-    /// go stale at runtime is whether `Block>>whileTrue(_)` itself has been
-    /// redefined since bootstrap. Tests `!Universe::block_sacred_pristine`
+    /// value: these fast paths are admitted only for compiler-known block
+    /// literals, so the receiver type is already exact. The remaining stale
+    /// condition is a relevant Function/Closure method installation. Tests
+    /// `!Universe::block_sacred_pristine`
     /// and, if dirty, adds `offset` to `ip`
     /// ([ADR-0018](../../../docs/adr/accepted/0018-sacred-selector-inliner-and-override-guard.md)).
     GuardBlock(i32),
