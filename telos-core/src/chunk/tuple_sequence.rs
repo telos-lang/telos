@@ -7,6 +7,7 @@ use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as P
 #[derive(PartialEq)]
 pub(crate) enum Step {
     Load(u16),
+    Receiver,
     Key,
     Unary,
     Invoke,
@@ -22,8 +23,9 @@ pub(crate) enum Step {
 impl From<&Bytecode> for Step {
     fn from(op: &Bytecode) -> Self {
         match op {
+            Bytecode::GetSelf => Self::Receiver,
             Bytecode::GetLocal(slot) => Self::Load(*slot),
-            Bytecode::Constant(_) | Bytecode::LoadStaticConstant(_) => Self::Key,
+            Bytecode::Constant(_) | Bytecode::LoadStaticConstant(_) | Bytecode::LoadTypeParameterClass(_) => Self::Key,
             Bytecode::Invoke(0, _) | Bytecode::InvokeSpecialized(0, _, _) => Self::Unary,
             Bytecode::Invoke(1, _) | Bytecode::InvokeSpecialized(1, _, _) => Self::Invoke,
             Bytecode::ReserveScratchLocal(slot) => Self::Reserve(*slot),
@@ -40,8 +42,9 @@ impl From<&Bytecode> for Step {
 impl From<&Portable> for Step {
     fn from(op: &Portable) -> Self {
         match op {
+            Portable::GetSelf {} => Self::Receiver,
             Portable::GetLocal { operand0 } => Self::Load(*operand0),
-            Portable::Constant { .. } | Portable::LoadStaticConstant { .. } => Self::Key,
+            Portable::Constant { .. } | Portable::LoadStaticConstant { .. } | Portable::LoadTypeParameterClass { .. } => Self::Key,
             Portable::Invoke { operand0: 0, .. } | Portable::InvokeSpecialized { operand0: 0, .. } => Self::Unary,
             Portable::Invoke { operand0: 1, .. } | Portable::InvokeSpecialized { operand0: 1, .. } => Self::Invoke,
             Portable::ReserveScratchLocal { operand0 } => Self::Reserve(*operand0),
@@ -71,11 +74,16 @@ pub(crate) enum KeyProducer {
     Literal,
     Signed(&'static str),
     Module(String),
+    Parameter(u32),
 }
 
 impl KeyProducer {
-    pub(crate) fn checked(row: &telos_semantic::core_surface::tuple_calls::TupleAtSourceObservation) -> Option<Self> {
+    pub(crate) fn checked(store: &telos_semantic::types::store::TypeStore, row: &telos_semantic::core_surface::tuple_calls::TupleAtSourceObservation) -> Option<Self> {
         use telos_semantic::core_surface::tuple_calls::{TupleAtSourceKey, TupleAtKeyOrigin};
+        if let TupleAtSourceKey::Dependent(term) = row.key() {
+            let telos_semantic::types::store::TypeData::Parameter(id) = store.get(*term) else { return None; };
+            return Some(Self::Parameter(store.try_type_parameter(*id)?.index));
+        }
         let TupleAtSourceKey::Exact { origin, .. } = row.key() else { return None };
         match origin {
             TupleAtKeyOrigin::Literal => Some(Self::Literal),
@@ -89,7 +97,15 @@ impl KeyProducer {
         }
     }
 
-    pub(crate) fn magnitude(&self, value: i64) -> Option<i64> {
+    pub(crate) fn parameter(owner: &telos_type_meta::identity::StableCallableRef, index: u32) -> telos_type_meta::StableTypeParameterRef {
+        telos_type_meta::StableTypeParameterRef {
+            owner: telos_type_meta::generic::StableTypeParameterOwnerRef::Callable(owner.clone()),
+            index,
+        }
+    }
+
+    pub(crate) fn magnitude(&self, value: Option<i64>) -> Option<i64> {
+        let value = value?;
         if matches!(self, Self::Signed("-")) { value.checked_neg() } else { Some(value) }
     }
 }
@@ -151,6 +167,23 @@ pub(crate) fn local_reads(analysis: &CallableAnalysis, parameters: usize) -> Opt
     }).collect()
 }
 
+/// Locate the two disjoint arms of a conditional ending at Return.
+/// The caller must prove that each arm consumes no incoming operands and
+/// produces exactly one result. No other edge may enter either arm.
+pub(crate) fn terminal_choice<'a, T: 'a>(code: &'a [T]) -> Option<(usize, usize)>
+where
+    Step: From<&'a T>,
+{
+    let Step::Load(_) = Step::from(code.first()?) else { return None; };
+    let Step::Branch(skip) = Step::from(code.get(1)?) else { return None; };
+    let second = 2usize.checked_add(usize::try_from(skip).ok()?)?;
+    let jump = second.checked_sub(1)?;
+    let Step::Jump(skip) = Step::from(code.get(jump)?) else { return None; };
+    let join = second.checked_add(usize::try_from(skip).ok()?)?;
+    (jump > 2 && join > second && join == code.len() - 1 && Step::from(code.last()?) == Step::Return)
+        .then_some((jump, join))
+}
+
 /// Match each semantic call to its actual invoke in evaluation order.
 /// The caller authenticates constant values and descriptors separately.
 pub(crate) fn proves<'a, T: 'a>(code: &'a [T], parameters: usize, calls: usize, reads: &[LocalRead], mut span_matches: impl FnMut(usize, SourceRange) -> bool, mut matches_site: impl FnMut(usize, usize) -> bool) -> bool
@@ -170,7 +203,12 @@ where
     }
     let mut ops = code.iter().map(Step::from).enumerate().peekable();
     for index in 0..calls {
-        if !matches!(ops.next(), Some((_, Load(slot))) if slot > 0 && usize::from(slot) <= parameters) || !matches!(ops.next(), Some((_, Key))) {
+        let receiver = match ops.next() {
+            Some((_, Load(slot))) => slot > 0 && usize::from(slot) <= parameters,
+            Some((_, Receiver)) => parameters == 0 && calls == 1 && reads.is_empty(),
+            _ => false,
+        };
+        if !receiver || !matches!(ops.next(), Some((_, Key))) {
             return false;
         }
         if matches!(ops.peek(), Some((_, Unary))) { ops.next(); }
@@ -195,10 +233,12 @@ where
     // The false edge skips the first load and its jump. The true edge
     // skips only the second load. Neither can reach an initializer again.
     if let [guard, yes, no] = reads && guard.condition {
+        let Some((start, _)) = ops.peek() else { return false; };
+        if terminal_choice(&code[*start..]) != Some((3, 5)) { return false; }
         return matches!(ops.next(), Some((ip, Load(slot))) if slot == guard.slot && span_matches(ip, guard.range))
-            && matches!(ops.next(), Some((_, Branch(2))))
+            && matches!(ops.next(), Some((_, Branch(_))))
             && matches!(ops.next(), Some((ip, Load(slot))) if slot == yes.slot && span_matches(ip, yes.range))
-            && matches!(ops.next(), Some((_, Jump(1))))
+            && matches!(ops.next(), Some((_, Jump(_))))
             && matches!(ops.next(), Some((ip, Load(slot))) if slot == no.slot && span_matches(ip, no.range))
             && matches!(ops.next(), Some((_, Return)))
             && ops.next().is_none();

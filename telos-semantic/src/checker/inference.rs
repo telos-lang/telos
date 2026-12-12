@@ -1628,7 +1628,9 @@ impl InferenceSession {
                             "Complete" => Some(InferencePackProjectionLane::Complete),
                             _ => None,
                         };
-                        if let Some(lane) = lane {
+                        if let Some(lane) = lane
+                            && crate::types::store::is_complete_pack_lane_projection(proj, &proj.selector)
+                        {
                             return InferenceTerm::PackProjection {
                                 subject: Box::new(self.type_id_to_inference(*subj_ty, subst, store)),
                                 lane,
@@ -1860,7 +1862,9 @@ impl InferenceSession {
                             "Complete" => Some(InferencePackProjectionLane::Complete),
                             _ => None,
                         };
-                        if let Some(lane) = lane {
+                        if let Some(lane) = lane
+                            && crate::types::store::is_complete_pack_lane_projection(proj, &proj.selector)
+                        {
                             return InferenceTerm::PackProjection {
                                 subject: Box::new(self.type_id_to_inference_with_rows(*subj_ty, subst, row_subst, store)),
                                 lane,
@@ -4900,6 +4904,31 @@ impl InferenceSession {
         }
     }
 
+    /// The two canonical lanes of the same complete pack jointly determine
+    /// that pack. Neither projection is injective by itself. The conversion
+    /// to PackProjection authenticates the intrinsic lane source.
+    fn complete_pack_projection_subject<'a>(positionals: &'a InferenceTerm, labeled: &'a InferenceTerm) -> Option<&'a InferenceTerm> {
+        match (positionals, labeled) {
+            (InferenceTerm::PackProjection { subject: pos, lane: InferencePackProjectionLane::Positionals },
+             InferenceTerm::PackProjection { subject: lab, lane: InferencePackProjectionLane::Labeled }) if pos == lab => Some(pos),
+            _ => None,
+        }
+    }
+
+    fn unify_tuple_pack_lanes(
+        &mut self, positionals: &InferenceTerm, labeled: &InferenceTerm,
+        tuple_pos: InferenceTerm, tuple_lab: InferenceTerm, store: &mut TypeStore,
+    ) -> Result<SolveEffect, InferenceFailureReason> {
+        if let Some(subject) = Self::complete_pack_projection_subject(positionals, labeled) {
+            return self.unify_terms(subject, &InferenceTerm::CompleteTypePack {
+                positionals: Box::new(tuple_pos), labeled: Box::new(tuple_lab),
+            }, store);
+        }
+        let mut changed = self.unify_terms(positionals, &tuple_pos, store)?.is_changed();
+        changed |= self.unify_terms(labeled, &tuple_lab, store)?.is_changed();
+        Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
+    }
+
     fn inference_tuple_lanes(shape: &InferenceTupleShape) -> Option<(InferenceTerm, InferenceTerm)> {
         let mut pos = Vec::new();
         let mut lab = Vec::new();
@@ -5680,6 +5709,12 @@ impl InferenceSession {
                     labeled: right_lab,
                 },
             ) => {
+                if let (Some(a), Some(b)) = (
+                    Self::complete_pack_projection_subject(left_pos, left_lab),
+                    Self::complete_pack_projection_subject(right_pos, right_lab),
+                ) {
+                    return self.unify_terms(a, b, store);
+                }
                 let mut changed = self.unify_terms(left_pos, right_pos, store)?.is_changed();
                 changed |= self.unify_terms(left_lab, right_lab, store)?.is_changed();
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
@@ -5703,9 +5738,7 @@ impl InferenceSession {
                 let Some((tuple_pos, tuple_lab)) = Self::inference_tuple_lanes(elements) else {
                     return Err(InferenceFailureReason::StructuralMismatch { left: Box::new(left.clone()), right: Box::new(right.clone()) });
                 };
-                let mut changed = self.unify_terms(positionals, &tuple_pos, store)?.is_changed();
-                changed |= self.unify_terms(labeled, &tuple_lab, store)?.is_changed();
-                Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
+                self.unify_tuple_pack_lanes(positionals, labeled, tuple_pos, tuple_lab, store)
             }
             (
                 InferenceTerm::CallableFromPacks {
@@ -5927,6 +5960,16 @@ impl InferenceSession {
         }
 
         match (sub, sup) {
+            (InferenceTerm::Canonical(ty), InferenceTerm::TupleFromPacks { .. })
+                if matches!(store.get(*ty), TypeData::Tuple(_) | TypeData::Unit) => {
+                let term = self.type_id_to_inference(*ty, &HashMap::new(), store);
+                self.subtype_terms(&term, sup, store, hier, control)
+            }
+            (InferenceTerm::TupleFromPacks { .. }, InferenceTerm::Canonical(ty))
+                if matches!(store.get(*ty), TypeData::Tuple(_) | TypeData::Unit) => {
+                let term = self.type_id_to_inference(*ty, &HashMap::new(), store);
+                self.subtype_terms(sub, &term, store, hier, control)
+            }
             (InferenceTerm::ExactCase { enum_type, .. }, sup) => self.subtype_terms(enum_type, sup, store, hier, control),
             (InferenceTerm::Var(sub_var), InferenceTerm::Var(sup_var)) => {
                 let sub_rep = self.find_var(*sub_var);
@@ -6244,9 +6287,7 @@ impl InferenceSession {
                 let Some((tuple_pos, tuple_lab)) = Self::inference_tuple_lanes(elements) else {
                     return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch { left: Box::new(sub.clone()), right: Box::new(sup.clone()) }));
                 };
-                let mut changed = self.unify_terms(sub_pos, &tuple_pos, store)?.is_changed();
-                changed |= self.unify_terms(sub_lab, &tuple_lab, store)?.is_changed();
-                Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
+                Ok(self.unify_tuple_pack_lanes(sub_pos, sub_lab, tuple_pos, tuple_lab, store)?)
             }
             (
                 InferenceTerm::Tuple(sub_elements),
@@ -6258,9 +6299,7 @@ impl InferenceSession {
                 let Some((tuple_pos, tuple_lab)) = Self::inference_tuple_lanes(sub_elements) else {
                     return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch { left: Box::new(sub.clone()), right: Box::new(sup.clone()) }));
                 };
-                let mut changed = self.unify_terms(&tuple_pos, sup_pos, store)?.is_changed();
-                changed |= self.unify_terms(&tuple_lab, sup_lab, store)?.is_changed();
-                Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
+                Ok(self.unify_tuple_pack_lanes(sup_pos, sup_lab, tuple_pos, tuple_lab, store)?)
             }
             (
                 InferenceTerm::CallableFromPacks {
@@ -6310,6 +6349,12 @@ impl InferenceSession {
                     labeled: sup_lab,
                 },
             ) => {
+                if let (Some(a), Some(b)) = (
+                    Self::complete_pack_projection_subject(sub_pos, sub_lab),
+                    Self::complete_pack_projection_subject(sup_pos, sup_lab),
+                ) {
+                    return Ok(self.unify_terms(a, b, store)?);
+                }
                 let mut changed = self.unify_terms(sub_pos, sup_pos, store)?.is_changed();
                 changed |= self.unify_terms(sub_lab, sup_lab, store)?.is_changed();
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })

@@ -2473,6 +2473,7 @@ tagged!(CallableTupleAtResultV1 {
     3 => Symbolic { payload: ArtifactTypeId, result: ArtifactTypeId },
     // V62: mandatory executable result, not merely a semantic candidate.
     4 => RequiredResolved { payload: ArtifactTypeId, result: ArtifactTypeId, presence: CallableTupleAtPresenceV1, slot: Option<CallableTupleAtSlotV1> },
+    5 => RequiredSymbolic { payload: ArtifactTypeId, result: ArtifactTypeId },
 });
 record!(CallableTupleAtV1 {
     expression: u32,
@@ -6307,7 +6308,9 @@ pub const SEMANTIC_WORLD_SCHEMA_V61: u32 = 61;
 pub const SEMANTIC_WORLD_SCHEMA_V62: u32 = 62;
 /// Lane-relative structural Tuple projection and its receiver/key evidence.
 pub const SEMANTIC_WORLD_SCHEMA_V63: u32 = 63;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V63;
+/// Mandatory symbolic Tuple result recipes.
+pub const SEMANTIC_WORLD_SCHEMA_V64: u32 = 64;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V64;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive
@@ -6516,6 +6519,9 @@ impl SemanticWorldV4 {
             if schema < SEMANTIC_WORLD_SCHEMA_V62 && world.callable_analyses.iter().any(|a|
                 a.tuple_at.0.iter().any(|row| matches!(row.result, CallableTupleAtResultV1::RequiredResolved { .. })))
             { return Err(invalid("mandatory Tuple at result requires semantic world schema V62")); }
+            if schema < SEMANTIC_WORLD_SCHEMA_V64 && world.callable_analyses.iter().any(|a|
+                a.tuple_at.0.iter().any(|row| matches!(row.result, CallableTupleAtResultV1::RequiredSymbolic { .. })))
+            { return Err(invalid("mandatory symbolic Tuple at result requires semantic world schema V64")); }
             if schema < SEMANTIC_WORLD_SCHEMA_V39 && world.type_graph.uses_static_application_args() {
                 return Err(invalid("general static application arguments require semantic world schema V39"));
             }
@@ -7128,7 +7134,12 @@ fn validate_callable_tuple_at(
                 if option_result(*payload, *result) && known_type(call) == Some(*result)
                 && (matches!(presence, CallableTupleAtPresenceV1::Guaranteed) || slot.is_none())
                 && (!matches!(presence, CallableTupleAtPresenceV1::Impossible) || matches!(ty(*payload), Some(TypeV1::Never))) => {}
-            (_, R::Symbolic { payload, result }) if term.is_some() && option_result(*payload, *result) => {
+            (_, R::Symbolic { payload, result } | R::RequiredSymbolic { payload, result })
+                if term.is_some() && option_result(*payload, *result) => {
+                if matches!(row.result, R::RequiredSymbolic { .. })
+                    && (!matches!(row.key, K::Literal { .. } | K::SignedLiteral { .. } | K::ModuleConstant { .. } | K::Dependent { .. })
+                        || known_type(call) != Some(*result))
+                { return Err(invalid("mandatory symbolic Tuple at result lacks checked key or publication")); }
                 let Some(TypeV1::TypeMemberProjection { projection }) = ty(*payload) else {
                     return Err(invalid("Tuple at symbolic result is not a type-member projection"));
                 };

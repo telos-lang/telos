@@ -6753,14 +6753,14 @@ fn import_tuple_at_observation(
                 WS::Labeled { index } => Slot { lane: crate::types::store::TupleLane::Labeled, index: *index },
             }),
         },
-        WR::Symbolic { payload, result } => R::Symbolic { payload: relocation.ty(*payload)?, result: relocation.ty(*result)? },
+        WR::Symbolic { payload, result } | WR::RequiredSymbolic { payload, result } => R::Symbolic { payload: relocation.ty(*payload)?, result: relocation.ty(*result)? },
     };
     let observation = TupleAtSourceObservation::from_relocated(
         store, id(row.expression), id(row.receiver_expression), id(row.key_expression),
         import_stable_callable_with_allocation_budget(&row.callable, allocations)?,
         crate::db::ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(row.declaration_revision.0)),
         relocation.ty(row.option_origin)?, relocation.ty(row.receiver)?, key, key_term, result,
-        matches!(row.result, WR::RequiredResolved { .. }),
+        matches!(row.result, WR::RequiredResolved { .. } | WR::RequiredSymbolic { .. }),
     ).ok_or_else(|| referential("relocated Tuple at observation has invalid type/key/result structure"))?;
     allocations.arc(observation).map_err(allocation_error)
 }

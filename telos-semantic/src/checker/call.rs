@@ -1815,13 +1815,56 @@ fn cap_result_to_premise_authority(target: &CallableApplicationTarget, premise: 
     weaken_known_to_status(result, maximum, origin, range)
 }
 
+/// A canonical Tuple key has a fixed, non-inferred formal. Check it once
+/// before the solver constrains the return. Both application paths consume
+/// the same child product and still perform ordinary argument checking.
+fn prepare_tuple_application(
+    ctx: &mut CheckingContext<'_>,
+    target: &CallableApplicationTarget,
+    premise: &CallPremise,
+    arguments: &[ApplicationArgument<'_>],
+    range: SourceRange,
+) -> Option<(TypedExpression, Option<crate::core_surface::tuple_calls::TupleOperationObservation>)> {
+    use crate::core_surface::tuple_calls;
+    let [argument] = arguments else { return None };
+    let callable = target.callable.as_ref()?;
+    if !tuple_calls::is_tuple_at_identity(callable)
+        || target.authority != CallTargetAuthority::ExactDispatch || target.specialization.is_none()
+        || target.access_denied || !premise.status.is_ready() || premise.causal_invalidity != CausalInvalidity::Clean
+        || ctx.owning_cause_for_current_expression().is_some()
+    { return None; }
+    let contract = tuple_calls::tuple_callable_contract(ctx.store, callable, ctx.resolve_callable_signature(callable)?)?;
+    let plan = bind_static_arguments(arguments, &target.signature.parameters).ok()?;
+    let [binding] = plan.bindings.as_slice() else { return None; };
+    if binding.argument_index != 0 || binding.parameter_index != contract.key_formal() { return None; }
+    let formal = target.signature.parameters.get(binding.parameter_index)?.ty.ty()?;
+    let typed = match argument {
+        ApplicationArgument::PreAnalyzed { typed, .. } => (*typed).clone(),
+        _ => analyze_application_argument(ctx, *argument, &ExpectedType::proper_from(formal, ExpectationOrigin::CallableSignature)),
+    };
+    let mut observation = None;
+    if typed.status.is_ready() && typed.causal_invalidity == CausalInvalidity::Clean
+        && typed.knowledge.ty() == Some(formal) && ctx.owning_cause_for_current_expression().is_none()
+    {
+        match super::static_key_read::observe_tuple_at_key(ctx, target, premise, *argument, &typed, contract) {
+            Ok(Some(mut row)) => {
+                row.requires_executable_result = tuple_calls::mandatory_tuple_at_result(ctx, &row, range).is_some();
+                observation = Some(row);
+            }
+            Ok(None) => {}
+            Err(status) => ctx.record_call_status(status),
+        }
+    }
+    Some((typed, observation))
+}
+
 fn apply_non_generic_callable(
     ctx: &mut CheckingContext<'_>,
     target: &CallableApplicationTarget,
     premise: &CallPremise,
     arguments: &[ApplicationArgument<'_>],
     call_range: SourceRange,
-) -> (TypeKnowledge, Option<std::sync::Arc<crate::core_surface::tuple_calls::TupleAtSourceObservation>>) {
+) -> TypeKnowledge {
     if let Some(explicit) = ctx.explicit_method_type_arguments.get(&call_range)
         && explicit.len() > target.signature.phantom_generic_arity
     {
@@ -1842,7 +1885,6 @@ fn apply_non_generic_callable(
     };
 
     let mut analyzed_arguments = Vec::with_capacity(arguments.len());
-    let mut tuple_at_observation = None;
     // Receiver specialization can leave a formal such as
     // `Quantity<<Temperature as PointKind>::Difference, N>`; check arguments
     // against its normalized form.
@@ -1876,32 +1918,6 @@ fn apply_non_generic_callable(
                 argument_relation_message(argument_index, argument, parameter),
                 argument.range(),
             );
-            // A key demand belongs to the already checked formal, not to
-            // selector spelling or an independent analysis of the operand.
-            // Keep the ordinary broad result until native result authority
-            // and the portable checked-application product are integrated.
-            if relation.outcome.is_proven()
-                && arguments.len() == 1
-                && plan.as_ref().is_some_and(|plan| plan.bindings.iter().any(|binding| {
-                    binding.argument_index == argument_index && binding.parameter_index == 0
-                }))
-                && premise.status.is_ready()
-                && premise.causal_invalidity == CausalInvalidity::Clean
-                && typed.status.is_ready()
-                && typed.causal_invalidity == CausalInvalidity::Clean
-                && ctx.owning_cause_for_current_expression().is_none()
-                && matches!(target.authority, CallTargetAuthority::ExactDispatch)
-                && target.specialization.is_some()
-                && let Some(callable) = target.callable.as_ref()
-                && crate::core_surface::tuple_calls::is_tuple_at_identity(callable)
-                && let Some(signature) = ctx.resolve_callable_signature(callable)
-                && let Some(contract) = crate::core_surface::tuple_calls::tuple_callable_contract(ctx.store, callable, signature)
-            {
-                match super::static_key_read::observe_tuple_at_key(ctx, target, premise, argument, &typed, contract) {
-                    Ok(observation) => tuple_at_observation = observation.map(std::sync::Arc::new),
-                    Err(status) => ctx.record_call_status(status),
-                }
-            }
             if let (Some(call), Some(argument_id), Some(expected_ty)) = (ctx.current_expression_id(), typed.expression_id, parameter.ty.ty()) {
                 let mut parents = Vec::new();
                 if let Some(argument_explanation) = ctx.explanation_for_expression(argument_id) {
@@ -1967,7 +1983,7 @@ fn apply_non_generic_callable(
         }
     }
 
-    (derive_fixed_return(target, premise, call_range), tuple_at_observation)
+    derive_fixed_return(target, premise, call_range)
 }
 
 /// Transitional semantic fallback.
@@ -6753,16 +6769,31 @@ fn apply_resolved_callable_unnormalized_inner(
         restored_target = Some(updated);
     }
     let target = restored_target.as_ref().unwrap_or(target);
+    let prepared = prepare_tuple_application(ctx, target, premise, arguments, call_range);
+    let pre_analyzed;
+    let mut refined;
+    let mut tuple_at_source_observation = None;
+    let (target, arguments) = if let Some((ref typed, observation)) = prepared {
+        let argument = arguments[0];
+        pre_analyzed = [ApplicationArgument::PreAnalyzed {
+            label: argument.label(), typed, source_expression: argument.checked_source_expression(), range: argument.range(),
+        }];
+        refined = target.clone();
+        if let Some(row) = observation {
+            if row.requires_executable_result() && let Some((_, result)) = row.recipe_types() {
+                refined.signature.return_type = refined.signature.return_type.map_type(|_| result);
+            }
+            tuple_at_source_observation = Some(std::sync::Arc::new(row));
+        }
+        (&refined, pre_analyzed.as_slice())
+    } else { (target, arguments) };
     let has_gens = target_has_generic_domains(ctx, target);
-    let (knowledge, symbolic_result, tuple_at_source_observation) = if has_gens {
+    let (knowledge, symbolic_result) = if has_gens {
         let result = apply_generic_callable(ctx, target, premise, arguments, expected, call_range);
-        let symbolic_result = ctx
-            .current_expression_id()
-            .and_then(|expression| ctx.take_symbolic_inference_result(expression));
-        (cap_result_to_premise_authority(target, premise, result, call_range), symbolic_result, None)
+        let symbolic_result = ctx.current_expression_id().and_then(|expression| ctx.take_symbolic_inference_result(expression));
+        (cap_result_to_premise_authority(target, premise, result, call_range), symbolic_result)
     } else {
-        let (result, observation) = apply_non_generic_callable(ctx, target, premise, arguments, call_range);
-        (result, None, observation)
+        (apply_non_generic_callable(ctx, target, premise, arguments, call_range), None)
     };
     // Intrinsic construction preserves structural type identity. Keep inference's
     // nominal binder template private and publish the canonical proper Pack.
@@ -6816,18 +6847,6 @@ fn apply_resolved_callable_unnormalized_inner(
         });
     let mut status = status;
     ctx.finish_call_sequence_publication(&mut status, causal_invalidity);
-    // Publish exact result and the mandatory executable obligation together,
-    // only after ordinary application and sequence status are clean.
-    let mut tuple_at_source_observation = tuple_at_source_observation;
-    let mut knowledge = knowledge;
-    if status.is_ready() && causal_invalidity == CausalInvalidity::Clean
-        && knowledge.ty().is_some()
-        && let Some(observation) = tuple_at_source_observation.as_mut()
-        && let Some(precise) = crate::core_surface::tuple_calls::mandatory_tuple_at_result(ctx, observation, call_range)
-    {
-        std::sync::Arc::make_mut(observation).requires_executable_result = true;
-        knowledge = knowledge.map_type(|_| precise);
-    }
     let current_expression = ctx.current_expression_id();
     let case_call_transfer_context_active = ctx
         .active_case_witness

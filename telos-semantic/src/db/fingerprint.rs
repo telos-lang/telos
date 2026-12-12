@@ -3247,7 +3247,9 @@ fn hash_expression_analysis(
         observation.key_expression().local.hash(hasher);
         observation.contract().callable().hash(hasher);
         observation.contract().declaration_revision().hash(hasher);
-        identity.ty(observation.contract().option_origin()).hash(hasher);
+        if let Some(origin) = observation.contract().option_origin() {
+            identity.ty(origin).hash(hasher);
+        }
         identity.ty(observation.receiver()).hash(hasher);
         observation.key_term().map(|term| identity.ty(term)).hash(hasher);
         match observation.key() {

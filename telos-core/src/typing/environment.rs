@@ -2160,8 +2160,22 @@ fn instantiate_type_ref(
                         return_type: new_return,
                     }))
                 }
-                telos_type_meta::type_node::TypeNode::TypePack(elements)
-                | telos_type_meta::type_node::TypeNode::TypePackConcat(elements)
+                telos_type_meta::type_node::TypeNode::TypePack(elements) => {
+                    let mut changed = false;
+                    let mut instantiated = Vec::with_capacity(elements.len());
+                    for &element in elements.iter() {
+                        let original = RuntimeTypeRef::Base { pool, node: element };
+                        let element = instantiate_type_ref(original, env, context, registry, mode, depth + 1)?;
+                        changed |= element != original;
+                        instantiated.push(element);
+                    }
+                    if changed {
+                        Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::TypePack(instantiated.into_boxed_slice())))
+                    } else {
+                        Some(ty)
+                    }
+                }
+                telos_type_meta::type_node::TypeNode::TypePackConcat(elements)
                 | telos_type_meta::type_node::TypeNode::LabeledTypePackConcat(elements) => {
                     if check_base_children_unchanged(pool, elements.iter().copied(), env, context, registry, mode, depth)? {
                         Some(ty)
@@ -2172,19 +2186,30 @@ fn instantiate_type_ref(
                     }
                 }
                 telos_type_meta::type_node::TypeNode::LabeledTypePack(elements) => {
-                    if check_base_children_unchanged(pool, elements.iter().map(|el| el.element), env, context, registry, mode, depth)? {
-                        Some(ty)
-                    } else if mode.requires_ground() {
-                        None
+                    let mut changed = false;
+                    let mut instantiated = Vec::with_capacity(elements.len());
+                    for element in elements.iter() {
+                        let original = RuntimeTypeRef::Base { pool, node: element.element };
+                        let bound = instantiate_type_ref(original, env, context, registry, mode, depth + 1)?;
+                        changed |= bound != original;
+                        instantiated.push(crate::typing::overlay::RuntimeLabeledTypePackElement {
+                            label: element.label.clone(),
+                            element: bound,
+                        });
+                    }
+                    if changed {
+                        Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::LabeledTypePack(instantiated.into_boxed_slice())))
                     } else {
                         Some(ty)
                     }
                 }
                 telos_type_meta::type_node::TypeNode::CompleteTypePack { positionals, labeled } => {
-                    if check_base_children_unchanged(pool, [*positionals, *labeled], env, context, registry, mode, depth)? {
-                        Some(ty)
-                    } else if mode.requires_ground() {
-                        None
+                    let original_positionals = RuntimeTypeRef::Base { pool, node: *positionals };
+                    let original_labeled = RuntimeTypeRef::Base { pool, node: *labeled };
+                    let positionals = instantiate_type_ref(original_positionals, env, context, registry, mode, depth + 1)?;
+                    let labeled = instantiate_type_ref(original_labeled, env, context, registry, mode, depth + 1)?;
+                    if positionals != original_positionals || labeled != original_labeled {
+                        Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::CompleteTypePack { positionals, labeled }))
                     } else {
                         Some(ty)
                     }
@@ -2498,6 +2523,26 @@ fn instantiate_tuple_lane(
                 }
                 TypeNode::CompleteTypePack { positionals, labeled: lab } =>
                     return instantiate_tuple_lane(base(if labeled { lab } else { positionals }), labeled, env, context, registry, mode, depth + 1),
+                TypeNode::TypePackConcat(_) if labeled => return None,
+                TypeNode::LabeledTypePackConcat(_) if !labeled => return None,
+                TypeNode::TypePackConcat(segments) | TypeNode::LabeledTypePackConcat(segments) => {
+                    let mut elements = Vec::new();
+                    let mut tail = R::None;
+                    for &segment in segments.iter() {
+                        let (fixed, remainder) = instantiate_tuple_lane(base(segment), labeled, env, context, registry, mode, depth + 1)?;
+                        // A lane has one required prefix. Only an empty contribution
+                        // can follow a variable-length segment without losing order.
+                        if tail != R::None {
+                            if !fixed.is_empty() || remainder != R::None {
+                                return None;
+                            }
+                            continue;
+                        }
+                        elements.extend(fixed);
+                        tail = remainder;
+                    }
+                    return Some((elements, tail));
+                }
                 TypeNode::OpenTypePack { fixed, remainder } if !labeled =>
                     (fixed.iter().map(|&node| E { label: None, ty: base(node) }).collect::<Vec<_>>(), remainder),
                 TypeNode::OpenLabeledTypePack { fixed, remainder } if labeled =>
@@ -2985,6 +3030,102 @@ mod tests {
     use telos_type_meta::type_node::{
         AnonymousTupleRemainderRef, PackTypeRef, RecordFieldRef, StaticArgumentRef, StructuralMemberPresenceRef, TypeNode, TypeNodeEntry, TypeNodeId,
     };
+
+    #[test]
+    fn stable_tuple_g4_concat_recipe_preserves_open_lanes() {
+        use crate::typing::overlay::RuntimePackRemainder as R;
+        use telos_type_meta::type_node::LabeledTypePackElementRef;
+        let (mut bundle, parameter, _) = row_test_bundle();
+        let mut kinds = bundle.kinds.to_vec();
+        for node in [KindNode::TypePack, KindNode::LabeledTypePack] {
+            kinds.push(KindNodeEntry { node, structural_fingerprint: Fingerprint128::ZERO });
+        }
+        bundle.kinds = kinds.into_boxed_slice();
+        let mut types = bundle.types.to_vec();
+        let mut add = |kind, form| {
+            let id = TypeNodeId(types.len() as u32);
+            types.push(TypeNodeEntry { kind: KindNodeId(kind), form, structural_fingerprint: Fingerprint128::ZERO });
+            id
+        };
+        let prefix = add(1, TypeNode::TypePack(Box::new([TypeNodeId(2)])));
+        let tail = add(1, TypeNode::OpenTypePack {
+            fixed: Box::new([TypeNodeId(1)]), remainder: AnonymousTupleRemainderRef::Typed(TypeNodeId(2)),
+        });
+        let label = add(2, TypeNode::LabeledTypePack(Box::new([LabeledTypePackElementRef {
+            label: "item".into(), element: TypeNodeId(2),
+        }])));
+        let extra = add(2, TypeNode::OpenLabeledTypePack {
+            fixed: Box::new([]), remainder: AnonymousTupleRemainderRef::Unconstrained,
+        });
+        let pos = add(1, TypeNode::TypePackConcat(Box::new([prefix, tail])));
+        let bad = add(1, TypeNode::TypePackConcat(Box::new([tail, prefix])));
+        let lab = add(2, TypeNode::LabeledTypePackConcat(Box::new([label, extra])));
+        let duplicate = add(2, TypeNode::LabeledTypePackConcat(Box::new([label, label])));
+        let tuple = add(0, TypeNode::TupleFromPacks { positionals: pos, labeled: lab });
+        let suffix = add(0, TypeNode::TupleFromPacks { positionals: bad, labeled: lab });
+        let repeated = add(0, TypeNode::TupleFromPacks { positionals: prefix, labeled: duplicate });
+        bundle.types = types.into_boxed_slice();
+        let registry = row_test_registry(bundle);
+        let mut context = TypingContextData::new(Box::new([]));
+        let base = |node| RuntimeTypeRef::Base { pool: MetadataPoolId(0), node };
+        let int = base(TypeNodeId(0));
+        let env = RuntimeTypeEnvironment::new(vec![(parameter, int)]);
+        let mut ground = |node| instantiate_reified_type_recipe(RuntimeTypeRecipe::Template(base(node)), &env, &mut context, &registry);
+        assert_eq!(ground(suffix), None);
+        assert_eq!(ground(repeated), None);
+        let RuntimeTypeRef::Overlay(id) = ground(tuple).expect("representable open lanes") else { panic!("unsubstituted tuple") };
+        let Some(RuntimeOverlayTypeNode::OpenTuple { elements, positional_remainder, labeled_remainder }) = context.overlay.type_node(id)
+            else { panic!("lost open lane") };
+        assert_eq!(elements.iter().map(|e| (e.label.as_deref(), e.ty)).collect::<Vec<_>>(),
+            [(None, int), (None, base(TypeNodeId(1))), (Some("item"), int)]);
+        assert_eq!(*positional_remainder, R::Typed(int));
+        assert_eq!(*labeled_remainder, R::Unconstrained);
+    }
+
+    #[test]
+    fn fixed_complete_pack_recipe_substitutes_both_lanes() {
+        use telos_type_meta::type_node::LabeledTypePackElementRef;
+        let (mut bundle, parameter, _) = row_test_bundle();
+        let mut kinds = bundle.kinds.to_vec();
+        for node in [KindNode::TypePack, KindNode::LabeledTypePack, KindNode::CompleteTypePack] {
+            kinds.push(KindNodeEntry { node, structural_fingerprint: Fingerprint128::ZERO });
+        }
+        bundle.kinds = kinds.into_boxed_slice();
+        let mut types = bundle.types.to_vec();
+        let mut add = |kind, form| {
+            let id = TypeNodeId(types.len() as u32);
+            types.push(TypeNodeEntry { kind: KindNodeId(kind), form, structural_fingerprint: Fingerprint128::ZERO });
+            id
+        };
+        let pos = add(1, TypeNode::TypePack(Box::new([TypeNodeId(2), TypeNodeId(1)])));
+        let lab = add(2, TypeNode::LabeledTypePack(Box::new([LabeledTypePackElementRef {
+            label: "item".into(), element: TypeNodeId(2),
+        }])));
+        let complete = add(3, TypeNode::CompleteTypePack { positionals: pos, labeled: lab });
+        bundle.types = types.into_boxed_slice();
+        let registry = row_test_registry(bundle);
+        let mut context = TypingContextData::new(Box::new([]));
+        let base = |node| RuntimeTypeRef::Base { pool: MetadataPoolId(0), node };
+        let int = base(TypeNodeId(0));
+        let string = base(TypeNodeId(1));
+        let env = RuntimeTypeEnvironment::new(vec![(parameter, int)]);
+        let empty = RuntimeTypeEnvironment::new(vec![]);
+        let recipe = RuntimeTypeRecipe::Template(base(complete));
+        let bound = instantiate_type_recipe(recipe, &env, &mut context, &registry).unwrap();
+        let RuntimeTypeRef::Overlay(id) = bound else { panic!("complete pack retained its unbound template") };
+        let Some(RuntimeOverlayTypeNode::CompleteTypePack { positionals, labeled }) = context.overlay.type_node(id) else {
+            panic!("expected complete type pack");
+        };
+        let (RuntimeTypeRef::Overlay(pos_id), RuntimeTypeRef::Overlay(lab_id)) = (*positionals, *labeled) else {
+            panic!("both lanes must be instantiated");
+        };
+        assert!(matches!(context.overlay.type_node(pos_id), Some(RuntimeOverlayTypeNode::TypePack(elements))
+            if elements.as_ref() == [int, string]));
+        assert!(matches!(context.overlay.type_node(lab_id), Some(RuntimeOverlayTypeNode::LabeledTypePack(elements))
+            if elements.len() == 1 && elements[0].label.as_ref() == "item" && elements[0].element == int));
+        assert_eq!(instantiate_reified_type_recipe(RuntimeTypeRecipe::Closed(bound), &empty, &mut context, &registry), Some(bound));
+        assert!(instantiate_reified_type_recipe(recipe, &empty, &mut context, &registry).is_none());
+    }
 
     #[test]
     fn tuple_at_recipe_uses_exact_source_and_static_bindings() {

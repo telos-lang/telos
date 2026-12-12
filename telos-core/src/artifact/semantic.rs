@@ -439,11 +439,19 @@ pub(crate) fn project_semantic_pool(
                 return fail("send_sites", "an unrecorded dispatch marker is never a persisted send-site row");
             }
         };
-        let mut push_exact_recipe = |recipe: Option<crate::typing::RuntimeTypeRecipe>, label: &'static str| -> Result<Option<u32>, SemanticProjectionError> {
+        // Checked Tuple result authority is defined by exact metadata roots,
+        // including dependent templates. Keep those roots canonical rather
+        // than decomposing them into a separate structural recipe graph.
+        let checked_tuple_at = site.tuple_at().is_some();
+        let mut push_exact_recipe = |recipe: Option<crate::typing::RuntimeTypeRecipe>, canonical: bool, label: &'static str| -> Result<Option<u32>, SemanticProjectionError> {
             let Some(recipe) = recipe else {
                 return Ok(None);
             };
-            let portable = project.runtime_type_recipe(recipe)?;
+            let portable = if canonical {
+                project.canonical_runtime_type_recipe(recipe)?
+            } else {
+                project.runtime_type_recipe(recipe)?
+            };
             let index = u32::try_from(project.output.exact_value_types.len()).map_err(|_| SemanticProjectionError {
                 family: "send_sites",
                 reason: format!("{label} index exceeds u32"),
@@ -451,10 +459,10 @@ pub(crate) fn project_semantic_pool(
             project.output.exact_value_types.push(portable);
             Ok(Some(index))
         };
-        let caller_surface = push_exact_recipe(site.caller_surface(), "caller surface")?;
+        let caller_surface = push_exact_recipe(site.caller_surface(), checked_tuple_at, "caller surface")?;
         let proven_contract = site.proven_contract();
-        let proven_arguments = push_exact_recipe(proven_contract.as_ref().map(|c| c.arguments), "proven arguments")?;
-        let proven_result = push_exact_recipe(proven_contract.as_ref().map(|c| c.result), "proven result")?;
+        let proven_arguments = push_exact_recipe(proven_contract.as_ref().map(|c| c.arguments), false, "proven arguments")?;
+        let proven_result = push_exact_recipe(proven_contract.as_ref().map(|c| c.result), checked_tuple_at, "proven result")?;
         let tuple_at = if let Some(at) = site.tuple_at() {
             use telos_compiler_artifact::executable::prototype::PortableTupleAtSiteV1;
             if !matches!(prototype_owner, Some(PrototypeOwnerV1::Callable { callable }) if callable == at.owner.as_ref()) {
@@ -463,11 +471,14 @@ pub(crate) fn project_semantic_pool(
             Some(PortableTupleAtSiteV1 {
                 expression: at.expression,
                 receiver_slot: at.receiver_slot,
-                literal_bits: at.literal as u64,
-                receiver: push_exact_recipe(Some(at.recipes.receiver), "Tuple at receiver")?.unwrap(),
-                key: push_exact_recipe(Some(RuntimeTypeRecipe::Closed(at.recipes.key_term)), "Tuple at key")?.unwrap(),
-                payload: push_exact_recipe(Some(at.recipes.payload), "Tuple at payload")?.unwrap(),
-                result: push_exact_recipe(Some(at.recipes.result), "Tuple at result")?.unwrap(),
+                literal_bits: at.literal.unwrap_or_default() as u64,
+                receiver: push_exact_recipe(Some(at.recipes.receiver), true, "Tuple at receiver")?.unwrap(),
+                key: push_exact_recipe(Some(match at.literal {
+                    Some(_) => RuntimeTypeRecipe::Closed(at.recipes.key_term),
+                    None => RuntimeTypeRecipe::Template(at.recipes.key_term),
+                }), true, "Tuple at key")?.unwrap(),
+                payload: push_exact_recipe(Some(at.recipes.payload), true, "Tuple at payload")?.unwrap(),
+                result: push_exact_recipe(Some(at.recipes.result), true, "Tuple at result")?.unwrap(),
             })
         } else { None };
         portable_send_sites.push(PortableSendSiteV2 {
@@ -2091,6 +2102,29 @@ impl SemanticPoolProjector<'_> {
                 ty: self.type_recipe(ty, 0, true)?,
             },
         })
+    }
+
+    /// Exact semantic roots have already been registered in metadata.
+    /// Preserve the full canonical form (including stable owner binders)
+    /// and the independent runtime substitution mode.
+    fn canonical_runtime_type_recipe(&mut self, recipe: RuntimeTypeRecipe) -> ProjectionResult<PortableRuntimeTypeRecipeV1> {
+        let (ty, template) = match recipe {
+            RuntimeTypeRecipe::Closed(ty) => (ty, false),
+            RuntimeTypeRecipe::Template(ty) => (ty, true),
+        };
+        let RuntimeTypeRef::Base { pool, node } = ty else {
+            return fail("send_sites", "checked Tuple result recipe lacks canonical metadata root");
+        };
+        let entry = self.vm.typing_registry.get_pool(pool)
+            .and_then(|loaded| loaded.bundle.types.get(node.0 as usize))
+            .ok_or_else(|| SemanticProjectionError {
+                family: "send_sites",
+                reason: "checked Tuple result metadata root is absent".into(),
+            })?;
+        let ty = self.intern_type_recipe(PortableTypeRecipeV1::Canonical {
+            digest: stable_type_digest(entry.structural_fingerprint),
+        })?;
+        Ok(if template { PortableRuntimeTypeRecipeV1::Template { ty } } else { PortableRuntimeTypeRecipeV1::Closed { ty } })
     }
 
     pub(crate) fn semantic_type_id(&mut self, ty: telos_semantic::types::id::TypeId) -> ProjectionResult<PortableTypeRecipeId> {

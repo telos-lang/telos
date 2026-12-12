@@ -130,18 +130,12 @@ impl<***Es> Tuple<***Es> {
   /// Returns the first element, or `None` for an empty tuple.
   ///
   /// @returns The first element when present.
-  first -> Option<Tuple<***Es>::Element> {
-    if self.size == 0 { return None }
-    return Some(self.rawAt(0))
-  }
+  first -> Option<Tuple<***Es>::At<0>> = self.at(0)
 
   /// Returns the last element, or `None` for an empty tuple.
   ///
   /// @returns The last element when present.
-  last -> Option<Tuple<***Es>::Element> {
-    if self.size == 0 { return None }
-    return Some(self.rawAt(self.size - 1))
-  }
+  last -> Option<Tuple<***Es>::At<-1>> = self.at(-1)
 
   /// Renders elements in positional order using each element's string form.
   toString -> String {

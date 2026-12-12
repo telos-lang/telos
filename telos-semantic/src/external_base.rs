@@ -641,6 +641,7 @@ impl ExternalSemanticSessionSeed {
         let mut trait_headers = TraitHeaderTable::new();
         let mut trait_surfaces = TraitSurfaceTable::new();
         let mut type_aliases = TypeAliasTable::new();
+        let mut type_member_declarations = crate::parent_map::ParentMap::default();
         let mut enum_semantics = EnumSemanticTable::new();
         let mut data_semantics = crate::data_semantics::DataSemanticTable::new();
         let mut static_constants = crate::static_constant::StaticConstantTable::new();
@@ -709,6 +710,12 @@ impl ExternalSemanticSessionSeed {
             for (_, alias) in generation.type_aliases.iter() {
                 type_aliases.insert(alias.clone());
             }
+            // Rows have passed immutable generation ownership admission.
+            // Source-free projection proof needs the same member declaration
+            // authority as source checking.
+            for (id, product) in generation.type_member_declarations.iter() {
+                type_member_declarations.insert(id.clone(), Arc::clone(product));
+            }
             for (_, header) in generation.trait_headers.iter() {
                 trait_headers.insert(Arc::clone(header));
             }
@@ -755,6 +762,7 @@ impl ExternalSemanticSessionSeed {
         snapshot.trait_headers = Arc::new(trait_headers);
         snapshot.trait_surfaces = Arc::new(trait_surfaces);
         snapshot.type_aliases = Arc::new(type_aliases);
+        snapshot.type_member_declarations = Arc::new(type_member_declarations);
         snapshot.enum_semantics = Arc::new(enum_semantics);
         snapshot.data_semantics = Arc::new(data_semantics);
         snapshot.static_constants = Arc::new(static_constants);

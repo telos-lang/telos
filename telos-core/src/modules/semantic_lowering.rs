@@ -3837,6 +3837,23 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
 ) -> Result<ModuleLoweringSemantics, ProjectionError> {
     #[cfg(feature = "perf-observability")]
     telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::CompilerModulesLowered, 1);
+    // Canonical relowering consumes a relocated formal image, not the
+    // source-only call-boundary products. Replay the current semantic
+    // authority once before reconstructing any mandatory Tuple sites.
+    let replayed_tuple_rows = module_analyses.iter().any(|(_, analysis)| analysis.expressions.values().any(|expr|
+        expr.tuple_at_source_observation.as_ref().is_some_and(|row| row.requires_executable_result()
+            && row.evidence_origin() == telos_semantic::core_surface::tuple_calls::TupleAtEvidenceOrigin::RelocatedCandidate)));
+    if replayed_tuple_rows {
+        if module == &telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple).module {
+            telos_semantic::core_surface::tuple_calls::validate_canonical_tuple_endpoint_obligations(snapshot)
+                .map_err(ProjectionError::DataTypeMetadata)?;
+        }
+        let mut budget = telos_semantic::types::outcome::QueryBudget::new(1_000_000);
+        let cancel = telos_semantic::types::outcome::CancellationToken::new();
+        telos_semantic::core_surface::tuple_calls::validate_tuple_at_observation_prefix(snapshot, snapshot, &mut budget, &cancel)
+            .map_err(ProjectionError::DataTypeMetadata)?;
+    }
+
 
     let source_id = if let Some(parsed_unit) = snapshot.sources.get(module) {
         parsed_unit
@@ -4376,6 +4393,30 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                     &mut send_sites,
                     &mut checked_send_site_types,
                 )?;
+            } else if replayed_tuple_rows && expression.tuple_at_source_observation.as_ref().is_some_and(|row|
+                row.requires_executable_result() && row.evidence_origin() == telos_semantic::core_surface::tuple_calls::TupleAtEvidenceOrigin::RelocatedCandidate)
+            {
+                let row = expression.tuple_at_source_observation.as_ref().unwrap();
+                let fail = || ProjectionError::MissingMandatoryTupleAtSite(expression.id);
+                let at = project_tuple_at_literal_site(&tuple_ordinals, expression, analysis, snapshot, projects, runtime_data_type_roots, true)
+                    .ok_or_else(fail)?;
+                let arguments = analysis.expressions.get(&row.key_expression()).and_then(|key| key.knowledge.ty())
+                    .and_then(|ty| telos_semantic::core_surface::tuple_calls::tuple_at_argument_pack(&snapshot.store, ty))
+                    .ok_or_else(fail)?;
+                let arguments = runtime_data_type_roots.get(&arguments).copied().ok_or_else(fail)?;
+                let site = CallEnvironmentSite::for_expression(expression);
+                let projected = crate::chunk::ExecutableSendSite::Proven {
+                    caller_surface: Some(at.recipes.receiver),
+                    caller_contract: Some(crate::chunk::ProvenCallSiteSpec {
+                        arguments: RuntimeTypeRecipe::Closed(arguments),
+                        result: at.recipes.result,
+                        tuple_at: Some(at),
+                    }),
+                };
+                if checked_send_site_types.contains_key(&site)
+                    || send_sites.get(&site).is_some_and(|previous| previous != &projected)
+                { return Err(ProjectionError::AmbiguousSendSite(site)); }
+                send_sites.insert(site, projected);
             }
             if expression.tuple_at_source_observation.as_ref().is_some_and(|row| row.requires_executable_result())
                 && !send_sites.get(&CallEnvironmentSite::for_expression(expression)).and_then(|site| site.tuple_at())
@@ -4384,7 +4425,7 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                 return Err(ProjectionError::MissingMandatoryTupleAtSite(expression.id));
             }
             if expression.tuple_at_source_observation.as_ref().is_some_and(|row| row.requires_executable_result()) {
-                let producer = expression.tuple_at_source_observation.as_deref().and_then(crate::chunk::tuple_sequence::KeyProducer::checked)
+                let producer = expression.tuple_at_source_observation.as_deref().and_then(|row| crate::chunk::tuple_sequence::KeyProducer::checked(&snapshot.store, row))
                     .ok_or(ProjectionError::MissingMandatoryTupleAtSite(expression.id))?;
                 tuple_key_producers.insert(CallEnvironmentSite::for_expression(expression), producer);
                 if tuple_reads.get().is_none() {
@@ -5131,7 +5172,7 @@ fn project_send_site(
     }
     let mut projected = project_call_boundary_send_site(caller_surface, boundary, snapshot, projects, runtime_data_type_roots)?;
     if let crate::chunk::ExecutableSendSite::Proven { caller_contract: Some(contract), .. } = &mut projected {
-        if let Some(at) = project_tuple_at_literal_site(tuple_ordinals, expression, analysis, snapshot, projects, runtime_data_type_roots) {
+        if let Some(at) = project_tuple_at_literal_site(tuple_ordinals, expression, analysis, snapshot, projects, runtime_data_type_roots, false) {
             // Both the mandatory and optional profiles use the already
             // published closed result, never the pre-normalization boundary projection.
             contract.result = at.recipes.result;
@@ -5162,17 +5203,20 @@ fn project_tuple_at_literal_site(
     snapshot: &SemanticSnapshot,
     projects: &telos_modules::ProjectUniverse,
     roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+    replayed_relocated: bool,
 ) -> Option<crate::chunk::TupleAtLiteralSiteSpec> {
     use telos_semantic::core_surface::tuple_calls::{tuple_at_literal_parameter_profile, TupleAtEvidenceOrigin};
     let observation = expression.tuple_at_source_observation.as_ref()?;
     if analysis.expressions.len() != 3 && !observation.requires_executable_result() { return None; }
-    if observation.evidence_origin() != TupleAtEvidenceOrigin::CheckedSource { return None; }
+    if observation.evidence_origin() != TupleAtEvidenceOrigin::CheckedSource
+        && !(replayed_relocated && observation.requires_executable_result())
+    { return None; }
     let receiver = analysis.expressions.get(&observation.receiver_expression())?;
     let key = analysis.expressions.get(&observation.key_expression())?;
-    let binding = analysis.bindings.get(&receiver.binding_read?)?;
+    let binding = receiver.binding_read.and_then(|id| analysis.bindings.get(&id));
     let caller = snapshot.callable_signatures.get(&analysis.callable)?;
-    let (receiver_slot, literal, result) = tuple_at_literal_parameter_profile(&snapshot.store, observation, receiver, key, binding, caller)?;
-    if expression.knowledge.ty() != Some(result.result()) { return None; }
+    let (receiver_slot, literal, payload, result) = tuple_at_literal_parameter_profile(&snapshot.store, observation, receiver, key, binding, caller, &snapshot.declarations, snapshot.callable_definitions.get(&analysis.callable))?;
+    if expression.knowledge.ty() != Some(result) { return None; }
     let ordinals = tuple_ordinals.get_or_init(|| {
         telos_semantic::artifact::export::callable_analysis_identity_ordinals(&analysis.callable, analysis).ok()
     }).as_ref()?;
@@ -5186,25 +5230,30 @@ fn project_tuple_at_literal_site(
         recipes: crate::primitive::tuple::TupleAtCheckedResultRecipes {
             receiver: recipe(observation.receiver())?,
             key_term: *roots.get(&observation.key_term()?)?,
-            payload: recipe(result.payload())?,
-            result: recipe(result.result())?,
+            payload: recipe(payload)?,
+            result: recipe(result)?,
         },
     })
 }
 
 pub(super) fn collect_tuple_at_literal_roots(
+    store: &telos_semantic::types::store::TypeStore,
+    analysis: &telos_semantic::checker::analysis::CallableAnalysis,
     expression: &telos_semantic::checker::analysis::ExpressionAnalysis,
     roots: &mut BTreeSet<TypeId>,
 ) {
     use telos_semantic::core_surface::tuple_calls::{TupleAtSourceKey, TupleAtKeyOrigin};
-    use telos_semantic::types::tuple_calculus::Observation;
     let Some(observation) = &expression.tuple_at_source_observation else { return; };
     if !observation.requires_executable_result() && !matches!(observation.key(), TupleAtSourceKey::Exact { origin: TupleAtKeyOrigin::Literal, .. }) { return; }
-    let Some(Observation::Resolved(result)) = observation.result() else { return; };
-    if expression.knowledge.ty() != Some(result.result()) { return; }
+    let Some((payload, result)) = observation.recipe_types() else { return; };
+    if expression.knowledge.ty() != Some(result) { return; }
     if let Some(key) = observation.key_term() {
-        roots.extend([observation.receiver(), key, result.payload(), result.result()]);
+        roots.extend([observation.receiver(), key, payload, result]);
     }
+    if observation.requires_executable_result()
+        && let Some(arguments) = analysis.expressions.get(&observation.key_expression()).and_then(|key| key.knowledge.ty())
+            .and_then(|ty| telos_semantic::core_surface::tuple_calls::tuple_at_argument_pack(store, ty))
+    { roots.insert(arguments); }
 }
 
 fn project_bilateral_send_sites(

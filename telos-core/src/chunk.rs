@@ -215,14 +215,15 @@ impl CheckedCallSiteSpec {
     }
 }
 
-/// Checked result recipes for the first immutable-parameter/literal profile.
+/// Checked result recipes for an immutable Tuple parameter. A dependent
+/// key uses the caller environment and has no literal value.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TupleAtLiteralSiteSpec {
     pub owner: Arc<StableCallableRef>,
     pub mandatory: bool,
     pub expression: u32,
     pub receiver_slot: u32,
-    pub literal: i64,
+    pub literal: Option<i64>,
     pub recipes: crate::primitive::tuple::TupleAtCheckedResultRecipes,
 }
 

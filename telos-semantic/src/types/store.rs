@@ -38,8 +38,8 @@ fn canonical_complete_pack_source_member(selector: &TypeMemberSelector) -> TypeM
 
 /// Source-less lane projections are emitted only by the internal TypeStore helpers.
 /// Source-authored projections must retain the exact published intrinsic declaration identity.
-fn is_complete_pack_lane_projection(projection: &TypeLevelProjection, selector: &TypeMemberSelector) -> bool {
-    if &projection.selector != selector || !projection.arguments.is_empty() {
+pub(crate) fn is_complete_pack_lane_projection(projection: &TypeLevelProjection, selector: &TypeMemberSelector) -> bool {
+    if &projection.selector != selector || !projection.arguments.is_empty() || projection.viewer.is_some() {
         return false;
     }
 
@@ -1674,6 +1674,12 @@ impl TypeStore {
             }
             _ => Err(KindApplicationError::NotApplicable { kind: callee }),
         }
+    }
+
+    /// Find an already interned form without extending the published store.
+    pub fn find_interned_type(&self, data: &TypeData, kind: KindId) -> Option<TypeId> {
+        self.frozen.as_ref().and_then(|frozen| frozen.find_type(data, kind))
+            .or_else(|| self.type_to_id.get_borrowed(&TypeInternKeyRef { data, kind } as &dyn TypeInternLookup).copied())
     }
 
     pub fn intern_with_kind(&mut self, data: TypeData, kind: KindId) -> TypeId {

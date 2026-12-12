@@ -388,7 +388,7 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
 /// semantic construction path; it never inherits these source-local ordinals.
 /// The differential test below checks all 51 bindings, not just the typed arms.
 const VERIFIED_REGISTRY_SOURCE: telos_compiler_artifact::digest::ArtifactDigest = telos_compiler_artifact::digest::ArtifactDigest::from_bytes([
-    84, 108, 21, 222, 18, 180, 154, 78, 120, 126, 105, 86, 132, 221, 126, 53, 198, 108, 12, 207, 193, 18, 148, 172, 65, 212, 246, 13, 57, 28, 86, 76,
+    213, 204, 137, 211, 171, 180, 185, 39, 27, 203, 80, 71, 44, 146, 100, 255, 61, 107, 70, 193, 43, 125, 206, 93, 198, 38, 242, 58, 91, 25, 189, 213,
 ]);
 const VERIFIED_REGISTRY_CATALOG: telos_native_surface::NativeCatalogFingerprint =
     telos_native_surface::NativeCatalogFingerprint([103, 10, 7, 233, 53, 53, 86, 18, 204, 163, 0, 210, 36, 203, 75, 130]);

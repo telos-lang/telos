@@ -1055,6 +1055,42 @@ class Probe {
 }
 
 #[test]
+fn stable_tuple_g4_generic_literal_publication() {
+    let fixture = Fixture::new(r#"
+class Probe {
+  Self.pick<T>(_ t: (T, String)) -> Option<(T, String)::At<0>> { t.at(0) }
+}
+"#);
+    let body = fixture.callable("Probe", "pick", DispatchSide::Class);
+    let expression = fixture.expression(body, "t.at(0)");
+    let observation = expression.tuple_at_source_observation.as_ref().unwrap_or_else(|| panic!("missing generic lookup observation: {expression:#?}; diagnostics: {:#?}", fixture.analysis.snapshot.diagnostics));
+    assert!(observation.requires_executable_result(), "generic result was not made mandatory: {expression:#?}");
+    let (_, result) = observation.recipe_types().unwrap();
+    assert_eq!(expression.knowledge.ty(), Some(result));
+    fixture.assert_no_internal_incidents();
+}
+
+#[test]
+fn stable_tuple_g4_variadic_literal_publication() {
+    let fixture = Fixture::new(r#"
+class Probe {
+  Self.firstOf<***Es>(_ t: Tuple<***Es>) -> Option<Tuple<***Es>::At<0>> { t.at(0) }
+  Self.lastOf<***Es>(_ t: Tuple<***Es>) -> Option<Tuple<***Es>::At<-1>> { t.at(-1) }
+}
+"#);
+    for (name, syntax) in [("firstOf", "t.at(0)"), ("lastOf", "t.at(-1)")] {
+        let body = fixture.callable("Probe", name, DispatchSide::Class);
+        let expression = fixture.expression(body, syntax);
+        let observation = expression.tuple_at_source_observation.as_ref()
+            .unwrap_or_else(|| panic!("missing {name}: {expression:#?}; diagnostics: {:#?}", fixture.analysis.snapshot.diagnostics));
+        assert!(observation.symbolic_result().is_some());
+        assert!(observation.requires_executable_result());
+        assert_eq!(expression.knowledge.ty(), observation.recipe_types().map(|(_, result)| result));
+    }
+    fixture.assert_no_internal_incidents();
+}
+
+#[test]
 fn stable_tuple_g4_open_receiver_owner_specialization() {
     use telos_semantic::types::store::{AnonymousTupleRemainder, StaticArgument};
     use telos_semantic::types::tuple_calculus::{Observation, Presence};
@@ -1093,5 +1129,46 @@ class Probe {
         assert!(matches!(args.as_slice(), [StaticArgument::Term(t)] if matches!(store.get(*t), TypeData::Union(members)
             if members.len() == 4 && [fixture.ty("Int"), fixture.ty("String"), fixture.ty("Bool"), fixture.ty("Symbol")].iter().all(|ty| members.contains(ty)))));
     }
+    fixture.assert_no_internal_incidents();
+}
+
+#[test]
+fn stable_tuple_g4_concat_publication() {
+    let fixture = Fixture::new(r#"
+class Probe {
+  Self.prefix<*Ps>(_ t: (Int, *Ps)) -> Option<(Int, *Ps)::At<1>> { t.at(1) }
+  Self.suffix<*Ps>(_ t: (*Ps, String)) -> Option<(*Ps, String)::At<-1>> { t.at(-1) }
+  Self.mixed<*Ps, **Ls>(_ t: (Int, *Ps, **Ls)) -> Option<(Int, *Ps, **Ls)::At<-1>> { t.at(-1) }
+}
+"#);
+    for (name, syntax) in [("prefix", "t.at(1)"), ("suffix", "t.at(-1)"), ("mixed", "t.at(-1)")] {
+        let body = fixture.callable("Probe", name, DispatchSide::Class);
+        let expression = fixture.expression(body, syntax);
+        let observation = expression.tuple_at_source_observation.as_ref()
+            .unwrap_or_else(|| panic!("missing {name}: {expression:#?}; diagnostics: {:#?}", fixture.analysis.snapshot.diagnostics));
+        assert!(observation.requires_executable_result(), "{name}: {observation:#?}");
+        assert_eq!(expression.knowledge.ty(), observation.recipe_types().map(|(_, result)| result));
+    }
+    fixture.assert_no_internal_incidents();
+}
+
+#[test]
+fn stable_tuple_g4_static_int_parameter_publication() {
+    use telos_semantic::core_surface::tuple_calls::TupleAtSourceKey;
+    let fixture = Fixture::new(r#"
+class Probe {
+  Self.staticAt<I: Int>(_ t: (Int, String, ready: Bool)) -> Option<(Int, String, ready: Bool)::At<I>> {
+    let result = t.at(I)
+    return result
+  }
+}
+"#);
+    let body = fixture.callable("Probe", "staticAt", DispatchSide::Class);
+    let expr = fixture.expression(body, "t.at(I)");
+    let observation = expr.tuple_at_source_observation.as_ref()
+        .unwrap_or_else(|| panic!("missing checked call: {expr:#?}, {:#?}", fixture.analysis.snapshot.diagnostics));
+    assert!(matches!(observation.key(), TupleAtSourceKey::Dependent(_)));
+    assert!(observation.requires_executable_result(), "{:#?}", fixture.expression(body, "I"));
+    assert_eq!(expr.knowledge.ty(), observation.recipe_types().map(|(_, result)| result));
     fixture.assert_no_internal_incidents();
 }

@@ -6709,7 +6709,8 @@ pub fn export_semantic_world_v4_scoped(
             let result = if row.requires_executable_result() {
                 match result {
                     WR::Resolved { payload, result, presence, slot } => WR::RequiredResolved { payload, result, presence, slot },
-                    _ => return Err(referential("mandatory Tuple at result must be resolved")),
+                    WR::Symbolic { payload, result } => WR::RequiredSymbolic { payload, result },
+                    _ => return Err(referential("mandatory Tuple at result lacks recipe roots")),
                 }
             } else { result };
             portable.tuple_at.0.push(wire::CallableTupleAtV1 {
@@ -6719,7 +6720,7 @@ pub fn export_semantic_world_v4_scoped(
                 receiver: types.ty(row.receiver())?,
                 callable: to_stable_callable_with_context(row.contract().callable(), types.identity_context()),
                 declaration_revision: telos_type_meta::fingerprint::Fingerprint128(*row.contract().declaration_revision().fingerprint().as_bytes()),
-                option_origin: types.ty(row.contract().option_origin())?,
+                option_origin: types.ty(row.contract().option_origin().ok_or_else(|| referential("legacy Tuple at row requires Option ABI"))?)?,
                 key, result,
             });
         }

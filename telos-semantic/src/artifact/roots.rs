@@ -93,8 +93,15 @@ pub(super) fn register_callable_analysis_roots(
         roots.knowledge(&expression.knowledge)?;
         roots.analysis_status(&expression.status)?;
         if let Some(observation) = &expression.tuple_at_source_observation {
-            roots.ty(observation.contract().option_origin())?;
+            if let Some(origin) = observation.contract().option_origin() { roots.ty(origin)?; }
             roots.ty(observation.receiver())?;
+            if observation.requires_executable_result() {
+                let arguments = analysis.expressions.get(&observation.key_expression())
+                    .and_then(|key| key.knowledge.ty())
+                    .and_then(|ty| crate::core_surface::tuple_calls::tuple_at_argument_pack(store, ty))
+                    .ok_or_else(|| ArtifactError::LimitExceeded("mandatory Tuple at result lacks canonical argument pack".into()))?;
+                roots.ty(arguments)?;
+            }
             if let Some(term) = observation.key_term() { roots.ty(term)?; }
             if let Some(crate::types::tuple_calculus::Observation::Resolved(result)) = observation.result() {
                 roots.ty(result.payload())?;

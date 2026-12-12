@@ -2894,6 +2894,26 @@ System.print(miss)
         let error = load_package_telosc_from_bytes(&bytes, &universe, &[], &limits).err().expect("invalid lookup sequence admitted");
         assert!(format!("{error:?}").contains("mandatory Tuple at result sequence"), "{error:?}");
     }
+    // Keep both instruction count and stack effects. A different getter
+    // on the same magnitude must fail before the package can run.
+    {
+        use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as Op;
+        use telos_compiler_artifact::executable::constant::ConstantRecipeV1;
+        let mut hostile = image.clone();
+        let body = hostile.prototypes.iter().find(|p| p.send_sites.iter().filter(|s| s.tuple_at.is_some()).count() == 3).unwrap();
+        let selector = body.code.iter().find_map(|op| match op {
+            Op::Invoke { operand0: 0, operand1 } => Some(*operand1),
+            _ => None,
+        }).expect("unary minus getter");
+        let ConstantRecipeV1::Symbol { text } = &mut hostile.constants[body.constants[usize::from(selector)].0 as usize] else {
+            panic!("getter selector must be a symbol");
+        };
+        assert_eq!(text, "-");
+        *text = "+".into();
+        let bytes = rebuild(&world.encode().unwrap(), &hostile.encode().unwrap());
+        let error = load_package_telosc_from_bytes(&bytes, &universe, &[], &limits).err().expect("substituted unary getter admitted");
+        assert!(format!("{error:?}").contains("signed Tuple key getter disagrees"), "{error:?}");
+    }
     for remove_row in [false, true] {
         let mut hostile = world.clone();
         for analysis in &mut hostile.callable_analyses {
@@ -2974,19 +2994,27 @@ fn stable_tuple_g5_package_checks_slot_authority_without_source() {
     let project = package(&scratch.path().join("packages"), "stabletupleprojection", &[],
         &[(".telos", "expose .main\n"), ("main.telos", r#"
 class Probe {
+    Self.branch(_ flag: Bool, _ left: ((Int, Int), Bool), _ right: (value: Int,)) -> Int {
+        if flag { left.0.1 } else { right.value }
+    }
     Self.first(_ t: (Int, ready: Bool)) -> Int { t.0 }
     Self.ready(_ t: (Int, ready: Bool)) -> Bool { t.ready }
     Self.chain(_ t: ((Int, Int), Bool)) -> Int { t.0.1 }
+    Self.common(_ t: (Int, Bool) | (String, Bool)) -> Int | String { t.0 }
     Self.alias(_ t: (Int, Bool), _ other: (Int, Bool)) -> Int {
         let unused = other
         let value = t
         value.0
     }
 }
+System.print(Probe.branch(true, ((1, 11), true), (value: 22,)))
+System.print(Probe.branch(false, ((1, 11), true), (value: 22,)))
 System.print(Probe.first((7, ready: true)))
 System.print(Probe.ready((7, ready: true)))
 System.print(Probe.chain(((5, 6), true)))
 System.print(Probe.alias((8, true), (99, false)))
+System.print(Probe.common((9, true)))
+System.print(Probe.common(("shared", false)))
 "#)]);
     let built = build_full_package_telosc(&project, &universe, &[], &limits).unwrap();
     let container = TeloscContainerView::parse(&built.bytes, &limits).unwrap();
@@ -2995,15 +3023,17 @@ System.print(Probe.alias((8, true), (99, false)))
         &limits, &ExecutableImageLimitsV1::default(), &mut AllocationBudget::new(128 * 1024 * 1024),
     ).unwrap();
     assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V41);
-    assert_eq!(image.prototypes.iter().flat_map(|p| &p.code).filter(|op| matches!(op, Op::GetTupleSlot { .. })).count(), 5);
+    assert_eq!(image.prototypes.iter().flat_map(|p| &p.code).filter(|op| matches!(op, Op::GetTupleSlot { .. })).count(), 9);
     std::fs::remove_dir_all(project.join("src")).unwrap();
-    for mutation in 0..6 {
+    for mutation in 0..9 {
         let mut hostile = image.clone();
         let prototype = hostile.prototypes.iter_mut().find(|p| {
             if mutation < 4 {
                 matches!(p.code.get(1), Some(Op::GetTupleSlot { labeled: true, .. }))
-            } else {
+            } else if mutation < 6 {
                 p.code.iter().any(|op| matches!(op, Op::ReserveScratchLocal { operand0: 4 }))
+            } else {
+                matches!(p.code.get(1), Some(Op::JumpIfFalse { .. })) && p.code.iter().any(|op| matches!(op, Op::GetTupleSlot { .. }))
             }
         }).unwrap();
         match mutation {
@@ -3019,6 +3049,11 @@ System.print(Probe.alias((8, true), (99, false)))
                 let store = prototype.code.iter_mut().find(|op| matches!(op, Op::SetLocal { operand0: 4 })).unwrap();
                 *store = Op::SetLocal { operand0: 3 };
             }
+            6 => prototype.code[2] = Op::GetLocal { operand0: 3 },
+            // Both paths retain a valid stack height, but the false edge
+            // no longer reaches the checked second receiver.
+            7 => prototype.code[1] = Op::JumpIfFalse { operand0: 0 },
+            8 => prototype.code[0] = Op::GetLocal { operand0: 2 },
             _ => unreachable!(),
         }
         let payload = hostile.encode().unwrap();
@@ -3044,32 +3079,254 @@ System.print(Probe.alias((8, true), (99, false)))
     let captured = output.handle();
     vm.set_output(Box::new(output));
     loaded.install_into(&mut vm).unwrap();
-    assert_eq!(captured.bytes(), b"7\ntrue\n6\n8\n");
+    assert_eq!(captured.bytes(), b"11\n22\n7\ntrue\n6\n8\n9\nshared\n");
 }
 
 #[test]
 fn stable_tuple_g4_reified_and_conditional_package() {
+    use telos_compiler_artifact::{container::{TeloscContainerBuilder, TeloscContainerView}, digest::ArtifactDigest, section::SectionKind};
+    use telos_compiler_artifact::executable::{image::{ExecutableImageLimitsV1, ExecutableImageV1}, prototype::PrototypeOwnerV1, semantic::PortableRuntimeTypeRecipeV1};
+    use telos_compiler_artifact::semantic::world::{SemanticWorldV4, CallableTupleAtResultV1 as R, SEMANTIC_WORLD_SCHEMA_V63};
+    use telos_type_meta::allocation::AllocationBudget;
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
     let universe = full_universe(&limits, scratch.path());
     let project = package(&scratch.path().join("packages"), "stabletuplereified", &[],
         &[(".telos", "expose .main\n"), ("main.telos", r#"
 class Probe {
-    Self.pick<T>(_ t: (T, String)) -> Option<T> { t.at(0) }
+    Self.staticAt<I: Int>(_ t: (Int, String, ready: Bool)) -> Option<(Int, String, ready: Bool)::At<I>> {
+        let result = t.at(I)
+        return result
+    }
+    Self.pick<T>(_ t: (T, String)) -> Option<(T, String)::At<0>> { t.at(0) }
+    Self.miss<T>(_ t: (T, String)) -> Option<(T, String)::At<2>> { t.at(2) }
+    Self.last<T>(_ t: (T, String)) -> Option<(T, String)::At<-1>> { t.at(-1) }
     Self.choose(_ flag: Bool, _ t: (Int, String, Int)) -> Option<Int> {
         let first = t.at(0)
         let last = t.at(-1)
         if flag { first } else { last }
     }
 }
-let number = Probe.pick<Int>((7, "text"))
-let boolean = Probe.pick<Bool>((true, "text"))
-System.print(number is Option<Int>)
-System.print(boolean is Option<Bool>)
+let staticZero = Probe.staticAt<0>((7, "text", ready: true))
+let staticOne = Probe.staticAt<1>((7, "text", ready: true))
+let staticLast = Probe.staticAt<-1>((7, "text", ready: true))
+let staticMissing = Probe.staticAt<100>((7, "text", ready: true))
+System.print(staticZero)
+System.print(staticOne)
+System.print(staticLast)
+System.print(staticMissing)
+let reifiedTupleNumber = Probe.pick<Int>((7, "text"))
+let reifiedTupleBoolean = Probe.pick<Bool>((true, "text"))
+let reifiedTupleMiss = Probe.miss<Int>((7, "text"))
+let reifiedTupleLast = Probe.last<Bool>((true, "text"))
+System.print(reifiedTupleNumber is Option<Int>)
+System.print(reifiedTupleBoolean is Option<Bool>)
+System.print(reifiedTupleMiss)
+System.print(reifiedTupleLast)
 System.print(Probe.choose(true, (7, "text", 42)))
 System.print(Probe.choose(false, (7, "text", 42)))
 "#)]);
     let built = build_full_package_telosc(&project, &universe, &[], &limits).unwrap();
+    let container = TeloscContainerView::parse(&built.bytes, &limits).unwrap();
+    let world_bytes = container.require_section(SectionKind::SemanticWorld).unwrap();
+    let world = SemanticWorldV4::decode(world_bytes, &limits).unwrap();
+    assert_eq!(world.callable_analyses.iter().flat_map(|a| &a.tuple_at.0)
+        .filter(|row| matches!(row.result, R::RequiredSymbolic { .. })).count(), 4);
+    let executable_bytes = container.require_section(SectionKind::Executable).unwrap();
+    let image = ExecutableImageV1::decode(executable_bytes, &limits, &ExecutableImageLimitsV1::default(),
+        &mut AllocationBudget::new(128 * 1024 * 1024)).unwrap();
+    let pick = image.prototypes.iter().position(|p| matches!(&p.owner, PrototypeOwnerV1::Callable { callable }
+        if callable.selector.as_ref() == "pick(_)")).unwrap();
+    let mut old = world_bytes.to_vec();
+    old[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V63.to_le_bytes());
+    assert!(SemanticWorldV4::decode(&old, &limits).is_err(), "V63 must reject mandatory symbolic results");
+    std::fs::remove_dir_all(project.join("src")).unwrap();
+    let rebuild = |world_bytes: &[u8], executable_bytes: &[u8]| {
+        let mut header = container.header().clone();
+        header.artifact_digest = ArtifactDigest::ZERO;
+        header.semantic_digest = ArtifactDigest::digest_domain(telos_compiler_artifact::digest::DOMAIN_SEMANTIC_WORLD, world_bytes);
+        let mut builder = TeloscContainerBuilder::new(header);
+        for entry in container.directory() {
+            let section = match entry.kind {
+                SectionKind::SemanticWorld => world_bytes.to_vec(),
+                SectionKind::Executable => executable_bytes.to_vec(),
+                _ => container.require_section(entry.kind).unwrap().to_vec(),
+            };
+            builder.add_section(entry.kind, entry.schema_version, entry.flags, section);
+        }
+        builder.build().unwrap()
+    };
+    let dependent = image.prototypes.iter().position(|p| matches!(&p.owner, PrototypeOwnerV1::Callable { callable }
+        if callable.selector.as_ref() == "staticAt(_)")).unwrap();
+    for mutation in 0..4 {
+        use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as Op;
+        let mut hostile = image.clone();
+        let prototype = &mut hostile.prototypes[dependent];
+        let at = prototype.send_sites.iter_mut().find_map(|s| s.tuple_at.as_mut()).unwrap();
+        let expected = if mutation == 3 {
+            let op = prototype.code.iter_mut().find(|op| matches!(op, Op::LoadTypeParameterClass { .. })).unwrap();
+            *op = Op::GetLocal { operand0: 1 };
+            "sequence disagrees with checked producers"
+        } else if mutation == 2 {
+            let pool = &mut hostile.semantic_pools[prototype.semantics.0 as usize];
+            let index = prototype.code.iter().find_map(|op| match op {
+                Op::LoadTypeParameterClass { operand0 } => Some(*operand0 as usize),
+                _ => None,
+            }).unwrap();
+            pool.type_parameter_class_receivers[index].index += 1;
+            "actual bytecode receiver, key or selector disagrees"
+        } else if mutation == 1 {
+            let root = &mut hostile.semantic_pools[prototype.semantics.0 as usize].exact_value_types[at.key as usize];
+            let PortableRuntimeTypeRecipeV1::Template { ty } = *root else { panic!("expected parameter key template"); };
+            *root = PortableRuntimeTypeRecipeV1::Closed { ty };
+            "wrong substitution mode"
+        } else {
+            at.literal_bits = 1;
+            "parameter slot or key disagrees"
+        };
+        let error = load_package_telosc_from_bytes(&rebuild(world_bytes, &hostile.encode().unwrap()), &universe, &[], &limits)
+            .err().expect("forged static key admitted");
+        assert!(format!("{error:?}").contains(expected), "{error:?}");
+    }
+    let mut missing = image.clone();
+    missing.prototypes[pick].send_sites.iter_mut().find(|s| s.tuple_at.is_some()).unwrap().tuple_at = None;
+    let missing_bytes = missing.encode().unwrap();
+    let error = load_package_telosc_from_bytes(&rebuild(world_bytes, &missing_bytes), &universe, &[], &limits)
+        .err().expect("missing symbolic descriptor admitted");
+    assert!(format!("{error:?}").contains("mandatory Tuple at result"), "{error:?}");
+    for remove_row in [false, true] {
+        let mut hostile = world.clone();
+        for analysis in &mut hostile.callable_analyses {
+            if remove_row {
+                analysis.tuple_at.0.retain(|row| !matches!(row.result, R::RequiredSymbolic { .. }));
+            } else {
+                for row in &mut analysis.tuple_at.0 {
+                    if let R::RequiredSymbolic { payload, result } = row.result.clone() {
+                        row.result = R::Symbolic { payload, result };
+                    }
+                }
+            }
+        }
+        let bytes = rebuild(&hostile.encode().unwrap(), &missing_bytes);
+        let error = load_package_telosc_from_bytes(&bytes, &universe, &[], &limits)
+            .err().expect("symbolic publication obligation erasure admitted");
+        assert!(format!("{error:?}").contains("mandatory Tuple at result obligation missing"), "{error:?}");
+    }
+    // Identical canonical type digest is insufficient if a dependent root
+    // is relabeled as Closed rather than Template.
+    let mut hostile = image.clone();
+    let prototype = &hostile.prototypes[pick];
+    let at = prototype.send_sites.iter().find_map(|s| s.tuple_at).unwrap();
+    let root = &mut hostile.semantic_pools[prototype.semantics.0 as usize].exact_value_types[at.payload as usize];
+    let PortableRuntimeTypeRecipeV1::Template { ty } = *root else { panic!("expected dependent payload recipe"); };
+    *root = PortableRuntimeTypeRecipeV1::Closed { ty };
+    let error = load_package_telosc_from_bytes(&rebuild(world_bytes, &hostile.encode().unwrap()), &universe, &[], &limits)
+        .err().expect("closed substitution-mode forgery admitted");
+    assert!(format!("{error:?}").contains("wrong substitution mode"), "{error:?}");
+    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).unwrap();
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).unwrap();
+    assert_eq!(captured.bytes(), b"Some(7)\nSome(text)\nSome(true)\nNone\ntrue\ntrue\nNone\nSome(text)\nSome(7)\nSome(42)\n");
+    // Membership alone does not establish the exact retained Option carrier.
+    let module = vm.module_registry.iter().find_map(|(_, entry)| {
+        vm.heap.module(entry.object).get(vm.interner.find("reifiedTupleNumber")?).map(|_| entry.object)
+    }).expect("package module containing reified results");
+    for (name, expected) in [
+        ("staticZero", "Int"), ("staticOne", "String"), ("staticLast", "Bool"), ("staticMissing", "Never"),
+        ("reifiedTupleNumber", "Int"), ("reifiedTupleBoolean", "Bool"), ("reifiedTupleMiss", "Never"), ("reifiedTupleLast", "String")] {
+        let value = vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
+        let specialization = vm.runtime_sum_specialization_of(value).unwrap_or_else(|| panic!("missing specialization for {name}: {value:?}"));
+        let exact = vm.adt_registry.specialization(specialization).unwrap().exact_type;
+        let args = telos_core::typing::inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, exact).unwrap();
+        let [telos_core::typing::RuntimeStaticArgument::Term(payload)] = args.as_slice() else {
+            panic!("invalid Option payload {args:?}");
+        };
+        assert_eq!(telos_core::typing::inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, *payload), expected);
+    }
+}
+
+#[test]
+fn stable_tuple_g4_variadic_package() {
+    use telos_compiler_artifact::{container::TeloscContainerView, section::SectionKind, semantic::world::{SemanticWorldV4, CallableTupleAtResultV1}};
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(&scratch.path().join("packages"), "stabletuplevariadic", &[],
+        &[(".telos", "expose .main\n"), ("main.telos", r#"
+class Probe {
+    Self.prefix<*Ps>(_ t: (Int, *Ps)) -> Option<(Int, *Ps)::At<1>> { t.at(1) }
+    Self.suffix<*Ps>(_ t: (*Ps, String)) -> Option<(*Ps, String)::At<-1>> { t.at(-1) }
+    Self.mixed<*Ps, **Ls>(_ t: (Int, *Ps, **Ls)) -> Option<(Int, *Ps, **Ls)::At<-1>> { t.at(-1) }
+    Self.head<T, *Ps>(_ t: (T, *Ps)) -> Option<(T, *Ps)::At<0>> { t.at(0) }
+    Self.firstOf<***Es>(_ t: Tuple<***Es>) -> Option<Tuple<***Es>::At<0>> { t.at(0) }
+    Self.lastOf<***Es>(_ t: Tuple<***Es>) -> Option<Tuple<***Es>::At<-1>> { t.at(-1) }
+    Self.forward<***Fs>(_ t: Tuple<***Fs>) -> Option<Tuple<***Fs>::At<0>> { Probe.firstOf(t) }
+    Self.forwardLast<***Fs>(_ t: Tuple<***Fs>) -> Option<Tuple<***Fs>::At<-1>> { Probe.lastOf<***Fs>(t) }
+    Self.secondOf<***Es>(_ t: Tuple<***Es>) -> Option<Tuple<***Es>::At<1>> { t.at(1) }
+    Self.openFirst(_ t: (Int, *: String, ready: Bool)) -> Option<Int> { Probe.firstOf(t) }
+    Self.openSecond(_ t: (Int, *: String, ready: Bool, **: Symbol)) -> Option<String | Bool> { Probe.secondOf(t) }
+    Self.openLastBoth(_ t: (Int, *: String, ready: Bool, **: Symbol)) -> Option<Bool | Symbol> { Probe.lastOf(t) }
+    Self.openLast(_ t: (Int, *: String, ready: Bool)) -> Option<Bool> { Probe.lastOf(t) }
+}
+let variadicEmptyFirst = Probe.firstOf<***()>(())
+let variadicEmptyLast = Probe.lastOf<***()>(())
+let variadicPositional = Probe.firstOf<***(Int, String)>((7, "text"))
+let variadicLabeled = Probe.firstOf<***(tag: Bool,)>((tag: true,))
+let variadicMixedFirst = Probe.firstOf<***(Int, tag: Bool)>((7, tag: true))
+let variadicMixedLast = Probe.lastOf<***(Int, tag: Bool)>((7, tag: true))
+System.print(variadicEmptyFirst)
+System.print(variadicEmptyLast)
+System.print(variadicPositional)
+System.print(variadicLabeled)
+System.print(variadicMixedFirst)
+System.print(variadicMixedLast)
+let inferredEmpty = Probe.firstOf(())
+let inferredPositional = Probe.firstOf((7, "text"))
+let inferredLabeled = Probe.lastOf((tag: true,))
+let inferredMixedFirst = Probe.firstOf((7, tag: true))
+let inferredMixedLast = Probe.lastOf((7, tag: true))
+System.print(inferredEmpty)
+System.print(inferredPositional)
+System.print(inferredLabeled)
+System.print(inferredMixedFirst)
+System.print(inferredMixedLast)
+let openFirst = Probe.openFirst((7, "text", ready: true))
+let openLast = Probe.openLast((7, ready: false))
+System.print(openFirst)
+System.print(openLast)
+let variableSecondA = Probe.openSecond((7, "text", ready: true))
+let variableSecondB = Probe.openSecond((7, ready: false, extra: #tail))
+let variableLastA = Probe.openLastBoth((7, ready: false))
+let variableLastB = Probe.openLastBoth((7, "text", ready: true, extra: #tail))
+System.print(variableSecondA)
+System.print(variableSecondB)
+System.print(variableLastA)
+System.print(variableLastB)
+let forwardedEmpty = Probe.forward(())
+let forwardedMixed = Probe.forward((7, tag: true))
+let forwardedLast = Probe.forwardLast((7, tag: true))
+System.print(forwardedEmpty)
+System.print(forwardedMixed)
+System.print(forwardedLast)
+let concatEmpty = Probe.prefix<*()>((7,))
+let concatPrefix = Probe.prefix<*(String,)>((7, "text"))
+let concatSuffix = Probe.suffix<*(Int,)>((7, "text"))
+let concatMixed = Probe.mixed<*(String,)>((7, "text", tag: true))
+let concatHead = Probe.head<Bool, *(String,)>((false, "text"))
+System.print(concatEmpty)
+System.print(concatPrefix)
+System.print(concatSuffix)
+System.print(concatMixed)
+System.print(concatHead)
+"#)]);
+    let built = build_full_package_telosc(&project, &universe, &[], &limits).expect("build variadic Tuple result package");
+    let container = TeloscContainerView::parse(&built.bytes, &limits).unwrap();
+    let world = SemanticWorldV4::decode(container.require_section(SectionKind::SemanticWorld).unwrap(), &limits).unwrap();
+    assert_eq!(world.callable_analyses.iter().flat_map(|a| &a.tuple_at.0)
+        .filter(|row| matches!(row.result, CallableTupleAtResultV1::RequiredSymbolic { .. })).count(), 7);
     std::fs::remove_dir_all(project.join("src")).unwrap();
     let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).unwrap();
     let mut vm = universe.new_vm().unwrap();
@@ -3077,5 +3334,103 @@ System.print(Probe.choose(false, (7, "text", 42)))
     let captured = output.handle();
     vm.set_output(Box::new(output));
     loaded.install_into(&mut vm).unwrap();
-    assert_eq!(captured.bytes(), b"true\ntrue\nSome(7)\nSome(42)\n");
+    assert_eq!(captured.bytes(), b"None\nNone\nSome(7)\nSome(true)\nSome(7)\nSome(true)\nNone\nSome(7)\nSome(true)\nSome(7)\nSome(true)\nSome(7)\nSome(false)\nSome(text)\nSome(false)\nSome(false)\nSome(#tail)\nNone\nSome(7)\nSome(true)\nNone\nSome(text)\nSome(text)\nSome(true)\nSome(false)\n");
+    let module = vm.module_registry.iter().find_map(|(_, entry)| {
+        vm.heap.module(entry.object).get(vm.interner.find("variadicEmptyFirst")?).map(|_| entry.object)
+    }).unwrap();
+    for (name, expected) in [
+        ("concatEmpty", "Never"), ("concatPrefix", "String"), ("concatSuffix", "String"),
+        ("concatMixed", "Bool"), ("concatHead", "Bool"),
+        ("variadicEmptyFirst", "Never"), ("variadicEmptyLast", "Never"),
+        ("variadicPositional", "Int"), ("variadicLabeled", "Bool"),
+        ("variadicMixedFirst", "Int"), ("variadicMixedLast", "Bool"),
+        ("inferredEmpty", "Never"), ("inferredPositional", "Int"), ("inferredLabeled", "Bool"),
+        ("inferredMixedFirst", "Int"), ("inferredMixedLast", "Bool"),
+        ("openFirst", "Int"), ("openLast", "Bool"),
+        ("variableSecondA", "Bool | String"), ("variableSecondB", "Bool | String"),
+        ("variableLastA", "Bool | Symbol"), ("variableLastB", "Bool | Symbol"),
+        ("forwardedEmpty", "Never"), ("forwardedMixed", "Int"), ("forwardedLast", "Bool"),
+    ] {
+        let value = vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
+        let specialization = vm.runtime_sum_specialization_of(value).unwrap();
+        let exact = vm.adt_registry.specialization(specialization).unwrap().exact_type;
+        let args = telos_core::typing::inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, exact).unwrap();
+        let [telos_core::typing::RuntimeStaticArgument::Term(payload)] = args.as_slice() else { panic!("invalid Option payload {args:?}"); };
+        let actual = telos_core::typing::inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, *payload);
+        let mut members = actual.split(" | ").collect::<Vec<_>>();
+        members.sort_unstable();
+        assert_eq!(members.join(" | "), expected, "{name}");
+    }
+}
+
+#[test]
+fn stable_tuple_g4_forwarded_module_package_chain() {
+    use telos_compiler_artifact::{container::TeloscContainerView, section::SectionKind, semantic::world::{SemanticWorldV4, CallableTupleAtResultV1}};
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(&root, "tupleprovider", &[], &[
+        (".telos", "expose .lookup\nexpose .main\n"),
+        ("lookup.telos", r#"
+export fn firstOf<***Es>(_ t: Tuple<***Es>) -> Option<Tuple<***Es>::At<0>> = t.at(0)
+export fn lastOf<***Es>(_ t: Tuple<***Es>) -> Option<Tuple<***Es>::At<-1>> = t.at(-1)
+"#),
+        ("main.telos", ""),
+    ]);
+    let consumer = package(&root, "tupleconsumer", &["tupleprovider"], &[
+        (".telos", "expose .main\n"),
+        ("main.telos", r#"
+from tupleprovider.lookup import firstOf(_)
+import tupleprovider.lookup as lookup
+fn forward<***Fs>(_ t: Tuple<***Fs>) -> Option<Tuple<***Fs>::At<0>> = firstOf(t)
+fn forwardLast<***Fs>(_ t: Tuple<***Fs>) -> Option<Tuple<***Fs>::At<-1>> = lookup.lastOf<***Fs>(t)
+fn openLast(_ t: (Int, *: String, ready: Bool, **: Symbol)) -> Option<Bool | Symbol> = forwardLast(t)
+let chainEmpty = forward(())
+let chainPositional = forward((7, "text"))
+let chainLabeled = forwardLast((tag: true,))
+let chainMixed = forwardLast((7, tag: true))
+let chainOpenA = openLast((7, ready: false))
+let chainOpenB = openLast((7, "text", ready: true, extra: #tail))
+System.print(chainEmpty)
+System.print(chainPositional)
+System.print(chainLabeled)
+System.print(chainMixed)
+System.print(chainOpenA)
+System.print(chainOpenB)
+"#),
+    ]);
+    let provider = build_full_package_telosc(&provider, &universe, &[], &limits).expect("publish module lookup provider").bytes;
+    let view = TeloscContainerView::parse(&provider, &limits).unwrap();
+    let world = SemanticWorldV4::decode(view.require_section(SectionKind::SemanticWorld).unwrap(), &limits).unwrap();
+    assert_eq!(world.callable_analyses.iter().flat_map(|a| &a.tuple_at.0)
+        .filter(|row| matches!(row.result, CallableTupleAtResultV1::RequiredSymbolic { .. })).count(), 2);
+    // The consumer must check against the provider artifact rather than its source.
+    std::fs::remove_dir_all(root.join("tupleprovider/src")).unwrap();
+    let consumer = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider), &limits).expect("build generic forwarding consumer").bytes;
+    remove_package_source(&root);
+    let loaded = load_package_telosc_from_bytes(&consumer, &universe, std::slice::from_ref(&provider), &limits).unwrap();
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).unwrap();
+    assert_eq!(captured.bytes(), b"None\nSome(7)\nSome(true)\nSome(true)\nSome(false)\nSome(#tail)\n");
+    let module = vm.module_registry.iter().find_map(|(_, entry)| {
+        vm.heap.module(entry.object).get(vm.interner.find("chainEmpty")?).map(|_| entry.object)
+    }).unwrap();
+    for (name, expected) in [
+        ("chainEmpty", "Never"), ("chainPositional", "Int"), ("chainLabeled", "Bool"),
+        ("chainMixed", "Bool"), ("chainOpenA", "Bool | Symbol"), ("chainOpenB", "Bool | Symbol"),
+    ] {
+        let value = vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
+        let specialization = vm.runtime_sum_specialization_of(value).unwrap();
+        let exact = vm.adt_registry.specialization(specialization).unwrap().exact_type;
+        let args = telos_core::typing::inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, exact).unwrap();
+        let [telos_core::typing::RuntimeStaticArgument::Term(payload)] = args.as_slice() else { panic!("invalid Option payload {args:?}"); };
+        let actual = telos_core::typing::inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, *payload);
+        let mut members = actual.split(" | ").collect::<Vec<_>>();
+        members.sort_unstable();
+        assert_eq!(members.join(" | "), expected, "{name}");
+    }
 }

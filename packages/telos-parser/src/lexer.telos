@@ -230,13 +230,18 @@ class Lexer {
       }
     }
     if radix == 10 and (self.current == 101 or self.current == 69) {
-      kind = TokenKind::Float
-      _position = _position + 1
-      if self.current == 43 or self.current == 45 {
+      // An e/E-prefixed suffix is not a decimal exponent unless followed
+      // by digits. An explicit sign after e/E is an attempted exponent.
+      let next = self.byte(_position + 1)
+      if self.isDigit(next) or next == 43 or next == 45 {
+        kind = TokenKind::Float
         _position = _position + 1
-      }
-      if self.scanDigits(10) < 0 {
-        valid = false
+        if self.current == 43 or self.current == 45 {
+          _position = _position + 1
+        }
+        if self.scanDigits(10) < 0 {
+          valid = false
+        }
       }
     }
     if self.isLetter(self.current) or self.current == 95 {

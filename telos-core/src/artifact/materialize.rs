@@ -764,24 +764,21 @@ impl<'a> ExecutableMaterializer<'a> {
                         (Some(arguments), Some(result)) => {
                             let tuple_at = if let Some(at) = site.tuple_at {
                                 use crate::typing::RuntimeTypeRecipe;
-                                let closed = |index, label| -> PhResult<RuntimeTypeRecipe> {
-                                    match read_exact_recipe(Some(index), label)? {
-                                        Some(recipe @ RuntimeTypeRecipe::Closed(_)) => Ok(recipe),
-                                        _ => Err(internal("artifact Tuple at literal recipe is not closed")),
-                                    }
-                                };
-                                let RuntimeTypeRecipe::Closed(key_term) = closed(at.key, "Tuple at key")? else { unreachable!() };
                                 // Admission proved the recipe mode and canonical root.
                                 // Preserve templates until the caller environment is available.
                                 let reified = |index, label| read_exact_recipe(Some(index), label)?
                                     .ok_or_else(|| internal("missing admitted Tuple result recipe"));
+                                let (key_term, literal) = match reified(at.key, "Tuple at key")? {
+                                    RuntimeTypeRecipe::Closed(term) => (term, Some(at.literal_bits as i64)),
+                                    RuntimeTypeRecipe::Template(term) => (term, None),
+                                };
                                 let telos_compiler_artifact::executable::prototype::PrototypeOwnerV1::Callable { callable } = &row.owner else {
                                     return Err(internal("Tuple at site has no callable prototype owner"));
                                 };
                                 Some(crate::chunk::TupleAtLiteralSiteSpec {
                                     owner: std::sync::Arc::new(callable.clone()),
                                     mandatory: true, // admitted descriptors are never discarded
-                                    expression: at.expression, receiver_slot: at.receiver_slot, literal: at.literal_bits as i64,
+                                    expression: at.expression, receiver_slot: at.receiver_slot, literal,
                                     recipes: crate::primitive::tuple::TupleAtCheckedResultRecipes {
                                         receiver: reified(at.receiver, "Tuple at receiver")?, key_term,
                                         payload: reified(at.payload, "Tuple at payload")?, result: reified(at.result, "Tuple at result")?,

@@ -581,14 +581,16 @@ fn analyze_callable_body_with_attribute_context(
     // Ordinary methods and module functions share the hidden receiver slot.
     // Each lookup uses the same immutable positional parameter.
     // The checked application still authenticates the selected native arm, exact receiver and integer key; syntax alone grants no authority.
+    let tuple_instance = callable.side == crate::identity::DispatchSide::Instance
+        && callable.try_declaration_owner() == Some(&ctx.core_ids.tuple);
     if attribute_context.is_none() && !constructor_body && !setter_body
         && callable.local.is_primary()
         && matches!(callable.owner, crate::identity::CallableOwnerId::Declaration(_))
-        && trait_surface.is_none() && impl_domain.is_none()
+        && trait_surface.is_none() && (impl_domain.is_none() || tuple_instance)
         && declared_contract.is_some_and(|(_, contract)| {
             contract.callable == callable && contract.implementation == telos_common::modifier::ImplementationKind::Telos
                 && contract.static_call_contract == crate::signature::StaticCallContract::RuntimeOrdinary
-                && !contract.parameters.is_empty()
+                && (!contract.parameters.is_empty() || tuple_instance)
                 && contract.parameters.iter().all(|p| p.external_label.is_none() && p.rest == telos_ast::ast::RestMode::None)
                 && contract.declared_return.canonical_type().is_some()
         })
@@ -596,12 +598,18 @@ fn analyze_callable_body_with_attribute_context(
         use telos_ast::ast::{BindingKind, Expr, InvocationAuthority, PackItem, Pattern};
         fn lookup<'a>(ctx: &CheckingContext<'_>, expr: &'a Expr) -> Option<(&'a str, telos_common::range::SourceRange)> {
             let Expr::MethodCall(call) = expr else { return None; };
-            let Expr::Var { value, .. } = &call.object else { return None; };
+            let receiver = match &call.object {
+                Expr::Var { value, .. } => value.as_str(),
+                Expr::SelfVar { .. } => "self",
+                _ => return None,
+            };
             let [PackItem::Positional { expr: key, .. }] = call.args.as_slice() else { return None; };
             let supported = match key {
-                Expr::Int { .. } => true,
+                Expr::Int { .. } | Expr::TypeForm(_) => true,
                 Expr::Unary(unary) => matches!(unary.op, telos_ast::ast::UnaryOp::Plus | telos_ast::ast::UnaryOp::Minus)
                     && matches!(unary.expr, Expr::Int { .. }),
+                Expr::Var { value, .. } if ctx.lookup_binding_info(value).is_none() =>
+                    ctx.resolve_type_parameter(value).is_some_and(|term| crate::types::type_member::is_int_value_classified_parameter(ctx.store, term)),
                 Expr::Var { value, .. } => ctx.lookup_binding_info(value).is_some_and(|binding| {
                     ctx.is_static_binding(binding.id) && matches!(ctx.seeded_module_value_origins.get(&binding.id),
                         Some(crate::checker::analysis::CallableBindingOrigin::ModuleValue { symbol, .. })
@@ -611,7 +619,7 @@ fn analyze_callable_body_with_attribute_context(
             };
             (supported && call.method == "at" && call.method_range.is_some()
                 && call.type_arguments.is_none() && call.invocation_authority == InvocationAuthority::Ordinary)
-                .then_some((value.as_str(), call.range))
+                .then_some((receiver, call.range))
         }
         if let Some(expr) = expression_body {
             ctx.tuple_at_precise_sites.extend(lookup(&ctx, expr).map(|(_, range)| range));
@@ -650,6 +658,7 @@ fn analyze_callable_body_with_attribute_context(
                         .is_some_and(|binding| binding.parameter.is_some() && !binding.mutable))
                         && local(&branch.then_branch) && branch.else_branch.as_ref().is_some_and(local)
                 }
+                [Statement::Return(ret)] => matches!(&ret.value, Some(Expr::Var { value, .. }) if locals.contains(value.as_str())),
                 [] => false,
                 reads => reads.iter().all(|s| matches!(s, Statement::Expr { expr: Expr::Var { value, .. }, .. }
                     if locals.contains(value.as_str()))),

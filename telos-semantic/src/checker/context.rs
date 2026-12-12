@@ -7600,6 +7600,14 @@ impl<'a> CheckingContext<'a> {
         route
     }
 
+    /// The callable-body query already depends on its admitted definition.
+    pub(crate) fn current_callable_definition(&self) -> Option<&crate::impls::EffectiveCallableDefinition> {
+        let key = crate::db::QueryKey::CallableDefinition(self.current_callable.clone()?);
+        let db = self.observation_db?;
+        if !db.is_dependency_current(&key) { return None; }
+        db.product(&key)?.as_callable_definition().map(std::sync::Arc::as_ref)
+    }
+
     pub(crate) fn resolve_callable_signature(&self, callable: &CallableId) -> Option<&crate::signature::CallableSemanticSignature> {
         let signature = self.callable_signatures.and_then(|table| table.get(callable)).or_else(|| {
             self.conformance_semantics

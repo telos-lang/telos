@@ -87,9 +87,14 @@ impl PortableSendSiteKindV1 {
     }
 }
 
-/// Narrow first native-result profile: a direct immutable parameter read
-/// and exact nonnegative integer literal, with four independent recipe roots.
+/// Checked Tuple lookup with four independent recipe roots. A Closed key
+/// carries its signed integer bits. A Template key requires zero literal_bits
+/// and an authenticated static parameter load at the operand site.
 /// Expression is a callable-local semantic ordinal, not a source offset.
+/// Receiver slot zero denotes the hidden instance receiver of a canonical
+/// Tuple body; positive slots denote declared positional parameters. The
+/// full executable validator authenticates the semantic and installation
+/// authority of either producer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PortableTupleAtSiteV1 {
     pub expression: u32,
@@ -1174,12 +1179,28 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1,
     }
     for site in &row.send_sites {
         if let Some(at) = site.tuple_at {
+            // This is only a structural admission profile. The semantic
+            // validator separately proves the exact receiver expression,
+            // covering implementation binder, and callable installation.
+            let instance_receiver = at.receiver_slot == 0
+                && row.arity == 0
+                && row.parameters.fixed_positionals == 0
+                && row.parameters.fixed_labels.is_empty()
+                && row.parameters.rest.is_none()
+                && matches!(&row.owner, PrototypeOwnerV1::Callable { callable }
+                    if callable.side == telos_type_meta::identity::StableDispatchSide::Instance
+                    && matches!(&callable.owner, StableCallableOwnerRef::Declaration(owner)
+                        if matches!(&owner.module.project, StableProjectRef::Builtin { namespace, version }
+                            if namespace.as_ref() == "universe" && version.as_ref() == "0.1.0")
+                        && owner.module.path.len() == 1 && owner.module.path[0].as_ref() == "tuple"
+                        && owner.path.len() == 1 && owner.path[0].as_ref() == "Tuple"))
+                && matches!(row.code.first(), Some(PortableInstructionV1::GetSelf {}));
             if schema < super::EXECUTABLE_SCHEMA_V40
                 || !matches!(row.owner, PrototypeOwnerV1::Callable { .. })
                 || site.kind != PortableSendSiteKindV1::Proven
                 || site.proven_arguments.is_none() || site.proven_result.is_none()
                 || site.caller_surface.is_none()
-                || at.receiver_slot == 0
+                || (at.receiver_slot == 0 && !instance_receiver)
                 || !matches!(row.code.get(site.instruction as usize),
                     Some(PortableInstructionV1::Invoke { operand0: 1, .. } | PortableInstructionV1::InvokeSpecialized { operand0: 1, .. }))
             { return Err(invalid(format!("invalid checked Tuple at site profile: schema={schema} owner={:?} site={site:?} instruction={:?}", row.owner, row.code.get(site.instruction as usize)))); }
@@ -1370,6 +1391,86 @@ fn validate_owner_string_limits(owner: &PrototypeOwnerV1, cap: usize) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tuple_at_hidden_receiver_profile_is_canonical_and_nullary() {
+        use telos_type_meta::identity::StableDispatchSide;
+        let callable = StableCallableRef {
+            owner: StableCallableOwnerRef::Declaration(StableDeclarationRef {
+                module: StableModuleRef {
+                    project: StableProjectRef::Builtin { namespace: "universe".into(), version: "0.1.0".into() },
+                    path: Box::new(["tuple".into()]),
+                },
+                path: Box::new(["Tuple".into()]),
+            }),
+            side: StableDispatchSide::Instance,
+            selector: "first".into(),
+        };
+        let row = PortablePrototypeV1 {
+            needs_intrinsic_context: false,
+            owner: PrototypeOwnerV1::Callable { callable: callable.clone() },
+            code: vec![
+                PortableInstructionV1::GetSelf {},
+                PortableInstructionV1::Constant { operand0: 0 },
+                PortableInstructionV1::Invoke { operand0: 1, operand1: 1 },
+                PortableInstructionV1::Return {},
+            ],
+            constants: vec![ConstantId(0), ConstantId(1)],
+            max_slots: 3,
+            arity: 0,
+            upvalues: vec![],
+            parameters: ParameterShapeV1 { fixed_positionals: 0, fixed_labels: vec![], rest: None },
+            name: "first".into(),
+            local_names: vec![],
+            source: SourceMapId(0),
+            semantics: SemanticPoolId(0),
+            spans: vec![SpanV1 { start: 0, end: 1 }; 4],
+            send_sites: vec![PortableSendSiteV2 {
+                instruction: 2,
+                kind: PortableSendSiteKindV1::Proven,
+                caller_surface: Some(0),
+                proven_arguments: Some(1),
+                proven_result: Some(2),
+                tuple_at: Some(PortableTupleAtSiteV1 {
+                    expression: 0, receiver_slot: 0, literal_bits: 0,
+                    receiver: 3, key: 4, payload: 5, result: 6,
+                }),
+            }],
+            proxy_creation_sites: vec![],
+            family_restriction_sites: vec![],
+            resolved_call_environments: vec![],
+            variant_constructions: vec![],
+            case_trait_sites: vec![],
+            case_provenance_anchors: vec![],
+        };
+        let caps = ExecutablePrototypeLimitsV1::default();
+        let schema = crate::executable::EXECUTABLE_SCHEMA_V40;
+        assert!(validate_shape(&row, &caps, schema).is_ok());
+        for mutation in 0..4 {
+            let mut hostile = row.clone();
+            match mutation {
+                0 => {
+                    let mut forged = callable.clone();
+                    let StableCallableOwnerRef::Declaration(owner) = &mut forged.owner else { unreachable!() };
+                    owner.path = Box::new(["Other".into()]);
+                    hostile.owner = PrototypeOwnerV1::Callable { callable: forged };
+                }
+                1 => {
+                    let mut forged = callable.clone();
+                    forged.side = StableDispatchSide::Class;
+                    hostile.owner = PrototypeOwnerV1::Callable { callable: forged };
+                }
+                2 => {
+                    hostile.arity = 1;
+                    hostile.parameters.fixed_positionals = 1;
+                }
+                3 => hostile.code[0] = PortableInstructionV1::GetLocal { operand0: 0 },
+                _ => unreachable!(),
+            }
+            assert!(validate_shape(&hostile, &caps, schema).is_err(), "hostile slot-zero profile {mutation}");
+        }
+        assert!(validate_shape(&row, &caps, crate::executable::EXECUTABLE_SCHEMA_V39).is_err());
+    }
 
     #[test]
     fn v31_decoder_rejects_binding_initialization_anchor_tag() {

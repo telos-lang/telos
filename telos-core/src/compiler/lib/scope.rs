@@ -432,15 +432,20 @@ impl<'vm> Compiler<'vm> {
                     && matches!(chunk.code[ip], Bytecode::Invoke(1, selector) | Bytecode::InvokeSpecialized(1, selector, _)
                         if symbol(selector) == Some("at(_)"))
                     && key_ip.is_some_and(|key| {
-                        if !matches!(key.checked_sub(1).and_then(|i| chunk.code.get(i)), Some(Bytecode::GetLocal(slot)) if u32::from(*slot) == at.receiver_slot) {
-                            return false;
+                        match key.checked_sub(1).and_then(|i| chunk.code.get(i)) {
+                            Some(Bytecode::GetSelf) if at.receiver_slot == 0 => {}
+                            Some(Bytecode::GetLocal(slot)) if *slot > 0 && u32::from(*slot) == at.receiver_slot => {}
+                            _ => return false,
                         }
                         if let KeyProducer::Signed(sign) = &producer
                             && !matches!(chunk.code[key + 1], Bytecode::Invoke(0, idx) | Bytecode::InvokeSpecialized(0, idx, _) if symbol(idx) == Some(*sign))
                         { return false; }
                         match (&producer, &chunk.code[key]) {
                             (KeyProducer::Module(name), Bytecode::LoadStaticConstant(idx)) => symbol(*idx) == Some(name.as_str()),
-                            (_, Bytecode::Constant(idx)) => chunk.constants.get(*idx as usize).and_then(|v| v.as_int())
+                            (KeyProducer::Parameter(index), Bytecode::LoadTypeParameterClass(idx)) =>
+                                chunk.executable_semantics.type_parameter_class_receivers.get(*idx as usize)
+                                    == Some(&KeyProducer::parameter(&at.owner, *index)),
+                            (KeyProducer::Literal | KeyProducer::Signed(_) | KeyProducer::Module(_), Bytecode::Constant(idx)) => chunk.constants.get(*idx as usize).and_then(|v| v.as_int())
                                 .is_some_and(|actual| Some(actual) == producer.magnitude(at.literal)),
                             _ => false,
                         }

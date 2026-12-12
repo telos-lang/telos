@@ -985,6 +985,8 @@ pub(crate) fn validate_executable_image(
     validate_proxy_handler_coordinates(&image, formal_image.snapshot())?;
     validate_proxy_handler_sites(&image, formal_image.snapshot(), formal_image.snapshot(), &activations)?;
     validate_case_trait_sites(&image, formal_image.snapshot())?;
+    telos_semantic::core_surface::tuple_calls::validate_canonical_tuple_endpoint_obligations(formal_image.snapshot())
+        .map_err(ExecutableValidationError::PackageAuthority)?;
     validate_tuple_at_semantic_prefix(formal_image.snapshot(), formal_image.snapshot())?;
     validate_tuple_projection_sites(&image, formal_image.snapshot(), formal_image.snapshot())?;
     validate_tuple_at_literal_sites(&image, formal_image.snapshot())?;
@@ -1055,10 +1057,17 @@ fn validate_tuple_projection_sites(
         let PrototypeOwnerV1::Callable { callable } = &prototype.owner else {
             return Err(issue(last, "projection is not callable-owned"));
         };
+        // Admit a terminal conditional only when both arms are pure
+        // parameter loads followed by one or more authenticated slot reads.
+        let choice = crate::chunk::tuple_sequence::terminal_choice(&prototype.code).filter(|&(jump, join)| {
+            let arm = |ops: &[Op]| matches!(ops, [Op::GetLocal { .. }, rest @ ..]
+                if !rest.is_empty() && rest.iter().all(|op| matches!(op, Op::GetTupleSlot { .. })));
+            arm(&prototype.code[2..jump]) && arm(&prototype.code[jump + 1..join])
+        });
         if !prototype.upvalues.is_empty() || roles[prototype_index].block_template
             || !roles[prototype_index].non_block || prototype.parameters.rest.is_some()
             || !prototype.parameters.fixed_labels.is_empty()
-            || prototype.code.iter().enumerate().any(|(ip, op)| relative_jump_offset(op)
+            || choice.is_none() && prototype.code.iter().enumerate().any(|(ip, op)| relative_jump_offset(op)
                 .and_then(|offset| branch_target(ip, offset)).is_some_and(|target| target <= last))
         {
             return Err(issue(last, "projection requires a straight-line callable entry region"));
@@ -1093,10 +1102,27 @@ fn validate_tuple_projection_sites(
         }
         let mut next = 0;
         let mut previous_end = 0;
+        let mut first_result = None;
+        let mut branch_range = None;
         for (instruction, op) in prototype.code[..=last].iter().enumerate() {
             if instruction < next { continue; }
             let fail = |detail: &str| issue(instruction, detail);
             let span = prototype.spans.get(instruction).ok_or_else(|| fail("missing producer span"))?;
+            if let Some((jump, _)) = choice && (instruction == 1 || instruction == jump) {
+                let (id, ty) = values.pop().ok_or_else(|| fail("missing conditional operand"))?;
+                let expression = analysis.expressions.get(&id).ok_or_else(|| fail("missing conditional expression"))?;
+                if instruction == 1 {
+                    if snapshot.store.nominal_origin_declaration(ty) != Some(&telos_semantic::core_surface::CoreDeclarationIds::default().bool_) {
+                        return Err(fail("projection guard is not Bool"));
+                    }
+                    branch_range = Some(span);
+                } else {
+                    if branch_range != Some(span) { return Err(fail("projection branches disagree on conditional site")); }
+                    first_result = Some(ty);
+                }
+                previous_end = expression.range.end;
+                continue;
+            }
             if let Op::ReserveScratchLocal { operand0 } = op {
                 let slot = usize::from(*operand0);
                 let Some(&(producer, ty)) = values.last() else { return Err(fail("alias lacks initializer")); };
@@ -1168,6 +1194,15 @@ fn validate_tuple_projection_sites(
                 _ => return Err(fail("unsupported operation in Tuple projection producer region")),
             }
         }
+        if let Some(span) = branch_range {
+            let &[(id, ty)] = values.as_slice() else { return Err(issue(last, "invalid projection join stack")); };
+            let result = analysis.expressions.get(&id).ok_or_else(|| issue(last, "missing final projection"))?;
+            if first_result != Some(ty) || span.end < result.range.end as u64 || span.start > prototype.spans[0].start
+                || !analysis.expressions.values().any(|expr| expr.range.start as u64 == span.start && expr.range.end as u64 == span.end
+                    && expr.status.is_ready() && expr.causal_invalidity == telos_semantic::checker::causal::CausalInvalidity::Clean
+                    && expr.knowledge.ty() == Some(ty))
+            { return Err(issue(last, "projection join lacks a common checked result")); }
+        }
     }
     if !required.is_empty() {
         return Err(ExecutableValidationError::PackageAuthority("missing checked Tuple projection instruction".into()));
@@ -1199,8 +1234,9 @@ fn validate_tuple_at_literal_sites(
         return Err(ExecutableValidationError::PackageAuthority("mandatory Tuple at result requires executable descriptor".into()));
     }
     let roles = classify_prototype_activation_roles(image)?;
-    // The restricted profile contains only canonical Universe scalar lanes
-    // and an exact integer value, so no package identity lookup is needed.
+    // Exact static terms need an explicit identity context. Caller-owned
+    // binders are resolved by the ambient admitted artifact catalog when
+    // absent from this otherwise Universe-only context.
     let scalar_projects = telos_modules::ProjectUniverse::new();
     let mut exporter = telos_semantic::metadata::export::MetadataExporter::new(
         &snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic,
@@ -1242,8 +1278,8 @@ fn validate_tuple_at_literal_sites(
             let observation = expression.tuple_at_source_observation.as_ref().ok_or_else(|| fail("V61 lookup evidence is absent"))?;
             let receiver = analysis.expressions.get(&observation.receiver_expression()).ok_or_else(|| fail("receiver expression is absent"))?;
             let key = analysis.expressions.get(&observation.key_expression()).ok_or_else(|| fail("key expression is absent"))?;
-            let binding = receiver.binding_read.and_then(|id| analysis.bindings.get(&id)).ok_or_else(|| fail("receiver parameter binding is absent"))?;
-            let (receiver_slot, literal, result) = tuple_at_literal_parameter_profile(&snapshot.store, observation, receiver, key, binding, signature)
+            let binding = receiver.binding_read.and_then(|id| analysis.bindings.get(&id));
+            let (receiver_slot, literal, payload, result) = tuple_at_literal_parameter_profile(&snapshot.store, observation, receiver, key, binding, signature, &snapshot.declarations, snapshot.callable_definitions.get(&caller))
                 .ok_or_else(|| fail("semantic lookup is outside literal parameter profile"))?;
             if observation.requires_executable_result() {
                 if !required.remove(&(callable.clone(), at.expression)) {
@@ -1271,13 +1307,13 @@ fn validate_tuple_at_literal_sites(
             } else if instruction != 2 || analysis.expressions.len() != 3 {
                 return Err(fail("optional Tuple at descriptor outside entry profile"));
             }
-            if expression.knowledge.ty() != Some(result.result())
-                || at.receiver_slot != receiver_slot || at.literal_bits != literal as u64
+            if expression.knowledge.ty() != Some(result)
+                || at.receiver_slot != receiver_slot || at.literal_bits != literal.unwrap_or_default() as u64
             { return Err(fail("published result, parameter slot or key disagrees")); }
             let constant = |index: u16| prototype.constants.get(index as usize).and_then(|id| image.constants.get(id.0 as usize));
             use crate::chunk::tuple_sequence::KeyProducer;
             use PortableInstructionV1 as Op;
-            let producer = KeyProducer::checked(observation).ok_or_else(|| fail("unsupported Tuple key producer"))?;
+            let producer = KeyProducer::checked(&snapshot.store, observation).ok_or_else(|| fail("unsupported Tuple key producer"))?;
             let key_ip = instruction - 1;
             let value_ip = if let KeyProducer::Signed(sign) = &producer {
                 if !matches!(prototype.code[key_ip], Op::Invoke { operand0: 0, operand1: idx }
@@ -1297,7 +1333,11 @@ fn validate_tuple_at_literal_sites(
             let exact_key = match (&producer, &prototype.code[value_ip]) {
                 (KeyProducer::Module(name), Op::LoadStaticConstant { operand0 }) =>
                     matches!(constant(*operand0), Some(ConstantRecipeV1::Symbol { text }) if text == name),
-                (_, Op::Constant { operand0 }) =>
+                (KeyProducer::Parameter(index), Op::LoadTypeParameterClass { operand0 }) =>
+                    image.semantic_pools.get(prototype.semantics.0 as usize)
+                        .and_then(|pool| pool.type_parameter_class_receivers.get(*operand0 as usize))
+                        == Some(&super::semantic::portable_type_parameter(&KeyProducer::parameter(callable, *index))),
+                (KeyProducer::Literal | KeyProducer::Signed(_) | KeyProducer::Module(_), Op::Constant { operand0 }) =>
                     matches!(constant(*operand0), Some(ConstantRecipeV1::Integer { bits }) if Some(*bits as i64) == producer.magnitude(literal)),
                 _ => false,
             };
@@ -1305,8 +1345,12 @@ fn validate_tuple_at_literal_sites(
                 Op::Invoke { operand0: 1, operand1 } | Op::InvokeSpecialized { operand0: 1, operand1, .. } => operand1,
                 _ => return Err(fail("site is not an ordinary one-argument send")),
             };
-            if !matches!(prototype.code[receiver_ip], Op::GetLocal { operand0 } if u32::from(operand0) == receiver_slot)
-                || !exact_key || !matches!(constant(selector), Some(ConstantRecipeV1::Symbol { text }) if text == "at(_)")
+            let exact_receiver = match prototype.code[receiver_ip] {
+                Op::GetSelf {} => receiver_slot == 0,
+                Op::GetLocal { operand0 } => operand0 > 0 && u32::from(operand0) == receiver_slot,
+                _ => false,
+            };
+            if !exact_receiver || !exact_key || !matches!(constant(selector), Some(ConstantRecipeV1::Symbol { text }) if text == "at(_)")
             { return Err(fail("actual bytecode receiver, key or selector disagrees")); }
             // Mandatory sequences already exclude every branch in the whole body.
             if !sequence_checked && prototype.code.iter().enumerate().any(|(ip, op)| {
@@ -1339,10 +1383,10 @@ fn validate_tuple_at_literal_sites(
             };
             check_recipe(at.receiver, observation.receiver())?;
             check_recipe(at.key, observation.key_term().ok_or_else(|| fail("static key term absent"))?)?;
-            check_recipe(at.payload, result.payload())?;
-            check_recipe(at.result, result.result())?;
+            check_recipe(at.payload, payload)?;
+            check_recipe(at.result, result)?;
             check_recipe(site.caller_surface.ok_or_else(|| fail("caller surface absent"))?, observation.receiver())?;
-            check_recipe(site.proven_result.ok_or_else(|| fail("proven result absent"))?, result.result())?;
+            check_recipe(site.proven_result.ok_or_else(|| fail("proven result absent"))?, result)?;
         }
     }
     if !required.is_empty() {
@@ -5156,8 +5200,8 @@ fn join_provenance<T: Clone + Eq>(left: &ProvenanceFact<T>, right: &ProvenanceFa
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct ProvenanceState {
-    values: Vec<ProvenanceFact<RuntimeValueProvenance>>,
+struct ProvenanceState<F> {
+    values: Vec<ProvenanceFact<F>>,
 }
 
 /// Receiver authority and the actual values of the closure's captured cells
@@ -5858,32 +5902,10 @@ fn analyze_prototype_provenance(
     if let Some(local_self) = entry_values.first_mut() {
         *local_self = activation.receiver.clone().map(RuntimeValueProvenance::Receiver);
     }
-    let mut states = vec![None::<ProvenanceState>; prototype.code.len()];
-    let mut pending = vec![0usize];
-    states[0] = Some(ProvenanceState { values: entry_values });
     let mut effects = PrototypeProvenanceEffects::default();
-
-    while let Some(instruction_index) = pending.pop() {
-        let mut state = states[instruction_index].clone().ok_or(ExecutableValidationError::InvalidInstruction {
-            prototype: prototype_index,
-            instruction: instruction_index,
-            operand: "reachable provenance state",
-            detail: "reachable instruction has no incoming provenance state".to_owned(),
-        })?;
+    run_provenance(image, prototype_index, prototype, activation_roles, entry_values, |instruction_index, state| {
         let instruction = &prototype.code[instruction_index];
         let height = state.values.len();
-        let stack_state = ReachableStackState { height, floor: entry_height };
-        let transfer = instruction_stack_transfer(
-            image,
-            prototype_index,
-            prototype,
-            instruction_index,
-            instruction,
-            &prototype.owner,
-            activation_roles,
-            stack_state,
-        )?;
-
         let site = InstructionSite {
             prototype: prototype_index,
             instruction: instruction_index,
@@ -6093,6 +6115,50 @@ fn analyze_prototype_provenance(
             _ => {}
         }
 
+        Ok(special_push)
+    })?;
+    Ok(effects)
+}
+
+/// Run the validated stack transfer and successor worklist for a single
+/// activation. Domain-specific transfer may update locals and supply the
+/// pushed fact. Consumers read final states only after all joins converge.
+fn run_provenance<F: Clone + Eq>(
+    image: &ExecutableImageV1,
+    prototype_index: usize,
+    prototype: &PortablePrototypeV1,
+    activation_roles: PrototypeActivationRoles,
+    entry_values: Vec<ProvenanceFact<F>>,
+    mut visit: impl FnMut(usize, &mut ProvenanceState<F>) -> Result<Option<ProvenanceFact<F>>, ExecutableValidationError>,
+) -> Result<Vec<Option<ProvenanceState<F>>>, ExecutableValidationError> {
+    let entry_height = entry_values.len();
+    if prototype.code.is_empty() { return Ok(Vec::new()); }
+    let mut states = vec![None::<ProvenanceState<F>>; prototype.code.len()];
+    let mut pending = vec![0usize];
+    states[0] = Some(ProvenanceState { values: entry_values });
+
+    while let Some(instruction_index) = pending.pop() {
+        let mut state = states[instruction_index].clone().ok_or(ExecutableValidationError::InvalidInstruction {
+            prototype: prototype_index,
+            instruction: instruction_index,
+            operand: "reachable provenance state",
+            detail: "reachable instruction has no incoming provenance state".to_owned(),
+        })?;
+        let instruction = &prototype.code[instruction_index];
+        let height = state.values.len();
+        let stack_state = ReachableStackState { height, floor: entry_height };
+        let transfer = instruction_stack_transfer(
+            image,
+            prototype_index,
+            prototype,
+            instruction_index,
+            instruction,
+            &prototype.owner,
+            activation_roles,
+            stack_state,
+        )?;
+
+        let special_push = visit(instruction_index, &mut state)?;
         let control_flow = instruction.control_flow_kind();
         match control_flow {
             ControlFlowKindV1::Fallthrough => {
@@ -6171,15 +6237,15 @@ fn analyze_prototype_provenance(
             ControlFlowKindV1::FunctionExit | ControlFlowKindV1::NonLocalExit | ControlFlowKindV1::ExceptionalTermination => {}
         }
     }
-    Ok(effects)
+    Ok(states)
 }
 
-fn apply_provenance_delta(
-    state: ProvenanceState,
+fn apply_provenance_delta<F: Clone>(
+    state: ProvenanceState<F>,
     delta: StackDelta,
-    special_push: Option<ProvenanceFact<RuntimeValueProvenance>>,
+    special_push: Option<ProvenanceFact<F>>,
     instruction: &PortableInstructionV1,
-) -> ProvenanceState {
+) -> ProvenanceState<F> {
     match *instruction {
         PortableInstructionV1::ReserveScratchLocal { operand0 } => {
             let mut values = state.values;
@@ -6202,13 +6268,13 @@ fn apply_provenance_delta(
     ProvenanceState { values }
 }
 
-fn enqueue_provenance_state(
+fn enqueue_provenance_state<F: Clone + Eq>(
     pending: &mut Vec<usize>,
-    states: &mut [Option<ProvenanceState>],
+    states: &mut [Option<ProvenanceState<F>>],
     prototype: usize,
     instruction: usize,
     target: usize,
-    incoming: ProvenanceState,
+    incoming: ProvenanceState<F>,
     prototype_data: &PortablePrototypeV1,
 ) -> Result<(), ExecutableValidationError> {
     let Some(existing) = states.get_mut(target) else {
@@ -6248,7 +6314,7 @@ fn enqueue_provenance_state(
 
 /// The incoming and retained vectors have already passed the exact height
 /// check. Join in place; equal facts do not need to be cloned or reallocated.
-fn merge_provenance_values(existing: &mut [ProvenanceFact<RuntimeValueProvenance>], incoming: Vec<ProvenanceFact<RuntimeValueProvenance>>) -> bool {
+fn merge_provenance_values<F: Clone + Eq>(existing: &mut [ProvenanceFact<F>], incoming: Vec<ProvenanceFact<F>>) -> bool {
     debug_assert_eq!(existing.len(), incoming.len());
     let mut changed = false;
     for (left, right) in existing.iter_mut().zip(incoming) {

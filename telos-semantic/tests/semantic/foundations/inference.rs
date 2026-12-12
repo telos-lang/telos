@@ -1151,6 +1151,107 @@ fn p3_complete_pack_lane_projection_keeps_inference_subject() {
 }
 
 #[test]
+fn stable_tuple_g4_complete_pack_inference_rejects_foreign_lane_authority() {
+    use telos_semantic::types::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemberDeclarationId, TypeMemberSelector};
+    let mut store = TypeStore::new();
+    let owner = TypeParameterOwner::Declaration(test_decl("Owner"));
+    let parameter = store.intern_type_parameter(TypeParameterData::new(owner, 0, "Es", KindId::COMPLETE_TYPE_PACK));
+    let pack = store.parameter_form(parameter);
+    let selector = TypeMemberSelector::named("Positionals");
+    let foreign = store.type_member_projection(TypeLevelProjection {
+        subject: ProjectionSubject::Type(pack),
+        selector: selector.clone(),
+        arguments: Box::new([]),
+        source_declaration: Some(TypeMemberDeclarationId::new(test_decl("ForeignPack"), selector)),
+        viewer: None,
+    }, KindId::TYPE_PACK);
+    let mut session = InferenceSession::new();
+    let var = session.fresh_variable(KindId::COMPLETE_TYPE_PACK);
+    let subst = std::collections::HashMap::from([(parameter, InferenceTerm::Var(var))]);
+    assert!(matches!(session.type_id_to_inference(foreign, &subst, &store), InferenceTerm::TypeMemberProjection { .. }));
+    assert!(matches!(session.type_id_to_inference_with_rows(foreign, &subst, &Default::default(), &store), InferenceTerm::TypeMemberProjection { .. }));
+}
+
+#[test]
+fn stable_tuple_g4_symbolic_complete_pack_forwarding() {
+    let mut store = TypeStore::new();
+    let hierarchy = MapTypeHierarchy::new();
+    let owner = TypeParameterOwner::Declaration(test_decl("Caller"));
+    let parameter = store.intern_type_parameter(TypeParameterData::new(owner, 0, "Fs", KindId::COMPLETE_TYPE_PACK));
+    let caller_pack = store.parameter_form(parameter);
+    let pos = store.project_positionals(caller_pack).unwrap();
+    let lab = store.project_labeled(caller_pack).unwrap();
+    let caller_tuple = store.tuple_from_packs(pos, lab).unwrap();
+    for equivalent in [false, true] {
+        let mut session = InferenceSession::new();
+        let variable = session.fresh_variable(KindId::COMPLETE_TYPE_PACK);
+        let subject = InferenceTerm::Var(variable);
+        let formal = InferenceTerm::TupleFromPacks {
+            positionals: Box::new(residual_pack_projection(subject.clone(), InferencePackProjectionLane::Positionals)),
+            labeled: Box::new(residual_pack_projection(subject.clone(), InferencePackProjectionLane::Labeled)),
+        };
+        let actual = session.type_id_to_inference(caller_tuple, &Default::default(), &store);
+        let relation = if equivalent { InferenceRelation::Equivalent(actual, formal.clone()) }
+            else { InferenceRelation::Subtype(actual, formal.clone()) };
+        session.add_constraint(relation, ConstraintOrigin::Explicit, None);
+        let outcome = session.solve(&mut store, &hierarchy);
+        assert!(outcome.is_solved(), "{outcome:?}");
+        assert_eq!(session.materialize(&subject, &mut store).unwrap(), caller_pack);
+        assert_eq!(session.materialize(&formal, &mut store).unwrap(), caller_tuple);
+    }
+}
+
+#[test]
+fn stable_tuple_g4_complete_pack_inference_reconstructs_both_lanes() {
+    use telos_semantic::types::store::{AnonymousTupleRemainder as R, LabeledTypePackElement, TupleTypeElement};
+    let mut store = TypeStore::new();
+    let hierarchy = MapTypeHierarchy::new();
+    let int = store.nominal(test_decl("Int"));
+    let string = store.nominal(test_decl("String"));
+    let boolean = store.nominal(test_decl("Bool"));
+    let unit = store.unit();
+    let mixed = store.tuple(Box::new([TupleTypeElement::unlabeled(int), TupleTypeElement::labeled("tag".into(), boolean)]));
+    let open = store.open_tuple(Box::new([TupleTypeElement::unlabeled(int), TupleTypeElement::labeled("tag".into(), boolean)]), R::Typed(string), R::Unconstrained);
+    let empty_pos = store.type_pack(Box::new([])).unwrap();
+    let empty_lab = store.labeled_type_pack(Box::new([])).unwrap();
+    let empty_pack = store.complete_type_pack(empty_pos, empty_lab).unwrap();
+    let fixed_pos = store.type_pack(Box::new([int])).unwrap();
+    let fixed_lab = store.labeled_type_pack(Box::new([LabeledTypePackElement { label: "tag".into(), element: boolean }])).unwrap();
+    let mixed_pack = store.complete_type_pack(fixed_pos, fixed_lab).unwrap();
+    let open_pos = store.open_type_pack(Box::new([int]), R::Typed(string)).unwrap();
+    let open_lab = store.open_labeled_type_pack(Box::new([LabeledTypePackElement { label: "tag".into(), element: boolean }]), R::Unconstrained).unwrap();
+    let open_pack = store.complete_type_pack(open_pos, open_lab).unwrap();
+    for (actual, expected) in [(unit, empty_pack), (mixed, mixed_pack), (open, open_pack)] {
+        let mut session = InferenceSession::new();
+        let var = session.fresh_variable(KindId::COMPLETE_TYPE_PACK);
+        let pack = InferenceTerm::Var(var);
+        let formal = InferenceTerm::TupleFromPacks {
+            positionals: Box::new(residual_pack_projection(pack.clone(), InferencePackProjectionLane::Positionals)),
+            labeled: Box::new(residual_pack_projection(pack.clone(), InferencePackProjectionLane::Labeled)),
+        };
+        let term = session.type_id_to_inference(actual, &Default::default(), &store);
+        session.add_constraint(InferenceRelation::Subtype(term, formal.clone()), ConstraintOrigin::Explicit, None);
+        let outcome = session.solve(&mut store, &hierarchy);
+        assert!(outcome.is_solved(), "{outcome:?}");
+        assert_eq!(session.materialize(&pack, &mut store).unwrap(), expected);
+        assert_eq!(session.materialize(&formal, &mut store).unwrap(), actual);
+    }
+    // Separate subjects do not supply the paired round-trip law.
+    let mut session = InferenceSession::new();
+    let p = InferenceTerm::Var(session.fresh_variable(KindId::COMPLETE_TYPE_PACK));
+    let q = InferenceTerm::Var(session.fresh_variable(KindId::COMPLETE_TYPE_PACK));
+    let formal = InferenceTerm::TupleFromPacks {
+        positionals: Box::new(residual_pack_projection(p.clone(), InferencePackProjectionLane::Positionals)),
+        labeled: Box::new(residual_pack_projection(q.clone(), InferencePackProjectionLane::Labeled)),
+    };
+    let term = session.type_id_to_inference(mixed, &Default::default(), &store);
+    session.add_constraint(InferenceRelation::Subtype(term, formal), ConstraintOrigin::Explicit, None);
+    assert!(matches!(session.solve(&mut store, &hierarchy), InferenceOutcome::Underconstrained(_)));
+    assert!(session.materialize(&p, &mut store).is_err());
+    assert!(session.materialize(&q, &mut store).is_err());
+}
+
+#[test]
 fn p3_whole_pack_inference_binds_exact_pack_kinds() {
     let mut store = TypeStore::new();
     let hier = MapTypeHierarchy::new();
@@ -2210,5 +2311,37 @@ fn g2b_open_tuple_occurs_check_visits_typed_tails() {
         });
         session.add_constraint(InferenceRelation::Equivalent(InferenceTerm::Var(v), term), ConstraintOrigin::Explicit, None);
         assert!(!session.solve(&mut store, &MapTypeHierarchy::new()).is_solved());
+    }
+}
+
+#[test]
+fn stable_tuple_g4_concat_materializes_explicit_binding_in_order() {
+    let mut store = TypeStore::new();
+    let int = store.nominal(test_decl("Int"));
+    let string = store.nominal(test_decl("String"));
+    let head = store.type_pack(Box::new([int])).unwrap();
+    for items in [vec![], vec![string]] {
+        let binding = store.type_pack(items.clone().into_boxed_slice()).unwrap();
+        let mut session = InferenceSession::new();
+        let pack = session.fresh_variable(KindId::TYPE_PACK);
+        session.add_constraint(
+            InferenceRelation::Equivalent(InferenceTerm::Var(pack), InferenceTerm::Canonical(binding)),
+            ConstraintOrigin::Explicit,
+            None,
+        );
+        assert!(session.solve(&mut store, &MapTypeHierarchy::new()).is_solved());
+        for prefix in [true, false] {
+            let mut segments = vec![InferenceTerm::Canonical(head), InferenceTerm::Var(pack)];
+            let mut expected = vec![int];
+            expected.extend_from_slice(&items);
+            if !prefix {
+                segments.reverse();
+                expected.reverse();
+            }
+            let concat = InferenceTerm::TypePackConcat(segments.into_boxed_slice());
+            let expected = store.type_pack(expected.into_boxed_slice()).unwrap();
+            assert_eq!(session.materialize(&concat, &mut store).unwrap(), expected);
+            assert_eq!(session.materialize_for_expected(&concat, &mut store), Some(expected));
+        }
     }
 }

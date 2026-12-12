@@ -1547,7 +1547,7 @@ pub(super) fn runtime_metadata_type_requirements(
             for expression in analysis.expressions.values() {
                 let mut carrier_roots = BTreeSet::new();
                 super::semantic_lowering::collect_runtime_test_carrier_roots(&snapshot.store, expression, &mut carrier_roots);
-                super::semantic_lowering::collect_tuple_at_literal_roots(expression, &mut carrier_roots);
+                super::semantic_lowering::collect_tuple_at_literal_roots(&snapshot.store, analysis, expression, &mut carrier_roots);
                 roots.extend(carrier_roots.into_iter().map(|ty| (module.clone(), expression.range, ty)));
             }
             for literal in analysis.sequence_literals.values() {
@@ -3434,7 +3434,7 @@ impl ProgramCompiler {
                         type_test_targets.insert(transform);
                     }
                     super::semantic_lowering::collect_runtime_test_carrier_roots(&analyzed.semantic.store, expression, &mut type_test_targets);
-                    super::semantic_lowering::collect_tuple_at_literal_roots(expression, &mut type_test_targets);
+                    super::semantic_lowering::collect_tuple_at_literal_roots(&analyzed.semantic.store, analysis, expression, &mut type_test_targets);
                 }
             }
             if let Some(source) = analyzed.sources.get(id) {
