@@ -168,3 +168,25 @@ The negative changed-source acquisition experiment and dependency separation gat
 
 - [2026-12-08-semantic-portable-observed-dependency-frontier.md](2026-12-08-semantic-portable-observed-dependency-frontier.md) — ACQ-037 B.1/B.2 typed 15-family frontier and receiving currentness.
 - [2026-12-08-semantic-portable-enum-declaration-fingerprints.md](2026-12-08-semantic-portable-enum-declaration-fingerprints.md) — ACQ-037 C enum portability/completeness.
+
+
+## 2026-12-12 — compiler optimization focused debug slices
+
+Implementation and evidence remain in the sibling optimization worktree; these are focused qualification records, not merged or release-certified changes. Ticket 24 is not indexed as achieved: its runtime regression failed on missing Universe numbers source authority; no successful relevant qualification recorded.
+
+- [2026-12-12-semantic-scoped-native-dispatch.md](2026-12-12-semantic-scoped-native-dispatch.md)
+- [2026-12-12-semantic-index-callable-source-bodies.md](2026-12-12-semantic-index-callable-source-bodies.md)
+- [2026-12-12-artifact-index-portable-structural-evidence.md](2026-12-12-artifact-index-portable-structural-evidence.md)
+- [2026-12-12-semantic-limit-structural-diffs-to-mutated-modules.md](2026-12-12-semantic-limit-structural-diffs-to-mutated-modules.md)
+- [2026-12-12-artifact-reuse-compiler-section-digests.md](2026-12-12-artifact-reuse-compiler-section-digests.md)
+- [2026-12-12-artifact-move-converged-compiled-program.md](2026-12-12-artifact-move-converged-compiled-program.md)
+- [2026-12-12-artifact-binary-search-invocation-signatures.md](2026-12-12-artifact-binary-search-invocation-signatures.md)
+- [2026-12-12-artifact-binary-search-declaration-shells.md](2026-12-12-artifact-binary-search-declaration-shells.md)
+- [2026-12-12-package-compiler-only-dependency-product.md](2026-12-12-package-compiler-only-dependency-product.md)
+- [2026-12-12-archon-gated-compiler-only-leaf-checks.md](2026-12-12-archon-gated-compiler-only-leaf-checks.md)
+- [2026-12-12-runtime-index-metadata-callables-by-pool.md](2026-12-12-runtime-index-metadata-callables-by-pool.md)
+- [2026-12-12-lowering-skip-empty-formal-binding-attachments.md](2026-12-12-lowering-skip-empty-formal-binding-attachments.md)
+- [2026-12-12-lowering-index-binding-occurrences-by-source-site.md](2026-12-12-lowering-index-binding-occurrences-by-source-site.md)
+- [2026-12-12-semantic-register-type-roots-entry.md](2026-12-12-semantic-register-type-roots-entry.md)
+- [2026-12-12-semantic-collect-source-type-targets-once.md](2026-12-12-semantic-collect-source-type-targets-once.md)
+- [2026-12-12-semantic-borrow-source-identities-during-sort.md](2026-12-12-semantic-borrow-source-identities-during-sort.md)
