@@ -1,0 +1,21 @@
+# TE-01/03 header requests and static getter continuation
+
+HEAD: c444b3e76; shared dirty worktree. Preserve all unrelated changes.
+
+## Previous tranche evidence completed
+
+Structured source-only header construction and policy request decoder are implemented in telos-ast and telos-modules. Unadmitted constructions reject at ModuleMetadata::from_ast, without changing inert metadata transport. Decoder outputs a request, not authority. Final parser: 46 passed. Final module decoder: 4 passed. Interface metadata tests: 3 passed. StaticInt tests: 6 passed. The first timeout semantic test build failed on a test-only ambiguous collect type and concurrent sequence_publication errors; fixed the collect type, concurrent owner fixed its own errors. Re-run: timeout_metadata_accepts_full_positive_u64_range passed (1, 824 filtered). Raw logs adjacent.
+
+## This tranche
+
+- Universe time/duration.telos: six existing exact integer Duration factories declared const; add exported const functions s and ms. time/.telos re-exports exact callable selectors s(_), ms(_) from .duration. Initial incorrect getter-style imports were caught by source-based Universe symbolic linking and corrected.
+- testkit registration.telos: existing isolate type exposes const Self.inProcess, virtualMachine, subprocess getters, returning existing isolate(TestIsolation::...) data. Retain original constructor and existing RegistrationDerive implementation and wire metadata.
+- Semantic integration regression attribute_family_static_getter_constructs_typed_policy_value passed after correcting the Universe re-export, by executing the already built test binary against live source (1 passed, 2904 filtered). It compares ordinary getter reduction with explicit constructor by canonical static value identity, not printed names alone.
+- Core attribute_staging.rs: two regressions authored. First checks an actual privileged registration configuration returned from qualified const getter. Second uses actual canonical testkit dependency and Universe suffix bindings, compares typed registration metadata with legacy constructor forms. Existing helper generalized to accept dependencies; existing test sources unchanged.
+- Core targeted build blocked before executing tests by 39 nonexhaustive match errors in concurrent Stable Tuples TypeData/ScopedTypeData OpenTypePack/OpenLabeledTypePack changes. No unrelated files patched. Second core regression was added after that failed build and is not compiled. Neither core test is certified passing.
+
+## Authenticated header-policy integration seam
+
+Do not promote syntactic requests based solely on source spelling or an artifact claiming to be testkit. Actual admitted compiler generation is telos-core/src/modules/telosc_compiler_wire.rs StagedArtifactSemanticGeneration { world, modules, snapshot, queries, fingerprints, ... }; LoadedPackageArtifact holds AdmittedPackageSet and the loaded canonical project. LoadedUniverseArtifact owns testing_framework_authority, pins or issues exact framework artifact digests under selected Universe. The next implementation must derive an authenticated, versioned policy table from actual canonical framework semantic products (validated class-side getter signatures, returned static values, and exact declaration/selector identities), tie it to toolchain/Universe/framework digest, and bind each header request to source-world identity and exact source revision before compilation. Validate that actual getter/factory semantics agree with requested normalization; reject unavailable products rather than trusting a name-only table. Stable Tuples StaticConstant transport restrictions mean an exported const name alone is not proof of portable root availability. Establish approved dependency evidence or explicit verified registry publication contract. Keep current interface rejection in place until this admission is wired end-to-end.
+
+Remaining: actual privileged getter publication/registration, canonical library suffix reduction, module-only policy families mode/phase/contractMetadata/diagnostics and module registration values, variadic callable tag storage, authenticated admission, Archon plan integration. No Universe or testkit artifact rebuilt/pinned/published; source changes require coherent rebuild before operational use. No commits or staging. No legacy migrations.
