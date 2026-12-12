@@ -172,7 +172,7 @@ The negative changed-source acquisition experiment and dependency separation gat
 
 ## 2026-12-12 — compiler optimization focused debug slices
 
-Implementation and evidence remain in the sibling optimization worktree; these are focused qualification records, not merged or release-certified changes. Ticket 24 is not indexed as achieved: its runtime regression failed on missing Universe numbers source authority; no successful relevant qualification recorded.
+Implementation remains in the sibling optimization worktree; the evidence is now also archived in [results](results/README.md). These are focused qualification records, not merged or release-certified changes. Ticket 24 was initially blocked on missing Universe numbers source authority; the follow-up passed source-free runtime and two-VM/GC identity qualification. See the newer matched qualification section below.
 
 - [2026-12-12-semantic-scoped-native-dispatch.md](2026-12-12-semantic-scoped-native-dispatch.md)
 - [2026-12-12-semantic-index-callable-source-bodies.md](2026-12-12-semantic-index-callable-source-bodies.md)
@@ -190,3 +190,10 @@ Implementation and evidence remain in the sibling optimization worktree; these a
 - [2026-12-12-semantic-register-type-roots-entry.md](2026-12-12-semantic-register-type-roots-entry.md)
 - [2026-12-12-semantic-collect-source-type-targets-once.md](2026-12-12-semantic-collect-source-type-targets-once.md)
 - [2026-12-12-semantic-borrow-source-identities-during-sort.md](2026-12-12-semantic-borrow-source-identities-during-sort.md)
+
+## 2026-12-12 — matched dependency workload qualification
+
+Eight cold debug checks succeeded on the real Testkit/Hypothesis/Measure dependency closure. Two recorder-disabled pairs: median 26.973 s → 22.610 s (16.17% lower). Full-container determinism is still open for Testkit/Hypothesis METADATA; executable and other compared compiler sections match. The implementation remains in the sibling optimization worktree. See the [results archive](results/README.md).
+
+- [2026-12-12-compiler-matched-dependency-qualification.md](2026-12-12-compiler-matched-dependency-qualification.md)
+- [2026-12-12-runtime-resolve-universe-bindings-once.md](2026-12-12-runtime-resolve-universe-bindings-once.md)

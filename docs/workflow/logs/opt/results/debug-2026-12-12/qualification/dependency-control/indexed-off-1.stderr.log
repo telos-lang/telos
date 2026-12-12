@@ -1,0 +1,18 @@
+       22.42 real        21.04 user         0.50 sys
+          1268285440  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               83506  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 230  voluntary context switches
+               12583  involuntary context switches
+        199282992428  instructions retired
+         67533577233  cycles elapsed
+           890357128  peak memory footprint

@@ -1,0 +1,11 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 21.88s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/telos_core-26517da592186fdc)
+
+running 1 test
+test modules::package_artifact::tests::converged_package_projection_preserves_bytes_and_moves_compiled_program ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 731 filtered out; finished in 4.08s
+

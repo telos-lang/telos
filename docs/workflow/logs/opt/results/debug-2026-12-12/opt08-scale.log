@@ -1,0 +1,10 @@
+
+running 1 test
+functions=16 shard_setup_ms=16.307624999999998 scan/indexed_ms=[(0.612458, 0.021583), (0.706333, 0.006541), (0.6561670000000001, 0.009833999999999999)]
+functions=64 shard_setup_ms=15.743457999999999 scan/indexed_ms=[(27.800874999999998, 0.094125), (25.747209, 0.041208999999999996), (26.040208, 0.047875)]
+functions=256 shard_setup_ms=14.874333 scan/indexed_ms=[(1856.80725, 0.210958), (2660.055542, 0.16975), (2243.84375, 0.205375)]
+functions=1024 shard_setup_ms=47.202792 scan/indexed_ms=[]
+test session::tests::source_callable_index_debug_scale ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 841 filtered out; finished in 6.95s
+

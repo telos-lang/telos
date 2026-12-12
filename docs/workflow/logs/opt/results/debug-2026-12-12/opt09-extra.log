@@ -1,0 +1,12 @@
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-compiler-artifact)
+    Finished `test` profile [unoptimized] target(s) in 6.22s
+     Running tests/round_trip_test.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/round_trip_test-e5395b4d756e0999)
+
+running 4 tests
+test indexed_structural_evidence_debug_scale ... ignored, explicit debug qualification benchmark
+test indexed_structural_evidence_rejects_nominal_alias_collision ... ok
+test indexed_structural_evidence_respects_full_callable_identity_and_nested_definition_owner ... ok
+test indexed_structural_evidence_matches_scan_and_preserves_error_order ... ok
+
+test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured; 25 filtered out; finished in 0.00s
+

@@ -8,15 +8,15 @@ Date: 2026-12-08
 
 - Binary: `/Users/altunhasanli/telos-perf-targets/archon-perf-observability-7c6897a4d76f/release/archon.expanded-check-2026-12-08`
 - SHA-256: `ad0f471f039532715f0dca34368423f9256013749e2795ca4f4c12257961cbfa`
-- Source HEAD: `89fa9338f45d5be29527602568db8453853e3abb` plus uncommitted working-tree source. [Source diff](../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/source-code.diff), [source status](../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/source-status.txt), [build log](../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/build.log).
+- Source HEAD: `89fa9338f45d5be29527602568db8453853e3abb` plus uncommitted working-tree source. [Source diff](../../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/source-code.diff), [source status](../../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/source-status.txt), [build log](../../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/build.log).
 - Universe artifact SHA-256: `1821b335e90bcb324c4ec0bc1e107fd4fe3dd205fd7539987f1b0359467bd6a8`.
 - Host: `Darwin 25.5.0 arm64`; compiler: `rustc 1.99.0-nightly (af3d95584 2026-07-09)`.
 - Build: `cargo build --release -p archon --features perf-observability -j 2`, using the preserved release target. No profiling requested in timed runs (observer off).
 - Each sample is a new process. Each package has a temporary isolated package/path-dependency closure. One state-cold sample clears sandbox-local .telos and target; three state-warm samples reuse those products. All runs sequential; no CPU-cache flushing.
 - Duplicate measure entry in request is deduplicated. No developer package state is deleted.
 - Invocation: `archon check --toolchain <worktree> --manifest-path <sandbox-manifest> --target-dir <isolated-target> --offline --plain`.
-- Earlier [full release baseline](2026-12-07-archon-check-release-baseline.md) used three cold and five warm samples, clearing target only. The historical comparison is descriptive (different compiler and source revisions, cold-state definition, sample counts, no baseline Universe hash); not a controlled A/B. The historical binary digest was recorded as `4231d58e7702a2b3ded9875cbf65acceaa18287d2e8523b74d41fdae8a3233c1`.
-- Four common packages also compared with the [post-ACQ-004 release certification](../../../plans/archon-check-performance-qualification/evidence/acq-004-release-2026-12-07-235913/COMPARISON.md) (3 cold / 5 warm, same isolated-state harness). Same Universe digest: True. Source revisions include local changes. Compare medians only for successful runs; failure timings are not successful-check speedups.
+- Earlier [full release baseline](../release-2026-12-07/2026-12-07-archon-check-release-baseline.md) used three cold and five warm samples, clearing target only. The historical comparison is descriptive (different compiler and source revisions, cold-state definition, sample counts, no baseline Universe hash); not a controlled A/B. The historical binary digest was recorded as `4231d58e7702a2b3ded9875cbf65acceaa18287d2e8523b74d41fdae8a3233c1`.
+- Four common packages also compared with the [post-ACQ-004 release certification](../../../../plans/archon-check-performance-qualification/evidence/acq-004-release-2026-12-07-235913/COMPARISON.md) (3 cold / 5 warm, same isolated-state harness). Same Universe digest: True. Source revisions include local changes. Compare medians only for successful runs; failure timings are not successful-check speedups.
 
 ## Comparison with previous full release baseline
 
@@ -53,26 +53,26 @@ Milliseconds; positive reduction = faster. All new warm medians use three sample
 
 | Package | Cold ms (rc) | Warm ms (rc) | Warm MAD (successful only) | Raw evidence |
 |---|---|---|---:|---|
-| ecom | 18,551.85 (0) | 3,685.86 (0), 4,097.18 (0), 3,797.33 (0) | 111.47 | [JSON and stdout/stderr](../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/ecom/) |
-| cli | 2,226.10 (0) | 2,023.33 (0), 2,139.82 (0), 1,996.21 (0) | 27.12 | [JSON and stdout/stderr](../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/cli/) |
-| http | 2,128.54 (0) | 1,974.60 (0), 1,973.96 (0), 2,053.73 (0) | 0.65 | [JSON and stdout/stderr](../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/http/) |
-| hypothesis | 5,709.37 (0) | 2,719.69 (0), 2,758.23 (0), 2,759.93 (0) | 1.70 | [JSON and stdout/stderr](../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/hypothesis/) |
-| measure | 2,306.42 (0) | 2,206.96 (0), 2,176.33 (0), 2,169.84 (0) | 6.49 | [JSON and stdout/stderr](../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/measure/) |
-| testkit | 1,605.36 (0) | 1,562.42 (0), 1,788.16 (0), 1,568.73 (0) | 6.31 | [JSON and stdout/stderr](../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/testkit/) |
-| nanoid | 1,340.97 (65) | 1,264.92 (65), 1,298.00 (65), 1,241.99 (65) | — | [JSON and stdout/stderr](../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/nanoid/) |
-| uuid | 1,497.05 (0) | 1,312.94 (0), 1,288.62 (0), 1,273.46 (0) | 15.16 | [JSON and stdout/stderr](../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/uuid/) |
-| slotmap | 1,459.23 (0) | 1,446.93 (0), 1,276.66 (0), 1,246.39 (0) | 30.26 | [JSON and stdout/stderr](../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/slotmap/) |
-| weave | 5,950.91 (0) | 3,577.22 (0), 3,402.39 (0), 3,378.52 (0) | 23.87 | [JSON and stdout/stderr](../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/weave/) |
-| weave-composable-api | 3,178.40 (0) | 3,109.04 (0), 3,053.05 (0), 3,253.71 (0) | 55.99 | [JSON and stdout/stderr](../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/weave-composable-api/) |
+| ecom | 18,551.85 (0) | 3,685.86 (0), 4,097.18 (0), 3,797.33 (0) | 111.47 | [JSON and stdout/stderr](../../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/ecom/) |
+| cli | 2,226.10 (0) | 2,023.33 (0), 2,139.82 (0), 1,996.21 (0) | 27.12 | [JSON and stdout/stderr](../../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/cli/) |
+| http | 2,128.54 (0) | 1,974.60 (0), 1,973.96 (0), 2,053.73 (0) | 0.65 | [JSON and stdout/stderr](../../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/http/) |
+| hypothesis | 5,709.37 (0) | 2,719.69 (0), 2,758.23 (0), 2,759.93 (0) | 1.70 | [JSON and stdout/stderr](../../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/hypothesis/) |
+| measure | 2,306.42 (0) | 2,206.96 (0), 2,176.33 (0), 2,169.84 (0) | 6.49 | [JSON and stdout/stderr](../../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/measure/) |
+| testkit | 1,605.36 (0) | 1,562.42 (0), 1,788.16 (0), 1,568.73 (0) | 6.31 | [JSON and stdout/stderr](../../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/testkit/) |
+| nanoid | 1,340.97 (65) | 1,264.92 (65), 1,298.00 (65), 1,241.99 (65) | — | [JSON and stdout/stderr](../../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/nanoid/) |
+| uuid | 1,497.05 (0) | 1,312.94 (0), 1,288.62 (0), 1,273.46 (0) | 15.16 | [JSON and stdout/stderr](../../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/uuid/) |
+| slotmap | 1,459.23 (0) | 1,446.93 (0), 1,276.66 (0), 1,246.39 (0) | 30.26 | [JSON and stdout/stderr](../../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/slotmap/) |
+| weave | 5,950.91 (0) | 3,577.22 (0), 3,402.39 (0), 3,378.52 (0) | 23.87 | [JSON and stdout/stderr](../../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/weave/) |
+| weave-composable-api | 3,178.40 (0) | 3,109.04 (0), 3,053.05 (0), 3,253.71 (0) | 55.99 | [JSON and stdout/stderr](../../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/weave-composable-api/) |
 
 **Successful commands:** 40/44.
 
 ### Diagnostics for non-zero commands
 
-- nanoid, cold 1, exit 65: [stderr](../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/nanoid/nanoid/state-cold-01.stderr.log) — context: while building `nanoid`; phase: semantic analysis
-- nanoid, warm 1, exit 65: [stderr](../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/nanoid/nanoid/state-warm-01.stderr.log) — context: while building `nanoid`; phase: semantic analysis
-- nanoid, warm 2, exit 65: [stderr](../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/nanoid/nanoid/state-warm-02.stderr.log) — context: while building `nanoid`; phase: semantic analysis
-- nanoid, warm 3, exit 65: [stderr](../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/nanoid/nanoid/state-warm-03.stderr.log) — context: while building `nanoid`; phase: semantic analysis
+- nanoid, cold 1, exit 65: [stderr](../../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/nanoid/nanoid/state-cold-01.stderr.log) — context: while building `nanoid`; phase: semantic analysis
+- nanoid, warm 1, exit 65: [stderr](../../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/nanoid/nanoid/state-warm-01.stderr.log) — context: while building `nanoid`; phase: semantic analysis
+- nanoid, warm 2, exit 65: [stderr](../../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/nanoid/nanoid/state-warm-02.stderr.log) — context: while building `nanoid`; phase: semantic analysis
+- nanoid, warm 3, exit 65: [stderr](../../../../plans/archon-check-performance-qualification/evidence/2026-12-08-expanded-release-check/matrix/nanoid/nanoid/state-warm-03.stderr.log) — context: while building `nanoid`; phase: semantic analysis
 
 ## Interpretation
 

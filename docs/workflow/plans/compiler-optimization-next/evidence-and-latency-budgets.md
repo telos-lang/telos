@@ -19,7 +19,7 @@ All values are milliseconds. Use the recorder clock. Take the start of `archon.r
 | Recorder outside toolchain and root action | 55.19 | 43.46 |
 | **Recorder total** | **9,124.99** | **3,350.01** |
 
-External wall for these runs was 9,169.05 and 3,378.37 ms. The [08:08 matrix](../../logs/opt/results/2026-12-08-archon-check-release-0808.md) measured **9,702.16 / 3,572.76** for Ecom and **2,154.57 / 2,112.07** for Measure with no report requested, one cold sample and three warm samples per package. The binary still included observability. Use separate runs for totals and attribution. The [older state matrix](../../logs/opt/results/2026-12-08-ecom-release-state-matrix.md) is useful for scenario design. Its 11.81 s build belongs to another binary.
+External wall for these runs was 9,169.05 and 3,378.37 ms. The [08:08 matrix](../../logs/opt/results/release-2026-12-08/2026-12-08-archon-check-release-0808.md) measured **9,702.16 / 3,572.76** for Ecom and **2,154.57 / 2,112.07** for Measure with no report requested, one cold sample and three warm samples per package. The binary still included observability. Use separate runs for totals and attribution. The [older state matrix](../../logs/opt/results/release-2026-12-08/2026-12-08-ecom-release-state-matrix.md) is useful for scenario design. Its 11.81 s build belongs to another binary.
 
 ### The most important missing timer
 

@@ -1,0 +1,15 @@
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-compiler-artifact)
+    Finished `test` profile [unoptimized] target(s) in 20.26s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/telos_compiler_artifact-8ae565b1fd835e48)
+
+running 1 test
+Universe signatures=2953 validation charge=3427124 scan/indexed ms=[(81.060042, 30.312875), (81.86274999999999, 30.305791), (81.43779099999999, 31.159375), (82.12174999999999, 31.109583), (81.284542, 33.147875)]
+shell count=425 scan/indexed ms=[(0.889666, 0.109125), (0.889792, 0.105417), (0.940792, 0.11591699999999999), (0.891791, 0.104125), (0.886333, 0.106959)]
+signature count=64 scan/indexed ms=[(0.035250000000000004, 0.012791), (0.030166, 0.012041999999999999), (0.029917, 0.011625), (0.030125, 0.011250000000000001), (0.029292, 0.010875)]
+signature count=256 scan/indexed ms=[(0.401209, 0.06625), (0.378583, 0.063792), (0.487291, 0.065583), (0.373958, 0.061291000000000005), (0.366625, 0.057624999999999996)]
+signature count=1024 scan/indexed ms=[(6.7270840000000005, 0.296125), (6.574334, 0.292875), (6.467541000000001, 0.2965), (6.461749999999999, 0.292208), (6.536084, 0.295333)]
+signature count=2953 scan/indexed ms=[(38.725167, 1.016917), (38.233959, 1.015791), (38.298958, 1.013417), (38.35625, 1.032916), (38.043625, 0.976)]
+test semantic::world::case_trait_dispatch_wire_tests::invocation_signature_index_universe_debug ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 73 filtered out; finished in 1.35s
+

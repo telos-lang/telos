@@ -92,5 +92,5 @@ Date: 2026-12-07
 
 ## Observations
 
-1. **No prior release `archon check` baseline exists in logs:** [SCN-001](../../tasks/open/semantic-compilation-next-wave/SCN-001-qualification-baseline.md) and [opt.compile.qualification-baseline.md](../../tasks/open/opt.compile.qualification-baseline.md) only had runtime (`RTO-001`) release numbers and a 2026-12-02 debug Universe build (`semantic=90,520.42 ms`). This file is the first release `archon check` baseline.
+1. **No prior release `archon check` baseline exists in logs:** [SCN-001](../../../tasks/open/semantic-compilation-next-wave/SCN-001-qualification-baseline.md) and [opt.compile.qualification-baseline.md](../../../../tasks/open/opt.compile.qualification-baseline.md) only had runtime (`RTO-001`) release numbers and a 2026-12-02 debug Universe build (`semantic=90,520.42 ms`). This file is the first release `archon check` baseline.
 2. **Warm ≈ Cold across all six packages (0.97×–1.04×):** Cross-process `archon check` currently pays full checking cost on warm no-op invocations, establishing a clear baseline before `SCN-002` / `SCN-006` / `opt.compile.pre-provider-reuse` and Wave B semantic optimizations land.

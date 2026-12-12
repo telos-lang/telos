@@ -1,0 +1,9 @@
+    Finished `test` profile [unoptimized] target(s) in 0.25s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/telos_core-26517da592186fdc)
+
+running 1 test
+metadata ordinal scan visits=1255025 selected=2436 scan_ms=261.127 build_ms=7.961 indexed_ms=4.202
+test typing::loader::optimization_tests::optimization_pool_callable_index_matches_universe_scan ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 733 filtered out; finished in 3.48s
+

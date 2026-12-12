@@ -4,7 +4,7 @@ Date: 2026-12-12
 Subplan: [Ticket 14](../../plans/compiler-optimization-next/14-validate-semantic-wire-once.md)
 Status: MEASURED_VERIFIED (focused slice only; broader qualification remains open)
 Source: separate `perf/compiler-optimization` worktree, HEAD `2419e4ca65bba68a88b657090739bd1ab9ddcf40` plus uncommitted implementation; not a claim that code is merged into `feat/const-data`.
-Evidence: [ticket-14.md](../../../../../compiler-optimization/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/ticket-14.md), [opt14-scale.log](../../../../../compiler-optimization/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/opt14-scale.log), [opt14-attribution.log](../../../../../compiler-optimization/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/opt14-attribution.log), [opt14-current-regression.log](../../../../../compiler-optimization/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/opt14-current-regression.log).
+Evidence: [ticket-14.md](results/debug-2026-12-12/ticket-14.md), [opt14-scale.log](results/debug-2026-12-12/opt14-scale.log), [opt14-attribution.log](results/debug-2026-12-12/opt14-attribution.log), [opt14-current-regression.log](results/debug-2026-12-12/opt14-current-regression.log).
 
 ## Problem and implemented change
 
@@ -24,6 +24,6 @@ Mixed-project scoped callback parity, remaining fallback family searches, releas
 
 ## Qualification environment and provenance
 
-Debug development runs on the connected Mac, shared target directory `$HOME/telos-perf-targets/archon-perf-observability-debug`. Concurrent compiler/tuple work may affect timings. Pinned Universe where used: SHA-256 `3574271b8ee55421f75dcf127b86f2518b1771c961280ed87fe771ed266c799e`, 42,979,149 bytes. Full release, quiet-host and cross-ticket integration certification are not claimed. Raw evidence links point to the sibling optimization worktree; preserve that evidence when integrating.
+Debug development runs on the connected Mac, shared target directory `$HOME/telos-perf-targets/archon-perf-observability-debug`. Concurrent compiler/tuple work may affect timings. Pinned Universe where used: SHA-256 `3574271b8ee55421f75dcf127b86f2518b1771c961280ed87fe771ed266c799e`, 42,979,149 bytes. Full release, quiet-host and cross-ticket integration certification are not claimed. Raw evidence is archived locally under results/debug-2026-12-12; the originating sibling optimization worktree is preserved.
 
 Baseline semantic compile issue: two missing data_semantics arguments in checked_body_roundtrip.rs; prior focused builds used None as a temporary shim, not a semantic fix. At log collection the optimization worktree again contains those two edits; do not treat it as a clean reconciled baseline.

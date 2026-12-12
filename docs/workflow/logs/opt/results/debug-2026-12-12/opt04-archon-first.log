@@ -1,0 +1,86 @@
+   Compiling signal-hook-registry v1.4.6
+   Compiling smallvec v1.15.1
+   Compiling bytes v1.12.1
+   Compiling scopeguard v1.2.0
+   Compiling futures-core v0.3.32
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-producer-fingerprint)
+   Compiling telos-toolchain-info v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-toolchain-info)
+   Compiling lock_api v0.4.13
+   Compiling socket2 v0.6.5
+   Compiling signal-hook v0.3.18
+   Compiling parking_lot_core v0.9.11
+   Compiling core-foundation-sys v0.8.7
+   Compiling http v1.5.0
+   Compiling futures-sink v0.3.32
+   Compiling iana-time-zone v0.1.63
+   Compiling parking_lot v0.12.4
+   Compiling signal-hook-mio v0.2.4
+   Compiling tokio v1.50.0
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-semantic)
+   Compiling rustix v0.38.44
+   Compiling vte v0.14.1
+   Compiling either v1.15.0
+   Compiling regex-syntax v0.8.5
+   Compiling nu-ansi-term v0.50.1
+   Compiling crossterm v0.28.1
+   Compiling itertools v0.13.0
+   Compiling http-body v1.1.0
+   Compiling strip-ansi-escapes v0.2.1
+   Compiling chrono v0.4.41
+   Compiling regex-automata v0.4.9
+   Compiling fd-lock v4.0.4
+   Compiling unicase v2.10.0
+   Compiling atomic-waker v1.1.2
+   Compiling slab v0.4.12
+   Compiling fnv v1.0.7
+   Compiling lazy_static v1.5.1
+   Compiling unicode-segmentation v1.12.0
+   Compiling strum v0.26.3
+   Compiling sharded-slab v0.1.7
+   Compiling pulldown-cmark v0.13.5
+   Compiling reedline v0.41.0
+   Compiling tokio-util v0.7.18
+   Compiling matchers v0.2.0
+   Compiling h2 v0.4.20
+   Compiling httparse v1.10.1
+   Compiling futures-channel v0.3.32
+   Compiling telos-cli v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-cli)
+   Compiling tracing-log v0.2.0
+   Compiling thread_local v1.1.10
+   Compiling httpdate v1.0.3
+   Compiling tracing-subscriber v0.3.20
+   Compiling telos-doc-site v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-doc-site)
+   Compiling anyhow v1.0.98
+   Compiling archon v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/archon)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-core)
+   Compiling http-body-util v0.1.5
+   Compiling getrandom v0.2.17
+   Compiling telos-test-support v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-test-support)
+   Compiling hyper v1.12.0
+   Compiling hyper-util v0.1.21
+   Compiling telos-interactive v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-interactive)
+   Compiling telos-repl v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-repl)
+    Finished `test` profile [unoptimized] target(s) in 34.12s
+     Running tests/vertical.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/vertical-5a24fb18e003a6dd)
+
+running 1 test
+full-cold-check: 5435.797 ms
+full-cold-check: report 5400.309 ms, VM creates 1
+compiler-cold-check: 5161.647 ms
+compiler-cold-check: report 5143.334 ms, VM creates 1
+
+thread 'experimental_compiler_only_check_preserves_full_dependency_generations' (352505) panicked at archon/tests/vertical.rs:407:83:
+assertion `left == right` failed
+  left: 1
+ right: 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test experimental_compiler_only_check_preserves_full_dependency_generations ... FAILED
+
+failures:
+
+failures:
+    experimental_compiler_only_check_preserves_full_dependency_generations
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 32 filtered out; finished in 10.64s
+
+error: test failed, to rerun pass `-p archon --test vertical`

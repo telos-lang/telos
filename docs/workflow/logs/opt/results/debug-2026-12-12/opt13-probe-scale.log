@@ -1,0 +1,7 @@
+
+running 1 test
+compiler-domain digest calls=8/4 bytes=61337486/30668743 baseline/candidate ms=[(34.574792, 17.119584), (34.320457999999995, 17.143334), (34.73925, 17.198917), (34.599125, 17.224792), (35.503708, 17.19325), (34.470333, 17.232792), (34.798583, 17.272)]
+test compiler_section_digest_debug_scale ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+

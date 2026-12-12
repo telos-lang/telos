@@ -90,7 +90,7 @@ The subsequent Ecom-specific handoff ratified T0154, now open. Preserved release
 
 ## 2026-12-08 — Ecom state matrix
 
-All C0-C2/W0-W1/E1-E4/H1 scenario categories exercised, 18/18 preserved-release commands successful including setup/reverts. W0 3.786 s / 362 body recomputations; W1 2.704 s / zero semantic capture. Measure revert restores generation key but not artifact digest; root freshness remains a miss. ACQ-002 Phase B requires compiler-only publication/admission measurements. Q3 provider-locality and T0154 release qualification remain open. See [matrix results](../../logs/opt/results/2026-12-08-ecom-release-state-matrix.md).
+All C0-C2/W0-W1/E1-E4/H1 scenario categories exercised, 18/18 preserved-release commands successful including setup/reverts. W0 3.786 s / 362 body recomputations; W1 2.704 s / zero semantic capture. Measure revert restores generation key but not artifact digest; root freshness remains a miss. ACQ-002 Phase B requires compiler-only publication/admission measurements. Q3 provider-locality and T0154 release qualification remain open. See [matrix results](../../logs/opt/results/release-2026-12-08/2026-12-08-ecom-release-state-matrix.md).
 
 ## 2026-12-08 — Measure artifact identity reversion parity
 
@@ -119,7 +119,7 @@ See [analysis](analysis/artifact-admission-import-attribution.md) and [ACQ-020](
 
 ## 2026-12-08 — 08:08 release package matrix
 
-40/44 checks passed across 11 packages (known nanoid failure). Relative to previous expanded release, ten successful package cold medians sum to 31.457 s from 44.613 s (-29.49%); warm 22.353 s from 23.375 s (-4.37%). Ecom cold 18.552 -> 9.702 s; WCA small apparent regression requires repeats. Same Universe, dirty source, one cold/three warm, no perf report. Release executable digest matches pre-selected-opt snapshot; exact build-time source and separate feature-off qualification remain open. See [results](../../logs/opt/results/2026-12-08-archon-check-release-0808.md).
+40/44 checks passed across 11 packages (known nanoid failure). Relative to previous expanded release, ten successful package cold medians sum to 31.457 s from 44.613 s (-29.49%); warm 22.353 s from 23.375 s (-4.37%). Ecom cold 18.552 -> 9.702 s; WCA small apparent regression requires repeats. Same Universe, dirty source, one cold/three warm, no perf report. Release executable digest matches pre-selected-opt snapshot; exact build-time source and separate feature-off qualification remain open. See [results](../../logs/opt/results/release-2026-12-08/2026-12-08-archon-check-release-0808.md).
 
 
 ## 2026-12-08 — ACQ-022–024 selected slices

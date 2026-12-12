@@ -32,4 +32,4 @@ Preserved executable SHA-256: ad0f471f039532715f0dca34368423f9256013749e2795ca4f
 
 All 18 invocations passed. Check-only never publishes root authority; valid build artifact skips semantic capture, edits/corruption trigger checking. Measure's restored source generation key matches the original, but the artifact digest changes. Exact root freshness therefore remains a miss; investigate artifact section parity separately. E4 revert is confounded by the prior Measure artifact change. Full provider-locality and release regression qualification remain open.
 
-See [critical-path analysis](../../../plans/archon-check-performance-qualification/analysis/ecom-check-critical-path.md) and raw evidence directories `ecom-state-matrix-20261208-021434`, `ecom-dependency-edits-20261208-021719` under the qualification plan.
+See [critical-path analysis](../../../../plans/archon-check-performance-qualification/analysis/ecom-check-critical-path.md) and raw evidence directories `ecom-state-matrix-20261208-021434`, `ecom-dependency-edits-20261208-021719` under the qualification plan.

@@ -1,6 +1,6 @@
 # 08:08 release provenance and qualification follow-up
 
-2026-12-08, feat/const-data, dirty HEAD 89fa9338f45d5be29527602568db8453853e3abb. [Original matrix](../../../logs/opt/results/2026-12-08-archon-check-release-0808.md) · [selected slices](selected-importer-and-prior-acquisition.md) · [raw follow-up evidence](../evidence/2026-12-08-release-0808-followup/).
+2026-12-08, feat/const-data, dirty HEAD 89fa9338f45d5be29527602568db8453853e3abb. [Original matrix](../../../logs/opt/results/release-2026-12-08/2026-12-08-archon-check-release-0808.md) · [selected slices](selected-importer-and-prior-acquisition.md) · [raw follow-up evidence](../evidence/2026-12-08-release-0808-followup/).
 
 ## Provenance resolution
 

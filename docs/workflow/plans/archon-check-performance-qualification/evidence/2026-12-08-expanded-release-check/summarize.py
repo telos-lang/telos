@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Summarize completed samples and compare compatible successful checks only."""
 from pathlib import Path
-import json, re, statistics, datetime
+import json, re, statistics, datetime, os
 
 e = Path(__file__).resolve().parent
 repo = next(p for p in e.parents if (p / 'Cargo.toml').exists())
-out = repo / 'docs/workflow/logs/opt/results/2026-12-08-archon-check-release-expanded.md'
+out = repo / 'docs/workflow/logs/opt/results/release-2026-12-08/2026-12-08-archon-check-release-expanded.md'
 old = e / 'previous-baseline.md'
 names = ['ecom','cli','http','hypothesis','measure','testkit','nanoid','uuid','slotmap','weave','weave-composable-api']
 legacy = {}
@@ -39,10 +39,9 @@ def elapsed(p,state):
     s=p[state+'_samples'];return statistics.median(x['elapsed_ms'] for x in s) if s else None
 def codes(p,state):
     return ','.join(str(x['returncode']) for x in p[state+'_samples'])
-rel_e = '../../../../plans/archon-check-performance-qualification/evidence/'+e.name
-# results/ is under workflow/logs/opt; walk up three levels to workflow.
-rel_e = '../../../plans/archon-check-performance-qualification/evidence/'+e.name
-rel_acq = '../../../plans/archon-check-performance-qualification/evidence/acq-004-release-2026-12-07-235913'
+# Resolve report links from the dated results directory.
+rel_e = os.path.relpath(e, out.parent)
+rel_acq = os.path.relpath(e.parent/'acq-004-release-2026-12-07-235913', out.parent)
 lines = [
     '# Release `archon check` — expanded package benchmark',
     '',
@@ -61,7 +60,7 @@ lines = [
     '- Each sample is a new process. Each package has a temporary isolated package/path-dependency closure. One state-cold sample clears sandbox-local .telos and target; three state-warm samples reuse those products. All runs sequential; no CPU-cache flushing.',
     '- Duplicate measure entry in request is deduplicated. No developer package state is deleted.',
     '- Invocation: `archon check --toolchain <worktree> --manifest-path <sandbox-manifest> --target-dir <isolated-target> --offline --plain`.',
-    '- Earlier [full release baseline](2026-12-07-archon-check-release-baseline.md) used three cold and five warm samples, clearing target only. The historical comparison is descriptive (different compiler and source revisions, cold-state definition, sample counts, no baseline Universe hash); not a controlled A/B. The historical binary digest was recorded as `4231d58e7702a2b3ded9875cbf65acceaa18287d2e8523b74d41fdae8a3233c1`.',
+    '- Earlier [full release baseline](../release-2026-12-07/2026-12-07-archon-check-release-baseline.md) used three cold and five warm samples, clearing target only. The historical comparison is descriptive (different compiler and source revisions, cold-state definition, sample counts, no baseline Universe hash); not a controlled A/B. The historical binary digest was recorded as `4231d58e7702a2b3ded9875cbf65acceaa18287d2e8523b74d41fdae8a3233c1`.',
     '- Four common packages also compared with the [post-ACQ-004 release certification]('+rel_acq+'/COMPARISON.md) (3 cold / 5 warm, same isolated-state harness). Same Universe digest: '+str(acq['universe_sha256']==r['universe_sha256'])+'. Source revisions include local changes. Compare medians only for successful runs; failure timings are not successful-check speedups.',
     '',
     '## Comparison with previous full release baseline',

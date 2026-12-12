@@ -2,9 +2,9 @@
 
 Date: 2026-12-12
 Subplan: [Ticket 25](../../plans/compiler-optimization-next/25-register-type-roots-with-one-tree-search.md)
-Status: MEASURED_VERIFIED (focused slice only; broader qualification remains open)
+Status: MEASURED_VERIFIED (matched real-dependency debug qualification; release and remaining gates open)
 Source: separate `perf/compiler-optimization` worktree, HEAD `2419e4ca65bba68a88b657090739bd1ab9ddcf40` plus uncommitted implementation; not a claim that code is merged into `feat/const-data`.
-Evidence: [opt25-entry.log](../../../../../compiler-optimization/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/opt25-entry.log), [opt25-scale.log](../../../../../compiler-optimization/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/opt25-scale.log), [opt25-26-recheck.log](../../../../../compiler-optimization/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/opt25-26-recheck.log).
+Evidence: [opt25-entry.log](results/debug-2026-12-12/opt25-entry.log), [opt25-scale.log](results/debug-2026-12-12/opt25-scale.log), [opt25-26-recheck.log](results/debug-2026-12-12/opt25-26-recheck.log).
 
 ## Problem and implemented change
 
@@ -22,6 +22,16 @@ Production projection stage attribution, non-unique workloads, full graph export
 
 ## Qualification environment and provenance
 
-Debug development runs on the connected Mac, shared target directory `$HOME/telos-perf-targets/archon-perf-observability-debug`. Concurrent compiler/tuple work may affect timings. Pinned Universe where used: SHA-256 `3574271b8ee55421f75dcf127b86f2518b1771c961280ed87fe771ed266c799e`, 42,979,149 bytes. Full release, quiet-host and cross-ticket integration certification are not claimed. Raw evidence links point to the sibling optimization worktree; preserve that evidence when integrating.
+Debug development runs on the connected Mac, shared target directory `$HOME/telos-perf-targets/archon-perf-observability-debug`. Concurrent compiler/tuple work may affect timings. Pinned Universe where used: SHA-256 `3574271b8ee55421f75dcf127b86f2518b1771c961280ed87fe771ed266c799e`, 42,979,149 bytes. Full release, quiet-host and cross-ticket integration certification are not claimed. Raw evidence is archived locally under results/debug-2026-12-12; the originating sibling optimization worktree is preserved.
 
-Baseline semantic compile issue: two missing data_semantics arguments in checked_body_roundtrip.rs; prior focused builds used None as a temporary shim, not a semantic fix. At log collection the optimization worktree again contains those two edits; do not treat it as a clean reconciled baseline.
+Baseline semantic compile issue: two missing data_semantics arguments in checked_body_roundtrip.rs; prior focused builds used None as a temporary shim, not a semantic fix. The subsequent matched qualification temporarily applied the same shim and verified its restoration. The unmodified baseline still requires reconciliation; no Stable Tuples fix is claimed.
+
+## Matched package qualification — follow-up
+
+The package writer now records a dedicated root-registration phase, with a perf-observability-only original get/insert reference path. Restoring the original projection scans gives 756.801 ms root registration versus 439.761 ms optimized across three packages (41.9% lower); the all-scan reference gives 760.827 ms. Root registration is nested in compiler projection; do not add its saving to the 22.9% combined projection reduction.
+
+All eight matched checks succeeded. Module world, semantic world, query image, executable and attribute sections are byte-identical in the second paired comparison; Testkit and Hypothesis runtime METADATA still differ, including prior reference-arm container variability. This remains an open full-container determinism gate, not an established regression from root registration.
+
+Remaining: allocation-budget and broad export qualification, full metadata determinism and release.
+
+See [combined qualification](2026-12-12-compiler-matched-dependency-qualification.md), [raw qualification report](results/debug-2026-12-12/qualification/README.md), [detailed samples](results/debug-2026-12-12/qualification/dependency-control/samples.json), and [repeat samples](results/debug-2026-12-12/qualification/dependency-repeat/samples.json). This follow-up supersedes the earlier status and completed gates above.

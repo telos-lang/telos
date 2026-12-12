@@ -2,9 +2,9 @@
 
 Date: 2026-12-12
 Subplan: [Ticket 23](../../plans/compiler-optimization-next/23-join-lowering-bindings-by-source-site.md)
-Status: MEASURED_VERIFIED (focused slice only; broader qualification remains open)
+Status: MEASURED_VERIFIED (matched real-dependency debug qualification; release and remaining gates open)
 Source: separate `perf/compiler-optimization` worktree, HEAD `2419e4ca65bba68a88b657090739bd1ab9ddcf40` plus uncommitted implementation; not a claim that code is merged into `feat/const-data`.
-Evidence: [opt28-23-join.log](../../../../../compiler-optimization/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/opt28-23-join.log), [opt28-23-recheck.log](../../../../../compiler-optimization/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/opt28-23-recheck.log).
+Evidence: [opt28-23-join.log](results/debug-2026-12-12/opt28-23-join.log), [opt28-23-recheck.log](results/debug-2026-12-12/opt28-23-recheck.log).
 
 ## Problem and implemented change
 
@@ -22,6 +22,16 @@ Actual package lowering, collision/owner coverage, allocation and release. No en
 
 ## Qualification environment and provenance
 
-Debug development runs on the connected Mac, shared target directory `$HOME/telos-perf-targets/archon-perf-observability-debug`. Concurrent compiler/tuple work may affect timings. Pinned Universe where used: SHA-256 `3574271b8ee55421f75dcf127b86f2518b1771c961280ed87fe771ed266c799e`, 42,979,149 bytes. Full release, quiet-host and cross-ticket integration certification are not claimed. Raw evidence links point to the sibling optimization worktree; preserve that evidence when integrating.
+Debug development runs on the connected Mac, shared target directory `$HOME/telos-perf-targets/archon-perf-observability-debug`. Concurrent compiler/tuple work may affect timings. Pinned Universe where used: SHA-256 `3574271b8ee55421f75dcf127b86f2518b1771c961280ed87fe771ed266c799e`, 42,979,149 bytes. Full release, quiet-host and cross-ticket integration certification are not claimed. Raw evidence is archived locally under results/debug-2026-12-12; the originating sibling optimization worktree is preserved.
 
-Baseline semantic compile issue: two missing data_semantics arguments in checked_body_roundtrip.rs; prior focused builds used None as a temporary shim, not a semantic fix. At log collection the optimization worktree again contains those two edits; do not treat it as a clean reconciled baseline.
+Baseline semantic compile issue: two missing data_semantics arguments in checked_body_roundtrip.rs; prior focused builds used None as a temporary shim, not a semantic fix. The subsequent matched qualification temporarily applied the same shim and verified its restoration. The unmodified baseline still requires reconciliation; no Stable Tuples fix is claimed.
+
+## Matched package qualification — follow-up
+
+Production refinement: filter the attachment stream first; zero nonempty attachments perform no scan, exactly one uses the direct scan, and two or more lazily build the reverse index. Preserve source-site authority and original occurrence-order replay.
+
+The matched three-package workload reduces target lookups from 541,502 to 23,878 (95.59%) with all 4,447 occurrence writes retained. Restoring the old root-registration and binding scans together yields 4,240.785 ms compiler projection versus 3,271.289 ms optimized (22.9% lower). This is a combined Ticket 23/25/28 result, not an isolated Ticket 23 timing. Final synthetic ordered-join regression passed: 172.985 → 18.630 ms including index construction.
+
+All three executable sections and semantic/query/module/attribute sections match in the second matched pair. Remaining: allocation budgets, broader incremental edit/revert, metadata determinism and release.
+
+See [combined qualification](2026-12-12-compiler-matched-dependency-qualification.md), [raw qualification report](results/debug-2026-12-12/qualification/README.md), [detailed samples](results/debug-2026-12-12/qualification/dependency-control/samples.json), and [repeat samples](results/debug-2026-12-12/qualification/dependency-repeat/samples.json). This follow-up supersedes the earlier status and completed gates above.
