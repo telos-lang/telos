@@ -43,3 +43,184 @@ For a stable complete fixture require one full registration per participating ph
 ## Delivery gate
 
 Planning only, 2026-12-12. Source inspected in dirty `feat/const-data` at `c444b3e7670c`. Recheck the named symbols and baseline before implementation. Use one focused discriminator during development. Defer workspace certification. On adoption, track the decision, baseline failures and results in the owning checkpoint, then leave a walkthrough and handoff with unresolved risks. Stop for any change to semantic authority, observable errors or the equality oracle.
+
+## Current-tree implementation blueprint (2026-12-12)
+
+This blueprint pins the implementation to the live tree at `2419e4ca65bb`. Preserve `CheckingContext::new` as the fresh semantic oracle; this ticket adds scoped reuse only.
+
+### Files and symbols
+
+Primary implementation:
+
+- `telos-semantic/src/checker/context.rs`
+  - `NativeSignatureDispatch`
+  - `NativeSignatureContextCache`
+  - `CheckingContext::new`
+  - `CheckingContext::new_for_signature`
+  - `CheckingContext::new_with_dispatch_ref`
+- `telos-semantic/src/session.rs`
+  - trait-surface construction around the current direct constructor near line 6637
+  - conformance-head resolution around line 8591
+  - inherent-impl target resolution around line 9084
+  - initial body-pass inherent-target resolution around line 10999
+
+Focused cache tests stay in `checker/context.rs`. Semantic differential tests belong in the existing session/incremental suites.
+
+### 1. Generalize the existing signature cache
+
+Rename the private cache so it describes reuse outside signature formation:
+
+```rust
+pub(crate) struct NativeCheckingContextCache<'d> {
+    declarations: &'d DeclarationTypeTable,
+    complete: Option<NativeDispatchSnapshot>,
+    incomplete: Option<NativeDispatchSnapshot>,
+    name_resolver: Option<&'d LinkedTypeResolver>,
+    availability_definitions: Option<Arc<StaticDefinitionTable>>,
+    availability: HashMap<ModuleId, bool>,
+}
+
+struct NativeDispatchSnapshot {
+    dispatch: SurfaceDispatchResolver,
+    binders: Vec<(TypeParameterId, TypeParameterData)>,
+    store_id: TypeStoreId,
+    types: usize,
+    kinds: usize,
+    parameters: usize,
+}
+```
+
+Keep the current store-prefix validity contract. A hit remains legal only when:
+
+```rust
+cached.store_id == store.id()
+    && cached.types <= store.type_count()
+    && cached.kinds <= store.kind_count()
+    && cached.parameters <= store.parameter_count()
+    && cached.binders.iter().all(|(id, data)| {
+        store.intern_type_parameter(data.clone()) == *id
+    })
+```
+
+Rollback, truncation, a divergent store clone, replaced declarations or changed availability authority must reconstruct instead of guessing compatibility.
+
+### 2. Add one cache-aware context constructor
+
+Keep `CheckingContext::new` unchanged. Add:
+
+```rust
+pub(crate) fn new_with_native_cache(
+    store: &'a mut TypeStore,
+    hierarchy: &'a dyn TypeHierarchy,
+    resolver: &'a dyn TypeResolver,
+    name_resolver: &dyn TypeResolver,
+    declarations: &'a DeclarationTypeTable,
+    current_module: ModuleId,
+    cache: Option<&'a mut NativeCheckingContextCache<'_>>,
+) -> Self
+```
+
+The hit branch borrows the cached `SurfaceDispatchResolver` through `new_with_dispatch_ref`. The miss branch delegates to the existing fresh constructor behavior. Do not clone the dispatch on the ordinary hit path.
+
+Make `new_for_signature` a thin compatibility wrapper over this constructor while existing callers migrate.
+
+### 3. Create one cache per compatibility phase
+
+In `SemanticWorkspaceSession::update_candidate_with_budget_and_cancel_and_delta`, introduce separate cache instances rather than one cache spanning the whole update:
+
+```rust
+let mut trait_surface_native_cache =
+    NativeCheckingContextCache::with_linked_resolver(&declarations, &resolver);
+
+let mut conformance_native_cache =
+    NativeCheckingContextCache::with_linked_resolver(&declarations, &resolver);
+
+let mut first_body_native_cache =
+    NativeCheckingContextCache::with_linked_resolver(&declarations, &resolver);
+```
+
+Use them as follows:
+
+- trait-surface cache: context used by `build_trait_surface`;
+- conformance cache: both `resolve_conformance_head` and `resolve_inherent_impl_target` during impl/conformance admission;
+- first-body cache: inherent-target resolution before first-pass member analysis.
+
+Do not bridge caches across phase boundaries. The surrounding TypeStore and semantic tables can grow between those phases, and phase-local ownership makes invalidation auditable.
+
+### 4. Preserve per-context mutation
+
+The cached dispatch is read-only authority. Diagnostics, scopes, source attachments, data/enum/field facts, observations, flow state and control remain on the individual `CheckingContext`.
+
+If a checker registers a nested/local declaration, detach via the existing `DispatchAccess` copy-on-write mechanism. A cached dispatch must never be mutated in place.
+
+### 5. Instrument exact reuse and rebuild causes
+
+Add bounded perf tags/counters for:
+
+```rust
+enum NativeDispatchOrigin {
+    Signature,
+    TraitSurface,
+    Conformance,
+    InitialBody,
+}
+
+enum NativeDispatchReuseMiss {
+    Empty,
+    StoreIdentityChanged,
+    TypePrefixShrank,
+    KindPrefixShrank,
+    ParameterPrefixShrank,
+    BinderReplayChanged,
+    AvailabilityAuthorityChanged,
+}
+```
+
+Record separately:
+
+- availability checks and hits;
+- full native registrations;
+- complete versus incomplete entries;
+- binder replay count/time;
+- dispatch detach count;
+- cache hits/misses by origin.
+
+Do not use formatted module/source strings as unbounded perf labels.
+
+### 6. Differential tests
+
+Extend the existing native-cache tests in `checker/context.rs` with:
+
+1. complete authority;
+2. incomplete authority;
+3. complete/incomplete availability transition;
+4. replaced static-definition authority;
+5. append-only TypeStore growth;
+6. store rollback/truncation;
+7. divergent TypeStore clone;
+8. binder replay after unrelated interning;
+9. local dispatch copy-on-write detachment.
+
+Add semantic fixtures with 1, 32 and 256 independent conformances, generic trait members, computed record keys, guarded/rejected conformances and failed-edit → revert. Compare fresh and cached paths for diagnostics, conformance heads, witness plans, callable signatures, source attachments and canonical products.
+
+### 7. Implementation order
+
+1. Rename/generalize the existing signature cache without changing behavior.
+2. Add `new_with_native_cache` and route signature construction through it.
+3. Add conformance-phase reuse first; it is the largest historically measured cohort.
+4. Add initial-body reuse.
+5. Add trait-surface reuse.
+6. Differentially test each phase independently.
+7. Keep only scopes that reduce total semantic-update and command wall time.
+
+### Completion discriminator
+
+For a stable fixture with N conformances, require:
+
+```text
+full native registrations in conformance phase = 1
+checker contexts                                = O(N)
+semantic products / diagnostics                 = identical to fresh path
+```
+
+The optimization changes registration frequency, not semantic context count or observable authority.

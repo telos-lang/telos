@@ -45,3 +45,121 @@ On a known acyclic fixture require one expensive consumer execution after its pr
 ## Delivery gate
 
 Planning only, 2026-12-12. Source inspected in dirty `feat/const-data` at `c444b3e7670c`. Recheck the named symbols and baseline before implementation. Use one focused discriminator during development. Defer workspace certification. On adoption, track the decision, baseline failures and results in the owning checkpoint, then leave a walkthrough and handoff with unresolved risks. Stop for any change to semantic authority, observable errors or the equality oracle.
+
+
+## Current-tree implementation blueprint (2026-12-12)
+
+Do not begin by reordering bodies. First make every repeated provider execution explainable. Scheduling hints may only use semantic dependencies already observed or exact routes already resolved by the canonical compiler.
+
+### Files and symbols
+
+- `telos-semantic/src/session.rs`
+  - initial callable-body pass
+  - convergence work/frontier
+  - `publish_callable_body_validation`
+- `telos-semantic/src/db/query.rs`
+  - callable-body lifecycle/reuse/provider dispatch
+- dependency index APIs in `telos-semantic/src/db`
+- semantic integration/convergence tests
+
+### 1. Add an attempt-cause ledger
+
+Record one bounded trace record per actual provider entry:
+
+```rust
+struct BodyAttemptTrace {
+    callable: CallableId,
+    ordinal: u32,
+    phase: BodyAttemptPhase,
+    input_fingerprint: InputFingerprint,
+    declared_contract: Option<ProductFingerprint>,
+    effective_contract: Option<ProductFingerprint>,
+    trigger: Option<QueryKey>,
+    blocked_owner: Option<QueryKey>,
+    observation_delta_count: u32,
+    outcome: BodyAttemptOutcome,
+}
+```
+
+Do not retain the full observation graph in production telemetry. Detailed test/diagnostic builds may associate the first changed observation and counts.
+
+Classify every later attempt as one of:
+
+- changed source/input;
+- changed observed producer;
+- newly current equal evidence;
+- prior blocked prerequisite now available;
+- retry after required invalidation;
+- unexplained.
+
+An unexplained cohort blocks scheduling changes.
+
+### 2. Derive ordering hints from existing dynamic authority
+
+For a body with known reverse/forward dependency evidence, derive producer precedence only from exact `QueryKey` relationships already stored by the semantic DB.
+
+Use canonical resolver results only when they already identify an exact producer. Do not infer a call graph from selector text.
+
+For a true cold body with no evidence, preserve source order until its first execution discovers dependencies.
+
+### 3. Schedule the acyclic portion stably
+
+Build a temporary per-update body scheduling graph from known dirty producer edges.
+
+Use a stable topological order whose tie-breaker is the current source/canonical body order. For strongly connected components, keep the existing deterministic convergence loop and ordering.
+
+Do not use a graph cycle as permission to suppress an execution.
+
+### 4. Coalesce wakeups while known producers remain dirty
+
+Represent a parked consumer with the producer versions it is waiting for:
+
+```rust
+struct PendingBodyWake {
+    consumer: CallableId,
+    pending: BTreeMap<QueryKey, ProductFingerprint>,
+}
+```
+
+If several already-known dirty producers transition before the consumer runs, enqueue the consumer once after the pending set settles.
+
+If any producer transitions again after the consumer's recorded version, wake it again. Equal product values with a changed observation frontier are not automatically suppressible.
+
+Blocked exact static owners continue through the current demand driver.
+
+### 5. Preserve publication and budget semantics
+
+Body providers still publish through the existing query APIs. Scheduling changes only when work becomes runnable; it does not predeclare success.
+
+Preserve:
+
+- canonical allocation/identity order;
+- first terminal diagnostic;
+- query/SCC budget charging;
+- cancellation points;
+- failed-revision recovery.
+
+If stable reordering changes any of those on a fixture, constrain the optimization to coalescing within the original order for that class.
+
+### 6. Tests
+
+Create:
+
+- reversed producer→expensive-consumer chain;
+- fan-in diamond;
+- mutually recursive inferred-return SCC;
+- witness acceptance/rejection transition;
+- guarded competing candidates;
+- blocked static demand;
+- module-value read;
+- equal producer value with changed dependency frontier.
+
+For the acyclic known-edge fixture, require one expensive consumer provider execution after all known dirty producers settle.
+
+Compare normalized products, observations, diagnostics, exported stable identities and terminal ordering to the original scheduler.
+
+### 7. Remeasure after ticket 03
+
+Ticket 03 removes native-dispatch setup from many body-related contexts. Recompute later-attempt time after that lands; do not apply the historical 396.8 ms opportunity unchanged.
+
+Report later executions by classified cause and avoided checker/post-publication time. Defer cohorts whose repeats are semantically required.

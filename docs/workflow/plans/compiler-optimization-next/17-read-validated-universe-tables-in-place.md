@@ -45,3 +45,124 @@ A future prevalidated installation would require an independently authenticated 
 ## G1 — Decision
 
 Compare eager, indexed owned bytes and indexed immutable mapping separately. Use the existing loader allocation census, source-denied checks, forced reads of every row in reverse order, random lookup parity, concurrent readers, cancellation, generation replacement and a corrupt unused final row. Require identical error and budget behavior, deterministic identity allocation and no later discovery of invalidity. Measure first use, complete command, peak and steady memory, faults and teardown under both file-cache states. Include immediate full build and many distinct imports. Reject work merely shifted past the loader timer. Advance one family at a time under the [shared gates](evidence-and-latency-budgets.md).
+
+
+## Current-tree implementation blueprint (2026-12-12)
+
+Treat this as a representation research program, not a loader micro-optimization. Mapping the existing file without changing consumers is explicitly out of scope; prove one immutable row family with owned pinned bytes first.
+
+### Files and symbols
+
+- `telos-core/src/modules/canonical_artifact.rs`
+  - Universe loader and formal-image construction
+- `telos-compiler-artifact/src/semantic/world.rs`
+  - canonical decode/validation
+- `telos-semantic/src/artifact/import.rs`
+  - eager semantic materialization/import
+- `telos-semantic/src/canonical_image.rs`
+  - immutable formal/query readers
+- executable validator callers that consume formal rows
+
+### T1. Add a demand census before representation changes
+
+Instrument first and subsequent reads of imported semantic/formal families by operation. Separate reads performed solely for validation from reads required later by compilation, query reconstruction, executable validation or reflection.
+
+At minimum census:
+
+- callable analysis rows;
+- callable binding/formal ranges;
+- static callable body records;
+- Tuple observation/static facts;
+- module static bindings;
+- formal rows traversed by executable authority.
+
+Hold out a full-build lane. If a row family is effectively fully consumed after validation, lazy materialization is unlikely to win for that family.
+
+### T2. Prove one derived immutable family with a validated byte directory
+
+Begin with a pure derived lookup family such as admitted callable binding ranges. Add:
+
+```rust
+struct ValidatedRowDirectory {
+    bytes: Arc<[u8]>,
+    rows: Vec<RowSpan>,
+}
+
+#[derive(Clone, Copy)]
+struct RowSpan {
+    offset: u32,
+    len: u32,
+}
+```
+
+Use `usize`/larger offsets if section limits require them; overflow checks must remain explicit.
+
+The directory is tied to exact immutable owned section bytes. No raw pointers, native Rust layout casts, serialized addresses or native TypeStore IDs are stored.
+
+### T2. Keep validation eager and complete
+
+During the existing bounded decode, validate every row—including rows never later requested—for:
+
+- counts/length arithmetic;
+- tags/schema;
+- text/owner identity;
+- uniqueness/order;
+- cross-row references;
+- exact section consumption;
+- allocation/depth limits.
+
+A corrupt unused final row must still reject the artifact before publication.
+
+The row directory may delay only pure projection/materialization after validity is already established.
+
+### T2. Add borrowed lookup before memoization
+
+Expose a generation-tied read API that decodes the selected validated row from its span and returns a borrowed/temporary portable view. Compare hit, miss and complete iteration order to the eager table.
+
+Only after repeat-read measurements justify it may a bounded generation-local memo cache materialized native projections.
+
+Old generations retain their `Arc<[u8]>` until the last reader exits.
+
+### T3. Factor decode into a shared row visitor
+
+If one-family T2 succeeds, factor canonical semantic decode so eager materialization and byte-backed validation share the same parser/visitor:
+
+```rust
+trait SemanticRowVisitor {
+    fn visit_row(&mut self, ordinal: u32, row: ValidatedPortableRow<'_>) -> Result<(), ArtifactError>;
+}
+```
+
+One visitor builds today's eager object graph. Another builds validated row directories plus the minimum relocation/index state.
+
+Do not maintain two independent validators.
+
+### T3. Keep identity-affecting work eager
+
+Any operation that can:
+
+- allocate canonical type/static identities;
+- change identity allocation order;
+- create required dependencies;
+- consume semantic allocation/query budgets;
+- reject the artifact;
+
+remains eager before publication.
+
+Lazy materialization is limited to deterministic pure projections from already validated portable facts.
+
+### T4. Consider a new installed format only after measured success
+
+If rebuilding row directories each load dominates, propose a versioned artifact section with fixed-width little-endian offsets and sorted stable-owner keys. This is a separate durable-format decision.
+
+An mmap/read-only file descriptor is not by itself immutable authority. Use owned bytes unless the host storage abstraction can prove the exact byte sequence cannot change for the lifetime of readers.
+
+A future prevalidation attestation is also a separate trust design and does not belong in T1-T3.
+
+### Tests and stop conditions
+
+Compare eager and byte-backed paths with reverse-order full enumeration, random lookup parity, concurrent readers, cancellation, generation replacement, low allocation limits and corruption in an otherwise unused final row.
+
+Require identical first rejection, budget behavior and canonical identity allocation. Measure complete command wall time, first-use latency, RSS and page faults; reject any family that merely shifts eager work into later compiler phases.
+
+Advance one family at a time. Tickets 09, 14 and 15 remain preferred if they remove enough load time without changing the semantic representation.

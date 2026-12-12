@@ -28,3 +28,161 @@ Require zero provider entries for demonstrably unaffected bodies in a fixed inde
 ## Delivery gate
 
 Planning only, 2026-12-12. Source inspected in dirty `feat/const-data` at `c444b3e7670c`. Recheck the named symbols and baseline before implementation. Use one focused discriminator during development. Defer workspace certification. On adoption, track the decision, baseline failures and results in the owning checkpoint, then leave a walkthrough and handoff with unresolved risks. Stop for any change to semantic authority, observable errors or the equality oracle.
+
+
+## Current-tree implementation blueprint (2026-12-12)
+
+Implement this after the body-edit floor corrections in tickets 19-T1 and 06. The first proof is an in-process package owner; IPC/process retention belongs to ticket 01.
+
+### Files and symbols
+
+- `telos-core/src/modules/compile_session.rs`
+  - `ProgramCompilationSession` as architectural precedent only
+- `telos-core/src/modules/package_image.rs`
+  - `check_resolved_root_with_seed`
+  - `capture_resolved_root_in_mode`
+- `telos-core/src/modules/compile.rs`
+  - `link_analyze_finalize_for_package_image`
+- `telos-modules/src/session.rs`
+  - `WorkspaceModuleSession`
+  - `WorkspaceSourceBatchMutation`
+- `telos-semantic/src/session.rs`
+  - `SemanticWorkspaceSession`
+  - canonical delta update path
+- package plan-parity/incremental tests
+
+### 1. Introduce a package-owned retained session
+
+Add a core-internal owner:
+
+```rust
+struct RetainedPackageCheckSession {
+    compatibility: PackageSessionCompatibility,
+    module_session: WorkspaceModuleSession,
+    semantic_session: SemanticWorkspaceSession,
+    successful_revision: Option<SuccessfulPackageRevision>,
+    working_revision: WorkingPackageRevision,
+}
+```
+
+`PackageSessionCompatibility` binds:
+
+- admitted external semantic base;
+- project mapping and package identity;
+- entry module/target;
+- product request;
+- availability contract;
+- compile and attribute execution modes;
+- validation/query limits;
+- toolchain/Universe identity.
+
+Any incompatible change discards the owner and starts cold.
+
+### 2. Initialize from the real package graph, not the fixture model
+
+`ProgramCompilationSession` demonstrates retained module+semantic sessions but its synthetic identity and Universe-only import restriction are not reusable here.
+
+Create the initial `WorkspaceModuleSession` from the actual package discovery result:
+
+- resolved package project IDs;
+- package-owned source roots;
+- external module authority from the admitted closure;
+- exact import products/aliases;
+- real entry and runtime reachability.
+
+Before using incremental updates, compare this initial session's interfaces, imports, linked modules and semantic finalization against the existing cold package path.
+
+### 3. Route source changes through the canonical module mutation API
+
+For a retained request, parse/identify changed package sources and construct the same `WorkspaceSourceBatchMutation` records used by ordinary module-session updates.
+
+The first supported mutation class is one existing source file with unchanged discovery membership and unchanged dependency closure.
+
+Advance module generation exactly once per accepted batch. Feed the resulting module update into the retained `SemanticWorkspaceSession` through its normal delta-aware update API.
+
+Do not mutate semantic shards or DB products directly from package code.
+
+### 4. Retain semantic DB/store/static authority in place
+
+The retained owner keeps:
+
+- `SemanticDb` query/product state;
+- `TypeStore` lineage;
+- static values/definitions attached to the session;
+- module semantic shards;
+- observed dependency edges;
+- working module mutation history.
+
+Do not reconstruct the session from a canonical snapshot after every edit. Snapshot/artifact resume remains a separate control path.
+
+### 5. Re-run required package finalization
+
+Incremental semantic reuse does not imply reusable package success. After every accepted semantic update run the ordinary required finalization for the selected check product:
+
+- executable/runtime requirement projection where required by check semantics;
+- link finalization;
+- owned diagnostic rejection;
+- package/source identity calculation needed by the command;
+- availability and source-ownership checks.
+
+Only work proven unnecessary by an existing exact product may be skipped.
+
+### 6. Separate last successful state from the working revision
+
+`successful_revision` contains the last fully successful check result and source/input identity.
+
+`working_revision` may contain a failed semantic edit and pending delta state.
+
+Rules:
+
+- semantic failure may retain the working session only when the canonical pending-delta mechanism completely describes the failed mutation;
+- uncertain link/finalization/cancellation failure discards the working owner or restores from a proven checkpoint;
+- no incoming request may observe half-published state;
+- a later valid edit after failure must compare against the real working source revision, not pretend the failed edit never happened.
+
+### 7. Expand mutation coverage in stages
+
+Enable in order:
+
+1. one private body replacement;
+2. multiple body replacements in one batch;
+3. inferred public result/signature change;
+4. deletion/re-add;
+5. source rename/location change;
+6. import change and newly present/absent candidate;
+7. reachability/topology change.
+
+Each new class remains cold-fallback until its discovery/delta completeness is demonstrated against a fresh analysis.
+
+### 8. Package-session API
+
+Expose a narrow core continuation used by ticket 18:
+
+```rust
+impl RetainedPackageCheckSession {
+    fn update_and_check(
+        &mut self,
+        request: &ValidatedPackageCheckRequest,
+        mutations: PackageSourceMutations,
+        cancel: &CancellationToken,
+    ) -> Result<RetainedPackageCheckResult, PlanExecutionError>;
+}
+```
+
+The request carries already-authenticated external closure authority. The method does not build dependencies, reload Universe or publish package artifacts.
+
+### 9. Differential tests
+
+For each revision, run three arms over identical bytes:
+
+1. fresh package check;
+2. retained package check;
+3. test-only normalized semantic comparison.
+
+Exercise unchanged sibling offset shift, private body edit, inferred public result change, added missing candidate, witness removal, static-key change, bad edit → different valid edit, deletion, cancellation and revert.
+
+Compare diagnostics/ranges, semantic products, observed edges, projected requirements and finalization failures.
+
+### Completion discriminator
+
+In an independent-module fixture, editing one private body must produce zero actual provider entries for demonstrably unaffected sibling bodies. A changed inferred result must still wake every actual consumer. Report module rebuilds, provider executions, finalization cost and retained RSS separately.

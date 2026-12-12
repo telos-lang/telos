@@ -33,3 +33,143 @@ For the warm Ecom shape require three decodes across seven occurrences if full-b
 ## Delivery gate
 
 Planning only, 2026-12-12. Source inspected in dirty `feat/const-data` at `c444b3e7670c`. Recheck the named symbols and baseline before implementation. Use one focused discriminator during development. Defer workspace certification. On adoption, track the decision, baseline failures and results in the owning checkpoint, then leave a walkthrough and handoff with unresolved risks. Stop for any change to semantic authority, observable errors or the equality oracle.
+
+
+## Current-tree implementation blueprint (2026-12-12)
+
+The cache belongs to one command/toolchain transaction, not global process state. Cache only portable decode results; every receiving package set reruns native composition and scope-sensitive validation.
+
+### Files and symbols
+
+- `telos-core/src/toolchain/execute.rs`
+  - command/build execution context
+  - `realize_graph`
+- `telos-core/src/modules/package_executable.rs`
+  - `admit_package_set_with_target`
+- `telos-core/src/modules/telosc_compiler_wire.rs`
+  - `StagedTeloscCompilerWire::decode`
+  - composition APIs
+- `archon/src/build.rs` / scheduler call chain to thread the transaction
+
+### 1. Add a command-scoped decode transaction
+
+Introduce:
+
+```rust
+struct ArtifactDecodeTransaction {
+    entries: BTreeMap<PortableDecodeKey, Arc<DecodedPortableArtifact>>,
+    resident_bytes: usize,
+    limit: usize,
+}
+
+struct PortableDecodeKey {
+    bytes_digest: ArtifactDigest,
+    bytes_len: usize,
+    decoder_policy: DecoderPolicyIdentity,
+    limits: ValidationLimitsIdentity,
+}
+```
+
+The digest is only an index key. Before a cache hit is accepted, prove the exact byte sequence is equal or the two occurrences share an authenticated immutable buffer identity.
+
+A header/package digest alone is insufficient.
+
+### 2. Cache an immutable portable result only
+
+Define a result with no receiving-world/native IDs:
+
+```rust
+struct DecodedPortableArtifact {
+    wire: StagedTeloscCompilerWireOwned,
+    transport: AuthenticatedSectionOffsets,
+    charge: DecodeCharge,
+    source_bytes: Arc<[u8]>,
+}
+```
+
+Use actual live owned types where available. Avoid self-referential borrows: section offsets refer into the retained `Arc<[u8]>`.
+
+Change composition/metadata consumers to borrow shared immutable decoded fields rather than deep-cloning on every hit.
+
+### 3. Preserve logical allocation-budget behavior
+
+Capture the decoder's successful logical charge:
+
+```rust
+struct DecodeCharge {
+    committed_bytes: usize,
+    peak_child_requirement: usize,
+}
+```
+
+On a hit, replay the same charge transactionally against the receiving command's current budget.
+
+If the remaining allowance is too small, if child-boundary equivalence is uncertain, or if policy/limits differ, run the original decoder from the current pristine budget instead of treating the cached object as free.
+
+A cached decode must not convert a historical `AllocationBudget` failure into success.
+
+### 4. Rerun receiving-set validation and composition
+
+After portable reuse, still perform in actual admission order:
+
+- duplicate package claims;
+- project/namespace/version authority;
+- prefix catalog registration;
+- stable-to-native relocation;
+- query authority;
+- executable capability checks;
+- private-entry validation;
+- proof/external-owner validation.
+
+Do not cache a composed semantic base by package digest alone.
+
+### 5. Thread one transaction through the whole Archon command
+
+Create the transaction at the core executor boundary and pass it through dependency builds, standalone root realization and workspace scheduling.
+
+When a dependency artifact is newly produced during the command, insert its exact published bytes into the same transaction after successful validation so later plans can reuse its portable decode.
+
+Bound resident bytes separately from logical budget replay. Eviction is permitted; a miss simply decodes again.
+
+### 6. Add concurrent coalescing only after serial parity
+
+After the serial cache is proven, optionally add:
+
+```rust
+enum DecodeEntry {
+    Ready(Arc<DecodedPortableArtifact>),
+    Decoding(DecodeWaitHandle),
+}
+```
+
+One producer decodes identical bytes while waiters sleep without holding the cache lock. Cancellation or failure removes the in-progress entry and wakes waiters to retry/fail according to normal ordering.
+
+Do not make coalescing a prerequisite for the first delivery.
+
+### Tests
+
+Cover:
+
+- identical digest and identical bytes;
+- same header digest but altered padding/full bytes;
+- truncated section;
+- changed validation limits;
+- allocation budget exactly sufficient and one byte short;
+- same artifact in different receiving prefixes;
+- wrong package claim;
+- duplicate claim;
+- invalid member after earlier cached successes;
+- cancellation;
+- concurrent waiters after the serial implementation lands.
+
+### Completion discriminator
+
+For the historical warm Ecom shape, when exact byte equality and compatible budget policy are proven:
+
+```text
+artifact occurrences = 7
+physical portable decodes = 3
+native/package-set compositions = unchanged and per receiving plan
+```
+
+Report retained bytes, bytes compared/hashed and budget fallbacks; reject a cache whose deep clones erase the decode saving.

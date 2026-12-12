@@ -27,3 +27,125 @@ Report accepted worker coverage by **checker time**, wasted attempts, longest ch
 ## Delivery gate
 
 Planning only, 2026-12-12. Source inspected in dirty `feat/const-data` at `c444b3e7670c`. Recheck the named symbols and baseline before implementation. Use one focused discriminator during development. Defer workspace certification. On adoption, track the decision, baseline failures and results in the owning checkpoint, then leave a walkthrough and handoff with unresolved risks. Stop for any change to semantic authority, observable errors or the equality oracle.
+
+
+## Current-tree implementation blueprint (2026-12-12)
+
+Do not add threads to the current checker loop directly. First extract a serial `prepare → speculative evaluate → ordered commit` contract and prove it with one inline worker. Concurrency is the final step, not the first.
+
+### Files and symbols
+
+- `telos-semantic/src/session.rs`
+  - initial module-function/body pass
+  - convergence coordinator
+- `telos-semantic/src/db/query.rs`
+  - callable-body preparation/reuse/provider/publication
+- `telos-semantic/src/types/store.rs`
+  - `fork_from_baseline`
+- checker body/inference result types used by callable analysis
+- semantic parallelism/determinism tests
+
+### 1. Extract a serial prepared-work record
+
+At the current logical position, after reuse/currentness decisions but before provider execution, form:
+
+```rust
+struct PreparedBodyWork {
+    ordinal: u32,
+    key: QueryKey,
+    callable: CallableId,
+    input_fingerprint: InputFingerprint,
+    frozen_inputs: FrozenBodyInputs,
+}
+```
+
+`FrozenBodyInputs` must contain every read-only input required by evaluation: source/body/range, declared contract, generic/receiver state, hierarchy/resolver snapshot or immutable view, dispatch, module/link/availability facts and exact semantic observation authority generation.
+
+If any input is mutable or cannot be frozen completely, mark the body ineligible and execute the existing serial query.
+
+Preparation remains serial and must not discard or mutate future products early just to build a batch.
+
+### 2. Run speculative evaluation inline first
+
+Add a worker-local evaluation function:
+
+```rust
+fn evaluate_prepared_body(
+    work: &PreparedBodyWork,
+    store: &TypeStore,
+    cancel: &CancellationToken,
+) -> SpeculativeBodyResult;
+```
+
+Start by calling it inline on the coordinator thread. Its result contains no published query state:
+
+```rust
+struct SpeculativeBodyResult {
+    ordinal: u32,
+    analysis: CallableAnalysis,
+    observations: OrderedObservations,
+    intern_log: WorkerInternLog,
+}
+```
+
+Diagnostics/observations/products remain private until commit.
+
+### 3. Isolate TypeStore mutations
+
+Evaluate against `TypeStore::fork_from_baseline` or equivalent worker-local storage. Never copy a worker-local numeric `TypeId`, `KindId`, parameter ID, static ID or proof ID directly into the owner store.
+
+The first eligible cohort should require that all result references point into the verified shared baseline prefix and that evaluation creates no canonical interned nodes that escape.
+
+This deliberately small cohort proves the control-flow architecture before relocation machinery.
+
+### 4. Add deterministic intern replay only if coverage requires it
+
+For broader coverage, record worker interning operations in deterministic request order:
+
+```rust
+struct WorkerInternLog {
+    operations: Vec<PortableInternOperation>,
+}
+```
+
+At commit, replay those operations into the owner `TypeStore` in original serial body order and construct a complete worker→owner relocation map.
+
+Relocate every dependent field in analysis, kinds, parameters, static values, proofs, bindings and observations. If any worker-local identity lacks a proven relocation, discard the speculative result and execute the original serial provider once.
+
+### 5. Commit strictly in original deterministic order
+
+The coordinator owns publication. For each speculative result in source/canonical ordinal order:
+
+1. recheck prepared input/currentness against live owner state;
+2. replay/relocate intern operations if needed;
+3. validate observations through the ordinary live validator;
+4. publish through existing query/product APIs;
+5. run effective-signature/dispatch/convergence effects at the same logical point as serial execution.
+
+A stale speculative result is thrown away and the normal query executes exactly once.
+
+Perform relocation/publication inside the existing rollback transaction boundary.
+
+### 6. Preserve logical budgets and terminal ordering
+
+Speculation must not create an extra logical query-budget charge. Record the evaluation's logical charge and debit once on accepted commit; if exact replay cannot preserve the old exhaustion boundary, exclude that body from parallel evaluation.
+
+Cancellation and diagnostics remain ordered by the coordinator. Later worker completion never outranks an earlier serial terminal.
+
+### 7. Only then introduce scoped parallel evaluation
+
+After one-worker parity, run eligible prepared bodies through a bounded scoped executor using the same command-level permit source as ticket 12.
+
+Do not create nested pools. Bound in-flight result/store bytes. Stop issuing later work after a terminal becomes unavoidable and cancel unused speculative evaluations.
+
+Disable batching for small cohorts or high stale-result/retry rates.
+
+### Tests
+
+Use independent expensive module functions, dependency diamonds, inferred-return chains, witness transitions, recursive calls, static demands, conflicting generic allocations and cancellation. Deliberately reverse worker completion order.
+
+Compare 1/2/4 workers to the serial oracle for diagnostics/order, published stable identities, observation edges, return knowledge, currentness, exported artifacts and rollback state. Assert no fork-local ID survives in owner products.
+
+### Decision gate
+
+Remeasure only after tickets 03 and 07 reduce setup/repeat work. Report eligible checker-time coverage, speculative waste, coordinator time, CPU, memory and wall speedup. Keep serial as default if the remaining independent critical path is too narrow to amortize isolation/commit cost.

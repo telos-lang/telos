@@ -27,3 +27,156 @@ On the second eligible request require **zero root capture, semantic updates and
 ## Delivery gate
 
 Planning only, 2026-12-12. Source inspected in dirty `feat/const-data` at `c444b3e7670c`. Recheck the named symbols and baseline before implementation. Use one focused discriminator during development. Defer workspace certification. On adoption, track the decision, baseline failures and results in the owning checkpoint, then leave a walkthrough and handoff with unresolved risks. Stop for any change to semantic authority, observable errors or the equality oracle.
+
+
+## Current-tree implementation blueprint (2026-12-12)
+
+Treat the worker as a delivery mechanism for the retained compiler owner proven by tickets 02 and 18. First make two requests to one in-process owner; only then add the local IPC process.
+
+### Files and ownership boundaries
+
+- `archon/src/build.rs` / command dispatch
+  - route eligible standalone production checks to a reusable owner
+- `telos-core/src/toolchain/execute.rs`
+  - retained check request/continuation
+- ticket 18's `RetainedCheckClosure`
+- ticket 02's `RetainedPackageCheckSession`
+- Archon-local worker/transport module to be created beside current CLI/build orchestration
+- vertical/two-client tests in `archon/tests`
+
+### 1. Compose one compiler check owner in process
+
+Introduce:
+
+```rust
+struct CompilerCheckOwner {
+    toolchain: Arc<LoadedToolchainAuthority>,
+    workspaces: BTreeMap<WorkspaceOwnerKey, WorkspaceCheckOwner>,
+}
+
+struct WorkspaceCheckOwner {
+    closure: Option<RetainedCheckClosure>,
+    package: Option<RetainedPackageCheckSession>,
+    last_success: Option<ExactCheckGeneration>,
+}
+```
+
+Serialize mutation of one compatible workspace owner. Different owners may coexist subject to the memory policy; do not share mutable semantic state between them.
+
+### 2. Define the exact successful generation manifest
+
+`ExactCheckGeneration` stores the successful diagnostics/status plus an immutable manifest derived from inputs actually consumed:
+
+```rust
+struct ExactCheckGeneration {
+    manifest: ExactCheckInputManifest,
+    result: CachedCheckResult,
+    closure_generation: RetainedClosureGeneration,
+    package_revision: SuccessfulPackageRevisionId,
+}
+```
+
+The manifest includes, at minimum:
+
+- canonical source paths and exact content digests;
+- source marker files and discovery directory membership;
+- negative lookup decisions/candidates;
+- resolved graph, aliases, entry and target;
+- compile/configuration/product modes;
+- validation/query limits;
+- toolchain build and exact Universe identity;
+- framework authority/receipt decisions;
+- ordered dependency object identities/digests/capabilities;
+- compiler/producer build identity.
+
+Re-use normalized scanner/incremental inputs where they already encode the same authority. Do not create a weaker parallel equality oracle.
+
+### 3. Route requests by retained disposition
+
+Expose an in-process method:
+
+```rust
+fn check_with_owner(
+    owner: &mut WorkspaceCheckOwner,
+    request: CheckRequest,
+    cancel: &CancellationToken,
+) -> Result<CheckResponse, CheckExecutionError>;
+```
+
+Routing:
+
+- exact full-input match: recheck mandatory mutable/output obligations and return cached diagnostics/status;
+- dependency closure equal but root changed: ticket 18 returns `RootChanged`, then ticket 02 applies the exact source delta;
+- incompatible/unknown input: run the ordinary cold path and atomically publish new retained state on success.
+
+A failure/cancellation never destroys the last successful generation unless the retained working state is independently proven invalid.
+
+### 4. Prove two in-process requests before IPC
+
+Add a production-equivalent harness that invokes `check_with_owner` twice over the same workspace/toolchain object. Required sequence:
+
+```text
+clean success
+→ unchanged success
+→ failing body edit
+→ different valid body edit
+→ revert
+```
+
+Assert the unchanged second request has zero root provider entries and no root artifact publication. Assert the edit path uses the retained closure/session rather than artifact-backed reconstruction.
+
+### 5. Add a versioned private worker protocol
+
+After in-process parity, introduce an Archon-local worker with a small handshake:
+
+```rust
+struct WorkerHandshake {
+    protocol_version: u32,
+    compiler_build: CompilerBuildIdentity,
+    toolchain_digest: ArtifactDigest,
+}
+```
+
+Use a user-owned private endpoint with platform-appropriate permissions. Reject mismatched protocol/compiler/toolchain before accepting a request.
+
+The client sends request authority/paths/options; the worker independently opens, hashes and authenticates mutable inputs. Client-provided digests are hints, not trust.
+
+### 6. Worker lifecycle and locking
+
+Rules:
+
+- one serialized compiler owner per compatible workspace/toolchain key;
+- bounded number/bytes of resident owners;
+- idle eviction may discard any retained state;
+- worker restart always falls back to a normal first request;
+- never hold package-state/workspace locks while waiting on client IPC;
+- transport failure may fall back to one-shot execution, but a semantic/compiler failure returned by the worker is final.
+
+Audit process-global prelude/native/registry state before serving unrelated roots in one worker process. Split worker pools if those globals cannot safely vary by toolchain.
+
+### 7. Preserve one-shot semantics
+
+The ordinary one-shot path remains the reference implementation and fallback. `archon check` must still work with the worker disabled/dead.
+
+A worker hit may not publish a root package artifact, executable or generation pointer that the one-shot check would not publish.
+
+### 8. Tests
+
+Add two-client tests for:
+
+- unchanged request;
+- root edit;
+- dependency edit with equal interface;
+- limits/Universe/target change;
+- source membership and symlink change;
+- worker death between requests;
+- cancellation;
+- two clients racing an edit;
+- eviction/restart;
+- bad edit then revert.
+
+Compare diagnostics and exit status with independent one-shot checks of the same bytes.
+
+### Completion discriminator
+
+For an eligible unchanged second client request require zero root capture, zero semantic updates, zero actual body providers and—when the resident toolchain is reused—zero Universe reconstruction. Report validation/hash/IPC/client-launch cost separately; the hit is only successful if end-to-end client wall time improves.

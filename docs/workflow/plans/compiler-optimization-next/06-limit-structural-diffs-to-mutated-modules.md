@@ -27,3 +27,166 @@ Use `incremental/product_stability.rs`, `workspace_indexing.rs` and `session/pub
 ## Delivery gate
 
 Planning only, 2026-12-12. Source inspected in dirty `feat/const-data` at `c444b3e7670c`. Recheck the named symbols and baseline before implementation. Use one focused discriminator during development. Defer workspace certification. On adoption, track the decision, baseline failures and results in the owning checkpoint, then leave a walkthrough and handoff with unresolved risks. Stop for any change to semantic authority, observable errors or the equality oracle.
+
+
+## Current-tree implementation blueprint (2026-12-12)
+
+Pin this slice to the live `SemanticWorkspaceSession` at `2419e4ca65bb`. The first implementation must only remove work that the authoritative `SemanticModuleDelta` already proves unnecessary.
+
+### Files and exact change points
+
+- `telos-semantic/src/session.rs`
+  - `update_candidate_with_budget_and_cancel_and_delta`
+  - `contribution_delta`
+- `telos-semantic/src/semantic_shard.rs`
+  - `ModuleSemanticStructureShard::structural_fingerprint`
+  - `ModuleSemanticStructureShard::with_source`
+  - `ModuleSemanticStructureShard::from_source`
+- tests:
+  - `telos-semantic/tests/semantic/incremental/recomputation_metrics.rs`
+  - `incremental/product_stability.rs`
+  - `workspace_indexing.rs`
+  - publication/failure tests already colocated with `session.rs`
+
+### 1. Take the authoritative unchanged branch before hashing
+
+The current loop computes `structural_fingerprint(source)` before the `delta_driven && !explicitly_changed` branch. Reverse that order:
+
+```rust
+for (module, source) in &input.sources {
+    let explicitly_changed =
+        delta_changed_modules.contains(module)
+            || delta_identity_changes.contains(module);
+
+    if delta_driven && !explicitly_changed {
+        if let Some(previous) = previous_structure_shards.get(module) {
+            semantic_structure_shards.insert(module.clone(), Arc::clone(previous));
+            structural_reused_modules.insert(module.clone());
+            stats.semantic_structure_shards_reused += 1;
+            continue;
+        }
+    }
+
+    // Only changed/unknown modules reach structural comparison.
+    ...
+}
+```
+
+Use `previous_structure_shards`, not only `self.semantic_structure_shards`, so rollback/retry semantics continue to compare against the transaction's captured pre-update authority.
+
+If a supposedly unchanged module has no previous shard, do not invent reuse. Fall through to the ordinary constructor.
+
+### 2. Compute one structural fingerprint for a changed source
+
+Add a private constructor that accepts the already-computed fingerprint:
+
+```rust
+fn with_source_and_fingerprint(
+    previous: &Arc<Self>,
+    source: Arc<ParsedModuleUnit>,
+    source_fingerprint: u64,
+) -> Arc<Self>
+```
+
+Likewise, allow the rebuild path to pass a computed fingerprint into a private `from_source_with_fingerprint` helper. Public `with_source` / `from_source` keep their current behavior and compute the fingerprint themselves.
+
+The changed-module path becomes:
+
+```rust
+let structural_fingerprint =
+    ModuleSemanticStructureShard::structural_fingerprint(source);
+
+if structural_fingerprint == previous.source_fingerprint {
+    ModuleSemanticStructureShard::with_source_and_fingerprint(
+        previous,
+        source.clone(),
+        structural_fingerprint,
+    )
+} else {
+    ModuleSemanticStructureShard::from_source_with_fingerprint(
+        source.clone(),
+        structural_fingerprint,
+    )
+}
+```
+
+This prevents the current comparison-plus-constructor double computation.
+
+### 3. Restrict contribution comparison to changed shard pairs
+
+Change `contribution_delta` so identical immutable shard roots are a constant-time no-op:
+
+```rust
+if let (Some(old), Some(new)) = (old_shards.get(module), new_shards.get(module))
+    && Arc::ptr_eq(old, new)
+{
+    continue;
+}
+```
+
+Prefer passing an explicit candidate key set derived from additions, removals, replacements and identity changes:
+
+```rust
+fn contribution_delta_for_modules(
+    current: &BTreeMap<ModuleId, Arc<ModuleSemanticStructureShard>>,
+    previous: &BTreeMap<ModuleId, Arc<ModuleSemanticStructureShard>>,
+    candidates: &BTreeSet<ModuleId>,
+) -> ContributionDelta
+```
+
+Keep the existing full `contribution_delta` as a test/slow-path oracle until all delta producers are proven complete.
+
+### 4. Preserve provenance-only and source-range changes
+
+Structural equality is not source equality. When a changed module retains declaration structure, `with_source_and_fingerprint` must still refresh:
+
+- `source`;
+- callable body fingerprints;
+- module-function body/signature fingerprints;
+- conformance source fingerprints;
+- source ranges/navigation facts;
+- module-function diagnostics whose ranges move.
+
+Do not reuse the previous whole shard merely because the structural fingerprint matches.
+
+### 5. Add counters that distinguish skipped work from reuse
+
+Extend semantic update statistics/perf counters with:
+
+```text
+structural_hash_calls
+structural_hash_source_bytes
+structural_hash_body_ranges_removed
+contribution_shard_pairs_considered
+contribution_shard_pairs_arc_equal
+contribution_fields_compared
+```
+
+The retained-update success condition is zero structural-hash bytes for untouched modules, not merely a lower semantic-provider count.
+
+### 6. Differential tests
+
+Add a scale fixture that edits one fixed body while growing unrelated modules: 1, 32, 256, 1,024. Assert:
+
+```text
+unchanged-module structural hash calls = 0
+changed parsed unit structural hashes  <= 1
+Arc-equal contribution comparisons     = 0 field comparisons
+```
+
+Cover:
+
+- shifted body ranges with identical declaration structure;
+- whitespace-only body changes;
+- added/removed declaration;
+- identity change;
+- deletion and re-add;
+- malformed recovery;
+- failed edit followed by an unrelated edit;
+- cancellation after shard selection.
+
+For every case compare the optimized result to the existing full-diff oracle for diagnostics, products, source navigation and invalidation roots.
+
+### 7. First delivery boundary
+
+Ship steps 1–3 before changing map representation. Only pursue persistent-map/root changes from the original ticket if profiling after this slice shows map materialization is still material. This keeps the first patch a semantic no-op with a narrow proof surface.

@@ -33,3 +33,119 @@ Use [AllocationBudget](../../../../telos-type-meta/src/allocation.rs) children, 
 Add paired raw/wrapped cases beside `telos-compiler-artifact/tests/hostile_matrix_test.rs`, `semantic_world_callable_analysis_test.rs` and semantic artifact compatibility tests. Cover a forged embedded external signature, missing upstream member, matching callable but wrong rest layout, foreign variant without constructor, data component out of range, applied carrier with wrong origin, schema upgrade, duplicate phases, two ordered defects, exact and one-byte-short child and total budgets. Compare first error, consumed charge where required, callbacks, complete imported products and retry after failed publication.
 
 Measure 64–4,096 signatures and call sites, Universe alone, a dependency chain and a leaf. Report comparisons, reusable and scoped visits, replay bytes, full fallbacks, allocation pressure and paired load/check wall per [protocol](evidence-and-latency-budgets.md). Require zero second local visits for a supported fixture and exactly the reference scoped decisions. Keep just T1 if the replay is costly or the proof is incomplete. Stop for any weaker validation, changed durable encoding or new trust boundary.
+
+
+## Current-tree implementation blueprint (2026-12-12)
+
+Treat T1 indexing and T2 reusable-validation proof as distinct deliverables. T1 may ship alone; T2 must not weaken scoped import authority merely to remove a traversal.
+
+### Files and symbols
+
+- `telos-compiler-artifact/src/semantic/world.rs`
+  - `SemanticWorldV4::decode_with_allocation_budget`
+  - `validate_with_scoped_invocation_authority`
+- `telos-core/src/modules/canonical_artifact.rs`
+  - `load_universe_telosc_from_bytes_with_timings_and_budget`
+- `telos-core/src/modules/telosc_compiler_wire.rs`
+  - package semantic-wire staging/composition
+- `telos-semantic/src/artifact/import.rs`
+  - `validate_and_import_semantic_world_inner_scoped`
+- hostile/compatibility/allocation tests
+
+### T1. Build a short-lived semantic validation index
+
+Introduce a private borrowed view over one immutable normalized world:
+
+```rust
+struct SemanticValidationIndexV4<'a> {
+    world: &'a SemanticWorldV4,
+    // sorted stable-owner tables for measured families
+    callable_signatures: Vec<IndexedRow<'a>>,
+    analyses: Vec<IndexedRow<'a>>,
+    enum_requirements: Vec<IndexedRow<'a>>,
+    trait_members: Vec<IndexedRow<'a>>,
+    dispatch_rows: Vec<IndexedRow<'a>>,
+}
+
+struct IndexedRow<'a> {
+    stable_owner: &'a StableSemanticOwner,
+    original_ordinal: u32,
+}
+```
+
+Use the actual stable-owner enum/types already present in the artifact crate. Original row ordinal is the secondary key so lookup reproduces first-row/any-row/uniqueness behavior.
+
+### T1. Index predicates, not authority
+
+Route only the expensive repeated owner-selection predicates through the view:
+
+- behavioral callable existence;
+- rest-capture shape lookup;
+- case transfer validation;
+- invocation-target row lookup;
+- project-membership lookups where the original predicate scans the same immutable families.
+
+The index never authenticates an external owner and never decides whether a row is in the receiving scope.
+
+### T1. Preserve exact malformed-row behavior
+
+For each predicate define whether the old scan expects first, any, unique or all matching rows. The indexed path must preserve that contract and defer ambiguity/errors until the same logical evidence item is visited.
+
+On insufficient scratch/allocation headroom, use the original scan path from a pristine child budget.
+
+### T2. Wrap only a fully validated immutable wire
+
+After T1, add a private-field wrapper:
+
+```rust
+pub struct ValidatedSemanticWire {
+    world: SemanticWorldV4,
+    policy: SemanticValidationPolicyIdentity,
+    summary: LocalValidationSummary,
+}
+```
+
+Only the successful canonical decoder/local validator may construct it. Expose immutable access only. Converting to a mutable/raw world consumes the wrapper and discards the proof.
+
+No on-disk success bit or durable trust token is introduced.
+
+### T2. Start with a zero-scope-sensitive fast path
+
+During first validation, record whether any executed branch:
+
+- consulted explicit receiving scope;
+- deferred an external owner;
+- classified an upstream/local reference;
+- could have invoked a receiver callback.
+
+The initial reusable fast path requires zero such sites plus identical schema, policy and limits. Otherwise the importer runs the complete scoped validator.
+
+This gives a deliberately narrow proof before building replay machinery.
+
+### T2. Expand via explicit replay coordinates
+
+If zero-sensitive coverage is too small, emit an ordered trace of every scope-sensitive validation site:
+
+```rust
+struct ScopedValidationSite {
+    validator_kind: ScopedValidatorKind,
+    row_ordinal: u32,
+    auxiliary_ordinal: Option<u32>,
+}
+```
+
+At import, replay the same shared validation routine at the same logical point against receiving project scope, owner catalog and callbacks.
+
+Do not duplicate validation logic in a second implementation. A new scope-sensitive access without a replay classification disables the fast path in tests/debug builds.
+
+### T2. Preserve allocation and callback order
+
+Replay logical local charges at the same child boundaries. If remaining budget or branch selection cannot be proven equivalent, run the full scoped validator before any receiver callback.
+
+A wrapped path must preserve exact first rejection and callback sequence.
+
+### Tests and decision gate
+
+Compare raw/full and wrapped/indexed paths for forged external signature, missing upstream member, wrong rest shape, foreign variant constructor, data-component bounds, applied carrier origin, duplicate phases, two ordered defects and one-byte-short budgets.
+
+Measure T1 and T2 separately. Keep T1 even if T2 has poor coverage. Delete/defer T2 if replay storage/logic approaches the cost of the original scoped traversal or requires weakening validation authority.

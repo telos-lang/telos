@@ -27,3 +27,171 @@ Count dependency VM creations, installs, executable captures and attachments by 
 ## Delivery gate
 
 Planning only, 2026-12-12. Source inspected in dirty `feat/const-data` at `c444b3e7670c`. Recheck the named symbols and baseline before implementation. Use one focused discriminator during development. Defer workspace certification. On adoption, track the decision, baseline failures and results in the owning checkpoint, then leave a walkthrough and handoff with unresolved risks. Stop for any change to semantic authority, observable errors or the equality oracle.
+
+
+## Current-tree implementation blueprint (2026-12-12)
+
+Pin the first implementation to the current standalone `CheckOnly` path. The initial product split must preserve lowering and all compiler-facing validation; the first optimization removes executable freeze work only.
+
+### Files and symbols
+
+- `archon/src/build.rs`
+  - `Builder::freeze`
+  - `Builder::build_libraries`
+  - `Builder::run`
+- `telos-core/src/toolchain/execute.rs`
+  - `build_package_artifact_incremental`
+  - plan/product dispatch
+- `telos-core/src/modules/package_artifact.rs`
+  - `build_package_telosc_with_options_target_and_compiled`
+  - `project_package_sections`
+- `telos-core/src/modules/package_executable.rs`
+  - `freeze_full_package`
+  - `admit_package_set_with_target`
+- incremental state/manifest code that keys generation pointers
+- tests:
+  - `archon/tests/vertical.rs`
+  - `telos-core/tests/core/modules/plan_parity.rs`
+  - package-chain and artifact-admission tests
+
+### 1. Make dependency product demand explicit
+
+Introduce a compiler-internal demand enum:
+
+```rust
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum PackageProductDemand {
+    CompilerArtifact,
+    FullExecutableArtifact,
+}
+```
+
+`FullExecutableArtifact` dominates `CompilerArtifact`. Compute demand before scheduling dependency nodes.
+
+For the first delivery, `CompilerArtifact` is eligible only when all of the following hold:
+
+- root operation is ordinary production `Check`;
+- the dependency is an ordinary production library;
+- no consumer requests run/test/executable output;
+- the dependency is not being frozen as a canonical testing framework;
+- executable attribute recipes/private executable entries are not required;
+- no unknown consumer forces escalation.
+
+All uncertain cases remain full demand.
+
+### 2. Give the compiler-only product its own state identity
+
+Do not publish compiler-only bytes under the same generation/current pointer as a full runnable artifact.
+
+The package-state key must include the product role:
+
+```rust
+enum PackageArtifactRole {
+    CompilerOnly,
+    FullExecutable,
+}
+```
+
+A valid full artifact may satisfy compiler-only demand after normal complete admission. A compiler-only generation must never satisfy a full build/run.
+
+The source digest, interface digest, semantic/query identities, producer identity and dependency digests remain exact inputs to both products.
+
+### 3. Split compiler projection from executable attachment
+
+Factor the existing writer/freeze flow around a typed intermediate:
+
+```rust
+struct BuiltCompilerPackage {
+    compiler: BuiltPackageTelosc,
+    compiled: CompiledProgram,
+}
+
+fn build_compiler_package(
+    image: &PackageCompilerImage,
+    limits: &ValidationLimits,
+    options: &PackageBuildOptions,
+) -> Result<BuiltCompilerPackage, TeloscArtifactError>;
+
+fn attach_executable_package(
+    compiler: BuiltCompilerPackage,
+    image: &PackageCompilerImage,
+    universe: &LoadedUniverseArtifact,
+    dependencies: &AdmittedPackageSet,
+    limits: &ValidationLimits,
+) -> Result<BuiltPackageTelosc, TeloscArtifactError>;
+```
+
+Use the exact live types where ownership differs; the contract is that the first function owns all compiler-facing projection and lowering, while the second owns:
+
+- VM creation;
+- prefix installation;
+- package executable capture;
+- executable-image validation;
+- attribute/test rebind;
+- final full-container assembly.
+
+Do not move metadata lowering out of the compiler stage in the first patch.
+
+### 4. Produce compiler-only dependencies through the ordinary resolved graph
+
+For a compiler-only dependency miss, still perform:
+
+- source discovery;
+- semantic capture;
+- package projection;
+- compiler-container construction;
+- complete compiler-container validation;
+- publication under the compiler-only state key.
+
+Then admit the artifact through the existing compiler-only capability of `admit_package_set_with_target`.
+
+The current admission path already accepts `executable: None` when no executable attribute recipes are present. Keep that validator authoritative; do not invent a separate weaker loader.
+
+### 5. Preserve demand escalation
+
+If a later command requests a full artifact and only a compiler-only generation exists:
+
+1. validate/reuse the compiler-side generation where current incremental policy permits;
+2. perform executable attachment and all full-product checks;
+3. publish a distinct full generation;
+4. leave the compiler-only object valid as the weaker product.
+
+Do not silently rewrite the compiler-only current pointer into a full pointer or vice versa.
+
+### 6. Preserve failure and diagnostic compatibility
+
+The first compiler-only slice still performs lowering because lowering failures are currently observable during dependency build. If a check currently rejects invalid lowering, the compiler-only path must reject it at the same logical point.
+
+Keep framework packages, wrapper-dependent classes and unknown executable-attribute cases on the full path until parity fixtures prove eligibility.
+
+### 7. Tests
+
+Add matrices for:
+
+- check-first → check → run;
+- run → check → run;
+- compiler-only dependency becoming full-demand later;
+- stale full object with fresh compiler-only object;
+- stale compiler-only object with valid full object;
+- diamond with one full-demand and one compiler-only consumer;
+- invalid lowering;
+- executable attributes;
+- canonical testing framework package;
+- check racing a full build;
+- source-denied artifact import.
+
+Compare diagnostics, artifact identities, dependency digests and final runnable bytes against the forced-full reference path.
+
+### Completion discriminator
+
+For every eligible dependency node on a cold `CheckOnly` command require:
+
+```text
+VM creations                  = 0
+prefix installations          = 0
+executable captures           = 0
+executable attachment passes  = 0
+compiler projection/lowering  = 1 normal authoritative pass
+```
+
+The first delivery is complete without inventing a metadata-only product. Separate lowering only if measurement proves it is still material and diagnostic parity can be retained.

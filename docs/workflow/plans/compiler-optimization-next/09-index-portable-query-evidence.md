@@ -24,3 +24,94 @@ Measure cold Universe load and full one-shot checks with the same isolated toolc
 ## Delivery gate
 
 Planning only, 2026-12-12. Source inspected in dirty `feat/const-data` at `c444b3e7670c`. Recheck the named symbols and baseline before implementation. Use one focused discriminator during development. Defer workspace certification. On adoption, track the decision, baseline failures and results in the owning checkpoint, then leave a walkthrough and handoff with unresolved risks. Stop for any change to semantic authority, observable errors or the equality oracle.
+
+
+## Current-tree implementation blueprint (2026-12-12)
+
+Keep the wire format and fingerprint algorithms unchanged. This ticket adds a temporary lookup view over one immutable `SemanticWorldV4`.
+
+### Files and symbols
+
+- `telos-compiler-artifact/src/query.rs`
+  - `QueryImageV4::validate_portable_structural_fingerprints_v4`
+  - V4 portable structural fingerprint helpers
+- `telos-semantic/src/artifact/export.rs`
+  - V4 fingerprint refresh path
+- `telos-semantic/src/artifact/query_product_import.rs`
+  - only batch callers over the same immutable world
+- tests:
+  - `query_portable_fingerprint_test.rs`
+  - `query_allocation_test.rs`
+  - semantic artifact compatibility tests
+
+### 1. Introduce a borrowed validation view
+
+Add a private type:
+
+```rust
+struct PortableStructuralIndexV4<'a> {
+    world: &'a SemanticWorldV4,
+    local_modules: Vec<&'a StableModuleRef>,
+    // one sorted owner/row table per demanded structural family
+}
+```
+
+Use the exact stable owner types already present in `query.rs`. Each family table stores borrowed owner identity plus row ordinal/reference; it must not clone the semantic rows.
+
+### 2. Preserve zero/one/ambiguous outcomes
+
+Use an explicit lookup result:
+
+```rust
+enum OwnerLookup<T> {
+    Missing,
+    Unique(T),
+    Ambiguous,
+}
+```
+
+Sort by full stable owner identity and original row ordinal.
+
+Where the existing predicate searches multiple families together, construct a combined ambiguity view. Do not let an index silently choose the first row if the scan path would reject ambiguity.
+
+Callable keys must retain side, arm/local ordinal, selector kind and nested owner identity; a name-only index is invalid.
+
+### 3. Build locality once
+
+Replace repeated `dependency_owner_module_is_local_v4` row-union scans with one sorted unique module set built from exactly the same structural families.
+
+A module mentioned only by an unrelated row family remains foreign if the old predicate would have treated it as foreign.
+
+### 4. Route batch validation through the view
+
+Add an internal batch entry:
+
+```rust
+fn validate_portable_structural_fingerprints_v4_with_index(
+    &self,
+    world: &SemanticWorldV4,
+    index: &PortableStructuralIndexV4<'_>,
+) -> Result<(), ArtifactError>
+```
+
+The public validator constructs the view only when bounded scratch is available. Keep the original scan implementation as a test oracle and budget fallback.
+
+### 5. Share the view with refresh
+
+The export refresh path should construct one view and reuse it for every structural evidence item while retaining the exact existing digest functions and output ordering.
+
+Do not persist the index in `SemanticWorldV4`, an imported snapshot or an artifact.
+
+### 6. Preserve allocation behavior
+
+Charge temporary vector/index storage under the loader/export allocation budget.
+
+If index construction would make an input fail that succeeds on the scan path, fall back from a pristine child budget before changing caller-visible charge. Indexing cannot become a new minimum-memory requirement.
+
+### 7. Error-order and scale tests
+
+Compare indexed and scan paths for missing owner, ambiguous owner, nominal/alias collision, foreign owner, wrong aggregate, forged row, wrong callable arm, late unreferenced duplicate and one-byte-short budget.
+
+Assert exact first error and exact refreshed/encoded bytes.
+
+Measure owner comparisons, locality visits and hash bytes separately from total validation time. The optimization is successful when owner selection scales with the indexed representation while digest work remains identical.

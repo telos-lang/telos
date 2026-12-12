@@ -32,3 +32,171 @@ If inventory conversion dominates, replace `serde_json::to_value` plus recursive
 Extend package writer tests, `telos-core/tests/core/modules/package_chain.rs` and `plan_parity.rs`. Cover no dependencies, transitive hidden owner causing retry, second growth, compiler-only, full, docs, attribute merge, tests with and without private entries, certified wrappers and canonical framework receipts. Compare complete bytes, identities, summary, graph, diagnostics and exact first rejection. Inject a late failure and reopen the previous generation. Reload with sources denied and execute the existing callable fixture.
 
 For a one-pass eligible full build require one final container assembly, no parse of an intermediate byte vector, no full unchanged-section copy for attachment, one calculation of each compiler-domain digest and one independent final admission. Count generated executable validation separately. Compare full Ecom build, hypothesis build, cold check, check then build and a tiny leaf at fixed jobs. Promote writer, retry and metadata changes separately. Preserve the reference path for unsupported classes. No schema, package identity or visible output change is within this plan.
+
+
+## Current-tree implementation blueprint (2026-12-12)
+
+Treat attribution as the first implementation slice. Do not refactor the writer until one node's end-to-end timeline reconciles tightly enough to identify the repeated work being removed.
+
+### Files and symbols
+
+- `archon/src/build.rs`
+  - `Builder::freeze`
+- `telos-core/src/toolchain/execute.rs`
+  - `build_package_artifact_incremental`
+- `telos-core/src/incremental/engine.rs`
+  - build/publish path
+- `telos-core/src/modules/package_artifact.rs`
+  - `build_package_telosc_with_options_target_and_compiled`
+  - `project_package_sections`
+  - `build_container`
+- `telos-core/src/modules/package_executable.rs`
+  - `freeze_full_package`
+- `telos-compiler-artifact/src/container.rs`
+
+### T1. Thread one bounded node trace context
+
+Add a request-local context:
+
+```rust
+#[derive(Clone, Copy)]
+struct BuildTraceContext {
+    node_ordinal: u32,
+    requested_product: PackageProductKind,
+    pass: u8,
+    dependency_count: u32,
+}
+```
+
+Thread it from Archon through incremental build and writer/freeze stages under `perf-observability`. Do not use package names or paths as unbounded tags.
+
+Record lock wait, source scan, prior validation, semantic capture, writer projection, VM creation, prefix install, executable capture, final admission, graph/object/manifest/current-pointer publication and Archon's artifact readback.
+
+### T1. Split writer timings by actual operation
+
+Within `project_package_sections`, time and count:
+
+- module-world projection/encode;
+- semantic root closure;
+- semantic encode;
+- query export/encode;
+- metadata lowering/encode;
+- presentation/test/attribute projection;
+- external owner inventory;
+- program lowering;
+- section bytes copied/hashed.
+
+Within full freeze, separately time:
+
+- compiler-container parse;
+- `new_vm`;
+- dependency installation;
+- executable capture;
+- executable decode/validation;
+- attribute/test rebind;
+- final container assembly and parse.
+
+Do not assign the historical 2.4 s gap to any one stage until these counters reconcile it.
+
+### T2. Return one sealed compiler projection
+
+Factor the converged writer result into:
+
+```rust
+struct SealedCompilerProjection {
+    identity: StableProjectRef,
+    module_world: Vec<u8>,
+    semantic_world: Vec<u8>,
+    query_image: Vec<u8>,
+    metadata: Vec<u8>,
+    attributes: Option<Vec<u8>>,
+    presentation: Option<Vec<u8>>,
+    test_catalog: Option<Vec<u8>>,
+    test_catalog_v2: Option<Vec<u8>>,
+    test_entries: Option<Vec<u8>>,
+    compiled: CompiledProgram,
+    interface_digest: ArtifactDigest,
+    semantic_digest: ArtifactDigest,
+    query_digest: ArtifactDigest,
+    metadata_digest: ArtifactDigest,
+}
+```
+
+Use the exact existing optional section set. The key contract is ownership of final encoded section bytes plus the compiled program and already-computed compiler-domain digests.
+
+Move `CompiledProgram` out of the projection rather than cloning it on the converged path.
+
+### T2. Compute compiler-domain digests exactly once
+
+Compute each compiler-domain digest after the corresponding final section bytes are sealed and carry it into:
+
+- compiler identity/header formation;
+- final container header;
+- any later executable-attachment path.
+
+Do not rescan unchanged section bytes merely to reproduce a digest already proven over those exact bytes.
+
+Artifact/container digests remain distinct and are still computed by the canonical container builder.
+
+### T2. Replace the intermediate container parse only after parity
+
+Introduce a private validated layout result:
+
+```rust
+struct ValidatedCompilerLayout {
+    header: TeloscHeaderV2,
+    sections: SealedCompilerProjection,
+}
+
+fn validate_compiler_layout(
+    projection: SealedCompilerProjection,
+    limits: &ValidationLimits,
+) -> Result<ValidatedCompilerLayout, TeloscArtifactError>;
+```
+
+Move only checks that are provably equivalent to the intermediate build/parse into this operation: counts, sizes, flags, schemas, required combinations and digest/header consistency.
+
+Keep the old intermediate serialization+parse under a test/feature oracle until exact first-error and budget behavior match.
+
+The final emitted container still receives independent complete parse/admission.
+
+### T2. Move sealed section buffers into full assembly
+
+For a full product, executable attachment should move the already-sealed compiler section buffers into the final builder. Do not copy unchanged module/semantic/query/metadata bytes merely to attach executable/attribute/test sections.
+
+Generated executable validation remains separate and authoritative.
+
+### T3. Preflight external owners only if repeated projection dominates
+
+If T1 shows the second projection pass is material, add scoped owner collection before expensive lowering. It may collect only owners the final projection necessarily emits.
+
+Keep the final `collect_external_projects` comparison and bounded retry. An overestimate changes package identity and is not an acceptable shortcut.
+
+Do not seed identity inputs from the whole dependency closure.
+
+### Tests
+
+For compiler-only and full packages compare:
+
+- complete final bytes;
+- all section/domain digests;
+- package identity;
+- summary/capabilities;
+- exact first rejection;
+- source-denied reload and executable behavior.
+
+Exercise a hidden external owner that forces one retry and a second-growth rejection.
+
+### Completion discriminator
+
+For a one-pass full build after T2 require:
+
+```text
+package projection passes               = 1
+compiler-domain digest calculations     = 1 per domain
+intermediate serialized compiler parses = 0
+unchanged compiler-section full copies  = 0 during attachment
+final emitted-container parse/admission = 1 authoritative pass
+```
+
+Promote T2 and T3 independently based on measured node and command wall time.

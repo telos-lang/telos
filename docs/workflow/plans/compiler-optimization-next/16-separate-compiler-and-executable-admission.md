@@ -38,3 +38,115 @@ Start with an explicitly selected compiler-only leaf check. Include the actual s
 ## G1 — Conformance
 
 Run focused [loader](../../../../telos-core/tests/core/modules/canonical_artifact.rs), package chain, plan parity and Archon toolchain cases. Exercise empty and nonempty sets, full prior, wrapper-dependent lowering, attribute recipes, source-denied imports, mixed graph, stale companion, forged digest, ABI mismatch, wrong native catalog, malformed late executable, process restart and two simultaneous errors. Compare first failure and availability, diagnostics and product identities with the full oracle. Count executable reads and validation work per selected product. Measure leaf, Ecom and check → build with separate product labels. Keep T3 deferred if there is no eligible cohort or no trusted selection contract.
+
+
+## Current-tree implementation blueprint (2026-12-12)
+
+Do not begin by adding a second installed Universe artifact. First make Universe capability demand explicit while the existing full loader remains authoritative, then use measured first-consumer data to decide whether a second product is justified.
+
+### Files and symbols
+
+- `archon/src/toolchain.rs`
+  - selected toolchain artifact loading
+- `telos-core/src/modules/canonical_artifact.rs`
+  - Universe loader and `LoadedUniverseArtifact`
+- `telos-core/src/modules/package_executable.rs`
+  - unconditional executable consumers in admission/freeze
+- toolchain/package plan-parity tests
+
+### T1. Add conservative operation demand
+
+Define:
+
+```rust
+enum UniverseDemand {
+    Compiler,
+    Executable,
+}
+
+struct ToolchainOperationDemand {
+    operation: ToolchainOperation,
+    target: RequestedTarget,
+    package_product: PackageProductDemand,
+    graph_requires_full_dependencies: bool,
+}
+```
+
+`Executable` dominates `Compiler`. Unknown/mixed requests classify as executable.
+
+Initially run this as shadow classification while loading the same full artifact.
+
+### T1. Record the first executable-authority consumer
+
+Instrument the full path so every request records the first actual use of executable authority with a bounded reason enum:
+
+```rust
+enum ExecutableDemandReason {
+    PriorExecutableProbe,
+    FullDependencyAdmission,
+    FrameworkFreeze,
+    WrapperCertification,
+    ExecutableAttributes,
+    PrivateEntries,
+    VmCreation,
+    RunOrTest,
+}
+```
+
+If a supposedly compiler-only cohort consistently reaches one of these reasons, it is not eligible for a lighter product without further architectural work.
+
+### T1. Introduce capability views without changing loading
+
+Add narrow borrows:
+
+```rust
+struct CompilerUniverse<'a> {
+    artifact: &'a LoadedUniverseArtifact,
+}
+
+struct ExecutableUniverse<'a> {
+    compiler: CompilerUniverse<'a>,
+    executable: &'a ValidatedExecutableImage,
+}
+```
+
+Compiler-only APIs receive `CompilerUniverse`; methods that can call `new_vm`, mint wrapper certificates or consume portable executable authority require `ExecutableUniverse`.
+
+For T1 both views come from the same fully validated artifact. This is a type-level demand audit, not yet a performance optimization.
+
+### T1. Split the empty package-set compiler path
+
+Where `admit_package_set_with_target` currently requires `universe.executable()` even with no executable package input, allow an explicitly compiler-only internal operation to use only compiler authority if no downstream operation requires executable prefixes.
+
+Keep legacy/full entry points unchanged and preserve exact errors for callers that supplied or selected a full executable image.
+
+### T2. Parallelize only proven independent full-loader preparation
+
+If profiling justifies it, overlap pure DTO decode/preflight stages after container integrity is established. Candidate stages include metadata preflight and query reconstruction once their prerequisites are available.
+
+All publication, semantic import, native relocation, executable proof and first-error selection stay coordinated in canonical order.
+
+Use private child budgets and debit/join in original order. Drop this path if memory/CPU overhead consumes the overlap.
+
+### T3. Add an optional installed compiler product only after evidence
+
+If a material cohort is proven compiler-only, define two authenticated installation roles:
+
+```text
+UniverseCompiler.telosc
+UniverseFull.telosc
+```
+
+The installation inventory must bind both entire byte digests, product roles, producer/reader build identity, native policy/catalog and equivalent compiler semantic/query provenance.
+
+Selection occurs before loading and becomes part of the request/worker key. A selected malformed compiler product fails; do not silently retry the full product as though the requested artifact had validated.
+
+The full product remains the default until the toolchain selection contract explicitly adopts the companion.
+
+### Tests and decision gate
+
+Exercise leaf source check, compiler-only dependency check, full prior, framework/wrapper-dependent lowering, run/test, malformed companion, stale companion and simultaneous errors.
+
+Compare first failure, compiler products and availability against the current full oracle.
+
+If the measured compiler-only cohort is small or executable validation ceases to be material after tickets 09/14/15, keep T1's capability types and defer T3 entirely.

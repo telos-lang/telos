@@ -29,3 +29,95 @@ If edge endpoint bytes dominate, add a loaded-only sorted key arena with root an
 Test overlapping root/evidence keys, distinct wire names collapsing after relocation, duplicate rows, cycles, stale external observations, nested selectors, allocation exhaustion and cancellation. Compare key order, every observed edge, entry and fingerprint against the original reconstruction. Use `query_allocation_test.rs`, artifact compatibility cases, the loader retry tests and a chain with an independently inserted earlier sibling. Assert unchanged native owner resolution and failure order.
 
 For compatible admissions require zero traversal of the Universe fingerprint table for the purpose of cloning it, including empty sets. For T2 report actual endpoint copies at fixed owners and increasing fan-in, query reconstruction time, prefix size, retained bytes and total command cost. Require lower [paired wall time](evidence-and-latency-budgets.md) or a separately demonstrated scaling win. Reject any cross-prefix native shortcut. Keep the simple shared-root patch if compact edges do not justify the API cost.
+
+
+## Current-tree implementation blueprint (2026-12-12)
+
+Implement the low-risk sharing of frozen Universe evidence and cumulative prefix vectors first. Compact loaded-query IDs are a separate second slice and must not be required for the initial win.
+
+### Files and symbols
+
+- `telos-semantic/src/canonical_image.rs`
+  - `CanonicalDependencyFingerprints`
+  - frozen clone paths
+- `telos-semantic/src/artifact/query.rs`
+  - `reconstruct_query_image_v4_with_owner_catalog_and_allocation_budget`
+- `telos-core/src/modules/telosc_compiler_wire.rs`
+  - `compose_artifact_semantic_base_impl`
+- package admission tests and query allocation/compatibility suites
+
+### T1. Share an immutable frozen fingerprint table
+
+Add a private/shared construction path so a validated Universe generation can expose its exact sorted fingerprint map by `Arc`:
+
+```rust
+impl CanonicalDependencyFingerprints {
+    fn from_shared_frozen(
+        fingerprints: Arc<SortedFingerprintMap>,
+        logical_copy_charge: AllocationCharge,
+    ) -> Self;
+}
+```
+
+Use the live sorted-map type rather than introducing a second representation solely for this ticket.
+
+The shared table is eligible only when the loaded Universe identity, TypeStore/native prefix, project authority and validation policy are exactly the same.
+
+Never share a table containing relocated native IDs into a different world/store lineage.
+
+### T1. Preserve logical allocation thresholds
+
+At freeze/creation time capture the charge the existing owned-copy path would require. On reuse, replay that charge against the composition child budget.
+
+If policy, shape or remaining allowance cannot reproduce the old success/failure boundary, execute the existing clone path. Physical sharing may reduce RSS/CPU; it must not make a low-budget request newly admissible.
+
+### T1. Keep cumulative prefix vectors outside the package loop
+
+In `compose_artifact_semantic_base_impl`, initialize Universe prefix vectors once for measured append-only families such as witness fingerprints and callable-signature tables.
+
+For each admitted package:
+
+1. expose only Universe plus earlier admitted generations;
+2. perform current package import/validation;
+3. append the successful generation's rows in canonical order.
+
+A later sibling must never become visible to an earlier generation because a vector was shared too broadly.
+
+### T1. Share the empty-set base only under identical authority
+
+Repeated empty admissions may reuse the completed Universe-only base only if project map, limits, receipts, formal image and store lineage all match.
+
+Registering a new source root or artifact package is an extension of that base, not mutation of the shared object.
+
+### T2. Resolve portable query keys once
+
+If endpoint/key copies remain material, replace repeated root/evidence resolution with one ordered row vector:
+
+```rust
+struct RelocatedQueryRow {
+    key: QueryKey,
+    role: RelocatedQueryRole,
+    wire_ordinal: u32,
+}
+```
+
+Resolve in existing wire order, then sort by live key, role and ordinal. Assign one dense slot per equal key group and construct wire→slot tables.
+
+Preserve existing duplicate precedence:
+
+- root/root duplicate rejection;
+- evidence/evidence duplicate rejection;
+- permitted root/evidence overlap;
+- live root product preferred over evidence-only fingerprint.
+
+### T2. Add a loaded-only key arena only if endpoint copying dominates
+
+A future internal loaded representation may store edges by dense slots and yield borrowed keys. Keep `SemanticDb`, serialized `QueryKey` identity and public artifact format unchanged.
+
+Any API requiring owned edges performs the copy at the actual mutable/publication boundary. Stop before changing public reader contracts without a separate review.
+
+### Tests and discriminator
+
+Cover root/evidence overlap, relocated-name collapse, duplicate rows, cycles, stale external observations, nested selectors, low-budget reuse and a package inserted earlier in the prefix.
+
+For T1 require zero traversal of the Universe fingerprint table for copying on compatible admissions, including empty sets. Verify exact query order, fingerprints, native owner resolution and first failure against the owned-copy oracle.

@@ -29,3 +29,121 @@ Differentially compare header and per-edge states, narrowing, exit knowledge, pr
 ## Delivery gate
 
 Planning only, 2026-12-12. Source inspected in dirty `feat/const-data` at `c444b3e7670c`. Recheck the named symbols and baseline before implementation. Use one focused discriminator during development. Defer workspace certification. On adoption, track the decision, baseline failures and results in the owning checkpoint, then leave a walkthrough and handoff with unresolved risks. Stop for any change to semantic authority, observable errors or the equality oracle.
+
+
+## Current-tree implementation blueprint (2026-12-12)
+
+Productionize the existing transfer graph incrementally. Start with ordinary `while`; do not replace all loop constructs at once. The old callback solver remains the semantic oracle for every unsupported region.
+
+### Files and symbols
+
+- `telos-semantic/src/checker/flow/worklist.rs`
+  - `TransferInputSnapshot`
+  - `solve_graph_with_transfers`
+  - `solve_loop_header_with_limit`
+- `telos-semantic/src/checker/flow/graph.rs`
+  - `FlowGraph::from_statements_with_transfers`
+- `telos-semantic/src/checker/loop_analysis.rs`
+- `telos-semantic/src/checker/expression.rs`
+- `telos-semantic/src/checker/statement.rs`
+- existing worklist/loop semantic tests
+
+### 1. Make solver completion explicit
+
+Replace any API that can return a partial map as an ordinary success with:
+
+```rust
+enum FlowSolveResult<T> {
+    Converged(T),
+    Exhausted { partial: T, steps: u32 },
+    Cancelled,
+}
+```
+
+No caller may consume `Exhausted.partial` as semantic authority. Preserve the current bounded loop exhaustion diagnostic/policy.
+
+### 2. Instrument stable node/region identities
+
+Record per body:
+
+- flow region/node ID;
+- loop nesting depth;
+- transfer executions;
+- source callback/body visits;
+- edge activations/retractions;
+- header changes;
+- solve rounds;
+- authoritative final source publications.
+
+Measure independent nesting-depth and body-size sweeps before enabling reuse.
+
+### 3. Complete ordinary-while graph semantics first
+
+Use `FlowGraph::from_statements_with_transfers` and its attachment information to model:
+
+- condition evaluation and true/false split;
+- lexical/binding scope entry/exit;
+- continue backedge;
+- break edge;
+- fallthrough;
+- return/throw exits;
+- loop exit join.
+
+When a previously reachable edge becomes unreachable, emit an explicit unreachable/retracted state so stale predecessor facts cannot survive.
+
+### 4. Replace `TransferInputSnapshot` with a complete reuse key for supported transfers
+
+For the supported ordinary-while region, capture every input that can affect a transfer:
+
+```rust
+struct TransferReuseKey {
+    node: FlowNodeId,
+    flow: FlowStateFingerprint,
+    lexical_environment: LexicalEnvironmentVersion,
+    expected_type: Option<TypeFingerprint>,
+    proof_state: ProofStateFingerprint,
+    constraint_state: ConstraintFingerprint,
+    case_context: CaseContextFingerprint,
+    static_iteration_path: StaticIterationFingerprint,
+    semantic_environment: SemanticEnvironmentVersion,
+}
+```
+
+Use actual existing version/fingerprint types where available. If an input cannot be represented completely, that transfer/region stays on the old callback path.
+
+### 5. Keep speculative transfer effects private
+
+A transfer execution used for fixed-point solving may not publish diagnostics, semantic observations, stable expression/binding IDs or query products globally.
+
+Capture its complete exit vector and local effects in a body-local result. Unsupported side effects make the enclosing region non-cacheable.
+
+### 6. Solve dirty nested regions bottom-up by incoming state
+
+When an outer header changes, re-run only transfers whose complete incoming reuse key changed. If an inner region receives an identical complete key, reuse its converged exits rather than launching another inner fixed point.
+
+Any edge retraction or context-version mismatch invalidates the affected region.
+
+### 7. Perform one authoritative source traversal after convergence
+
+After the flow graph converges, traverse the source once to produce final diagnostics, observations, proof products and stable IDs using the solved header/edge states.
+
+The authoritative traversal must not recursively launch another fixed point for a nested region whose solved input matches. On mismatch, fall back to the old analysis for that enclosing region.
+
+### 8. Expand syntax support in stages
+
+Enable only after ordinary-while parity:
+
+1. while-let;
+2. block `whileTrue` form;
+3. ordinary `for`;
+4. static `for` lanes.
+
+Static lanes require the static-iteration path in the reuse key and exact lane products/diagnostics.
+
+### Tests and discriminator
+
+Differentially compare old/new header states, every edge state, narrowing/proof sets, diagnostic order/cause, binding/expression identities and query observations.
+
+Include nested break/continue, disappearing backedge, poison joins, return/throw, cancellation and exact exhaustion.
+
+For stable equal inner inputs, increasing loop nesting depth must no longer multiply inner source callbacks exponentially; require one authoritative publication per reachable source instance plus transfer executions proportional to distinct changed inputs.

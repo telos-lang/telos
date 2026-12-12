@@ -25,3 +25,142 @@ Record per-node queue, start, finish and publication time. For isolated release 
 ## Delivery gate
 
 Planning only, 2026-12-12. Source inspected in dirty `feat/const-data` at `c444b3e7670c`. Recheck the named symbols and baseline before implementation. Use one focused discriminator during development. Defer workspace certification. On adoption, track the decision, baseline failures and results in the owning checkpoint, then leave a walkthrough and handoff with unresolved risks. Stop for any change to semantic authority, observable errors or the equality oracle.
+
+
+## Current-tree implementation blueprint (2026-12-12)
+
+Reuse the proven workspace scheduler machinery, but do not reuse its graph-edge selection blindly. Standalone production checks require production-edge semantics and reference-order error publication.
+
+### Files and symbols
+
+- `archon/src/build.rs`
+  - `Builder::build_libraries`
+  - `Builder::build_single_library`
+  - `Builder::inject_built_package`
+  - `Builder::run`
+- `archon/src/scheduler.rs`
+  - `WorkspaceBuildExecutor::compile_libraries`
+  - extract the DAG scheduling core
+- resolved graph types for dependency-kind access
+- tests:
+  - `archon/tests/vertical.rs`
+  - `archon/tests/workspace.rs`
+  - scheduler unit tests in `archon/src/scheduler.rs`
+
+### 1. Extract a graph-neutral bounded DAG executor
+
+Create a private scheduler input containing canonical node order and true prerequisites:
+
+```rust
+struct LibrarySchedule {
+    nodes: Vec<NodeId>,
+    prerequisites: BTreeMap<NodeId, Vec<NodeId>>,
+}
+
+struct ScheduledLibraryResult {
+    built: BTreeMap<NodeId, BuiltPackage>,
+}
+```
+
+Expose a reusable helper in `scheduler.rs`:
+
+```rust
+fn compile_library_schedule(
+    schedule: &LibrarySchedule,
+    jobs: usize,
+    compile: impl Fn(NodeId, &BTreeMap<NodeId, BuiltPackage>)
+        -> Result<BuiltPackage, BuildError>
+        + Sync,
+) -> Result<ScheduledLibraryResult, BuildError>
+```
+
+The map supplied to a worker contains only completed prerequisites required by that node, not every completed sibling.
+
+### 2. Build standalone prerequisites from production edges only
+
+For `Builder::run` on an ordinary production target:
+
+- take the root production closure;
+- exclude the root;
+- include only `DependencyKind::Normal` prerequisites among selected nodes;
+- deduplicate aliases to the same node;
+- preserve resolved canonical/topological order as the reference order.
+
+Do not serialize a development-only edge merely because both endpoints happen to be selected.
+
+### 3. Reuse `build_single_library`
+
+Each worker creates its own short-lived `Builder` over the same immutable resolved `ProjectGraph` and toolchain. Inject only completed transitive prerequisites required by that node.
+
+After scheduling, inject all results into the root builder in canonical order. The normal root path must see the same artifact map and must not freeze a dependency again.
+
+### 4. Preserve deterministic failure order
+
+Worker completion order must not select the user-visible error. Track:
+
+```rust
+struct ScheduledFailure {
+    ordinal: usize,
+    error: BuildError,
+}
+```
+
+Once a failure is known:
+
+- never schedule its dependents;
+- stop scheduling nodes that cannot precede the earliest known failing ordinal where reference semantics require it;
+- join in-flight work;
+- publish the earliest canonical failure.
+
+If successful later-node publication would become observable before an earlier failure, stage that publication or keep that resource class serial.
+
+### 5. Share one command-level concurrency budget
+
+Use Archon's existing `jobs` limit. Do not create nested unbounded pools.
+
+Ticket 10 must eventually consume the same permit source. This ticket stays package-only unless introducing a shared permit abstraction is a no-risk extraction of the existing integer limit.
+
+### 6. Remove the current full built-map clone per worker
+
+The existing workspace executor clones `guard.built`. During extraction, build a prerequisite-only snapshot:
+
+```rust
+let prerequisite_builds = schedule.prerequisites[&node_id]
+    .iter()
+    .map(|id| (*id, guard.built[id].clone()))
+    .collect::<BTreeMap<_, _>>();
+```
+
+This both lowers scheduler overhead and defines the correct standalone worker contract.
+
+### 7. Audit concrete shared publishers
+
+Before enabling parallel execution, identify and serialize only actual conflicting resources:
+
+- package-state directories/locks;
+- output destinations;
+- testing-framework receipt publication;
+- process-global prelude/registry initialization;
+- observability context.
+
+Never hold the scheduler mutex while compiling.
+
+### 8. Tests
+
+Use deterministic barriers to prove overlap. Cover:
+
+- two independent leaves run concurrently;
+- diamond predecessor runs once;
+- Ecom-style normal/dev pattern;
+- alias duplication;
+- chain remains serial;
+- racing failures return canonical first failure;
+- cancellation;
+- failed dependency with prior good state;
+- jobs=1 parity.
+
+Compare artifact paths, digests, state dispositions, diagnostics and subsequent imports across jobs 1/2/4.
+
+### Completion discriminator
+
+For `testkit -> hypothesis` plus independent `measure`, require `measure` to overlap the chain while root entry waits for all required production nodes. Report the new critical path, not summed concurrent semantic spans.

@@ -26,3 +26,116 @@ Generate 16, 64, 256 and 1,024 small functions in a single module and an analogo
 ## Delivery gate
 
 Planning only, 2026-12-12. Source inspected in dirty `feat/const-data` at `c444b3e7670c`. Recheck the named symbols and baseline before implementation. Use one focused discriminator during development. Defer workspace certification. On adoption, track the decision, baseline failures and results in the owning checkpoint, then leave a walkthrough and handoff with unresolved risks. Stop for any change to semantic authority, observable errors or the equality oracle.
+
+
+## Current-tree implementation blueprint (2026-12-12)
+
+The index is source-location authority only. It maps an already canonical `CallableId` to syntax coordinates; admission and semantic eligibility remain owned by existing tables and queries.
+
+### Files and symbols
+
+- `telos-semantic/src/semantic_shard.rs`
+  - `ModuleSemanticStructureShard`
+  - `from_source`
+  - `with_source`
+- `telos-semantic/src/module_functions.rs`
+  - factor ordinal assignment used by `callable_id_for_function_in`
+- `telos-semantic/src/checker/declaration_signature.rs`
+  - reuse `callable_ids_for_members`
+- `telos-semantic/src/session.rs`
+  - `source_body_for_callable`
+  - initial module-function pass and downstream filters
+- `telos-semantic/src/db/query.rs`
+  - retain scan helpers as oracle for detached lookup
+
+### 1. Add source-generation-local coordinates
+
+Add:
+
+```rust
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CallableSourceLocation {
+    ModuleFunction { statement_index: u32 },
+    ClassMember { statement_index: u32, member_index: u32 },
+    TraitMember { statement_index: u32, member_index: u32 },
+    ImplMember {
+        statement_index: u32,
+        member_index: u32,
+        conformance: bool,
+    },
+}
+
+pub struct CallableSourceIndex {
+    by_callable: BTreeMap<CallableId, CallableSourceLocation>,
+    ordered: Arc<[CallableId]>,
+}
+```
+
+Store `Arc<CallableSourceIndex>` on `ModuleSemanticStructureShard`. Coordinates are indices into that shard's `ParsedModuleUnit`; never retain raw AST pointers.
+
+### 2. Build module-function IDs in one source-order traversal
+
+Factor:
+
+```rust
+pub(crate) fn callable_ids_for_module_functions(
+    module: &ModuleId,
+    statements: &[Statement],
+) -> Vec<(usize, CallableId)>
+```
+
+Maintain selector/base-identity ordinals while traversing once. Preserve bottom-intrinsic exclusion, invalid selectors, duplicate exact-selector ordinal semantics and the first primary local ID.
+
+Make `callable_id_for_function_in` share this ordinal algorithm so there is one identity authority.
+
+### 3. Reuse canonical member identity builders
+
+For classes, zip source members with `callable_ids_for_members`.
+
+For initializers, use the existing initializer-body identity helper rather than reconstructing a factory identity.
+
+For impl members, index syntax coordinates only. An accepted `EffectiveCallableDefinition` and its `source_member_index` remain stronger authority.
+
+For trait members, use existing owner/side identity formation.
+
+### 4. Refresh coordinates on every source generation
+
+`with_source` must always rebuild the source index even when structural declaration data is shared. Body/range shifts can move syntax without changing the structural fingerprint.
+
+`from_source` builds it alongside the existing module-function collection.
+
+### 5. Add indexed body selection
+
+Add:
+
+```rust
+fn indexed_source_body_for_callable<'a>(
+    callable: &CallableId,
+    definition: Option<&EffectiveCallableDefinition>,
+    shard: &'a ModuleSemanticStructureShard,
+) -> Option<(CallableBodyContent<'a>, SourceRange)>
+```
+
+Precedence:
+
+1. accepted impl/conformance definition with exact member coordinate;
+2. shard index for module/class/trait source declarations;
+3. existing scan oracle for missing/incompatible index or detached callers.
+
+In debug/tests, verify indexed syntax still forms the requested callable. A stale/ambiguous coordinate falls back rather than selecting the wrong body.
+
+### 6. Pass already-selected bodies forward
+
+Where the initial pass already enumerates shard callables, select `(body, range)` once and pass it into eligibility/query formation.
+
+Use indexed lookup in downstream/revalidation filters around the current calls near lines 11438, 11933, 12745 and 20667. Avoid an index hit followed by a second scan.
+
+### 7. Scale and differential tests
+
+Add counters for index builds, indexed lookups, fallback scans, base ID formations and prefix candidates visited.
+
+Generate 16/64/256/1,024 module functions and analogous class members. Require one ordinal traversal per source generation and zero prefix scans on the indexed production path.
+
+Cover duplicate selectors, overload arms, instance/static sides, indexers, initializer body/factory distinction, declaration-only members, rejected declarations, deleted first duplicate arm, sibling range shifts, module identity replacement and rollback.
+
+The index must not change diagnostics, route admission, body fingerprints or query keys.
