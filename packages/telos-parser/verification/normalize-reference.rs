@@ -115,7 +115,7 @@ fn normalize(expr: &Expr, source: &str) -> Result<String, String> {
         Expr::GetProperty(value) if value.property_range.is_some() => node("member", vec![
             normalize(&value.object, source)?, match &value.property { telos_ast::ast::PropertyKey::Named(name) => atom("name", name), telos_ast::ast::PropertyKey::Ordinal(digits) => atom("ordinal", digits) },
         ]),
-        Expr::MethodCall(value) if value.method_range.is_some() && value.type_arguments.is_empty() => {
+        Expr::MethodCall(value) if value.method_range.is_some() && value.type_arguments.is_none() => {
             let callee = node("member", vec![normalize(&value.object, source)?, atom("name", &value.method)]);
             node("call", vec![callee, arguments(&value.args, source)?])
         }
