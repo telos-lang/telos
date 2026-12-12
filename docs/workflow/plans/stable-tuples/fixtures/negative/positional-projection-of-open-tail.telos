@@ -1,0 +1,3 @@
+// Expected phase: semantic rejection.
+// Expected reason: an open repeat is not a fixed structural component (spec 06/25).
+fn invalid(_ value: (*: String)) -> String = value.0

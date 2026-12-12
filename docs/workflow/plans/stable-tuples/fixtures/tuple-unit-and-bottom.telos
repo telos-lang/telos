@@ -1,0 +1,57 @@
+// Stable Tuples — nullary Tuple identity and bottom normalization.
+// Target contracts: specs 02, 04, 05, 10, 13, 25.
+// Status: target positive conformance fixture; not yet compiler-qualified.
+// TelosDoc expectations observe independently checked initializers.
+// A bottom remainder is closed, not an optional required Never component.
+
+/// @expect ()
+/// @expect.type ()
+/// @expect.type.runtime ()
+let unit = ()
+
+/// @expect None
+/// @expect.type Option<Never>
+let unitFirst = unit.first
+
+/// @expect None
+/// @expect.type Option<Never>
+let unitLast = unit.last
+
+/// @expect None
+/// @expect.type Option<Never>
+/// @expect.tuple.lookup.presence Impossible
+let unitAt = unit.at(0)
+
+/// @expect None
+/// @expect.type Option<Never>
+let unitGet = unit.get(#missing)
+
+/// @expect (0, 0, 0, (), ())
+/// @expect.type (Int, Int, Int, (), ())
+let unitShape = (unit.size, unit.positionalSize, unit.labeledSize, unit.positionals, unit.labeled)
+
+fn bottom(_ value: (Int, *: Never)) -> (Int,)
+  = value
+
+/// @expect (99,)
+/// @expect.type (Int,)
+/// @expect.type.runtime (Int,)
+let normalized = bottom((99,))
+
+fn emptyPositional(_ value: (*: Never)) -> (*: Never) = value
+fn emptyLabeled(_ value: (**: Never)) -> (**: Never) = value
+
+/// @expect ()
+/// @expect.type ()
+/// @expect.type.runtime ()
+let bottomPos = emptyPositional(())
+
+/// @expect ()
+/// @expect.type ()
+/// @expect.type.runtime ()
+let bottomLab = emptyLabeled(())
+
+/// @expect ()
+/// @expect.type ()
+/// @expect.type.runtime ()
+let unitSlice = unit[0..]

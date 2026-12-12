@@ -1,0 +1,340 @@
+{
+  "scope": "32–35 documentation authoring, lexical candidate inventory and targeted reconciliation; no compiler or runtime qualification",
+  "head": "c444b3e7670cf6b76e9f4fe9971f90b818411355",
+  "specification_count": 36,
+  "new_document_count": 4,
+  "new_document_lines": 504,
+  "new_document_dependencies": {
+    "32-universe-tuple-surface-migration.md": [
+      "03-variadic-binders-as-tuple-values.md",
+      "04-unit-nullary-tuple-identity.md",
+      "05-tuple-type-member-algebra.md",
+      "10-typed-tuple-public-api.md",
+      "11-direct-native-tuple-members.md",
+      "13-dynamic-tuple-access.md",
+      "17-invocation-windows-and-tuple-rest-capture.md",
+      "21-complete-tuple-type-reflection-shape.md",
+      "27-portable-checked-tuple-evidence.md",
+      "29-portable-tuple-runtime-recipes-and-constants.md",
+      "31-artifact-versioning-compatibility-and-publication.md"
+    ],
+    "33-variadic-and-rest-producer-cutover.md": [
+      "02-tuple-type-shape-and-open-lanes.md",
+      "03-variadic-binders-as-tuple-values.md",
+      "05-tuple-type-member-algebra.md",
+      "17-invocation-windows-and-tuple-rest-capture.md",
+      "18-private-argument-assembly-and-forwarding.md",
+      "20-static-tuple-evaluation-and-slicing.md",
+      "26-portable-tuple-semantic-type-graphs.md",
+      "27-portable-checked-tuple-evidence.md",
+      "29-portable-tuple-runtime-recipes-and-constants.md",
+      "30-tuple-executable-instructions-and-validation.md",
+      "31-artifact-versioning-compatibility-and-publication.md",
+      "32-universe-tuple-surface-migration.md"
+    ],
+    "34-proper-pack-identity-retirement.md": [
+      "00-ratification-and-end-state.md",
+      "04-unit-nullary-tuple-identity.md",
+      "14-runtime-tuple-physical-representations.md",
+      "17-invocation-windows-and-tuple-rest-capture.md",
+      "19-static-tuple-backing-and-views.md",
+      "21-complete-tuple-type-reflection-shape.md",
+      "24-runtime-tuple-type-representation-and-recipes.md",
+      "26-portable-tuple-semantic-type-graphs.md",
+      "28-portable-static-tuple-values-and-residuals.md",
+      "29-portable-tuple-runtime-recipes-and-constants.md",
+      "30-tuple-executable-instructions-and-validation.md",
+      "31-artifact-versioning-compatibility-and-publication.md",
+      "32-universe-tuple-surface-migration.md",
+      "33-variadic-and-rest-producer-cutover.md"
+    ],
+    "35-private-lane-and-argument-machinery-consolidation.md": [
+      "03-variadic-binders-as-tuple-values.md",
+      "05-tuple-type-member-algebra.md",
+      "16-tuple-realization-materialization-and-escape.md",
+      "17-invocation-windows-and-tuple-rest-capture.md",
+      "18-private-argument-assembly-and-forwarding.md",
+      "26-portable-tuple-semantic-type-graphs.md",
+      "30-tuple-executable-instructions-and-validation.md",
+      "31-artifact-versioning-compatibility-and-publication.md",
+      "32-universe-tuple-surface-migration.md",
+      "33-variadic-and-rest-producer-cutover.md",
+      "34-proper-pack-identity-retirement.md"
+    ]
+  },
+  "production_rust_paths_verified": [
+    "telos-ast/src/ast.rs",
+    "telos-compiler-artifact/src/executable/semantic.rs",
+    "telos-compiler-artifact/src/semantic/static_value.rs",
+    "telos-compiler-artifact/src/semantic/type_store.rs",
+    "telos-core/src/artifact/capture.rs",
+    "telos-core/src/artifact/validate.rs",
+    "telos-core/src/compiler/lib/class_decl.rs",
+    "telos-core/src/compiler/lib/expr.rs",
+    "telos-core/src/heap/object.rs",
+    "telos-core/src/heap/pack_builder.rs",
+    "telos-core/src/primitive/pack.rs",
+    "telos-core/src/product/mod.rs",
+    "telos-core/src/product/view.rs",
+    "telos-core/src/typing/arm_contract.rs",
+    "telos-core/src/typing/descriptor_materialize.rs",
+    "telos-core/src/typing/descriptor_plan.rs",
+    "telos-core/src/typing/environment.rs",
+    "telos-core/src/typing/membership.rs",
+    "telos-core/src/typing/overlay.rs",
+    "telos-core/src/universe/core_classes.rs",
+    "telos-core/src/value/repr.rs",
+    "telos-core/src/vm/dispatch.rs",
+    "telos-core/src/vm/exactness.rs",
+    "telos-core/src/vm/interception.rs",
+    "telos-core/src/vm/message.rs",
+    "telos-semantic/src/api_surface.rs",
+    "telos-semantic/src/artifact/export.rs",
+    "telos-semantic/src/checker/associated.rs",
+    "telos-semantic/src/checker/call.rs",
+    "telos-semantic/src/checker/context.rs",
+    "telos-semantic/src/checker/inference.rs",
+    "telos-semantic/src/core_surface/identity.rs",
+    "telos-semantic/src/static_eval/machine.rs",
+    "telos-semantic/src/static_value/store.rs",
+    "telos-semantic/src/types/annotation.rs",
+    "telos-semantic/src/types/artifact.rs",
+    "telos-semantic/src/types/fits.rs",
+    "telos-semantic/src/types/id.rs",
+    "telos-semantic/src/types/kind.rs",
+    "telos-semantic/src/types/parameter.rs",
+    "telos-semantic/src/types/projection.rs",
+    "telos-semantic/src/types/relation.rs",
+    "telos-semantic/src/types/store.rs",
+    "telos-semantic/src/types/type_lambda.rs",
+    "telos-type-meta/src/kind.rs"
+  ],
+  "invariant_count": 35,
+  "authority_map_entries": 36,
+  "inventory": {
+    "scanned_files": 2950,
+    "candidate_files": 365,
+    "universe_source_candidates": 24,
+    "all_universe_candidate_files_covered_by_declaration_inventory": true,
+    "scope": "rg-visible package Telos files (including hidden module roots) and Rust source files under telos-* crates, including tests; ignored/generated/unlisted roots, resolution and implicit flows are not exhaustively covered"
+  },
+  "checks": [
+    "contiguous numbering 00–35",
+    "unique status/depends/owns metadata",
+    "existing and backward-only declared prerequisites",
+    "balanced fences and no trailing whitespace in new files",
+    "production Rust references exist",
+    "qualification section in each new file",
+    "contiguous invariants and authority map",
+    "roadmap authority updated",
+    "inventory counts and line bounds internally consistent",
+    "all Universe candidate files mapped",
+    "inventory script parses"
+  ],
+  "specifications": {
+    "spec/00-ratification-and-end-state.md": {
+      "lines": 279,
+      "sha256": "ad50b48dfc99ca575a783c7c79b1d6e265249720576cfc69f0a1d3309c80c38b"
+    },
+    "spec/01-canonical-tuple-value-semantics.md": {
+      "lines": 233,
+      "sha256": "2fb8dd60513f17398a4c87ae6f5ade0b713deb1104263c26295ca11c95a51726"
+    },
+    "spec/02-tuple-type-shape-and-open-lanes.md": {
+      "lines": 370,
+      "sha256": "4080805ac70b9b803044fae056694667d982d3fc39743390b67f9320e749e09a"
+    },
+    "spec/03-variadic-binders-as-tuple-values.md": {
+      "lines": 253,
+      "sha256": "7839f015c47c1cab370fdb47a0463f8e0a5bca497d025d305775b88dcddbae2d"
+    },
+    "spec/04-unit-nullary-tuple-identity.md": {
+      "lines": 181,
+      "sha256": "8dc40539ec5d7fad972970ecbd251053ffafa3b52b147830e2c525cd862035ac"
+    },
+    "spec/05-tuple-type-member-algebra.md": {
+      "lines": 242,
+      "sha256": "51d6914cea888bf2b020d94ea9aac3cd1db59fc82f7b9f60bf825c872f57bcd5"
+    },
+    "spec/06-structural-ordinal-access.md": {
+      "lines": 278,
+      "sha256": "2f6c4e98413cf6f8af73ad0cb1e10eaa72617b23646d856ae724e92f0b5e8efd"
+    },
+    "spec/07-structural-labeled-access.md": {
+      "lines": 217,
+      "sha256": "64211b0667ce04659413c4ef6d7b2524a4a6f4188ebd8e4820d5ce199f3b02e8"
+    },
+    "spec/08-structural-accessor-semantic-identity.md": {
+      "lines": 272,
+      "sha256": "9bcc2bdee52e9bb321473ee9f80b33fa327d1067d089f6d770b8840c15721f59"
+    },
+    "spec/09-structural-accessor-lowering.md": {
+      "lines": 261,
+      "sha256": "18f1fbeb70b23b6a53feb4654b2e956e5cabd5e33a6825af3c5ed25913677250"
+    },
+    "spec/10-typed-tuple-public-api.md": {
+      "lines": 257,
+      "sha256": "29b1468ff231fdc5b888b049c6a53865ad5e6b41cbe9c8f8f4d508066f2f4b16"
+    },
+    "spec/11-direct-native-tuple-members.md": {
+      "lines": 245,
+      "sha256": "fd880303229a024b0abd9e182c32cd6d988dec35d67a57961f5c0e870b947a27"
+    },
+    "spec/12-runtime-intrinsic-tuple-members.md": {
+      "lines": 220,
+      "sha256": "e52ef040edc61483af1901388e89bde88dff673cb78117cb556d540478f032b8"
+    },
+    "spec/13-dynamic-tuple-access.md": {
+      "lines": 259,
+      "sha256": "2c47b97cfcd708656de2ed164d0bef312fd08c227c5dea29b5cc868a3c50ea30"
+    },
+    "spec/14-runtime-tuple-physical-representations.md": {
+      "lines": 382,
+      "sha256": "81dfd263f09205d3ac771ac2832a3b218458447128cd24f0dd981e3b35f8070c"
+    },
+    "spec/15-o1-tuple-views-and-slicing.md": {
+      "lines": 430,
+      "sha256": "2d7bcf0ea04dd2686c7cc0fe45ce01c85701472cb570dd46344a22c24e696406"
+    },
+    "spec/16-tuple-realization-materialization-and-escape.md": {
+      "lines": 448,
+      "sha256": "0d80d3745ace7a78ffad242fd60cd2d18cabaddc0544f841bee817f9da39d75d"
+    },
+    "spec/17-invocation-windows-and-tuple-rest-capture.md": {
+      "lines": 565,
+      "sha256": "0023584a48c651d8f7a0edaa9f527b8bb78bfb0c5a1c692a922ba9d950842f17"
+    },
+    "spec/18-private-argument-assembly-and-forwarding.md": {
+      "lines": 485,
+      "sha256": "afc97768c13155369f5e72e45f4ac7d1b72436225bcbd0fa00b35dcbdd4d5b86"
+    },
+    "spec/19-static-tuple-backing-and-views.md": {
+      "lines": 463,
+      "sha256": "001c6cb9e76036eb5604521622fa8e120a29b0cfe6cc20c749dfec17bfd4dc66"
+    },
+    "spec/20-static-tuple-evaluation-and-slicing.md": {
+      "lines": 472,
+      "sha256": "9c4017eddadf66bfaa36a142d06a1483728dea7d3f1904454bc829ab26e7b3c4"
+    },
+    "spec/21-complete-tuple-type-reflection-shape.md": {
+      "lines": 529,
+      "sha256": "a8604b38385498deba643fb74da582be003c06aff259645fb6721eb7dd1fa358"
+    },
+    "spec/22-lazy-metadata-backed-reflection-tuples.md": {
+      "lines": 478,
+      "sha256": "f2acb021e53b9f08fd69537db5dedacd61c5c2cd0d48e7b8e88b467eb2c28c8c"
+    },
+    "spec/23-reflection-tuple-projection-fusion.md": {
+      "lines": 465,
+      "sha256": "709e6d6e0f2d1eb8028c78d699e09cae83a3588b26448ac773cfb2fe548f63d6"
+    },
+    "spec/24-runtime-tuple-type-representation-and-recipes.md": {
+      "lines": 600,
+      "sha256": "c5ef70fd3ed0a849d9b4a0fc7e1fb8b6a70731352b6310d49f00e8c343b9dea9"
+    },
+    "spec/25-tuple-lookup-and-slice-shape-calculus.md": {
+      "lines": 147,
+      "sha256": "2eecb1572477871270d5feeb69f2cde28d9525ea4d465ad7ad0189399d522338"
+    },
+    "spec/26-portable-tuple-semantic-type-graphs.md": {
+      "lines": 116,
+      "sha256": "b578b1929809d833eb157ea958cff75742c9c7a449d497837839786ea7de7257"
+    },
+    "spec/27-portable-checked-tuple-evidence.md": {
+      "lines": 154,
+      "sha256": "518751c81480384ac850c38c56dc3ad4ea018ba6538fdfce0a8591d228762fa8"
+    },
+    "spec/28-portable-static-tuple-values-and-residuals.md": {
+      "lines": 114,
+      "sha256": "c29af6922b66d30a906c4bf371f3787f751bb20e6221daa1f111475b77299ce7"
+    },
+    "spec/29-portable-tuple-runtime-recipes-and-constants.md": {
+      "lines": 129,
+      "sha256": "b3517432f08878cad0ca1557bb4d26cd94389753d282457bbc88828c5fb0bd30"
+    },
+    "spec/30-tuple-executable-instructions-and-validation.md": {
+      "lines": 147,
+      "sha256": "0653d972bbb999504e1e0efe748b1cdddcaf4a88b305615aa4a677a4526460b7"
+    },
+    "spec/31-artifact-versioning-compatibility-and-publication.md": {
+      "lines": 160,
+      "sha256": "10efcc7e0b1734caf627ec8e3dd1c6f4d274e32f6c8f3c878dcc6fcea6a52612"
+    },
+    "spec/32-universe-tuple-surface-migration.md": {
+      "lines": 126,
+      "sha256": "4e401aad182ef7147c08420c06400ea85955f1f943e7c1c19f19560a14121299"
+    },
+    "spec/33-variadic-and-rest-producer-cutover.md": {
+      "lines": 139,
+      "sha256": "7f0580e7e750b1fb6213582324254450388ef982df97343fbee95794e5e29cee"
+    },
+    "spec/34-proper-pack-identity-retirement.md": {
+      "lines": 99,
+      "sha256": "1a1a674e6ba4359d7532a0599e596c8882d80bb149f792d2f811d465494ad31e"
+    },
+    "spec/35-private-lane-and-argument-machinery-consolidation.md": {
+      "lines": 140,
+      "sha256": "f29ba3761fe267c6aff867801837f51ec5eb9a4aa537da2ba217050caf5e8bc0"
+    }
+  },
+  "reconciled_documents_and_evidence": {
+    "spec/00-ratification-and-end-state.md": {
+      "lines": 279,
+      "sha256": "ad50b48dfc99ca575a783c7c79b1d6e265249720576cfc69f0a1d3309c80c38b"
+    },
+    "spec/03-variadic-binders-as-tuple-values.md": {
+      "lines": 253,
+      "sha256": "7839f015c47c1cab370fdb47a0463f8e0a5bca497d025d305775b88dcddbae2d"
+    },
+    "spec/10-typed-tuple-public-api.md": {
+      "lines": 257,
+      "sha256": "29b1468ff231fdc5b888b049c6a53865ad5e6b41cbe9c8f8f4d508066f2f4b16"
+    },
+    "spec/17-invocation-windows-and-tuple-rest-capture.md": {
+      "lines": 565,
+      "sha256": "0023584a48c651d8f7a0edaa9f527b8bb78bfb0c5a1c692a922ba9d950842f17"
+    },
+    "spec/18-private-argument-assembly-and-forwarding.md": {
+      "lines": 485,
+      "sha256": "afc97768c13155369f5e72e45f4ac7d1b72436225bcbd0fa00b35dcbdd4d5b86"
+    },
+    "spec/31-artifact-versioning-compatibility-and-publication.md": {
+      "lines": 160,
+      "sha256": "10efcc7e0b1734caf627ec8e3dd1c6f4d274e32f6c8f3c878dcc6fcea6a52612"
+    },
+    "spec/32-universe-tuple-surface-migration.md": {
+      "lines": 126,
+      "sha256": "4e401aad182ef7147c08420c06400ea85955f1f943e7c1c19f19560a14121299"
+    },
+    "spec/33-variadic-and-rest-producer-cutover.md": {
+      "lines": 139,
+      "sha256": "7f0580e7e750b1fb6213582324254450388ef982df97343fbee95794e5e29cee"
+    },
+    "spec/34-proper-pack-identity-retirement.md": {
+      "lines": 99,
+      "sha256": "1a1a674e6ba4359d7532a0599e596c8882d80bb149f792d2f811d465494ad31e"
+    },
+    "spec/35-private-lane-and-argument-machinery-consolidation.md": {
+      "lines": 140,
+      "sha256": "f29ba3761fe267c6aff867801837f51ec5eb9a4aa537da2ba217050caf5e8bc0"
+    },
+    "implementation/README.md": {
+      "lines": 347,
+      "sha256": "d3c0f8e6dc1bab08981af010a6cd3416811592ffd37109d9fa46c0f78f3b214b"
+    },
+    "impl-spec/00-implementation-architecture.md": {
+      "lines": 238,
+      "sha256": "40e0265099557db37e35f3cf2fae912363781df486a2aa7adaf063946dd7bc07"
+    },
+    "scripts/inventory_pack_retirement.py": {
+      "lines": 69,
+      "sha256": "ad3a811b9f52d52543f0571a5c301d3c49e877c9f18e172bbd1331c10e4ad2a3"
+    },
+    "scratch/pack-retirement-inventory-32-35.json": {
+      "lines": 8931,
+      "sha256": "ee2f38aa70a13bcacdac519a6fa725bc9221283ebbc9d0cd0458b04415e4c8ec"
+    }
+  },
+  "historical_manifests": "Prior verification reports retained unchanged; inventory hashes refer to live read-time content, not a globally locked source snapshot.",
+  "production_compiler_executed": false
+}

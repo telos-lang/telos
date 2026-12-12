@@ -1,0 +1,48 @@
+// Stable Tuples — normative static evaluation and static keys.
+// Target contracts: specs 19, 20, 25.
+// Status: target positive conformance fixture; not yet compiler-qualified.
+// TelosDoc expectations observe independently checked initializers.
+// Const observations must come from the static evaluator, not runtime folding.
+
+/// @expect(type) (Int, String, name: Symbol)
+/// @expect(staticValue) (3, "static", name: #key)
+const staticTuple = (3, "static", name: #key)
+
+/// @expect(type) Symbol
+/// @expect(staticValue) #key
+const staticLabel = staticTuple[#name]
+
+/// @expect(type) (String, name: Symbol)
+/// @expect(staticValue) ("static", name: #key)
+const staticSlice = staticTuple[1..]
+
+/// @expect(type) Option<Never>
+/// @expect(staticValue) None
+const staticMissing = staticTuple.at(100)
+
+/// @expect(type) (Int, String, name: Symbol, ready: Bool)
+/// @expect(staticValue) (3, "static", name: #key, ready: true)
+const staticExpanded = (***staticTuple, ready: true)
+
+const key = #name
+const offset = 1
+
+/// @expect(type) Symbol
+/// @expect(staticValue) #key
+const knownSymbol = staticTuple[key]
+
+/// @expect(type) String
+/// @expect(staticValue) "static"
+const knownIndex = staticTuple[offset]
+
+/// @expect(type) (String, name: Symbol)
+/// @expect(staticValue) ("static", name: #key)
+const knownRange = staticTuple[offset..]
+
+/// @expect(type) (Int, String)
+/// @expect(staticValue) (3, "static")
+const staticPositionals = staticTuple.positionals
+
+/// @expect(type) (name: Symbol)
+/// @expect(staticValue) (name: #key)
+const staticLabeled = staticTuple.labeled

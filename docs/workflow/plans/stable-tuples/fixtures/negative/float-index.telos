@@ -1,0 +1,4 @@
+// Expected phase: semantic rejection.
+// Expected reason: public Tuple integer lookup requires Int, not Float (spec 13).
+let t = (1, "a")
+let invalid = t.at(1.0)

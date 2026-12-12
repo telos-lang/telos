@@ -1,0 +1,42 @@
+{
+  "scope": "independent abstract algebra only; not production compiler or finite representation limits",
+  "result": {
+    "domains": {
+      "construction": {
+        "fixtures": 14,
+        "generated": 0
+      },
+      "generic-substitution": {
+        "fixtures": 11,
+        "generated": 0
+      },
+      "integer-lookup": {
+        "fixtures": 21,
+        "generated": 1152
+      },
+      "slicing": {
+        "fixtures": 21,
+        "generated": 2592
+      },
+      "subtyping": {
+        "fixtures": 12,
+        "generated": 169
+      },
+      "symbol-lookup": {
+        "fixtures": 15,
+        "generated": 180
+      }
+    },
+    "status": "passed",
+    "total": 4187
+  },
+  "fixture_hashes": {
+    "fixtures/construction/cases.json": "9b27e0fbbad89987a2f9e08a247ca5d16caf17591272ea3be9e7829a7e287131",
+    "fixtures/generic-substitution/cases.json": "04d62dd2a14ec80070e762d1032eb0a997e35144de133c21ae66c0428fad50e8",
+    "fixtures/integer-lookup/cases.json": "767f95cac4582a64837f7e3837090931f1dac08e3a178198e6cfc0995cd39cef",
+    "fixtures/slicing/cases.json": "558110fcb3adbd47fc086a55ab4c2033fa8863efc39b0a9aa91997a905c4b557",
+    "fixtures/subtyping/cases.json": "3f4e5b4c5d404eee1a3b41d237fc79ca31fa1c06bcae55bdce9c003a502f8d90",
+    "fixtures/symbol-lookup/cases.json": "cf462dc86021a1d7964668e651963972b8ba6f2a7bc1512b3a02362336295599"
+  },
+  "oracle_hash": "3c2672527700fa2bced95ff4a80141de36ba11a23bbc5c4a31df4c6d3a5818f9"
+}

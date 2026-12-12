@@ -1,0 +1,327 @@
+{
+  "algebra_case_hashes": {
+    "scripts/cases/construction/cases.json": "9b27e0fbbad89987a2f9e08a247ca5d16caf17591272ea3be9e7829a7e287131",
+    "scripts/cases/generic-substitution/cases.json": "04d62dd2a14ec80070e762d1032eb0a997e35144de133c21ae66c0428fad50e8",
+    "scripts/cases/integer-lookup/cases.json": "767f95cac4582a64837f7e3837090931f1dac08e3a178198e6cfc0995cd39cef",
+    "scripts/cases/slicing/cases.json": "558110fcb3adbd47fc086a55ab4c2033fa8863efc39b0a9aa91997a905c4b557",
+    "scripts/cases/subtyping/cases.json": "3f4e5b4c5d404eee1a3b41d237fc79ca31fa1c06bcae55bdce9c003a502f8d90",
+    "scripts/cases/symbol-lookup/cases.json": "cf462dc86021a1d7964668e651963972b8ba6f2a7bc1512b3a02362336295599"
+  },
+  "algebra_oracle": {
+    "domains": {
+      "construction": {
+        "fixtures": 14,
+        "generated": 0
+      },
+      "generic-substitution": {
+        "fixtures": 11,
+        "generated": 0
+      },
+      "integer-lookup": {
+        "fixtures": 21,
+        "generated": 1152
+      },
+      "slicing": {
+        "fixtures": 21,
+        "generated": 2592
+      },
+      "subtyping": {
+        "fixtures": 12,
+        "generated": 169
+      },
+      "symbol-lookup": {
+        "fixtures": 15,
+        "generated": 180
+      }
+    },
+    "status": "passed",
+    "total": 4187
+  },
+  "audit_sha256": "4ba16c181c42faaa83e6b5ba4345943488a9e4a6a75c82ef35744677a476672b",
+  "branch": "feat/const-data",
+  "changed_since_reconciliation": [
+    "15-o1-tuple-views-and-slicing.md",
+    "22-lazy-metadata-backed-reflection-tuples.md",
+    "23-reflection-tuple-projection-fusion.md",
+    "25-tuple-lookup-and-slice-shape-calculus.md"
+  ],
+  "expectation_counts": {
+    "runtimeType": 21,
+    "staticValue": 11,
+    "tuple.lookup.presence": 11,
+    "tuple.lookup.slot": 9,
+    "type": 153,
+    "value": 171
+  },
+  "fixture_protocol_hashes": {
+    "fixtures/README.md": "12dec7f1a5e836780b7136c85dc6ffdbf1290f1ec945508378e7d18d1228ca50",
+    "fixtures/artifact-roundtrip/README.md": "fac466f2675266baf92408f6aadd513bf77800850c5ab4b7da86ca843fd777ca",
+    "fixtures/optimization/README.md": "62b9593c9da6a2bbfbd6695f533c706c4161402bffa45069021e8572d4f064ac"
+  },
+  "fixtures": {
+    "fixtures/artifact-roundtrip/consumer/src/main.telos": {
+      "expectations": {
+        "runtimeType": 2,
+        "staticValue": 1,
+        "type": 7,
+        "value": 6
+      },
+      "sha256": "e7c00636fae1dda16b9056bc3fe8ef88654e0aeb837ceb99352f788f6ed5dfae"
+    },
+    "fixtures/artifact-roundtrip/provider/src/main.telos": {
+      "expectations": {},
+      "sha256": "7eb2cd0ce5191f589270efc0ce6d063c2b16e013119881ee8cfdeeaaafe63147"
+    },
+    "fixtures/negative/duplicate-fixed-label.telos": {
+      "expectations": {},
+      "sha256": "45b48842cad471790d239c11d79e91835822601bae1f06e54c23606178854113"
+    },
+    "fixtures/negative/immutable-ordinal.telos": {
+      "expectations": {},
+      "sha256": "b9f5de961bc670cb594e5059a67a923ef1ee687ad743f26d1e2af535e6c5a801"
+    },
+    "fixtures/negative/impossible-integer-lookup.telos": {
+      "expectations": {},
+      "sha256": "82a5e6416850e09afe00a3a86b4896ff400222e63b4a3ff92e4f9e2124f93e23"
+    },
+    "fixtures/negative/impossible-symbol-lookup.telos": {
+      "expectations": {},
+      "sha256": "324ce6b2429cb6e69d0fb5d266b1a7ae67f515673620d5933c3f221e08466e85"
+    },
+    "fixtures/negative/reordered-label-subtyping.telos": {
+      "expectations": {},
+      "sha256": "4265265f886179097f77d98ce4e46d73409afccf163a6d24d50e2fac1dae2c4f"
+    },
+    "fixtures/negative/reordered-union-projection.telos": {
+      "expectations": {},
+      "sha256": "9bb4ce5367b28648e247f56bcce07ea76865d17397f9f9b75bf1c726f64bf13b"
+    },
+    "fixtures/negative/unknown-computed-label-prefix.telos": {
+      "expectations": {},
+      "sha256": "3c0159629aa822d9dac603dce39b3cb5d874820cce54da989e7d5e045f0954cf"
+    },
+    "fixtures/negative/unknown-expansion-prefix.telos": {
+      "expectations": {},
+      "sha256": "738176145f7adc873d9ebccc2f870144600668247e670eeeb80b87416454b8cc"
+    },
+    "fixtures/negative/unstable-ordinal.telos": {
+      "expectations": {},
+      "sha256": "d23a57e6a5313b368fdeaaab7cc3590ea7cb95a0c1637225ef01b2a13de4fa01"
+    },
+    "fixtures/optimization/tuple-fusion.telos": {
+      "expectations": {
+        "type": 3,
+        "value": 7
+      },
+      "sha256": "1b652c2a2076c072933131de997be61401a67765a0e7044b1edd19f41be0d398"
+    },
+    "fixtures/runtime-failures/duplicate-computed-label.telos": {
+      "expectations": {},
+      "sha256": "38dc10feed6e747dedfd99c66ee2ce37d4618001f2fb180dc959e44698f377d0"
+    },
+    "fixtures/runtime-failures/duplicate-expansion-label.telos": {
+      "expectations": {},
+      "sha256": "197e554615fcd2f82d0a6328b2711719ed0ab2f037360dac69be5492e2c0c14d"
+    },
+    "fixtures/tuple-construction.telos": {
+      "expectations": {
+        "type": 9,
+        "value": 5
+      },
+      "sha256": "522fb868080049845ab35afc088c2b5d0932522ea74933f7c0c29ebeedec6e10"
+    },
+    "fixtures/tuple-escape-and-forwarding.telos": {
+      "expectations": {
+        "runtimeType": 2,
+        "type": 3,
+        "value": 5
+      },
+      "sha256": "67823d2abeb8151ec30464ef7b1fa023b64b5298dded4c55eb9795ff467b1e2a"
+    },
+    "fixtures/tuple-evaluation-order.telos": {
+      "expectations": {
+        "type": 3,
+        "value": 9
+      },
+      "sha256": "91c364144fad5c6063da21f5c2e8d214c9e45bedc45ab4a68bbbc2a6a90dc20c"
+    },
+    "fixtures/tuple-lookup.telos": {
+      "expectations": {
+        "tuple.lookup.presence": 7,
+        "tuple.lookup.slot": 6,
+        "type": 32,
+        "value": 23
+      },
+      "sha256": "921b0d830262df8f191f4433a00e912a1c65e5e1f62a0945824dd72673b14232"
+    },
+    "fixtures/tuple-reflection-sequences.telos": {
+      "expectations": {
+        "type": 5,
+        "value": 12
+      },
+      "sha256": "86e98ceefe9ac38b4ca3aac0faa1328075602536db1f652d57f5c2582ec6b9ec"
+    },
+    "fixtures/tuple-rest-capture.telos": {
+      "expectations": {
+        "runtimeType": 6,
+        "type": 8,
+        "value": 8
+      },
+      "sha256": "62db59d0b9675c4f874cbeae0a7cc722a2a5388599ec56ba93c9798f95bfd620"
+    },
+    "fixtures/tuple-runtime-errors.telos": {
+      "expectations": {
+        "value": 8
+      },
+      "sha256": "af970498326763449fcf8155e7fc496b2f9ad37d4f9252127244ae03fe4b80ac"
+    },
+    "fixtures/tuple-slicing.telos": {
+      "expectations": {
+        "runtimeType": 2,
+        "type": 18,
+        "value": 12
+      },
+      "sha256": "6990e7c87f8370f4e368f1efc12b66187ee94d73500a73fc9ef8251c4f5a5f6e"
+    },
+    "fixtures/tuple-static-evaluation.telos": {
+      "expectations": {
+        "staticValue": 10,
+        "type": 10
+      },
+      "sha256": "457db4ea22a0e2c65bd6a516bb6abb58e8557ab624bc53c1729ea774870f244c"
+    },
+    "fixtures/tuple-structural-projection.telos": {
+      "expectations": {
+        "type": 12,
+        "value": 12
+      },
+      "sha256": "0cb30635ebdc2e20ea4eaf4250d9f570b3de196cb8638122553cd371850c0240"
+    },
+    "fixtures/tuple-subtyping.telos": {
+      "expectations": {
+        "runtimeType": 1,
+        "type": 1,
+        "value": 10
+      },
+      "sha256": "03d281929b62c4aaa8ad5deeb5abaedf08e5adb3bc4e78447ba6b3a31889ad06"
+    },
+    "fixtures/tuple-type-members-and-generics.telos": {
+      "expectations": {
+        "type": 13,
+        "value": 13
+      },
+      "sha256": "a083f16c076d7b7b159e0c310247123b895961611e2ca43ec2e06f2c107cf0a1"
+    },
+    "fixtures/tuple-type-reflection.telos": {
+      "expectations": {
+        "runtimeType": 1,
+        "type": 2,
+        "value": 13
+      },
+      "sha256": "c2a6dff032f1de2be058a50fd3fb36ab80eccbccf2b202f87306c2570402361c"
+    },
+    "fixtures/tuple-union-receivers.telos": {
+      "expectations": {
+        "tuple.lookup.presence": 3,
+        "tuple.lookup.slot": 3,
+        "type": 5,
+        "value": 6
+      },
+      "sha256": "607445e3fdae0da37ce0867fca753486fef4a6341df0d54cf701e8fdb0d8529c"
+    },
+    "fixtures/tuple-unit-and-bottom.telos": {
+      "expectations": {
+        "runtimeType": 4,
+        "tuple.lookup.presence": 1,
+        "type": 10,
+        "value": 10
+      },
+      "sha256": "3c5204b704cd14aa5d2f438995c804f45c1de7ad4d04c0eff0008e3e75977ab1"
+    },
+    "fixtures/tuple-value-identity.telos": {
+      "expectations": {
+        "runtimeType": 3,
+        "type": 12,
+        "value": 12
+      },
+      "sha256": "cf25f2f74b0434f228857ac9694be13d00b188a58dc93c34a0d3d4f2397754c4"
+    }
+  },
+  "head": "c444b3e7670cf6b76e9f4fe9971f90b818411355",
+  "implementation_documents": {
+    "impl-spec/00-implementation-architecture.md": {
+      "lines": 153,
+      "sha256": "3663fbb893c85461cea913119825bf0c976f6c678e536f7f9ae66a1cef2ee62b"
+    },
+    "impl-spec/01-canonical-shape-and-relation.md": {
+      "lines": 136,
+      "sha256": "7f153b690e91657d5b2a1592c7503ec0f89cd9dae48c0835ab4ee35212406266"
+    },
+    "impl-spec/02-construction-symbols-and-variadics.md": {
+      "lines": 129,
+      "sha256": "513b5b2a13a4e79b214b533409b1afe4c34f29e43afbcd339c8f1b6d5a3dad74"
+    },
+    "impl-spec/03-shape-calculus-and-type-members.md": {
+      "lines": 129,
+      "sha256": "76c7ff82b950997ec205c85dabcbb18ccc2959cafab17acefa19f14e223c73b4"
+    },
+    "impl-spec/04-checked-calls-and-native-result-abi.md": {
+      "lines": 170,
+      "sha256": "350beff3cce47c2fb8dce7cb7b8907fb69b71ff896d0951c6a39fc8d6c3fe339"
+    },
+    "impl-spec/05-structural-projection-and-portable-evidence.md": {
+      "lines": 117,
+      "sha256": "3f730dfadfe40934f11f62d8fbbe93facbc1109a953be1766032cf9a177c6d93"
+    },
+    "impl-spec/06-runtime-carriers-invocation-and-optimization.md": {
+      "lines": 121,
+      "sha256": "4e13a32e4a578d8ee49f0547603d867f8150f81e85f6d47b3d9350d38af2a3e4"
+    },
+    "impl-spec/07-static-values-and-reflection-architecture.md": {
+      "lines": 125,
+      "sha256": "2c4bb232dc57462496790bd4a65b3b0d1fb8767d780c6f369b66ee59b0b1ed0f"
+    },
+    "impl-spec/08-expectations-migration-and-qualification.md": {
+      "lines": 196,
+      "sha256": "64f43c8850be56ba9280eaf420fcc3b30747e89234d5284a3d6438f67b302806"
+    }
+  },
+  "production_compiler_executed": false,
+  "scope": "implementation architecture planning, not compiler conformance",
+  "source_fixture_counts": {
+    "artifact_module": 2,
+    "negative": 9,
+    "optimization_input": 1,
+    "positive": 16,
+    "runtime_failure": 2
+  },
+  "source_status": "dirty worktree; source audit and targeted spot checks only",
+  "specifications": {
+    "spec/00-ratification-and-end-state.md": "add8d10460d5edb591e819d813e40bd338272029631ea7becaef9e34465c2600",
+    "spec/01-canonical-tuple-value-semantics.md": "0e5468323ec63b18df001d4d2c0c2c4bd1290a0a83b2e36018efaba96675f229",
+    "spec/02-tuple-type-shape-and-open-lanes.md": "2e2092543e280977c4b28b3150fd8eda216ae987326bd62e80311fcf9bfc27f3",
+    "spec/03-variadic-binders-as-tuple-values.md": "0039c8273d6de61ed445031c1d182013a4e5dea88dcd3d10c626d69ba43b699d",
+    "spec/04-unit-nullary-tuple-identity.md": "5ce613a7fb1da71ba17a93fddf3e84fa7f11a014dfd0b2ff45ff021a3ce1b5eb",
+    "spec/05-tuple-type-member-algebra.md": "dae6932fee6ecbf1d46667fae015852ccd3b72b7e58e1ee52d01845f68b017f1",
+    "spec/06-structural-ordinal-access.md": "20599358d453ab66e668c63602980a4870c6a0f1b8ce4e01ed114d2b699d7198",
+    "spec/07-structural-labeled-access.md": "522e3de3bf715c5d1c04708774a74d2b4b5714de1102278e4a0c6d18beee0759",
+    "spec/08-structural-accessor-semantic-identity.md": "67a9d7f938b6a8fb1d09ae0d51ca610ebdf381b3ccded6a739880620cc941b09",
+    "spec/09-structural-accessor-lowering.md": "18f1fbeb70b23b6a53feb4654b2e956e5cabd5e33a6825af3c5ed25913677250",
+    "spec/10-typed-tuple-public-api.md": "af4d2687bd6cab8adb1ac3030d91c68cddcceffe631492cebfb504ef9d0750e7",
+    "spec/11-direct-native-tuple-members.md": "4e862b37409dcec3b35ada327d7a3d294e1f69b10bf7e5752199261a2e5e7065",
+    "spec/12-runtime-intrinsic-tuple-members.md": "e52ef040edc61483af1901388e89bde88dff673cb78117cb556d540478f032b8",
+    "spec/13-dynamic-tuple-access.md": "dd0d06501cd862b50bd88cbbddfe3cfa48aece86c130f4e5f7127055e656a7d1",
+    "spec/14-runtime-tuple-physical-representations.md": "81dfd263f09205d3ac771ac2832a3b218458447128cd24f0dd981e3b35f8070c",
+    "spec/15-o1-tuple-views-and-slicing.md": "2d7bcf0ea04dd2686c7cc0fe45ce01c85701472cb570dd46344a22c24e696406",
+    "spec/16-tuple-realization-materialization-and-escape.md": "0d80d3745ace7a78ffad242fd60cd2d18cabaddc0544f841bee817f9da39d75d",
+    "spec/17-invocation-windows-and-tuple-rest-capture.md": "71a9bda1ea6259b43c914a189fbaf1fbdad91ea6ea18a5a0f424c175e63e535e",
+    "spec/18-private-argument-assembly-and-forwarding.md": "82c4a1f53473574e9f8e9387659eb632a7cef25724b8149edbe3cd6b4ae7d6e5",
+    "spec/19-static-tuple-backing-and-views.md": "c09e9005f3b9124b04b6b54cddfa583cf821b346cdf54e2869097ec7db9ed8a5",
+    "spec/20-static-tuple-evaluation-and-slicing.md": "52b24c419adf93771c34b6874ba85fb3cb6ba01b50dbbb587bcfaa16c0fe66b6",
+    "spec/21-complete-tuple-type-reflection-shape.md": "010f2ae13c24ef3cd0042737f1770304e2b12a0f2b89d23345921793d7302971",
+    "spec/22-lazy-metadata-backed-reflection-tuples.md": "ea3b967dbb7c327e01755b94a7d9c0e1b2df2987514fd8fb9b7ce858b2b503e9",
+    "spec/23-reflection-tuple-projection-fusion.md": "709e6d6e0f2d1eb8028c78d699e09cae83a3588b26448ac773cfb2fe548f63d6",
+    "spec/24-runtime-tuple-type-representation-and-recipes.md": "a7f7ee8aa3529d000e77be30aad06285cf4fd628c4ea251a811357fb6b6a5ae0",
+    "spec/25-tuple-lookup-and-slice-shape-calculus.md": "3a90d0f69eac4270d3d691300f48cf8d434c1d77ba369c95add7d69aad9017b1"
+  }
+}

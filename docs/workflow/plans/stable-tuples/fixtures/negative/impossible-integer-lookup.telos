@@ -1,0 +1,4 @@
+// Expected phase: semantic rejection.
+// Expected reason: raising static Int lookup is provably impossible (spec 25).
+let t = (1, "a")
+let invalid = t[2]

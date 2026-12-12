@@ -1,0 +1,223 @@
+[
+  {
+    "id": "closed-to-open",
+    "source": {
+      "p": [
+        "Int",
+        "String"
+      ]
+    },
+    "target": {
+      "p": [
+        "Int"
+      ],
+      "pt": "Any"
+    },
+    "expected": true
+  },
+  {
+    "id": "ordered-label-prefix",
+    "source": {
+      "l": [
+        [
+          "#name",
+          "String"
+        ],
+        [
+          "#ready",
+          "Bool"
+        ]
+      ]
+    },
+    "target": {
+      "l": [
+        [
+          "#name",
+          "String"
+        ]
+      ],
+      "lt": "Bool"
+    },
+    "expected": true
+  },
+  {
+    "id": "reordered-label-rejected",
+    "source": {
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ],
+        [
+          "#name",
+          "String"
+        ]
+      ]
+    },
+    "target": {
+      "l": [
+        [
+          "#name",
+          "String"
+        ]
+      ],
+      "lt": "Bool"
+    },
+    "expected": false
+  },
+  {
+    "id": "tail-must-satisfy",
+    "source": {
+      "l": [
+        [
+          "#name",
+          "String"
+        ],
+        [
+          "#age",
+          "Int"
+        ]
+      ]
+    },
+    "target": {
+      "l": [
+        [
+          "#name",
+          "String"
+        ]
+      ],
+      "lt": "Bool"
+    },
+    "expected": false
+  },
+  {
+    "id": "open-not-closed",
+    "source": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String"
+    },
+    "target": {
+      "p": [
+        "Int",
+        "String"
+      ]
+    },
+    "expected": false
+  },
+  {
+    "id": "open-tail-covariance",
+    "source": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String"
+    },
+    "target": {
+      "p": [
+        "Int|Bool"
+      ],
+      "pt": "String|Symbol"
+    },
+    "expected": true
+  },
+  {
+    "id": "lane-identity",
+    "source": {
+      "l": [
+        [
+          "#name",
+          "Int"
+        ]
+      ]
+    },
+    "target": {
+      "pt": "Any"
+    },
+    "expected": false
+  },
+  {
+    "id": "independent-lanes",
+    "source": {
+      "p": [
+        "Int",
+        "String"
+      ],
+      "l": [
+        [
+          "#name",
+          "Symbol"
+        ]
+      ]
+    },
+    "target": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String",
+      "l": [
+        [
+          "#name",
+          "Symbol"
+        ]
+      ]
+    },
+    "expected": true
+  },
+  {
+    "id": "bottom-tail-closed",
+    "source": {
+      "p": [
+        "Int"
+      ],
+      "pt": "Never"
+    },
+    "target": {
+      "p": [
+        "Int"
+      ]
+    },
+    "expected": true
+  },
+  {
+    "id": "uninhabited-source",
+    "source": {
+      "p": [
+        "Never"
+      ]
+    },
+    "target": {},
+    "expected": true
+  },
+  {
+    "id": "uninhabited-target",
+    "source": {},
+    "target": {
+      "p": [
+        "Never"
+      ]
+    },
+    "expected": false
+  },
+  {
+    "id": "selector-label-identity",
+    "source": {
+      "l": [
+        [
+          "#method(_)",
+          "Int"
+        ]
+      ]
+    },
+    "target": {
+      "l": [
+        [
+          "#method(_,to)",
+          "Int"
+        ]
+      ]
+    },
+    "expected": false
+  }
+]

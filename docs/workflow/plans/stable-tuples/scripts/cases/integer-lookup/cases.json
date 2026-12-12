@@ -1,0 +1,349 @@
+[
+  {
+    "id": "unit",
+    "shape": {},
+    "key": 0,
+    "expected": {
+      "payload": "Never",
+      "presence": "Impossible",
+      "slot": null
+    }
+  },
+  {
+    "id": "closed-last",
+    "shape": {
+      "p": [
+        "Int",
+        "String"
+      ]
+    },
+    "key": -1,
+    "expected": {
+      "payload": "String",
+      "presence": "Guaranteed",
+      "slot": [
+        "P",
+        1
+      ]
+    }
+  },
+  {
+    "id": "closed-labeled-total",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "l": [
+        [
+          "#name",
+          "String"
+        ]
+      ]
+    },
+    "key": 1,
+    "expected": {
+      "payload": "String",
+      "presence": "Guaranteed",
+      "slot": [
+        "L",
+        0
+      ]
+    }
+  },
+  {
+    "id": "open-positional",
+    "shape": {
+      "pt": "String"
+    },
+    "key": 0,
+    "expected": {
+      "payload": "String",
+      "presence": "Conditional",
+      "slot": null
+    }
+  },
+  {
+    "id": "fixed-prefix",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String"
+    },
+    "key": 0,
+    "expected": {
+      "payload": "Int",
+      "presence": "Guaranteed",
+      "slot": [
+        "P",
+        0
+      ]
+    }
+  },
+  {
+    "id": "variable-component-guaranteed",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String",
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ]
+    },
+    "key": 1,
+    "expected": {
+      "payload": "String|Bool",
+      "presence": "Guaranteed",
+      "slot": null
+    }
+  },
+  {
+    "id": "variable-component-conditional",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String",
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ]
+    },
+    "key": 2,
+    "expected": {
+      "payload": "String|Bool",
+      "presence": "Conditional",
+      "slot": null
+    }
+  },
+  {
+    "id": "fixed-suffix",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String",
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ]
+    },
+    "key": -1,
+    "expected": {
+      "payload": "Bool",
+      "presence": "Guaranteed",
+      "slot": [
+        "L",
+        0
+      ]
+    }
+  },
+  {
+    "id": "variable-negative",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String",
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ]
+    },
+    "key": -2,
+    "expected": {
+      "payload": "Int|String",
+      "presence": "Guaranteed",
+      "slot": null
+    }
+  },
+  {
+    "id": "same-payload-different-component",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String",
+      "l": [
+        [
+          "#name",
+          "String"
+        ]
+      ]
+    },
+    "key": 1,
+    "expected": {
+      "payload": "String",
+      "presence": "Guaranteed",
+      "slot": null
+    }
+  },
+  {
+    "id": "both-open-last",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String",
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ],
+      "lt": "Symbol"
+    },
+    "key": -1,
+    "expected": {
+      "payload": "Bool|Symbol",
+      "presence": "Guaranteed",
+      "slot": null
+    }
+  },
+  {
+    "id": "bottom-tail",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "Never",
+      "lt": "Never"
+    },
+    "key": -1,
+    "expected": {
+      "payload": "Int",
+      "presence": "Guaranteed",
+      "slot": [
+        "P",
+        0
+      ]
+    }
+  },
+  {
+    "id": "bottom-empty",
+    "shape": {
+      "pt": "Never"
+    },
+    "key": 0,
+    "expected": {
+      "payload": "Never",
+      "presence": "Impossible",
+      "slot": null
+    }
+  },
+  {
+    "id": "uninhabited-fixed",
+    "shape": {
+      "p": [
+        "Never",
+        "String"
+      ]
+    },
+    "key": 0,
+    "expected": {
+      "payload": "Never",
+      "presence": "Uninhabited",
+      "slot": null
+    }
+  },
+  {
+    "id": "unconstrained-tail",
+    "shape": {
+      "lt": "Any"
+    },
+    "key": 8,
+    "expected": {
+      "payload": "Any",
+      "presence": "Conditional",
+      "slot": null
+    }
+  },
+  {
+    "id": "extreme-positive",
+    "shape": {
+      "pt": "Int"
+    },
+    "key": 9223372036854775807,
+    "expected": {
+      "payload": "Int",
+      "presence": "Conditional",
+      "slot": null
+    }
+  },
+  {
+    "id": "extreme-negative",
+    "shape": {
+      "pt": "Int"
+    },
+    "key": -9223372036854775808,
+    "expected": {
+      "payload": "Int",
+      "presence": "Conditional",
+      "slot": null
+    }
+  },
+  {
+    "id": "extreme-closed",
+    "shape": {
+      "p": [
+        "Int"
+      ]
+    },
+    "key": -9223372036854775808,
+    "expected": {
+      "payload": "Never",
+      "presence": "Impossible",
+      "slot": null
+    }
+  },
+  {
+    "id": "arbitrary-bigint-closed-positive",
+    "shape": {
+      "p": [
+        "Int"
+      ]
+    },
+    "key": 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+    "expected": {
+      "payload": "Never",
+      "presence": "Impossible",
+      "slot": null
+    }
+  },
+  {
+    "id": "arbitrary-bigint-closed-negative",
+    "shape": {
+      "p": [
+        "Int"
+      ]
+    },
+    "key": -10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+    "expected": {
+      "payload": "Never",
+      "presence": "Impossible",
+      "slot": null
+    }
+  },
+  {
+    "id": "arbitrary-bigint-open-abstract",
+    "shape": {
+      "pt": "Int"
+    },
+    "key": 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+    "expected": {
+      "payload": "Int",
+      "presence": "Conditional",
+      "slot": null
+    }
+  }
+]

@@ -1,0 +1,1 @@
+{"domains": {"construction": {"fixtures": 14, "generated": 0}, "generic-substitution": {"fixtures": 11, "generated": 0}, "integer-lookup": {"fixtures": 18, "generated": 1152}, "slicing": {"fixtures": 21, "generated": 2592}, "subtyping": {"fixtures": 12, "generated": 169}, "symbol-lookup": {"fixtures": 15, "generated": 180}}, "status": "passed", "total": 4184}

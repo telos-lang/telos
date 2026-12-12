@@ -1,0 +1,104 @@
+// Stable Tuples — semantic key classification and canonical call authority.
+// Target contracts: specs 08, 10, 13, 20, 25.
+// Literal call arguments do not make runtime parameters static keys.
+// Optional optimization must not change checked expression types.
+
+type Row = (Int, String, name: Symbol, ready: Bool)
+
+fn runtimeKey(_ value: Row, _ index: Int, _ label: Symbol) -> (
+  Int | String | Symbol | Bool, Option<Int | String | Symbol | Bool>,
+  Symbol | Bool, Option<Symbol | Bool>,
+) {
+  let key = index
+
+  /// @expect(type) Int | String | Symbol | Bool
+  let indexed = value[key]
+
+  /// @expect(type) Option<Int | String | Symbol | Bool>
+  let safe = value.at(key)
+
+  /// @expect(type) Symbol | Bool
+  let named = value[label]
+
+  /// @expect(type) Option<Symbol | Bool>
+  let namedSafe = value.get(label)
+
+  return (indexed, safe, named, namedSafe)
+}
+
+let row = (42, "tail", name: #n, ready: true)
+
+/// @expect (42, Some(42), #n, Some(#n))
+let runtime0 = runtimeKey(row, 0, #name)
+
+/// @expect ("tail", Some("tail"), true, Some(true))
+let runtime1 = runtimeKey(row, 1, #ready)
+
+const index = 0
+const label = #name
+const bounds = 1..2
+
+/// @expect 42
+/// @expect(type) Int
+/// @expect(tuple.lookup.presence) Guaranteed
+/// @expect(tuple.lookup.slot) Positional(0)
+let staticIndex = row[index]
+
+/// @expect #n
+/// @expect(type) Symbol
+let staticLabel = row[label]
+
+/// @expect ("tail",)
+/// @expect(type) (String,)
+let staticRange = row[bounds]
+
+// Erase the dependent contract through an ordinary callable type.
+fn invoke(_ reader: (Int) -> Option<Int | String | Symbol | Bool>) -> Option<Int | String | Symbol | Bool> {
+  /// @expect(type) Option<Int | String | Symbol | Bool>
+  let result = reader.call(0)
+  return result
+}
+
+/// @expect Some(42)
+/// @expect(type) Option<Int | String | Symbol | Bool>
+let erased = invoke(&row.at(_))
+
+// Unrelated receivers may use the same selector spellings.
+class Other {
+  at(_ key: Int) -> String = "behavior"
+  get(_ key: Symbol) -> Int = 17
+  [_ key: Int] -> Bool = false
+}
+
+let other = Other()
+
+/// @expect "behavior"
+/// @expect(type) String
+let ordinaryAt = other.at(0)
+
+/// @expect 17
+/// @expect(type) Int
+let ordinaryGet = other.get(#missing)
+
+/// @expect false
+/// @expect(type) Bool
+let ordinarySubscript = other[0]
+
+// A static generic index remains symbolic until its argument is known.
+fn staticAt<I: Int>(_ value: Row) -> Option<Row::At<I>> {
+  /// @expect(type) Option<Row::At<I>>
+  let result = value.at(I)
+  return result
+}
+
+/// @expect Some(42)
+/// @expect(type) Option<Int>
+let genericIndex = staticAt<0>(row)
+
+/// @expect Some(true)
+/// @expect(type) Option<Bool>
+let genericEnd = staticAt<-1>(row)
+
+/// @expect None
+/// @expect(type) Option<Never>
+let genericMissing = staticAt<100>(row)

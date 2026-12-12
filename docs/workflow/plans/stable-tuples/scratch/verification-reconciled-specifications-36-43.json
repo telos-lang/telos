@@ -1,0 +1,391 @@
+{
+  "scope": "targeted documentation reconciliation; not production qualification",
+  "head": "c444b3e7670cf6b76e9f4fe9971f90b818411355",
+  "previous_manifest": {
+    "sha256": "a82e9090ec9c5a25ca19959e8093aebd2c508ea9ec234e68250cca823449034d",
+    "lines": 647
+  },
+  "audit": {
+    "sha256": "de92ca01ca401fa066c45953efb65ba236ed62a34812614f79cdb6e91d9bb969",
+    "lines": 80
+  },
+  "findings": {
+    "O-A01": {
+      "documentation_disposition": "reconciled",
+      "owners": [
+        "36",
+        "38"
+      ],
+      "production_qualification": "open"
+    },
+    "O-A02": {
+      "documentation_disposition": "reconciled",
+      "owners": [
+        "36",
+        "38"
+      ],
+      "production_qualification": "open"
+    },
+    "O-A03": {
+      "documentation_disposition": "reconciled",
+      "owners": [
+        "36",
+        "38"
+      ],
+      "production_qualification": "open"
+    },
+    "O-A04": {
+      "documentation_disposition": "reconciled",
+      "owners": [
+        "27",
+        "36",
+        "38",
+        "39"
+      ],
+      "production_qualification": "open"
+    },
+    "O-A05": {
+      "documentation_disposition": "reconciled",
+      "owners": [
+        "12",
+        "37",
+        "38"
+      ],
+      "production_qualification": "open"
+    },
+    "O-A06": {
+      "documentation_disposition": "reconciled",
+      "owners": [
+        "14",
+        "24",
+        "38",
+        "39"
+      ],
+      "production_qualification": "open"
+    },
+    "O-A07": {
+      "documentation_disposition": "reconciled",
+      "owners": [
+        "17",
+        "18",
+        "30",
+        "39"
+      ],
+      "production_qualification": "open"
+    },
+    "Q-A08": {
+      "documentation_disposition": "reconciled",
+      "owners": [
+        "19",
+        "40"
+      ],
+      "production_qualification": "open"
+    },
+    "Q-A09": {
+      "documentation_disposition": "reconciled",
+      "owners": [
+        "31",
+        "41"
+      ],
+      "production_qualification": "open"
+    },
+    "Q-A10": {
+      "documentation_disposition": "reconciled",
+      "owners": [
+        "42",
+        "43"
+      ],
+      "production_qualification": "open"
+    },
+    "Q-A11": {
+      "documentation_disposition": "reconciled",
+      "owners": [
+        "05",
+        "43"
+      ],
+      "production_qualification": "open"
+    },
+    "Q-A12": {
+      "documentation_disposition": "reconciled",
+      "owners": [
+        "40",
+        "41",
+        "42",
+        "43"
+      ],
+      "production_qualification": "open"
+    }
+  },
+  "specifications": {
+    "spec/00-ratification-and-end-state.md": {
+      "sha256": "ce47f7e6ffea46e728791a72c7f4e4757bb60fafccbf57263b4c239a8203e05d",
+      "lines": 299
+    },
+    "spec/01-canonical-tuple-value-semantics.md": {
+      "sha256": "2fb8dd60513f17398a4c87ae6f5ade0b713deb1104263c26295ca11c95a51726",
+      "lines": 233
+    },
+    "spec/02-tuple-type-shape-and-open-lanes.md": {
+      "sha256": "4080805ac70b9b803044fae056694667d982d3fc39743390b67f9320e749e09a",
+      "lines": 370
+    },
+    "spec/03-variadic-binders-as-tuple-values.md": {
+      "sha256": "7839f015c47c1cab370fdb47a0463f8e0a5bca497d025d305775b88dcddbae2d",
+      "lines": 253
+    },
+    "spec/04-unit-nullary-tuple-identity.md": {
+      "sha256": "8dc40539ec5d7fad972970ecbd251053ffafa3b52b147830e2c525cd862035ac",
+      "lines": 181
+    },
+    "spec/05-tuple-type-member-algebra.md": {
+      "sha256": "1f54d550ce52f34ef42763f1e1e11506be917555e30122ddfc65da8326134752",
+      "lines": 246
+    },
+    "spec/06-structural-ordinal-access.md": {
+      "sha256": "2f6c4e98413cf6f8af73ad0cb1e10eaa72617b23646d856ae724e92f0b5e8efd",
+      "lines": 278
+    },
+    "spec/07-structural-labeled-access.md": {
+      "sha256": "64211b0667ce04659413c4ef6d7b2524a4a6f4188ebd8e4820d5ce199f3b02e8",
+      "lines": 217
+    },
+    "spec/08-structural-accessor-semantic-identity.md": {
+      "sha256": "9bcc2bdee52e9bb321473ee9f80b33fa327d1067d089f6d770b8840c15721f59",
+      "lines": 272
+    },
+    "spec/09-structural-accessor-lowering.md": {
+      "sha256": "18f1fbeb70b23b6a53feb4654b2e956e5cabd5e33a6825af3c5ed25913677250",
+      "lines": 261
+    },
+    "spec/10-typed-tuple-public-api.md": {
+      "sha256": "29b1468ff231fdc5b888b049c6a53865ad5e6b41cbe9c8f8f4d508066f2f4b16",
+      "lines": 257
+    },
+    "spec/11-direct-native-tuple-members.md": {
+      "sha256": "fd880303229a024b0abd9e182c32cd6d988dec35d67a57961f5c0e870b947a27",
+      "lines": 245
+    },
+    "spec/12-runtime-intrinsic-tuple-members.md": {
+      "sha256": "76343a561dc98e0001729e202381e1a111cfc2b3f3d806e4c90f1aac50d577ea",
+      "lines": 224
+    },
+    "spec/13-dynamic-tuple-access.md": {
+      "sha256": "2c47b97cfcd708656de2ed164d0bef312fd08c227c5dea29b5cc868a3c50ea30",
+      "lines": 259
+    },
+    "spec/14-runtime-tuple-physical-representations.md": {
+      "sha256": "530fc20a2e7d2f292c1d4057e3d6837631fe47251d216dac3bd390c54160b850",
+      "lines": 384
+    },
+    "spec/15-o1-tuple-views-and-slicing.md": {
+      "sha256": "0179de6681784d77c2e610728853701fdb49d4b4dbc563c499008fa6eb786c21",
+      "lines": 434
+    },
+    "spec/16-tuple-realization-materialization-and-escape.md": {
+      "sha256": "ec50490c108d0407d772bf8c90ac8b31b130648c0c1c35a2e2d3d0793294e1af",
+      "lines": 452
+    },
+    "spec/17-invocation-windows-and-tuple-rest-capture.md": {
+      "sha256": "0b9ca78fc7d15f9e608ed0471a428e2f8d403edc817238519f40b6ec27349c13",
+      "lines": 567
+    },
+    "spec/18-private-argument-assembly-and-forwarding.md": {
+      "sha256": "2e6283db443a92909004858884e20b35f214214476c7a576bb5a433592538800",
+      "lines": 489
+    },
+    "spec/19-static-tuple-backing-and-views.md": {
+      "sha256": "614e82a55f8fbefa47828186caf6a05921d5fd4e0185a1d63c91b4bcb958a79a",
+      "lines": 465
+    },
+    "spec/20-static-tuple-evaluation-and-slicing.md": {
+      "sha256": "9c4017eddadf66bfaa36a142d06a1483728dea7d3f1904454bc829ab26e7b3c4",
+      "lines": 472
+    },
+    "spec/21-complete-tuple-type-reflection-shape.md": {
+      "sha256": "a8604b38385498deba643fb74da582be003c06aff259645fb6721eb7dd1fa358",
+      "lines": 529
+    },
+    "spec/22-lazy-metadata-backed-reflection-tuples.md": {
+      "sha256": "1bddbe39fe42ba03c89929c4ec3bf8b5a2c66a9774591cc3d4e2b1c804faa8dd",
+      "lines": 480
+    },
+    "spec/23-reflection-tuple-projection-fusion.md": {
+      "sha256": "7d6b73f36f5fdbdbecdd67a9031e7b6f954c5c1f2f9f974ce0c0a4f17bd6791d",
+      "lines": 467
+    },
+    "spec/24-runtime-tuple-type-representation-and-recipes.md": {
+      "sha256": "59bb0cc3ae89926eaa2ab05bd979b4fcd07f52e053b17213c2725f82b0c925b2",
+      "lines": 602
+    },
+    "spec/25-tuple-lookup-and-slice-shape-calculus.md": {
+      "sha256": "2eecb1572477871270d5feeb69f2cde28d9525ea4d465ad7ad0189399d522338",
+      "lines": 147
+    },
+    "spec/26-portable-tuple-semantic-type-graphs.md": {
+      "sha256": "b578b1929809d833eb157ea958cff75742c9c7a449d497837839786ea7de7257",
+      "lines": 116
+    },
+    "spec/27-portable-checked-tuple-evidence.md": {
+      "sha256": "1432cf42e611c1f89271dcec7fc20d412b5bb153bc3128fe2f56d284515e84b4",
+      "lines": 156
+    },
+    "spec/28-portable-static-tuple-values-and-residuals.md": {
+      "sha256": "c29af6922b66d30a906c4bf371f3787f751bb20e6221daa1f111475b77299ce7",
+      "lines": 114
+    },
+    "spec/29-portable-tuple-runtime-recipes-and-constants.md": {
+      "sha256": "b3517432f08878cad0ca1557bb4d26cd94389753d282457bbc88828c5fb0bd30",
+      "lines": 129
+    },
+    "spec/30-tuple-executable-instructions-and-validation.md": {
+      "sha256": "4df0c2ccc106fd3bb869e9bff6113e5e93cef3abc961a10868034142f6da6998",
+      "lines": 149
+    },
+    "spec/31-artifact-versioning-compatibility-and-publication.md": {
+      "sha256": "fc79b0fb4c9dc309152292dcdb259d94b7194f94d9f431f2afac9d5c9fd69812",
+      "lines": 162
+    },
+    "spec/32-universe-tuple-surface-migration.md": {
+      "sha256": "4e401aad182ef7147c08420c06400ea85955f1f943e7c1c19f19560a14121299",
+      "lines": 126
+    },
+    "spec/33-variadic-and-rest-producer-cutover.md": {
+      "sha256": "7f0580e7e750b1fb6213582324254450388ef982df97343fbee95794e5e29cee",
+      "lines": 139
+    },
+    "spec/34-proper-pack-identity-retirement.md": {
+      "sha256": "1a1a674e6ba4359d7532a0599e596c8882d80bb149f792d2f811d465494ad31e",
+      "lines": 99
+    },
+    "spec/35-private-lane-and-argument-machinery-consolidation.md": {
+      "sha256": "f29ba3761fe267c6aff867801837f51ec5eb9a4aa537da2ba217050caf5e8bc0",
+      "lines": 140
+    },
+    "spec/36-virtual-product-provenance-and-scalar-replacement.md": {
+      "sha256": "5786fc511828793783ad1de746aa658b3563fe74550192bfdd5d36d455f6c8cd",
+      "lines": 148
+    },
+    "spec/37-tuple-operation-fusion-and-elision.md": {
+      "sha256": "c5a5c9cee1768b4552cade2cf40047061a76eecf90b5b030a07222af2943aa5f",
+      "lines": 129
+    },
+    "spec/38-rematerialization-and-product-optimizer-integration.md": {
+      "sha256": "30e6e2eb93327223f1b51dea6c02a0f53530a173734a2446fea6eead522fd57b",
+      "lines": 143
+    },
+    "spec/39-allocation-and-storage-transfer-optimization.md": {
+      "sha256": "f90bc883a9da6e3092998608cd609d5a145cae726a7cdf9f5ab16fda30a8430b",
+      "lines": 133
+    },
+    "spec/40-functional-conformance-and-observational-expectations.md": {
+      "sha256": "ed23bf25e8673d562d5d6daa6c771bb9cc9fd4800abdc45680d3d159b664ce1e",
+      "lines": 115
+    },
+    "spec/41-source-free-artifact-and-incremental-qualification.md": {
+      "sha256": "3374084f5e11ef7757c72393b6e7a70c95901fee348963cf6dd600bb74c0a37e",
+      "lines": 104
+    },
+    "spec/42-allocation-complexity-and-performance-qualification.md": {
+      "sha256": "dd205bb591c323dd388666ff46a7c6aa0fe55aa3382f9d44486756a52fbefac8",
+      "lines": 131
+    },
+    "spec/43-normative-supersession-and-release-gates.md": {
+      "sha256": "69281b2b33e7a743781922cfd7c2f4d7ce64fcf4c79f90c098068738e8356363",
+      "lines": 138
+    }
+  },
+  "changed_specifications": [
+    "spec/00-ratification-and-end-state.md",
+    "spec/05-tuple-type-member-algebra.md",
+    "spec/12-runtime-intrinsic-tuple-members.md",
+    "spec/14-runtime-tuple-physical-representations.md",
+    "spec/15-o1-tuple-views-and-slicing.md",
+    "spec/16-tuple-realization-materialization-and-escape.md",
+    "spec/17-invocation-windows-and-tuple-rest-capture.md",
+    "spec/18-private-argument-assembly-and-forwarding.md",
+    "spec/19-static-tuple-backing-and-views.md",
+    "spec/22-lazy-metadata-backed-reflection-tuples.md",
+    "spec/23-reflection-tuple-projection-fusion.md",
+    "spec/24-runtime-tuple-type-representation-and-recipes.md",
+    "spec/27-portable-checked-tuple-evidence.md",
+    "spec/30-tuple-executable-instructions-and-validation.md",
+    "spec/31-artifact-versioning-compatibility-and-publication.md",
+    "spec/36-virtual-product-provenance-and-scalar-replacement.md",
+    "spec/37-tuple-operation-fusion-and-elision.md",
+    "spec/38-rematerialization-and-product-optimizer-integration.md",
+    "spec/39-allocation-and-storage-transfer-optimization.md",
+    "spec/40-functional-conformance-and-observational-expectations.md",
+    "spec/41-source-free-artifact-and-incremental-qualification.md",
+    "spec/42-allocation-complexity-and-performance-qualification.md",
+    "spec/43-normative-supersession-and-release-gates.md"
+  ],
+  "supporting_documents": {
+    "impl-spec/08-expectations-migration-and-qualification.md": {
+      "sha256": "50fc211cb883e3a3eb4eef0d63df90e1778ca459e6af6a3a9c946d088d5b710a",
+      "lines": 395
+    },
+    "fixtures/optimization/README.md": {
+      "sha256": "5a0b5e264b91b798d5c2a77f70673d191e60a37db8a55e45eaf1bf7c29137251",
+      "lines": 40
+    },
+    "qualification/evidence-manifest-v1.schema.json": {
+      "sha256": "616e37fb2a8aef5a55db1d9673811aa8c9cee7a5389604db6e2f248ab4ab16b9",
+      "lines": 453
+    }
+  },
+  "reference_cases": 13659,
+  "g1_corpus_check": {
+    "shapes": 41,
+    "values": 161,
+    "relations": 325,
+    "memberships": 1278
+  },
+  "independent_coordinate_cases": {
+    "normalized_slices": 4185,
+    "nested_slices": 71181,
+    "relative_binary_trees": 65,
+    "relative_leaf_paths": 351
+  },
+  "schema_validation": {
+    "canonical_sha256": "9b4be12ae714cf269f2fab24cdf260bd242570d2d8ebb70d1b061def9d722276",
+    "draft": "2020-12",
+    "metaschema": "passed using local equivalent schema canonical hash",
+    "synthetic_valid": 4,
+    "synthetic_rejected": 6,
+    "acceptance_validator": "not implemented"
+  },
+  "physical_witness_ids": [
+    "P01",
+    "P02",
+    "P03",
+    "P04",
+    "P05",
+    "P06",
+    "P07",
+    "P08",
+    "P09",
+    "P10",
+    "P11",
+    "P12",
+    "P13"
+  ],
+  "tdr_candidates": [
+    "0081",
+    "0090",
+    "0095",
+    "0109",
+    "0049",
+    "0075",
+    "0048",
+    "0084",
+    "0085",
+    "0087",
+    "0088",
+    "0096",
+    "0101"
+  ],
+  "unchanged_fixture_hashes": 40,
+  "production_compiler_executed": false,
+  "implementation_status": "**Status:** G1a–G1f focused-tested; full G1 release qualification open. G2a–G2a3 construction changes focused-tested; Universe bootstrap repaired and four focused core integration tests passed. Imported static-key demand acquisition implemented; source-denied signature export blocked by portable StaticConstant dependency closure. Ordinary exact nonliteral static key demand, durable construction evidence and G2b solver remain open.",
+  "historical_manifests_preserved": true
+}

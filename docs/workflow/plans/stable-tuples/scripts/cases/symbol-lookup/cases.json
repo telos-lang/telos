@@ -1,0 +1,299 @@
+[
+  {
+    "id": "fixed-label",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "l": [
+        [
+          "#name",
+          "String"
+        ]
+      ],
+      "lt": "Bool"
+    },
+    "key": "#name",
+    "expected": {
+      "payload": "String",
+      "presence": "Guaranteed",
+      "slot": [
+        "L",
+        0
+      ]
+    }
+  },
+  {
+    "id": "nonfixed-open",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "l": [
+        [
+          "#name",
+          "String"
+        ]
+      ],
+      "lt": "Bool"
+    },
+    "key": "#enabled",
+    "expected": {
+      "payload": "Bool",
+      "presence": "Conditional",
+      "slot": null
+    }
+  },
+  {
+    "id": "closed-absent",
+    "shape": {
+      "l": [
+        [
+          "#name",
+          "String"
+        ]
+      ]
+    },
+    "key": "#missing",
+    "expected": {
+      "payload": "Never",
+      "presence": "Impossible",
+      "slot": null
+    }
+  },
+  {
+    "id": "positional-excluded",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String"
+    },
+    "key": "#0",
+    "expected": {
+      "payload": "Never",
+      "presence": "Impossible",
+      "slot": null
+    }
+  },
+  {
+    "id": "selector-one",
+    "shape": {
+      "l": [
+        [
+          "#method(_)",
+          "Int"
+        ],
+        [
+          "#method(_,to)",
+          "String"
+        ],
+        [
+          "#[_]",
+          "Bool"
+        ]
+      ],
+      "lt": "Symbol"
+    },
+    "key": "#method(_)",
+    "expected": {
+      "payload": "Int",
+      "presence": "Guaranteed",
+      "slot": [
+        "L",
+        0
+      ]
+    }
+  },
+  {
+    "id": "selector-two",
+    "shape": {
+      "l": [
+        [
+          "#method(_)",
+          "Int"
+        ],
+        [
+          "#method(_,to)",
+          "String"
+        ],
+        [
+          "#[_]",
+          "Bool"
+        ]
+      ],
+      "lt": "Symbol"
+    },
+    "key": "#method(_,to)",
+    "expected": {
+      "payload": "String",
+      "presence": "Guaranteed",
+      "slot": [
+        "L",
+        1
+      ]
+    }
+  },
+  {
+    "id": "subscript-label",
+    "shape": {
+      "l": [
+        [
+          "#method(_)",
+          "Int"
+        ],
+        [
+          "#method(_,to)",
+          "String"
+        ],
+        [
+          "#[_]",
+          "Bool"
+        ]
+      ],
+      "lt": "Symbol"
+    },
+    "key": "#[_]",
+    "expected": {
+      "payload": "Bool",
+      "presence": "Guaranteed",
+      "slot": [
+        "L",
+        2
+      ]
+    }
+  },
+  {
+    "id": "selector-base-not-equal",
+    "shape": {
+      "l": [
+        [
+          "#method(_)",
+          "Int"
+        ],
+        [
+          "#method(_,to)",
+          "String"
+        ],
+        [
+          "#[_]",
+          "Bool"
+        ]
+      ],
+      "lt": "Symbol"
+    },
+    "key": "#method",
+    "expected": {
+      "payload": "Symbol",
+      "presence": "Conditional",
+      "slot": null
+    }
+  },
+  {
+    "id": "shadowed-label",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "l": [
+        [
+          "#first",
+          "String"
+        ]
+      ]
+    },
+    "key": "#first",
+    "expected": {
+      "payload": "String",
+      "presence": "Guaranteed",
+      "slot": [
+        "L",
+        0
+      ]
+    }
+  },
+  {
+    "id": "bottom-tail",
+    "shape": {
+      "lt": "Never"
+    },
+    "key": "#name",
+    "expected": {
+      "payload": "Never",
+      "presence": "Impossible",
+      "slot": null
+    }
+  },
+  {
+    "id": "unconstrained",
+    "shape": {
+      "lt": "Any"
+    },
+    "key": "#name",
+    "expected": {
+      "payload": "Any",
+      "presence": "Conditional",
+      "slot": null
+    }
+  },
+  {
+    "id": "uninhabited",
+    "shape": {
+      "p": [
+        "Never"
+      ],
+      "l": [
+        [
+          "#name",
+          "String"
+        ]
+      ]
+    },
+    "key": "#name",
+    "expected": {
+      "payload": "Never",
+      "presence": "Uninhabited",
+      "slot": null
+    }
+  },
+  {
+    "id": "dynamic-labeled-payload-only",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String",
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ],
+      "lt": "Symbol"
+    },
+    "dynamic": true,
+    "expected_payload": "Bool|Symbol"
+  },
+  {
+    "id": "dynamic-empty-labeled-lane",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String"
+    },
+    "dynamic": true,
+    "expected_payload": "Never"
+  },
+  {
+    "id": "dynamic-unconstrained-labeled",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "lt": "Any"
+    },
+    "dynamic": true,
+    "expected_payload": "Any"
+  }
+]

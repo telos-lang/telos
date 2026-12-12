@@ -1,0 +1,11 @@
+[package]
+name = "stable-tuple-consumer"
+namespace = "stable_tuple_consumer"
+version = "0.1.0"
+
+[[bin]]
+name = "stable-tuple-consumer"
+entry = "stable_tuple_consumer.main"
+
+[dependencies]
+stable-tuple-provider = { path = "../provider" }

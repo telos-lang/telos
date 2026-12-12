@@ -1,0 +1,333 @@
+{
+  "scope": "36–39 documentation authoring, source inspection and targeted reconciliation; no compiler build, regression reproduction or physical qualification",
+  "head": "c444b3e7670cf6b76e9f4fe9971f90b818411355",
+  "specification_count": 40,
+  "new_document_count": 4,
+  "new_document_lines": 522,
+  "new_document_dependencies": {
+    "36-virtual-product-provenance-and-scalar-replacement.md": [
+      "08-structural-accessor-semantic-identity.md",
+      "09-structural-accessor-lowering.md",
+      "12-runtime-intrinsic-tuple-members.md",
+      "14-runtime-tuple-physical-representations.md",
+      "15-o1-tuple-views-and-slicing.md",
+      "16-tuple-realization-materialization-and-escape.md",
+      "17-invocation-windows-and-tuple-rest-capture.md",
+      "22-lazy-metadata-backed-reflection-tuples.md",
+      "25-tuple-lookup-and-slice-shape-calculus.md",
+      "27-portable-checked-tuple-evidence.md",
+      "30-tuple-executable-instructions-and-validation.md",
+      "35-private-lane-and-argument-machinery-consolidation.md"
+    ],
+    "37-tuple-operation-fusion-and-elision.md": [
+      "09-structural-accessor-lowering.md",
+      "12-runtime-intrinsic-tuple-members.md",
+      "13-dynamic-tuple-access.md",
+      "15-o1-tuple-views-and-slicing.md",
+      "16-tuple-realization-materialization-and-escape.md",
+      "17-invocation-windows-and-tuple-rest-capture.md",
+      "18-private-argument-assembly-and-forwarding.md",
+      "22-lazy-metadata-backed-reflection-tuples.md",
+      "23-reflection-tuple-projection-fusion.md",
+      "25-tuple-lookup-and-slice-shape-calculus.md",
+      "27-portable-checked-tuple-evidence.md",
+      "29-portable-tuple-runtime-recipes-and-constants.md",
+      "30-tuple-executable-instructions-and-validation.md",
+      "36-virtual-product-provenance-and-scalar-replacement.md"
+    ],
+    "38-rematerialization-and-product-optimizer-integration.md": [
+      "09-structural-accessor-lowering.md",
+      "14-runtime-tuple-physical-representations.md",
+      "15-o1-tuple-views-and-slicing.md",
+      "16-tuple-realization-materialization-and-escape.md",
+      "17-invocation-windows-and-tuple-rest-capture.md",
+      "22-lazy-metadata-backed-reflection-tuples.md",
+      "23-reflection-tuple-projection-fusion.md",
+      "27-portable-checked-tuple-evidence.md",
+      "29-portable-tuple-runtime-recipes-and-constants.md",
+      "30-tuple-executable-instructions-and-validation.md",
+      "31-artifact-versioning-compatibility-and-publication.md",
+      "36-virtual-product-provenance-and-scalar-replacement.md",
+      "37-tuple-operation-fusion-and-elision.md"
+    ],
+    "39-allocation-and-storage-transfer-optimization.md": [
+      "04-unit-nullary-tuple-identity.md",
+      "12-runtime-intrinsic-tuple-members.md",
+      "14-runtime-tuple-physical-representations.md",
+      "15-o1-tuple-views-and-slicing.md",
+      "16-tuple-realization-materialization-and-escape.md",
+      "17-invocation-windows-and-tuple-rest-capture.md",
+      "18-private-argument-assembly-and-forwarding.md",
+      "22-lazy-metadata-backed-reflection-tuples.md",
+      "29-portable-tuple-runtime-recipes-and-constants.md",
+      "30-tuple-executable-instructions-and-validation.md",
+      "35-private-lane-and-argument-machinery-consolidation.md",
+      "36-virtual-product-provenance-and-scalar-replacement.md",
+      "37-tuple-operation-fusion-and-elision.md",
+      "38-rematerialization-and-product-optimizer-integration.md"
+    ]
+  },
+  "production_rust_paths_verified": [
+    "telos-core/src/artifact/validate.rs",
+    "telos-core/src/compiler/lib/expr.rs",
+    "telos-core/src/compiler/lib/match_expr.rs",
+    "telos-core/src/compiler/lib/mod.rs",
+    "telos-core/src/compiler/lib/product_opt.rs",
+    "telos-core/src/compiler/lib/scope.rs",
+    "telos-core/src/compiler/lib/state.rs",
+    "telos-core/src/heap/pack_builder.rs",
+    "telos-core/src/heap/trace.rs",
+    "telos-core/src/modules/semantic_lowering.rs",
+    "telos-core/src/primitive/tuple.rs",
+    "telos-core/src/product/layout.rs",
+    "telos-core/src/product/mod.rs",
+    "telos-core/src/product/registry.rs",
+    "telos-core/src/product/storage.rs",
+    "telos-core/src/product/view.rs",
+    "telos-core/src/vm/dispatch.rs",
+    "telos-core/src/vm/runtime_counters.rs",
+    "telos-core/src/vm/runtime_intrinsic.rs",
+    "telos-core/tests/core/compiler/product_optimization.rs",
+    "telos-observability/src/metric.rs"
+  ],
+  "research_paths_verified": [
+    "research/optimization/immutable-aggregate-scalar-replacement/04-design/virtual-aggregate-model.md",
+    "research/optimization/immutable-aggregate-scalar-replacement/04-design/alias-value-versioning.md",
+    "research/optimization/immutable-aggregate-scalar-replacement/04-design/represented-component-soundness.md",
+    "research/optimization/immutable-aggregate-scalar-replacement/04-design/profitability-model.md",
+    "research/optimization/immutable-aggregate-scalar-replacement/04-design/anonymous-product-operations.md",
+    "research/optimization/immutable-aggregate-scalar-replacement/04-design/materialization-frontiers.md",
+    "research/optimization/immutable-aggregate-scalar-replacement/04-design/materialization-cache.md",
+    "research/optimization/immutable-aggregate-scalar-replacement/04-design/control-flow-analysis.md",
+    "research/optimization/immutable-aggregate-scalar-replacement/04-design/memory-management-invariants.md",
+    "research/optimization/immutable-aggregate-scalar-replacement/04-design/separate-compilation-authority.md"
+  ],
+  "invariant_count": 39,
+  "authority_map_entries": 40,
+  "baseline_audit_status": "Inspection-derived obligations, not newly reproduced regression results: nested offsets, ephemeral missing path, disabled-mode coverage, checked contribution mapping, represented Data effects.",
+  "checks": [
+    "contiguous numbering 00–39",
+    "unique status/depends/owns metadata",
+    "existing backward-only prerequisites",
+    "balanced fences and no trailing whitespace",
+    "production Rust paths exist",
+    "IASR design paths exist",
+    "qualification sections",
+    "contiguous invariants and authority map",
+    "roadmap authority updated"
+  ],
+  "specifications": {
+    "spec/00-ratification-and-end-state.md": {
+      "lines": 287,
+      "sha256": "2e3d89b19492f356f6e0121db76e29912456981669d708e2d9dfa1b86120fddc"
+    },
+    "spec/01-canonical-tuple-value-semantics.md": {
+      "lines": 233,
+      "sha256": "2fb8dd60513f17398a4c87ae6f5ade0b713deb1104263c26295ca11c95a51726"
+    },
+    "spec/02-tuple-type-shape-and-open-lanes.md": {
+      "lines": 370,
+      "sha256": "4080805ac70b9b803044fae056694667d982d3fc39743390b67f9320e749e09a"
+    },
+    "spec/03-variadic-binders-as-tuple-values.md": {
+      "lines": 253,
+      "sha256": "7839f015c47c1cab370fdb47a0463f8e0a5bca497d025d305775b88dcddbae2d"
+    },
+    "spec/04-unit-nullary-tuple-identity.md": {
+      "lines": 181,
+      "sha256": "8dc40539ec5d7fad972970ecbd251053ffafa3b52b147830e2c525cd862035ac"
+    },
+    "spec/05-tuple-type-member-algebra.md": {
+      "lines": 242,
+      "sha256": "51d6914cea888bf2b020d94ea9aac3cd1db59fc82f7b9f60bf825c872f57bcd5"
+    },
+    "spec/06-structural-ordinal-access.md": {
+      "lines": 278,
+      "sha256": "2f6c4e98413cf6f8af73ad0cb1e10eaa72617b23646d856ae724e92f0b5e8efd"
+    },
+    "spec/07-structural-labeled-access.md": {
+      "lines": 217,
+      "sha256": "64211b0667ce04659413c4ef6d7b2524a4a6f4188ebd8e4820d5ce199f3b02e8"
+    },
+    "spec/08-structural-accessor-semantic-identity.md": {
+      "lines": 272,
+      "sha256": "9bcc2bdee52e9bb321473ee9f80b33fa327d1067d089f6d770b8840c15721f59"
+    },
+    "spec/09-structural-accessor-lowering.md": {
+      "lines": 261,
+      "sha256": "18f1fbeb70b23b6a53feb4654b2e956e5cabd5e33a6825af3c5ed25913677250"
+    },
+    "spec/10-typed-tuple-public-api.md": {
+      "lines": 257,
+      "sha256": "29b1468ff231fdc5b888b049c6a53865ad5e6b41cbe9c8f8f4d508066f2f4b16"
+    },
+    "spec/11-direct-native-tuple-members.md": {
+      "lines": 245,
+      "sha256": "fd880303229a024b0abd9e182c32cd6d988dec35d67a57961f5c0e870b947a27"
+    },
+    "spec/12-runtime-intrinsic-tuple-members.md": {
+      "lines": 222,
+      "sha256": "dafef993561a7391719cd14647a09f5b3c1333686f00f54b2d696f02885eb0a4"
+    },
+    "spec/13-dynamic-tuple-access.md": {
+      "lines": 259,
+      "sha256": "2c47b97cfcd708656de2ed164d0bef312fd08c227c5dea29b5cc868a3c50ea30"
+    },
+    "spec/14-runtime-tuple-physical-representations.md": {
+      "lines": 382,
+      "sha256": "81dfd263f09205d3ac771ac2832a3b218458447128cd24f0dd981e3b35f8070c"
+    },
+    "spec/15-o1-tuple-views-and-slicing.md": {
+      "lines": 432,
+      "sha256": "a67ed75c8baee5614b4f56a46b519a79fb542047367b19dc7524385a2337e3be"
+    },
+    "spec/16-tuple-realization-materialization-and-escape.md": {
+      "lines": 450,
+      "sha256": "1b98cefc0e6b1762a4ad1908dd02be2b98d5aa83022f8ad82d1f1f218c95db98"
+    },
+    "spec/17-invocation-windows-and-tuple-rest-capture.md": {
+      "lines": 565,
+      "sha256": "0023584a48c651d8f7a0edaa9f527b8bb78bfb0c5a1c692a922ba9d950842f17"
+    },
+    "spec/18-private-argument-assembly-and-forwarding.md": {
+      "lines": 487,
+      "sha256": "36ef516f5ee1959659c69b1dd42351bbdca073f55c5a1ce357c8509d45ac111c"
+    },
+    "spec/19-static-tuple-backing-and-views.md": {
+      "lines": 463,
+      "sha256": "001c6cb9e76036eb5604521622fa8e120a29b0cfe6cc20c749dfec17bfd4dc66"
+    },
+    "spec/20-static-tuple-evaluation-and-slicing.md": {
+      "lines": 472,
+      "sha256": "9c4017eddadf66bfaa36a142d06a1483728dea7d3f1904454bc829ab26e7b3c4"
+    },
+    "spec/21-complete-tuple-type-reflection-shape.md": {
+      "lines": 529,
+      "sha256": "a8604b38385498deba643fb74da582be003c06aff259645fb6721eb7dd1fa358"
+    },
+    "spec/22-lazy-metadata-backed-reflection-tuples.md": {
+      "lines": 478,
+      "sha256": "f2acb021e53b9f08fd69537db5dedacd61c5c2cd0d48e7b8e88b467eb2c28c8c"
+    },
+    "spec/23-reflection-tuple-projection-fusion.md": {
+      "lines": 465,
+      "sha256": "0ad2f2d2db35a309830e38f784f6a5edd9c0d6a631b9fecb9a2cd3a6b069e13e"
+    },
+    "spec/24-runtime-tuple-type-representation-and-recipes.md": {
+      "lines": 600,
+      "sha256": "c5ef70fd3ed0a849d9b4a0fc7e1fb8b6a70731352b6310d49f00e8c343b9dea9"
+    },
+    "spec/25-tuple-lookup-and-slice-shape-calculus.md": {
+      "lines": 147,
+      "sha256": "2eecb1572477871270d5feeb69f2cde28d9525ea4d465ad7ad0189399d522338"
+    },
+    "spec/26-portable-tuple-semantic-type-graphs.md": {
+      "lines": 116,
+      "sha256": "b578b1929809d833eb157ea958cff75742c9c7a449d497837839786ea7de7257"
+    },
+    "spec/27-portable-checked-tuple-evidence.md": {
+      "lines": 154,
+      "sha256": "518751c81480384ac850c38c56dc3ad4ea018ba6538fdfce0a8591d228762fa8"
+    },
+    "spec/28-portable-static-tuple-values-and-residuals.md": {
+      "lines": 114,
+      "sha256": "c29af6922b66d30a906c4bf371f3787f751bb20e6221daa1f111475b77299ce7"
+    },
+    "spec/29-portable-tuple-runtime-recipes-and-constants.md": {
+      "lines": 129,
+      "sha256": "b3517432f08878cad0ca1557bb4d26cd94389753d282457bbc88828c5fb0bd30"
+    },
+    "spec/30-tuple-executable-instructions-and-validation.md": {
+      "lines": 147,
+      "sha256": "0653d972bbb999504e1e0efe748b1cdddcaf4a88b305615aa4a677a4526460b7"
+    },
+    "spec/31-artifact-versioning-compatibility-and-publication.md": {
+      "lines": 160,
+      "sha256": "10efcc7e0b1734caf627ec8e3dd1c6f4d274e32f6c8f3c878dcc6fcea6a52612"
+    },
+    "spec/32-universe-tuple-surface-migration.md": {
+      "lines": 126,
+      "sha256": "4e401aad182ef7147c08420c06400ea85955f1f943e7c1c19f19560a14121299"
+    },
+    "spec/33-variadic-and-rest-producer-cutover.md": {
+      "lines": 139,
+      "sha256": "7f0580e7e750b1fb6213582324254450388ef982df97343fbee95794e5e29cee"
+    },
+    "spec/34-proper-pack-identity-retirement.md": {
+      "lines": 99,
+      "sha256": "1a1a674e6ba4359d7532a0599e596c8882d80bb149f792d2f811d465494ad31e"
+    },
+    "spec/35-private-lane-and-argument-machinery-consolidation.md": {
+      "lines": 140,
+      "sha256": "f29ba3761fe267c6aff867801837f51ec5eb9a4aa537da2ba217050caf5e8bc0"
+    },
+    "spec/36-virtual-product-provenance-and-scalar-replacement.md": {
+      "lines": 128,
+      "sha256": "bf257d253de360829646a5df711633bf189e94bb09b573e0940ead80e2b3de6f"
+    },
+    "spec/37-tuple-operation-fusion-and-elision.md": {
+      "lines": 123,
+      "sha256": "d61a2916ba1486afb0035e0910ede06c66d2437298e5a5498a7c368f8f9f2137"
+    },
+    "spec/38-rematerialization-and-product-optimizer-integration.md": {
+      "lines": 140,
+      "sha256": "6352243efc5d19c5013100a415a27854e4a5a55e856049dd9389612d6770fbaf"
+    },
+    "spec/39-allocation-and-storage-transfer-optimization.md": {
+      "lines": 131,
+      "sha256": "64a510974b8e66241626f2456035364b649822c2a673638ec07aa9c0058aa635"
+    }
+  },
+  "reconciled_documents": {
+    "spec/00-ratification-and-end-state.md": {
+      "lines": 287,
+      "sha256": "2e3d89b19492f356f6e0121db76e29912456981669d708e2d9dfa1b86120fddc"
+    },
+    "spec/12-runtime-intrinsic-tuple-members.md": {
+      "lines": 222,
+      "sha256": "dafef993561a7391719cd14647a09f5b3c1333686f00f54b2d696f02885eb0a4"
+    },
+    "spec/15-o1-tuple-views-and-slicing.md": {
+      "lines": 432,
+      "sha256": "a67ed75c8baee5614b4f56a46b519a79fb542047367b19dc7524385a2337e3be"
+    },
+    "spec/16-tuple-realization-materialization-and-escape.md": {
+      "lines": 450,
+      "sha256": "1b98cefc0e6b1762a4ad1908dd02be2b98d5aa83022f8ad82d1f1f218c95db98"
+    },
+    "spec/18-private-argument-assembly-and-forwarding.md": {
+      "lines": 487,
+      "sha256": "36ef516f5ee1959659c69b1dd42351bbdca073f55c5a1ce357c8509d45ac111c"
+    },
+    "spec/23-reflection-tuple-projection-fusion.md": {
+      "lines": 465,
+      "sha256": "0ad2f2d2db35a309830e38f784f6a5edd9c0d6a631b9fecb9a2cd3a6b069e13e"
+    },
+    "spec/36-virtual-product-provenance-and-scalar-replacement.md": {
+      "lines": 128,
+      "sha256": "bf257d253de360829646a5df711633bf189e94bb09b573e0940ead80e2b3de6f"
+    },
+    "spec/37-tuple-operation-fusion-and-elision.md": {
+      "lines": 123,
+      "sha256": "d61a2916ba1486afb0035e0910ede06c66d2437298e5a5498a7c368f8f9f2137"
+    },
+    "spec/38-rematerialization-and-product-optimizer-integration.md": {
+      "lines": 140,
+      "sha256": "6352243efc5d19c5013100a415a27854e4a5a55e856049dd9389612d6770fbaf"
+    },
+    "spec/39-allocation-and-storage-transfer-optimization.md": {
+      "lines": 131,
+      "sha256": "64a510974b8e66241626f2456035364b649822c2a673638ec07aa9c0058aa635"
+    },
+    "implementation/README.md": {
+      "lines": 347,
+      "sha256": "e937339b8e0deb788cc2bf817e509ec28446b42c67ed73a948d9ce7c9d15aec9"
+    },
+    "impl-spec/00-implementation-architecture.md": {
+      "lines": 238,
+      "sha256": "630242b4d42cccc71270e8c6ab99b9521da99f1f4f7b94b2e4b4569364690e37"
+    }
+  },
+  "historical_manifests": "Prior verification records retained; this is a documentation snapshot, not a globally locked source snapshot.",
+  "production_compiler_executed": false
+}

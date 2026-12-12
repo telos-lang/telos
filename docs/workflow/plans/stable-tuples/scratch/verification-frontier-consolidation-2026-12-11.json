@@ -1,0 +1,344 @@
+{
+  "scope": "post-consolidation live G2 and TelosDoc authority alignment; no production qualification",
+  "head": "c444b3e7670cf6b76e9f4fe9971f90b818411355",
+  "prior_manifest": {
+    "sha256": "658b7ddd88c6f4336d1d4a42515d942e624c460898534f5fd001a529fec24182",
+    "lines": 628
+  },
+  "specifications": {
+    "spec/00-ratification-and-end-state.md": {
+      "sha256": "cad754439c4d6a7637823dfc09d6351860bec904472725d1d54748020be1baa9",
+      "lines": 300
+    },
+    "spec/01-canonical-tuple-value-semantics.md": {
+      "sha256": "331fd70f9a40ea9829f3be013a97df155012fbd24282141713bb35c00e9dff3c",
+      "lines": 234
+    },
+    "spec/02-tuple-type-shape-and-open-lanes.md": {
+      "sha256": "74d444682d7ea716d6c8ae1fc291e14ef4050f592f504a1dd6744e417a5e443b",
+      "lines": 371
+    },
+    "spec/03-variadic-binders-as-tuple-values.md": {
+      "sha256": "2149434dd9a10193e57584112c828c658d4c1600894035bf8446275585d26aa9",
+      "lines": 254
+    },
+    "spec/04-unit-nullary-tuple-identity.md": {
+      "sha256": "f9a7a19d285c99fa0f865cf0682c1c7c39de2fc795d67c2cbb72076ff45a2ace",
+      "lines": 182
+    },
+    "spec/05-tuple-type-member-algebra.md": {
+      "sha256": "83b1cdffc7fe4d36632ec239d2de1c4e0418ff0c5afab951e319649a33079144",
+      "lines": 247
+    },
+    "spec/06-structural-ordinal-access.md": {
+      "sha256": "e8ebc4033fa75fe6be553add4171177304a10a55fff079501ce75df2f66a1e3f",
+      "lines": 279
+    },
+    "spec/07-structural-labeled-access.md": {
+      "sha256": "43e8add4e0a0b1461ea9e6e601a2cd6d6d8e1cffd546d026e2b1ee4cbfd24b4f",
+      "lines": 218
+    },
+    "spec/08-structural-accessor-semantic-identity.md": {
+      "sha256": "6a43fe719c1358cf04d196aabc4ddab076c82e5dc7502d64c02e1b177dbb5ce4",
+      "lines": 273
+    },
+    "spec/09-structural-accessor-lowering.md": {
+      "sha256": "6a8813b326c099c758e3986044b6d754949452630897ab7cb0b0b707ea3424ac",
+      "lines": 262
+    },
+    "spec/10-typed-tuple-public-api.md": {
+      "sha256": "c570a8449c25b7ed9fe3464c975aa929236a88716e3a87900b893f62feca300c",
+      "lines": 258
+    },
+    "spec/11-direct-native-tuple-members.md": {
+      "sha256": "44724b1c3422e6077fd94fa33cbda37fb3d73ccfb498ef98c9664c58544e1ae2",
+      "lines": 246
+    },
+    "spec/12-runtime-intrinsic-tuple-members.md": {
+      "sha256": "3f7c7efd8563fb64f333a2e660d0062060faf23b0c0ed592a7e557bb713b6428",
+      "lines": 225
+    },
+    "spec/13-dynamic-tuple-access.md": {
+      "sha256": "0ed46f9ae438ef9f72e98f09a57cf0c9d55ed250b5c36deb56d7a30982f0c565",
+      "lines": 260
+    },
+    "spec/14-runtime-tuple-physical-representations.md": {
+      "sha256": "6edf5c0703457d4b711776fff72b68e58d405ecac734cea9b9af6cebfd3288f3",
+      "lines": 385
+    },
+    "spec/15-o1-tuple-views-and-slicing.md": {
+      "sha256": "e820c03c8675482be47a3f1ca2601c060f1c3880a16f70c750ce6c89b5e1f648",
+      "lines": 435
+    },
+    "spec/16-tuple-realization-materialization-and-escape.md": {
+      "sha256": "9569c426c779fa827e193aa048c545499c473499fcfe5e6e7485da5805b3c547",
+      "lines": 453
+    },
+    "spec/17-invocation-windows-and-tuple-rest-capture.md": {
+      "sha256": "b47e9ffec6eae76e896e6a7e0e9f3fd012900f35eb058f71facd765da12c9b03",
+      "lines": 568
+    },
+    "spec/18-private-argument-assembly-and-forwarding.md": {
+      "sha256": "d1756f9103db0eef3a477f6b48155e2b47f1408f8bb28080ac11a1dcf28b7b45",
+      "lines": 490
+    },
+    "spec/19-static-tuple-backing-and-views.md": {
+      "sha256": "66f693ce6431cc1598a6a4b0c63da41c2f82fcf04e0816f065219c2421aa5a89",
+      "lines": 466
+    },
+    "spec/20-static-tuple-evaluation-and-slicing.md": {
+      "sha256": "4b7b13d6e4bb7d5b25c4b470adc5040355c67e780be7566e29de3dd1010715b5",
+      "lines": 473
+    },
+    "spec/21-complete-tuple-type-reflection-shape.md": {
+      "sha256": "62e5e18b6a7b058d3cb46b0e18022a6726c33584f8639155913fc977870ebae6",
+      "lines": 530
+    },
+    "spec/22-lazy-metadata-backed-reflection-tuples.md": {
+      "sha256": "865eb9b81a57dead3d1dafa5d6c90f588fb616b99a255391df7202082c10f39e",
+      "lines": 481
+    },
+    "spec/23-reflection-tuple-projection-fusion.md": {
+      "sha256": "1014b04bacb05fb00de7475e31140cd57f1dedeb1b989aea6842bfd1da9f656a",
+      "lines": 468
+    },
+    "spec/24-runtime-tuple-type-representation-and-recipes.md": {
+      "sha256": "e619be98f57ee1ea30a77db50c97a4342a127cbcb60366dbd4117a1a9258aee3",
+      "lines": 603
+    },
+    "spec/25-tuple-lookup-and-slice-shape-calculus.md": {
+      "sha256": "bd2d1ffa9052ccef94d7706367187c8fe346bb70de30a2aea7c06c5e77fcbc8c",
+      "lines": 148
+    },
+    "spec/26-portable-tuple-semantic-type-graphs.md": {
+      "sha256": "19ff9eaedf2974f1b97af834e69f8cd57d7a7e2da17661fd9a2b374304c0ca58",
+      "lines": 116
+    },
+    "spec/27-portable-checked-tuple-evidence.md": {
+      "sha256": "42f2661c84b2ce7d851ddffa4b09eb3af02eff0a086a6195c22727d0603837d3",
+      "lines": 157
+    },
+    "spec/28-portable-static-tuple-values-and-residuals.md": {
+      "sha256": "c29af6922b66d30a906c4bf371f3787f751bb20e6221daa1f111475b77299ce7",
+      "lines": 114
+    },
+    "spec/29-portable-tuple-runtime-recipes-and-constants.md": {
+      "sha256": "b3517432f08878cad0ca1557bb4d26cd94389753d282457bbc88828c5fb0bd30",
+      "lines": 129
+    },
+    "spec/30-tuple-executable-instructions-and-validation.md": {
+      "sha256": "4df0c2ccc106fd3bb869e9bff6113e5e93cef3abc961a10868034142f6da6998",
+      "lines": 149
+    },
+    "spec/31-artifact-versioning-compatibility-and-publication.md": {
+      "sha256": "e6868536ee59135b3bcec5f9e4d574b025f00f41993d7762524161a1099952ab",
+      "lines": 162
+    },
+    "spec/32-universe-tuple-surface-migration.md": {
+      "sha256": "9403b27beb89f0f444b73aa7b2148222e74fe71a79321543275e5c483ef43ecc",
+      "lines": 126
+    },
+    "spec/33-variadic-and-rest-producer-cutover.md": {
+      "sha256": "9dcb14fe51f4e33d435b0cee36f1a4320e5244548e7be3fe0dac20b0214a71b7",
+      "lines": 139
+    },
+    "spec/34-proper-pack-identity-retirement.md": {
+      "sha256": "1a1a674e6ba4359d7532a0599e596c8882d80bb149f792d2f811d465494ad31e",
+      "lines": 99
+    },
+    "spec/35-private-lane-and-argument-machinery-consolidation.md": {
+      "sha256": "f29ba3761fe267c6aff867801837f51ec5eb9a4aa537da2ba217050caf5e8bc0",
+      "lines": 140
+    },
+    "spec/36-virtual-product-provenance-and-scalar-replacement.md": {
+      "sha256": "5786fc511828793783ad1de746aa658b3563fe74550192bfdd5d36d455f6c8cd",
+      "lines": 148
+    },
+    "spec/37-tuple-operation-fusion-and-elision.md": {
+      "sha256": "c5a5c9cee1768b4552cade2cf40047061a76eecf90b5b030a07222af2943aa5f",
+      "lines": 129
+    },
+    "spec/38-rematerialization-and-product-optimizer-integration.md": {
+      "sha256": "30e6e2eb93327223f1b51dea6c02a0f53530a173734a2446fea6eead522fd57b",
+      "lines": 143
+    },
+    "spec/39-allocation-and-storage-transfer-optimization.md": {
+      "sha256": "f90bc883a9da6e3092998608cd609d5a145cae726a7cdf9f5ab16fda30a8430b",
+      "lines": 133
+    },
+    "spec/40-functional-conformance-and-observational-expectations.md": {
+      "sha256": "15855b5a6beec205907685a1f736aad8f4d5a0a46047a7659bc877a0cc9232d4",
+      "lines": 115
+    },
+    "spec/41-source-free-artifact-and-incremental-qualification.md": {
+      "sha256": "0304b334fa8dd76dde762b263d375bed768262cad3509520cb8ce32543947428",
+      "lines": 104
+    },
+    "spec/42-allocation-complexity-and-performance-qualification.md": {
+      "sha256": "d7dacf722917b07cf8b914674c1cbe1030d37c4ed256a198e861d3255e065706",
+      "lines": 118
+    },
+    "spec/43-normative-supersession-and-release-gates.md": {
+      "sha256": "1b02313c8bdf10154f7737a5d20019234f7caea9d4b8f2f124fae1e6da1b68ba",
+      "lines": 138
+    }
+  },
+  "changed_specifications": [
+    "spec/00-ratification-and-end-state.md",
+    "spec/20-static-tuple-evaluation-and-slicing.md",
+    "spec/26-portable-tuple-semantic-type-graphs.md",
+    "spec/27-portable-checked-tuple-evidence.md",
+    "spec/31-artifact-versioning-compatibility-and-publication.md",
+    "spec/32-universe-tuple-surface-migration.md",
+    "spec/33-variadic-and-rest-producer-cutover.md",
+    "spec/40-functional-conformance-and-observational-expectations.md",
+    "spec/41-source-free-artifact-and-incremental-qualification.md",
+    "spec/43-normative-supersession-and-release-gates.md"
+  ],
+  "implementation_guides": {
+    "impl-spec/00-implementation-architecture.md": {
+      "sha256": "d799407382f2cad9aeb6eb32799c1508845980895b480d1faaf07bc69c13b390",
+      "lines": 243
+    },
+    "impl-spec/01-canonical-shape-and-relation.md": {
+      "sha256": "e7da3b1790ae26e32c76a26ae81b59fd5fb07fe7d795235bf7cf365dae7925f8",
+      "lines": 355
+    },
+    "impl-spec/02-construction-symbols-and-variadics.md": {
+      "sha256": "737917de932aafcf3398f2d359d0418746fc875f4ec427113215fc95d69e1dff",
+      "lines": 356
+    },
+    "impl-spec/03-shape-calculus-and-type-members.md": {
+      "sha256": "7563542c5cf26dc85df665e0372364413d649c82d9af95f74eb37b3a273326a8",
+      "lines": 285
+    },
+    "impl-spec/04-checked-calls-and-native-result-abi.md": {
+      "sha256": "99a47306ec7afd6a1bb085ea8328636bfa40f99c21418edcc541747169e09669",
+      "lines": 403
+    },
+    "impl-spec/05-structural-projection-and-portable-evidence.md": {
+      "sha256": "7d2a9934c83993f57375e9692cfe6cd3ceec86cdb90174ca649d9a2d924ed062",
+      "lines": 284
+    },
+    "impl-spec/06-runtime-carriers-invocation-and-optimization.md": {
+      "sha256": "6f77535d3cdeb521e6a24a74c3c772c74985ed490a6a2cdb98bd25d9aeb55e77",
+      "lines": 304
+    },
+    "impl-spec/07-static-values-and-reflection-architecture.md": {
+      "sha256": "c72fb20b51ee89a718cb2c27eb777666b926a47a00d4a8569b38b6aa4f4cd0e4",
+      "lines": 323
+    },
+    "impl-spec/08-expectations-migration-and-qualification.md": {
+      "sha256": "5e3f58b4f5ee41b8cca7f1b910dfbd617107bd72d2de9199a4d23782bff3141e",
+      "lines": 393
+    },
+    "implementation/README.md": {
+      "sha256": "735b4361c60c02bde10e809b584dbe9584d889a455a50db6da43c8e465484802",
+      "lines": 348
+    },
+    "README.md": {
+      "sha256": "a873dfe54b03e3cbefd8be2d373cfc3334c3c36ce54ba7469f8b4e1f887d7d1d",
+      "lines": 119
+    },
+    "fixtures/README.md": {
+      "sha256": "a5e1d481b6d032e82208bb94b2e6d3a17f4ca54fdf658582845d697a712ea405",
+      "lines": 113
+    }
+  },
+  "source_log_evidence": {
+    "logs/2026-12-11-g2a4-portable-static-constant-evidence.md": {
+      "sha256": "cf423827ea0028e570adcc0d3860c758bf20c35e7446d4a984afa45e04765478",
+      "lines": 48
+    },
+    "logs/2026-12-11-g2a5-callable-static-tuple-key-demand.md": {
+      "sha256": "43cd3ce6e7c02d066fb6420fd651bf1549a3a5ce9ff54b4c37f168a3e4a28fa8",
+      "lines": 56
+    },
+    "logs/2026-12-11-g2a5-qualification-recovery.md": {
+      "sha256": "cc790c15e62de8cdf64c0575aa287a4ac0b23413e7555f36728e495bd82b7fb1",
+      "lines": 22
+    },
+    "logs/2026-12-11-g2a6-bidirectional-static-execution.md": {
+      "sha256": "799645dbb344ef5aa1ff8105a920f51fe7d39a2845e32d7e369e73972d8c149c",
+      "lines": 34
+    },
+    "logs/2026-12-11-g2a6-execution-frontier-reconciliation.md": {
+      "sha256": "b8bdbdadb2a96735ff0f057f43b768e3b2e0339451a4c13e16917b9236bc21af",
+      "lines": 36
+    },
+    "logs/2026-12-11-g2a6-mixed-static-execution.md": {
+      "sha256": "7d352433ebe1426432eaf47846c4035c165a09bd6a9cf7a45ac22dce42ad8747",
+      "lines": 33
+    },
+    "logs/2026-12-11-g2a6-source-callable-static-key-demand.md": {
+      "sha256": "9fce6b8e599a57b66ae9809d4dd6900c8ec242c5df109f9e154f76e92ce6261d",
+      "lines": 27
+    },
+    "logs/2026-12-11-g2a6-static-definition-frontier.md": {
+      "sha256": "0f508bc20fa336251efeb0fb53dfa6d843decf92b81720c699bacf71633e062a",
+      "lines": 35
+    },
+    "logs/2026-12-11-g2a6-v57-and-g2b-open-solver-shape.md": {
+      "sha256": "85103e6361397214c6b415b14d1789f2f3a8d17fe14a2f36fda7c92dcc3a5399",
+      "lines": 24
+    }
+  },
+  "telosdoc_specifications": {
+    "../telosdoc-expectations/spec/00-overview-and-authority.md": {
+      "sha256": "9292a9d6aaf1324749e4471454458ab8c5bc874b786cc99ce5299f372fa5daac",
+      "lines": 80
+    },
+    "../telosdoc-expectations/spec/01-module-registration-and-discovery.md": {
+      "sha256": "16fdfa1f34f2e4b00c71ba9473b388b0c280c0adab1c5249a15626bb7798dd42",
+      "lines": 58
+    },
+    "../telosdoc-expectations/spec/02-attribute-expressions-and-policies.md": {
+      "sha256": "636ba8dbb99454c6b1375daef3952bd96bdbe814ef8ec20e18fee899e6e0ca2c",
+      "lines": 61
+    },
+    "../telosdoc-expectations/spec/03-telosdoc-syntax-and-metadata.md": {
+      "sha256": "91748a5e1bbb1eea93b5b5ec778663524fb4a53fbe12f65fa812b03584c08500",
+      "lines": 72
+    },
+    "../telosdoc-expectations/spec/04-attachment-and-activation.md": {
+      "sha256": "280c011ed7c1214350918baa896eb1227860d751158b340653a6ad36875b86d9",
+      "lines": 39
+    },
+    "../telosdoc-expectations/spec/05-semantic-and-static-observations.md": {
+      "sha256": "6423b2e9fc132fb7979c3b3969fe08c8722a8b7f57b2aa37bc7f4ab5294db083",
+      "lines": 56
+    },
+    "../telosdoc-expectations/spec/06-runtime-and-value-observations.md": {
+      "sha256": "5bb7b53b84c9cf007f14a6c121239381f6143041000221f4d1e0cd43dbf7e6c3",
+      "lines": 36
+    },
+    "../telosdoc-expectations/spec/07-output-and-failure-observations.md": {
+      "sha256": "ac81a8cf7dfb9ff326503df237e9490d1a3966b77f55179273bc95362bf1b3cd",
+      "lines": 79
+    },
+    "../telosdoc-expectations/spec/08-archon-execution-and-artifacts.md": {
+      "sha256": "94ee61db3133dce540699aad1c1bb31645065445c17c7e78aba312aff460f77c",
+      "lines": 31
+    },
+    "../telosdoc-expectations/spec/09-migration-and-qualification.md": {
+      "sha256": "1a985a61c8c678aad6d8f696f7b59d1c20692e105f78ca844449b3cd2c054e18",
+      "lines": 69
+    }
+  },
+  "handoff": {
+    "sha256": "38ec3b482a8cd0e7fa1415f7c5b1a861df3b991bea670fd0307b8b179cad5fd4",
+    "lines": 76
+  },
+  "reference_cases": 13659,
+  "g1_corpus_check": {
+    "shapes": 41,
+    "values": 161,
+    "relations": 325,
+    "memberships": 1278
+  },
+  "prerequisite_edges": 256,
+  "fixture_hashes_unchanged": 40,
+  "physical_witnesses": 13,
+  "production_compiler_executed": false,
+  "status_snapshot": "**Status:** G1a–G1f focused-tested; full G1 release qualification open. G2a–G2a3 construction and Universe bootstrap focused-tested. G2a4 portable StaticConstant dependency evidence passed wire-profile and source-denied gates. G2a5 ordinary callable static-key demand and selective replay passed focused tests. G2a6 exact source-callable key acquisition, mixed-owner cycle rejection, nested source static-definition acquisition and bidirectional local value-domain execution frontier focused-tested (120/120 combined integration tests passed; semantic/core test targets type-check); V57 portable checked/executable callable application tables pass a nonempty round trip, five malformed-row rejection cases and local imported operational execution. Cross-package and source-denied early acquisition remain unqualified. General static-owner scheduling, kinded/assumed/family execution, diagnostic parity, dedicated executable fingerprint authority and source-denied execution remain open. Static Tuple construction evidence, value and residual portability and full G1 qualification remain open. G2b proper open Tuple solver shape and independent typed-tail inference pass all 65 inference integration tests; kinded open lanes, complete binder/rest adapters and G2 acceptance remain open. Semantic lib-unit compilation repaired; 20 focused unit tests passed (including the previously blocked G2a4/G2a5 regressions). Full unit-suite qualification remains open."
+}

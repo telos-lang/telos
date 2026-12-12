@@ -1,0 +1,4 @@
+// Expected phase: semantic rejection.
+// Expected reason: extra positional component violates target tail bound (spec 02).
+fn accepts(_ value: (Int, *: String)) -> Unit {}
+accepts((1, true))

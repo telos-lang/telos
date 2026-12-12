@@ -1,0 +1,4 @@
+// Expected phase: semantic rejection.
+// Expected reason: closed labeled lane does not admit extra labels (spec 02).
+fn accepts(_ value: (name: Symbol)) -> Unit {}
+accepts((name: #n, ready: true))

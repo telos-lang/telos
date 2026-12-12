@@ -1,0 +1,628 @@
+{
+  "scope": "Consolidation of normative ownership, cross-layer scope and implementation guidance; not production qualification",
+  "head": "c444b3e7670cf6b76e9f4fe9971f90b818411355",
+  "prior_manifest": {
+    "sha256": "55a7fe448147e40e4ef3f5d7b72fa5966321b7bef579749b92534ff7c29d51ab",
+    "lines": 391
+  },
+  "specifications": {
+    "spec/00-ratification-and-end-state.md": {
+      "sha256": "96d3bad9524cf983839adeb61cf0886b543546b75d1ce309f74c1aa8ef0e7592",
+      "lines": 300
+    },
+    "spec/01-canonical-tuple-value-semantics.md": {
+      "sha256": "331fd70f9a40ea9829f3be013a97df155012fbd24282141713bb35c00e9dff3c",
+      "lines": 234
+    },
+    "spec/02-tuple-type-shape-and-open-lanes.md": {
+      "sha256": "74d444682d7ea716d6c8ae1fc291e14ef4050f592f504a1dd6744e417a5e443b",
+      "lines": 371
+    },
+    "spec/03-variadic-binders-as-tuple-values.md": {
+      "sha256": "2149434dd9a10193e57584112c828c658d4c1600894035bf8446275585d26aa9",
+      "lines": 254
+    },
+    "spec/04-unit-nullary-tuple-identity.md": {
+      "sha256": "f9a7a19d285c99fa0f865cf0682c1c7c39de2fc795d67c2cbb72076ff45a2ace",
+      "lines": 182
+    },
+    "spec/05-tuple-type-member-algebra.md": {
+      "sha256": "83b1cdffc7fe4d36632ec239d2de1c4e0418ff0c5afab951e319649a33079144",
+      "lines": 247
+    },
+    "spec/06-structural-ordinal-access.md": {
+      "sha256": "e8ebc4033fa75fe6be553add4171177304a10a55fff079501ce75df2f66a1e3f",
+      "lines": 279
+    },
+    "spec/07-structural-labeled-access.md": {
+      "sha256": "43e8add4e0a0b1461ea9e6e601a2cd6d6d8e1cffd546d026e2b1ee4cbfd24b4f",
+      "lines": 218
+    },
+    "spec/08-structural-accessor-semantic-identity.md": {
+      "sha256": "6a43fe719c1358cf04d196aabc4ddab076c82e5dc7502d64c02e1b177dbb5ce4",
+      "lines": 273
+    },
+    "spec/09-structural-accessor-lowering.md": {
+      "sha256": "6a8813b326c099c758e3986044b6d754949452630897ab7cb0b0b707ea3424ac",
+      "lines": 262
+    },
+    "spec/10-typed-tuple-public-api.md": {
+      "sha256": "c570a8449c25b7ed9fe3464c975aa929236a88716e3a87900b893f62feca300c",
+      "lines": 258
+    },
+    "spec/11-direct-native-tuple-members.md": {
+      "sha256": "44724b1c3422e6077fd94fa33cbda37fb3d73ccfb498ef98c9664c58544e1ae2",
+      "lines": 246
+    },
+    "spec/12-runtime-intrinsic-tuple-members.md": {
+      "sha256": "3f7c7efd8563fb64f333a2e660d0062060faf23b0c0ed592a7e557bb713b6428",
+      "lines": 225
+    },
+    "spec/13-dynamic-tuple-access.md": {
+      "sha256": "0ed46f9ae438ef9f72e98f09a57cf0c9d55ed250b5c36deb56d7a30982f0c565",
+      "lines": 260
+    },
+    "spec/14-runtime-tuple-physical-representations.md": {
+      "sha256": "6edf5c0703457d4b711776fff72b68e58d405ecac734cea9b9af6cebfd3288f3",
+      "lines": 385
+    },
+    "spec/15-o1-tuple-views-and-slicing.md": {
+      "sha256": "e820c03c8675482be47a3f1ca2601c060f1c3880a16f70c750ce6c89b5e1f648",
+      "lines": 435
+    },
+    "spec/16-tuple-realization-materialization-and-escape.md": {
+      "sha256": "9569c426c779fa827e193aa048c545499c473499fcfe5e6e7485da5805b3c547",
+      "lines": 453
+    },
+    "spec/17-invocation-windows-and-tuple-rest-capture.md": {
+      "sha256": "b47e9ffec6eae76e896e6a7e0e9f3fd012900f35eb058f71facd765da12c9b03",
+      "lines": 568
+    },
+    "spec/18-private-argument-assembly-and-forwarding.md": {
+      "sha256": "d1756f9103db0eef3a477f6b48155e2b47f1408f8bb28080ac11a1dcf28b7b45",
+      "lines": 490
+    },
+    "spec/19-static-tuple-backing-and-views.md": {
+      "sha256": "66f693ce6431cc1598a6a4b0c63da41c2f82fcf04e0816f065219c2421aa5a89",
+      "lines": 466
+    },
+    "spec/20-static-tuple-evaluation-and-slicing.md": {
+      "sha256": "e47cd63d77b29107bfcc3f8fac87bc45c40c7c2026251a68728f3fd32d41df60",
+      "lines": 473
+    },
+    "spec/21-complete-tuple-type-reflection-shape.md": {
+      "sha256": "62e5e18b6a7b058d3cb46b0e18022a6726c33584f8639155913fc977870ebae6",
+      "lines": 530
+    },
+    "spec/22-lazy-metadata-backed-reflection-tuples.md": {
+      "sha256": "865eb9b81a57dead3d1dafa5d6c90f588fb616b99a255391df7202082c10f39e",
+      "lines": 481
+    },
+    "spec/23-reflection-tuple-projection-fusion.md": {
+      "sha256": "1014b04bacb05fb00de7475e31140cd57f1dedeb1b989aea6842bfd1da9f656a",
+      "lines": 468
+    },
+    "spec/24-runtime-tuple-type-representation-and-recipes.md": {
+      "sha256": "e619be98f57ee1ea30a77db50c97a4342a127cbcb60366dbd4117a1a9258aee3",
+      "lines": 603
+    },
+    "spec/25-tuple-lookup-and-slice-shape-calculus.md": {
+      "sha256": "bd2d1ffa9052ccef94d7706367187c8fe346bb70de30a2aea7c06c5e77fcbc8c",
+      "lines": 148
+    },
+    "spec/26-portable-tuple-semantic-type-graphs.md": {
+      "sha256": "b578b1929809d833eb157ea958cff75742c9c7a449d497837839786ea7de7257",
+      "lines": 116
+    },
+    "spec/27-portable-checked-tuple-evidence.md": {
+      "sha256": "646a2ac63457285a26d160b369d0a0b2f3279e11ca6d18ce0059e9b8a77cd1c1",
+      "lines": 156
+    },
+    "spec/28-portable-static-tuple-values-and-residuals.md": {
+      "sha256": "c29af6922b66d30a906c4bf371f3787f751bb20e6221daa1f111475b77299ce7",
+      "lines": 114
+    },
+    "spec/29-portable-tuple-runtime-recipes-and-constants.md": {
+      "sha256": "b3517432f08878cad0ca1557bb4d26cd94389753d282457bbc88828c5fb0bd30",
+      "lines": 129
+    },
+    "spec/30-tuple-executable-instructions-and-validation.md": {
+      "sha256": "4df0c2ccc106fd3bb869e9bff6113e5e93cef3abc961a10868034142f6da6998",
+      "lines": 149
+    },
+    "spec/31-artifact-versioning-compatibility-and-publication.md": {
+      "sha256": "fc79b0fb4c9dc309152292dcdb259d94b7194f94d9f431f2afac9d5c9fd69812",
+      "lines": 162
+    },
+    "spec/32-universe-tuple-surface-migration.md": {
+      "sha256": "4e401aad182ef7147c08420c06400ea85955f1f943e7c1c19f19560a14121299",
+      "lines": 126
+    },
+    "spec/33-variadic-and-rest-producer-cutover.md": {
+      "sha256": "7f0580e7e750b1fb6213582324254450388ef982df97343fbee95794e5e29cee",
+      "lines": 139
+    },
+    "spec/34-proper-pack-identity-retirement.md": {
+      "sha256": "1a1a674e6ba4359d7532a0599e596c8882d80bb149f792d2f811d465494ad31e",
+      "lines": 99
+    },
+    "spec/35-private-lane-and-argument-machinery-consolidation.md": {
+      "sha256": "f29ba3761fe267c6aff867801837f51ec5eb9a4aa537da2ba217050caf5e8bc0",
+      "lines": 140
+    },
+    "spec/36-virtual-product-provenance-and-scalar-replacement.md": {
+      "sha256": "5786fc511828793783ad1de746aa658b3563fe74550192bfdd5d36d455f6c8cd",
+      "lines": 148
+    },
+    "spec/37-tuple-operation-fusion-and-elision.md": {
+      "sha256": "c5a5c9cee1768b4552cade2cf40047061a76eecf90b5b030a07222af2943aa5f",
+      "lines": 129
+    },
+    "spec/38-rematerialization-and-product-optimizer-integration.md": {
+      "sha256": "30e6e2eb93327223f1b51dea6c02a0f53530a173734a2446fea6eead522fd57b",
+      "lines": 143
+    },
+    "spec/39-allocation-and-storage-transfer-optimization.md": {
+      "sha256": "f90bc883a9da6e3092998608cd609d5a145cae726a7cdf9f5ab16fda30a8430b",
+      "lines": 133
+    },
+    "spec/40-functional-conformance-and-observational-expectations.md": {
+      "sha256": "ed23bf25e8673d562d5d6daa6c771bb9cc9fd4800abdc45680d3d159b664ce1e",
+      "lines": 115
+    },
+    "spec/41-source-free-artifact-and-incremental-qualification.md": {
+      "sha256": "3374084f5e11ef7757c72393b6e7a70c95901fee348963cf6dd600bb74c0a37e",
+      "lines": 104
+    },
+    "spec/42-allocation-complexity-and-performance-qualification.md": {
+      "sha256": "d7dacf722917b07cf8b914674c1cbe1030d37c4ed256a198e861d3255e065706",
+      "lines": 118
+    },
+    "spec/43-normative-supersession-and-release-gates.md": {
+      "sha256": "69281b2b33e7a743781922cfd7c2f4d7ce64fcf4c79f90c098068738e8356363",
+      "lines": 138
+    }
+  },
+  "changed_specifications": [
+    "spec/00-ratification-and-end-state.md",
+    "spec/01-canonical-tuple-value-semantics.md",
+    "spec/02-tuple-type-shape-and-open-lanes.md",
+    "spec/03-variadic-binders-as-tuple-values.md",
+    "spec/04-unit-nullary-tuple-identity.md",
+    "spec/05-tuple-type-member-algebra.md",
+    "spec/06-structural-ordinal-access.md",
+    "spec/07-structural-labeled-access.md",
+    "spec/08-structural-accessor-semantic-identity.md",
+    "spec/09-structural-accessor-lowering.md",
+    "spec/10-typed-tuple-public-api.md",
+    "spec/11-direct-native-tuple-members.md",
+    "spec/12-runtime-intrinsic-tuple-members.md",
+    "spec/13-dynamic-tuple-access.md",
+    "spec/14-runtime-tuple-physical-representations.md",
+    "spec/15-o1-tuple-views-and-slicing.md",
+    "spec/16-tuple-realization-materialization-and-escape.md",
+    "spec/17-invocation-windows-and-tuple-rest-capture.md",
+    "spec/18-private-argument-assembly-and-forwarding.md",
+    "spec/19-static-tuple-backing-and-views.md",
+    "spec/20-static-tuple-evaluation-and-slicing.md",
+    "spec/21-complete-tuple-type-reflection-shape.md",
+    "spec/22-lazy-metadata-backed-reflection-tuples.md",
+    "spec/23-reflection-tuple-projection-fusion.md",
+    "spec/24-runtime-tuple-type-representation-and-recipes.md",
+    "spec/25-tuple-lookup-and-slice-shape-calculus.md",
+    "spec/27-portable-checked-tuple-evidence.md",
+    "spec/42-allocation-complexity-and-performance-qualification.md"
+  ],
+  "direct_prerequisites": {
+    "01-canonical-tuple-value-semantics.md": [
+      "00-ratification-and-end-state.md"
+    ],
+    "02-tuple-type-shape-and-open-lanes.md": [
+      "01-canonical-tuple-value-semantics.md"
+    ],
+    "03-variadic-binders-as-tuple-values.md": [
+      "02-tuple-type-shape-and-open-lanes.md"
+    ],
+    "04-unit-nullary-tuple-identity.md": [
+      "01-canonical-tuple-value-semantics.md"
+    ],
+    "05-tuple-type-member-algebra.md": [
+      "02-tuple-type-shape-and-open-lanes.md",
+      "03-variadic-binders-as-tuple-values.md"
+    ],
+    "06-structural-ordinal-access.md": [
+      "01-canonical-tuple-value-semantics.md",
+      "05-tuple-type-member-algebra.md"
+    ],
+    "07-structural-labeled-access.md": [
+      "01-canonical-tuple-value-semantics.md",
+      "06-structural-ordinal-access.md"
+    ],
+    "08-structural-accessor-semantic-identity.md": [
+      "06-structural-ordinal-access.md",
+      "07-structural-labeled-access.md"
+    ],
+    "09-structural-accessor-lowering.md": [
+      "08-structural-accessor-semantic-identity.md"
+    ],
+    "10-typed-tuple-public-api.md": [
+      "05-tuple-type-member-algebra.md",
+      "07-structural-labeled-access.md"
+    ],
+    "11-direct-native-tuple-members.md": [
+      "10-typed-tuple-public-api.md"
+    ],
+    "12-runtime-intrinsic-tuple-members.md": [
+      "09-structural-accessor-lowering.md",
+      "11-direct-native-tuple-members.md"
+    ],
+    "13-dynamic-tuple-access.md": [
+      "10-typed-tuple-public-api.md",
+      "12-runtime-intrinsic-tuple-members.md"
+    ],
+    "14-runtime-tuple-physical-representations.md": [
+      "01-canonical-tuple-value-semantics.md",
+      "04-unit-nullary-tuple-identity.md",
+      "09-structural-accessor-lowering.md"
+    ],
+    "15-o1-tuple-views-and-slicing.md": [
+      "13-dynamic-tuple-access.md",
+      "14-runtime-tuple-physical-representations.md"
+    ],
+    "16-tuple-realization-materialization-and-escape.md": [
+      "09-structural-accessor-lowering.md",
+      "14-runtime-tuple-physical-representations.md",
+      "15-o1-tuple-views-and-slicing.md"
+    ],
+    "17-invocation-windows-and-tuple-rest-capture.md": [
+      "03-variadic-binders-as-tuple-values.md",
+      "16-tuple-realization-materialization-and-escape.md"
+    ],
+    "18-private-argument-assembly-and-forwarding.md": [
+      "17-invocation-windows-and-tuple-rest-capture.md"
+    ],
+    "19-static-tuple-backing-and-views.md": [
+      "04-unit-nullary-tuple-identity.md",
+      "14-runtime-tuple-physical-representations.md",
+      "15-o1-tuple-views-and-slicing.md"
+    ],
+    "20-static-tuple-evaluation-and-slicing.md": [
+      "03-variadic-binders-as-tuple-values.md",
+      "19-static-tuple-backing-and-views.md"
+    ],
+    "21-complete-tuple-type-reflection-shape.md": [
+      "02-tuple-type-shape-and-open-lanes.md",
+      "05-tuple-type-member-algebra.md",
+      "19-static-tuple-backing-and-views.md"
+    ],
+    "22-lazy-metadata-backed-reflection-tuples.md": [
+      "14-runtime-tuple-physical-representations.md",
+      "21-complete-tuple-type-reflection-shape.md"
+    ],
+    "23-reflection-tuple-projection-fusion.md": [
+      "09-structural-accessor-lowering.md",
+      "12-runtime-intrinsic-tuple-members.md",
+      "22-lazy-metadata-backed-reflection-tuples.md"
+    ],
+    "24-runtime-tuple-type-representation-and-recipes.md": [
+      "02-tuple-type-shape-and-open-lanes.md",
+      "21-complete-tuple-type-reflection-shape.md"
+    ],
+    "25-tuple-lookup-and-slice-shape-calculus.md": [
+      "01-canonical-tuple-value-semantics.md",
+      "02-tuple-type-shape-and-open-lanes.md",
+      "03-variadic-binders-as-tuple-values.md"
+    ],
+    "26-portable-tuple-semantic-type-graphs.md": [
+      "02-tuple-type-shape-and-open-lanes.md",
+      "03-variadic-binders-as-tuple-values.md",
+      "04-unit-nullary-tuple-identity.md",
+      "05-tuple-type-member-algebra.md",
+      "24-runtime-tuple-type-representation-and-recipes.md",
+      "25-tuple-lookup-and-slice-shape-calculus.md"
+    ],
+    "27-portable-checked-tuple-evidence.md": [
+      "02-tuple-type-shape-and-open-lanes.md",
+      "03-variadic-binders-as-tuple-values.md",
+      "08-structural-accessor-semantic-identity.md",
+      "09-structural-accessor-lowering.md",
+      "11-direct-native-tuple-members.md",
+      "17-invocation-windows-and-tuple-rest-capture.md",
+      "20-static-tuple-evaluation-and-slicing.md",
+      "25-tuple-lookup-and-slice-shape-calculus.md",
+      "26-portable-tuple-semantic-type-graphs.md"
+    ],
+    "28-portable-static-tuple-values-and-residuals.md": [
+      "03-variadic-binders-as-tuple-values.md",
+      "04-unit-nullary-tuple-identity.md",
+      "19-static-tuple-backing-and-views.md",
+      "20-static-tuple-evaluation-and-slicing.md",
+      "26-portable-tuple-semantic-type-graphs.md",
+      "27-portable-checked-tuple-evidence.md"
+    ],
+    "29-portable-tuple-runtime-recipes-and-constants.md": [
+      "04-unit-nullary-tuple-identity.md",
+      "11-direct-native-tuple-members.md",
+      "14-runtime-tuple-physical-representations.md",
+      "19-static-tuple-backing-and-views.md",
+      "21-complete-tuple-type-reflection-shape.md",
+      "24-runtime-tuple-type-representation-and-recipes.md",
+      "25-tuple-lookup-and-slice-shape-calculus.md",
+      "26-portable-tuple-semantic-type-graphs.md",
+      "27-portable-checked-tuple-evidence.md",
+      "28-portable-static-tuple-values-and-residuals.md"
+    ],
+    "30-tuple-executable-instructions-and-validation.md": [
+      "09-structural-accessor-lowering.md",
+      "12-runtime-intrinsic-tuple-members.md",
+      "14-runtime-tuple-physical-representations.md",
+      "15-o1-tuple-views-and-slicing.md",
+      "16-tuple-realization-materialization-and-escape.md",
+      "17-invocation-windows-and-tuple-rest-capture.md",
+      "18-private-argument-assembly-and-forwarding.md",
+      "25-tuple-lookup-and-slice-shape-calculus.md",
+      "27-portable-checked-tuple-evidence.md",
+      "29-portable-tuple-runtime-recipes-and-constants.md"
+    ],
+    "31-artifact-versioning-compatibility-and-publication.md": [
+      "00-ratification-and-end-state.md",
+      "08-structural-accessor-semantic-identity.md",
+      "24-runtime-tuple-type-representation-and-recipes.md",
+      "26-portable-tuple-semantic-type-graphs.md",
+      "27-portable-checked-tuple-evidence.md",
+      "28-portable-static-tuple-values-and-residuals.md",
+      "29-portable-tuple-runtime-recipes-and-constants.md",
+      "30-tuple-executable-instructions-and-validation.md"
+    ],
+    "32-universe-tuple-surface-migration.md": [
+      "03-variadic-binders-as-tuple-values.md",
+      "04-unit-nullary-tuple-identity.md",
+      "05-tuple-type-member-algebra.md",
+      "10-typed-tuple-public-api.md",
+      "11-direct-native-tuple-members.md",
+      "13-dynamic-tuple-access.md",
+      "17-invocation-windows-and-tuple-rest-capture.md",
+      "21-complete-tuple-type-reflection-shape.md",
+      "27-portable-checked-tuple-evidence.md",
+      "29-portable-tuple-runtime-recipes-and-constants.md",
+      "31-artifact-versioning-compatibility-and-publication.md"
+    ],
+    "33-variadic-and-rest-producer-cutover.md": [
+      "02-tuple-type-shape-and-open-lanes.md",
+      "03-variadic-binders-as-tuple-values.md",
+      "05-tuple-type-member-algebra.md",
+      "17-invocation-windows-and-tuple-rest-capture.md",
+      "18-private-argument-assembly-and-forwarding.md",
+      "20-static-tuple-evaluation-and-slicing.md",
+      "26-portable-tuple-semantic-type-graphs.md",
+      "27-portable-checked-tuple-evidence.md",
+      "29-portable-tuple-runtime-recipes-and-constants.md",
+      "30-tuple-executable-instructions-and-validation.md",
+      "31-artifact-versioning-compatibility-and-publication.md",
+      "32-universe-tuple-surface-migration.md"
+    ],
+    "34-proper-pack-identity-retirement.md": [
+      "00-ratification-and-end-state.md",
+      "04-unit-nullary-tuple-identity.md",
+      "14-runtime-tuple-physical-representations.md",
+      "17-invocation-windows-and-tuple-rest-capture.md",
+      "19-static-tuple-backing-and-views.md",
+      "21-complete-tuple-type-reflection-shape.md",
+      "24-runtime-tuple-type-representation-and-recipes.md",
+      "26-portable-tuple-semantic-type-graphs.md",
+      "28-portable-static-tuple-values-and-residuals.md",
+      "29-portable-tuple-runtime-recipes-and-constants.md",
+      "30-tuple-executable-instructions-and-validation.md",
+      "31-artifact-versioning-compatibility-and-publication.md",
+      "32-universe-tuple-surface-migration.md",
+      "33-variadic-and-rest-producer-cutover.md"
+    ],
+    "35-private-lane-and-argument-machinery-consolidation.md": [
+      "03-variadic-binders-as-tuple-values.md",
+      "05-tuple-type-member-algebra.md",
+      "16-tuple-realization-materialization-and-escape.md",
+      "17-invocation-windows-and-tuple-rest-capture.md",
+      "18-private-argument-assembly-and-forwarding.md",
+      "26-portable-tuple-semantic-type-graphs.md",
+      "30-tuple-executable-instructions-and-validation.md",
+      "31-artifact-versioning-compatibility-and-publication.md",
+      "32-universe-tuple-surface-migration.md",
+      "33-variadic-and-rest-producer-cutover.md",
+      "34-proper-pack-identity-retirement.md"
+    ],
+    "36-virtual-product-provenance-and-scalar-replacement.md": [
+      "08-structural-accessor-semantic-identity.md",
+      "09-structural-accessor-lowering.md",
+      "12-runtime-intrinsic-tuple-members.md",
+      "14-runtime-tuple-physical-representations.md",
+      "15-o1-tuple-views-and-slicing.md",
+      "16-tuple-realization-materialization-and-escape.md",
+      "17-invocation-windows-and-tuple-rest-capture.md",
+      "22-lazy-metadata-backed-reflection-tuples.md",
+      "25-tuple-lookup-and-slice-shape-calculus.md",
+      "27-portable-checked-tuple-evidence.md",
+      "30-tuple-executable-instructions-and-validation.md",
+      "35-private-lane-and-argument-machinery-consolidation.md"
+    ],
+    "37-tuple-operation-fusion-and-elision.md": [
+      "09-structural-accessor-lowering.md",
+      "12-runtime-intrinsic-tuple-members.md",
+      "13-dynamic-tuple-access.md",
+      "15-o1-tuple-views-and-slicing.md",
+      "16-tuple-realization-materialization-and-escape.md",
+      "17-invocation-windows-and-tuple-rest-capture.md",
+      "18-private-argument-assembly-and-forwarding.md",
+      "22-lazy-metadata-backed-reflection-tuples.md",
+      "23-reflection-tuple-projection-fusion.md",
+      "25-tuple-lookup-and-slice-shape-calculus.md",
+      "27-portable-checked-tuple-evidence.md",
+      "29-portable-tuple-runtime-recipes-and-constants.md",
+      "30-tuple-executable-instructions-and-validation.md",
+      "36-virtual-product-provenance-and-scalar-replacement.md"
+    ],
+    "38-rematerialization-and-product-optimizer-integration.md": [
+      "09-structural-accessor-lowering.md",
+      "14-runtime-tuple-physical-representations.md",
+      "15-o1-tuple-views-and-slicing.md",
+      "16-tuple-realization-materialization-and-escape.md",
+      "17-invocation-windows-and-tuple-rest-capture.md",
+      "22-lazy-metadata-backed-reflection-tuples.md",
+      "23-reflection-tuple-projection-fusion.md",
+      "27-portable-checked-tuple-evidence.md",
+      "29-portable-tuple-runtime-recipes-and-constants.md",
+      "30-tuple-executable-instructions-and-validation.md",
+      "31-artifact-versioning-compatibility-and-publication.md",
+      "36-virtual-product-provenance-and-scalar-replacement.md",
+      "37-tuple-operation-fusion-and-elision.md"
+    ],
+    "39-allocation-and-storage-transfer-optimization.md": [
+      "04-unit-nullary-tuple-identity.md",
+      "12-runtime-intrinsic-tuple-members.md",
+      "14-runtime-tuple-physical-representations.md",
+      "15-o1-tuple-views-and-slicing.md",
+      "16-tuple-realization-materialization-and-escape.md",
+      "17-invocation-windows-and-tuple-rest-capture.md",
+      "18-private-argument-assembly-and-forwarding.md",
+      "22-lazy-metadata-backed-reflection-tuples.md",
+      "29-portable-tuple-runtime-recipes-and-constants.md",
+      "30-tuple-executable-instructions-and-validation.md",
+      "35-private-lane-and-argument-machinery-consolidation.md",
+      "36-virtual-product-provenance-and-scalar-replacement.md",
+      "37-tuple-operation-fusion-and-elision.md",
+      "38-rematerialization-and-product-optimizer-integration.md"
+    ],
+    "40-functional-conformance-and-observational-expectations.md": [
+      "00-ratification-and-end-state.md",
+      "02-tuple-type-shape-and-open-lanes.md",
+      "03-variadic-binders-as-tuple-values.md",
+      "06-structural-ordinal-access.md",
+      "07-structural-labeled-access.md",
+      "08-structural-accessor-semantic-identity.md",
+      "10-typed-tuple-public-api.md",
+      "20-static-tuple-evaluation-and-slicing.md",
+      "25-tuple-lookup-and-slice-shape-calculus.md",
+      "27-portable-checked-tuple-evidence.md",
+      "36-virtual-product-provenance-and-scalar-replacement.md",
+      "38-rematerialization-and-product-optimizer-integration.md"
+    ],
+    "41-source-free-artifact-and-incremental-qualification.md": [
+      "08-structural-accessor-semantic-identity.md",
+      "24-runtime-tuple-type-representation-and-recipes.md",
+      "26-portable-tuple-semantic-type-graphs.md",
+      "27-portable-checked-tuple-evidence.md",
+      "28-portable-static-tuple-values-and-residuals.md",
+      "29-portable-tuple-runtime-recipes-and-constants.md",
+      "30-tuple-executable-instructions-and-validation.md",
+      "31-artifact-versioning-compatibility-and-publication.md",
+      "34-proper-pack-identity-retirement.md",
+      "38-rematerialization-and-product-optimizer-integration.md",
+      "40-functional-conformance-and-observational-expectations.md"
+    ],
+    "42-allocation-complexity-and-performance-qualification.md": [
+      "09-structural-accessor-lowering.md",
+      "12-runtime-intrinsic-tuple-members.md",
+      "14-runtime-tuple-physical-representations.md",
+      "15-o1-tuple-views-and-slicing.md",
+      "16-tuple-realization-materialization-and-escape.md",
+      "17-invocation-windows-and-tuple-rest-capture.md",
+      "18-private-argument-assembly-and-forwarding.md",
+      "22-lazy-metadata-backed-reflection-tuples.md",
+      "23-reflection-tuple-projection-fusion.md",
+      "25-tuple-lookup-and-slice-shape-calculus.md",
+      "36-virtual-product-provenance-and-scalar-replacement.md",
+      "37-tuple-operation-fusion-and-elision.md",
+      "38-rematerialization-and-product-optimizer-integration.md",
+      "39-allocation-and-storage-transfer-optimization.md",
+      "40-functional-conformance-and-observational-expectations.md",
+      "41-source-free-artifact-and-incremental-qualification.md"
+    ],
+    "43-normative-supersession-and-release-gates.md": [
+      "00-ratification-and-end-state.md",
+      "01-canonical-tuple-value-semantics.md",
+      "03-variadic-binders-as-tuple-values.md",
+      "04-unit-nullary-tuple-identity.md",
+      "10-typed-tuple-public-api.md",
+      "21-complete-tuple-type-reflection-shape.md",
+      "31-artifact-versioning-compatibility-and-publication.md",
+      "32-universe-tuple-surface-migration.md",
+      "33-variadic-and-rest-producer-cutover.md",
+      "34-proper-pack-identity-retirement.md",
+      "35-private-lane-and-argument-machinery-consolidation.md",
+      "36-virtual-product-provenance-and-scalar-replacement.md",
+      "37-tuple-operation-fusion-and-elision.md",
+      "38-rematerialization-and-product-optimizer-integration.md",
+      "39-allocation-and-storage-transfer-optimization.md",
+      "40-functional-conformance-and-observational-expectations.md",
+      "41-source-free-artifact-and-incremental-qualification.md",
+      "42-allocation-complexity-and-performance-qualification.md"
+    ]
+  },
+  "implementation_guides": {
+    "impl-spec/00-implementation-architecture.md": {
+      "sha256": "f92e1f6e8024c5d6d19b34d156bff99c44367640f2ffe8f9a17ffead3860ceed",
+      "lines": 243
+    },
+    "impl-spec/01-canonical-shape-and-relation.md": {
+      "sha256": "e7da3b1790ae26e32c76a26ae81b59fd5fb07fe7d795235bf7cf365dae7925f8",
+      "lines": 355
+    },
+    "impl-spec/02-construction-symbols-and-variadics.md": {
+      "sha256": "2cf249480a8d6930e673c5416f9ae210c92473e3c56121ee845323e25c26a8d3",
+      "lines": 356
+    },
+    "impl-spec/03-shape-calculus-and-type-members.md": {
+      "sha256": "7563542c5cf26dc85df665e0372364413d649c82d9af95f74eb37b3a273326a8",
+      "lines": 285
+    },
+    "impl-spec/04-checked-calls-and-native-result-abi.md": {
+      "sha256": "84e24929394f26b154ad68fffbd50d57f237162c1520c85b6243246329cd66bc",
+      "lines": 403
+    },
+    "impl-spec/05-structural-projection-and-portable-evidence.md": {
+      "sha256": "7d2a9934c83993f57375e9692cfe6cd3ceec86cdb90174ca649d9a2d924ed062",
+      "lines": 284
+    },
+    "impl-spec/06-runtime-carriers-invocation-and-optimization.md": {
+      "sha256": "6f77535d3cdeb521e6a24a74c3c772c74985ed490a6a2cdb98bd25d9aeb55e77",
+      "lines": 304
+    },
+    "impl-spec/07-static-values-and-reflection-architecture.md": {
+      "sha256": "c72fb20b51ee89a718cb2c27eb777666b926a47a00d4a8569b38b6aa4f4cd0e4",
+      "lines": 323
+    },
+    "impl-spec/08-expectations-migration-and-qualification.md": {
+      "sha256": "50fc211cb883e3a3eb4eef0d63df90e1778ca459e6af6a3a9c946d088d5b710a",
+      "lines": 395
+    },
+    "implementation/README.md": {
+      "sha256": "091ee71d820ff020741403a06257cea755c2002e2f7e1cf9b12937fbd21a561c",
+      "lines": 348
+    },
+    "README.md": {
+      "sha256": "a6360cc216b1d42aa60df76aeb8c5e8cc046a4255ba247c2e6d6e986473ed6c4",
+      "lines": 117
+    }
+  },
+  "reference_cases": 13659,
+  "g1_corpus_check": {
+    "shapes": 41,
+    "values": 161,
+    "relations": 325,
+    "memberships": 1278
+  },
+  "invariants": 43,
+  "authority_entries": 44,
+  "fixture_hashes_unchanged": 40,
+  "physical_witness_families": 13,
+  "required_intrinsic_coverage": [
+    "TupleSize",
+    "TuplePositionalSize",
+    "TupleLabeledSize",
+    "TupleAt",
+    "TupleLabelAt"
+  ],
+  "schema_unchanged": true,
+  "production_compiler_executed": false,
+  "implementation_status": "**Status:** G1a–G1f focused-tested; full G1 release qualification open. G2a–G2a3 construction changes focused-tested; Universe bootstrap repaired and four focused core integration tests passed. Imported static-key demand acquisition implemented; source-denied signature export blocked by portable StaticConstant dependency closure. Ordinary exact nonliteral static key demand, durable construction evidence and G2b solver remain open.",
+  "historical_manifests_preserved": true
+}

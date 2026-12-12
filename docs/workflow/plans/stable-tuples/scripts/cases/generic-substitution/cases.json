@@ -1,0 +1,242 @@
+[
+  {
+    "id": "first-closed",
+    "alternatives": [
+      {
+        "p": [
+          "Int",
+          "String"
+        ]
+      }
+    ],
+    "key": 0,
+    "expected": {
+      "payload": "Int",
+      "presence": "Guaranteed",
+      "slot": [
+        "P",
+        0
+      ]
+    },
+    "symbolic_key": 0
+  },
+  {
+    "id": "last-open-fixed-label",
+    "alternatives": [
+      {
+        "p": [
+          "Int"
+        ],
+        "pt": "String",
+        "l": [
+          [
+            "#ready",
+            "Bool"
+          ]
+        ]
+      }
+    ],
+    "key": -1,
+    "expected": {
+      "payload": "Bool",
+      "presence": "Guaranteed",
+      "slot": [
+        "L",
+        0
+      ]
+    },
+    "symbolic_key": -1
+  },
+  {
+    "id": "empty-instantiation",
+    "alternatives": [
+      {}
+    ],
+    "key": 0,
+    "expected": {
+      "payload": "Never",
+      "presence": "Impossible",
+      "slot": null
+    },
+    "symbolic_key": 0
+  },
+  {
+    "id": "open-instantiation",
+    "alternatives": [
+      {
+        "pt": "Int"
+      }
+    ],
+    "key": 0,
+    "expected": {
+      "payload": "Int",
+      "presence": "Conditional",
+      "slot": null
+    }
+  },
+  {
+    "id": "union-common-coordinate",
+    "alternatives": [
+      {
+        "p": [
+          "Int"
+        ]
+      },
+      {
+        "p": [
+          "String"
+        ]
+      }
+    ],
+    "key": 0,
+    "expected": {
+      "payload": "Int|String",
+      "presence": "Guaranteed",
+      "slot": [
+        "P",
+        0
+      ]
+    }
+  },
+  {
+    "id": "union-different-coordinates",
+    "alternatives": [
+      {
+        "p": [
+          "Int"
+        ]
+      },
+      {
+        "l": [
+          [
+            "#name",
+            "Int"
+          ]
+        ]
+      }
+    ],
+    "key": 0,
+    "expected": {
+      "payload": "Int",
+      "presence": "Guaranteed",
+      "slot": null
+    }
+  },
+  {
+    "id": "union-conditional",
+    "alternatives": [
+      {},
+      {
+        "p": [
+          "Int"
+        ]
+      }
+    ],
+    "key": 0,
+    "expected": {
+      "payload": "Int",
+      "presence": "Conditional",
+      "slot": null
+    }
+  },
+  {
+    "id": "union-all-impossible",
+    "alternatives": [
+      {},
+      {
+        "p": [
+          "Int"
+        ]
+      }
+    ],
+    "key": 2,
+    "expected": {
+      "payload": "Never",
+      "presence": "Impossible",
+      "slot": null
+    }
+  },
+  {
+    "id": "ignore-uninhabited-alternative",
+    "alternatives": [
+      {
+        "p": [
+          "Never"
+        ]
+      },
+      {
+        "p": [
+          "Int"
+        ]
+      }
+    ],
+    "key": 0,
+    "expected": {
+      "payload": "Int",
+      "presence": "Guaranteed",
+      "slot": [
+        "P",
+        0
+      ]
+    }
+  },
+  {
+    "id": "all-uninhabited",
+    "alternatives": [
+      {
+        "p": [
+          "Never"
+        ]
+      },
+      {
+        "l": [
+          [
+            "#x",
+            "Never"
+          ]
+        ]
+      }
+    ],
+    "key": 0,
+    "expected": {
+      "payload": "Never",
+      "presence": "Uninhabited",
+      "slot": null
+    }
+  },
+  {
+    "id": "union-common-labeled-coordinate",
+    "alternatives": [
+      {
+        "p": [
+          "Int"
+        ],
+        "l": [
+          [
+            "#ready",
+            "Bool"
+          ]
+        ]
+      },
+      {
+        "pt": "String",
+        "l": [
+          [
+            "#ready",
+            "Symbol"
+          ]
+        ]
+      }
+    ],
+    "key": -1,
+    "symbolic_key": -1,
+    "expected": {
+      "payload": "Bool|Symbol",
+      "presence": "Guaranteed",
+      "slot": [
+        "L",
+        0
+      ]
+    }
+  }
+]

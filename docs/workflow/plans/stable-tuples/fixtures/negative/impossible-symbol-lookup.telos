@@ -1,0 +1,4 @@
+// Expected phase: semantic rejection.
+// Expected reason: raising static Symbol lookup is provably impossible (spec 25).
+let t = (name: "A")
+let invalid = t[#missing]

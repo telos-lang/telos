@@ -1,0 +1,61 @@
+// Stable Tuples — escaping views, residual captures and forwarding.
+// Target contracts: specs 15–18, 24.
+// Semantic parity fixture, not a proof of allocation elimination.
+
+fn makeView(_ value: (Int, String, name: Symbol)) -> (String, name: Symbol) {
+  return value[1..]
+}
+
+fn escapeView() -> (String, name: Symbol) {
+  return makeView((1, "text", name: #key))
+}
+
+/// @expect ("text", name: #key)
+/// @expect(type) (String, name: Symbol)
+/// @expect(runtimeType) (String, name: Symbol)
+let escaped = escapeView()
+
+/// @expect #key
+/// @expect(type) Symbol
+let escapedLabel = escaped.name
+
+class Forwarder {
+  capture(_ head: Int, ***rest: Any) -> (***: Any) {
+    return rest
+  }
+
+  replay(***rest: Any) -> (***: Any) {
+    return self.capture(0, ***rest)
+  }
+}
+
+fn escapedRest() -> (***: Any) {
+  return Forwarder().replay("a", ready: true, name: #n)
+}
+
+/// @expect ("a", ready: true, name: #n)
+/// @expect(type) (***: Any)
+/// @expect(runtimeType) (String, ready: Bool, name: Symbol)
+let captured = escapedRest()
+
+/// @expect true
+let capturedEqual = captured == ("a", ready: true, name: #n)
+
+/// @expect true
+let capturedHash = captured.hash == ("a", ready: true, name: #n).hash
+
+// A forwarded residual capture remains observable after a nested call.
+// The optimization harness must additionally prove no overwrite of the
+// original virtual backing, including overlapping outgoing windows.
+class ReplayCapture {
+  consume(_ head: Int, ***rest: Any) -> (***: Any) = rest
+
+  twice(***rest: Any) -> ((***: Any), (***: Any)) {
+    let forwarded = self.consume(0, ***rest)
+    let again = self.consume(1, ***rest)
+    return (forwarded, again)
+  }
+}
+
+/// @expect (("a", ready: true, name: #n), ("a", ready: true, name: #n))
+let repeatedForward = ReplayCapture().twice("a", ready: true, name: #n)

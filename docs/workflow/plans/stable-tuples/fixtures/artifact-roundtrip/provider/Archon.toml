@@ -1,0 +1,6 @@
+[package]
+name = "stable-tuple-provider"
+namespace = "stable_tuple_provider"
+version = "0.1.0"
+
+[lib]

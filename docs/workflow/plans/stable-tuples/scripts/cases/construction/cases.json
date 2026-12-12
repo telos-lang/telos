@@ -1,0 +1,325 @@
+[
+  {
+    "id": "open-before-fixed-positional",
+    "parts": [
+      {
+        "pt": "String"
+      },
+      {
+        "p": [
+          "Int"
+        ]
+      }
+    ],
+    "expected": {
+      "pt": "Int|String"
+    }
+  },
+  {
+    "id": "fixed-before-open-positional",
+    "parts": [
+      {
+        "p": [
+          "Int"
+        ]
+      },
+      {
+        "pt": "String"
+      }
+    ],
+    "expected": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String"
+    }
+  },
+  {
+    "id": "open-before-fixed-labeled",
+    "parts": [
+      {
+        "lt": "Bool"
+      },
+      {
+        "l": [
+          [
+            "#name",
+            "String"
+          ]
+        ]
+      }
+    ],
+    "expected": {
+      "lt": "Bool|String"
+    }
+  },
+  {
+    "id": "fixed-before-open-labeled",
+    "parts": [
+      {
+        "l": [
+          [
+            "#name",
+            "String"
+          ]
+        ]
+      },
+      {
+        "lt": "Bool"
+      }
+    ],
+    "expected": {
+      "l": [
+        [
+          "#name",
+          "String"
+        ]
+      ],
+      "lt": "Bool"
+    }
+  },
+  {
+    "id": "computed-before-fixed",
+    "parts": [
+      {
+        "computed": "Bool"
+      },
+      {
+        "l": [
+          [
+            "#name",
+            "String"
+          ]
+        ]
+      }
+    ],
+    "expected": {
+      "lt": "Bool|String"
+    },
+    "expect_runtime_duplicate": true
+  },
+  {
+    "id": "computed-after-fixed",
+    "parts": [
+      {
+        "l": [
+          [
+            "#name",
+            "String"
+          ]
+        ]
+      },
+      {
+        "computed": "Bool"
+      }
+    ],
+    "expected": {
+      "l": [
+        [
+          "#name",
+          "String"
+        ]
+      ],
+      "lt": "Bool"
+    },
+    "expect_runtime_duplicate": true
+  },
+  {
+    "id": "independent-lanes",
+    "parts": [
+      {
+        "pt": "String"
+      },
+      {
+        "l": [
+          [
+            "#name",
+            "String"
+          ]
+        ]
+      },
+      {
+        "p": [
+          "Int"
+        ]
+      }
+    ],
+    "expected": {
+      "pt": "Int|String",
+      "l": [
+        [
+          "#name",
+          "String"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "complete-expansion",
+    "parts": [
+      {
+        "p": [
+          "Int"
+        ],
+        "l": [
+          [
+            "#a",
+            "Bool"
+          ]
+        ]
+      },
+      {
+        "p": [
+          "String"
+        ],
+        "l": [
+          [
+            "#b",
+            "Symbol"
+          ]
+        ]
+      }
+    ],
+    "expected": {
+      "p": [
+        "Int",
+        "String"
+      ],
+      "l": [
+        [
+          "#a",
+          "Bool"
+        ],
+        [
+          "#b",
+          "Symbol"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "bottom-tail-no-widening",
+    "parts": [
+      {
+        "pt": "Never"
+      },
+      {
+        "p": [
+          "Int"
+        ]
+      }
+    ],
+    "expected": {
+      "p": [
+        "Int"
+      ]
+    }
+  },
+  {
+    "id": "duplicate-fixed-label-reject",
+    "parts": [
+      {
+        "l": [
+          [
+            "#name",
+            "String"
+          ]
+        ]
+      },
+      {
+        "l": [
+          [
+            "#name",
+            "Int"
+          ]
+        ]
+      }
+    ],
+    "reject": true
+  },
+  {
+    "id": "selector-labels-distinct",
+    "parts": [
+      {
+        "l": [
+          [
+            "#method(_)",
+            "Int"
+          ]
+        ]
+      },
+      {
+        "l": [
+          [
+            "#method(_,to)",
+            "String"
+          ]
+        ]
+      }
+    ],
+    "expected": {
+      "l": [
+        [
+          "#method(_)",
+          "Int"
+        ],
+        [
+          "#method(_,to)",
+          "String"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "computed-selector-key-collision",
+    "parts": [
+      {
+        "l": [
+          [
+            "#method(_)",
+            "Int"
+          ]
+        ]
+      },
+      {
+        "computed": "Bool"
+      }
+    ],
+    "expected": {
+      "l": [
+        [
+          "#method(_)",
+          "Int"
+        ]
+      ],
+      "lt": "Bool"
+    },
+    "expect_runtime_duplicate": true
+  },
+  {
+    "id": "computed-only-is-one-at-runtime",
+    "parts": [
+      {
+        "computed": "String"
+      }
+    ],
+    "expected": {
+      "lt": "String"
+    }
+  },
+  {
+    "id": "two-computed-labels",
+    "parts": [
+      {
+        "computed": "Int"
+      },
+      {
+        "computed": "Bool"
+      }
+    ],
+    "expected": {
+      "lt": "Int|Bool"
+    },
+    "expect_runtime_duplicate": true
+  }
+]

@@ -1,0 +1,72 @@
+{
+  "document_checks": {
+    "authority index": true,
+    "behavioral fallback": true,
+    "bottom tail normalization": true,
+    "fixed slot vs payload": true,
+    "reflection timing": true,
+    "reified Option contract": true,
+    "rest prefix admission": true,
+    "runtime Range error ownership": true,
+    "typed safe API": true
+  },
+  "oracle": {
+    "domains": {
+      "construction": {
+        "fixtures": 14,
+        "generated": 0
+      },
+      "generic-substitution": {
+        "fixtures": 11,
+        "generated": 0
+      },
+      "integer-lookup": {
+        "fixtures": 18,
+        "generated": 1152
+      },
+      "slicing": {
+        "fixtures": 21,
+        "generated": 2592
+      },
+      "subtyping": {
+        "fixtures": 12,
+        "generated": 169
+      },
+      "symbol-lookup": {
+        "fixtures": 15,
+        "generated": 180
+      }
+    },
+    "status": "passed",
+    "total": 4184
+  },
+  "scope": "Stable Tuples specification reconciliation; production compiler qualification excluded",
+  "specifications": {
+    "00-ratification-and-end-state.md": "add8d10460d5edb591e819d813e40bd338272029631ea7becaef9e34465c2600",
+    "01-canonical-tuple-value-semantics.md": "0e5468323ec63b18df001d4d2c0c2c4bd1290a0a83b2e36018efaba96675f229",
+    "02-tuple-type-shape-and-open-lanes.md": "2e2092543e280977c4b28b3150fd8eda216ae987326bd62e80311fcf9bfc27f3",
+    "03-variadic-binders-as-tuple-values.md": "0039c8273d6de61ed445031c1d182013a4e5dea88dcd3d10c626d69ba43b699d",
+    "04-unit-nullary-tuple-identity.md": "5ce613a7fb1da71ba17a93fddf3e84fa7f11a014dfd0b2ff45ff021a3ce1b5eb",
+    "05-tuple-type-member-algebra.md": "dae6932fee6ecbf1d46667fae015852ccd3b72b7e58e1ee52d01845f68b017f1",
+    "06-structural-ordinal-access.md": "20599358d453ab66e668c63602980a4870c6a0f1b8ce4e01ed114d2b699d7198",
+    "07-structural-labeled-access.md": "522e3de3bf715c5d1c04708774a74d2b4b5714de1102278e4a0c6d18beee0759",
+    "08-structural-accessor-semantic-identity.md": "67a9d7f938b6a8fb1d09ae0d51ca610ebdf381b3ccded6a739880620cc941b09",
+    "09-structural-accessor-lowering.md": "18f1fbeb70b23b6a53feb4654b2e956e5cabd5e33a6825af3c5ed25913677250",
+    "10-typed-tuple-public-api.md": "af4d2687bd6cab8adb1ac3030d91c68cddcceffe631492cebfb504ef9d0750e7",
+    "11-direct-native-tuple-members.md": "4e862b37409dcec3b35ada327d7a3d294e1f69b10bf7e5752199261a2e5e7065",
+    "12-runtime-intrinsic-tuple-members.md": "e52ef040edc61483af1901388e89bde88dff673cb78117cb556d540478f032b8",
+    "13-dynamic-tuple-access.md": "dd0d06501cd862b50bd88cbbddfe3cfa48aece86c130f4e5f7127055e656a7d1",
+    "14-runtime-tuple-physical-representations.md": "81dfd263f09205d3ac771ac2832a3b218458447128cd24f0dd981e3b35f8070c",
+    "15-o1-tuple-views-and-slicing.md": "3042c78783655d6eea4107a4581a138a07eb23828a87af1e504b57a13c859c26",
+    "16-tuple-realization-materialization-and-escape.md": "0d80d3745ace7a78ffad242fd60cd2d18cabaddc0544f841bee817f9da39d75d",
+    "17-invocation-windows-and-tuple-rest-capture.md": "71a9bda1ea6259b43c914a189fbaf1fbdad91ea6ea18a5a0f424c175e63e535e",
+    "18-private-argument-assembly-and-forwarding.md": "82c4a1f53473574e9f8e9387659eb632a7cef25724b8149edbe3cd6b4ae7d6e5",
+    "19-static-tuple-backing-and-views.md": "c09e9005f3b9124b04b6b54cddfa583cf821b346cdf54e2869097ec7db9ed8a5",
+    "20-static-tuple-evaluation-and-slicing.md": "52b24c419adf93771c34b6874ba85fb3cb6ba01b50dbbb587bcfaa16c0fe66b6",
+    "21-complete-tuple-type-reflection-shape.md": "010f2ae13c24ef3cd0042737f1770304e2b12a0f2b89d23345921793d7302971",
+    "22-lazy-metadata-backed-reflection-tuples.md": "337a7b7748d07273c0cdcba1e1a4647d94732f383ac895e6da51671a85c3afc9",
+    "23-reflection-tuple-projection-fusion.md": "8807381b2617f78e2a05cbd2da79281ef58526cf9267177b2634c46cc48c4517",
+    "24-runtime-tuple-type-representation-and-recipes.md": "a7f7ee8aa3529d000e77be30aad06285cf4fd628c4ea251a811357fb6b6a5ae0",
+    "25-tuple-lookup-and-slice-shape-calculus.md": "c4554e3052f264770f57306cff55c2705428a44d70bfb51881d72e2a4ac888c5"
+  }
+}

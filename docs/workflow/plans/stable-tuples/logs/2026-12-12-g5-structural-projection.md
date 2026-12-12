@@ -1,0 +1,7 @@
+# G5 structural Tuple projection
+
+G5a has focused evidence for ordinal chains, decimal boundaries, invalid assignments and calls, exact slot publication, fixed named lanes across open positionals and unstable ordinal rejection. Before the verification stop, the AST integration filter `tuple_ordinal` and the semantic integration filter `stable_tuple_g5` each passed two tests.
+
+G5b remains UNVERIFIED. Semantic World V63 carries the receiver ordinal, key, lane, index and result. Executable V41 uses portable ABI 20 and opcode 159. The first source-free profile admits straight-line immutable parameter reads, unambiguous local aliases and chained projections. It checks semantic replay, getter absence against the active prefix, actual receiver producer, source spans, owner, installation and instruction coverage. The VM reads through the visible Tuple view.
+
+The package test `stable_tuple_g5_package_checks_slot_authority_without_source` includes four hostile container mutations. It has not run. The wire shape check admits concrete Tuple union alternatives sharing a lane and index, with an exact structural payload join and semantic prefix replay. Executable admission rejects calls, writes, branches into the producer region and ambiguous same-type alias sources. Self-hosted parser parity, full getter invalidation, portable union qualification and broader producer validation remain open. No release claim.
