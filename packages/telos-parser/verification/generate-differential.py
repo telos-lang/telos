@@ -54,10 +54,10 @@ def main():
         'let suite = Suite("telos-parser.differential")',
         "",
     ]
-    for ordinal, shape in sorted(expected.items()):
+    for number, (ordinal, shape) in enumerate(sorted(expected.items()), 1):
         source = sources[ordinal - 1]
         lines.extend([
-            "suite.case(" + quote(source) + ") || {",
+            f"fn runCase{number}() -> Unit {{",
             "  let output = parseExpression(SourceDocument(" + quote(source) + "))",
             "  if output.diagnostics.size != 0 {",
             '    throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)',
@@ -68,6 +68,8 @@ def main():
             '    throw Error("expected " + expected + ", got " + actual)',
             "  }",
             "}",
+            "",
+            "suite.case(" + quote(source) + f") || {{ runCase{number}() }}",
             "",
         ])
     lines.append("export suite")

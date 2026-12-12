@@ -32,3 +32,6 @@ a[1, default: b]
 factory().items[0].value
 f(a + b, label: c * d)
 true and false
+t.0.1
+t.0.call(1)
+t.18446744073709551616

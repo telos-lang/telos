@@ -54,5 +54,25 @@
   {
     "label": "empty input",
     "source": ""
+  },
+  {
+    "label": "ordinal chain",
+    "source": "t.0.1"
+  },
+  {
+    "label": "ordinal range",
+    "source": "t.0..2"
+  },
+  {
+    "label": "ordinal and leading float",
+    "source": "t.0 + .5"
+  },
+  {
+    "label": "leading float after newline",
+    "source": "t\n.5"
+  },
+  {
+    "label": "separate numeric suffix",
+    "source": "5eur 10eurPerKg .5eur"
   }
 ]

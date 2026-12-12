@@ -96,15 +96,16 @@ def main():
         'let suite = Suite("telos-parser.lexer-differential")',
         "",
     ]
-    for fixture, tokens in zip(fixtures, expected):
+    for number, (fixture, tokens) in enumerate(zip(fixtures, expected), 1):
         assert tokens[-1][0] == "Eof" and sum(kind == "Eof" for kind, _, _ in tokens) == 1
         lines.extend([
-            "suite.case(" + quote(fixture["label"]) + ") || {",
+            f"fn runCase{number}() -> Unit {{",
             "  let source = " + quote(fixture["source"]),
             "  verify(source, [",
         ])
         lines.extend(f"    ExpectedToken(TokenKind::{kind}, {start}, {end})," for kind, start, end in tokens)
-        lines.extend(["  ])", "}", ""])
+        lines.extend(["  ])", "}", "",
+                      "suite.case(" + quote(fixture["label"]) + f") || {{ runCase{number}() }}", ""])
     lines.append("export suite")
     content = "\n".join(lines) + "\n"
     if args.write:

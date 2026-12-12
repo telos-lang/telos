@@ -469,4 +469,46 @@ fn runCase33() -> Unit {
 
 suite.case("true and false") || { runCase33() }
 
+fn runCase34() -> Unit {
+  let output = parseExpression(SourceDocument("t.0.1"))
+  if output.diagnostics.size != 0 {
+    throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
+  }
+  let actual = normalizeExpression(output)
+  let expected = "(member (member (name 1:t) (ordinal 1:0)) (ordinal 1:1))"
+  if actual != expected {
+    throw Error("expected " + expected + ", got " + actual)
+  }
+}
+
+suite.case("t.0.1") || { runCase34() }
+
+fn runCase35() -> Unit {
+  let output = parseExpression(SourceDocument("t.0.call(1)"))
+  if output.diagnostics.size != 0 {
+    throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
+  }
+  let actual = normalizeExpression(output)
+  let expected = "(call (member (member (name 1:t) (ordinal 1:0)) (name 4:call)) (args (pos (literal 1:1))))"
+  if actual != expected {
+    throw Error("expected " + expected + ", got " + actual)
+  }
+}
+
+suite.case("t.0.call(1)") || { runCase35() }
+
+fn runCase36() -> Unit {
+  let output = parseExpression(SourceDocument("t.18446744073709551616"))
+  if output.diagnostics.size != 0 {
+    throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
+  }
+  let actual = normalizeExpression(output)
+  let expected = "(member (name 1:t) (ordinal 20:18446744073709551616))"
+  if actual != expected {
+    throw Error("expected " + expected + ", got " + actual)
+  }
+}
+
+suite.case("t.18446744073709551616") || { runCase36() }
+
 export suite

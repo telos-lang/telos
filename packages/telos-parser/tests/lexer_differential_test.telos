@@ -384,4 +384,70 @@ fn runCase14() -> Unit {
 
 suite.case("empty input") || { runCase14() }
 
+fn runCase15() -> Unit {
+  let source = "t.0.1"
+  verify(source, [
+    ExpectedToken(TokenKind::Identifier, 0, 1),
+    ExpectedToken(TokenKind::Dot, 1, 2),
+    ExpectedToken(TokenKind::Integer, 2, 3),
+    ExpectedToken(TokenKind::Dot, 3, 4),
+    ExpectedToken(TokenKind::Integer, 4, 5),
+    ExpectedToken(TokenKind::Eof, -1, -1),
+  ])
+}
+
+suite.case("ordinal chain") || { runCase15() }
+
+fn runCase16() -> Unit {
+  let source = "t.0..2"
+  verify(source, [
+    ExpectedToken(TokenKind::Identifier, 0, 1),
+    ExpectedToken(TokenKind::Dot, 1, 2),
+    ExpectedToken(TokenKind::Integer, 2, 3),
+    ExpectedToken(TokenKind::DotDot, 3, 5),
+    ExpectedToken(TokenKind::Integer, 5, 6),
+    ExpectedToken(TokenKind::Eof, -1, -1),
+  ])
+}
+
+suite.case("ordinal range") || { runCase16() }
+
+fn runCase17() -> Unit {
+  let source = "t.0 + .5"
+  verify(source, [
+    ExpectedToken(TokenKind::Identifier, 0, 1),
+    ExpectedToken(TokenKind::Dot, 1, 2),
+    ExpectedToken(TokenKind::Integer, 2, 3),
+    ExpectedToken(TokenKind::Plus, 4, 5),
+    ExpectedToken(TokenKind::Float, 6, 8),
+    ExpectedToken(TokenKind::Eof, -1, -1),
+  ])
+}
+
+suite.case("ordinal and leading float") || { runCase17() }
+
+fn runCase18() -> Unit {
+  let source = "t\n.5"
+  verify(source, [
+    ExpectedToken(TokenKind::Identifier, 0, 1),
+    ExpectedToken(TokenKind::Newline, 1, 2),
+    ExpectedToken(TokenKind::Float, 2, 4),
+    ExpectedToken(TokenKind::Eof, -1, -1),
+  ])
+}
+
+suite.case("leading float after newline") || { runCase18() }
+
+fn runCase19() -> Unit {
+  let source = "5eur 10eurPerKg .5eur"
+  verify(source, [
+    ExpectedToken(TokenKind::NumericSuffix, 0, 4),
+    ExpectedToken(TokenKind::NumericSuffix, 5, 15),
+    ExpectedToken(TokenKind::NumericSuffix, 16, 21),
+    ExpectedToken(TokenKind::Eof, -1, -1),
+  ])
+}
+
+suite.case("separate numeric suffix") || { runCase19() }
+
 export suite
