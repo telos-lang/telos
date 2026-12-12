@@ -436,7 +436,7 @@ impl<'vm> Compiler<'vm> {
                     && key_ip.is_some_and(|key| {
                         match key.checked_sub(1).and_then(|i| chunk.code.get(i)) {
                             Some(_) if at.receiver_slot == u32::MAX && at.mandatory => {}
-                            Some(Bytecode::GetUpvalue(_)) if at.mandatory && state.is_block => {}
+                            Some(Bytecode::GetUpvalue(_) | Bytecode::GetUpvalueChecked(_, _)) if at.mandatory && state.is_block => {}
                             Some(Bytecode::GetSelf) if at.receiver_slot == 0 => {}
                             Some(Bytecode::GetLocal(slot)) if *slot > 0 && u32::from(*slot) == at.receiver_slot => {}
                             _ => return false,

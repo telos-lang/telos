@@ -408,6 +408,10 @@ fn analyze_callable_body_with_attribute_context(
     if let Some(associated_families) = associated_families {
         ctx.attach_associated_families(associated_families);
     }
+    // Body ownership is distinct from ordinary receiver/callable context.
+    // Module-initialization attributes and top-level `<main>` analysis may
+    // intentionally have no current callable while retaining a stable body id.
+    ctx.current_body_owner = Some(callable.clone());
     let module_initialization_attribute = attribute_context == Some(crate::attribute_analysis::AttributeAnalysisContext::ModuleInitialization);
     if module_initialization_attribute {
         ctx.current_callable = None;

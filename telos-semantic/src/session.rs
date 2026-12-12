@@ -12227,6 +12227,9 @@ impl SemanticWorkspaceSession {
             ctx.attach_data_semantics(&data_semantics);
             ctx.attach_associated_families(&associated_surfaces_table);
             ctx.attach_conformance_semantics(&conformance_semantics);
+            let module_decl = DeclarationId::new(module_id.clone(), "<main>".into());
+            let main_callable = CallableId::new(module_decl, Selector::getter("<main>").unwrap(), DispatchSide::Instance);
+            ctx.current_body_owner = Some(main_callable);
 
             for stmt in &parsed_unit.program.statements {
                 match stmt {
@@ -12364,6 +12367,9 @@ impl SemanticWorkspaceSession {
             } else if let Some(linked_module) = input.linked.modules.get(module_id) {
                 ctx.seed_linked_import_values(linked_module, &module_static_bindings);
             }
+            let module_decl = DeclarationId::new(module_id.clone(), "<main>".into());
+            let main_callable = CallableId::new(module_decl, Selector::getter("<main>").unwrap(), DispatchSide::Instance);
+            ctx.current_body_owner = Some(main_callable);
 
             for stmt in &parsed_unit.program.statements {
                 match stmt {
@@ -14434,6 +14440,9 @@ impl SemanticWorkspaceSession {
             } else if let Some(linked_module) = input.linked.modules.get(module_id) {
                 ctx.seed_linked_import_values(linked_module, &module_static_bindings);
             }
+            let module_decl = DeclarationId::new(module_id.clone(), "<main>".into());
+            let main_callable = CallableId::new(module_decl, Selector::getter("<main>").unwrap(), DispatchSide::Instance);
+            ctx.current_body_owner = Some(main_callable);
 
             for stmt in &parsed_unit.program.statements {
                 match stmt {

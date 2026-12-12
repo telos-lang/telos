@@ -3498,3 +3498,304 @@ System.print(Probe.negative((7, "x")))
     loaded.install_into(&mut vm).unwrap();
     assert_eq!(captured.bytes(), b"Some(7)\nSome(9)\nSome(9)\nSome(7)\n19\n11\n11\n19\nNone\nNone\n");
 }
+
+
+#[test]
+fn stable_tuple_g45_nested_closure_capture_without_source() {
+    use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
+    use telos_compiler_artifact::digest::ArtifactDigest;
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as Op;
+    use telos_compiler_artifact::executable::prototype::PrototypeOwnerV1;
+    use telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V42;
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_type_meta::allocation::AllocationBudget;
+
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "stabletupleclosure",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+class Probe {
+    Self.read(_ row: (Int, String), _ other: (Int, String)) -> Option<Int> {
+        let outer = || {
+            let inner = || { other; row.at(0) }
+            inner()
+        }
+        outer()
+    }
+
+    Self.project(_ row: (Int, ready: Bool), _ other: (Int, ready: Bool)) -> Bool {
+        let outer = || {
+            let inner = || { other; row.ready }
+            inner()
+        }
+        outer()
+    }
+}
+System.print(Probe.read((7, "x"), (99, "other")))
+System.print(Probe.project((7, ready: true), (8, ready: false)))
+"#,
+            ),
+        ],
+    );
+
+    let built = build_full_package_telosc(&project, &universe, &[], &limits)
+        .expect("build nested Tuple closure package");
+    let container = TeloscContainerView::parse(&built.bytes, &limits).unwrap();
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).unwrap(),
+        &limits,
+        &ExecutableImageLimitsV1::default(),
+        &mut AllocationBudget::new(128 * 1024 * 1024),
+    )
+    .unwrap();
+
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V42);
+    assert_eq!(
+        image
+            .prototypes
+            .iter()
+            .flat_map(|prototype| &prototype.send_sites)
+            .filter(|site| site.tuple_at.is_some())
+            .count(),
+        1
+    );
+    assert_eq!(
+        image
+            .prototypes
+            .iter()
+            .flat_map(|prototype| &prototype.code)
+            .filter(|op| matches!(op, Op::GetTupleSlot { .. }))
+            .count(),
+        1
+    );
+    assert!(
+        image.prototypes.iter().any(|prototype| {
+            matches!(prototype.owner, PrototypeOwnerV1::Nested { .. })
+                && (prototype.send_sites.iter().any(|site| site.tuple_at.is_some())
+                    || prototype.code.iter().any(|op| matches!(op, Op::GetTupleSlot { .. })))
+        }),
+        "Tuple obligations should remain on nested lexical prototypes"
+    );
+
+    std::fs::remove_dir_all(project.join("src")).unwrap();
+
+    let rebuild = |hostile: &ExecutableImageV1| {
+        let payload = hostile.encode().expect("hostile V42 image remains structurally encodable");
+        let mut header = container.header().clone();
+        header.artifact_digest = ArtifactDigest::ZERO;
+        let mut builder = TeloscContainerBuilder::new(header);
+        for entry in container.directory() {
+            let section = if entry.kind == SectionKind::Executable {
+                payload.clone()
+            } else {
+                container.require_section(entry.kind).unwrap().to_vec()
+            };
+            builder.add_section(entry.kind, entry.schema_version, entry.flags, section);
+        }
+        builder.build().unwrap()
+    };
+
+    let tuple_at_prototype = image
+        .prototypes
+        .iter()
+        .position(|prototype| prototype.send_sites.iter().any(|site| site.tuple_at.is_some()))
+        .unwrap();
+    let projection_prototype = image
+        .prototypes
+        .iter()
+        .position(|prototype| prototype.code.iter().any(|op| matches!(op, Op::GetTupleSlot { .. })))
+        .unwrap();
+    assert!(image.prototypes[tuple_at_prototype].upvalues.len() >= 2);
+    assert!(image.prototypes[projection_prototype].upvalues.len() >= 2);
+
+    // Same-typed sibling captures are not interchangeable authority.
+    for (mutation, prototype_index) in [tuple_at_prototype, projection_prototype].into_iter().enumerate() {
+        let mut hostile = image.clone();
+        let prototype = &mut hostile.prototypes[prototype_index];
+        let receiver_ip = if let Some(site) = prototype.send_sites.iter().find(|site| site.tuple_at.is_some()) {
+            (site.instruction as usize).checked_sub(2).expect("literal Tuple call receiver")
+        } else {
+            prototype
+                .code
+                .iter()
+                .position(|op| matches!(op, Op::GetTupleSlot { .. }))
+                .and_then(|ip| ip.checked_sub(1))
+                .expect("projection receiver")
+        };
+        let upvalue = match &mut prototype.code[receiver_ip] {
+            Op::GetUpvalue { operand0 } | Op::GetUpvalueChecked { operand0, .. } => operand0,
+            other => panic!("expected captured Tuple receiver, got {other:?}"),
+        };
+        *upvalue = if *upvalue == 0 { 1 } else { 0 };
+        let error = load_package_telosc_from_bytes(&rebuild(&hostile), &universe, &[], &limits)
+            .err()
+            .unwrap_or_else(|| panic!("same-typed captured receiver mutation {mutation} admitted"));
+        let text = format!("{error:?}");
+        assert!(
+            text.contains("upvalue does not identify the checked immutable binding")
+                || text.contains("Tuple projection authority")
+                || text.contains("Tuple at native result authority"),
+            "mutation {mutation}: {text}"
+        );
+    }
+
+    // A nested owner label cannot be detached from the frame that actually
+    // creates the closure, even when the target prototype itself still exists.
+    {
+        use telos_compiler_artifact::executable::prototype::PrototypeId;
+        let mut hostile = image.clone();
+        let PrototypeOwnerV1::Nested { parent, ordinal } = hostile.prototypes[tuple_at_prototype].owner.clone() else {
+            panic!("Tuple at site should be nested");
+        };
+        let forged = if parent.0 == 0 { PrototypeId(1) } else { PrototypeId(0) };
+        hostile.prototypes[tuple_at_prototype].owner =
+            PrototypeOwnerV1::Nested { parent: forged, ordinal };
+        let error = load_package_telosc_from_bytes(&rebuild(&hostile), &universe, &[], &limits)
+            .err()
+            .expect("forged nested parent admitted");
+        let text = format!("{error:?}");
+        let lower = text.to_ascii_lowercase();
+        assert!(lower.contains("closure") || lower.contains("tuple"), "{text}");
+    }
+
+    // Redirect the concrete closure template while retaining the original
+    // checked child body and descriptor. Activation provenance must reject it.
+    {
+        use telos_compiler_artifact::executable::constant::ConstantRecipeV1;
+        use telos_compiler_artifact::executable::prototype::PrototypeId;
+        let mut hostile = image.clone();
+        let PrototypeOwnerV1::Nested { parent, .. } = image.prototypes[tuple_at_prototype].owner else {
+            panic!("Tuple at site should be nested");
+        };
+        let parent_index = parent.0 as usize;
+        let template_constant = hostile.prototypes[parent_index]
+            .code
+            .iter()
+            .find_map(|op| {
+                let Op::Closure { operand0 } = op else { return None; };
+                let constant = hostile.prototypes[parent_index].constants[usize::from(*operand0)];
+                matches!(
+                    hostile.constants.get(constant.0 as usize),
+                    Some(ConstantRecipeV1::ClosureTemplate { prototype, .. })
+                        if prototype.0 as usize == tuple_at_prototype
+                )
+                .then_some(constant)
+            })
+            .expect("parent closure template for Tuple child");
+        let replacement = hostile
+            .prototypes
+            .iter()
+            .enumerate()
+            .find(|(index, prototype)| {
+                *index != tuple_at_prototype && matches!(prototype.owner, PrototypeOwnerV1::Nested { .. })
+            })
+            .map(|(index, _)| PrototypeId(index as u32))
+            .expect("alternate nested prototype");
+        let ConstantRecipeV1::ClosureTemplate { prototype, .. } =
+            &mut hostile.constants[template_constant.0 as usize]
+        else {
+            unreachable!()
+        };
+        *prototype = replacement;
+        let error = load_package_telosc_from_bytes(&rebuild(&hostile), &universe, &[], &limits)
+            .err()
+            .expect("redirected closure template admitted");
+        let text = format!("{error:?}");
+        let lower = text.to_ascii_lowercase();
+        assert!(lower.contains("closure") || lower.contains("activation") || lower.contains("tuple"), "{text}");
+    }
+
+    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits)
+        .expect("admit nested Tuple closure package without source");
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).unwrap();
+    assert_eq!(captured.bytes(), b"Some(7)\ntrue\n");
+}
+
+
+#[test]
+fn stable_tuple_g45_module_initializer_without_source() {
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as Op;
+    use telos_compiler_artifact::executable::prototype::PrototypeOwnerV1;
+    use telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V42;
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_type_meta::allocation::AllocationBudget;
+
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "stabletuplemoduleinit",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+System.print((7, ready: true).at(0))
+System.print((7, ready: true).ready)
+"#,
+            ),
+        ],
+    );
+
+    let built = build_full_package_telosc(&project, &universe, &[], &limits)
+        .expect("build module-initializer Tuple package");
+    let container = TeloscContainerView::parse(&built.bytes, &limits).unwrap();
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).unwrap(),
+        &limits,
+        &ExecutableImageLimitsV1::default(),
+        &mut AllocationBudget::new(128 * 1024 * 1024),
+    )
+    .unwrap();
+
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V42);
+    let module_initializers: Vec<_> = image
+        .prototypes
+        .iter()
+        .filter(|prototype| matches!(prototype.owner, PrototypeOwnerV1::ModuleInitializer { .. }))
+        .collect();
+    assert_eq!(module_initializers.len(), 1);
+    assert_eq!(
+        module_initializers[0]
+            .send_sites
+            .iter()
+            .filter(|site| site.tuple_at.is_some())
+            .count(),
+        1
+    );
+    assert_eq!(
+        module_initializers[0]
+            .code
+            .iter()
+            .filter(|op| matches!(op, Op::GetTupleSlot { .. }))
+            .count(),
+        1
+    );
+
+    std::fs::remove_dir_all(project.join("src")).unwrap();
+    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits)
+        .expect("admit module-initializer Tuple package without source");
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).unwrap();
+    assert_eq!(captured.bytes(), b"Some(7)\ntrue\n");
+}

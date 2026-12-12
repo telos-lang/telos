@@ -5197,7 +5197,7 @@ fn project_tuple_at_literal_site(
     roots: &BTreeMap<TypeId, RuntimeTypeRef>,
     replayed_relocated: bool,
 ) -> Option<crate::chunk::TupleAtLiteralSiteSpec> {
-    use telos_semantic::core_surface::tuple_calls::{tuple_at_literal_parameter_profile, TupleAtEvidenceOrigin};
+    use telos_semantic::core_surface::tuple_calls::{tuple_at_literal_body_profile, TupleAtEvidenceOrigin};
     let observation = expression.tuple_at_source_observation.as_ref()?;
     if analysis.expressions.len() != 3 && !observation.requires_executable_result() { return None; }
     if observation.evidence_origin() != TupleAtEvidenceOrigin::CheckedSource
@@ -5206,8 +5206,18 @@ fn project_tuple_at_literal_site(
     let receiver = analysis.expressions.get(&observation.receiver_expression())?;
     let key = analysis.expressions.get(&observation.key_expression())?;
     let binding = receiver.binding_read.and_then(|id| analysis.bindings.get(&id));
-    let caller = snapshot.callable_signatures.get(&analysis.callable)?;
-    let (receiver_slot, literal, payload, result) = tuple_at_literal_parameter_profile(&snapshot.store, observation, receiver, key, binding, caller, &snapshot.declarations, snapshot.callable_definitions.get(&analysis.callable))?;
+    let caller = snapshot.callable_signatures.get(&analysis.callable);
+    let (receiver_slot, literal, payload, result) = tuple_at_literal_body_profile(
+        &snapshot.store,
+        observation,
+        receiver,
+        key,
+        binding,
+        &analysis.callable,
+        caller,
+        &snapshot.declarations,
+        snapshot.callable_definitions.get(&analysis.callable),
+    )?;
     if expression.knowledge.ty() != Some(result) { return None; }
     let ordinals = tuple_ordinals.get_or_init(|| {
         telos_semantic::artifact::export::callable_analysis_identity_ordinals(&analysis.callable, analysis).ok()

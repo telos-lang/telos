@@ -1028,7 +1028,6 @@ fn validate_tuple_projection_sites(
     prefix: &telos_semantic::SemanticSnapshot,
 ) -> Result<(), ExecutableValidationError> {
     use telos_semantic::checker::AssociatedResolutionKind;
-    use telos_semantic::metadata::stable_identity::from_stable_callable;
     use telos_semantic::types::store::TupleLane;
     use PortableInstructionV1 as Op;
 
@@ -1053,18 +1052,16 @@ fn validate_tuple_projection_sites(
         if required.is_empty() { return Ok(()); }
         return Err(ExecutableValidationError::PackageAuthority("Tuple projection instruction missing".into()));
     }
-    let roles = classify_prototype_activation_roles(image)?;
+    let flows = tuple_flow::TupleFlows::collect(image, snapshot)?;
     for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
         let Some(last) = prototype.code.iter().rposition(|op| matches!(op, Op::GetTupleSlot { .. })) else { continue; };
         let issue = |instruction, detail: &str| ExecutableValidationError::InvalidInstruction {
             prototype: prototype_index, instruction, operand: "Tuple projection authority", detail: detail.into(),
         };
-        let PrototypeOwnerV1::Callable { callable } = &prototype.owner else {
-            return Err(issue(last, "projection is not callable-owned"));
-        };
-        let caller = from_stable_callable(callable).map_err(|error| issue(last, &error))?;
-        let analysis = snapshot.callable_analyses.get(&caller).ok_or_else(|| issue(last, "missing analysis"))?;
-        let flow = tuple_flow::TupleFlow::analyze(image, prototype_index, roles[prototype_index], snapshot, analysis)?;
+        let body = tuple_flow::TupleBody::resolve(image, snapshot, prototype_index)?;
+        let callable = &body.stable;
+        let analysis = body.analysis;
+        let flow = flows.flow(prototype_index).ok_or_else(|| issue(last, "missing authenticated lexical flow"))?;
         for (ip, op) in prototype.code.iter().enumerate() {
             let Op::GetTupleSlot { labeled, index } = op else { continue; };
             let id = flow.expression(ip).ok_or_else(|| issue(ip, "missing checked projection site"))?;
@@ -1073,13 +1070,25 @@ fn validate_tuple_projection_sites(
             let AssociatedResolutionKind::TupleProjection { receiver, slot, value_type, .. } = &resolution.kind else {
                 return Err(issue(ip, "projection evidence missing"));
             };
-            if !flow.proves(ip, 0, *receiver)
-                || analysis.expressions.get(receiver).and_then(|expr| expr.knowledge.ty()) != Some(resolution.owner_form)
-                || expression.knowledge.ty() != Some(*value_type)
-                || !required.remove(&(callable.clone(), expression.range.start, expression.range.end))
-                || slot.index != *index || (slot.lane == TupleLane::Labeled) != *labeled
-            {
-                return Err(issue(ip, "duplicate projection or incorrect producer, lane, coordinate or payload"));
+            if !flow.proves(ip, 0, *receiver) {
+                let producer = flow.producer(ip, 0);
+                let actual = producer.and_then(|producer| flow.expression(producer));
+                let detail = format!(
+                    "actual receiver producer does not match the checked projection receiver: producer={producer:?}, actual={actual:?}, expected={receiver:?}"
+                );
+                return Err(issue(ip, &detail));
+            }
+            if analysis.expressions.get(receiver).and_then(|expr| expr.knowledge.ty()) != Some(resolution.owner_form) {
+                return Err(issue(ip, "checked projection receiver type disagrees with its resolution owner"));
+            }
+            if expression.knowledge.ty() != Some(*value_type) {
+                return Err(issue(ip, "published projection payload type disagrees with the checked resolution"));
+            }
+            if !required.remove(&(callable.clone(), expression.range.start, expression.range.end)) {
+                return Err(issue(ip, "projection has no unique semantic obligation for this lexical owner"));
+            }
+            if slot.index != *index || (slot.lane == TupleLane::Labeled) != *labeled {
+                return Err(issue(ip, "projection lane or coordinate disagrees with checked slot evidence"));
             }
         }
     }
@@ -1094,8 +1103,7 @@ fn validate_tuple_at_literal_sites(
     snapshot: &telos_semantic::SemanticSnapshot,
 ) -> Result<(), ExecutableValidationError> {
     use telos_compiler_artifact::executable::semantic::{PortableRuntimeTypeRecipeV1, PortableTypeRecipeV1};
-    use telos_semantic::core_surface::tuple_calls::tuple_at_literal_parameter_profile;
-    use telos_semantic::metadata::stable_identity::from_stable_callable;
+    use telos_semantic::core_surface::tuple_calls::tuple_at_literal_body_profile;
     let mut required = BTreeSet::new();
     for (owner, analysis) in snapshot.executable_analyses() {
         if !analysis.expressions.values().any(|e| e.tuple_at_source_observation.as_ref().is_some_and(|row| row.requires_executable_result())) { continue; }
@@ -1112,7 +1120,7 @@ fn validate_tuple_at_literal_sites(
         if required.is_empty() { return Ok(()); }
         return Err(ExecutableValidationError::PackageAuthority("mandatory Tuple at result requires executable descriptor".into()));
     }
-    let roles = classify_prototype_activation_roles(image)?;
+    let flows = tuple_flow::TupleFlows::collect(image, snapshot)?;
     // Exact static terms need an explicit identity context. Caller-owned
     // binders are resolved by the ambient admitted artifact catalog when
     // absent from this otherwise Universe-only context.
@@ -1122,7 +1130,6 @@ fn validate_tuple_at_literal_sites(
     ).with_project_universe(&scalar_projects);
     let mut seen = BTreeSet::new();
     for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
-        let mut flow = None;
         let index = std::cell::OnceCell::new();
         for site in &prototype.send_sites {
             let Some(at) = site.tuple_at else { continue; };
@@ -1130,20 +1137,16 @@ fn validate_tuple_at_literal_sites(
             let fail = |detail: &str| ExecutableValidationError::InvalidInstruction {
                 prototype: prototype_index, instruction, operand: "Tuple at native result authority", detail: detail.into(),
             };
-            let PrototypeOwnerV1::Callable { callable } = &prototype.owner else {
-                return Err(fail("site is not callable-owned"));
-            };
+            let body = tuple_flow::TupleBody::resolve(image, snapshot, prototype_index)?;
+            let callable = &body.stable;
+            let caller = &body.callable;
+            let analysis = body.analysis;
+            let signature = body.signature;
             if !seen.insert((callable.clone(), at.expression)) {
                 return Err(fail("duplicate executable result observation"));
             }
             if instruction >= prototype.code.len() { return Err(fail("missing invocation")); }
-            let caller = from_stable_callable(callable).map_err(|error| fail(&error))?;
-            let analysis = snapshot.callable_analyses.get(&caller).ok_or_else(|| fail("callable analysis is absent"))?;
-            let signature = snapshot.callable_signatures.get(&caller).ok_or_else(|| fail("caller signature is absent"))?;
-            if flow.is_none() {
-                flow = Some(tuple_flow::TupleFlow::analyze(image, prototype_index, roles[prototype_index], snapshot, analysis)?);
-            }
-            let flow = flow.as_ref().unwrap();
+            let flow = flows.flow(prototype_index).ok_or_else(|| fail("authenticated lexical flow is absent"))?;
             let (_ordinals, by_ordinal) = index.get_or_init(|| {
                 let ordinals = telos_semantic::artifact::export::callable_analysis_identity_ordinals(&caller, analysis).ok()?;
                 let by_ordinal = ordinals.expressions().map(|(id, ordinal)| (ordinal, id)).collect::<BTreeMap<_, _>>();
@@ -1155,8 +1158,18 @@ fn validate_tuple_at_literal_sites(
             let receiver = analysis.expressions.get(&observation.receiver_expression()).ok_or_else(|| fail("receiver expression is absent"))?;
             let key = analysis.expressions.get(&observation.key_expression()).ok_or_else(|| fail("key expression is absent"))?;
             let binding = receiver.binding_read.and_then(|id| analysis.bindings.get(&id));
-            let (receiver_slot, literal, payload, result) = tuple_at_literal_parameter_profile(&snapshot.store, observation, receiver, key, binding, signature, &snapshot.declarations, snapshot.callable_definitions.get(&caller))
-                .ok_or_else(|| fail("semantic lookup is outside literal parameter profile"))?;
+            let (receiver_slot, literal, payload, result) = tuple_at_literal_body_profile(
+                &snapshot.store,
+                observation,
+                receiver,
+                key,
+                binding,
+                caller,
+                signature,
+                &snapshot.declarations,
+                snapshot.callable_definitions.get(caller),
+            )
+                .ok_or_else(|| fail("semantic lookup is outside literal body profile"))?;
             if observation.requires_executable_result() {
                 if !required.remove(&(callable.clone(), at.expression)) {
                     return Err(fail("mandatory Tuple at descriptor has no unique obligation"));
@@ -1261,25 +1274,57 @@ fn validate_tuple_at_installations(
     for (index, prototype) in image.prototypes.iter().enumerate() {
         if !prototype.send_sites.iter().any(|site| site.tuple_at.is_some())
             && !prototype.code.iter().any(|op| matches!(op, PortableInstructionV1::GetTupleSlot { .. })) { continue; }
-        let PrototypeOwnerV1::Callable { callable } = &prototype.owner else { unreachable!("site shape was validated") };
-        // A detached module function has no class field layout. Its exact
-        // installation is proved by the detached method table and the same
-        // body-to-caller correspondence as ordinary methods.
-        let module_function = telos_semantic::metadata::stable_identity::from_stable_callable(callable)
-            .is_ok_and(|id| id.is_module_function());
-        let installed = if module_function {
-            let mut methods = image.detached_methods.iter().filter(|entry| &entry.callable == callable);
-            if let Some(entry) = methods.next() && methods.next().is_none()
-                && let Some(ConstantRecipeV1::Method { recipe }) = image.constants.get(entry.method_constant.0 as usize)
-            {
-                method_body_prototype(image, entry.method_constant.0 as usize, &recipe.body)?.0 == Some(index)
-            } else { false }
-        } else { false };
-        let exact = activations.get(index).and_then(|row| row.as_ref()).is_some_and(|activation|
-            matches!(&activation.conformance_caller, ProvenanceFact::Exact(Some(actual)) if actual == callable)
-            && if module_function { installed } else { matches!(&activation.receiver, ProvenanceFact::Exact(_)) });
+
+        let Some((root, callable)) = crate::artifact::tuple_body_owner(image, index) else {
+            return Err(ExecutableValidationError::PackageAuthority(format!(
+                "Tuple at native result authority: prototype {index} has no lexical body"
+            )));
+        };
+        let root_prototype = image.prototypes.get(root).ok_or_else(|| {
+            ExecutableValidationError::PackageAuthority(format!(
+                "Tuple at native result authority: prototype {index} has an absent lexical root {root}"
+            ))
+        })?;
+        let current_activation = activations.get(index).and_then(|row| row.as_ref());
+        let root_activation = activations.get(root).and_then(|row| row.as_ref());
+
+        let exact = match &root_prototype.owner {
+            PrototypeOwnerV1::Callable { callable: root_callable } if root_callable == &callable => {
+                // A detached module function has no class field layout. Its
+                // exact installation is proved by the detached method table;
+                // nested blocks additionally require a reachable activation
+                // produced from that authenticated root.
+                let module_function = telos_semantic::metadata::stable_identity::from_stable_callable(&callable)
+                    .is_ok_and(|id| id.is_module_function());
+                let installed = if module_function {
+                    let mut methods = image.detached_methods.iter().filter(|entry| entry.callable == callable);
+                    if let Some(entry) = methods.next() && methods.next().is_none()
+                        && let Some(ConstantRecipeV1::Method { recipe }) = image.constants.get(entry.method_constant.0 as usize)
+                    {
+                        method_body_prototype(image, entry.method_constant.0 as usize, &recipe.body)?.0 == Some(root)
+                    } else { false }
+                } else { false };
+                let root_exact = root_activation.is_some_and(|activation|
+                    matches!(&activation.conformance_caller, ProvenanceFact::Exact(Some(actual)) if actual == &callable)
+                    && if module_function { installed } else { matches!(&activation.receiver, ProvenanceFact::Exact(_)) });
+                let current_exact = current_activation.is_some_and(|activation|
+                    matches!(&activation.conformance_caller, ProvenanceFact::Exact(Some(actual)) if actual == &callable));
+                root_exact && current_exact
+            }
+            PrototypeOwnerV1::ModuleInitializer { module } => {
+                let module_owned = image.modules.iter().any(|row| &row.identity == module);
+                let root_exact = root_activation.is_some_and(|activation|
+                    matches!(activation.conformance_caller, ProvenanceFact::Exact(None)));
+                let current_exact = current_activation.is_some_and(|activation|
+                    matches!(activation.conformance_caller, ProvenanceFact::Exact(None)));
+                module_owned && root_exact && current_exact
+            }
+            _ => false,
+        };
         if !exact {
-            return Err(ExecutableValidationError::PackageAuthority(format!("Tuple at native result authority: prototype {index} has no exact callable installation")));
+            return Err(ExecutableValidationError::PackageAuthority(format!(
+                "Tuple at native result authority: prototype {index} has no exact lexical installation or activation"
+            )));
         }
     }
     Ok(())

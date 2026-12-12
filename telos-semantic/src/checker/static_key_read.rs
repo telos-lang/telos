@@ -193,7 +193,7 @@ pub(crate) fn observe_tuple_at_key(
     else {
         return Ok(None);
     };
-    if ctx.current_callable.is_none()
+    if ctx.current_body_owner.is_none() && ctx.current_callable.is_none()
         || !typed.knowledge.ty().is_some_and(|ty| matches!(ctx.store.get(ty), TypeData::Nominal { declaration } if declaration == &ctx.core_ids.int))
         || typed.contextual_realization.is_some()
         || call.owner != receiver_expression.owner

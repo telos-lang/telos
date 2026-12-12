@@ -627,7 +627,7 @@ pub fn validate_tuple_at_observation_prefix(
             if candidate.requires_executable_result() {
                 let (_, payload, result) = tuple_at_literal_profile(&store, candidate)
                     .ok_or_else(|| fail("mandatory Tuple at result is outside literal receiver profile"))?;
-                let caller = local.callable_signatures.get(owner).ok_or_else(|| fail("mandatory Tuple at caller signature is absent"))?;
+                let caller = local.callable_signatures.get(owner);
                 let binding = receiver.binding_read.and_then(|id| analysis.bindings.get(&id));
                 if let Some(symbolic) = candidate.symbolic_result() {
                     let member_id = crate::types::type_member::TypeMemberDeclarationId::new(
@@ -643,7 +643,17 @@ pub fn validate_tuple_at_observation_prefix(
                     }
                 }
                 if tuple_at_payload_is_broad(&store, candidate.receiver(), payload)
-                    || tuple_at_literal_parameter_profile(&store, candidate, receiver, key, binding, caller, &local.declarations, local.callable_definitions.get(owner)).is_none()
+                    || tuple_at_literal_body_profile(
+                        &store,
+                        candidate,
+                        receiver,
+                        key,
+                        binding,
+                        owner,
+                        caller,
+                        &local.declarations,
+                        local.callable_definitions.get(owner),
+                    ).is_none()
                     || expression.knowledge.ty() != Some(result)
                 { return Err(fail("mandatory Tuple at result profile or publication disagrees")); }
             }
@@ -797,46 +807,123 @@ pub fn tuple_at_literal_parameter_profile(
     declarations: &crate::declarations::DeclarationTypeTable,
     definition: Option<&crate::impls::EffectiveCallableDefinition>,
 ) -> Option<(u32, Option<BigInt>, TypeId, TypeId)> {
+    tuple_at_literal_body_profile(
+        store,
+        observation,
+        receiver,
+        key,
+        binding,
+        &caller.callable,
+        Some(caller),
+        declarations,
+        definition,
+    )
+}
+
+/// Shared executable profile for ordinary callable bodies and synthetic module
+/// initializers. Module `<main>` has stable semantic body ownership but no
+/// ordinary source-declared callable signature, so only non-parameter
+/// receivers may be admitted from that body.
+pub fn tuple_at_literal_body_profile(
+    store: &TypeStore,
+    observation: &TupleAtSourceObservation,
+    receiver: &crate::checker::analysis::ExpressionAnalysis,
+    key: &crate::checker::analysis::ExpressionAnalysis,
+    binding: Option<&crate::checker::analysis::BindingState>,
+    body_owner: &CallableId,
+    caller: Option<&CallableSemanticSignature>,
+    declarations: &crate::declarations::DeclarationTypeTable,
+    definition: Option<&crate::impls::EffectiveCallableDefinition>,
+) -> Option<(u32, Option<BigInt>, TypeId, TypeId)> {
     let (literal, payload, result) = tuple_at_literal_profile(store, observation)?;
+    let module_initializer = body_owner.local.is_primary()
+        && body_owner.side == DispatchSide::Instance
+        && body_owner.try_declaration_owner().is_some_and(|owner| owner.name.as_ref() == "<main>")
+        && body_owner.selector.encode() == "<main>";
+
     if let TupleAtSourceKey::Dependent(term) = observation.key() {
+        let caller = caller?;
         let TypeData::Parameter(id) = store.get(*term) else { return None; };
         let parameter = store.try_type_parameter(*id)?;
         let signature = caller.generics.as_ref()?;
-        if !checked_key_parameter(store, observation, key, &caller.callable)
-            || signature.owner != parameter.owner || signature.parameters.get(parameter.index as usize) != Some(id)
-        { return None; }
+        if caller.callable != *body_owner
+            || !checked_key_parameter(store, observation, key, body_owner)
+            || signature.owner != parameter.owner
+            || signature.parameters.get(parameter.index as usize) != Some(id)
+        {
+            return None;
+        }
     }
-    if !caller.callable.local.is_primary()
-        || caller.implementation != ImplementationKind::Telos
-        || caller.parameters.iter().any(|p| p.rest != RestMode::None)
-        || receiver.id != observation.receiver_expression() || key.id != observation.key_expression()
+
+    if !body_owner.local.is_primary()
+        || (!module_initializer && caller.is_none())
+        || caller.is_some_and(|caller| {
+            caller.callable != *body_owner
+                || caller.implementation != ImplementationKind::Telos
+                || caller.parameters.iter().any(|p| p.rest != RestMode::None)
+        })
+        || receiver.id != observation.receiver_expression()
+        || key.id != observation.key_expression()
         || !exact_key_producer(observation, key)
         || receiver.knowledge.ty() != Some(observation.receiver())
-    { return None; }
-    if binding.is_none() && caller.parameters.is_empty() && observation.requires_executable_result()
-        && tuple_self_read(store, declarations, &caller.callable, receiver, definition)
-    { return Some((0, literal, payload, result)); }
+    {
+        return None;
+    }
+
+    if let Some(caller) = caller
+        && binding.is_none()
+        && caller.parameters.is_empty()
+        && observation.requires_executable_result()
+        && tuple_self_read(store, declarations, body_owner, receiver, definition)
+    {
+        return Some((0, literal, payload, result));
+    }
+
     // A computed receiver has no entry-slot claim. Admission follows its
     // actual stack producer back to the checked expression and binding.
     if observation.requires_executable_result() {
         if let Some(binding) = binding {
-            if binding.mutable || receiver.binding_read != Some(binding.binding) { return None; }
-            if binding.parameter.is_none() { return Some((u32::MAX, literal, payload, result)); }
-        } else if receiver.callable.is_some() || receiver.knowledge.origin() != Some(crate::types::evidence::EvidenceOrigin::Flow) {
+            if binding.mutable || receiver.binding_read != Some(binding.binding) {
+                return None;
+            }
+            if binding.parameter.is_none() {
+                return Some((u32::MAX, literal, payload, result));
+            }
+        } else if receiver.callable.is_some()
+            || receiver.knowledge.origin() != Some(crate::types::evidence::EvidenceOrigin::Flow)
+        {
             return Some((u32::MAX, literal, payload, result));
         }
     }
+
     let binding = binding?;
-    if receiver.binding_read != Some(binding.binding) || binding.mutable
+    if receiver.binding_read != Some(binding.binding)
+        || binding.mutable
         || binding.declared_type() != Some(observation.receiver())
-    { return None; }
-    let parameter = binding.parameter.as_ref()?;
-    if parameter.callable != caller.callable || caller.parameters.get(parameter.index as usize)?.declared_type.canonical_type() != Some(observation.receiver()) {
+    {
         return None;
     }
-    if !observation.requires_executable_result() && !matches!(observation.key(),
-        TupleAtSourceKey::Exact { origin: TupleAtKeyOrigin::Literal, .. }) { return None; }
-    if !observation.requires_executable_result() && !tuple_at_payload_is_broad(store, observation.receiver(), payload) { return None; }
+    let parameter = binding.parameter.as_ref()?;
+    let caller = caller?;
+    if parameter.callable != caller.callable
+        || caller.parameters.get(parameter.index as usize)?.declared_type.canonical_type()
+            != Some(observation.receiver())
+    {
+        return None;
+    }
+    if !observation.requires_executable_result()
+        && !matches!(
+            observation.key(),
+            TupleAtSourceKey::Exact { origin: TupleAtKeyOrigin::Literal, .. }
+        )
+    {
+        return None;
+    }
+    if !observation.requires_executable_result()
+        && !tuple_at_payload_is_broad(store, observation.receiver(), payload)
+    {
+        return None;
+    }
     Some((parameter.index.checked_add(1)?, literal, payload, result))
 }
 
@@ -1128,7 +1215,7 @@ pub(crate) fn mandatory_tuple_at_result(
     { return None; }
     let receiver = ctx.expressions.get(&observation.receiver_expression())?;
     let key = ctx.expressions.get(&observation.key_expression())?;
-    let owner = ctx.current_callable.as_ref()?;
+    let owner = ctx.current_body_owner.as_ref().or(ctx.current_callable.as_ref())?;
     if !checked_key_parameter(ctx.store, observation, key, owner)
         || receiver.knowledge.ty() != Some(observation.receiver())
         || !exact_key_producer(observation, key)

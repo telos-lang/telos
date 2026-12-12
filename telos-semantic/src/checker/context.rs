@@ -1756,6 +1756,10 @@ pub struct CheckingContext<'a> {
     pub current_class: Option<DeclarationId>,
     pub current_side: DispatchSide,
     pub current_callable: Option<CallableId>,
+    /// Semantic owner of the checked executable body. This is normally the
+    /// current callable, but module initialization uses synthetic `<main>`
+    /// while intentionally retaining no ordinary callable receiver/signature.
+    pub current_body_owner: Option<CallableId>,
     pub(crate) imported_source_bindings: BTreeMap<BindingId, telos_modules::identity::SourceImportBindingId>,
     pub(crate) observed_import_phases: BTreeMap<telos_modules::identity::SourceImportBindingId, telos_modules::graph::DependencyPhase>,
     /// Owner whose canonical instance constructor body is currently checked.
@@ -2108,6 +2112,7 @@ impl<'a> CheckingContext<'a> {
             current_class: None,
             current_side: DispatchSide::Instance,
             current_callable: None,
+            current_body_owner: None,
             imported_source_bindings: BTreeMap::new(),
             observed_import_phases: BTreeMap::new(),
             current_constructor_owner: None,
@@ -2264,6 +2269,7 @@ impl<'a> CheckingContext<'a> {
             current_class: None,
             current_side: DispatchSide::Instance,
             current_callable: None,
+            current_body_owner: None,
             imported_source_bindings: BTreeMap::new(),
             observed_import_phases: BTreeMap::new(),
             current_constructor_owner: None,
@@ -2400,6 +2406,7 @@ impl<'a> CheckingContext<'a> {
             current_class: self.current_class.clone(),
             current_side: self.current_side,
             current_callable: self.current_callable.clone(),
+            current_body_owner: self.current_body_owner.clone(),
             imported_source_bindings: self.imported_source_bindings.clone(),
             observed_import_phases: self.observed_import_phases.clone(),
             current_constructor_owner: self.current_constructor_owner.clone(),
@@ -2813,6 +2820,7 @@ impl<'a> CheckingContext<'a> {
         probe.current_class = self.current_class.clone();
         probe.current_side = self.current_side;
         probe.current_callable = self.current_callable.clone();
+        probe.current_body_owner = self.current_body_owner.clone();
         // A probe analyzes code of the same body, so it sees the same where-clause
         // assumptions; without them a forwarded `I |= Trait` cannot be discharged.
         probe.generic_evidence = self.generic_evidence.clone();
