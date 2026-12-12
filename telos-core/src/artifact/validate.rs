@@ -2,6 +2,7 @@
 //! into runtime authority tied to the already-loaded P7 compiler image.
 
 mod case_provenance;
+mod tuple_flow;
 mod wrapper;
 
 use case_provenance::validate_case_trait_sites;
@@ -1057,151 +1058,25 @@ fn validate_tuple_projection_sites(
         let PrototypeOwnerV1::Callable { callable } = &prototype.owner else {
             return Err(issue(last, "projection is not callable-owned"));
         };
-        // Admit a terminal conditional only when both arms are pure
-        // parameter loads followed by one or more authenticated slot reads.
-        let choice = crate::chunk::tuple_sequence::terminal_choice(&prototype.code).filter(|&(jump, join)| {
-            let arm = |ops: &[Op]| matches!(ops, [Op::GetLocal { .. }, rest @ ..]
-                if !rest.is_empty() && rest.iter().all(|op| matches!(op, Op::GetTupleSlot { .. })));
-            arm(&prototype.code[2..jump]) && arm(&prototype.code[jump + 1..join])
-        });
-        if !prototype.upvalues.is_empty() || roles[prototype_index].block_template
-            || !roles[prototype_index].non_block || prototype.parameters.rest.is_some()
-            || !prototype.parameters.fixed_labels.is_empty()
-            || choice.is_none() && prototype.code.iter().enumerate().any(|(ip, op)| relative_jump_offset(op)
-                .and_then(|offset| branch_target(ip, offset)).is_some_and(|target| target <= last))
-        {
-            return Err(issue(last, "projection requires a straight-line callable entry region"));
-        }
         let caller = from_stable_callable(callable).map_err(|error| issue(last, &error))?;
-        let signature = snapshot.callable_signatures.get(&caller).ok_or_else(|| issue(last, "missing signature"))?;
         let analysis = snapshot.callable_analyses.get(&caller).ok_or_else(|| issue(last, "missing analysis"))?;
-        if signature.parameters.len() != prototype.arity as usize
-            || signature.parameters.len() != prototype.parameters.fixed_positionals as usize
-            || signature.generics.as_ref().is_some_and(|g| !g.parameters.is_empty())
-        {
-            return Err(issue(last, "unsupported Tuple projection activation"));
-        }
-
-        // A load starts one initializer or the final projection chain.
-        // Only a fresh reserve/store/pop may commit a completed initializer.
-        // Track source order too, so exchanging same-typed loads together
-        // with their spans cannot redirect an alias to another parameter.
-        let base = signature.parameters.len() + 1;
-        let mut values = Vec::new();
-        let mut local_slots = BTreeMap::new();
-        let mut by_span = BTreeMap::new();
-        let projections: BTreeMap<_, _> = analysis.associated_resolutions.iter().map(|(site, row)| (*site, row)).collect();
-        for (id, expression) in analysis.expressions.iter() {
-            if expression.binding_read.is_none() && !projections.contains_key(id) {
-                continue;
+        let flow = tuple_flow::TupleFlow::analyze(image, prototype_index, roles[prototype_index], snapshot, analysis)?;
+        for (ip, op) in prototype.code.iter().enumerate() {
+            let Op::GetTupleSlot { labeled, index } = op else { continue; };
+            let id = flow.expression(ip).ok_or_else(|| issue(ip, "missing checked projection site"))?;
+            let expression = analysis.expressions.get(&id).ok_or_else(|| issue(ip, "missing projection expression"))?;
+            let resolution = analysis.associated_resolutions.get(&id).ok_or_else(|| issue(ip, "missing projection resolution"))?;
+            let AssociatedResolutionKind::TupleProjection { receiver, slot, value_type, .. } = &resolution.kind else {
+                return Err(issue(ip, "projection evidence missing"));
+            };
+            if !flow.proves(ip, 0, *receiver)
+                || analysis.expressions.get(receiver).and_then(|expr| expr.knowledge.ty()) != Some(resolution.owner_form)
+                || expression.knowledge.ty() != Some(*value_type)
+                || !required.remove(&(callable.clone(), expression.range.start, expression.range.end))
+                || slot.index != *index || (slot.lane == TupleLane::Labeled) != *labeled
+            {
+                return Err(issue(ip, "duplicate projection or incorrect producer, lane, coordinate or payload"));
             }
-            let key = (expression.range.start as u64, expression.range.end as u64);
-            if by_span.insert(key, Some((*id, expression))).is_some() {
-                by_span.insert(key, None);
-            }
-        }
-        let mut next = 0;
-        let mut previous_end = 0;
-        let mut first_result = None;
-        let mut branch_range = None;
-        for (instruction, op) in prototype.code[..=last].iter().enumerate() {
-            if instruction < next { continue; }
-            let fail = |detail: &str| issue(instruction, detail);
-            let span = prototype.spans.get(instruction).ok_or_else(|| fail("missing producer span"))?;
-            if let Some((jump, _)) = choice && (instruction == 1 || instruction == jump) {
-                let (id, ty) = values.pop().ok_or_else(|| fail("missing conditional operand"))?;
-                let expression = analysis.expressions.get(&id).ok_or_else(|| fail("missing conditional expression"))?;
-                if instruction == 1 {
-                    if snapshot.store.nominal_origin_declaration(ty) != Some(&telos_semantic::core_surface::CoreDeclarationIds::default().bool_) {
-                        return Err(fail("projection guard is not Bool"));
-                    }
-                    branch_range = Some(span);
-                } else {
-                    if branch_range != Some(span) { return Err(fail("projection branches disagree on conditional site")); }
-                    first_result = Some(ty);
-                }
-                previous_end = expression.range.end;
-                continue;
-            }
-            if let Op::ReserveScratchLocal { operand0 } = op {
-                let slot = usize::from(*operand0);
-                let Some(&(producer, ty)) = values.last() else { return Err(fail("alias lacks initializer")); };
-                let mut bindings = analysis.bindings.values().filter(|b| b.range.start as u64 == span.start
-                    && b.range.end as u64 == span.end && b.parameter.is_none() && !b.mutable && b.version == 0);
-                let Some(binding) = bindings.next() else { return Err(fail("alias lacks immutable declaration")); };
-                if bindings.next().is_some() || slot != base + local_slots.len() || values.len() != local_slots.len() + 1
-                    || binding.range.start < previous_end
-                    || binding.range.end > analysis.expressions.get(&producer).ok_or_else(|| fail("missing initializer"))?.range.start
-                    || binding.declared_type().is_some_and(|bound| bound != ty)
-                    || !matches!(prototype.code.get(instruction + 1), Some(Op::SetLocal { operand0: actual }) if actual == operand0)
-                    || prototype.spans.get(instruction + 1) != Some(span)
-                    || !matches!(prototype.code.get(instruction + 2), Some(Op::Pop {}))
-                    || local_slots.insert(binding.binding, slot).is_some()
-                { return Err(fail("alias initializer or store disagrees with binding")); }
-                previous_end = analysis.expressions.get(&producer).ok_or_else(|| fail("missing initializer"))?.range.end;
-                next = instruction + 3;
-                continue;
-            }
-            let (id, expression) = by_span.get(&(span.start, span.end)).copied().flatten()
-                .ok_or_else(|| fail("missing or ambiguous checked producer"))?;
-            let ty = expression.knowledge.ty().ok_or_else(|| fail("untyped Tuple projection producer"))?;
-            if !expression.status.is_ready() || expression.causal_invalidity != telos_semantic::checker::causal::CausalInvalidity::Clean {
-                return Err(fail("invalid Tuple projection producer"));
-            }
-            match op {
-                Op::GetLocal { operand0 } => {
-                    let slot = usize::from(*operand0);
-                    if values.len() != local_slots.len() || expression.range.start < previous_end {
-                        return Err(fail("unexpected or reordered projection producer"));
-                    }
-                    let binding_id = expression.binding_read.ok_or_else(|| fail("missing source binding"))?;
-                    let binding = analysis.bindings.get(&binding_id).ok_or_else(|| fail("missing binding authority"))?;
-                    if binding.mutable || binding.declared_type().is_some_and(|declared| declared != ty) {
-                        return Err(fail("mutable or narrowed Tuple projection producer"));
-                    }
-                    if let Some(parameter) = &binding.parameter {
-                        if parameter.callable != caller || binding.declared_type() != Some(ty)
-                            || parameter.index.checked_add(1) != Some(u32::from(*operand0))
-                            || signature.parameters.get(parameter.index as usize).and_then(|p| p.declared_type.canonical_type()) != Some(ty)
-                        {
-                            return Err(fail("projection operand does not match the exact receiver parameter"));
-                        }
-                    } else {
-                        let local = slot.checked_sub(base).ok_or_else(|| fail("alias cannot name an entry parameter"))?;
-                        if local_slots.get(&binding_id) != Some(&slot)
-                            || !values.get(local).is_some_and(|&(_, actual)| actual == ty)
-                        {
-                            return Err(fail("alias lacks a stable initialized stack producer"));
-                        }
-                    }
-                    values.push((id, ty));
-                }
-                Op::GetTupleSlot { labeled, index } => {
-                    let resolution = projections.get(&id).copied()
-                        .ok_or_else(|| fail("missing checked projection"))?;
-                    let AssociatedResolutionKind::TupleProjection { receiver, slot, value_type, .. } = &resolution.kind else {
-                        return Err(fail("projection evidence missing"));
-                    };
-                    let top = values.last_mut().ok_or_else(|| fail("projection lacks a checked receiver"))?;
-                    if *top != (*receiver, resolution.owner_form) || ty != *value_type
-                        || !required.remove(&(callable.clone(), expression.range.start, expression.range.end))
-                        || slot.index != *index || (slot.lane == TupleLane::Labeled) != *labeled
-                    {
-                        return Err(fail("duplicate projection or incorrect producer, lane, coordinate or payload"));
-                    }
-                    *top = (id, ty);
-                }
-                _ => return Err(fail("unsupported operation in Tuple projection producer region")),
-            }
-        }
-        if let Some(span) = branch_range {
-            let &[(id, ty)] = values.as_slice() else { return Err(issue(last, "invalid projection join stack")); };
-            let result = analysis.expressions.get(&id).ok_or_else(|| issue(last, "missing final projection"))?;
-            if first_result != Some(ty) || span.end < result.range.end as u64 || span.start > prototype.spans[0].start
-                || !analysis.expressions.values().any(|expr| expr.range.start as u64 == span.start && expr.range.end as u64 == span.end
-                    && expr.status.is_ready() && expr.causal_invalidity == telos_semantic::checker::causal::CausalInvalidity::Clean
-                    && expr.knowledge.ty() == Some(ty))
-            { return Err(issue(last, "projection join lacks a common checked result")); }
         }
     }
     if !required.is_empty() {
@@ -1243,7 +1118,7 @@ fn validate_tuple_at_literal_sites(
     ).with_project_universe(&scalar_projects);
     let mut seen = BTreeSet::new();
     for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
-        let mut sequence_checked = false;
+        let mut flow = None;
         let index = std::cell::OnceCell::new();
         for site in &prototype.send_sites {
             let Some(at) = site.tuple_at else { continue; };
@@ -1257,18 +1132,15 @@ fn validate_tuple_at_literal_sites(
             if !seen.insert((callable.clone(), at.expression)) {
                 return Err(fail("duplicate executable result observation"));
             }
-            if instruction < 2 || instruction >= prototype.code.len() || !prototype.upvalues.is_empty() || roles[prototype_index].block_template || !roles[prototype_index].non_block {
-                return Err(fail("literal producer profile requires an ordinary callable entry"));
-            }
+            if instruction >= prototype.code.len() { return Err(fail("missing invocation")); }
             let caller = from_stable_callable(callable).map_err(|error| fail(&error))?;
             let analysis = snapshot.callable_analyses.get(&caller).ok_or_else(|| fail("callable analysis is absent"))?;
             let signature = snapshot.callable_signatures.get(&caller).ok_or_else(|| fail("caller signature is absent"))?;
-            if prototype.parameters.rest.is_some()
-                || !prototype.parameters.fixed_labels.is_empty()
-                || prototype.parameters.fixed_positionals as usize != signature.parameters.len()
-                || prototype.arity as usize != signature.parameters.len()
-            { return Err(fail("caller is outside entry parameter profile")); }
-            let (ordinals, by_ordinal) = index.get_or_init(|| {
+            if flow.is_none() {
+                flow = Some(tuple_flow::TupleFlow::analyze(image, prototype_index, roles[prototype_index], snapshot, analysis)?);
+            }
+            let flow = flow.as_ref().unwrap();
+            let (_ordinals, by_ordinal) = index.get_or_init(|| {
                 let ordinals = telos_semantic::artifact::export::callable_analysis_identity_ordinals(&caller, analysis).ok()?;
                 let by_ordinal = ordinals.expressions().map(|(id, ordinal)| (ordinal, id)).collect::<BTreeMap<_, _>>();
                 Some((ordinals, by_ordinal))
@@ -1285,25 +1157,6 @@ fn validate_tuple_at_literal_sites(
                 if !required.remove(&(callable.clone(), at.expression)) {
                     return Err(fail("mandatory Tuple at descriptor has no unique obligation"));
                 }
-                if !sequence_checked {
-                    sequence_checked = true;
-                    let mut calls: Vec<_> = analysis.expressions.values()
-                        .filter(|expr| expr.tuple_at_source_observation.is_some()).collect();
-                    calls.sort_unstable_by_key(|expr| expr.range.start);
-                    let reads = crate::chunk::tuple_sequence::local_reads(analysis, signature.parameters.len())
-                        .ok_or_else(|| fail("mandatory Tuple at result sequence lacks exact local bindings"))?;
-                    if calls.windows(2).any(|pair| pair[0].range.end > pair[1].range.start)
-                        || !crate::chunk::tuple_sequence::proves(&prototype.code, signature.parameters.len(), calls.len(), &reads,
-                            |ip, expected| prototype.spans.get(ip).is_some_and(|span|
-                                span.start == expected.start as u64 && span.end == expected.end as u64),
-                            |index, ip| {
-                            let call = calls[index];
-                            if !call.tuple_at_source_observation.as_ref().unwrap().requires_executable_result() { return true; }
-                            let Ok(i) = prototype.send_sites.binary_search_by_key(&ip, |s| s.instruction as usize) else { return false };
-                            prototype.send_sites[i].tuple_at.is_some_and(|site| Some(site.expression) == ordinals.expression(call.id))
-                        })
-                    { return Err(fail("mandatory Tuple at result sequence disagrees with checked producers")); }
-                }
             } else if instruction != 2 || analysis.expressions.len() != 3 {
                 return Err(fail("optional Tuple at descriptor outside entry profile"));
             }
@@ -1314,7 +1167,11 @@ fn validate_tuple_at_literal_sites(
             use crate::chunk::tuple_sequence::KeyProducer;
             use PortableInstructionV1 as Op;
             let producer = KeyProducer::checked(&snapshot.store, observation).ok_or_else(|| fail("unsupported Tuple key producer"))?;
-            let key_ip = instruction - 1;
+            let sequence_failure = || fail("mandatory Tuple at result sequence disagrees with checked producers");
+            if flow.expression(instruction) != Some(expression.id) || !flow.proves(instruction, 1, receiver.id) {
+                return Err(sequence_failure());
+            }
+            let key_ip = flow.producer(instruction, 0).ok_or_else(sequence_failure)?;
             let value_ip = if let KeyProducer::Signed(sign) = &producer {
                 if !matches!(prototype.code[key_ip], Op::Invoke { operand0: 0, operand1: idx }
                     | Op::InvokeSpecialized { operand0: 0, operand1: idx, .. }
@@ -1322,14 +1179,15 @@ fn validate_tuple_at_literal_sites(
                 { return Err(fail("signed Tuple key getter disagrees")); }
                 // Bind the magnitude to the checked operand of this unary
                 // operation. The outer key span belongs to the getter send.
-                let magnitude = prototype.spans.get(key_ip - 1)
+                let magnitude_ip = flow.producer(key_ip, 0).ok_or_else(sequence_failure)?;
+                let magnitude = prototype.spans.get(magnitude_ip)
                     .ok_or_else(|| fail("signed Tuple key magnitude span absent"))?;
                 if magnitude.start <= key.range.start as u64 || magnitude.end > key.range.end as u64
                     || magnitude.start >= magnitude.end
                 { return Err(fail("signed Tuple magnitude lies outside its unary operand")); }
-                key_ip - 1
+                magnitude_ip
             } else { key_ip };
-            let receiver_ip = value_ip.checked_sub(1).ok_or_else(|| fail("Tuple key has no receiver producer"))?;
+            if flow.expression(key_ip) != Some(key.id) { return Err(sequence_failure()); }
             let exact_key = match (&producer, &prototype.code[value_ip]) {
                 (KeyProducer::Module(name), Op::LoadStaticConstant { operand0 }) =>
                     matches!(constant(*operand0), Some(ConstantRecipeV1::Symbol { text }) if text == name),
@@ -1345,25 +1203,8 @@ fn validate_tuple_at_literal_sites(
                 Op::Invoke { operand0: 1, operand1 } | Op::InvokeSpecialized { operand0: 1, operand1, .. } => operand1,
                 _ => return Err(fail("site is not an ordinary one-argument send")),
             };
-            let exact_receiver = match prototype.code[receiver_ip] {
-                Op::GetSelf {} => receiver_slot == 0,
-                Op::GetLocal { operand0 } => operand0 > 0 && u32::from(operand0) == receiver_slot,
-                _ => false,
-            };
-            if !exact_receiver || !exact_key || !matches!(constant(selector), Some(ConstantRecipeV1::Symbol { text }) if text == "at(_)")
+            if !exact_key || !matches!(constant(selector), Some(ConstantRecipeV1::Symbol { text }) if text == "at(_)")
             { return Err(fail("actual bytecode receiver, key or selector disagrees")); }
-            // Mandatory sequences already exclude every branch in the whole body.
-            if !sequence_checked && prototype.code.iter().enumerate().any(|(ip, op)| {
-                relative_jump_offset(op).and_then(|offset| branch_target(ip, offset)).is_some_and(|target| target <= instruction)
-            }) {
-                return Err(fail("branch enters authenticated operand region"));
-            }
-            for (ip, fact) in [(receiver_ip, receiver), (key_ip, key), (instruction, expression)] {
-                let span = &prototype.spans[ip];
-                if span.start != fact.range.start as u64 || span.end != fact.range.end as u64 {
-                    return Err(fail("operand or call source span disagrees"));
-                }
-            }
             let pool = image.semantic_pools.get(prototype.semantics.0 as usize).ok_or_else(|| fail("semantic pool is absent"))?;
             let mut check_recipe = |root: u32, ty| -> Result<(), ExecutableValidationError> {
                 let fingerprint = exporter.type_fingerprint(ty).map_err(|error| fail(&format!("canonical type identity unavailable: {error}")))?;
@@ -6249,7 +6090,7 @@ fn apply_provenance_delta<F: Clone>(
     match *instruction {
         PortableInstructionV1::ReserveScratchLocal { operand0 } => {
             let mut values = state.values;
-            values.insert(usize::from(operand0), ProvenanceFact::Unknown);
+            values.insert(usize::from(operand0), special_push.unwrap_or(ProvenanceFact::Unknown));
             return ProvenanceState { values };
         }
         PortableInstructionV1::ReleaseScratchLocal { operand0 } => {
