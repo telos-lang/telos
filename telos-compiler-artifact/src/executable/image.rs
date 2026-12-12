@@ -244,6 +244,14 @@ impl ExecutableImageV1 {
         })
     }
 
+    pub fn requires_executable_schema_v42(&self) -> bool {
+        self.prototypes.iter().any(|p| {
+            let nested = !matches!(p.owner, PrototypeOwnerV1::Callable { .. });
+            p.send_sites.iter().any(|s| s.tuple_at.is_some_and(|at| nested || at.receiver_slot == u32::MAX))
+                || nested && p.code.iter().any(|op| matches!(op, PortableInstructionV1::GetTupleSlot { .. }))
+        })
+    }
+
     pub fn requires_executable_schema_v41(&self) -> bool {
         self.prototypes.iter().any(|prototype| prototype.code.iter()
             .any(|op| matches!(op, super::instruction::PortableInstructionV1::GetTupleSlot { .. })))
@@ -663,7 +671,7 @@ impl ExecutableImageV1 {
             super::EXECUTABLE_SCHEMA_V37 | super::EXECUTABLE_SCHEMA_V38 | super::EXECUTABLE_SCHEMA_V39 | super::EXECUTABLE_SCHEMA_V40 => {
                 self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V19
             }
-            super::EXECUTABLE_SCHEMA_V41 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V20,
+            super::EXECUTABLE_SCHEMA_V41 | super::EXECUTABLE_SCHEMA_V42 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V20,
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -717,6 +725,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V42 && self.requires_executable_schema_v42() {
+            return Err(CodecError::CorruptedData("checked Tuple flow requires executable schema 42".into()).into());
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V41 && self.requires_executable_schema_v41() {
             return Err(invalid("Tuple slot reads require executable schema 41"));
@@ -1570,6 +1581,7 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V39
             | super::EXECUTABLE_SCHEMA_V40
             | super::EXECUTABLE_SCHEMA_V41
+            | super::EXECUTABLE_SCHEMA_V42
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }

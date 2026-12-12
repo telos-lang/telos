@@ -465,15 +465,15 @@ pub(crate) fn project_semantic_pool(
         let proven_result = push_exact_recipe(proven_contract.as_ref().map(|c| c.result), checked_tuple_at, "proven result")?;
         let tuple_at = if let Some(at) = site.tuple_at() {
             use telos_compiler_artifact::executable::prototype::PortableTupleAtSiteV1;
-            if !matches!(prototype_owner, Some(PrototypeOwnerV1::Callable { callable }) if callable == at.owner.as_ref()) {
+            if prototype_owner.is_none() || matches!(prototype_owner, Some(PrototypeOwnerV1::Callable { callable }) if callable != at.owner.as_ref()) {
                 return fail("send_sites", "Tuple at site disagrees with canonical callable prototype owner");
             }
             Some(PortableTupleAtSiteV1 {
                 expression: at.expression,
                 receiver_slot: at.receiver_slot,
-                literal_bits: at.literal.unwrap_or_default() as u64,
+                literal_bits: at.legacy_literal_bits.unwrap_or_default(),
                 receiver: push_exact_recipe(Some(at.recipes.receiver), true, "Tuple at receiver")?.unwrap(),
-                key: push_exact_recipe(Some(match at.literal {
+                key: push_exact_recipe(Some(match at.legacy_literal_bits {
                     Some(_) => RuntimeTypeRecipe::Closed(at.recipes.key_term),
                     None => RuntimeTypeRecipe::Template(at.recipes.key_term),
                 }), true, "Tuple at key")?.unwrap(),

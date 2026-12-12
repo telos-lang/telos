@@ -704,7 +704,7 @@ impl PortablePrototypeV1 {
                             out.write_u8(1);
                             out.write_u32(row.expression);
                             out.write_u32(row.receiver_slot);
-                            out.write_u64(row.literal_bits);
+                            if schema < super::EXECUTABLE_SCHEMA_V42 { out.write_u64(row.literal_bits); }
                             for root in [row.receiver, row.key, row.payload, row.result] { out.write_u32(root); }
                         }
                     }
@@ -938,7 +938,7 @@ fn decode_inner(
                     1 => Some(PortableTupleAtSiteV1 {
                         expression: input.reader.read_u32()?,
                         receiver_slot: input.reader.read_u32()?,
-                        literal_bits: input.reader.read_u64()?,
+                        literal_bits: if schema < super::EXECUTABLE_SCHEMA_V42 { input.reader.read_u64()? } else { 0 },
                         receiver: input.reader.read_u32()?,
                         key: input.reader.read_u32()?,
                         payload: input.reader.read_u32()?,
@@ -1138,7 +1138,8 @@ fn instruction_accepts_case_anchor(anchor: &PortableCaseProvenanceAnchorV1, inst
 
 fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1, schema: u32) -> Result<(), ArtifactError> {
     if row.code.iter().any(|op| matches!(op, PortableInstructionV1::GetTupleSlot { .. }))
-        && (schema < super::EXECUTABLE_SCHEMA_V41 || !matches!(row.owner, PrototypeOwnerV1::Callable { .. }))
+        && (schema < super::EXECUTABLE_SCHEMA_V41
+            || schema < super::EXECUTABLE_SCHEMA_V42 && !matches!(row.owner, PrototypeOwnerV1::Callable { .. }))
     {
         return Err(invalid("Tuple projection requires callable-owned schema 41"));
     }
@@ -1196,7 +1197,7 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1,
                         && owner.path.len() == 1 && owner.path[0].as_ref() == "Tuple"))
                 && matches!(row.code.first(), Some(PortableInstructionV1::GetSelf {}));
             if schema < super::EXECUTABLE_SCHEMA_V40
-                || !matches!(row.owner, PrototypeOwnerV1::Callable { .. })
+                || schema < super::EXECUTABLE_SCHEMA_V42 && (!matches!(row.owner, PrototypeOwnerV1::Callable { .. }) || at.receiver_slot == u32::MAX)
                 || site.kind != PortableSendSiteKindV1::Proven
                 || site.proven_arguments.is_none() || site.proven_result.is_none()
                 || site.caller_surface.is_none()

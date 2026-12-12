@@ -624,6 +624,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
         EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28,
         EXECUTABLE_SCHEMA_V29, EXECUTABLE_SCHEMA_V30, EXECUTABLE_SCHEMA_V31, EXECUTABLE_SCHEMA_V32, EXECUTABLE_SCHEMA_V33, EXECUTABLE_SCHEMA_V34,
         EXECUTABLE_SCHEMA_V35, EXECUTABLE_SCHEMA_V36, EXECUTABLE_SCHEMA_V37, EXECUTABLE_SCHEMA_V38, EXECUTABLE_SCHEMA_V39, EXECUTABLE_SCHEMA_V40, EXECUTABLE_SCHEMA_V41,
+        EXECUTABLE_SCHEMA_V42,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -664,10 +665,13 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V39
             | EXECUTABLE_SCHEMA_V40
             | EXECUTABLE_SCHEMA_V41
+            | EXECUTABLE_SCHEMA_V42
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
-    if (image.requires_executable_schema_v41() && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V41
+    if (image.requires_executable_schema_v42() && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V42
+        || image.compatibility.portable_bytecode_abi != telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V20))
+        || (image.requires_executable_schema_v41() && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V41
         || image.compatibility.portable_bytecode_abi != telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V20))
         || (image.requires_executable_schema_v40() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V40)
         || (image.requires_executable_schema_v39() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V39)
@@ -785,7 +789,7 @@ pub(crate) fn validate_package_executable_image_with_proof_snapshot(
     validate_tuple_at_literal_sites(&image, snapshot)?;
     validate_package_runtime_intrinsics(&image, prefixes, proof_snapshot, wrapper_authority)?;
     if image.requires_executable_schema_v16() || image.requires_executable_schema_v18() || image.requires_executable_schema_v33()
-        || image.requires_executable_schema_v40() || image.requires_executable_schema_v41() {
+        || image.requires_executable_schema_v40() || image.requires_executable_schema_v41() || image.requires_executable_schema_v42() {
         let mut context = ExecutableValidationContext {
             snapshot: Some(snapshot),
             ..Default::default()
@@ -1160,11 +1164,16 @@ fn validate_tuple_at_literal_sites(
             } else if instruction != 2 || analysis.expressions.len() != 3 {
                 return Err(fail("optional Tuple at descriptor outside entry profile"));
             }
+            let legacy_literal_bits_ok = if image.compatibility.executable_schema >= telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V42 {
+                at.literal_bits == 0
+            } else {
+                at.literal_bits == literal.as_ref().and_then(|n| i64::try_from(n).ok()).unwrap_or_default() as u64
+            };
             if expression.knowledge.ty() != Some(result)
-                || at.receiver_slot != receiver_slot || at.literal_bits != literal.unwrap_or_default() as u64
+                || at.receiver_slot != receiver_slot || !legacy_literal_bits_ok
             { return Err(fail("published result, parameter slot or key disagrees")); }
             let constant = |index: u16| prototype.constants.get(index as usize).and_then(|id| image.constants.get(id.0 as usize));
-            use crate::chunk::tuple_sequence::KeyProducer;
+            use crate::chunk::tuple_key::KeyProducer;
             use PortableInstructionV1 as Op;
             let producer = KeyProducer::checked(&snapshot.store, observation).ok_or_else(|| fail("unsupported Tuple key producer"))?;
             let sequence_failure = || fail("mandatory Tuple at result sequence disagrees with checked producers");
@@ -1196,7 +1205,14 @@ fn validate_tuple_at_literal_sites(
                         .and_then(|pool| pool.type_parameter_class_receivers.get(*operand0 as usize))
                         == Some(&super::semantic::portable_type_parameter(&KeyProducer::parameter(callable, *index))),
                 (KeyProducer::Literal | KeyProducer::Signed(_) | KeyProducer::Module(_), Op::Constant { operand0 }) =>
-                    matches!(constant(*operand0), Some(ConstantRecipeV1::Integer { bits }) if Some(*bits as i64) == producer.magnitude(literal)),
+                    match (constant(*operand0), producer.magnitude(literal.as_ref())) {
+                        (Some(ConstantRecipeV1::Integer { bits }), Some(value)) => value == num_bigint::BigInt::from(*bits as i64),
+                        (Some(ConstantRecipeV1::BigInteger { negative, magnitude }), Some(value)) => {
+                            let (sign, bytes) = value.to_bytes_le();
+                            *negative == (sign == num_bigint::Sign::Minus) && bytes == *magnitude
+                        }
+                        _ => false,
+                    },
                 _ => false,
             };
             let selector = match prototype.code[instruction] {

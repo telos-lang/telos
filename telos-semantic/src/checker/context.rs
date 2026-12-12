@@ -1756,8 +1756,6 @@ pub struct CheckingContext<'a> {
     pub current_class: Option<DeclarationId>,
     pub current_side: DispatchSide,
     pub current_callable: Option<CallableId>,
-    /// Direct lookup initializers and tail eligible for mandatory Tuple results.
-    pub(crate) tuple_at_precise_sites: BTreeSet<SourceRange>,
     pub(crate) imported_source_bindings: BTreeMap<BindingId, telos_modules::identity::SourceImportBindingId>,
     pub(crate) observed_import_phases: BTreeMap<telos_modules::identity::SourceImportBindingId, telos_modules::graph::DependencyPhase>,
     /// Owner whose canonical instance constructor body is currently checked.
@@ -2110,7 +2108,6 @@ impl<'a> CheckingContext<'a> {
             current_class: None,
             current_side: DispatchSide::Instance,
             current_callable: None,
-            tuple_at_precise_sites: BTreeSet::new(),
             imported_source_bindings: BTreeMap::new(),
             observed_import_phases: BTreeMap::new(),
             current_constructor_owner: None,
@@ -2267,7 +2264,6 @@ impl<'a> CheckingContext<'a> {
             current_class: None,
             current_side: DispatchSide::Instance,
             current_callable: None,
-            tuple_at_precise_sites: BTreeSet::new(),
             imported_source_bindings: BTreeMap::new(),
             observed_import_phases: BTreeMap::new(),
             current_constructor_owner: None,
@@ -2404,7 +2400,6 @@ impl<'a> CheckingContext<'a> {
             current_class: self.current_class.clone(),
             current_side: self.current_side,
             current_callable: self.current_callable.clone(),
-            tuple_at_precise_sites: self.tuple_at_precise_sites.clone(),
             imported_source_bindings: self.imported_source_bindings.clone(),
             observed_import_phases: self.observed_import_phases.clone(),
             current_constructor_owner: self.current_constructor_owner.clone(),

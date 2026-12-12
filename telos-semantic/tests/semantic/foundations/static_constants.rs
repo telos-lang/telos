@@ -2016,11 +2016,13 @@ class Probe {{
         let Some(telos_semantic::types::tuple_calculus::Observation::Resolved(candidate)) = observation.result() else { panic!("expected resolved candidate") };
         let expected_payload = telos_semantic::core_surface::universe_declaration(if index == 0 { telos_native_meta::UniverseKey::Int } else { telos_native_meta::UniverseKey::String });
         assert_eq!(snapshot.store.nominal_origin_declaration(candidate.payload()), Some(&expected_payload));
-        let result = at.knowledge.ty().expect("broad result");
+        let result = at.knowledge.ty().expect("checked result");
         let (origin, arguments) = snapshot.store.applied_nominal_static_parts(result).expect("Option result");
         assert_eq!(origin, telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Option));
         let [telos_semantic::types::store::StaticArgument::Term(payload)] = arguments.as_slice() else { panic!("expected one Option payload argument") };
-        assert!(matches!(snapshot.store.get(*payload), TypeData::Union(_)), "no premature narrowing: {}", snapshot.store.format_type(result));
+        assert!(observation.requires_executable_result());
+        assert_eq!(result, candidate.result());
+        assert_eq!(*payload, candidate.payload());
         assert!(lookup_body.semantic_dependencies.contains(&SemanticDependency::StaticConstant(key.clone())),
             "checked canonical Tuple at must consume the selected constant: {:?}", lookup_body.semantic_dependencies);
         assert!(!shadow_body.semantic_dependencies.contains(&SemanticDependency::StaticConstant(key.clone())));

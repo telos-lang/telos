@@ -1067,6 +1067,7 @@ fn admit_package_set_with_target(
                 // never a later dependent or host source snapshot.
                 let proof_snapshot = if image.requires_executable_schema_v33()
                     || image.requires_executable_schema_v41()
+                    || image.requires_executable_schema_v42()
                     || telos_semantic::core_surface::tuple_calls::has_tuple_at_observations(snapshot)
                 {
                     let mut proof_generations = Vec::new();

@@ -2139,8 +2139,7 @@ pub struct ModuleLoweringSemantics {
     pub runtime_intrinsics: BTreeMap<RuntimeIntrinsicSiteKey, RuntimeIntrinsicLoweringSpec>,
     /// Read safety classifications for binding reads published by static flow analysis.
     pub binding_read_safeties: BTreeMap<SourceRange, telos_semantic::checker::flow::BindingReadSafety>,
-    pub(crate) tuple_key_producers: BTreeMap<CallEnvironmentSite, crate::chunk::tuple_sequence::KeyProducer>,
-    pub(crate) tuple_result_reads: BTreeMap<SourceRange, Arc<[crate::chunk::tuple_sequence::LocalRead]>>,
+    pub(crate) tuple_key_producers: BTreeMap<CallEnvironmentSite, (crate::chunk::tuple_key::KeyProducer, Option<num_bigint::BigInt>)>,
     pub type_form_values: BTreeMap<SourceRange, RuntimeTypeFormValueSpec>,
     /// Exact compiler-owned first-class TypeForm operations selected by
     /// semantic checking. Runtime lowering consumes this exact-call authority;
@@ -2886,7 +2885,6 @@ impl ModuleLoweringSemantics {
             runtime_intrinsics: BTreeMap::new(),
             binding_read_safeties: BTreeMap::new(),
             tuple_key_producers: BTreeMap::new(),
-            tuple_result_reads: BTreeMap::new(),
             type_form_values: BTreeMap::new(),
             class_side_type_form_calls: BTreeSet::new(),
             anonymous_products: BTreeMap::new(),
@@ -3915,7 +3913,6 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
     }
 
     let mut binding_read_safeties = BTreeMap::new();
-    let mut tuple_result_reads = BTreeMap::new();
     let mut tuple_key_producers = BTreeMap::new();
     for (_, analysis) in module_analyses {
         for expr in analysis.expressions.values() {
@@ -4375,7 +4372,6 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
             );
         }
         let tuple_ordinals = std::cell::OnceCell::new();
-        let tuple_reads = std::cell::OnceCell::<Arc<[crate::chunk::tuple_sequence::LocalRead]>>::new();
         // Family-valued expressions
         for expression in analysis.expressions.values() {
             if let Some(intrinsic) = expression.bottom_intrinsic {
@@ -4425,17 +4421,14 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                 return Err(ProjectionError::MissingMandatoryTupleAtSite(expression.id));
             }
             if expression.tuple_at_source_observation.as_ref().is_some_and(|row| row.requires_executable_result()) {
-                let producer = expression.tuple_at_source_observation.as_deref().and_then(|row| crate::chunk::tuple_sequence::KeyProducer::checked(&snapshot.store, row))
+                let producer = expression.tuple_at_source_observation.as_deref().and_then(|row| crate::chunk::tuple_key::KeyProducer::checked(&snapshot.store, row))
                     .ok_or(ProjectionError::MissingMandatoryTupleAtSite(expression.id))?;
-                tuple_key_producers.insert(CallEnvironmentSite::for_expression(expression), producer);
-                if tuple_reads.get().is_none() {
-                    let signature = snapshot.callable_signatures.get(&analysis.callable)
-                        .ok_or(ProjectionError::MissingMandatoryTupleAtSite(expression.id))?;
-                    let reads = crate::chunk::tuple_sequence::local_reads(analysis, signature.parameters.len())
-                        .ok_or(ProjectionError::MissingMandatoryTupleAtSite(expression.id))?;
-                    let _ = tuple_reads.set(reads.into());
-                }
-                tuple_result_reads.insert(expression.range, tuple_reads.get().unwrap().clone());
+                let magnitude = match expression.tuple_at_source_observation.as_ref().unwrap().key() {
+                    telos_semantic::core_surface::tuple_calls::TupleAtSourceKey::Exact { value, .. } =>
+                        producer.magnitude(Some(&value.to_bigint())),
+                    _ => None,
+                };
+                tuple_key_producers.insert(CallEnvironmentSite::for_expression(expression), (producer, magnitude));
             }
             if let Some(specialization) = expression.call_specialization.as_ref()
                 && proxy_creation_evidence_parameter(&specialization.callable).is_some()
@@ -4990,7 +4983,6 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
         bilateral_plans,
         runtime_intrinsics,
         binding_read_safeties,
-        tuple_result_reads,
         tuple_key_producers,
         type_form_values,
         class_side_type_form_calls,
@@ -5226,7 +5218,7 @@ fn project_tuple_at_literal_site(
         mandatory: observation.requires_executable_result(),
         expression: ordinals.expression(expression.id)?,
         receiver_slot,
-        literal,
+        legacy_literal_bits: literal.map(|value| i64::try_from(value).unwrap_or_default() as u64),
         recipes: crate::primitive::tuple::TupleAtCheckedResultRecipes {
             receiver: recipe(observation.receiver())?,
             key_term: *roots.get(&observation.key_term()?)?,

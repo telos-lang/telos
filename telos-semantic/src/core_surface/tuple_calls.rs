@@ -796,11 +796,8 @@ pub fn tuple_at_literal_parameter_profile(
     caller: &CallableSemanticSignature,
     declarations: &crate::declarations::DeclarationTypeTable,
     definition: Option<&crate::impls::EffectiveCallableDefinition>,
-) -> Option<(u32, Option<i64>, TypeId, TypeId)> {
+) -> Option<(u32, Option<BigInt>, TypeId, TypeId)> {
     let (literal, payload, result) = tuple_at_literal_profile(store, observation)?;
-    if let TupleAtSourceKey::Exact { origin: TupleAtKeyOrigin::ModuleConstant(id), .. } = observation.key()
-        && id.module() != caller.callable.owner.module()
-    { return None; }
     if let TupleAtSourceKey::Dependent(term) = observation.key() {
         let TypeData::Parameter(id) = store.get(*term) else { return None; };
         let parameter = store.try_type_parameter(*id)?;
@@ -819,6 +816,16 @@ pub fn tuple_at_literal_parameter_profile(
     if binding.is_none() && caller.parameters.is_empty() && observation.requires_executable_result()
         && tuple_self_read(store, declarations, &caller.callable, receiver, definition)
     { return Some((0, literal, payload, result)); }
+    // A computed receiver has no entry-slot claim. Admission follows its
+    // actual stack producer back to the checked expression and binding.
+    if observation.requires_executable_result() {
+        if let Some(binding) = binding {
+            if binding.mutable || receiver.binding_read != Some(binding.binding) { return None; }
+            if binding.parameter.is_none() { return Some((u32::MAX, literal, payload, result)); }
+        } else if receiver.callable.is_some() || receiver.knowledge.origin() != Some(crate::types::evidence::EvidenceOrigin::Flow) {
+            return Some((u32::MAX, literal, payload, result));
+        }
+    }
     let binding = binding?;
     if receiver.binding_read != Some(binding.binding) || binding.mutable
         || binding.declared_type() != Some(observation.receiver())
@@ -830,9 +837,6 @@ pub fn tuple_at_literal_parameter_profile(
     if !observation.requires_executable_result() && !matches!(observation.key(),
         TupleAtSourceKey::Exact { origin: TupleAtKeyOrigin::Literal, .. }) { return None; }
     if !observation.requires_executable_result() && !tuple_at_payload_is_broad(store, observation.receiver(), payload) { return None; }
-    if observation.requires_executable_result() && (caller.parameters.iter().any(|p| p.external_label.is_some())
-        || !matches!(caller.callable.owner, crate::identity::CallableOwnerId::Declaration(_)))
-    { return None; }
     Some((parameter.index.checked_add(1)?, literal, payload, result))
 }
 
@@ -852,7 +856,7 @@ pub fn tuple_at_argument_pack(store: &TypeStore, key_type: TypeId) -> Option<Typ
 
 pub(crate) fn tuple_at_literal_profile(
     store: &TypeStore, observation: &TupleAtSourceObservation,
-) -> Option<(Option<i64>, TypeId, TypeId)> {
+) -> Option<(Option<BigInt>, TypeId, TypeId)> {
     if let TupleAtSourceKey::Dependent(term) = observation.key() {
         let symbolic = observation.symbolic_result()?;
         if !literal_tuple_domain(store, observation.receiver()) || symbolic.key_term() != *term { return None; }
@@ -860,12 +864,13 @@ pub(crate) fn tuple_at_literal_profile(
         return Some((None, payload, result));
     }
     let TupleAtSourceKey::Exact { value, origin } = observation.key() else { return None; };
-    let literal = i64::try_from(value.to_bigint()).ok()?;
+    let literal = value.to_bigint();
+    let sign = literal.sign();
     match origin {
-        TupleAtKeyOrigin::Literal if literal >= 0 => {}
+        TupleAtKeyOrigin::Literal if sign != num_bigint::Sign::Minus => {}
         TupleAtKeyOrigin::SignedLiteral(op) => match op.selector.encode().as_str() {
-            "-" if literal <= 0 && literal != i64::MIN => {}
-            "+" if literal >= 0 => {}
+            "-" if sign != num_bigint::Sign::Plus => {}
+            "+" if sign != num_bigint::Sign::Minus => {}
             _ => return None,
         },
         TupleAtKeyOrigin::ModuleConstant(_) => {}
@@ -897,15 +902,7 @@ fn lane_bounds(store: &TypeStore, receiver: TypeId) -> Option<std::collections::
             _ => std::slice::from_ref(&ty),
         };
         for &member in members {
-            match store.get(member) {
-                TypeData::Any | TypeData::Unit | TypeData::Parameter(_) => {}
-                TypeData::Nominal { declaration } if [UniverseKey::Int, UniverseKey::String, UniverseKey::Bool, UniverseKey::Symbol]
-                    .iter().any(|key| declaration == &super::universe_declaration(*key)) => {}
-                TypeData::Applied { origin, arguments } if matches!(store.get(*origin), TypeData::Nominal { declaration }
-                    if declaration == &super::universe_declaration(UniverseKey::Option))
-                    && matches!(arguments.as_ref(), [StaticArgument::Term(_)]) => {}
-                _ => return None,
-            }
+            if !store.is_proper_type(member) { return None; }
             bounds.insert(member);
         }
         Some(())
@@ -1108,18 +1105,14 @@ fn validate_tuple_at_publication_obligations(snapshot: &crate::SemanticSnapshot)
     Ok(())
 }
 
-/// Checked direct application gate. The body's exact syntax has been admitted
-/// separately; this checks the already published operand and binding facts.
-/// No source re-analysis or late expression rewrite is performed.
+/// Derive the executable obligation from the selected contract and checked
+/// operands. Source statement order is irrelevant to the result type.
 pub(crate) fn mandatory_tuple_at_result(
     ctx: &crate::checker::context::CheckingContext<'_>,
     observation: &TupleAtSourceObservation,
-    range: telos_common::range::SourceRange,
 ) -> Option<TypeId> {
-    if !ctx.tuple_at_precise_sites.contains(&range)
-        || ctx.current_expression_id() != Some(observation.call())
+    if ctx.current_expression_id() != Some(observation.call())
         || ctx.phase != crate::checker::context::EvaluationPhase::Runtime
-        || ctx.closure_capture_depth() != 0
         || !ctx.static_iteration_path.is_empty()
     { return None; }
     use telos_native_meta::{NativeAnchorPolicy, NativeDispatch, NativeSignatureMode, PrimitiveAbi};
@@ -1135,25 +1128,15 @@ pub(crate) fn mandatory_tuple_at_result(
     { return None; }
     let receiver = ctx.expressions.get(&observation.receiver_expression())?;
     let key = ctx.expressions.get(&observation.key_expression())?;
-    if receiver.binding_read.is_none() {
-        let owner = ctx.current_callable.as_ref()?;
-        if !tuple_self_read(ctx.store, ctx.declarations, owner, receiver, ctx.current_callable_definition()) || !exact_key_producer(observation, key)
-            || !matches!(observation.key(), TupleAtSourceKey::Exact { origin: TupleAtKeyOrigin::Literal | TupleAtKeyOrigin::SignedLiteral(_), .. })
-            || !ctx.resolve_callable_signature(owner)?.parameters.is_empty()
-        { return None; }
-        return tuple_at_literal_profile(ctx.store, observation).map(|(_, _, result)| result);
-    }
-    let binding = ctx.flow.get_binding(receiver.binding_read?)?;
-    let parameter = binding.parameter.as_ref()?;
-    if !checked_key_parameter(ctx.store, observation, key, &parameter.callable)
-        || Some(&parameter.callable) != ctx.current_callable.as_ref()
-        || binding.mutable || binding.version != 0
-        || binding.declared_type() != Some(observation.receiver())
+    let owner = ctx.current_callable.as_ref()?;
+    if !checked_key_parameter(ctx.store, observation, key, owner)
         || receiver.knowledge.ty() != Some(observation.receiver())
         || !exact_key_producer(observation, key)
+        || receiver.binding_read.is_some_and(|id| ctx.flow.get_binding(id).is_some_and(|binding| binding.mutable))
     { return None; }
-    if let TupleAtSourceKey::Exact { origin: TupleAtKeyOrigin::ModuleConstant(id), .. } = observation.key()
-        && id.module() != parameter.callable.owner.module()
+    if receiver.binding_read.is_none() && receiver.callable.is_none()
+        && receiver.knowledge.origin() == Some(crate::types::evidence::EvidenceOrigin::Flow)
+        && !tuple_self_read(ctx.store, ctx.declarations, owner, receiver, ctx.current_callable_definition())
     { return None; }
     let (_, payload, result) = tuple_at_literal_profile(ctx.store, observation)?;
     (!tuple_at_payload_is_broad(ctx.store, observation.receiver(), payload)).then_some(result)

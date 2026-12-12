@@ -532,7 +532,18 @@ impl ExecutableCompatibilityV1 {
         )
     }
 
-    /// Schema 39 adds open Tuple recipes, not instructions.
+    /// Checked operation descriptors share the lane-read instruction set.
+    pub fn current_v42(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile, native_anchors, primordial_roles,
+            super::EXECUTABLE_SCHEMA_V42, super::PORTABLE_BYTECODE_ABI_V20,
+        )
+    }
+
     pub fn current_v41(
         compilation_profile: CompilationProfileV1,
         native_anchors: &[PortableNativeAnchorV1],

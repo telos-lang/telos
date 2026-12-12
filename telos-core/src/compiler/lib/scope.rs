@@ -418,8 +418,10 @@ impl<'vm> Compiler<'vm> {
         let Some(mut send_site) = self.lowering().and_then(|lowering| lowering.send_sites.get(&site)).cloned() else {
             return Ok(());
         };
-        use crate::chunk::tuple_sequence::KeyProducer;
-        let producer = self.lowering().and_then(|l| l.tuple_key_producers.get(&site)).cloned().unwrap_or(KeyProducer::Literal);
+        use crate::chunk::tuple_key::KeyProducer;
+        let (producer, magnitude) = self.lowering().and_then(|l| l.tuple_key_producers.get(&site)).cloned()
+            .unwrap_or_else(|| (KeyProducer::Literal, send_site.tuple_at().and_then(|at| at.legacy_literal_bits)
+                .map(|bits| num_bigint::BigInt::from(bits as i64))));
         let state = self.functions.last_mut().expect("compiler always has an active function");
         let chunk = &mut state.chunk;
         let ip = chunk.code.len() - 1;
@@ -428,11 +430,13 @@ impl<'vm> Compiler<'vm> {
                 let symbol = |index: u16| chunk.constants.get(index as usize).and_then(|v| v.as_symbol().ok())
                     .map(|symbol| self.vm.interner.lookup(symbol));
                 let key_ip = ip.checked_sub(if matches!(producer, KeyProducer::Signed(_)) { 2 } else { 1 });
-                let valid = (ip == 2 || at.mandatory) && !state.is_block && state.upvalues.is_empty()
+                let valid = (at.mandatory || ip == 2 && !state.is_block && state.upvalues.is_empty())
                     && matches!(chunk.code[ip], Bytecode::Invoke(1, selector) | Bytecode::InvokeSpecialized(1, selector, _)
                         if symbol(selector) == Some("at(_)"))
                     && key_ip.is_some_and(|key| {
                         match key.checked_sub(1).and_then(|i| chunk.code.get(i)) {
+                            Some(_) if at.receiver_slot == u32::MAX && at.mandatory => {}
+                            Some(Bytecode::GetUpvalue(_)) if at.mandatory && state.is_block => {}
                             Some(Bytecode::GetSelf) if at.receiver_slot == 0 => {}
                             Some(Bytecode::GetLocal(slot)) if *slot > 0 && u32::from(*slot) == at.receiver_slot => {}
                             _ => return false,
@@ -445,8 +449,11 @@ impl<'vm> Compiler<'vm> {
                             (KeyProducer::Parameter(index), Bytecode::LoadTypeParameterClass(idx)) =>
                                 chunk.executable_semantics.type_parameter_class_receivers.get(*idx as usize)
                                     == Some(&KeyProducer::parameter(&at.owner, *index)),
-                            (KeyProducer::Literal | KeyProducer::Signed(_) | KeyProducer::Module(_), Bytecode::Constant(idx)) => chunk.constants.get(*idx as usize).and_then(|v| v.as_int())
-                                .is_some_and(|actual| Some(actual) == producer.magnitude(at.literal)),
+                            (KeyProducer::Literal | KeyProducer::Signed(_) | KeyProducer::Module(_), Bytecode::Constant(idx)) => chunk.constants.get(*idx as usize).is_some_and(|value| {
+                                    let actual = value.as_int().map(num_bigint::BigInt::from)
+                                        .or_else(|| value.as_obj().and_then(|id| self.vm.heap.as_large_int(id)).cloned());
+                                    actual.is_some() && actual == magnitude
+                                }),
                             _ => false,
                         }
                     });

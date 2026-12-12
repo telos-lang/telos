@@ -574,18 +574,6 @@ impl<'vm> Compiler<'vm> {
                         .any(|inner| outer.start <= inner.start && inner.end <= outer.end)
                 })
             });
-        // Collect obligations before consuming statements, independently of
-        // whether emission actually attaches a contract to each send.
-        let mandatory_sites: Vec<_> = statements.iter().enumerate().filter_map(|(index, statement)| {
-            let range = match statement {
-                Statement::Expr { expr, .. } => expr.range(),
-                Statement::Let(binding) => binding.value.as_ref()?.range(),
-                _ => return None,
-            };
-            let site = crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range);
-            let at = self.lowering()?.send_sites.get(&site)?.tuple_at()?;
-            at.mandatory.then_some((index, range, at))
-        }).collect();
         // Intern parameter and receiver names before pushing the function state.
         let mut param_names = params.fixed.iter().map(|param| param.name.clone()).collect::<Vec<_>>();
         if let Some(rest) = &params.positional_rest {
@@ -688,20 +676,26 @@ impl<'vm> Compiler<'vm> {
         let mut func = self.functions.pop().unwrap();
         let max_slots = func.max_slots;
         func.chunk.fuse_superinstructions()?;
-        if let Some((_, range, _)) = mandatory_sites.first() {
-            let mut pending = mandatory_sites.iter().peekable();
-            let reads = self.lowering().and_then(|l| l.tuple_result_reads.get(range))
-                .ok_or(CompilerError::MissingMandatoryTupleAtSite(*range))?;
-            let trailing = if reads.first().is_some_and(|read| read.condition) { 1 } else { reads.len() };
-            let calls = len.checked_sub(trailing).ok_or(CompilerError::MissingMandatoryTupleAtSite(*range))?;
-            let valid = crate::chunk::tuple_sequence::proves(&func.chunk.code, params.fixed.len(), calls, reads,
-                |ip, expected| func.chunk.spans.get(ip) == Some(&expected), |index, ip| {
-                if pending.peek().is_none_or(|(expected, ..)| *expected != index) { return true; }
-                let (_, _, expected) = pending.next().unwrap();
-                func.chunk.send_sites.get(&ip).and_then(|site| site.tuple_at()).as_ref() == Some(expected)
-            });
-            if !valid || pending.next().is_some() {
-                return Err(CompilerError::MissingMandatoryTupleAtSite(*range));
+        // A captured site belongs to its outer semantic body. Keep the
+        // template nested so admission can independently replay the capture.
+        if func.is_block {
+            let owner = func.chunk.tuple_projection_owner.clone()
+                .or_else(|| func.chunk.send_sites.values().find_map(|s| s.tuple_at().map(|at| at.owner)));
+            if let Some(owner) = owner {
+                func.chunk.tuple_lexical_block = true;
+                let parent = self.functions.last_mut().ok_or_else(|| CompilerError::Message("Tuple block lacks parent".into()))?;
+                if parent.chunk.tuple_projection_owner.get_or_insert_with(|| owner.clone()) != &owner {
+                    return Err(CompilerError::Message("Tuple block owner disagrees with enclosing callable".into()));
+                }
+            }
+        }
+        // Fusion must preserve every attached checked send. Full source-free
+        // operand proof runs on the final portable CFG during admission.
+        for (&ip, site) in &func.chunk.send_sites {
+            if site.tuple_at().is_some_and(|at| at.mandatory)
+                && !matches!(func.chunk.code.get(ip), Some(Bytecode::Invoke(1, _) | Bytecode::InvokeSpecialized(1, _, _)))
+            {
+                return Err(CompilerError::MissingMandatoryTupleAtSite(func.chunk.spans[ip]));
             }
         }
         func.chunk

@@ -3434,3 +3434,67 @@ System.print(chainOpenB)
         assert_eq!(members.join(" | "), expected, "{name}");
     }
 }
+
+
+#[test]
+fn stable_tuple_g45_control_flow_and_large_literals_without_source() {
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_type_meta::allocation::AllocationBudget;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(&scratch.path().join("packages"), "stabletupleflow", &[],
+        &[(".telos", "expose .main\n"), ("main.telos", r#"
+class Probe {
+    Self.pick(_ a: Bool, _ b: Bool, _ row: (Int, String, marker: Int)) -> Option<Int> {
+        let value = row
+        let first = value.at(0)
+        if a {
+            if b { return first }
+            return value.at(-1)
+        }
+        let last = value.at(2)
+        if b { last } else { first }
+    }
+    Self.project(_ a: Bool, _ b: Bool, _ row: (Int, marker: Int)) -> Int {
+        let value = row
+        if a {
+            if b { return value.marker }
+            return value.0
+        }
+        if b { value.0 } else { value.marker }
+    }
+    Self.huge(_ row: (Int, String)) -> Option<Never> { row.at(1000000000000000000000000000000000000) }
+    Self.negative(_ row: (Int, String)) -> Option<Never> { row.at(-1000000000000000000000000000000000000) }
+}
+System.print(Probe.pick(true, true, (7, "x", marker: 9)))
+System.print(Probe.pick(true, false, (7, "x", marker: 9)))
+System.print(Probe.pick(false, true, (7, "x", marker: 9)))
+System.print(Probe.pick(false, false, (7, "x", marker: 9)))
+System.print(Probe.project(true, true, (11, marker: 19)))
+System.print(Probe.project(true, false, (11, marker: 19)))
+System.print(Probe.project(false, true, (11, marker: 19)))
+System.print(Probe.project(false, false, (11, marker: 19)))
+System.print(Probe.huge((7, "x")))
+System.print(Probe.negative((7, "x")))
+"#)]);
+    let built = build_full_package_telosc(&project, &universe, &[], &limits).unwrap();
+    let container = TeloscContainerView::parse(&built.bytes, &limits).unwrap();
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).unwrap(),
+        &limits, &ExecutableImageLimitsV1::default(), &mut AllocationBudget::new(128 * 1024 * 1024),
+    ).unwrap();
+    assert_eq!(image.prototypes.iter().flat_map(|p| &p.send_sites).filter(|s| s.tuple_at.is_some()).count(), 5);
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as Op;
+    assert_eq!(image.prototypes.iter().flat_map(|p| &p.code).filter(|op| matches!(op, Op::GetTupleSlot { .. })).count(), 4);
+    std::fs::remove_dir_all(project.join("src")).unwrap();
+    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).unwrap();
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).unwrap();
+    assert_eq!(captured.bytes(), b"Some(7)\nSome(9)\nSome(9)\nSome(7)\n19\n11\n11\n19\nNone\nNone\n");
+}

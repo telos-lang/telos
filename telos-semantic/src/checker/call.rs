@@ -1823,7 +1823,6 @@ fn prepare_tuple_application(
     target: &CallableApplicationTarget,
     premise: &CallPremise,
     arguments: &[ApplicationArgument<'_>],
-    range: SourceRange,
 ) -> Option<(TypedExpression, Option<crate::core_surface::tuple_calls::TupleOperationObservation>)> {
     use crate::core_surface::tuple_calls;
     let [argument] = arguments else { return None };
@@ -1848,7 +1847,7 @@ fn prepare_tuple_application(
     {
         match super::static_key_read::observe_tuple_at_key(ctx, target, premise, *argument, &typed, contract) {
             Ok(Some(mut row)) => {
-                row.requires_executable_result = tuple_calls::mandatory_tuple_at_result(ctx, &row, range).is_some();
+                row.requires_executable_result = tuple_calls::mandatory_tuple_at_result(ctx, &row).is_some();
                 observation = Some(row);
             }
             Ok(None) => {}
@@ -6769,7 +6768,7 @@ fn apply_resolved_callable_unnormalized_inner(
         restored_target = Some(updated);
     }
     let target = restored_target.as_ref().unwrap_or(target);
-    let prepared = prepare_tuple_application(ctx, target, premise, arguments, call_range);
+    let prepared = prepare_tuple_application(ctx, target, premise, arguments);
     let pre_analyzed;
     let mut refined;
     let mut tuple_at_source_observation = None;

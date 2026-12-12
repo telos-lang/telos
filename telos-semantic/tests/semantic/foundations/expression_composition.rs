@@ -987,8 +987,13 @@ class Probe {
         assert!(observation.result().is_none());
     }
     assert!(fixture.expression(run, "Other().at(0)").tuple_at_source_observation.is_none());
-    // A refined candidate must not change the ordinary source return contract.
-    let broad = fixture.expression(run, "t.at(-1)").knowledge.ty().unwrap();
+    // The broad contract still applies to a runtime key. A static key in
+    // the same nonterminal body must publish the exact checked result.
+    let precise = fixture.expression(run, "t.at(-1)");
+    let row = precise.tuple_at_source_observation.as_ref().unwrap();
+    assert!(row.requires_executable_result());
+    assert_eq!(precise.knowledge.ty(), row.recipe_types().map(|(_, result)| result));
+    let broad = fixture.expression(run, "t.at(index)").knowledge.ty().unwrap();
     let (_, args) = store.applied_nominal_static_parts(broad).unwrap();
     assert_eq!(args.as_slice(), [telos_semantic::types::store::StaticArgument::Term(store.any())]);
     fixture.assert_no_internal_incidents();
@@ -1049,7 +1054,8 @@ class Probe {
         let (origin, args) = store.applied_nominal_static_parts(symbolic.result()).unwrap();
         assert_eq!(origin, telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Option));
         assert_eq!(args.as_slice(), [telos_semantic::types::store::StaticArgument::Term(symbolic.payload())]);
-        assert_ne!(expression.knowledge.ty(), Some(symbolic.result()));
+        assert!(observation.requires_executable_result());
+        assert_eq!(expression.knowledge.ty(), Some(symbolic.result()));
     }
     fixture.assert_no_internal_incidents();
 }
@@ -1123,7 +1129,11 @@ class Probe {
             let Some(Observation::Resolved(result)) = observation.result() else { panic!("expected exact lookup candidate"); };
             assert_eq!(result.payload(), fixture.ty("Int"));
             assert_eq!(result.presence(), Presence::Guaranteed);
+            assert!(observation.requires_executable_result());
+            assert_eq!(expr.knowledge.ty(), Some(result.result()));
+            continue;
         }
+        assert!(!observation.requires_executable_result());
         let (origin, args) = store.applied_nominal_static_parts(expr.knowledge.ty().expect("typed broad result")).unwrap();
         assert_eq!(origin, telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Option));
         assert!(matches!(args.as_slice(), [StaticArgument::Term(t)] if matches!(store.get(*t), TypeData::Union(members)

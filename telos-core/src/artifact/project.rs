@@ -117,6 +117,8 @@ pub fn project_callable_prototype(
         portable_case_metadata_owner: _,
         // Captured as the prototype owner.
         tuple_projection_owner: _,
+        // Compile-time lexical hint; reconstructed from the prototype owner on load.
+        tuple_lexical_block: _,
         executable_semantics,
         // Derived runtime dispatch table materialized at load/finalization time; never persisted.
         resolved_runtime_intrinsics: _,

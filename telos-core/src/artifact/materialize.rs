@@ -692,6 +692,7 @@ impl<'a> ExecutableMaterializer<'a> {
             .cloned()
             .ok_or_else(|| internal(format!("artifact prototype {} is absent", id.0)))?;
         let mut chunk = Chunk::new();
+        chunk.tuple_lexical_block = matches!(row.owner, telos_compiler_artifact::executable::prototype::PrototypeOwnerV1::Nested { .. });
         for constant in row.constants.iter().copied() {
             chunk.constants.push(self.materialize_constant(constant)?);
         }
@@ -713,9 +714,8 @@ impl<'a> ExecutableMaterializer<'a> {
             chunk.portable_case_metadata_owner = Some(callable.clone());
         }
         if row.code.iter().any(|op| matches!(op, telos_compiler_artifact::executable::instruction::PortableInstructionV1::GetTupleSlot { .. })) {
-            let telos_compiler_artifact::executable::prototype::PrototypeOwnerV1::Callable { callable } = &row.owner else {
-                return Err(internal(format!("artifact prototype {} projection has no callable owner", id.0)));
-            };
+            let (_, callable) = super::tuple_body_owner(self.image, index)
+                .ok_or_else(|| internal("missing projection body"))?;
             chunk.tuple_projection_owner = Some(std::sync::Arc::new(callable.clone()));
         }
         for site in &row.variant_constructions {
@@ -768,17 +768,16 @@ impl<'a> ExecutableMaterializer<'a> {
                                 // Preserve templates until the caller environment is available.
                                 let reified = |index, label| read_exact_recipe(Some(index), label)?
                                     .ok_or_else(|| internal("missing admitted Tuple result recipe"));
-                                let (key_term, literal) = match reified(at.key, "Tuple at key")? {
-                                    RuntimeTypeRecipe::Closed(term) => (term, Some(at.literal_bits as i64)),
+                                let (key_term, legacy_literal_bits) = match reified(at.key, "Tuple at key")? {
+                                    RuntimeTypeRecipe::Closed(term) => (term, Some(at.literal_bits)),
                                     RuntimeTypeRecipe::Template(term) => (term, None),
                                 };
-                                let telos_compiler_artifact::executable::prototype::PrototypeOwnerV1::Callable { callable } = &row.owner else {
-                                    return Err(internal("Tuple at site has no callable prototype owner"));
-                                };
+                                let (_, callable) = super::tuple_body_owner(self.image, index)
+                                    .ok_or_else(|| internal("missing Tuple operation body"))?;
                                 Some(crate::chunk::TupleAtLiteralSiteSpec {
                                     owner: std::sync::Arc::new(callable.clone()),
                                     mandatory: true, // admitted descriptors are never discarded
-                                    expression: at.expression, receiver_slot: at.receiver_slot, literal,
+                                    expression: at.expression, receiver_slot: at.receiver_slot, legacy_literal_bits,
                                     recipes: crate::primitive::tuple::TupleAtCheckedResultRecipes {
                                         receiver: reified(at.receiver, "Tuple at receiver")?, key_term,
                                         payload: reified(at.payload, "Tuple at payload")?, result: reified(at.result, "Tuple at result")?,

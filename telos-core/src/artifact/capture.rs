@@ -896,6 +896,13 @@ impl ExecutableImageCapture {
         for (index, value) in callable.chunk.constants.iter().copied().enumerate() {
             constants.push(self.capture_constant(vm, value, &module_id, &owner, index)?);
         }
+        if callable.chunk.send_sites.values().any(|site| site.tuple_at().is_some()) {
+            let (_, body) = super::tuple_body_owner(&self.image, prototype_id.0 as usize)
+                .ok_or_else(|| ExecutableCaptureError::Codec("Tuple operation has no lexical body".into()))?;
+            if callable.chunk.send_sites.values().filter_map(|s| s.tuple_at()).any(|at| at.owner.as_ref() != &body) {
+                return Err(ExecutableCaptureError::Codec("Tuple operation disagrees with lexical body".into()));
+            }
+        }
         let projected_semantics = crate::artifact::semantic::project_semantic_pool(
             vm,
             &self.semantic_snapshot,
@@ -1044,7 +1051,9 @@ impl ExecutableImageCapture {
                         return Err(ExecutableCaptureError::Codec("Tuple sites disagree on canonical callable owner".into()));
                     }
                 }
-                let exact_owner = if let Some(owner) = tuple_owner {
+                let exact_owner = if closure.callable.chunk.tuple_lexical_block {
+                    None
+                } else if let Some(owner) = tuple_owner {
                     Some(PrototypeOwnerV1::Callable { callable: (*owner).clone() })
                 } else if !closure.callable.chunk.case_trait_sites.is_empty()
                     || closure.callable.chunk.code.iter().any(|op| matches!(op, crate::bytecode::Bytecode::GetTupleSlot { .. }))
@@ -1543,7 +1552,12 @@ impl ExecutableImageCapture {
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
         // Each format extension selects the schema that carries all emitted products.
-        self.image.compatibility = if self.image.requires_executable_schema_v41() {
+        self.image.compatibility = if self.image.requires_executable_schema_v42() {
+            for site in self.image.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
+                if let Some(at) = &mut site.tuple_at { at.literal_bits = 0; }
+            }
+            ExecutableCompatibilityV1::current_v42(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v41() {
             ExecutableCompatibilityV1::current_v41(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v40() {
             ExecutableCompatibilityV1::current_v40(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)

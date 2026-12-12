@@ -1,4 +1,4 @@
-pub(crate) mod tuple_sequence;
+pub(crate) mod tuple_key;
 use crate::bytecode::Bytecode;
 use crate::compiler::lib::CompilerError;
 use crate::heap::ClassId;
@@ -223,7 +223,9 @@ pub struct TupleAtLiteralSiteSpec {
     pub mandatory: bool,
     pub expression: u32,
     pub receiver_slot: u32,
-    pub literal: Option<i64>,
+    /// V40/V41 transport compatibility only. The checked key recipe and
+    /// the operand origin determine the semantic key, including large Ints.
+    pub legacy_literal_bits: Option<u64>,
     pub recipes: crate::primitive::tuple::TupleAtCheckedResultRecipes,
 }
 
@@ -1011,6 +1013,7 @@ pub struct Chunk {
     pub portable_case_metadata_owner: Option<StableCallableRef>,
     /// Checked lexical owner for capture. Installation is proven separately.
     pub(crate) tuple_projection_owner: Option<Arc<StableCallableRef>>,
+    pub(crate) tuple_lexical_block: bool,
     /// Set when `send_sites` is authoritative for every send in this chunk:
     /// the chunk was materialized from an executable schema 10 artifact,
     /// which persists proven and checked rows. A send without a row is then
@@ -1084,6 +1087,7 @@ impl Chunk {
             portable_case_provenance_anchors: Vec::new(),
             portable_case_metadata_owner: None,
             tuple_projection_owner: None,
+            tuple_lexical_block: false,
             send_sites_recorded: false,
             proxy_creation_sites: HashMap::new(),
             family_restriction_sites: HashMap::new(),
