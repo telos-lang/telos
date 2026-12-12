@@ -75,3 +75,21 @@ No legacy Pack retirement or new Tuple public API is implied.
 G2a6 V57 / G2b partial: local imported application execution and five malformed portable-row rejection cases pass; 65 inference integration tests pass. Cross-package application acquisition, durable construction plans and kinded open lane capture remain blockers.
 
 [G4 local results and reified operands](2026-12-12-g4-w32-local-provenance.md) · combined changes unverified.
+
+[G4/G5 continuation: pack reification and parser parity](2026-12-12-g45-resume-reification.md) · compilation, parser and semantic checks pass; exact generic Option carrier remains blocking.
+
+[G4 W3.3 mandatory symbolic result authority](2026-12-12-g4-w33-symbolic-result-authority.md) · exact generic carriers verified; semantic 19/19, artifact-backed core 11/11; affected-crate check passes, full workspace check blocked by E0463. Restricted profile only.
+
+[G4 W3.4 complete-pack dependent results](2026-12-12-g4-w34-complete-pack-results.md) · direct variadic topology, paired inference, open bound carrier verified; 22/22 focused semantic, 67/67 inference foundations and 12/12 artifact-backed core. General concatenated receivers and dependent keys remain open.
+
+[G4 W3.5 symbolic complete-pack forwarding](2026-12-12-g4-w35-symbolic-pack-forwarding.md) · class and cross-package module forwarding verified, 68/68 inference, 23/23 semantic, 13/13 core. Concatenated receivers remain next.
+
+[G4 W3.6 concatenated receivers](2026-12-12-g4-w36-concatenated-receivers.md) covers ordered substitution, open lane grounding and 25 source-free carrier checks.
+
+[G4 W3.7 static Int parameters](2026-12-12-g4-w37-static-integer-keys.md) covers mandatory dependent key loads, source-free exact carriers and GC stress.
+
+[G5 conditional projections](2026-12-12-g5-conditional-projection.md) covers two authenticated projection arms and nine hostile mutations.
+
+[G4 W3.8 dependent endpoint getters](2026-12-12-g4-w38-dependent-endpoint-getters.md) — exact runtime carriers and published Universe artifact, 13/13 strict, 3/3 GC stress.
+
+[G4 W3.9 independent endpoint obligation](2026-12-12-g4-w39-endpoint-obligation-census.md) — seven hostile container mutations, five independent replay mutations, 15/15 strict after canonical ownership scoping.
