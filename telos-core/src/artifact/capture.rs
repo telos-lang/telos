@@ -1036,7 +1036,19 @@ impl ExecutableImageCapture {
                 // the detached-method sweep. A case-bearing closure must use
                 // the exact callable already registered for that closure,
                 // not the lexical owner of the referring constant.
-                let exact_owner = if !closure.callable.chunk.case_trait_sites.is_empty() {
+                let mut tuple_owners = closure.callable.chunk.send_sites.values().filter_map(|site| site.tuple_at()).map(|site| site.owner)
+                    .chain(closure.callable.chunk.tuple_projection_owner.iter().cloned());
+                let tuple_owner = tuple_owners.next();
+                if let Some(owner) = tuple_owner.as_ref() {
+                    if tuple_owners.any(|other| other != *owner) {
+                        return Err(ExecutableCaptureError::Codec("Tuple sites disagree on canonical callable owner".into()));
+                    }
+                }
+                let exact_owner = if let Some(owner) = tuple_owner {
+                    Some(PrototypeOwnerV1::Callable { callable: (*owner).clone() })
+                } else if !closure.callable.chunk.case_trait_sites.is_empty()
+                    || closure.callable.chunk.code.iter().any(|op| matches!(op, crate::bytecode::Bytecode::GetTupleSlot { .. }))
+                {
                     let mut owners = vm.detached_method_objects.iter().filter(|(_, method)| {
                         matches!(vm.heap.get(**method), Object::Method(method)
                             if matches!(method.kind, crate::method::MethodKind::Closure(template) if template == object))
@@ -1531,7 +1543,13 @@ impl ExecutableImageCapture {
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
         // Each format extension selects the schema that carries all emitted products.
-        self.image.compatibility = if self.image.requires_executable_schema_v38() {
+        self.image.compatibility = if self.image.requires_executable_schema_v41() {
+            ExecutableCompatibilityV1::current_v41(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v40() {
+            ExecutableCompatibilityV1::current_v40(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v39() {
+            ExecutableCompatibilityV1::current_v39(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v38() {
             ExecutableCompatibilityV1::current_v38(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v37() {
             ExecutableCompatibilityV1::current_v37(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)

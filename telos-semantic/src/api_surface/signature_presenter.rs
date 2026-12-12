@@ -191,6 +191,28 @@ fn scoped_type_signature_tokens(
         ScopedTypeData::OpenRecord(record) => open_record_tokens(record, store, identity_context, snapshot, binders, active),
         ScopedTypeData::RecordRow(row) => record_row_tokens(row, store, identity_context, snapshot, binders, active),
         ScopedTypeData::Callable(callable) => callable_tokens(callable, store, identity_context, snapshot, binders, active),
+        ScopedTypeData::OpenTuple(tuple) => {
+            let mut tokens = vec![punctuation("(")];
+            let mut first = true;
+            for (labeled, remainder, marker) in [(false, tuple.positional_remainder, "*"), (true, tuple.labeled_remainder, "**")] {
+                for element in tuple.elements.iter().filter(|e| e.label.is_some() == labeled) {
+                    if !first { tokens.push(punctuation(", ")); }
+                    first = false;
+                    if let Some(label) = &element.label {
+                        tokens.push(signature_token(ApiTokenKind::Parameter, label.as_ref(), None));
+                        tokens.push(punctuation(": "));
+                    }
+                    tokens.extend(scoped_type_signature_tokens(element.ty, store, identity_context, snapshot, binders, active));
+                }
+                if let Some(remainder) = remainder_tokens(remainder, marker, store, identity_context, snapshot, binders, active) {
+                    if !first { tokens.push(punctuation(", ")); }
+                    first = false;
+                    tokens.extend(remainder);
+                }
+            }
+            tokens.push(punctuation(")"));
+            tokens
+        }
         ScopedTypeData::Pack(pack) => {
             let mut tokens = vec![signature_token(ApiTokenKind::Type, "Pack", None), punctuation("<")];
             for (index, element) in pack.elements.iter().enumerate() {
@@ -215,6 +237,19 @@ fn scoped_type_signature_tokens(
             tokens
         }
         ScopedTypeData::TypePack(elements) => sequence_tokens("[", "]", elements, store, identity_context, snapshot, binders, active),
+        ScopedTypeData::OpenTypePack { fixed, remainder } => {
+            let mut tokens = vec![punctuation("[")];
+            for (index, element) in fixed.iter().enumerate() {
+                if index > 0 { tokens.push(punctuation(", ")); }
+                tokens.extend(scoped_type_signature_tokens(*element, store, identity_context, snapshot, binders, active));
+            }
+            if let Some(tail) = remainder_tokens(*remainder, "*:", store, identity_context, snapshot, binders, active) {
+                if !fixed.is_empty() { tokens.push(punctuation(", ")); }
+                tokens.extend(tail);
+            }
+            tokens.push(punctuation("]"));
+            tokens
+        }
         ScopedTypeData::LabeledTypePack(elements) => {
             let mut tokens = vec![punctuation("[")];
             for (index, element) in elements.iter().enumerate() {
@@ -231,6 +266,28 @@ fn scoped_type_signature_tokens(
                     binders,
                     active,
                 ));
+            }
+            tokens.push(punctuation("]"));
+            tokens
+        }
+        ScopedTypeData::OpenLabeledTypePack { fixed, remainder } => {
+            let mut tokens = vec![punctuation("[")];
+            for (index, element) in fixed.iter().enumerate() {
+                if index > 0 { tokens.push(punctuation(", ")); }
+                tokens.push(signature_token(ApiTokenKind::Parameter, element.label.as_ref(), None));
+                tokens.push(punctuation(": "));
+                tokens.extend(scoped_type_signature_tokens(
+                    element.element,
+                    store,
+                    identity_context,
+                    snapshot,
+                    binders,
+                    active,
+                ));
+            }
+            if let Some(tail) = remainder_tokens(*remainder, "**:", store, identity_context, snapshot, binders, active) {
+                if !fixed.is_empty() { tokens.push(punctuation(", ")); }
+                tokens.extend(tail);
             }
             tokens.push(punctuation("]"));
             tokens

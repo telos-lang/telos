@@ -331,6 +331,7 @@ fn record_construction_expression_syntax() {
         panic!("expected record construction");
     };
     assert_eq!(rc.target.root, "Person");
+    assert!(rc.generic_arguments.is_none(), "bare construction must preserve omitted generic application");
     assert_eq!(rc.entries.len(), 2);
     assert_eq!(rc.entries[0].label, "name");
     assert_eq!(rc.entries[1].label, "age");
@@ -349,8 +350,41 @@ fn record_construction_with_generic_args_and_qualified_path() {
     assert_eq!(rc.target.root, "geo");
     assert_eq!(rc.target.members.len(), 1);
     assert_eq!(rc.target.members[0].name, "Point");
-    assert_eq!(rc.type_arguments.len(), 1);
+    let arguments = rc.generic_arguments.as_ref().expect("explicit generic application");
+    assert_eq!(arguments.len(), 1);
+    assert!(matches!(arguments[0], telos_ast::ast::GenericArgumentSyntax::Single(_)));
     assert_eq!(rc.entries.len(), 2);
+}
+
+#[test]
+fn record_construction_preserves_empty_hole_and_variadic_generic_syntax() {
+    let cases = [
+        ("Point<> { x: 1 }\n", "empty"),
+        ("Point<_> { x: 1 }\n", "hole"),
+        ("Point<**Fields> { x: 1 }\n", "row"),
+        ("Point<**{ x: Int }> { x: 1 }\n", "inline-row"),
+    ];
+
+    for (source, case) in cases {
+        let program = parse_source(source, 0).unwrap_or_else(|error| panic!("{case}: {error:?}"));
+        let Statement::Expr { expr, .. } = &program.statements[0] else {
+            panic!("{case}: expected expression");
+        };
+        let Expr::RecordConstruction(rc) = expr else {
+            panic!("{case}: expected record construction, got {expr:#?}");
+        };
+        let arguments = rc.generic_arguments.as_ref().expect("generic application must be preserved");
+        match case {
+            "empty" => assert!(arguments.is_empty()),
+            "hole" => assert!(matches!(arguments.as_slice(), [telos_ast::ast::GenericArgumentSyntax::InferenceHole { .. }])),
+            "row" | "inline-row" => assert!(matches!(
+                arguments.as_slice(),
+                [telos_ast::ast::GenericArgumentSyntax::Expansion(expansion)]
+                    if expansion.mode == telos_ast::ast::ExpansionMode::Labeled
+            )),
+            _ => unreachable!(),
+        }
+    }
 }
 
 #[test]

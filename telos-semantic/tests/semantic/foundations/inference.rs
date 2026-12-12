@@ -413,7 +413,7 @@ fn aliases_and_compound_returns_meet_proof_states() {
     assert!(session.solve(&mut store, &hierarchy).is_solved());
     assert_eq!(session.proof_state_for_term(&established_term), InferenceProofState::Assumed,);
 
-    let compound = InferenceTerm::Tuple(
+    let compound = InferenceTerm::Tuple(telos_semantic::checker::inference::InferenceTupleShape::closed(
         vec![
             InferenceTupleElement {
                 label: None,
@@ -425,7 +425,7 @@ fn aliases_and_compound_returns_meet_proof_states() {
             },
         ]
         .into_boxed_slice(),
-    );
+    ));
     assert_eq!(
         session.proof_state_for_term(&compound),
         InferenceProofState::Unknown(UnknownReason::UnderconstrainedTypeVariable),
@@ -2118,5 +2118,97 @@ fn whole_type_pack_variable_unifies_with_empty_and_concrete_lanes() {
     assert!(outcome2.is_solved());
     if let InferenceOutcome::Solved(solution2) = outcome2 {
         assert_eq!(session2.solved_type_for(&solution2, var_p2), Some(concrete_p));
+    }
+}
+
+#[test]
+fn g2b_open_tuple_inference_round_trips_both_remainders() {
+    use telos_semantic::types::store::{AnonymousTupleRemainder as R, TupleTypeElement};
+    let mut store = TypeStore::new();
+    let int = store.nominal(test_decl("Int"));
+    let any = store.any();
+    let unit = store.unit();
+    let mut cases = vec![unit];
+    for pos in [R::None, R::Unconstrained, R::Typed(int), R::Typed(any)] {
+        for lab in [R::None, R::Unconstrained, R::Typed(int), R::Typed(any)] {
+            cases.push(store.open_tuple(Box::new([
+                TupleTypeElement::unlabeled(int),
+                TupleTypeElement::labeled("x".into(), any),
+            ]), pos, lab));
+        }
+    }
+    let session = InferenceSession::new();
+    for ty in cases {
+        let term = session.type_id_to_inference(ty, &Default::default(), &store);
+        let row_term = session.type_id_to_inference_with_rows(ty, &Default::default(), &Default::default(), &store);
+        assert_eq!(term, row_term);
+        assert_eq!(session.materialize(&term, &mut store).unwrap(), ty);
+        assert_eq!(session.materialize_for_expected(&term, &mut store), Some(ty));
+    }
+}
+
+#[test]
+fn g2b_open_tuple_equality_infers_independent_tail_variables() {
+    use telos_semantic::checker::inference::{InferenceTupleRemainder as IR, InferenceTupleShape};
+    use telos_semantic::types::store::{AnonymousTupleRemainder as R, TupleTypeElement};
+    let mut store = TypeStore::new();
+    let int = store.nominal(test_decl("Int"));
+    let string = store.nominal(test_decl("String"));
+    let actual = store.open_tuple(Box::new([TupleTypeElement::unlabeled(int)]), R::Typed(int), R::Typed(string));
+    let mut session = InferenceSession::new();
+    let p = session.fresh_variable(KindId::TYPE);
+    let l = session.fresh_variable(KindId::TYPE);
+    let term = InferenceTerm::Tuple(InferenceTupleShape {
+        elements: Box::new([InferenceTupleElement { label: None, term: InferenceTerm::Canonical(int) }]),
+        positional_remainder: IR::Typed(Box::new(InferenceTerm::Var(p))),
+        labeled_remainder: IR::Typed(Box::new(InferenceTerm::Var(l))),
+    });
+    session.add_constraint(InferenceRelation::Equivalent(term.clone(), InferenceTerm::Canonical(actual)), ConstraintOrigin::Explicit, None);
+    assert!(session.solve(&mut store, &MapTypeHierarchy::new()).is_solved());
+    assert_eq!(session.materialize(&InferenceTerm::Var(p), &mut store).unwrap(), int);
+    assert_eq!(session.materialize(&InferenceTerm::Var(l), &mut store).unwrap(), string);
+    assert_eq!(session.materialize(&term, &mut store).unwrap(), actual);
+}
+
+#[test]
+fn g2b_open_tuple_subtyping_infers_tail_from_surplus_fixed_entries() {
+    use telos_semantic::checker::inference::{InferenceTupleRemainder as IR, InferenceTupleShape};
+    use telos_semantic::types::store::TupleTypeElement;
+    let mut store = TypeStore::new();
+    let int = store.nominal(test_decl("Int"));
+    let string = store.nominal(test_decl("String"));
+    let actual = store.tuple(Box::new([
+        TupleTypeElement::unlabeled(int), TupleTypeElement::unlabeled(int),
+        TupleTypeElement::labeled("name".into(), string),
+    ]));
+    let mut session = InferenceSession::new();
+    let p = session.fresh_variable(KindId::TYPE);
+    let l = session.fresh_variable(KindId::TYPE);
+    let target = InferenceTerm::Tuple(InferenceTupleShape {
+        elements: Box::new([InferenceTupleElement { label: None, term: InferenceTerm::Canonical(int) }]),
+        positional_remainder: IR::Typed(Box::new(InferenceTerm::Var(p))),
+        labeled_remainder: IR::Typed(Box::new(InferenceTerm::Var(l))),
+    });
+    session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Canonical(actual), target), ConstraintOrigin::Explicit, None);
+    assert!(session.solve(&mut store, &MapTypeHierarchy::new()).is_solved());
+    assert_eq!(session.materialize(&InferenceTerm::Var(p), &mut store).unwrap(), int);
+    assert_eq!(session.materialize(&InferenceTerm::Var(l), &mut store).unwrap(), string);
+}
+
+#[test]
+fn g2b_open_tuple_occurs_check_visits_typed_tails() {
+    use telos_semantic::checker::inference::{InferenceTupleRemainder as IR, InferenceTupleShape};
+    let mut store = TypeStore::new();
+    for labeled in [false, true] {
+        let mut session = InferenceSession::new();
+        let v = session.fresh_variable(KindId::TYPE);
+        let tail = IR::Typed(Box::new(InferenceTerm::Var(v)));
+        let term = InferenceTerm::Tuple(InferenceTupleShape {
+            elements: Box::new([]),
+            positional_remainder: if labeled { IR::Closed } else { tail.clone() },
+            labeled_remainder: if labeled { tail } else { IR::Closed },
+        });
+        session.add_constraint(InferenceRelation::Equivalent(InferenceTerm::Var(v), term), ConstraintOrigin::Explicit, None);
+        assert!(!session.solve(&mut store, &MapTypeHierarchy::new()).is_solved());
     }
 }

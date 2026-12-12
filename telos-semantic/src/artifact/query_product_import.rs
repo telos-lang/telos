@@ -53,6 +53,10 @@ pub struct ImportedQueryProducts {
     /// Fingerprint-validated dependency products. These remain non-authoritative
     /// until a reusable root proves a closed dependency set that references them.
     evidence: Vec<ImportedReadyQueryProduct>,
+    /// Dependency-only fingerprints whose authority must be supplied by the
+    /// receiving immutable artifact graph. StaticConstant rows are never
+    /// promoted to local reusable query products.
+    aggregate_evidence: Vec<(QueryKey, ProductFingerprint)>,
 }
 
 impl ImportedQueryProducts {
@@ -88,6 +92,25 @@ impl ImportedQueryProducts {
             }
         }
 
+        let mut aggregate_evidence = BTreeMap::<QueryKey, ProductFingerprint>::new();
+        for (key, expected_fingerprint) in &self.aggregate_evidence {
+            if !matches!(key, QueryKey::StaticConstant(_)) {
+                return Err(invalid(format!("unsupported aggregate-only query dependency {key:?}")));
+            }
+            if let Some(previous) = aggregate_evidence.insert(key.clone(), *expected_fingerprint) {
+                if previous != *expected_fingerprint {
+                    return Err(invalid(format!("conflicting aggregate dependency evidence for {key:?}")));
+                }
+                return Err(invalid(format!("duplicate aggregate dependency evidence for {key:?}")));
+            }
+            let Some(actual_fingerprint) = db.dependency_fingerprint(key) else {
+                return Err(invalid(format!("aggregate dependency authority is unavailable for {key:?}")));
+            };
+            if actual_fingerprint != *expected_fingerprint {
+                return Err(invalid(format!("aggregate dependency fingerprint mismatch for {key:?}")));
+            }
+        }
+
         let mut in_degree = BTreeMap::<&QueryKey, usize>::new();
         let mut dependents = BTreeMap::<&QueryKey, Vec<&QueryKey>>::new();
         for item in &self.ready {
@@ -97,18 +120,28 @@ impl ImportedQueryProducts {
                 if dep_key == &item.key {
                     return Err(invalid(format!("artifact query product {:?} contains a self-dependency", item.key)));
                 }
-                let dep_item = by_key
-                    .get(dep_key)
-                    .ok_or_else(|| invalid(format!("artifact query product {:?} depends on unimported key {:?}", item.key, dep_key)))?;
-                if dep_item.product_fingerprint != *observed_fingerprint {
-                    return Err(invalid(format!(
-                        "artifact query product {:?} dependency {:?} fingerprint mismatch",
-                        item.key, dep_key
-                    )));
+                if !seen_deps.insert(dep_key) {
+                    return Err(invalid(format!("artifact query product {:?} has duplicate dependency {:?}", item.key, dep_key)));
                 }
-                if seen_deps.insert(dep_key) {
+                if let Some(dep_item) = by_key.get(dep_key) {
+                    if dep_item.product_fingerprint != *observed_fingerprint {
+                        return Err(invalid(format!(
+                            "artifact query product {:?} dependency {:?} fingerprint mismatch",
+                            item.key, dep_key
+                        )));
+                    }
                     *in_degree.entry(&item.key).or_insert(0) += 1;
                     dependents.entry(&dep_item.key).or_default().push(&item.key);
+                } else {
+                    let Some(aggregate_fingerprint) = aggregate_evidence.get(dep_key) else {
+                        return Err(invalid(format!("artifact query product {:?} depends on unimported key {:?}", item.key, dep_key)));
+                    };
+                    if aggregate_fingerprint != observed_fingerprint {
+                        return Err(invalid(format!(
+                            "artifact query product {:?} dependency {:?} fingerprint does not match aggregate evidence",
+                            item.key, dep_key
+                        )));
+                    }
                 }
             }
         }
@@ -200,14 +233,22 @@ pub(crate) fn reconstruct_structural_query_products(
         .iter()
         .filter(|evidence| is_structural_kind(evidence.key.kind))
         .count();
+    let aggregate_evidence_count = image
+        .dependency_evidence
+        .iter()
+        .filter(|evidence| evidence.key.kind == Kind::StaticConstant)
+        .count();
 
-    if root_count == 0 && evidence_count == 0 {
+    if root_count == 0 && evidence_count == 0 && aggregate_evidence_count == 0 {
         return Ok(ImportedQueryProducts::default());
     }
 
     let mut ready = allocations.vector::<ImportedReadyQueryProduct>(root_count).map_err(ArtifactError::Allocation)?;
     let mut evidence_products = allocations
         .vector::<ImportedReadyQueryProduct>(evidence_count)
+        .map_err(ArtifactError::Allocation)?;
+    let mut aggregate_evidence = allocations
+        .vector::<(QueryKey, ProductFingerprint)>(aggregate_evidence_count)
         .map_err(ArtifactError::Allocation)?;
     let empty_diagnostics = allocations.arc_slice(Vec::<SemanticDiagnostic>::new()).map_err(ArtifactError::Allocation)?;
     let mut referenced_evidence_indices = BTreeSet::<usize>::new();
@@ -238,6 +279,17 @@ pub(crate) fn reconstruct_structural_query_products(
 
     let mut evidence_by_idx = BTreeMap::<usize, ImportedReadyQueryProduct>::new();
     for (idx, evidence) in image.dependency_evidence.iter().enumerate() {
+        if evidence.key.kind == Kind::StaticConstant {
+            if evidence.key.owner != evidence.stable_aggregate_owner {
+                return Err(invalid("static-constant dependency evidence points at a different exact stable owner"));
+            }
+            let key = QueryKey::from_portable_owner(evidence.key.kind, &evidence.key.owner, owners)?;
+            if !matches!(key, QueryKey::StaticConstant(_)) {
+                return Err(invalid("static-constant dependency evidence did not relocate to StaticConstant"));
+            }
+            aggregate_evidence.push((key, ProductFingerprint::new(evidence.product_fingerprint)));
+            continue;
+        }
         let imported = match evidence.key.kind {
             Kind::DataDeclaration => Some(reconstruct_data_evidence(
                 evidence,
@@ -284,6 +336,9 @@ pub(crate) fn reconstruct_structural_query_products(
             .dependency_evidence
             .get(dep_idx)
             .ok_or_else(|| invalid("query root references absent dependency evidence"))?;
+        if evidence.key.kind == Kind::StaticConstant {
+            continue;
+        }
         let promoted = if let Some(existing) = evidence_by_idx.get(&dep_idx) {
             existing.clone()
         } else {
@@ -334,9 +389,14 @@ pub(crate) fn reconstruct_structural_query_products(
         .collect::<BTreeMap<_, _>>();
     for item in &mut ready {
         for (dependency, observed) in &mut item.dependencies {
-            *observed = *local_dependency_fingerprints
-                .get(dependency)
-                .ok_or_else(|| invalid(format!("artifact query product {:?} depends on unimported key {dependency:?}", item.key)))?;
+            if let Some(local_fingerprint) = local_dependency_fingerprints.get(dependency) {
+                *observed = *local_fingerprint;
+            } else if !aggregate_evidence
+                .iter()
+                .any(|(aggregate_key, fingerprint)| aggregate_key == dependency && fingerprint == observed)
+            {
+                return Err(invalid(format!("artifact query product {:?} depends on unimported key {dependency:?}", item.key)));
+            }
         }
     }
 
@@ -355,6 +415,7 @@ pub(crate) fn reconstruct_structural_query_products(
     Ok(ImportedQueryProducts {
         ready,
         evidence: evidence_products,
+        aggregate_evidence,
     })
 }
 
@@ -1044,6 +1105,7 @@ mod tests {
         let staged = ImportedQueryProducts {
             ready: vec![child.clone(), parent.clone()],
             evidence: Vec::new(),
+            aggregate_evidence: Vec::new(),
         };
         let mut db = SemanticDb::new();
         staged.publish_into_empty_db(&mut db).expect("topological publish must succeed");
@@ -1060,6 +1122,7 @@ mod tests {
         let cycle = ImportedQueryProducts {
             ready: vec![item_a, item_b],
             evidence: Vec::new(),
+            aggregate_evidence: Vec::new(),
         };
         let mut cycle_db = SemanticDb::new();
         assert!(cycle.publish_into_empty_db(&mut cycle_db).is_err(), "dependency cycle must be rejected");
@@ -1068,6 +1131,7 @@ mod tests {
         let missing = ImportedQueryProducts {
             ready: vec![child.clone()],
             evidence: Vec::new(),
+            aggregate_evidence: Vec::new(),
         };
         let mut missing_db = SemanticDb::new();
         assert!(missing.publish_into_empty_db(&mut missing_db).is_err(), "unclosed dependency must be rejected");
@@ -1080,6 +1144,7 @@ mod tests {
         let mismatch = ImportedQueryProducts {
             ready: vec![parent.clone(), mismatch_child],
             evidence: Vec::new(),
+            aggregate_evidence: Vec::new(),
         };
         let mut mismatch_db = SemanticDb::new();
         assert!(
@@ -1091,8 +1156,59 @@ mod tests {
         let dup = ImportedQueryProducts {
             ready: vec![parent.clone(), parent],
             evidence: Vec::new(),
+            aggregate_evidence: Vec::new(),
         };
         let mut dup_db = SemanticDb::new();
         assert!(dup.publish_into_empty_db(&mut dup_db).is_err(), "duplicate ready key must be rejected");
+    }
+
+    #[test]
+    fn static_constant_dependency_uses_immutable_fingerprint_without_local_product() {
+        let image = crate::canonical_image::canonical_universe_formal_image().unwrap().clone();
+        let (id, _) = image
+            .snapshot()
+            .static_constants
+            .iter()
+            .find(|(id, product)| product.is_authoritative_reduced_leaf(id))
+            .expect("Universe fixture retains an authoritative reduced static constant");
+        let dependency = QueryKey::StaticConstant(id.clone());
+        let fingerprint = image
+            .dependency_fingerprint(&dependency)
+            .expect("canonical image provides exact reduced constant dependency evidence");
+        let root = sample_publication_item("StaticDependency", vec![(dependency.clone(), fingerprint)]);
+        let staged = ImportedQueryProducts {
+            ready: vec![root.clone()],
+            evidence: Vec::new(),
+            aggregate_evidence: vec![(dependency.clone(), fingerprint)],
+        };
+        let mut db = SemanticDb::with_canonical_image(crate::identity::WorkspaceId::from_raw(92), image.clone());
+        staged
+            .publish_into_empty_db(&mut db)
+            .expect("immutable reduced-leaf fingerprint authenticates the retained dependency edge");
+        assert!(db.product(&root.key).is_some(), "dependent reusable query is published");
+        assert!(db.product(&dependency).is_none(), "StaticConstant is not made into a local query product");
+        assert_eq!(db.dependency_fingerprint(&dependency), Some(fingerprint));
+
+        let missing_authority = ImportedQueryProducts {
+            ready: vec![root.clone()],
+            evidence: Vec::new(),
+            aggregate_evidence: vec![(dependency.clone(), fingerprint)],
+        };
+        let mut missing_db = SemanticDb::new();
+        assert!(
+            missing_authority.publish_into_empty_db(&mut missing_db).is_err(),
+            "missing immutable reduced-leaf authority must fail closed"
+        );
+
+        let altered_authority = ImportedQueryProducts {
+            ready: vec![root],
+            evidence: Vec::new(),
+            aggregate_evidence: vec![(dependency, ProductFingerprint::new(fingerprint.raw() ^ 1))],
+        };
+        let mut altered_db = SemanticDb::with_canonical_image(crate::identity::WorkspaceId::from_raw(93), image);
+        assert!(
+            altered_authority.publish_into_empty_db(&mut altered_db).is_err(),
+            "an altered static dependency fingerprint must fail closed"
+        );
     }
 }

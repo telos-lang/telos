@@ -472,27 +472,27 @@ fn test_tuple_positionals_projection() {
     let int_id = env.store.nominal(decl("Int"));
     let str_id = env.store.nominal(decl("String"));
 
-    // `(Int, String)::Positionals` -> `TypePack([Int, String])`
+    // `(Int, String)::Positionals` -> `(Int, String)`
     let ann = proj_ann(tuple_ann(vec![(None, ref_ann("Int")), (None, ref_ann("String"))]), "Positionals", vec![]);
     let mut diags = Vec::new();
     let res = resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &ann, &mut diags);
-    assert_eq!(res, TypeFormResolution::Ready(env.store.type_pack(Box::new([int_id, str_id])).unwrap()));
+    assert_eq!(res, TypeFormResolution::Ready(env.store.tuple(Box::new([TupleTypeElement::unlabeled(int_id), TupleTypeElement::unlabeled(str_id)]))));
     assert!(diags.is_empty());
 
-    // `(Int, label: String)::Positionals` -> `TypePack([Int])`
+    // `(Int, label: String)::Positionals` -> `(Int,)`
     let mixed_ann = proj_ann(
         tuple_ann(vec![(None, ref_ann("Int")), (Some("label"), ref_ann("String"))]),
         "Positionals",
         vec![],
     );
     let res_mixed = resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &mixed_ann, &mut diags);
-    assert_eq!(res_mixed, TypeFormResolution::Ready(env.store.type_pack(Box::new([int_id])).unwrap()));
+    assert_eq!(res_mixed, TypeFormResolution::Ready(env.store.tuple(Box::new([TupleTypeElement::unlabeled(int_id)]))));
     assert!(diags.is_empty());
 
-    // `()::Positionals` -> `TypePack([])`
+    // `()::Positionals` -> `()`
     let unit_ann = proj_ann(tuple_ann(vec![]), "Positionals", vec![]);
     let res_unit = resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &unit_ann, &mut diags);
-    assert_eq!(res_unit, TypeFormResolution::Ready(env.store.type_pack(Box::new([])).unwrap()));
+    assert_eq!(res_unit, TypeFormResolution::Ready(env.store.unit()));
     assert!(diags.is_empty());
 }
 
@@ -502,7 +502,7 @@ fn test_tuple_labeled_projection() {
     let int_id = env.store.nominal(decl("Int"));
     let str_id = env.store.nominal(decl("String"));
 
-    // `(Int, age: Int, name: String)::Labeled` -> `LabeledTypePack([age: Int, name: String])`
+    // `(Int, age: Int, name: String)::Labeled` -> `(age: Int, name: String)`
     let ann = proj_ann(
         tuple_ann(vec![(None, ref_ann("Int")), (Some("age"), ref_ann("Int")), (Some("name"), ref_ann("String"))]),
         "Labeled",
@@ -513,18 +513,10 @@ fn test_tuple_labeled_projection() {
     assert_eq!(
         res,
         TypeFormResolution::Ready(
-            env.store
-                .labeled_type_pack(Box::new([
-                    LabeledTypePackElement {
-                        label: "age".into(),
-                        element: int_id,
-                    },
-                    LabeledTypePackElement {
-                        label: "name".into(),
-                        element: str_id,
-                    },
-                ]))
-                .unwrap()
+            env.store.tuple(Box::new([
+                TupleTypeElement::labeled("age".into(), int_id),
+                TupleTypeElement::labeled("name".into(), str_id),
+            ]))
         )
     );
     assert!(diags.is_empty());
@@ -2563,7 +2555,7 @@ fn record_row_map_normalization_is_status_and_identity_idempotent() {
 }
 
 #[test]
-fn open_tuple_lane_projections_preserve_remainders_symbolically() {
+fn open_tuple_lane_projections_preserve_remainders_as_proper_types() {
     use telos_semantic::types::id::KindId;
     use telos_semantic::types::outcome::{CancellationToken, QueryBudget};
     use telos_semantic::types::parameter::{TypeParameterData, TypeParameterOwner};
@@ -2633,83 +2625,23 @@ fn open_tuple_lane_projections_preserve_remainders_symbolically() {
         }]))
         .expect("closed labeled pack");
 
-    // 1. Open positional remainder, closed labeled lane
-    let open_pos_proj = lane_proj(&mut env.store, open_pos_tuple, "Positionals", &pos_member, KindId::TYPE_PACK);
-    let open_pos_lab_proj = lane_proj(&mut env.store, open_pos_tuple, "Labeled", &lab_member, KindId::LABELED_TYPE_PACK);
-    let open_pos_entries_proj = lane_proj(&mut env.store, open_pos_tuple, "Entries", &entries_member, KindId::COMPLETE_TYPE_PACK);
-    assert_eq!(
-        normalize_type(&mut env.store, open_pos_proj, &mut context),
-        ProjectionNormalizationResult::Symbolic(open_pos_proj),
-        "open positional lane must stay symbolic instead of truncating remainder"
-    );
-    assert_eq!(
-        normalize_type(&mut env.store, open_pos_lab_proj, &mut context),
-        ProjectionNormalizationResult::Normalized(expected_closed_lab),
-        "closed labeled lane projects even when positional lane is open"
-    );
-    assert_eq!(
-        normalize_type(&mut env.store, open_pos_entries_proj, &mut context),
-        ProjectionNormalizationResult::Symbolic(open_pos_entries_proj),
-        "Entries with open positional remainder must stay symbolic"
-    );
-    assert!(env.store.try_project_closed_positionals(open_pos_tuple).is_err());
-    assert!(env.store.project_positionals(open_pos_tuple).is_err());
-    assert_eq!(
-        env.store.try_project_closed_labeled(open_pos_tuple).expect("closed labeled lane"),
-        expected_closed_lab
-    );
-    assert_eq!(env.store.project_labeled(open_pos_tuple).expect("closed labeled lane"), expected_closed_lab);
-    assert!(env.store.project_complete(open_pos_tuple).is_err());
-
-    // 2. Closed positional lane, open labeled remainder
-    let open_lab_pos_proj = lane_proj(&mut env.store, open_lab_tuple, "Positionals", &pos_member, KindId::TYPE_PACK);
-    let open_lab_proj = lane_proj(&mut env.store, open_lab_tuple, "Labeled", &lab_member, KindId::LABELED_TYPE_PACK);
-    let open_lab_entries_proj = lane_proj(&mut env.store, open_lab_tuple, "Entries", &entries_member, KindId::COMPLETE_TYPE_PACK);
-    assert_eq!(
-        normalize_type(&mut env.store, open_lab_pos_proj, &mut context),
-        ProjectionNormalizationResult::Normalized(expected_closed_pos),
-        "closed positional lane projects even when labeled lane is open"
-    );
-    assert_eq!(
-        normalize_type(&mut env.store, open_lab_proj, &mut context),
-        ProjectionNormalizationResult::Symbolic(open_lab_proj),
-        "open labeled lane must stay symbolic instead of truncating remainder"
-    );
-    assert_eq!(
-        normalize_type(&mut env.store, open_lab_entries_proj, &mut context),
-        ProjectionNormalizationResult::Symbolic(open_lab_entries_proj),
-        "Entries with open labeled remainder must stay symbolic"
-    );
-    assert_eq!(
-        env.store.try_project_closed_positionals(open_lab_tuple).expect("closed positional lane"),
-        expected_closed_pos
-    );
-    assert_eq!(
-        env.store.project_positionals(open_lab_tuple).expect("closed positional lane"),
-        expected_closed_pos
-    );
-    assert!(env.store.try_project_closed_labeled(open_lab_tuple).is_err());
-    assert!(env.store.project_labeled(open_lab_tuple).is_err());
-    assert!(env.store.project_complete(open_lab_tuple).is_err());
-
-    // 3. Both lanes unconstrained open: all three projections preserve source identity symbolically
-    for (selector, member, kind) in [
-        ("Positionals", &pos_member, KindId::TYPE_PACK),
-        ("Labeled", &lab_member, KindId::LABELED_TYPE_PACK),
-        ("Entries", &entries_member, KindId::COMPLETE_TYPE_PACK),
-    ] {
-        let proj = lane_proj(&mut env.store, open_both_tuple, selector, member, kind);
-        let result = normalize_type(&mut env.store, proj, &mut context);
-        assert_eq!(result, ProjectionNormalizationResult::Symbolic(proj));
-        let TypeData::TypeMemberProjection(retained) = env.store.get(proj) else {
-            panic!("expected canonical symbolic lane projection");
-        };
-        assert_eq!(retained.source_declaration.as_ref(), Some(member));
+    let closed_pos = env.store.tuple(Box::new([TupleTypeElement::unlabeled(int_ty)]));
+    let closed_lab = env.store.tuple(Box::new([TupleTypeElement::labeled("name".into(), bool_ty)]));
+    let open_pos = env.store.open_tuple(Box::new([TupleTypeElement::unlabeled(int_ty)]), AnonymousTupleRemainder::Typed(string_ty), AnonymousTupleRemainder::None);
+    let open_lab = env.store.open_tuple(Box::new([TupleTypeElement::labeled("name".into(), bool_ty)]), AnonymousTupleRemainder::None, AnonymousTupleRemainder::Typed(string_ty));
+    let both_pos = env.store.open_tuple(Box::new([TupleTypeElement::unlabeled(int_ty)]), AnonymousTupleRemainder::Unconstrained, AnonymousTupleRemainder::None);
+    let both_lab = env.store.open_tuple(Box::new([TupleTypeElement::labeled("name".into(), bool_ty)]), AnonymousTupleRemainder::None, AnonymousTupleRemainder::Unconstrained);
+    for (receiver, pos, lab) in [(open_pos_tuple, open_pos, closed_lab), (open_lab_tuple, closed_pos, open_lab), (open_both_tuple, both_pos, both_lab)] {
+        for (selector, member, expected) in [("Positionals", &pos_member, pos), ("Labeled", &lab_member, lab), ("Entries", &entries_member, receiver)] {
+            let proj = lane_proj(&mut env.store, receiver, selector, member, KindId::TYPE);
+            assert_eq!(normalize_type(&mut env.store, proj, &mut context), ProjectionNormalizationResult::Normalized(expected));
+        }
     }
-    assert!(env.store.try_project_closed_positionals(open_both_tuple).is_err());
-    assert!(env.store.try_project_closed_labeled(open_both_tuple).is_err());
-    assert!(env.store.project_positionals(open_both_tuple).is_err());
-    assert!(env.store.project_labeled(open_both_tuple).is_err());
+    // Internal closed lane extractors remain distinct from public projections.
+    assert!(env.store.try_project_closed_positionals(open_pos_tuple).is_err());
+    assert!(env.store.try_project_closed_labeled(open_lab_tuple).is_err());
+    assert_eq!(env.store.try_project_closed_labeled(open_pos_tuple).unwrap(), expected_closed_lab);
+    assert_eq!(env.store.try_project_closed_positionals(open_lab_tuple).unwrap(), expected_closed_pos);
     assert!(env.store.project_complete(open_both_tuple).is_err());
 
     // 4. Open proper Pack types also refuse silent truncation in store lane helpers
@@ -2738,8 +2670,8 @@ fn open_tuple_lane_projections_preserve_remainders_symbolically() {
     let p_form = env.store.parameter_form(p_param);
     let l_form = env.store.parameter_form(l_param);
     let tuple_from_packs = env.store.tuple_from_packs(p_form, l_form).expect("tuple from packs");
-    let expected_complete = env.store.complete_type_pack(p_form, l_form).expect("complete pack");
-    let entries_from_packs = lane_proj(&mut env.store, tuple_from_packs, "Entries", &entries_member, KindId::COMPLETE_TYPE_PACK);
+    let expected_complete = tuple_from_packs;
+    let entries_from_packs = lane_proj(&mut env.store, tuple_from_packs, "Entries", &entries_member, KindId::TYPE);
     assert_eq!(
         normalize_type(&mut env.store, entries_from_packs, &mut context),
         ProjectionNormalizationResult::Normalized(expected_complete)

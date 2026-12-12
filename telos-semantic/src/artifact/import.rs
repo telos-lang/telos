@@ -1787,6 +1787,14 @@ fn import_associated_selector_with_allocation_budget(
 
 fn ensure_complete_callable_analysis_payload(analyses: &[telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2]) -> Result<(), ArtifactError> {
     for analysis in analyses {
+        if analysis.tuple_at.0.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
+            || analysis.tuple_at.0.iter().any(|row| {
+                [row.expression, row.receiver_expression, row.key_expression]
+                    .iter().any(|ordinal| *ordinal as usize >= analysis.expressions.len())
+            })
+        {
+            return Err(referential("callable Tuple at evidence is not a sorted owner-local row family"));
+        }
         let has_explanation = |id: u32| (id as usize) < analysis.explanations.len();
         if analysis.return_explanation.is_some_and(|id| !has_explanation(id))
             || analysis
@@ -6179,6 +6187,21 @@ fn import_callable_resolution_authority_mapped(
                 field: crate::identity::VariantFieldId::new(import_stable_variant_with_allocation_budget(variant, importer.allocations)?, *index),
                 value_type: relocation.ty(*value_type)?,
             },
+            wire::CallableAssociatedResolutionKindV1::TupleProjection { receiver, named, key, slot, value_type } => {
+                use crate::types::store::TupleLane;
+                use crate::types::tuple_calculus::Slot;
+                use telos_ast::ast::PropertyKey;
+                let key = importer.allocations.string(key).map_err(allocation_error)?;
+                AssociatedResolutionKind::TupleProjection {
+                    receiver: expression(*receiver)?,
+                    key: if *named { PropertyKey::Named(key) } else { PropertyKey::Ordinal(key) },
+                    slot: match *slot {
+                        wire::CallableTupleAtSlotV1::Positional { index } => Slot { lane: TupleLane::Positional, index },
+                        wire::CallableTupleAtSlotV1::Labeled { index } => Slot { lane: TupleLane::Labeled, index },
+                    },
+                    value_type: relocation.ty(*value_type)?,
+                }
+            }
             wire::CallableAssociatedResolutionKindV1::DataExpansionField { logical_index, value_type } => AssociatedResolutionKind::DataExpansionField {
                 logical_index: *logical_index,
                 value_type: relocation.ty(*value_type)?,
@@ -6693,6 +6716,55 @@ pub(super) fn import_checked_body_probe_records(
     import_callable_analysis_records_mapped(records, relocation, store, source_plan_fingerprints, module_world, import_phase_products, trait_surfaces, limits, binding_relocation, allocations)
 }
 
+fn import_tuple_at_observation(
+    row: &telos_compiler_artifact::semantic::world::CallableTupleAtV1,
+    body: crate::identity::BodyId,
+    relocation: &TypeRelocation,
+    store: &TypeStore,
+    allocations: &mut AllocationBudget,
+) -> Result<Arc<crate::core_surface::tuple_calls::TupleAtSourceObservation>, ArtifactError> {
+    use crate::core_surface::tuple_calls::{TupleAtSourceObservation, TupleAtKeyOrigin as O, TupleAtSourceKey as K, RelocatedTupleAtResult as R};
+    use crate::types::tuple_calculus::{Presence, Slot};
+    use telos_compiler_artifact::semantic::world::{CallableTupleAtKeyV1 as WK, CallableTupleAtResultV1 as WR,
+        CallableTupleAtPresenceV1 as WP, CallableTupleAtSlotV1 as WS};
+    let id = |ordinal| crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(ordinal));
+    let exact = |term, origin| -> Result<(K, Option<crate::types::id::TypeId>), ArtifactError> {
+        let term = relocation.ty(term)?;
+        let value = store.exact_int_value(term).ok_or_else(|| referential("Tuple at key term is not exact Int"))?;
+        Ok((K::Exact { value, origin }, Some(term)))
+    };
+    let (key, key_term) = match &row.key {
+        WK::Literal { term } => exact(*term, O::Literal)?,
+        WK::SignedLiteral { term, callable } => exact(*term, O::SignedLiteral(import_stable_callable_with_allocation_budget(callable, allocations)?))?,
+        WK::StaticTerm { term } => exact(*term, O::StaticTerm(relocation.ty(*term)?))?,
+        WK::ModuleConstant { term, symbol } => exact(*term, O::ModuleConstant(crate::static_constant::StaticConstantId(import_static_constant_symbol(symbol, allocations)?)))?,
+        WK::Dependent { term } => { let term = relocation.ty(*term)?; (K::Dependent(term), Some(term)) },
+        WK::Runtime => (K::Runtime, None),
+        WK::UnavailableStatic => (K::UnavailableStatic, None),
+    };
+    let result = match &row.result {
+        WR::Absent => R::Absent,
+        WR::Uninhabited => R::Uninhabited,
+        WR::Resolved { payload, result, presence, slot } | WR::RequiredResolved { payload, result, presence, slot } => R::Resolved {
+            payload: relocation.ty(*payload)?, result: relocation.ty(*result)?,
+            presence: match presence { WP::Guaranteed => Presence::Guaranteed, WP::Conditional => Presence::Conditional, WP::Impossible => Presence::Impossible },
+            slot: slot.as_ref().map(|slot| match slot {
+                WS::Positional { index } => Slot { lane: crate::types::store::TupleLane::Positional, index: *index },
+                WS::Labeled { index } => Slot { lane: crate::types::store::TupleLane::Labeled, index: *index },
+            }),
+        },
+        WR::Symbolic { payload, result } => R::Symbolic { payload: relocation.ty(*payload)?, result: relocation.ty(*result)? },
+    };
+    let observation = TupleAtSourceObservation::from_relocated(
+        store, id(row.expression), id(row.receiver_expression), id(row.key_expression),
+        import_stable_callable_with_allocation_budget(&row.callable, allocations)?,
+        crate::db::ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(row.declaration_revision.0)),
+        relocation.ty(row.option_origin)?, relocation.ty(row.receiver)?, key, key_term, result,
+        matches!(row.result, WR::RequiredResolved { .. }),
+    ).ok_or_else(|| referential("relocated Tuple at observation has invalid type/key/result structure"))?;
+    allocations.arc(observation).map_err(allocation_error)
+}
+
 fn import_callable_analysis_records_mapped(
     records: &[telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2],
     relocation: &TypeRelocation,
@@ -6870,6 +6942,8 @@ fn import_callable_analysis_records_mapped(
                     // call boundary is a lowering-only product.
                     call_boundary: None,
                     caller_surface: None,
+                    tuple_at_source_observation: record.tuple_at.0.binary_search_by_key(&wire.ordinal, |row| row.expression)
+                        .ok().map(|index| import_tuple_at_observation(&record.tuple_at.0[index], body, relocation, store, &mut child)).transpose()?,
                 },
             ));
         }
@@ -6880,6 +6954,127 @@ fn import_callable_analysis_records_mapped(
             return Err(referential("callable sparse expression authority references an absent expression"));
         }
         let expressions = import_analysis_map(expression_entries, &mut child, "callable expression rows are not canonical")?;
+        let mut static_application_entries = child.vector(record.static_applications.0.len()).map_err(allocation_error)?;
+        for row in &record.static_applications.0 {
+            let expression_id = |ordinal| -> Result<ExpressionId, ArtifactError> {
+                let id = ExpressionId::new(body, LocalExpressionId(ordinal));
+                if !expressions.contains_key(&id) { return Err(referential("callable application expression is absent")); }
+                Ok(id)
+            };
+            let mut arguments = child.vector(row.arguments.len()).map_err(allocation_error)?;
+            for argument in &row.arguments {
+                use telos_compiler_artifact::semantic::world::CallableStaticApplicationArgumentV1 as A;
+                use crate::static_definition::CheckedStaticApplicationArgument as B;
+                arguments.push(match argument {
+                    A::Value { parameter_index, expression } => B::Value { parameter_index: *parameter_index, expression: expression_id(*expression)? },
+                    A::Kinded { parameter_index, term } => B::Kinded { parameter_index: *parameter_index, term: relocation.ty(*term)? },
+                    A::KindedExpression { parameter_index, expression } => B::KindedExpression { parameter_index: *parameter_index, expression: expression_id(*expression)? },
+                });
+            }
+            static_application_entries.push((expression_id(row.expression)?, crate::static_definition::CheckedCallableStaticApplication {
+                source_range: crate::artifact::operational::import_source_range(&row.source)?,
+                target: import_stable_declaration_with_allocation_budget(&row.target, &mut child)?,
+                signature: crate::artifact::operational::import_static_definition_signature(&row.signature, relocation, store, &mut child)?,
+                arguments: child.boxed_slice(arguments).map_err(allocation_error)?,
+            }));
+        }
+        let static_applications = import_analysis_map(static_application_entries, &mut child, "callable static applications are not canonical")?;
+
+        let expression_id = |ordinal| -> Result<ExpressionId, ArtifactError> {
+            let id = ExpressionId::new(body, LocalExpressionId(ordinal));
+            if !expressions.contains_key(&id) {
+                return Err(referential("Tuple construction expression is absent"));
+            }
+            Ok(id)
+        };
+        let mut tuple_construction_entries = child.vector(record.tuple_constructions.0.len()).map_err(allocation_error)?;
+        for row in &record.tuple_constructions.0 {
+            use crate::checker::analysis::{
+                TupleConstructionContribution as C, TupleConstructionLabelEvidence as L, TupleExpansionAdmission as A,
+            };
+            use telos_compiler_artifact::semantic::world::{
+                CallableTupleConstructionContributionV1 as WC, CallableTupleConstructionLabelV1 as WL,
+                CallableTupleExpansionAdmissionV1 as WA, CallableTupleExpansionModeV1 as WM,
+            };
+            let mut contributions = child.vector(row.contributions.len()).map_err(allocation_error)?;
+            for contribution in &row.contributions {
+                contributions.push(match contribution {
+                    WC::Positional {
+                        source,
+                        value_expression,
+                        value_type,
+                    } => C::Positional {
+                        source_range: crate::artifact::operational::import_source_range(source)?,
+                        value_expression: expression_id(*value_expression)?,
+                        value_type: value_type.map(|value_type| relocation.ty(value_type)).transpose()?,
+                    },
+                    WC::Labeled {
+                        source,
+                        label,
+                        value_expression,
+                        value_type,
+                    } => {
+                        let label = match label {
+                            WL::Exact { symbol, key_expression } => L::Exact {
+                                symbol: child.string(symbol).map_err(allocation_error)?.into_boxed_str(),
+                                key_expression: key_expression.map(expression_id).transpose()?,
+                            },
+                            WL::Runtime { key_expression } => L::Runtime {
+                                key_expression: expression_id(*key_expression)?,
+                            },
+                        };
+                        C::Labeled {
+                            source_range: crate::artifact::operational::import_source_range(source)?,
+                            label,
+                            value_expression: expression_id(*value_expression)?,
+                            value_type: value_type.map(|value_type| relocation.ty(value_type)).transpose()?,
+                        }
+                    }
+                    WC::Expand {
+                        source,
+                        mode,
+                        value_expression,
+                        source_type,
+                        admission,
+                    } => {
+                        let mode = match mode {
+                            WM::Positional => telos_ast::ast::ExpansionMode::Positional,
+                            WM::Labeled => telos_ast::ast::ExpansionMode::Labeled,
+                            WM::Complete => telos_ast::ast::ExpansionMode::Complete,
+                        };
+                        let admission = match admission {
+                            WA::Tuple => A::Tuple,
+                            WA::LegacyPack => A::LegacyPack,
+                            WA::Record => A::Record,
+                            WA::Map => A::Map,
+                            WA::Iteration { item_type } => A::Iteration {
+                                item_type: relocation.ty(*item_type)?,
+                            },
+                        };
+                        C::Expand {
+                            source_range: crate::artifact::operational::import_source_range(source)?,
+                            mode,
+                            value_expression: expression_id(*value_expression)?,
+                            source_type: relocation.ty(*source_type)?,
+                            admission,
+                        }
+                    }
+                });
+            }
+            let root = expression_id(row.expression)?;
+            tuple_construction_entries.push((
+                root,
+                crate::checker::analysis::TupleConstructionResolution {
+                    source_expression: root,
+                    source_range: crate::artifact::operational::import_source_range(&row.source)?,
+                    result_type: row.result_type.map(|result_type| relocation.ty(result_type)).transpose()?,
+                    contributions: child.boxed_slice(contributions).map_err(allocation_error)?,
+                },
+            ));
+        }
+        let tuple_constructions =
+            import_analysis_map(tuple_construction_entries, &mut child, "callable Tuple construction rows are not canonical")?;
+
         let mut checked_case_result_bindings = child.vector(record.checked_case_result_bindings.0.len()).map_err(allocation_error)?;
         for result in &record.checked_case_result_bindings.0 {
             checked_case_result_bindings.push((
@@ -6986,8 +7181,10 @@ fn import_callable_analysis_records_mapped(
             existential_coercions: resolutions.existential_coercions,
             // Reachability is source-only evidence; artifacts carry none.
             unreachable_statements: Default::default(),
-            proof_predicates: Arc::new(crate::checker::proof_predicate::ProofPredicateResolutionIndex::new()),
+            proof_predicates: Default::default(),
+            static_applications: child.arc(static_applications).map_err(allocation_error)?,
             sequence_literals: resolutions.sequence_literals,
+            tuple_constructions: child.arc(tuple_constructions).map_err(allocation_error)?,
             associated_resolutions: resolutions.associated_resolutions,
             callable_reference_resolutions: resolutions.callable_reference_resolutions,
             family_applications: resolutions.family_applications,
@@ -7269,12 +7466,41 @@ fn import_static_callable_body_records(
         let static_constant_reads = evidence_importer.allocations.arc_slice(static_constant_reads).map_err(allocation_error)?;
         drop(evidence_importer);
 
+        let mut applications = child.vector(record.program.applications.rows.len()).map_err(allocation_error)?;
+        if record.program.applications.rows.len() != record.program.applications.expressions.len() {
+            return Err(referential("static callable application rows disagree"));
+        }
+        for (row, ordinal) in record.program.applications.rows.iter().zip(&record.program.applications.expressions) {
+            let (expression, checked) = analysis.static_applications.iter().find(|(id, _)| id.local.0 == *ordinal)
+                .ok_or_else(|| referential("static callable application lacks imported checked authority"))?;
+            let mut arguments = child.vector(row.arguments.len()).map_err(allocation_error)?;
+            for arg in &row.arguments {
+                match arg {
+                    telos_compiler_artifact::semantic::world::CanonicalStaticApplicationArgumentV1::Value { parameter_index } => {
+                        arguments.push(crate::static_definition::CanonicalStaticApplicationArgument::Value { parameter_index: *parameter_index });
+                    }
+                    _ => return Err(referential("unsupported portable callable application argument")),
+                }
+            }
+            let target = import_stable_declaration_with_allocation_budget(&row.target, &mut child)?;
+            let signature = crate::artifact::operational::import_static_definition_signature(&row.signature, type_relocation, store, &mut child)?;
+            let source_range = crate::artifact::operational::import_source_range(&row.source)?;
+            if target != checked.target || signature != checked.signature || source_range != checked.source_range {
+                return Err(referential("relocated executable callable application disagrees with checked authority"));
+            }
+            applications.push(crate::static_callable::StaticCallableApplicationSite {
+                expression: *expression, source_range, target, signature,
+                arguments: child.boxed_slice(arguments).map_err(allocation_error)?,
+            });
+        }
+
         let program = crate::static_callable::StaticCallableProgram {
             callable: callable.clone_with_allocation_budget(&mut child).map_err(allocation_error)?,
             parameter_count: record.program.parameter_count,
             local_count: record.program.local_count,
             root,
             calls: child.arc_slice(calls).map_err(allocation_error)?,
+            applications: child.arc_slice(applications).map_err(allocation_error)?,
             patterns: child.arc_slice(patterns).map_err(allocation_error)?,
             static_constant_reads,
         };
@@ -9394,6 +9620,49 @@ fn validate_and_import_semantic_world_inner_scoped(
         allocations,
     )?;
     let static_constants = import_static_constant_owners(&world.static_constants, &static_relocation, &type_relocation, allocations)?;
+    // A relocated candidate is not executable authority. Recheck the exact
+    // selected declaration when it is present in the admitted prefix, and
+    // reject contradictions that the representation-only calculus can prove.
+    // Missing declaration-backed inhabitance information remains unresolved.
+    {
+        use crate::core_surface::tuple_calls::TupleAtSourceKey;
+        use crate::types::outcome::{CancellationToken, QueryBudget};
+        use crate::types::tuple_calculus::{CalculusControl, Observation};
+        let mut budget = QueryBudget::new(limits.max_semantic_entries_per_family as u64);
+        budget.max_type_depth = budget.max_type_depth.min(u16::try_from(limits.max_recursion_depth).unwrap_or(u16::MAX));
+        let cancel = CancellationToken::new();
+        for analysis in callable_analyses.values() {
+            for expression in analysis.expressions.values() {
+                let Some(candidate) = &expression.tuple_at_source_observation else { continue; };
+                let contract = candidate.contract();
+                if let Some(signature) = callable_signatures.get(contract.callable())
+                    .or_else(|| upstream_callable_signatures.iter().rev().find_map(|table| table.get(contract.callable())))
+                {
+                    if !contract.matches_current_declaration(&type_store, signature) {
+                        return Err(referential("Tuple at candidate disagrees with admitted declaration revision"));
+                    }
+                }
+                let TupleAtSourceKey::Exact { value, .. } = candidate.key() else { continue; };
+                let mut control = CalculusControl { budget: &mut budget, cancel: &cancel, authority: None };
+                let facts = contract.observe_integer(&mut type_store, candidate.receiver(), &value.to_bigint(), &mut control)
+                    .map_err(|terminal| referential(format!("Tuple at candidate replay failed: {terminal:?}")))?;
+                match (facts, candidate.result()) {
+                    // An intrinsic-only replay may lack nominal inhabitance
+                    // authority. It cannot promote or disprove such a row.
+                    (Observation::Symbolic, _) => {}
+                    (Observation::Resolved(facts), Some(Observation::Resolved(stored)))
+                        if facts.payload == stored.payload()
+                            && facts.presence == stored.presence()
+                            && facts.slot == stored.slot() => {}
+                    (Observation::Uninhabited, Some(Observation::Uninhabited)) => {}
+                    // A conservative symbolic source result is not a proof
+                    // of an incompatible concrete result.
+                    (_, Some(Observation::Symbolic)) => {}
+                    _ => return Err(referential("Tuple at candidate contradicts intrinsic lookup replay")),
+                }
+            }
+        }
+    }
     let module_static_bindings = import_module_static_binding_indexes(&world.module_static_bindings, &world.callable_analyses, &type_relocation, allocations)?;
     record_import_allocation_diagnostic_stage(15, allocations);
     import_stage!(ArtifactSemanticImportFormalProjection);
@@ -12163,6 +12432,7 @@ mod tests {
                 variant_values: vec![],
                 pack_backings: vec![],
                 packs: vec![],
+                tuple_lanes: Default::default(),
             },
             static_definitions: vec![],
             static_constants: vec![],

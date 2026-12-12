@@ -628,7 +628,18 @@ fn data_case_rename_invalidates_constant_and_matches_cold_analysis() {
 fn changing_data_capability_rechecks_unchanged_construction() {
     use telos_semantic::static_constant::StaticConstantId;
 
-    let module = module();
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.telos"), "").unwrap();
+    let mut projects = telos_modules::ProjectUniverse::new();
+    let project = projects.load_synthetic_root("test", root.path(), "main").unwrap();
+    let module = ModuleId::resolved(project, ModulePath::from_components(vec![ModuleComponent::from_identifier("main").unwrap()]));
+    let projects = std::sync::Arc::new(projects);
+    let input = |source: &str, generation: u64| {
+        let input = single_module_input(module.clone(), source, generation);
+        let mut linked = (*input.linked).clone();
+        linked.universe = projects.clone();
+        telos_semantic::workspace::SemanticWorkspaceInput::new(std::sync::Arc::new(linked), input.sources, generation)
+    };
     let id = StaticConstantId::new(module.clone(), "answer");
     let suffix = "data Sample(_ value: Int)\nconst answer = Sample(42)\nconst other = 7\n";
     let enabled = format!("const {suffix}");
@@ -637,10 +648,10 @@ fn changing_data_capability_rechecks_unchanged_construction() {
 
     for (index, (source, expected)) in [(&enabled[..], true), (suffix, false), (&enabled, true)].into_iter().enumerate() {
         let updated = session
-            .update(single_module_input(module.clone(), source, index as u64 + 1))
+            .update(input(source, index as u64 + 1))
             .expect("incremental analysis");
         let cold = SemanticWorkspaceSession::new()
-            .update(single_module_input(module.clone(), source, 1))
+            .update(input(source, 1))
             .expect("cold analysis");
         for snapshot in [&updated.snapshot, &cold.snapshot] {
             assert_eq!(snapshot.static_constant(&id).is_some_and(|product| product.is_successful()), expected);
@@ -1288,4 +1299,114 @@ class Transformer {
         "Incremental and cold mapped return types must match"
     );
     assert_eq!(res_b_inc.snapshot.store.format_type(ret_inc), "(Option<Int>, name: Option<String>)");
+}
+
+#[test]
+fn stable_tuple_g3_nominal_inhabitance_edit_matches_cold_signature() {
+    let module = module();
+    let source = |payload| format!("data Payload(_ value: {payload})\nclass Probe {{\n  pick(_ x: (Int, *: Payload)::At<1>) -> (Int, *: Payload)::At<1> {{ x }}\n}}\n");
+    let mut session = SemanticWorkspaceSession::new();
+    let check = |snapshot: &telos_semantic::SemanticSnapshot, expected: &str| {
+        assert!(!snapshot.has_errors(), "{:?}", snapshot.diagnostics);
+        let (_, signature) = snapshot.callable_signatures.iter()
+            .find(|(id, _)| id.owner == DeclarationId::new(module.clone(), "Probe".into()) && id.selector.encode() == "pick(_)")
+            .expect("checked pick signature");
+        let result = signature.declared_return.canonical_type().unwrap();
+        assert_eq!(snapshot.store.format_type(result), expected);
+    };
+    let before = session.update(single_module_input(module.clone(), &source("Int"), 1)).unwrap();
+    check(&before.snapshot, "Payload");
+    let updated = session.update(single_module_input(module.clone(), &source("Never"), 2)).unwrap();
+    check(&updated.snapshot, "Never");
+    let cold = SemanticWorkspaceSession::new().update(single_module_input(module.clone(), &source("Never"), 1)).unwrap();
+    check(&cold.snapshot, "Never");
+}
+
+#[test]
+fn stable_tuple_g3_published_nominal_inhabitance_edit_matches_cold() {
+    use telos_semantic::types::ProjectionNormalizationResult;
+    let module = module();
+    let source = |payload| format!("data Payload(_ value: {payload})\nclass Probe {{\n  pick(_ x: (Int, *: Payload)::At<1>) -> (Int, *: Payload)::At<1> {{ x }}\n}}\n");
+    let mut session = SemanticWorkspaceSession::new();
+    let check = |snapshot: &telos_semantic::SemanticSnapshot, expected: &str| {
+        assert!(!snapshot.has_errors(), "{:?}", snapshot.diagnostics);
+        let (_, signature) = snapshot.callable_signatures.iter()
+            .find(|(id, _)| id.owner == DeclarationId::new(module.clone(), "Probe".into()) && id.selector.encode() == "pick(_)")
+            .expect("checked pick signature");
+        let result = signature.declared_return.canonical_type().unwrap();
+        let ProjectionNormalizationResult::Normalized(result) = snapshot.normalize_projection_type(result) else {
+            panic!("published snapshot must normalize nominal inhabitance");
+        };
+        assert_eq!(snapshot.store.format_type(result), expected);
+    };
+    let before = session.update(single_module_input(module.clone(), &source("Int"), 1)).unwrap();
+    check(&before.snapshot, "Payload");
+    let updated = session.update(single_module_input(module.clone(), &source("Never"), 2)).unwrap();
+    check(&updated.snapshot, "Never");
+    let cold = SemanticWorkspaceSession::new().update(single_module_input(module.clone(), &source("Never"), 1)).unwrap();
+    check(&cold.snapshot, "Never");
+}
+
+#[test]
+fn stable_tuple_g3_cross_module_transitive_inhabitance_replays_exact_owners() {
+    use std::sync::Arc;
+    use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
+    use telos_semantic::db::QueryKey;
+
+    let root = tempfile::tempdir().expect("temporary semantic project");
+    std::fs::write(root.path().join(".telos"), "").unwrap();
+    let provider_path = root.path().join("provider.telos");
+    let consumer_path = root.path().join("consumer.telos");
+    // Reverse source order: a product's nominal references require shells,
+    // not early inhabitation of its payload.
+    let provider = |payload| format!("data Outer(_ inner: Inner)\ndata Inner(_ value: {payload})\nexport Outer\n");
+    let consumer = "from .provider import Outer\nclass Probe {\n  pick(_ x: (Int, *: Outer)::At<1>) -> (Int, *: Outer)::At<1> { x }\n}\n";
+    std::fs::write(&provider_path, provider("Int")).unwrap();
+    std::fs::write(&consumer_path, consumer).unwrap();
+    let overlay = |path: &std::path::Path, text: &str, revision| WorkspaceSourceBatchMutation::SetOverlay {
+        source: SourceLocation {
+            source_id: SourceId(path.to_string_lossy().into()),
+            display_path: path.to_path_buf(),
+        },
+        text: Arc::from(text),
+        revision: SourceRevision(revision),
+        recovered_program: None,
+    };
+    let check = |session: &SemanticWorkspaceSession, snapshot: &telos_semantic::SemanticSnapshot, expected: &str| {
+        assert!(!snapshot.has_errors(), "{:?}", snapshot.diagnostics);
+        let consumer = snapshot.module_for_display_path(&consumer_path).expect("consumer module");
+        let provider = snapshot.module_for_display_path(&provider_path).expect("provider module");
+        let (callable, signature) = snapshot.callable_signatures.iter()
+            .find(|(id, _)| id.owner == DeclarationId::new(consumer.clone(), "Probe".into()) && id.selector.encode() == "pick(_)")
+            .expect("checked pick signature");
+        assert_eq!(snapshot.store.format_type(signature.declared_return.canonical_type().unwrap()), expected);
+        let key = QueryKey::CallableDeclarationContract(callable.clone());
+        let edges = session.db().index().dependencies_of(&key).expect("contract dependencies");
+        for owner in ["Outer", "Inner"] {
+            let dependency = QueryKey::DataDeclaration(DeclarationId::new(provider.clone(), owner.into()));
+            let fingerprint = session.db().dependency_fingerprint(&dependency).expect("current data owner");
+            assert!(edges.iter().any(|edge| edge.dependency == dependency && edge.observed_fingerprint == fingerprint), "missing exact edge {dependency:?}");
+        }
+    };
+    let mut session = SemanticWorkspaceSession::new();
+    let initial = session.apply_module_mutations([
+        overlay(&provider_path, &provider("Int"), 1),
+        overlay(&consumer_path, consumer, 1),
+    ]).unwrap();
+    check(&session, &initial.snapshot, "Outer");
+    for (revision, payload, expected) in [(2, "Never", "Never"), (3, "Int", "Outer")] {
+        let warm = session.apply_module_mutations([overlay(&provider_path, &provider(payload), revision)]).unwrap();
+        check(&session, &warm.snapshot, expected);
+        let mut cold = SemanticWorkspaceSession::new();
+        let result = cold.apply_module_mutations([
+            overlay(&provider_path, &provider(payload), 1),
+            overlay(&consumer_path, consumer, 1),
+        ]).unwrap();
+        check(&cold, &result.snapshot, expected);
+    }
+    // The initial snapshot remains immutable after all subsequent revisions.
+    let (_, initial_signature) = initial.snapshot.callable_signatures.iter()
+        .find(|(id, _)| id.try_declaration_owner().is_some_and(|owner| owner.name.as_ref() == "Probe") && id.selector.encode() == "pick(_)")
+        .unwrap();
+    assert_eq!(initial.snapshot.store.format_type(initial_signature.declared_return.canonical_type().unwrap()), "Outer");
 }

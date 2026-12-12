@@ -83,6 +83,18 @@ pub struct StaticCallablePattern {
     pub bindings: Box<[(BindingId, u32)]>,
 }
 
+/// An application row owned by a static callable program. The program's
+/// CallableId and row ordinal jointly identify it; declaration-owned static
+/// body identities are intentionally not reused.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StaticCallableApplicationSite {
+    pub expression: ExpressionId,
+    pub source_range: SourceRange,
+    pub target: crate::identity::DeclarationId,
+    pub signature: crate::static_definition::StaticDefinitionSignature,
+    pub arguments: Box<[crate::static_definition::CanonicalStaticApplicationArgument]>,
+}
+
 /// Executable static program of one Telos-bodied callable.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StaticCallableProgram {
@@ -96,6 +108,8 @@ pub struct StaticCallableProgram {
     pub root: OperationalNode,
     /// Checked call sites, indexed by [`OperationalNode::Call::site`].
     pub calls: Arc<[StaticCallSite]>,
+    /// Owner-local application rows for OperationalNode::StaticApplication.
+    pub applications: Arc<[StaticCallableApplicationSite]>,
     /// Checked `match` patterns, indexed by [`OperationalMatchArm::pattern`].
     pub patterns: Arc<[StaticCallablePattern]>,
     /// Module `const` bindings read by the body.
@@ -337,6 +351,7 @@ pub fn lower_callable(
             local_count: lowerer.local_count,
             root,
             calls: lowerer.calls.into(),
+            applications: lowerer.applications.into(),
             patterns: lowerer.patterns.into(),
             static_constant_reads: lowerer.static_constant_reads.into_iter().collect::<Vec<_>>().into(),
         })),
@@ -358,6 +373,7 @@ struct Lowerer<'a> {
     parameter_count: u32,
     local_count: u32,
     calls: Vec<StaticCallSite>,
+    applications: Vec<StaticCallableApplicationSite>,
     patterns: Vec<StaticCallablePattern>,
     static_constant_reads: BTreeSet<SymbolId>,
 }
@@ -393,6 +409,7 @@ impl<'a> Lowerer<'a> {
             parameter_count,
             local_count: 0,
             calls: Vec::new(),
+            applications: Vec::new(),
             patterns: Vec::new(),
             static_constant_reads: BTreeSet::new(),
         }
@@ -612,7 +629,13 @@ impl<'a> Lowerer<'a> {
                     Err((*range, StaticBlockReason::Construct("a class field")))
                 }
             }
-            Expr::TypeForm(_) => {
+            Expr::TypeForm(annotation) => {
+                if let Some(node) = self.lower_static_application(annotation)? {
+                    return Ok(node);
+                }
+                if let Some(binding) = self.binding_read_at(expr.range()) {
+                    return self.lower_binding(expr.range(), binding);
+                }
                 if let Some(predicate) = self.proof_predicate_at(expr.range())? {
                     return Ok(OperationalNode::ProofPredicate {
                         goal: predicate.goal.clone(),
@@ -870,6 +893,64 @@ impl<'a> Lowerer<'a> {
             scrutinee: Box::new(scrutinee),
             arms,
         })
+    }
+
+    /// Lower a checked value-domain application. Kinded-expression arguments
+    /// need an additional result-lane/owner contract and remain blocked in
+    /// this source-local tranche.
+    fn lower_static_application(&mut self, annotation: &telos_ast::ast::TypeAnnotation) -> Result<Option<OperationalNode>, (SourceRange, StaticBlockReason)> {
+        use crate::static_definition::{CheckedStaticApplicationArgument as A, CanonicalStaticApplicationArgument as C};
+        use telos_ast::ast::{GenericArgumentSyntax, TypeAnnotationExpr};
+        let range = annotation.range;
+        let mut rows = self.analyses_at(range).iter().filter_map(|analysis| {
+            self.analysis.static_applications.get(&analysis.id).map(|row| (analysis.id, row.clone(), analysis.status.clone()))
+        });
+        let Some((expression, row, status)) = rows.next() else { return Ok(None) };
+        if rows.next().is_some() {
+            return Err((range, StaticBlockReason::AmbiguousAuthority));
+        }
+        if !matches!(status, crate::checker::analysis::AnalysisStatus::Ready)
+            || row.source_range != range
+            || !matches!(row.signature.result_domain, crate::static_domain::StaticValueDomain::ValueType(_))
+        {
+            return Err((range, StaticBlockReason::MissingAuthority));
+        }
+        let TypeAnnotationExpr::Application { arguments: syntax, .. } = &annotation.expr else {
+            return Err((range, StaticBlockReason::MissingAuthority));
+        };
+        if syntax.len() != row.arguments.len() || syntax.len() != row.signature.parameters.len() {
+            return Err((range, StaticBlockReason::MissingAuthority));
+        }
+        let mut arguments = Vec::with_capacity(syntax.len());
+        let mut checked_arguments = Vec::with_capacity(syntax.len());
+        for (index, (argument, syntax)) in row.arguments.iter().zip(syntax).enumerate() {
+            let A::Value { parameter_index, expression } = argument else {
+                return Err((range, StaticBlockReason::Construct("a kinded static application argument")));
+            };
+            let checked = self.analysis.expressions.get(expression).ok_or((range, StaticBlockReason::MissingAuthority))?;
+            if *parameter_index as usize != index
+                || !matches!(checked.status, crate::checker::analysis::AnalysisStatus::Ready)
+                || checked.range != syntax.range()
+                || !matches!(row.signature.parameters[index].domain, crate::static_domain::StaticValueDomain::ValueType(_))
+            {
+                return Err((range, StaticBlockReason::MissingAuthority));
+            }
+            let node = match syntax {
+                GenericArgumentSyntax::Value(expr) => self.lower_expr(expr)?,
+                GenericArgumentSyntax::Single(annotation) => {
+                    self.lower_expr(&Expr::TypeForm(Box::new(annotation.clone())))?
+                }
+                _ => return Err((range, StaticBlockReason::MissingAuthority)),
+            };
+            arguments.push(node);
+            checked_arguments.push(C::Value { parameter_index: *parameter_index });
+        }
+        let ordinal = u32::try_from(self.applications.len()).map_err(|_| (range, StaticBlockReason::Construct("too many static applications")))?;
+        self.applications.push(StaticCallableApplicationSite {
+            expression, source_range: range, target: row.target, signature: row.signature,
+            arguments: checked_arguments.into_boxed_slice(),
+        });
+        Ok(Some(OperationalNode::StaticApplication { application_ordinal: ordinal, arguments }))
     }
 
     /// Select an exact checker-denoted type form, never guess from source names.
@@ -1268,26 +1349,36 @@ pub fn expression_call_targets<'e>(expressions: impl IntoIterator<Item = &'e Exp
         .collect()
 }
 
-/// Module `const` bindings read by any program reachable from `roots`.
-///
-/// An assumed trait dispatch may execute any witness of its requirement, so
-/// `witnesses` over-approximates its targets.
-pub fn reachable_static_constant_reads(
+/// Reachable checked programs and their module constant reads. This is a
+/// conservative executable closure, not a trace of branches actually taken.
+#[derive(Default)]
+pub(crate) struct StaticCallableFrontier {
+    pub bodies: BTreeSet<CallableId>,
+    pub constant_reads: BTreeSet<SymbolId>,
+}
+
+pub(crate) fn reachable_static_callable_frontier(
     roots: impl IntoIterator<Item = CallableId>,
     table: &StaticCallableProgramTable,
     witnesses: &dyn Fn(&crate::traits::TraitRequirementId) -> Vec<CallableId>,
-) -> BTreeSet<SymbolId> {
-    let mut reads = BTreeSet::new();
+) -> StaticCallableFrontier {
+    let mut frontier = StaticCallableFrontier::default();
     let mut visited = BTreeSet::new();
     let mut pending = roots.into_iter().collect::<Vec<_>>();
     while let Some(callable) = pending.pop() {
         if !visited.insert(callable.clone()) {
             continue;
         }
-        let Some(StaticCallableLowering::Program(program)) = table.get(&callable) else {
+        let Some(lowering) = table.get(&callable) else {
             continue;
         };
-        reads.extend(program.static_constant_reads.iter().cloned());
+        // A blocked lowering is also source-dependent: an edit may make
+        // the same callable eligible without changing its signature.
+        frontier.bodies.insert(callable);
+        let StaticCallableLowering::Program(program) = lowering else {
+            continue;
+        };
+        frontier.constant_reads.extend(program.static_constant_reads.iter().cloned());
         for site in program.calls.iter() {
             pending.push(site.target.clone());
             if let StaticCallDispatch::Assumed { requirement, .. } = &site.dispatch {
@@ -1295,7 +1386,180 @@ pub fn reachable_static_constant_reads(
             }
         }
     }
-    reads
+    frontier
+}
+
+/// One exact owner in the conservative mixed execution graph.
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub(crate) enum StaticExecutionOwner {
+    Definition(crate::identity::DeclarationId),
+    Callable(CallableId),
+}
+
+/// A single owner's outgoing executable edges and constant reads. Used by
+/// both acquisition and the post-acquisition bulk walk.
+#[derive(Default)]
+pub(crate) struct StaticExecutionEdges {
+    pub definitions: BTreeSet<crate::identity::DeclarationId>,
+    pub calls: Vec<StaticCallSite>,
+    pub constant_reads: BTreeSet<SymbolId>,
+}
+
+impl StaticExecutionEdges {
+    pub(crate) fn owners(&self, witnesses: &dyn Fn(&crate::traits::TraitRequirementId) -> Vec<CallableId>) -> BTreeSet<StaticExecutionOwner> {
+        let mut owners = self.definitions.iter().cloned().map(StaticExecutionOwner::Definition).collect::<BTreeSet<_>>();
+        for site in &self.calls {
+            owners.insert(StaticExecutionOwner::Callable(site.target.clone()));
+            if let StaticCallDispatch::Assumed { requirement, .. } = &site.dispatch {
+                owners.extend(witnesses(requirement).into_iter().map(StaticExecutionOwner::Callable));
+            }
+        }
+        owners
+    }
+
+    pub(crate) fn has_assumed_calls(&self) -> bool {
+        self.calls.iter().any(|site| !matches!(site.dispatch, StaticCallDispatch::Exact))
+    }
+}
+
+fn checked_execution_calls<'e>(expressions: impl IntoIterator<Item = &'e ExpressionAnalysis>) -> Vec<StaticCallSite> {
+    expressions.into_iter().filter_map(|expression| {
+        match checked_call(expression, expression.range) {
+            Ok(CheckedCall::Site(site)) => Some(site),
+            _ => None,
+        }
+    }).collect()
+}
+
+pub(crate) fn static_expression_execution_edges(checked: &crate::static_constant::CheckedStaticExpression) -> StaticExecutionEdges {
+    StaticExecutionEdges {
+        definitions: checked.static_applications.iter().map(|site| site.target.clone()).collect(),
+        calls: checked_execution_calls(checked.expressions.values()),
+        constant_reads: Default::default(), // Direct reads are acquired separately.
+    }
+}
+
+pub(crate) fn static_definition_execution_edges(product: &crate::static_definition::StaticDefinitionProduct) -> StaticExecutionEdges {
+    if let Some(body) = &product.checked_body {
+        StaticExecutionEdges {
+            definitions: body.static_applications.iter().map(|site| site.target.clone()).collect(),
+            calls: checked_execution_calls(body.expressions.values().filter(|expression| {
+                // Checked intrinsic rows carry their own authority.
+                !body.static_operations.get(&expression.id).is_some_and(|op| expression.callable.as_ref() == Some(&op.callable))
+            })),
+            constant_reads: body.static_constant_reads.iter().cloned().collect(),
+        }
+    } else if let Some(program) = &product.canonical_program {
+        StaticExecutionEdges {
+            definitions: program.applications.iter().map(|site| site.target.clone()).collect(),
+            constant_reads: program.static_constant_reads.iter().cloned().collect(),
+            ..Default::default()
+        }
+    } else {
+        Default::default()
+    }
+}
+
+pub(crate) fn static_callable_execution_edges(lowering: &StaticCallableLowering) -> StaticExecutionEdges {
+    match lowering {
+        StaticCallableLowering::Program(program) => StaticExecutionEdges {
+            definitions: program.applications.iter().map(|site| site.target.clone()).collect(),
+            calls: program.calls.to_vec(),
+            constant_reads: program.static_constant_reads.iter().cloned().collect(),
+        },
+        StaticCallableLowering::Blocked(_) => Default::default(),
+    }
+}
+
+/// Unified local definition/callable closure. The conservative reachability
+/// graph is not a runtime trace: recursive owners are visited at most once.
+#[derive(Default)]
+pub(crate) struct StaticExecutionFrontier {
+    pub definitions: BTreeSet<crate::identity::DeclarationId>,
+    pub bodies: BTreeSet<CallableId>,
+    pub constant_reads: BTreeSet<SymbolId>,
+}
+
+impl StaticExecutionFrontier {
+    pub(crate) fn record(&mut self, owner: StaticExecutionOwner, reads: BTreeSet<SymbolId>) {
+        match owner {
+            StaticExecutionOwner::Definition(id) => { self.definitions.insert(id); }
+            StaticExecutionOwner::Callable(id) => { self.bodies.insert(id); }
+        }
+        self.constant_reads.extend(reads);
+    }
+}
+
+pub(crate) fn reachable_static_execution_frontier(
+    checked: &crate::static_constant::CheckedStaticExpression,
+    definitions: &crate::static_definition::StaticDefinitionTable,
+    programs: &StaticCallableProgramTable,
+    witnesses: &dyn Fn(&crate::traits::TraitRequirementId) -> Vec<CallableId>,
+) -> StaticExecutionFrontier {
+    let mut pending = static_expression_execution_edges(checked).owners(witnesses);
+    let mut visited = BTreeSet::new();
+    let mut frontier = StaticExecutionFrontier::default();
+    while let Some(owner) = pending.pop_first() {
+        if !visited.insert(owner.clone()) { continue; }
+        let edges = match &owner {
+            StaticExecutionOwner::Definition(id) => definitions.get(id).map_or_else(StaticExecutionEdges::default, |product| static_definition_execution_edges(product)),
+            StaticExecutionOwner::Callable(id) => {
+                let Some(program) = programs.get(id) else { continue };
+                static_callable_execution_edges(program)
+            }
+        };
+        pending.extend(edges.owners(witnesses).into_iter().filter(|owner| !visited.contains(owner)));
+        frontier.record(owner, edges.constant_reads);
+    }
+    frontier
+}
+
+pub(crate) fn merge_execution_frontier(
+    checked: &mut crate::static_constant::CheckedStaticConstantInitializer,
+    frontier: StaticExecutionFrontier,
+) {
+    if !frontier.definitions.is_empty() {
+        let mut dependencies = checked.dependencies.to_vec();
+        dependencies.extend(frontier.definitions.into_iter().map(crate::checker::analysis::SemanticDependency::StaticDefinition));
+        dependencies.sort();
+        dependencies.dedup();
+        checked.expression.dependencies = dependencies.into();
+    }
+    merge_execution_constant_reads(checked, frontier.constant_reads);
+}
+
+/// Module `const` bindings read by any program reachable from `roots`.
+pub fn reachable_static_constant_reads(
+    roots: impl IntoIterator<Item = CallableId>,
+    table: &StaticCallableProgramTable,
+    witnesses: &dyn Fn(&crate::traits::TraitRequirementId) -> Vec<CallableId>,
+) -> BTreeSet<SymbolId> {
+    reachable_static_callable_frontier(roots, table, witnesses).constant_reads
+}
+
+/// Merge executable constant reads into the checked initializer's canonical
+/// semantic dependencies. Both acquisition phases use the same evidence.
+pub(crate) fn merge_execution_constant_reads(
+    checked: &mut crate::static_constant::CheckedStaticConstantInitializer,
+    reads: BTreeSet<SymbolId>,
+) {
+    if reads.is_empty() {
+        return;
+    }
+    let mut dependencies = checked.dependencies.to_vec();
+    let mut constant_reads = checked.static_constant_reads.to_vec();
+    for symbol in reads {
+        dependencies.push(crate::checker::analysis::SemanticDependency::StaticConstant(
+            crate::static_constant::StaticConstantId(symbol.clone()),
+        ));
+        constant_reads.push(symbol);
+    }
+    dependencies.sort();
+    dependencies.dedup();
+    constant_reads.sort();
+    constant_reads.dedup();
+    checked.expression.dependencies = dependencies.into();
+    checked.expression.static_constant_reads = constant_reads.into();
 }
 
 /// Why a lowered callable is not static-eligible (§15.1, greatest fixpoint).

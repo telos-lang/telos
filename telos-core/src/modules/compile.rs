@@ -982,6 +982,18 @@ impl<'a> RuntimeMetadataTypeOwnerCollector<'a> {
                     self.add_type(member);
                 }
             }
+            TypeData::OpenTypePack { fixed, remainder } => {
+                for member in fixed.iter().copied() {
+                    self.add_type(member);
+                }
+                self.add_tuple_remainder(*remainder);
+            }
+            TypeData::OpenLabeledTypePack { fixed, remainder } => {
+                for member in fixed.iter() {
+                    self.add_type(member.element);
+                }
+                self.add_tuple_remainder(*remainder);
+            }
             TypeData::Tuple(tuple) => {
                 for element in tuple.elements.iter() {
                     self.add_type(element.ty);
@@ -1151,6 +1163,22 @@ impl<'a> RuntimeMetadataTypeOwnerCollector<'a> {
                     self.add_scoped_type(member);
                 }
             }
+            ScopedTypeData::OpenTypePack { fixed, remainder } => {
+                for member in fixed.iter().copied() {
+                    self.add_scoped_type(member);
+                }
+                if let telos_semantic::types::type_lambda::ScopedPackRemainder::Typed(ty) = remainder {
+                    self.add_scoped_type(*ty);
+                }
+            }
+            ScopedTypeData::OpenLabeledTypePack { fixed, remainder } => {
+                for member in fixed.iter() {
+                    self.add_scoped_type(member.element);
+                }
+                if let telos_semantic::types::type_lambda::ScopedPackRemainder::Typed(ty) = remainder {
+                    self.add_scoped_type(*ty);
+                }
+            }
             ScopedTypeData::Tuple(elements) => {
                 for element in elements.iter() {
                     self.add_scoped_type(element.ty);
@@ -1198,7 +1226,7 @@ impl<'a> RuntimeMetadataTypeOwnerCollector<'a> {
                 }
                 self.add_scoped_type(callable.return_type);
             }
-            ScopedTypeData::Pack(pack) => {
+            ScopedTypeData::Pack(pack) | ScopedTypeData::OpenTuple(pack) => {
                 for element in pack.elements.iter() {
                     self.add_scoped_type(element.ty);
                 }
@@ -1519,6 +1547,7 @@ pub(super) fn runtime_metadata_type_requirements(
             for expression in analysis.expressions.values() {
                 let mut carrier_roots = BTreeSet::new();
                 super::semantic_lowering::collect_runtime_test_carrier_roots(&snapshot.store, expression, &mut carrier_roots);
+                super::semantic_lowering::collect_tuple_at_literal_roots(expression, &mut carrier_roots);
                 roots.extend(carrier_roots.into_iter().map(|ty| (module.clone(), expression.range, ty)));
             }
             for literal in analysis.sequence_literals.values() {
@@ -3405,6 +3434,7 @@ impl ProgramCompiler {
                         type_test_targets.insert(transform);
                     }
                     super::semantic_lowering::collect_runtime_test_carrier_roots(&analyzed.semantic.store, expression, &mut type_test_targets);
+                    super::semantic_lowering::collect_tuple_at_literal_roots(expression, &mut type_test_targets);
                 }
             }
             if let Some(source) = analyzed.sources.get(id) {

@@ -2797,6 +2797,11 @@ impl VM {
             (selector_sym, base_sym, kind, family_gateway, std::borrow::Cow::Owned(layout), send_site)
         };
         let layout = layout_owned.as_ref();
+        let checked_tuple_at = send_site.as_ref().and_then(|site| site.tuple_at()).is_some();
+        if checked_tuple_at && (arity != 1 || self.resolve_symbol(selector_sym) != "at(_)" || family_gateway.is_some()) {
+            return Err(RuntimeError::Internal("checked Tuple at site has an invalid invocation shape".into()).into());
+        }
+
 
         if matches!(family_gateway, Some(crate::chunk::PreparedFamilyGateway::CallMethod))
             && let Some(id) = receiver.as_obj()
@@ -2865,6 +2870,29 @@ impl VM {
         let type_environment = type_environment.unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
         let conformance_environment = conformance_environment.unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
         let caller_authority = self.current_caller_authority();
+
+        // A certified Tuple result cannot be supplied by a route, rest method,
+        // DNU handler or attributed replacement. Resolve in the captured world
+        // before entering any ordinary fallback path.
+        if checked_tuple_at {
+            let binding = dispatch_world.world().lookup_method(&self.heap, receiver_class, selector_sym)
+                .ok_or_else(|| RuntimeError::Internal("checked Tuple at site has no exact native binding".into()))?;
+            let super::dispatch_world::WorldMethodBinding::Direct(method) = &binding else {
+                return Err(RuntimeError::Internal("checked Tuple at site selected a non-direct binding".into()).into());
+            };
+            let method = *method;
+            if !crate::primitive::tuple::is_tuple_at_native_method(self, method) || self.heap.method(method).attribute_chain.is_some() {
+                return Err(RuntimeError::Internal("checked Tuple at site selected an unauthorized binding".into()).into());
+            }
+            if let Some(recipe) = call_environment {
+                self.validate_specialized_call(recipe, method)?;
+            }
+            return self.call_selected_method_at_site(
+                &receiver, method, arity, selector_sym, Some(layout.clone()), source_range,
+                caller_authority, type_environment, conformance_environment, send_site,
+                Some(super::send::SelectedSend { binding: &binding, world: Some(&dispatch_world) }),
+            );
+        }
 
         if let Some(method) = cached
             && !matches!(self.heap.method(method).kind, MethodKind::RouteHead)
@@ -5472,6 +5500,20 @@ impl VM {
                             continue;
                         }
                     }
+                }
+                Bytecode::GetTupleSlot { labeled, index } => {
+                    let receiver = self.pop()?;
+                    let tuple = crate::primitive::expect_tuple_view(self, &receiver)?;
+                    let index = index as usize;
+                    let positionals = tuple.positional_len();
+                    let absolute = if labeled {
+                        positionals.checked_add(index)
+                    } else {
+                        (index < positionals).then_some(index)
+                    };
+                    let value = absolute.and_then(|index| tuple.get(index))
+                        .ok_or_else(|| crate::error::RuntimeError::Internal("Tuple projection outside visible lane".into()))?;
+                    self.stack.push(value);
                 }
                 Bytecode::GetDataProductSlot(logical_index) => {
                     crate::vm_counter!(self, product.get_data_product_slot);

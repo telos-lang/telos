@@ -28,6 +28,7 @@ pub(crate) enum Inhabitation {
 struct DomainNode {
     constructors: Vec<Vec<TypeId>>,
     open: bool,
+    uncertain_constructor: bool,
 }
 
 /// Computes the least productive fixed point of one closed coverage domain.
@@ -47,6 +48,49 @@ pub(crate) fn check_inhabitation(
     control: &CheckerControl,
     metrics: &mut CoverageMetrics,
 ) -> Inhabitation {
+    check_inhabitation_impl(declarations, store, hierarchy, rigids, enum_table, data_table, subject, control, metrics, None)
+}
+
+/// Exact observation authority. Unlike coverage's conservative open-domain
+/// policy, an unknown constructor cannot witness a value.
+pub(crate) fn check_exact_inhabitation(
+    declarations: &DeclarationTypeTable,
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    enum_table: Option<&EnumSemanticTable>,
+    data_table: Option<&crate::data_semantics::DataSemanticTable>,
+    ty: TypeId,
+    control: &CheckerControl,
+    observe: &dyn Fn(&crate::identity::DeclarationId, bool),
+    observe_missing: Option<&dyn Fn(&crate::identity::DeclarationId)>,
+) -> Inhabitation {
+    check_inhabitation_impl(
+        declarations,
+        store,
+        hierarchy,
+        &mut RigidArena::new(),
+        enum_table,
+        data_table,
+        &CoverageSubject::canonical(ty),
+        control,
+        &mut CoverageMetrics::default(),
+        Some((observe, observe_missing)),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_inhabitation_impl(
+    declarations: &DeclarationTypeTable,
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    rigids: &mut RigidArena,
+    enum_table: Option<&EnumSemanticTable>,
+    data_table: Option<&crate::data_semantics::DataSemanticTable>,
+    subject: &CoverageSubject,
+    control: &CheckerControl,
+    metrics: &mut CoverageMetrics,
+    exact: Option<(&dyn Fn(&crate::identity::DeclarationId, bool), Option<&dyn Fn(&crate::identity::DeclarationId)>)>,
+) -> Inhabitation {
     let mut nodes = BTreeSet::new();
     let mut pending = vec![subject.canonical];
     let mut domains = BTreeMap::<TypeId, DomainNode>::new();
@@ -63,16 +107,136 @@ pub(crate) fn check_inhabitation(
         }
         let current = CoverageSubject::canonical(ty);
         metrics.constructor_decompositions += 1;
+        if let Some((observe, observe_missing)) = exact {
+            use crate::types::tuple_calculus::{Inhabitance, intrinsic_inhabitance};
+            match intrinsic_inhabitance(store, ty) {
+                Inhabitance::Inhabited => {
+                    domains.insert(
+                        ty,
+                        DomainNode {
+                            constructors: vec![vec![]],
+                            ..Default::default()
+                        },
+                    );
+                    continue;
+                }
+                Inhabitance::Empty => {
+                    domains.insert(ty, DomainNode::default());
+                    continue;
+                }
+                Inhabitance::Unresolved => {}
+            }
+
+            // Keep disjunctions explicit. Coverage's Open union fallback
+            // discards known productive alternatives, which is unsuitable here.
+            let direct = match store.get(ty) {
+                TypeData::Union(members) => Some(members.iter().map(|t| vec![*t]).collect::<Vec<_>>()),
+                TypeData::Record(row) => {
+                    let row = store.record_row(*row);
+                    if matches!(
+                        row.tail,
+                        crate::types::row::RecordRowTail::Closed | crate::types::row::RecordRowTail::Anonymous(_)
+                    ) {
+                        Some(vec![row.fields.iter().filter(|f| f.presence.is_required()).map(|f| f.ty).collect()])
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
+            if let Some(constructors) = direct {
+                for field in constructors.iter().flatten() {
+                    if let Err(report) = control.charge_step() {
+                        return Inhabitation::Blocked(BlockReason::BudgetExceeded(report));
+                    }
+                    pending.push(*field);
+                }
+                domains.insert(
+                    ty,
+                    DomainNode {
+                        constructors,
+                        ..Default::default()
+                    },
+                );
+                continue;
+            }
+            if let Some(owner) = store.nominal_origin_declaration(ty) {
+                let has_data = data_table.is_some_and(|t| t.data_info(owner).is_some());
+                let has_enum = enum_table.is_some_and(|t| t.enum_info(owner).is_some());
+                if has_data {
+                    observe(owner, false);
+                }
+                if has_enum {
+                    observe(owner, true);
+                }
+                if !has_data && !has_enum
+                    && let Some(observe_missing) = observe_missing
+                {
+                    observe_missing(owner);
+                }
+                // A branch proof may refine an abstract scrutinee, but that
+                // is not an unconditional witness for its original type.
+                let open = control.relation(|budget, cancellation| crate::static_value::membership::mentions_open_structure(store, ty, budget, cancellation));
+                use crate::static_value::membership::StaticMembership;
+                let open = match open {
+                    Ok(open) => open,
+                    Err(StaticMembership::Cancelled) => return Inhabitation::Blocked(BlockReason::UnknownType(UnknownReason::InferenceCancelled)),
+                    Err(StaticMembership::BudgetExceeded(report)) => return Inhabitation::Blocked(BlockReason::BudgetExceeded(report)),
+                    Err(_) => true,
+                };
+                let invalid_enum = enum_table.and_then(|t| t.enum_info(owner)).is_some_and(|info| {
+                    info.static_data.is_some()
+                        || info.variants.iter().any(|id| {
+                            enum_table
+                                .and_then(|t| t.variant_info(id))
+                                .is_none_or(|v| v.fields.iter().any(|f| f.declared_type.canonical_type().is_none()))
+                        })
+                });
+                let invalid_data = data_table.and_then(|t| t.data_info(owner)).is_some_and(|info| {
+                    info.components.iter().any(|c| c.declared_type.canonical_type().is_none())
+                });
+                // The legacy coverage List shortcut is spelling-based.
+                // Only the canonical owner may use it in exact proof mode.
+                let dependent_exact = match store.get(ty) {
+                    TypeData::ExactCase { variant, .. } => enum_table
+                        .and_then(|t| t.variant_info(store.variant_identity(*variant)))
+                        .is_some_and(|v| !v.case_environment.is_empty()),
+                    _ => false,
+                };
+                if open
+                    || invalid_enum
+                    || invalid_data
+                    || dependent_exact
+                    || (owner.name.as_ref() == "List" && *owner != crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::List))
+                {
+                    domains.insert(
+                        ty,
+                        DomainNode {
+                            open: true,
+                            ..Default::default()
+                        },
+                    );
+                    continue;
+                }
+            }
+        }
         let domain = match decompose_domain(declarations, store, hierarchy, rigids, enum_table, data_table, &current, control) {
             DomainDecomposition::Blocked(reason) => return Inhabitation::Blocked(reason),
             DomainDecomposition::Empty => DomainNode::default(),
             DomainDecomposition::Open => DomainNode {
                 constructors: Vec::new(),
                 open: true,
+                ..Default::default()
             },
             DomainDecomposition::Closed(cases) => {
                 let mut node = DomainNode::default();
                 for case in cases.iter() {
+                    if exact.is_some()
+                        && (case.fields.iter().any(CoverageSubject::contains_local_rigids) || case.case_instantiation.as_ref().is_some_and(|c| c.is_local()))
+                    {
+                        node.uncertain_constructor = true;
+                        continue;
+                    }
                     let fields = case.fields.iter().map(|field| field.canonical).collect::<Vec<_>>();
                     pending.extend(fields.iter().copied());
                     node.constructors.push(fields);
@@ -82,13 +246,21 @@ pub(crate) fn check_inhabitation(
             DomainDecomposition::Char => DomainNode {
                 constructors: vec![Vec::new()],
                 open: false,
+                ..Default::default()
             },
             DomainDecomposition::ClosedWithChar(cases) => {
                 let mut node = DomainNode {
                     constructors: vec![Vec::new()],
                     open: false,
+                    ..Default::default()
                 };
                 for case in cases.iter() {
+                    if exact.is_some()
+                        && (case.fields.iter().any(CoverageSubject::contains_local_rigids) || case.case_instantiation.as_ref().is_some_and(|c| c.is_local()))
+                    {
+                        node.uncertain_constructor = true;
+                        continue;
+                    }
                     let fields = case.fields.iter().map(|field| field.canonical).collect::<Vec<_>>();
                     pending.extend(fields.iter().copied());
                     node.constructors.push(fields);
@@ -134,18 +306,36 @@ pub(crate) fn check_inhabitation(
         if control.is_cancelled() {
             return Inhabitation::Blocked(BlockReason::UnknownType(UnknownReason::InferenceCancelled));
         }
+        if exact.is_some() {
+            if let Err(report) = control.charge_step() {
+                return Inhabitation::Blocked(BlockReason::BudgetExceeded(report));
+            }
+        }
         let Some(domain) = domains.get(&ty) else {
             continue;
         };
         let state = if domain.open {
-            terminal_inhabitation(store, ty)
+            if exact.is_some() {
+                match crate::types::tuple_calculus::intrinsic_inhabitance(store, ty) {
+                    crate::types::tuple_calculus::Inhabitance::Inhabited => Inhabitation::Inhabited,
+                    crate::types::tuple_calculus::Inhabitance::Empty => Inhabitation::Uninhabited,
+                    crate::types::tuple_calculus::Inhabitance::Unresolved => Inhabitation::Unknown,
+                }
+            } else {
+                terminal_inhabitation(store, ty)
+            }
         } else {
-            let mut saw_unknown = false;
+            let mut saw_unknown = domain.uncertain_constructor;
             let mut productive = false;
             for constructor in &domain.constructors {
                 let mut constructor_unknown = false;
                 let mut constructor_productive = true;
                 for field in constructor {
+                    if exact.is_some() {
+                        if let Err(report) = control.charge_step() {
+                            return Inhabitation::Blocked(BlockReason::BudgetExceeded(report));
+                        }
+                    }
                     match states.get(field).unwrap_or(&Inhabitation::Unknown) {
                         Inhabitation::Inhabited => {}
                         Inhabitation::Unknown => constructor_unknown = true,
@@ -157,7 +347,7 @@ pub(crate) fn check_inhabitation(
                     productive = true;
                     break;
                 }
-                saw_unknown |= constructor_unknown;
+                saw_unknown |= constructor_unknown && (exact.is_none() || constructor_productive);
             }
             if productive {
                 Inhabitation::Inhabited

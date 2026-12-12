@@ -70,6 +70,7 @@ pub enum MaterializeError {
     Runtime(RuntimeError),
 }
 
+
 impl From<RuntimeError> for MaterializeError {
     fn from(error: RuntimeError) -> Self {
         Self::Runtime(error)
@@ -1513,6 +1514,15 @@ impl Materializer<'_> {
                 crate::product::finish_tuple(self.vm, values, Vec::new())
                     .map_err(|error| MaterializeError::Runtime(RuntimeError::Internal(format!("static tuple materialization failed: {error:?}"))))?
             }
+            StaticValuePlan::LabeledTuple { positionals, labeled } => {
+                let positionals = positionals.iter().map(|value| self.static_value(value)).collect::<Outcome<Vec<_>>>()?;
+                let labeled = labeled
+                    .iter()
+                    .map(|(label, value)| Ok((self.vm.get_or_intern(label), self.static_value(value)?)))
+                    .collect::<Outcome<Vec<_>>>()?;
+                crate::product::finish_tuple(self.vm, positionals, labeled)
+                    .map_err(|error| MaterializeError::Runtime(RuntimeError::Internal(format!("static labeled Tuple materialization failed: {error:?}"))))?
+            }
             StaticValuePlan::Sequence { family, elements } => {
                 let values = elements.iter().map(|value| self.static_value(value)).collect::<Outcome<Vec<_>>>()?;
                 let object = match family {
@@ -2178,5 +2188,44 @@ impl Materializer<'_> {
                 self.variant(owner, "Arrow", vec![parameters, result])
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod labeled_tuple_materialization_tests {
+    use super::*;
+    use telos_type_meta::fingerprint::Fingerprint128;
+    use telos_type_meta::header::*;
+
+    #[test]
+    fn static_labeled_tuple_materializes_both_ordered_lanes() {
+        let bundle = SemanticMetadataBundle {
+            header: SemanticMetadataHeader {
+                schema_version: TYPE_METADATA_SCHEMA_VERSION, semantic_model_version: SEMANTIC_MODEL_VERSION,
+                producer: ProducerIdentity("test".into()), producer_version: "1".into(),
+                native_surface_schema_version: NATIVE_SURFACE_SCHEMA_VERSION, profile: MetadataProfile::RuntimePublic,
+                features: MetadataFeatures::default(), identity_scheme: ArtifactIdentityScheme::V1Standard,
+                source_fingerprint: Fingerprint128::ZERO, interface_fingerprint: Fingerprint128::ZERO,
+            },
+            kinds: Box::new([]), types: Box::new([]), scoped_types: Box::new([]), parameters: Box::new([]),
+            generic_signatures: Box::new([]), declarations: Box::new([]), static_domains: Box::new([]),
+            aliases: Box::new([]), callables: Box::new([]), fields: Box::new([]), module_roots: Box::new([]),
+            runtime_roots: Box::new([]), occurrences: Box::new([]), static_values: Box::new([]),
+            static_constants: Box::new([]), static_definitions: Box::new([]), extensions: Box::new([]),
+        };
+        let mut vm = VM::new_kernel();
+        let integer = |n| StaticValuePlan::Int(StaticInt::Small(n));
+        let plan = StaticValuePlan::LabeledTuple {
+            positionals: vec![integer(1), integer(2)],
+            labeled: vec![("x".into(), integer(3)), ("y".into(), integer(4))],
+        };
+        let value = Materializer { vm: &mut vm, bundle: &bundle, constructors: HashMap::new(), in_progress: HashSet::new() }
+            .static_value(&plan).unwrap();
+        let view = vm.tuple_view_value(value).expect("materialized Tuple");
+        assert_eq!(view.positionals(), vec![Value::int(1), Value::int(2)]);
+        let labeled = view.labeled_entries();
+        assert_eq!(labeled.iter().map(|(key, value)| (vm.interner.lookup(*key), *value)).collect::<Vec<_>>(),
+            vec![("x", Value::int(3)), ("y", Value::int(4))]);
+        assert!(vm.pack_view_value(value).is_none());
     }
 }

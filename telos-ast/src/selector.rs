@@ -6,6 +6,25 @@ pub use telos_common::selector::{
     Selector, SelectorBase, SelectorError, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot, decode_label_component, encode_label_component,
 };
 
+/// The exact Symbol spelling shared by semantic analysis, static evaluation
+/// and runtime lowering. Quoted/bare names are opaque Symbol identities, not
+/// necessarily selectors. A selector pattern is never an exact label.
+pub fn exact_symbol_spelling(kind: &crate::ast::SymbolLiteralKind) -> Result<String, SelectorError> {
+    use crate::ast::SymbolLiteralKind as S;
+    let slots = |labels: &[Option<String>]| {
+        labels.iter().map(|label| label.clone().map_or(SelectorSlot::Positional, SelectorSlot::Label))
+            .collect::<Vec<_>>().into_boxed_slice()
+    };
+    let selector = match kind {
+        S::Name(name) => return Ok(name.clone()),
+        S::Selector { name, labels } => Selector::method(name.clone(), slots(labels))?,
+        S::Subscript { labels, setter: false } => Selector::subscript_get(slots(labels))?,
+        S::Subscript { labels, setter: true } => Selector::subscript_set(slots(labels))?,
+        S::Pattern(_) => return Err(SelectorError::InvalidSyntax("selector pattern is not an exact Symbol".into())),
+    };
+    Ok(selector.encode())
+}
+
 fn selector_slot_from_parameter(param: &ParameterDef) -> SelectorSlot {
     match (&param.rest_mode, &param.label) {
         (RestMode::None, Some(label)) => SelectorSlot::Label(label.clone()),
@@ -260,5 +279,28 @@ pub fn selector_from_exact_case_target(variant_name: &str, payload_shape: Option
                 slots: Box::new([]),
             })
         }
+    }
+}
+
+#[cfg(test)]
+mod exact_symbol_tests {
+    use super::*;
+    use crate::ast::SymbolLiteralKind as S;
+
+    #[test]
+    fn stable_tuple_exact_symbol_spelling_keeps_slot_identity_and_escaping() {
+        let slots = vec![None, Some("a,b".to_owned()), Some("_".to_owned())];
+        for kind in [
+            S::Selector { name: "move".into(), labels: slots.clone() },
+            S::Subscript { labels: slots.clone(), setter: false },
+            S::Subscript { labels: slots, setter: true },
+        ] {
+            let text = exact_symbol_spelling(&kind).unwrap();
+            assert_eq!(Selector::try_decode_exact(&text).unwrap().encode(), text);
+        }
+        assert_eq!(exact_symbol_spelling(&S::Name("opaque [name]".into())).unwrap(), "opaque [name]");
+        assert!(exact_symbol_spelling(&S::Selector { name: "bad".into(), labels: vec![Some("label".into()), None] }).is_err());
+        let large = S::Selector { name: "large".into(), labels: vec![None; 256] };
+        assert!(matches!(exact_symbol_spelling(&large), Err(SelectorError::TooManySlots)));
     }
 }

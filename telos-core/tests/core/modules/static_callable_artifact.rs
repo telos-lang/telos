@@ -3580,3 +3580,140 @@ System.print(greater(Comparison::Greater(Price(3), Price(1))))
         "{error}"
     );
 }
+
+#[test]
+fn stable_tuple_ordered_membership_executes_from_source_denied_package_chain() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(
+        &root, "stabletupleprovider", &[],
+        &[(".telos", "expose .main\n"), ("main.telos", r#"
+export type Row = (Int, *: String, name: Symbol, **: Bool)
+class Kernel {
+    Self.admit(_ value: Any) -> Bool { value is Row }
+    Self.keep(_ value: Row) -> Row { value }
+    Self.empty(_ value: (*: Never, **: Never)) -> () { value }
+}
+export Kernel
+"#)],
+    );
+    let artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("publish ordered open Tuple contract");
+    std::fs::remove_dir_all(provider.join("src")).unwrap();
+    let consumer = package(
+        &root, "stabletupleconsumer", &["stabletupleprovider"],
+        &[(".telos", "expose .main\n"), ("main.telos", r#"
+from stabletupleprovider.main import Row, Kernel
+System.print(Kernel.admit((1, name: #n)))
+System.print(Kernel.admit((1, "ok", name: #n, ready: true)))
+System.print(Kernel.admit((1, ready: true, name: #n)))
+System.print(Kernel.admit((1, 2, name: #n)))
+System.print(Kernel.admit((1,)))
+System.print(Kernel.admit(Kernel.keep((7, "base", name: #key))))
+System.print(Kernel.empty(()) is ())
+"#)],
+    );
+    let built = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&artifact.bytes), &limits)
+        .expect("compile consumer over source-denied provider");
+    std::fs::remove_dir_all(consumer.join("src")).unwrap();
+    assert!(!provider.join("src").exists() && !consumer.join("src").exists());
+    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, std::slice::from_ref(&artifact.bytes), &limits)
+        .expect("load source-denied ordered Tuple package chain");
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute source-denied Tuple contract");
+    assert_eq!(captured.bytes(), b"true\ntrue\nfalse\nfalse\nfalse\ntrue\ntrue\n");
+}
+
+#[test]
+fn stable_tuple_static_key_demand_reuses_source_denied_constant_owner() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(
+        &root, "tuplekeyprovider", &[],
+        &[(".telos", "expose .main\n"), ("main.telos", r#"
+const Key: Symbol = #token
+export Key
+"#)],
+    );
+    let artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("publish static Symbol key");
+    std::fs::remove_dir_all(provider.join("src")).unwrap();
+    let consumer = package(
+        &root, "tuplekeyconsumer", &["tuplekeyprovider"],
+        &[(".telos", "expose .main\n"), ("main.telos", r#"
+from tuplekeyprovider.main import Key
+class Kernel {
+    Self.read(_ row: { [Key]: Int }) -> Int { row.token }
+}
+System.print(Kernel.read({token: 7}))
+"#)],
+    );
+    let built = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&artifact.bytes), &limits)
+        .expect("project exact imported key while forming callable signature");
+    std::fs::remove_dir_all(consumer.join("src")).unwrap();
+    assert!(!provider.join("src").exists() && !consumer.join("src").exists());
+    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, std::slice::from_ref(&artifact.bytes), &limits)
+        .expect("load authenticated key-dependent signature");
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute source-denied key-dependent signature");
+    assert_eq!(captured.bytes(), b"7\n");
+}
+
+#[test]
+fn stable_tuple_static_key_demand_executes_source_denied_definition_chain() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(
+        &root, "tupledefprovider", &[],
+        &[(".telos", "expose .main\n"), ("main.telos", r#"
+const Base: Symbol = #token
+type Inner: Symbol = Base
+type Outer: Symbol = Inner<>
+export Base
+export Inner
+export Outer
+"#)],
+    );
+    let artifact = build_full_package_telosc(&provider, &universe, &[], &limits)
+        .expect("publish canonical nested static definitions");
+    let world = semantic_world(&artifact.bytes, &limits);
+    assert!(world.static_definitions.iter().any(|definition| {
+        definition.id.path.last().is_some_and(|name| name.as_ref() == "Outer")
+            && !definition.canonical_program.applications.is_empty()
+    }), "provider must carry executable nested application authority");
+    std::fs::remove_dir_all(provider.join("src")).unwrap();
+    let consumer = package(
+        &root, "tupledefconsumer", &["tupledefprovider"],
+        &[(".telos", "expose .main\n"), ("main.telos", r#"
+from tupledefprovider.main import Outer
+const Key: Symbol = Outer<>
+class Kernel {
+    Self.read(_ row: { [Key]: Int }) -> Int { row.token }
+}
+System.print(Kernel.read({token: 7}))
+"#)],
+    );
+    let built = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&artifact.bytes), &limits)
+        .expect("acquire imported definition chain during early static-key demand");
+    assert_static_constants_reduced(&semantic_world(&built.bytes, &limits), &["Key"]);
+    std::fs::remove_dir_all(consumer.join("src")).unwrap();
+    assert!(!provider.join("src").exists() && !consumer.join("src").exists());
+    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, std::slice::from_ref(&artifact.bytes), &limits)
+        .expect("load key-dependent signature from independent package artifacts");
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute source-denied consumer");
+    assert_eq!(captured.bytes(), b"7\n");
+}

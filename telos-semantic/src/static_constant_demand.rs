@@ -7,7 +7,7 @@ use crate::db::query::FormalQueryInputs;
 use crate::db::{QueryOutcome, SemanticDb};
 use crate::declarations::DeclarationTypeTable;
 use crate::dispatch::SurfaceDispatchResolver;
-use crate::identity::ModuleId;
+use crate::identity::{CallableId, ModuleId};
 use crate::module_bindings::{ModuleStaticBindingCatalog, find_constant_declaration};
 use crate::signature::{CallableSignatureTable, FieldSignatureTable};
 use crate::source::ParsedModuleUnit;
@@ -57,6 +57,7 @@ pub(crate) struct StaticConstantDemandDriver<'a> {
     pub values: &'a mut StaticValueStore,
     pub constants: &'a mut StaticConstantTable,
     pub imported_static_constants: Option<&'a StaticConstantTable>,
+    pub imported_static_definitions: Option<&'a StaticDefinitionTable>,
     pub definitions: &'a StaticDefinitionTable,
     pub catalogs: &'a BTreeMap<ModuleId, Arc<ModuleStaticBindingCatalog>>,
     pub sources: &'a BTreeMap<ModuleId, Arc<ParsedModuleUnit>>,
@@ -72,6 +73,7 @@ pub(crate) struct StaticConstantDemandDriver<'a> {
     pub dispatch: &'a SurfaceDispatchResolver,
     pub field_signatures: &'a FieldSignatureTable,
     pub callable_signatures: &'a CallableSignatureTable,
+    pub callable_definitions: &'a crate::parent_map::ParentMap<CallableId, crate::impls::EffectiveCallableDefinition>,
     pub data_semantics: &'a crate::data_semantics::DataSemanticTable,
     pub enum_semantics: &'a crate::enum_semantics::EnumSemanticTable,
     pub associated_families: &'a crate::associated::AssociatedFamilyTable,
@@ -85,10 +87,35 @@ pub(crate) struct StaticConstantDemandDriver<'a> {
 impl StaticConstantDemandDriver<'_> {
     /// Forces one checker-selected constant and its transitive constant reads.
     pub(crate) fn force(&mut self, id: &StaticConstantId) -> StaticDemandOutcome<Arc<StaticConstantProduct>> {
+        if self.cancel.is_cancelled() {
+            return StaticDemandOutcome::Cancelled;
+        }
         let key = QueryKey::StaticConstant(id.clone());
+        // The immutable imported owner table is the same authority used by
+        // formal semantic dependency replay. Its products may have no source
+        // or local DB query state. Never force their initializers from source.
+        if let Some(product) = self.imported_static_constants.and_then(|table| table.get(id)).cloned() {
+            if !product.is_authoritative_reduced_leaf(id)
+                || !product.value.is_some_and(|value| self.values.get(value).is_ok())
+            {
+                return StaticDemandOutcome::Blocked(crate::types::outcome::BlockReason::SuppressedDependency);
+            }
+            if let Some(existing) = self.constants.get(id) {
+                if !Arc::ptr_eq(existing, &product) {
+                    return StaticDemandOutcome::Failed(format!("conflicting immutable static constant owner {id:?}"));
+                }
+            } else {
+                self.constants.insert(product.clone());
+            }
+            return StaticDemandOutcome::Ready(product);
+        }
         if self.db.validate_ready(&key) {
             if let Some(product) = self.db.product(&key).and_then(|product| product.as_static_constant()) {
-                self.constants.insert(product.clone());
+                // A current product can already be inherited from a frozen
+                // parent; inserting it again would overwrite its authority.
+                if !self.constants.get(id).is_some_and(|existing| Arc::ptr_eq(existing, product)) {
+                    self.constants.insert(product.clone());
+                }
                 return StaticDemandOutcome::Ready(product.clone());
             }
         }
@@ -268,7 +295,7 @@ impl StaticConstantDemandDriver<'_> {
         // Discover initializer reads before checking again against current product types.
         let discovered = {
             let intrinsics = self.intrinsics;
-            let context = demand_checking_context(
+            let mut context = demand_checking_context(
                 &mut *self.store,
                 self.hierarchy,
                 self.resolver,
@@ -282,6 +309,9 @@ impl StaticConstantDemandDriver<'_> {
                 self.deferred_static_definitions,
                 id.module(),
             );
+            context.current_static_body_owner = Some(crate::static_definition::StaticBodyId(
+                crate::identity::DeclarationId::new(id.module().clone(), id.symbol().name.clone()),
+            ));
             crate::checker::static_body::check_static_expression(context, initializer, None, &catalog, &discovery_states, intrinsics)
         };
         let discovered = match discovered {
@@ -413,6 +443,9 @@ impl StaticConstantDemandDriver<'_> {
                 self.deferred_static_definitions,
                 id.module(),
             );
+            context.current_static_body_owner = Some(crate::static_definition::StaticBodyId(
+                crate::identity::DeclarationId::new(id.module().clone(), id.symbol().name.clone()),
+            ));
             let diagnostic_start = context.diagnostics.len();
             let expected = if let Some(annotation) = binding
                 .annotation
@@ -505,11 +538,45 @@ impl StaticConstantDemandDriver<'_> {
             }
         }
 
+        let (prepared_definitions, programs, frontier) = match self.prepare_source_execution(&checked.expression) {
+            Ok(value) => value,
+            Err(outcome) => return outcome,
+        };
+        for dependency in frontier.constant_reads.iter().cloned().map(StaticConstantId) {
+            match self.force(&dependency) {
+                StaticDemandOutcome::Ready(_) => {}
+                StaticDemandOutcome::Awaiting(demands) => return StaticDemandOutcome::Awaiting(demands),
+                StaticDemandOutcome::Blocked(reason) => return StaticDemandOutcome::Blocked(reason),
+                StaticDemandOutcome::Cancelled => return StaticDemandOutcome::Cancelled,
+                StaticDemandOutcome::BudgetExceeded(report) => return StaticDemandOutcome::BudgetExceeded(report),
+                StaticDemandOutcome::Failed(error) => return StaticDemandOutcome::Failed(error),
+            }
+        }
+        if let Some(product) = self.constants.get(id)
+            && matches!(product.outcome, crate::static_eval::StaticEvalOutcome::Recursive(_))
+            && self.db.is_current(&QueryKey::StaticConstant(id.clone()))
+        {
+            return StaticDemandOutcome::Ready(product.clone());
+        }
+        let mut checked = checked;
+        let execution_dependencies = frontier.bodies.clone();
+        crate::static_callable::merge_execution_frontier(Arc::make_mut(&mut checked), frontier);
+
         let (outcome, residuals) = {
             let mut budget = self.budget;
+            let lookup_definition = |callable: &CallableId| self.callable_definitions.get(callable);
+            let authorized = |caller: &ModuleId, callee: &CallableId| {
+                caller.project == callee.module().project
+                    || crate::const_native::ConstNativeRegistry::canonical().operation(callee).is_some()
+                    || self.callable_signatures.get(callee).is_some_and(|signature|
+                        signature.static_call_contract == crate::signature::StaticCallContract::DeclaredConst)
+            };
             let mut evaluator = crate::static_eval::StaticEvaluator::for_constant(&checked, self.values, &mut budget, self.cancel)
                 .with_static_constants(self.constants)
-                .with_static_definitions(self.definitions)
+                .with_static_definitions(prepared_definitions.as_ref().unwrap_or(self.definitions))
+                .with_callable_programs(&programs)
+                .with_callable_definitions(&lookup_definition)
+                .with_static_call_authority(id.module(), &authorized)
                 .with_hierarchy(self.hierarchy)
                 .with_declarations(self.declarations)
                 .with_semantic_tables_mut(self.store, self.data_semantics, self.enum_semantics);
@@ -525,6 +592,7 @@ impl StaticConstantDemandDriver<'_> {
             crate::static_eval::StaticEvalOutcome::Reduced(value) => Some(*value),
             _ => None,
         };
+        let outcome_diagnostics = crate::session::static_constant_outcome_diagnostics(&checked, id.module(), &outcome);
         let product = Arc::new(StaticConstantProduct {
             id: id.clone(),
             declaration_range: binding.range,
@@ -535,7 +603,7 @@ impl StaticConstantDemandDriver<'_> {
             residuals,
             value,
             lkg_value: value,
-            diagnostics: checked.diagnostics.clone(),
+            diagnostics: outcome_diagnostics,
             imported: None,
         });
         let inputs = FormalQueryInputs {
@@ -564,7 +632,9 @@ impl StaticConstantDemandDriver<'_> {
             module_values: None,
             semantic_linked: None,
         };
-        let published = match crate::db::query::query_static_constant(self.db, product, self.values, &inputs, self.store) {
+        let published = match crate::db::query::query_static_constant_with_execution_dependencies(
+            self.db, product, self.values, &inputs, self.store, &execution_dependencies,
+        ) {
             QueryOutcome::Ready(product) => product,
             QueryOutcome::Blocked(reason) => return StaticDemandOutcome::Blocked(reason),
             QueryOutcome::Cancelled => return StaticDemandOutcome::Cancelled,
@@ -575,8 +645,202 @@ impl StaticConstantDemandDriver<'_> {
         StaticDemandOutcome::Ready(published)
     }
 
+    /// Acquire one mixed graph of exact source owners. Acquisition and bulk
+    /// reachability share edge extraction; neither re-resolves application names.
+    fn prepare_source_execution(
+        &mut self,
+        checked: &CheckedStaticExpression,
+    ) -> Result<(
+        Option<StaticDefinitionTable>,
+        crate::static_callable::StaticCallableProgramTable,
+        crate::static_callable::StaticExecutionFrontier,
+    ), StaticDemandOutcome<Arc<StaticConstantProduct>>> {
+        use crate::static_callable::{StaticExecutionOwner, StaticExecutionFrontier};
+        let roots = crate::static_callable::static_expression_execution_edges(checked);
+        if roots.has_assumed_calls() {
+            return Err(StaticDemandOutcome::Blocked(crate::types::outcome::BlockReason::SuppressedDependency));
+        }
+        let mut pending = roots.owners(&|_| Vec::new());
+        let mut visited = BTreeSet::new();
+        let mut frontier = StaticExecutionFrontier::default();
+        let mut definitions = None;
+        let mut programs = crate::static_callable::StaticCallableProgramTable::default();
+        let mut budget = self.budget;
+        while let Some(owner) = pending.pop_first() {
+            if self.cancel.is_cancelled() { return Err(StaticDemandOutcome::Cancelled); }
+            if !visited.insert(owner.clone()) { continue; }
+            budget.charge_step().map_err(StaticDemandOutcome::BudgetExceeded)?;
+            let edges = match &owner {
+                StaticExecutionOwner::Definition(id) => {
+                    let product = self.acquire_source_static_definition(id)?;
+                    let edges = crate::static_callable::static_definition_execution_edges(&product);
+                    // Imported definitions already belong to the immutable
+                    // parent. Only source-owned prepared bodies need an
+                    // overlay; reinserting a parent owner is invalid.
+                    if !self.definitions.get(id).is_some_and(|existing| Arc::ptr_eq(existing, &product)) {
+                        definitions.get_or_insert_with(|| self.definitions.clone()).insert(product);
+                    }
+                    edges
+                }
+                StaticExecutionOwner::Callable(id) => {
+                    let Some(lowering) = self.acquire_source_callable(id)? else { continue };
+                    let edges = crate::static_callable::static_callable_execution_edges(&lowering);
+                    programs.insert(id.clone(), lowering);
+                    edges
+                }
+            };
+            if edges.has_assumed_calls() {
+                return Err(StaticDemandOutcome::Blocked(crate::types::outcome::BlockReason::SuppressedDependency));
+            }
+            pending.extend(edges.owners(&|_| Vec::new()).into_iter().filter(|owner| !visited.contains(owner)));
+            frontier.record(owner, edges.constant_reads);
+        }
+        Ok((definitions, programs, frontier))
+    }
+
+    fn acquire_source_static_definition(
+        &mut self,
+        id: &crate::identity::DeclarationId,
+    ) -> Result<Arc<crate::static_definition::StaticDefinitionProduct>, StaticDemandOutcome<Arc<StaticConstantProduct>>> {
+        use crate::static_definition::StaticBodyId;
+        use crate::types::outcome::BlockReason;
+        let key = QueryKey::StaticDefinition(id.clone());
+        let Some(product) = self.definitions.get(id).cloned() else {
+            return Err(StaticDemandOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(key))));
+        };
+        if let Some(imported) = self.imported_static_definitions.and_then(|table| table.get(id)) {
+            // The immutable table comes from the validated receiving image
+            // or external generation, not a source-backed analysis cache.
+            // The composed table and resolver must expose that same owner
+            // for evaluation and subsequent dependency publication.
+            let resolved = self.resolver.resolve_static_definition(id);
+            if !matches_immutable_definition(id, imported, &product, resolved.as_ref()) {
+                return Err(StaticDemandOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(key))));
+            }
+            return Ok(Arc::clone(imported));
+        }
+        if !self.sources.contains_key(&id.module) {
+            // No immutable imported program and no source owner: never
+            // synthesize or re-open a body in an attempt to satisfy demand.
+            return Err(StaticDemandOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(key))));
+        }
+        let binding_key = QueryKey::ModuleStaticBindings(id.module.clone());
+        if !self.db.validate_ready(&binding_key) {
+            return Err(StaticDemandOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(binding_key))));
+        }
+        let Some(bindings) = self.db.product(&binding_key).and_then(|p| p.as_module_static_bindings()).cloned() else {
+            return Err(StaticDemandOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(binding_key))));
+        };
+        let fingerprint = crate::db::fingerprint::checked_static_body_source_input_fingerprint(
+            &product.definition, Some(bindings.product_fingerprint(self.store)), self.store,
+        );
+        let body_id = StaticBodyId(id.clone());
+        let body = if let Some(cached) = crate::db::query::cached_checked_static_body(self.db, &body_id, fingerprint) {
+            cached
+        } else {
+            let mut parameters = std::collections::HashMap::new();
+            for parameter in product.definition.signature.parameters.iter() {
+                if let Some(type_parameter) = parameter.type_parameter_id {
+                    parameters.insert(parameter.name.clone(), crate::types::annotation::type_level_binding_for_parameter(self.store, type_parameter));
+                }
+            }
+            let scoped = crate::types::annotation::ScopedTypeResolver { parent: self.resolver, type_parameters: parameters };
+            let mut context = demand_checking_context(
+                self.store, self.hierarchy, &scoped, self.declarations, self.dispatch, self.topology,
+                self.field_signatures, self.data_semantics, self.enum_semantics, self.associated_families,
+                self.deferred_static_definitions, &id.module,
+            );
+            context.attach_callable_signatures(self.callable_signatures);
+            let checked = Arc::new(crate::checker::static_body::analyze_static_body_with_module_bindings(
+                context, &product.definition, &bindings, self.intrinsics,
+            ));
+            let inputs = FormalQueryInputs {
+                module_behaviors: None,
+                static_values: self.values,
+                imported_static_constants: self.imported_static_constants,
+                sources: self.sources,
+                source_resolution_input: self.source_resolution_input,
+                linked_component_product: self.linked_component_product,
+                linked: self.linked,
+                topology: self.topology,
+                import_products: self.import_products,
+                hierarchy: self.hierarchy,
+                base_resolver: self.resolver,
+                declarations: self.declarations,
+                type_aliases: self.type_aliases,
+                field_signatures: Some(self.field_signatures),
+                field_lifecycle: None,
+                constructor_initializations: None,
+                callable_signatures: Some(self.callable_signatures),
+                data_semantics: Some(self.data_semantics),
+                enum_semantics: Some(self.enum_semantics),
+                associated_families: Some(self.associated_families),
+                type_member_declarations: None,
+                conformance_semantics: None,
+                module_values: None,
+                semantic_linked: None,
+            };
+            match crate::db::query::query_checked_static_body(self.db, checked, &inputs, self.store) {
+                QueryOutcome::Ready(body) => body,
+                QueryOutcome::Blocked(reason) => return Err(StaticDemandOutcome::Blocked(reason)),
+                QueryOutcome::Cancelled => return Err(StaticDemandOutcome::Cancelled),
+                QueryOutcome::BudgetExceeded(report) => return Err(StaticDemandOutcome::BudgetExceeded(report)),
+                QueryOutcome::Failed(error) => return Err(StaticDemandOutcome::Failed(error)),
+            }
+        };
+        let mut entry = (*product).clone();
+        entry.checked_body = Some(body);
+        Ok(Arc::new(entry))
+    }
+
+    fn acquire_source_callable(
+        &mut self,
+        callable: &CallableId,
+    ) -> Result<Option<crate::static_callable::StaticCallableLowering>, StaticDemandOutcome<Arc<StaticConstantProduct>>> {
+        if crate::const_native::ConstNativeRegistry::canonical().operation(callable).is_some()
+            || self.callable_definitions.get(callable).is_some_and(|definition| matches!(
+                definition.body_provenance, crate::impls::CallableDefinitionBodyProvenance::GeneratedDataComponentProjection { .. }))
+        {
+            return Ok(None);
+        }
+        let key = QueryKey::CallableBody(callable.clone());
+        // External callable execution needs its own executable dependency
+        // authority; requesting a source body for an imported owner cannot
+        // satisfy that obligation.
+        let Some(source) = self.sources.get(callable.module()) else {
+            return Err(StaticDemandOutcome::Blocked(crate::types::outcome::BlockReason::UnavailableSemanticOwner(Box::new(key))));
+        };
+        if !self.db.is_current(&key) {
+            return Err(StaticDemandOutcome::Awaiting(BTreeSet::from([key])));
+        }
+        let Some(analysis) = self.db.product(&key).and_then(|product| product.as_callable_body()).cloned() else {
+            return Err(StaticDemandOutcome::Blocked(crate::types::outcome::BlockReason::UnavailableSemanticOwner(Box::new(key))));
+        };
+        if !analysis.status.is_complete() {
+            return Err(StaticDemandOutcome::Blocked(crate::types::outcome::BlockReason::UnavailableSemanticOwner(Box::new(key))));
+        }
+        let index = crate::static_callable::index_callable_bodies(&source.program.statements);
+        let Some(syntax) = index.get(&(analysis.body_range.start, analysis.body_range.end)).copied() else {
+            return Err(StaticDemandOutcome::Blocked(crate::types::outcome::BlockReason::UnavailableSemanticOwner(Box::new(key))));
+        };
+        let is_constant = |symbol: &telos_modules::linker::SymbolId| {
+            self.catalogs.get(&symbol.module).is_some_and(|catalog| catalog.get(symbol)
+                .is_some_and(|seed| seed.phase == crate::module_bindings::ModuleBindingPhase::StaticConstant))
+                || self.constants.get_by_symbol(symbol).is_some()
+        };
+        let is_static_algebraic = |declaration: &crate::identity::DeclarationId| {
+            self.declarations.algebraic_static_capability(declaration)
+                .is_some_and(crate::algebraic_semantics::AlgebraicStaticCapability::is_static_capable)
+        };
+        let lowering = crate::static_callable::lower_callable(&analysis, syntax, &is_constant, &is_static_algebraic, self.values);
+        Ok(Some(lowering))
+    }
+
     fn recursive_cycle_outcome(&mut self, id: &StaticConstantId) -> QueryOutcome<Arc<StaticConstantProduct>> {
-        let cycle = self.active_constants.iter().cloned().collect::<BTreeSet<_>>();
+        let Some(start) = self.active_constants.iter().position(|active| active == id) else {
+            return QueryOutcome::Failed(format!("recursive constant owner is not active: {id:?}"));
+        };
+        let cycle = self.active_constants[start..].iter().cloned().collect::<BTreeSet<_>>();
         match self.publish_recursive_cycle(&cycle) {
             QueryOutcome::Ready(()) => self
                 .constants
@@ -704,6 +968,27 @@ impl StaticConstantDemandDriver<'_> {
     }
 }
 
+/// The imported table is the immutable authority supplied by the session.
+/// The composed table and resolver must expose that exact product; matching
+/// names or structurally equal copies do not prove immutable ownership.
+fn matches_immutable_definition(
+    id: &crate::identity::DeclarationId,
+    imported: &Arc<crate::static_definition::StaticDefinitionProduct>,
+    composed: &Arc<crate::static_definition::StaticDefinitionProduct>,
+    resolved: Option<&Arc<crate::static_definition::StaticDefinitionProduct>>,
+) -> bool {
+    imported.definition.id == *id
+        && imported.checked_body.is_none()
+        && Arc::ptr_eq(imported, composed)
+        && resolved.is_some_and(|resolved| Arc::ptr_eq(resolved, imported))
+        && imported.canonical_program.as_ref().is_some_and(|program| {
+            program.owner.0 == *id
+                && matches!(&imported.definition.body,
+                    crate::static_definition::StaticDefinitionBodyRepr::Operational(body)
+                        if Arc::ptr_eq(body, program))
+        })
+}
+
 fn demand_checking_context<'a>(
     store: &'a mut TypeStore,
     hierarchy: &'a dyn TypeHierarchy,
@@ -730,4 +1015,80 @@ fn demand_checking_context<'a>(
     }
     context.phase = crate::checker::context::EvaluationPhase::Static;
     context
+}
+
+#[cfg(test)]
+mod imported_definition_tests {
+    use super::*;
+    use crate::identity::DeclarationId;
+    use crate::static_definition::{
+        CanonicalStaticProgram, OperationalNode, StaticBodyId, StaticDefinition,
+        StaticDefinitionBodyRepr, StaticDefinitionProduct, StaticDefinitionSignature,
+    };
+    use crate::static_domain::StaticValueDomain;
+    use crate::types::id::KindId;
+
+    fn definition(id: &DeclarationId, program_owner: DeclarationId) -> Arc<StaticDefinitionProduct> {
+        let domain = StaticValueDomain::Kind(KindId::TYPE);
+        let program = Arc::new(CanonicalStaticProgram {
+            owner: StaticBodyId(program_owner),
+            parameter_count: 0,
+            local_count: 0,
+            root: OperationalNode::TypeForm(TypeStore::new().unit()),
+            applications: Arc::new([]),
+            patterns: Arc::new([]),
+            local_proof_graph: Arc::default(),
+            kinded_parameters: Arc::new([]),
+            static_constant_reads: Arc::new([]),
+            dependencies: Arc::new([]),
+            result: domain,
+            input_fingerprint: InputFingerprint::ZERO,
+            module_binding_fingerprint: None,
+        });
+        Arc::new(StaticDefinitionProduct {
+            definition: Arc::new(StaticDefinition {
+                id: id.clone(),
+                signature: StaticDefinitionSignature {
+                    parameters: Box::new([]),
+                    result_domain: domain,
+                    generic_signature: None,
+                    where_clause: None,
+                },
+                body: StaticDefinitionBodyRepr::Operational(Arc::clone(&program)),
+                source_range: Default::default(),
+            }),
+            diagnostics: Arc::new([]),
+            alias_info: None,
+            canonical_program: Some(program),
+            checked_body: None,
+        })
+    }
+
+    #[test]
+    fn immutable_static_definition_requires_exact_operational_owner() {
+        let owner = DeclarationId::new(ModuleId::universe_root(), "Imported".into());
+        let other = DeclarationId::new(ModuleId::universe_root(), "Other".into());
+        let imported = definition(&owner, owner.clone());
+        let mut base = StaticDefinitionTable::new();
+        base.insert(Arc::clone(&imported));
+        let composed = StaticDefinitionTable::with_parent(Arc::new(base));
+        let exact = composed.get(&owner).unwrap();
+        assert!(matches_immutable_definition(&owner, &imported, exact, Some(exact)));
+        assert_eq!(composed.local_len(), 0);
+        let copied = Arc::new((*imported).clone());
+        assert!(!matches_immutable_definition(&owner, &imported, &copied, Some(exact)));
+        assert!(!matches_immutable_definition(&owner, &imported, exact, Some(&copied)));
+        assert!(!matches_immutable_definition(&owner, &imported, exact, None));
+        assert!(!matches_immutable_definition(&other, &imported, exact, Some(exact)));
+        let wrong_owner = definition(&owner, other);
+        assert!(!matches_immutable_definition(&owner, &wrong_owner, &wrong_owner, Some(&wrong_owner)));
+        let mut missing = (*imported).clone();
+        missing.canonical_program = None;
+        let missing = Arc::new(missing);
+        assert!(!matches_immutable_definition(&owner, &missing, &missing, Some(&missing)));
+        let mut split = (*imported).clone();
+        split.canonical_program = Some(Arc::new((**imported.canonical_program.as_ref().unwrap()).clone()));
+        let split = Arc::new(split);
+        assert!(!matches_immutable_definition(&owner, &split, &split, Some(&split)));
+    }
 }

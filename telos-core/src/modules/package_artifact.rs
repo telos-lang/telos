@@ -4,7 +4,7 @@ use super::canonical_artifact::{TeloscArtifactError, TeloscBuildSummary, TeloscC
 use super::compile::{AnalyzedProgram, CompiledProgram, ProgramCompilationOptions, ProgramCompiler};
 use super::package_image::PackageCompilerImage;
 use std::collections::{BTreeMap, BTreeSet};
-use telos_compiler_artifact::attribute::{ATTRIBUTE_SECTION_SCHEMA_V1, AttributeArtifactSectionV1};
+use telos_compiler_artifact::attribute::{attribute_section_schema, AttributeArtifactSectionV1};
 use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
 use telos_compiler_artifact::digest::{ArtifactDigest, DOMAIN_METADATA, DOMAIN_MODULE_WORLD, DOMAIN_QUERY_IMAGE, DOMAIN_SEMANTIC_WORLD};
 use telos_compiler_artifact::header::{TELOSC_CONTAINER_SCHEMA_V2, TELOSC_MIN_READER_SCHEMA_V2};
@@ -629,7 +629,7 @@ fn build_container(
         projection.metadata_bytes,
     );
     if let Some(bytes) = projection.attributes_bytes {
-        builder.add_section(SectionKind::Attributes, ATTRIBUTE_SECTION_SCHEMA_V1, SectionFlags::REQUIRED, bytes);
+        builder.add_section(SectionKind::Attributes, attribute_section_schema(&bytes)?, SectionFlags::REQUIRED, bytes);
     }
     // Optional: a reader that ignores presentation still reads every required section.
     if let Some(bytes) = projection.presentation_bytes {

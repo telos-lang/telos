@@ -917,6 +917,13 @@ record!(CallableAssociatedResolutionV1 {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CallableAssociatedResolutionKindV1 {
+    TupleProjection {
+        receiver: u32,
+        named: bool,
+        key: String,
+        slot: CallableTupleAtSlotV1,
+        value_type: ArtifactTypeId,
+    },
     ExactValue {
         member: AssociatedMemberV1,
         value_type: ArtifactTypeId,
@@ -964,6 +971,17 @@ impl Wire for CallableAssociatedResolutionKindV1 {
                 index.write(out)?;
                 value_type.write(out)
             }
+            Self::TupleProjection { receiver, named, key, slot, value_type } => {
+                if out.legacy_v60_world {
+                    return Err(invalid("Tuple projection requires semantic world V63"));
+                }
+                out.write_u8(4);
+                receiver.write(out)?;
+                named.write(out)?;
+                key.write(out)?;
+                slot.write(out)?;
+                value_type.write(out)
+            }
             Self::DataExpansionField { logical_index, value_type } => {
                 out.write_u8(3);
                 logical_index.write(out)?;
@@ -990,6 +1008,13 @@ impl Wire for CallableAssociatedResolutionKindV1 {
                     index: u32::read(input)?,
                     value_type: ArtifactTypeId::read(input)?,
                 },
+                4 if input.semantic_world_schema.is_none_or(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V63) => Self::TupleProjection {
+                    receiver: u32::read(input)?,
+                    named: bool::read(input)?,
+                    key: String::read(input)?,
+                    slot: CallableTupleAtSlotV1::read(input)?,
+                    value_type: ArtifactTypeId::read(input)?,
+                },
                 3 if input.semantic_world_schema.is_none_or(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V47) => Self::DataExpansionField {
                     logical_index: u32::read(input)?,
                     value_type: ArtifactTypeId::read(input)?,
@@ -998,6 +1023,172 @@ impl Wire for CallableAssociatedResolutionKindV1 {
             })
         })
     }
+}
+
+
+
+fn nominal_data_expansion_field_is_valid(
+    structural: StructuralValidationAuthority<'_>,
+    type_graph: &crate::semantic::type_store::TypeGraphV1,
+    owner: &StableDeclarationRef,
+    family: Option<&AssociatedFamilyIdentityV1>,
+    owner_form: &crate::semantic::type_store::TypeV1,
+    logical_index: u32,
+    value_type: ArtifactTypeId,
+) -> bool {
+    use crate::semantic::aggregates::{DataProductContributionV1, DataShapeV1, DeclaredTypeStateV1, ExpansionModeV1, TypeTermV1};
+    use crate::semantic::type_store::{FieldKeyV1, PresenceV1, RowTailV1, StaticArgumentV1, TypeV1};
+
+    if family.is_some() {
+        return false;
+    }
+    let Some(data) = structural
+        .data_contracts()
+        .iter()
+        .find(|data| &data.owner == owner && data.shape == DataShapeV1::Record)
+    else {
+        return false;
+    };
+    let Some(signature) = data.generic_signature.as_ref() else {
+        return false;
+    };
+    let TypeV1::Applied { origin, arguments } = owner_form else {
+        return false;
+    };
+    if *origin != data.root_form || arguments.len() != signature.parameters.len() {
+        return false;
+    }
+    if !type_graph.types.get(origin.0 as usize).is_some_and(
+        |entry| matches!(&entry.form, TypeV1::Nominal { declaration } if declaration == owner),
+    ) {
+        return false;
+    }
+
+    let argument_for_parameter = |parameter| {
+        signature
+            .parameters
+            .iter()
+            .position(|candidate| *candidate == parameter)
+            .and_then(|index| arguments.get(index))
+    };
+
+    let expansion_row = |operand: &crate::semantic::aggregates::DeclaredTypeFactV1| {
+        let DeclaredTypeStateV1::Known { term: TypeTermV1::Canonical { ty } } = &operand.state else {
+            return None;
+        };
+        let TypeV1::Record { row } = &type_graph.types.get(ty.0 as usize)?.form else {
+            return None;
+        };
+        let template = type_graph.rows.get(row.0 as usize)?;
+        if !template.fields.is_empty() {
+            return None;
+        }
+        match template.tail {
+            RowTailV1::Closed => Some(*row),
+            RowTailV1::Parameter { parameter } => match argument_for_parameter(parameter)? {
+                StaticArgumentV1::RecordRow { row } => Some(*row),
+                _ => None,
+            },
+            _ => None,
+        }
+    };
+
+    let mut next_logical = 0u32;
+    let mut labels = std::collections::HashSet::<&str>::new();
+    for contribution in &data.shape_contributions {
+        match contribution {
+            DataProductContributionV1::Component { component } => {
+                let label = component.external_label.as_deref().unwrap_or(component.local_name.as_ref());
+                if !labels.insert(label) {
+                    return false;
+                }
+                if next_logical == logical_index {
+                    return false;
+                }
+                next_logical = match next_logical.checked_add(1) {
+                    Some(next) => next,
+                    None => return false,
+                };
+            }
+            DataProductContributionV1::Expansion { mode, operand } => {
+                if *mode != ExpansionModeV1::Labeled {
+                    return false;
+                }
+                let Some(row) = expansion_row(operand) else {
+                    return false;
+                };
+                let Some(row) = type_graph.rows.get(row.0 as usize) else {
+                    return false;
+                };
+                if !matches!(row.tail, RowTailV1::Closed) {
+                    return false;
+                }
+                for field in &row.fields {
+                    let FieldKeyV1::Symbol { value: label } = &field.key else {
+                        return false;
+                    };
+                    if !labels.insert(label.as_str()) || field.presence != PresenceV1::Required {
+                        return false;
+                    }
+                    if next_logical == logical_index {
+                        return field.ty == value_type;
+                    }
+                    next_logical = match next_logical.checked_add(1) {
+                        Some(next) => next,
+                        None => return false,
+                    };
+                }
+            }
+        }
+    }
+    false
+}
+
+
+fn closed_record_field_is_valid(
+    type_graph: &crate::semantic::type_store::TypeGraphV1,
+    owner: &StableDeclarationRef,
+    family: Option<&AssociatedFamilyIdentityV1>,
+    owner_form: &crate::semantic::type_store::TypeV1,
+    logical_index: u32,
+    value_type: ArtifactTypeId,
+) -> bool {
+    use crate::semantic::type_store::{FieldKeyV1, PresenceV1, RowTailV1, TypeV1};
+    let project_is_universe = matches!(&owner.module.project, StableProjectRef::Builtin { namespace, version }
+        if namespace.as_ref() == telos_common::identity::BUILTIN_UNIVERSE.namespace
+            && version.as_ref() == telos_common::identity::BUILTIN_UNIVERSE.version);
+    let row = match owner_form {
+        TypeV1::Record { row } => *row,
+        TypeV1::Applied { origin, arguments } => {
+            let Some(origin) = type_graph.types.get(origin.0 as usize) else {
+                return false;
+            };
+            let TypeV1::Nominal { declaration } = &origin.form else {
+                return false;
+            };
+            if declaration != owner {
+                return false;
+            }
+            match arguments.as_slice() {
+                [crate::semantic::type_store::StaticArgumentV1::RecordRow { row }] => *row,
+                _ => return false,
+            }
+        }
+        _ => return false,
+    };
+    let Some(row) = type_graph.rows.get(row.0 as usize) else {
+        return false;
+    };
+    project_is_universe
+        && owner.module.path.iter().map(AsRef::as_ref).eq(["record"])
+        && owner.path.iter().map(AsRef::as_ref).eq(["Record"])
+        && family.is_none()
+        && matches!(row.tail, RowTailV1::Closed)
+        && row.fields.get(logical_index as usize).is_some_and(|field| {
+            matches!(field.key, FieldKeyV1::Symbol { .. })
+                && field.presence == PresenceV1::Required
+                && field.ty == value_type
+        })
 }
 
 fn closed_pack_field_is_valid(
@@ -2009,6 +2200,309 @@ impl Wire for CallableCheckedCaseResultBindingRowsV1 {
     }
 }
 
+// V57: exact callable-local checked static application authority.
+tagged!(CallableStaticApplicationArgumentV1 {
+    0 => Kinded { parameter_index: u32, term: ArtifactTypeId },
+    1 => KindedExpression { parameter_index: u32, expression: u32 },
+    2 => Value { parameter_index: u32, expression: u32 },
+});
+
+record!(CallableStaticApplicationV1 {
+    expression: u32,
+    source: SpanV1,
+    target: StableDeclarationRef,
+    signature: StaticDefinitionSignatureV1,
+    arguments: Vec<CallableStaticApplicationArgumentV1>,
+});
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct CallableStaticApplicationRowsV1(pub Vec<CallableStaticApplicationV1>);
+
+impl Wire for CallableStaticApplicationRowsV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.0.write(out)
+    }
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            if input.semantic_world_schema.is_some_and(|schema| schema < SEMANTIC_WORLD_SCHEMA_V57) {
+                Ok(Self::default())
+            } else {
+                Ok(Self(Vec::<CallableStaticApplicationV1>::read(input)?))
+            }
+        })
+    }
+}
+
+// V58: durable source-ordered Tuple construction authority.
+tagged!(CallableTupleConstructionLabelV1 {
+    0 => Exact { symbol: String, key_expression: Option<u32> },
+    1 => Runtime { key_expression: u32 },
+});
+
+tagged!(CallableTupleExpansionModeV1 {
+    0 => Positional,
+    1 => Labeled,
+    2 => Complete,
+});
+
+tagged!(CallableTupleExpansionAdmissionV1 {
+    0 => Tuple,
+    1 => LegacyPack,
+    2 => Record,
+    3 => Map,
+    4 => Iteration { item_type: ArtifactTypeId },
+});
+
+// V58/V59 carried exact Tuple construction types unconditionally. V60
+// separates execution authority from optional type evidence; retain the old
+// wire shape so already-emitted V58/V59 artifacts remain decodable.
+tagged!(CallableTupleConstructionContributionV58 {
+    0 => Positional {
+        source: SpanV1,
+        value_expression: u32,
+        value_type: ArtifactTypeId
+    },
+    1 => Labeled {
+        source: SpanV1,
+        label: CallableTupleConstructionLabelV1,
+        value_expression: u32,
+        value_type: ArtifactTypeId
+    },
+    2 => Expand {
+        source: SpanV1,
+        mode: CallableTupleExpansionModeV1,
+        value_expression: u32,
+        source_type: ArtifactTypeId,
+        admission: CallableTupleExpansionAdmissionV1
+    },
+});
+
+record!(CallableTupleConstructionV58 {
+    expression: u32,
+    source: SpanV1,
+    result_type: ArtifactTypeId,
+    contributions: Vec<CallableTupleConstructionContributionV58>,
+});
+
+tagged!(CallableTupleConstructionContributionV1 {
+    0 => Positional {
+        source: SpanV1,
+        value_expression: u32,
+        value_type: Option<ArtifactTypeId>
+    },
+    1 => Labeled {
+        source: SpanV1,
+        label: CallableTupleConstructionLabelV1,
+        value_expression: u32,
+        value_type: Option<ArtifactTypeId>
+    },
+    2 => Expand {
+        source: SpanV1,
+        mode: CallableTupleExpansionModeV1,
+        value_expression: u32,
+        source_type: ArtifactTypeId,
+        admission: CallableTupleExpansionAdmissionV1
+    },
+});
+
+record!(CallableTupleConstructionV1 {
+    expression: u32,
+    source: SpanV1,
+    result_type: Option<ArtifactTypeId>,
+    contributions: Vec<CallableTupleConstructionContributionV1>,
+});
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct CallableTupleConstructionRowsV1(pub Vec<CallableTupleConstructionV1>);
+
+impl Wire for CallableTupleConstructionRowsV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.0.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            let schema = input.semantic_world_schema.unwrap_or(SEMANTIC_WORLD_SCHEMA_CURRENT);
+            if schema < SEMANTIC_WORLD_SCHEMA_V58 {
+                return Ok(Self::default());
+            }
+            if schema < SEMANTIC_WORLD_SCHEMA_V60 {
+                let legacy = Vec::<CallableTupleConstructionV58>::read(input)?;
+                let rows = legacy
+                    .into_iter()
+                    .map(|row| CallableTupleConstructionV1 {
+                        expression: row.expression,
+                        source: row.source,
+                        result_type: Some(row.result_type),
+                        contributions: row
+                            .contributions
+                            .into_iter()
+                            .map(|contribution| match contribution {
+                                CallableTupleConstructionContributionV58::Positional {
+                                    source,
+                                    value_expression,
+                                    value_type,
+                                } => CallableTupleConstructionContributionV1::Positional {
+                                    source,
+                                    value_expression,
+                                    value_type: Some(value_type),
+                                },
+                                CallableTupleConstructionContributionV58::Labeled {
+                                    source,
+                                    label,
+                                    value_expression,
+                                    value_type,
+                                } => CallableTupleConstructionContributionV1::Labeled {
+                                    source,
+                                    label,
+                                    value_expression,
+                                    value_type: Some(value_type),
+                                },
+                                CallableTupleConstructionContributionV58::Expand {
+                                    source,
+                                    mode,
+                                    value_expression,
+                                    source_type,
+                                    admission,
+                                } => CallableTupleConstructionContributionV1::Expand {
+                                    source,
+                                    mode,
+                                    value_expression,
+                                    source_type,
+                                    admission,
+                                },
+                            })
+                            .collect(),
+                    })
+                    .collect();
+                Ok(Self(rows))
+            } else {
+                Ok(Self(Vec::<CallableTupleConstructionV1>::read(input)?))
+            }
+        })
+    }
+}
+
+#[doc(hidden)]
+pub fn encode_v60_tuple_construction_rows(rows: &CallableTupleConstructionRowsV1) -> Result<Vec<u8>, ArtifactError> {
+    let mut writer = BinaryWriter::new();
+    rows.write(&mut writer)?;
+    Ok(writer.into_vec())
+}
+
+#[doc(hidden)]
+pub fn encode_legacy_tuple_construction_rows(rows: &CallableTupleConstructionRowsV1, schema: u32) -> Result<Vec<u8>, ArtifactError> {
+    if schema != SEMANTIC_WORLD_SCHEMA_V58 && schema != SEMANTIC_WORLD_SCHEMA_V59 {
+        return Err(invalid("legacy Tuple construction encoding requires schema V58 or V59"));
+    }
+    let mut legacy = Vec::with_capacity(rows.0.len());
+    for row in &rows.0 {
+        let result_type = row
+            .result_type
+            .ok_or_else(|| invalid("V58/V59 Tuple construction requires result_type"))?;
+        let mut contributions = Vec::with_capacity(row.contributions.len());
+        for contribution in &row.contributions {
+            contributions.push(match contribution {
+                CallableTupleConstructionContributionV1::Positional {
+                    source,
+                    value_expression,
+                    value_type,
+                } => CallableTupleConstructionContributionV58::Positional {
+                    source: source.clone(),
+                    value_expression: *value_expression,
+                    value_type: value_type.ok_or_else(|| invalid("V58/V59 Tuple positional contribution requires value_type"))?,
+                },
+                CallableTupleConstructionContributionV1::Labeled {
+                    source,
+                    label,
+                    value_expression,
+                    value_type,
+                } => CallableTupleConstructionContributionV58::Labeled {
+                    source: source.clone(),
+                    label: label.clone(),
+                    value_expression: *value_expression,
+                    value_type: value_type.ok_or_else(|| invalid("V58/V59 Tuple labeled contribution requires value_type"))?,
+                },
+                CallableTupleConstructionContributionV1::Expand {
+                    source,
+                    mode,
+                    value_expression,
+                    source_type,
+                    admission,
+                } => CallableTupleConstructionContributionV58::Expand {
+                    source: source.clone(),
+                    mode: mode.clone(),
+                    value_expression: *value_expression,
+                    source_type: *source_type,
+                    admission: admission.clone(),
+                },
+            });
+        }
+        legacy.push(CallableTupleConstructionV58 {
+            expression: row.expression,
+            source: row.source.clone(),
+            result_type,
+            contributions,
+        });
+    }
+    let mut writer = BinaryWriter::new();
+    legacy.write(&mut writer)?;
+    Ok(writer.into_vec())
+}
+
+// V61: semantic lookup candidates only. No native invocation or
+// executable result-recipe authority is encoded by this row family.
+tagged!(CallableTupleAtKeyV1 {
+    0 => Literal { term: ArtifactTypeId },
+    1 => SignedLiteral { term: ArtifactTypeId, callable: StableCallableRef },
+    2 => StaticTerm { term: ArtifactTypeId },
+    3 => ModuleConstant { term: ArtifactTypeId, symbol: StaticConstantSymbolV1 },
+    4 => Dependent { term: ArtifactTypeId },
+    5 => Runtime,
+    6 => UnavailableStatic,
+});
+tagged!(CallableTupleAtPresenceV1 { 0 => Guaranteed, 1 => Conditional, 2 => Impossible });
+tagged!(CallableTupleAtSlotV1 {
+    0 => Positional { index: u32 },
+    1 => Labeled { index: u32 },
+});
+tagged!(CallableTupleAtResultV1 {
+    0 => Absent,
+    1 => Uninhabited,
+    2 => Resolved { payload: ArtifactTypeId, result: ArtifactTypeId, presence: CallableTupleAtPresenceV1, slot: Option<CallableTupleAtSlotV1> },
+    3 => Symbolic { payload: ArtifactTypeId, result: ArtifactTypeId },
+    // V62: mandatory executable result, not merely a semantic candidate.
+    4 => RequiredResolved { payload: ArtifactTypeId, result: ArtifactTypeId, presence: CallableTupleAtPresenceV1, slot: Option<CallableTupleAtSlotV1> },
+});
+record!(CallableTupleAtV1 {
+    expression: u32,
+    receiver_expression: u32,
+    key_expression: u32,
+    receiver: ArtifactTypeId,
+    callable: StableCallableRef,
+    declaration_revision: Fingerprint128,
+    option_origin: ArtifactTypeId,
+    key: CallableTupleAtKeyV1,
+    result: CallableTupleAtResultV1,
+});
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct CallableTupleAtRowsV1(pub Vec<CallableTupleAtV1>);
+impl Wire for CallableTupleAtRowsV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        if out.legacy_v60_world {
+            if !self.0.is_empty() { return Err(invalid("V60 cannot encode Tuple lookup rows")); }
+            return Ok(());
+        }
+        self.0.write(out)
+    }
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        if input.semantic_world_schema.is_some_and(|schema| schema < SEMANTIC_WORLD_SCHEMA_V61) {
+            return Ok(Self::default());
+        }
+        Ok(Self(Vec::<CallableTupleAtV1>::read(input)?))
+    }
+}
+
 record!(CallableAnalysisRecordV2 {
     callable: StableCallableRef,
     body_source_owner: Option<CallableAnalysisSourceOwnerV1>,
@@ -2047,6 +2541,9 @@ record!(CallableAnalysisRecordV2 {
     checked_case_operators: CallableCheckedCaseOperatorRowsV1,
     checked_case_calls: CallableCheckedCaseCallRowsV1,
     checked_case_result_bindings: CallableCheckedCaseResultBindingRowsV1,
+    static_applications: CallableStaticApplicationRowsV1,
+    tuple_constructions: CallableTupleConstructionRowsV1,
+    tuple_at: CallableTupleAtRowsV1,
 });
 
 impl CallableAnalysisRecordV2 {
@@ -2091,6 +2588,9 @@ impl CallableAnalysisRecordV2 {
             checked_case_operators: CallableCheckedCaseOperatorRowsV1::default(),
             checked_case_calls: CallableCheckedCaseCallRowsV1::default(),
             checked_case_result_bindings: CallableCheckedCaseResultBindingRowsV1::default(),
+            static_applications: CallableStaticApplicationRowsV1::default(),
+            tuple_constructions: CallableTupleConstructionRowsV1::default(),
+            tuple_at: CallableTupleAtRowsV1::default(),
         }
     }
 
@@ -2714,6 +3214,33 @@ record!(StaticCallableCallSiteV1 {
     source: SpanV1,
 });
 
+/// Parallel owner-local tables: executable application ordinal -> canonical
+/// row and checked expression ordinal. Both are validated before publication.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct StaticCallableApplicationRowsV1 {
+    pub rows: Vec<CanonicalCheckedStaticApplicationV1>,
+    pub expressions: Vec<u32>,
+}
+
+impl Wire for StaticCallableApplicationRowsV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.rows.write(out)?;
+        self.expressions.write(out)
+    }
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            if input.semantic_world_schema.is_some_and(|schema| schema < SEMANTIC_WORLD_SCHEMA_V57) {
+                Ok(Self::default())
+            } else {
+                Ok(Self {
+                    rows: Vec::<CanonicalCheckedStaticApplicationV1>::read(input)?,
+                    expressions: Vec::<u32>::read(input)?,
+                })
+            }
+        })
+    }
+}
+
 record!(StaticCallableProgramV1 {
     parameter_count: u32,
     local_count: u32,
@@ -2722,6 +3249,7 @@ record!(StaticCallableProgramV1 {
     patterns: Vec<StaticCallablePatternV1>,
     conformance_evidence: Vec<CallableConformanceEvidenceNodeV1>,
     static_constant_reads: Vec<StaticConstantSymbolV1>,
+    applications: StaticCallableApplicationRowsV1,
 });
 
 record!(StaticCallableBodyRecordV1 {
@@ -3095,6 +3623,9 @@ pub(super) struct CallableAnalysisValidationView<'a> {
     pub(super) legacy_case_operators: bool,
     pub(super) checked_case_calls: &'a [CallableCheckedCaseCallTransferV1],
     pub(super) checked_case_result_bindings: &'a [CallableCheckedCaseResultBindingV1],
+    pub(super) static_applications: &'a [CallableStaticApplicationV1],
+    pub(super) tuple_constructions: &'a [CallableTupleConstructionV1],
+    pub(super) tuple_at: &'a [CallableTupleAtV1],
     pub(super) conformance_evidence: &'a [CallableConformanceEvidenceNodeV1],
     pub(super) bindings: &'a [CallableBindingRowV1],
     pub(super) for_iteration_lanes: &'a [CallableForIterationLaneV1],
@@ -3134,6 +3665,9 @@ impl<'a> From<&'a CallableAnalysisRecordV1> for CallableAnalysisValidationView<'
             legacy_case_operators: true,
             checked_case_calls: &[],
             checked_case_result_bindings: &[],
+            static_applications: &[],
+            tuple_constructions: &[],
+            tuple_at: &[],
             conformance_evidence: &record.conformance_evidence,
             bindings: &record.bindings,
             for_iteration_lanes: &record.for_iteration_lanes,
@@ -3175,6 +3709,9 @@ impl<'a> From<&'a CallableAnalysisRecordV2> for CallableAnalysisValidationView<'
             legacy_case_operators: record.checked_case_operators.legacy,
             checked_case_calls: &record.checked_case_calls.0,
             checked_case_result_bindings: &record.checked_case_result_bindings.0,
+            static_applications: &record.static_applications.0,
+            tuple_constructions: &record.tuple_constructions.0,
+            tuple_at: &record.tuple_at.0,
             conformance_evidence: &record.conformance_evidence,
             bindings: &record.bindings,
             for_iteration_lanes: &record.for_iteration_lanes,
@@ -3327,6 +3864,12 @@ impl<'a> From<&'a SemanticWorldV3> for SemanticWorldValidationView<'a> {
 
 impl SemanticWorldV3 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
+        if self.type_graph.uses_scoped_open_tuples() {
+            return Err(invalid("scoped open Tuple terms require semantic world schema V56"));
+        }
+        if self.type_graph.uses_open_kinded_lanes() {
+            return Err(invalid("open kinded lane terms require semantic world schema V59"));
+        }
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
         out.write_u32(SEMANTIC_WORLD_SCHEMA_V3);
@@ -3354,6 +3897,12 @@ impl SemanticWorldV3 {
             }
             input.semantic_world_schema = Some(schema);
             let world = Self::read(&mut input)?;
+            if world.type_graph.uses_scoped_open_tuples() {
+                return Err(invalid("scoped open Tuple terms require semantic world schema V56"));
+            }
+            if world.type_graph.uses_open_kinded_lanes() {
+                return Err(invalid("open kinded lane terms require semantic world schema V59"));
+            }
             if input.reader.has_remaining() {
                 return Err(invalid("trailing semantic world bytes"));
             }
@@ -3395,6 +3944,8 @@ impl SemanticWorldV3 {
 impl SemanticWorldValidationView<'_> {
     fn validate_inner(&self, limits: &ValidationLimits, allocations: &mut AllocationBudget) -> Result<(), ArtifactError> {
         self.type_graph.validate(limits)?;
+        self.type_graph.validate_scoped_tuple_topology(allocations)?;
+        self.type_graph.validate_scoped_binders(limits, allocations)?;
         self.structural.validate_with_allocation_budget(limits, allocations)?;
         self.static_values.validate_with_allocation_budget(limits, allocations)?;
         if self.witness_plans.len() > limits.max_semantic_entries_per_family
@@ -3646,6 +4197,9 @@ impl SemanticWorldValidationView<'_> {
                 return Err(invalid("callable body source range is inverted"));
             }
             CallableAnalysisOrdinalContext::new(analysis).validate(limits, allocations)?;
+            validate_callable_static_applications(self, analysis, limits)?;
+            validate_callable_tuple_constructions(self, analysis, limits)?;
+            validate_callable_tuple_at(self, analysis, limits)?;
             if analysis.case_trait_dispatches.len() > limits.max_semantic_entries_per_family
                 || analysis.case_trait_dispatches.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
             {
@@ -4133,21 +4687,122 @@ impl SemanticWorldValidationView<'_> {
                         }
                         self.validate_denotation_type(*value_type)?;
                     }
+                    CallableAssociatedResolutionKindV1::TupleProjection { receiver, named, key, slot, value_type } => {
+                        use crate::semantic::type_store::{TupleRemainderV1, TypeV1};
+                        use CallableTupleAtSlotV1 as Slot;
+                        let owner = &resolution.lookup_owner;
+                        let known = |ordinal: u32, expected| analysis.expressions.get(ordinal as usize).is_some_and(|row|
+                            row.ordinal == ordinal && matches!(row.status, CallableExpressionStatusV1::Ready)
+                            && matches!(row.knowledge, TypeKnowledgeV1::Known { ty, .. } if ty == expected));
+                        if !matches!(&owner.module.project, StableProjectRef::Builtin { namespace, version }
+                            if namespace.as_ref() == telos_common::identity::BUILTIN_UNIVERSE.namespace
+                                && version.as_ref() == telos_common::identity::BUILTIN_UNIVERSE.version)
+                            || !owner.module.path.iter().map(AsRef::as_ref).eq(["tuple"])
+                            || !owner.path.iter().map(AsRef::as_ref).eq(["Tuple"])
+                            || resolution.family.is_some() || *receiver == resolution.expression
+                            || !known(*receiver, resolution.owner_form) || !known(resolution.expression, *value_type)
+                        {
+                            return Err(invalid("Tuple projection lacks checked receiver or result authority"));
+                        }
+                        let read = &analysis.expressions[resolution.expression as usize];
+                        let operand = &analysis.expressions[*receiver as usize];
+                        if read.callable.is_some() || read.call_specialization.is_some()
+                            || read.range.start > operand.range.start || read.range.end <= operand.range.end
+                        {
+                            return Err(invalid("Tuple projection site conflicts with its receiver or callable"));
+                        }
+                        let form = |id: ArtifactTypeId| self.type_graph.types.get(id.0 as usize).map(|entry| &entry.form);
+                        let alternatives = match form(resolution.owner_form) {
+                            Some(TypeV1::Tuple { .. }) => std::slice::from_ref(&resolution.owner_form),
+                            Some(TypeV1::Union { members }) if !members.is_empty() => members.as_slice(),
+                            _ => return Err(invalid("Tuple projection requires concrete Tuple alternatives")),
+                        };
+                        let mut payloads = std::collections::BTreeSet::new();
+                        for &alternative in alternatives {
+                            let Some(TypeV1::Tuple { tuple }) = form(alternative) else {
+                                return Err(invalid("Tuple projection has a non-Tuple alternative"));
+                            };
+                            let positionals = tuple.elements.partition_point(|element| element.label.is_none());
+                            let absolute = match slot {
+                                Slot::Positional { index } if (*index as usize) < positionals => *index as usize,
+                                Slot::Labeled { index } if *named || matches!(tuple.positionals, TupleRemainderV1::None) =>
+                                    positionals.checked_add(*index as usize).ok_or_else(|| invalid("Tuple coordinate overflow"))?,
+                                _ => return Err(invalid("Tuple projection coordinate is unstable")),
+                            };
+                            let element = tuple.elements.get(absolute).ok_or_else(|| invalid("Tuple projection outside fixed lane"))?;
+                            let matches_key = if *named {
+                                element.label.as_ref() == Some(key) && !key.is_empty()
+                            } else {
+                                u32::try_from(absolute).is_ok() && absolute.to_string() == *key
+                            };
+                            if !matches_key {
+                                return Err(invalid("Tuple projection key does not identify one common coordinate"));
+                            }
+                            payloads.insert(element.ty);
+                        }
+                        // Check the canonical union structurally before semantic
+                        // prefix replay re-establishes inhabitance and the join.
+                        if payloads.len() == 1 {
+                            if !payloads.contains(value_type) {
+                                return Err(invalid("Tuple projection payload disagrees with its shape"));
+                            }
+                        } else {
+                            let mut flattened = std::collections::BTreeSet::new();
+                            for payload in payloads {
+                                match form(payload) {
+                                    Some(TypeV1::Union { members }) => flattened.extend(members.iter().copied()),
+                                    Some(TypeV1::Never) => {}
+                                    Some(_) => { flattened.insert(payload); }
+                                    None => return Err(invalid("Tuple projection alternative payload is absent")),
+                                }
+                            }
+                            let exact = match form(*value_type) {
+                                Some(TypeV1::Union { members }) => members.len() == flattened.len()
+                                    && members.iter().all(|member| flattened.contains(member)),
+                                Some(TypeV1::Any) => flattened.contains(value_type),
+                                Some(_) => flattened.len() == 1 && flattened.contains(value_type),
+                                None => false,
+                            };
+                            if !exact {
+                                return Err(invalid("Tuple projection result disagrees with the common-slot payload union"));
+                            }
+                        }
+                        self.validate_denotation_type(*value_type)?;
+                    }
                     CallableAssociatedResolutionKindV1::DataExpansionField { logical_index, value_type } => {
                         let form = self
                             .type_graph
                             .types
                             .get(resolution.owner_form.0 as usize)
-                            .ok_or_else(|| invalid("Pack field owner type is unavailable"))?;
-                        if !closed_pack_field_is_valid(&resolution.lookup_owner, resolution.family.as_ref(), &form.form, *logical_index, *value_type) {
-                            return Err(invalid("data expansion field lacks closed labeled Pack authority"));
+                            .ok_or_else(|| invalid("data expansion field owner type is unavailable"))?;
+                        let pack_valid =
+                            closed_pack_field_is_valid(&resolution.lookup_owner, resolution.family.as_ref(), &form.form, *logical_index, *value_type);
+                        let record_valid = closed_record_field_is_valid(
+                            self.type_graph,
+                            &resolution.lookup_owner,
+                            resolution.family.as_ref(),
+                            &form.form,
+                            *logical_index,
+                            *value_type,
+                        );
+                        let nominal_valid = nominal_data_expansion_field_is_valid(
+                            self.structural,
+                            self.type_graph,
+                            &resolution.lookup_owner,
+                            resolution.family.as_ref(),
+                            &form.form,
+                            *logical_index,
+                            *value_type,
+                        );
+                        if !pack_valid && !record_valid && !nominal_valid {
+                            return Err(invalid("data expansion field lacks exact closed Pack, closed Record, or nominal data-product authority"));
                         }
                         if !analysis
                             .expressions
                             .get(resolution.expression as usize)
                             .is_some_and(|expression| matches!(expression.knowledge, TypeKnowledgeV1::Known { ty, .. } if ty == *value_type))
                         {
-                            return Err(invalid("Pack field projection disagrees with expression type authority"));
+                            return Err(invalid("data expansion field projection disagrees with expression type authority"));
                         }
                         self.validate_denotation_type(*value_type)?;
                     }
@@ -5272,11 +5927,12 @@ impl SemanticWorldValidationView<'_> {
                     return Err(invalid("static callable constant read has an invalid name"));
                 }
             }
+            validate_static_callable_application_rows(analysis, &program.applications, limits)?;
             crate::semantic::operational::validate_op(
                 &program.root,
                 program.parameter_count,
                 program.local_count,
-                &[],
+                &program.applications.rows,
                 program.calls.len(),
                 program.patterns.len(),
                 0,
@@ -5636,7 +6292,22 @@ pub const SEMANTIC_WORLD_SCHEMA_V53: u32 = 53;
 pub const SEMANTIC_WORLD_SCHEMA_V54: u32 = 54;
 /// Explicit declared structural rest domains.
 pub const SEMANTIC_WORLD_SCHEMA_V55: u32 = 55;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V55;
+/// Scoped open proper Tuple terms.
+pub const SEMANTIC_WORLD_SCHEMA_V56: u32 = 56;
+/// Callable-owned checked and executable static applications.
+pub const SEMANTIC_WORLD_SCHEMA_V57: u32 = 57;
+/// Durable source-ordered Tuple construction authority.
+pub const SEMANTIC_WORLD_SCHEMA_V58: u32 = 58;
+/// Private open positional/labeled kinded lanes for variadic inference.
+pub const SEMANTIC_WORLD_SCHEMA_V59: u32 = 59;
+/// V60 separates Tuple execution authority from optional exact type evidence.
+pub const SEMANTIC_WORLD_SCHEMA_V60: u32 = 60;
+/// V61 transports owner-local checked Tuple safe integer lookup candidates.
+pub const SEMANTIC_WORLD_SCHEMA_V61: u32 = 61;
+pub const SEMANTIC_WORLD_SCHEMA_V62: u32 = 62;
+/// Lane-relative structural Tuple projection and its receiver/key evidence.
+pub const SEMANTIC_WORLD_SCHEMA_V63: u32 = 63;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V63;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive
@@ -5782,6 +6453,20 @@ impl SemanticWorldV4 {
             || self.static_constants.iter().any(|constant| has_contract_dependency(&constant.dependencies))
     }
 
+    /// Compatibility fixture writer for the previous world schema. Cannot
+    /// silently discard any V61 authority.
+    #[doc(hidden)]
+    pub fn encode_v60_without_tuple_at(&self) -> Result<Vec<u8>, ArtifactError> {
+        self.validate(&ValidationLimits::default())?;
+        self.structural_contracts.validate_current_hierarchy_policy_coverage()?;
+        self.structural_contracts.validate_current_algebraic_static_capability_coverage()?;
+        let mut out = BinaryWriter::new();
+        out.legacy_v60_world = true;
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V60);
+        self.write(&mut out)?;
+        Ok(out.into_vec())
+    }
+
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
@@ -5828,6 +6513,9 @@ impl SemanticWorldV4 {
             }
             input.semantic_world_schema = Some(schema);
             let mut world = Self::read(&mut input)?;
+            if schema < SEMANTIC_WORLD_SCHEMA_V62 && world.callable_analyses.iter().any(|a|
+                a.tuple_at.0.iter().any(|row| matches!(row.result, CallableTupleAtResultV1::RequiredResolved { .. })))
+            { return Err(invalid("mandatory Tuple at result requires semantic world schema V62")); }
             if schema < SEMANTIC_WORLD_SCHEMA_V39 && world.type_graph.uses_static_application_args() {
                 return Err(invalid("general static application arguments require semantic world schema V39"));
             }
@@ -5867,6 +6555,12 @@ impl SemanticWorldV4 {
             }
             if schema < SEMANTIC_WORLD_SCHEMA_V25 && (world.static_values.uses_bound_family() || world.type_graph.values.uses_bound_family()) {
                 return Err(invalid("static bound families require semantic world schema V25"));
+            }
+            if schema < SEMANTIC_WORLD_SCHEMA_V56 && world.type_graph.uses_scoped_open_tuples() {
+                return Err(invalid("scoped open Tuple terms require semantic world schema V56"));
+            }
+            if schema < SEMANTIC_WORLD_SCHEMA_V59 && world.type_graph.uses_open_kinded_lanes() {
+                return Err(invalid("open kinded lane terms require semantic world schema V59"));
             }
             if schema < SEMANTIC_WORLD_SCHEMA_V55 && world.type_graph.uses_declared_rest_domains() {
                 return Err(invalid("declared structural rest domains require semantic world schema V55"));
@@ -6309,6 +7003,409 @@ fn validate_static_definition_signature(
         }
     } else if kinded_count != 0 {
         return Err(invalid("kinded static definition parameters lack a generic signature"));
+    }
+    Ok(())
+}
+
+fn validate_callable_tuple_at(
+    world: &SemanticWorldValidationView<'_>,
+    analysis: CallableAnalysisValidationView<'_>,
+    limits: &ValidationLimits,
+) -> Result<(), ArtifactError> {
+    use crate::semantic::type_store::{TypeV1, KindV1, ProjectionSubjectV1, TypeMemberArgumentV1};
+    use CallableTupleAtKeyV1 as K;
+    use CallableTupleAtResultV1 as R;
+    if analysis.tuple_at.len() > limits.max_semantic_entries_per_family
+        || analysis.tuple_at.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
+    { return Err(invalid("Tuple at rows are not strictly sorted")); }
+    let graph = world.type_graph;
+    let ty = |id: ArtifactTypeId| graph.types.get(id.0 as usize).map(|entry| &entry.form);
+    let proper = |id: ArtifactTypeId| graph.types.get(id.0 as usize).is_some_and(|entry|
+        matches!(graph.kinds.get(entry.kind.0 as usize), Some(KindV1::Type)));
+    let canonical = |declaration: &StableDeclarationRef, module: &str, name: &str| {
+        matches!(&declaration.module.project, StableProjectRef::Builtin { namespace, version }
+            if namespace.as_ref() == telos_common::identity::BUILTIN_UNIVERSE.namespace
+                && version.as_ref() == telos_common::identity::BUILTIN_UNIVERSE.version)
+            && declaration.module.path.iter().map(AsRef::as_ref).eq([module])
+            && declaration.path.iter().map(AsRef::as_ref).eq([name])
+    };
+    let nominal = |id, module, name| matches!(ty(id), Some(TypeV1::Nominal { declaration }) if canonical(declaration, module, name));
+    let selected = |callable: &StableCallableRef, module, name, selector: &str|
+        matches!(&callable.owner, StableCallableOwnerRef::Declaration(declaration) if canonical(declaration, module, name))
+            && callable.side == StableDispatchSide::Instance && callable.selector.as_ref() == selector;
+    let exact = |term| match ty(term) {
+        Some(TypeV1::Exact { value }) => match graph.values.values.get(value.0 as usize) {
+            Some(StaticValueV1::Int { decimal }) => Some(decimal.as_str()),
+            _ => None,
+        },
+        _ => None,
+    };
+    let checked = |ordinal: u32| -> Result<&CallableExpressionRowV1, ArtifactError> {
+        let row = analysis.expressions.get(ordinal as usize).ok_or_else(|| invalid("Tuple at references absent expression"))?;
+        if row.ordinal != ordinal || !matches!(row.status, CallableExpressionStatusV1::Ready)
+            || !matches!(row.causal_invalidity, CallableCausalInvalidityV1::Clean)
+        { return Err(invalid("Tuple at expression is not ready and clean")); }
+        Ok(row)
+    };
+    let known_type = |row: &CallableExpressionRowV1| match &row.knowledge {
+        TypeKnowledgeV1::Known { ty, .. } => Some(*ty),
+        _ => None,
+    };
+    for row in analysis.tuple_at {
+        let call = checked(row.expression)?;
+        let receiver = checked(row.receiver_expression)?;
+        let key = checked(row.key_expression)?;
+        let child = |operand: &CallableExpressionRowV1| operand.range.start >= call.range.start
+            && operand.range.end <= call.range.end && operand.range != call.range;
+        if row.expression == row.receiver_expression || row.expression == row.key_expression || row.receiver_expression == row.key_expression
+            || !child(receiver) || !child(key) || receiver.range.end > key.range.start
+            || known_type(receiver) != Some(row.receiver) || !proper(row.receiver)
+            || !selected(&row.callable, "tuple", "Tuple", "at(_)")
+            || call.callable.as_ref() != Some(&row.callable)
+            || call.call_specialization.as_ref().is_some_and(|specialization| specialization.callable != row.callable)
+            || row.declaration_revision == Fingerprint128::ZERO
+            || !nominal(row.option_origin, "option", "Option")
+            || !known_type(key).is_some_and(|id| nominal(id, "int", "Int"))
+        { return Err(invalid("Tuple at site, operands, or selected arm disagree")); }
+        let term = match &row.key {
+            K::Literal { term } => {
+                if exact(*term).is_none() || key.binding_read.is_some() || key.callable.is_some() {
+                    return Err(invalid("Tuple at literal key is not an exact integer literal fact"));
+                }
+                Some(*term)
+            }
+            K::SignedLiteral { term, callable } => {
+                if exact(*term).is_none() || key.callable.as_ref() != Some(callable)
+                    || !(selected(callable, "number", "Number", "+") || selected(callable, "number", "Number", "-"))
+                    || key.binding_read.is_some()
+                { return Err(invalid("Tuple at signed literal key has no canonical selected unary operation")); }
+                Some(*term)
+            }
+            K::StaticTerm { term } => {
+                if exact(*term).is_none() || !matches!(key.denotation, Some(SemanticDenotationV1::StaticTerm { term: source }) if source == *term) {
+                    return Err(invalid("Tuple at exact static term differs from checked denotation"));
+                }
+                Some(*term)
+            }
+            K::ModuleConstant { term, symbol } => {
+                let Some(decimal) = exact(*term) else { return Err(invalid("Tuple at module constant is not exact Int")); };
+                let binding = key.binding_read.and_then(|ordinal| analysis.bindings.get(ordinal as usize));
+                if !binding.is_some_and(|binding| matches!(&binding.authority, CallableBindingAuthorityV1::ModuleValue { module, name, .. }
+                    if module == &symbol.module && name == symbol.name.as_ref()))
+                    || !analysis.semantic_dependencies.iter().any(|dependency| matches!(dependency, StaticSemanticDependencyV1::StaticConstant { symbol: selected } if selected == symbol))
+                { return Err(invalid("Tuple at constant key lacks selected storage and dependency")); }
+                if let Some(constant) = world.static_constants.iter().find(|constant| constant.symbol == *symbol) {
+                    let StaticConstantOutcomeV1::Reduced { value } = constant.outcome;
+                    if !matches!(world.static_values.values.get(value.0 as usize), Some(StaticValueV1::Int { decimal: actual }) if actual == decimal) {
+                        return Err(invalid("Tuple at constant key differs from reduced owner value"));
+                    }
+                }
+                Some(*term)
+            }
+            K::Dependent { term } => {
+                let classifier = match ty(*term) {
+                    Some(TypeV1::Parameter { parameter }) => graph.parameters.get(parameter.0 as usize).and_then(|p| p.value_classifier),
+                    _ => None,
+                };
+                if !classifier.is_some_and(|id| nominal(id, "int", "Int"))
+                    || !matches!(key.denotation, Some(SemanticDenotationV1::TypeForm { ty }) | Some(SemanticDenotationV1::StaticTerm { term: ty }) if ty == *term)
+                { return Err(invalid("Tuple at dependent key is not the checked Int parameter")); }
+                Some(*term)
+            }
+            K::Runtime | K::UnavailableStatic => None,
+        };
+        let option_result = |payload, result| proper(payload) && proper(result)
+            && matches!(ty(result), Some(TypeV1::Applied { origin, arguments })
+                if *origin == row.option_origin && arguments.as_slice() == [StaticArgumentV1::Term { term: payload }]);
+        match (&row.key, &row.result) {
+            (K::Runtime | K::UnavailableStatic, R::Absent) => {}
+            (K::Literal { .. } | K::SignedLiteral { .. } | K::StaticTerm { .. } | K::ModuleConstant { .. }, R::Uninhabited) => {}
+            (K::Literal { .. } | K::SignedLiteral { .. } | K::StaticTerm { .. } | K::ModuleConstant { .. },
+                R::Resolved { payload, result, presence, slot }) if option_result(*payload, *result)
+                && (matches!(presence, CallableTupleAtPresenceV1::Guaranteed) || slot.is_none())
+                && (!matches!(presence, CallableTupleAtPresenceV1::Impossible) || matches!(ty(*payload), Some(TypeV1::Never))) => {}
+            (K::Literal { .. } | K::SignedLiteral { .. } | K::ModuleConstant { .. }, R::RequiredResolved { payload, result, presence, slot })
+                if option_result(*payload, *result) && known_type(call) == Some(*result)
+                && (matches!(presence, CallableTupleAtPresenceV1::Guaranteed) || slot.is_none())
+                && (!matches!(presence, CallableTupleAtPresenceV1::Impossible) || matches!(ty(*payload), Some(TypeV1::Never))) => {}
+            (_, R::Symbolic { payload, result }) if term.is_some() && option_result(*payload, *result) => {
+                let Some(TypeV1::TypeMemberProjection { projection }) = ty(*payload) else {
+                    return Err(invalid("Tuple at symbolic result is not a type-member projection"));
+                };
+                if projection.subject != (ProjectionSubjectV1::Type { ty: row.receiver })
+                    || projection.selector != TypeMemberSelectorV1::Subscript
+                    || projection.arguments.as_slice() != [TypeMemberArgumentV1::Type { ty: term.unwrap() }]
+                    || projection.viewer.is_some()
+                    || !projection.source.as_ref().is_some_and(|source|
+                        canonical(&source.owner, "tuple", "Tuple") && source.selector.as_ref() == "[]")
+                { return Err(invalid("Tuple at symbolic projection disagrees with checked receiver or key")); }
+            }
+            _ => return Err(invalid("Tuple at result classification or Option payload is invalid")),
+        }
+    }
+    Ok(())
+}
+
+fn validate_callable_tuple_constructions(
+    world: &SemanticWorldValidationView<'_>,
+    analysis: CallableAnalysisValidationView<'_>,
+    limits: &ValidationLimits,
+) -> Result<(), ArtifactError> {
+    if analysis.tuple_constructions.len() > limits.max_semantic_entries_per_family
+        || analysis
+            .tuple_constructions
+            .windows(2)
+            .any(|pair| pair[0].expression >= pair[1].expression)
+    {
+        return Err(invalid("callable Tuple construction rows are not canonical"));
+    }
+
+    let valid_type = |ty: ArtifactTypeId| world.type_graph.types.get(ty.0 as usize).is_some();
+    let child = |ordinal: u32, root: &SpanV1| -> Result<&CallableExpressionRowV1, ArtifactError> {
+        let expression = analysis
+            .expressions
+            .get(ordinal as usize)
+            .ok_or_else(|| invalid("Tuple construction contribution references absent expression"))?;
+        if expression.ordinal != ordinal
+            || !matches!(
+                expression.status,
+                CallableExpressionStatusV1::Ready | CallableExpressionStatusV1::DynamicBoundary { .. }
+            )
+            || !matches!(expression.causal_invalidity, CallableCausalInvalidityV1::Clean)
+            || expression.range.start < root.start
+            || expression.range.end > root.end
+            || expression.range == *root
+        {
+            return Err(invalid(format!(
+                "Tuple construction contribution is not a successful child expression: ordinal={}, status={:?}, causal={:?}, range={:?}, root={:?}",
+                ordinal, expression.status, expression.causal_invalidity, expression.range, root
+            )));
+        }
+        Ok(expression)
+    };
+
+    for row in analysis.tuple_constructions {
+        let expression = analysis
+            .expressions
+            .get(row.expression as usize)
+            .ok_or_else(|| invalid("Tuple construction references absent expression"))?;
+        if expression.ordinal != row.expression
+            || !matches!(
+                expression.status,
+                CallableExpressionStatusV1::Ready | CallableExpressionStatusV1::DynamicBoundary { .. }
+            )
+            || !matches!(expression.causal_invalidity, CallableCausalInvalidityV1::Clean)
+            || expression.range != row.source
+            || row.result_type.is_some_and(|result_type| !valid_type(result_type))
+            || row.contributions.len() > limits.max_semantic_entries_per_family
+        {
+            return Err(invalid(format!(
+                "Tuple construction root authority disagrees with checked expression: row={}, expr={}, status={:?}, causal={:?}, row_source={:?}, expr_range={:?}, result={:?}, contributions={}",
+                row.expression,
+                expression.ordinal,
+                expression.status,
+                expression.causal_invalidity,
+                row.source,
+                expression.range,
+                row.result_type,
+                row.contributions.len()
+            )));
+        }
+        let checked_result_type = match &expression.knowledge {
+            TypeKnowledgeV1::Known { ty, .. } => Some(*ty),
+            _ => None,
+        };
+        if let Some(result_type) = row.result_type
+            && checked_result_type != Some(result_type)
+        {
+            return Err(invalid(format!(
+                "Tuple construction result type disagrees with expression knowledge at ordinal {}: construction {:?}, expression {:?}",
+                row.expression, row.result_type, checked_result_type
+            )));
+        }
+
+        let mut previous_start = row.source.start;
+        for contribution in &row.contributions {
+            let (source, value_expression, value_type) = match contribution {
+                CallableTupleConstructionContributionV1::Positional {
+                    source,
+                    value_expression,
+                    value_type,
+                } => (source, *value_expression, *value_type),
+                CallableTupleConstructionContributionV1::Labeled {
+                    source,
+                    label,
+                    value_expression,
+                    value_type,
+                } => {
+                    match label {
+                        CallableTupleConstructionLabelV1::Exact { symbol, key_expression } => {
+                            if symbol.is_empty() || symbol.len() > limits.max_string_bytes {
+                                return Err(invalid("Tuple construction exact label is invalid"));
+                            }
+                            if let Some(key) = key_expression {
+                                child(*key, &row.source)?;
+                            }
+                        }
+                        CallableTupleConstructionLabelV1::Runtime { key_expression } => {
+                            child(*key_expression, &row.source)?;
+                        }
+                    }
+                    (source, *value_expression, *value_type)
+                }
+                CallableTupleConstructionContributionV1::Expand {
+                    source,
+                    mode,
+                    value_expression,
+                    source_type,
+                    admission,
+                } => {
+                    match (mode, admission) {
+                        (
+                            CallableTupleExpansionModeV1::Labeled,
+                            CallableTupleExpansionAdmissionV1::Record | CallableTupleExpansionAdmissionV1::Map,
+                        )
+                        | (
+                            CallableTupleExpansionModeV1::Positional
+                                | CallableTupleExpansionModeV1::Labeled
+                                | CallableTupleExpansionModeV1::Complete,
+                            CallableTupleExpansionAdmissionV1::Tuple | CallableTupleExpansionAdmissionV1::LegacyPack,
+                        ) => {}
+                        (
+                            CallableTupleExpansionModeV1::Positional,
+                            CallableTupleExpansionAdmissionV1::Iteration { item_type },
+                        ) => {
+                            if !valid_type(*item_type) {
+                                return Err(invalid("Tuple construction iteration admission has invalid item type"));
+                            }
+                            let iteration = analysis
+                                .positional_expansions
+                                .binary_search_by_key(value_expression, |row| row.expression)
+                                .ok()
+                                .map(|index| &analysis.positional_expansions[index])
+                                .ok_or_else(|| invalid("Tuple construction iteration admission lacks checked positional-expansion authority"))?;
+                            if iteration.source_type != *source_type || iteration.item_type != *item_type {
+                                return Err(invalid("Tuple construction iteration admission disagrees with checked positional-expansion authority"));
+                            }
+                        }
+                        _ => return Err(invalid("Tuple construction expansion mode disagrees with checked admission")),
+                    }
+                    (source, *value_expression, Some(*source_type))
+                }
+            };
+            if source.start < row.source.start
+                || source.end > row.source.end
+                || source.start > source.end
+                || source.start < previous_start
+                || value_type.is_some_and(|value_type| !valid_type(value_type))
+            {
+                return Err(invalid("Tuple construction contribution coordinates or type are invalid"));
+            }
+            let value = child(value_expression, &row.source)?;
+            if value.range.start < source.start || value.range.end > source.end {
+                return Err(invalid("Tuple construction contribution value lies outside its contribution range"));
+            }
+            let checked_value_type = match &value.knowledge {
+                TypeKnowledgeV1::Known { ty, .. } => Some(*ty),
+                _ => None,
+            };
+            if let Some(value_type) = value_type
+                && checked_value_type != Some(value_type)
+            {
+                return Err(invalid("Tuple construction contribution type disagrees with checked child expression"));
+            }
+            previous_start = source.start;
+        }
+    }
+    Ok(())
+}
+
+fn validate_callable_static_applications(
+    world: &SemanticWorldValidationView<'_>,
+    analysis: CallableAnalysisValidationView<'_>,
+    limits: &ValidationLimits,
+) -> Result<(), ArtifactError> {
+    if analysis.static_applications.len() > limits.max_semantic_entries_per_family
+        || analysis.static_applications.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
+    {
+        return Err(invalid("callable static application rows are not canonical"));
+    }
+    for row in analysis.static_applications {
+        let expression = analysis.expressions.get(row.expression as usize)
+            .ok_or_else(|| invalid("callable static application references absent expression"))?;
+        if !matches!(expression.status, CallableExpressionStatusV1::Ready)
+            || !matches!(expression.causal_invalidity, CallableCausalInvalidityV1::Clean)
+            || row.source != expression.range
+            || !matches!(row.signature.result_domain, StaticValueDomainV1::ValueType { .. })
+            || row.arguments.len() != row.signature.parameters.len()
+        {
+            return Err(invalid("callable static application expression or signature disagrees with checked row"));
+        }
+        crate::semantic::aggregates::validate_owner(&row.target, limits)?;
+        validate_static_definition_signature(&row.signature, &row.target, world.type_graph, limits)?;
+        let target = world.static_definitions.binary_search_by(|candidate| candidate.id.cmp(&row.target))
+            .ok().map(|index| &world.static_definitions[index])
+            .ok_or_else(|| invalid("callable static application target lacks definition authority"))?;
+        if target.signature != row.signature {
+            return Err(invalid("callable static application target signature disagrees"));
+        }
+        if !analysis.semantic_dependencies.iter().any(|dep| matches!(dep, StaticSemanticDependencyV1::StaticDefinition { owner } if owner == &row.target)) {
+            return Err(invalid("callable static application lacks semantic target observation"));
+        }
+        for (index, argument) in row.arguments.iter().enumerate() {
+            let parameter = &row.signature.parameters[index];
+            match argument {
+                CallableStaticApplicationArgumentV1::Value { parameter_index, expression: arg }
+                    if *parameter_index as usize == index && matches!(parameter.domain, StaticValueDomainV1::ValueType { .. }) => {
+                    let arg = analysis.expressions.get(*arg as usize)
+                        .ok_or_else(|| invalid("callable static application argument references absent expression"))?;
+                    if !matches!(arg.status, CallableExpressionStatusV1::Ready)
+                        || !matches!(arg.causal_invalidity, CallableCausalInvalidityV1::Clean)
+                        || arg.range.start < row.source.start || arg.range.end > row.source.end
+                        || arg.range == row.source {
+                        return Err(invalid("callable static application argument is not a ready child expression"));
+                    }
+                }
+                CallableStaticApplicationArgumentV1::Kinded { parameter_index, term }
+                    if *parameter_index as usize == index => {
+                    let StaticValueDomainV1::Kind { kind } = parameter.domain else {
+                        return Err(invalid("kinded application argument has a value parameter"));
+                    };
+                    if world.type_graph.types.get(term.0 as usize).is_none_or(|entry| entry.kind != kind) {
+                        return Err(invalid("callable static application argument has incorrect kind"));
+                    }
+                }
+                _ => return Err(invalid("unsupported or mismatched checked callable static application argument")),
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_static_callable_application_rows(
+    analysis: CallableAnalysisValidationView<'_>,
+    applications: &StaticCallableApplicationRowsV1,
+    limits: &ValidationLimits,
+) -> Result<(), ArtifactError> {
+    if applications.rows.len() != applications.expressions.len()
+        || applications.rows.len() > limits.max_semantic_entries_per_family {
+        return Err(invalid("static callable application table cardinality disagrees"));
+    }
+    for (ordinal, (row, expression)) in applications.rows.iter().zip(&applications.expressions).enumerate() {
+        let checked = analysis.static_applications.binary_search_by_key(expression, |row| row.expression)
+            .ok().map(|index| &analysis.static_applications[index])
+            .ok_or_else(|| invalid("static callable application lacks checked authority"))?;
+        if row.ordinal as usize != ordinal || row.source != checked.source
+            || row.target != checked.target || row.signature != checked.signature
+            || row.arguments.len() != checked.arguments.len()
+            || !row.arguments.iter().zip(&checked.arguments).all(|(actual, expected)| matches!(
+                (actual, expected),
+                (CanonicalStaticApplicationArgumentV1::Value { parameter_index: a },
+                 CallableStaticApplicationArgumentV1::Value { parameter_index: b, .. }) if a == b
+            ))
+        {
+            return Err(invalid("static callable executable application disagrees with checked row"));
+        }
     }
     Ok(())
 }
@@ -9018,6 +10115,7 @@ impl<'a> CallableAnalysisOrdinalContext<'a> {
                         }
                         CallableAssociatedResolutionKindV1::ExactValue { .. }
                         | CallableAssociatedResolutionKindV1::VariantSlotRead { .. }
+                        | CallableAssociatedResolutionKindV1::TupleProjection { .. }
                         | CallableAssociatedResolutionKindV1::DataExpansionField { .. } => Some(total),
                     })
             })
@@ -9791,6 +10889,69 @@ mod native_surface_identity_wire_tests {
 }
 
 #[cfg(test)]
+mod tuple_construction_wire_tests {
+    use super::*;
+
+    #[test]
+    fn v58_v59_legacy_tuple_rows_upgrade_mandatory_types() {
+        let span = SpanV1 { start: 1, end: 20 };
+        let legacy = vec![CallableTupleConstructionV58 {
+            expression: 1,
+            source: span.clone(),
+            result_type: ArtifactTypeId(7),
+            contributions: vec![
+                CallableTupleConstructionContributionV58::Positional {
+                    source: span.clone(), value_expression: 2, value_type: ArtifactTypeId(8),
+                },
+                CallableTupleConstructionContributionV58::Labeled {
+                    source: span.clone(),
+                    label: CallableTupleConstructionLabelV1::Exact { symbol: "key".into(), key_expression: Some(3) },
+                    value_expression: 4, value_type: ArtifactTypeId(9),
+                },
+                CallableTupleConstructionContributionV58::Expand {
+                    source: span.clone(), mode: CallableTupleExpansionModeV1::Positional,
+                    value_expression: 5, source_type: ArtifactTypeId(10),
+                    admission: CallableTupleExpansionAdmissionV1::Iteration { item_type: ArtifactTypeId(11) },
+                },
+            ],
+        }];
+        let expected = CallableTupleConstructionRowsV1(vec![CallableTupleConstructionV1 {
+            expression: 1,
+            source: span.clone(),
+            result_type: Some(ArtifactTypeId(7)),
+            contributions: vec![
+                CallableTupleConstructionContributionV1::Positional {
+                    source: span.clone(), value_expression: 2, value_type: Some(ArtifactTypeId(8)),
+                },
+                CallableTupleConstructionContributionV1::Labeled {
+                    source: span.clone(),
+                    label: CallableTupleConstructionLabelV1::Exact { symbol: "key".into(), key_expression: Some(3) },
+                    value_expression: 4, value_type: Some(ArtifactTypeId(9)),
+                },
+                CallableTupleConstructionContributionV1::Expand {
+                    source: span.clone(), mode: CallableTupleExpansionModeV1::Positional,
+                    value_expression: 5, source_type: ArtifactTypeId(10),
+                    admission: CallableTupleExpansionAdmissionV1::Iteration { item_type: ArtifactTypeId(11) },
+                },
+            ],
+        }]);
+        let mut writer = BinaryWriter::new();
+        legacy.write(&mut writer).unwrap();
+        let bytes = writer.into_vec();
+        for schema in [SEMANTIC_WORLD_SCHEMA_V58, SEMANTIC_WORLD_SCHEMA_V59] {
+            let mut allocations = AllocationBudget::new(4096);
+            let mut input = Decode {
+                reader: BinaryReader::new(&bytes), limits: ValidationLimits::default(),
+                allocations: &mut allocations, items_left: 100, depth: 0,
+                semantic_world_schema: Some(schema),
+            };
+            assert_eq!(CallableTupleConstructionRowsV1::read(&mut input).unwrap(), expected);
+            assert!(!input.reader.has_remaining());
+        }
+    }
+}
+
+#[cfg(test)]
 mod case_trait_dispatch_wire_tests {
     use super::*;
     use crate::semantic::type_store::ArtifactTypeParameterId;
@@ -9905,7 +11066,7 @@ mod case_trait_dispatch_wire_tests {
 
     #[test]
     fn v48_case_trait_rows_round_trip_and_are_not_read_as_v47() {
-        assert_eq!(SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V55);
+        assert!(SEMANTIC_WORLD_SCHEMA_CURRENT >= SEMANTIC_WORLD_SCHEMA_V55);
         let expected = CallableCaseTraitDispatchRowsV1(vec![row()]);
         let mut writer = BinaryWriter::new();
         expected.write(&mut writer).unwrap();

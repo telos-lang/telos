@@ -106,6 +106,7 @@ impl VM {
                 bootstrap_timing: crate::instrumentation::VmBootstrapTiming::default(),
                 privileged_modules: std::collections::HashSet::new(),
                 semantic_roots: None,
+                artifact_intrinsic_authority: None,
                 classes: HashMap::new(),
                 artifact_preallocated_classes: HashMap::new(),
                 kernel_class_names: std::collections::HashSet::new(),

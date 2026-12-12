@@ -490,6 +490,12 @@ fn analyze_static_expression_with_demands_at(
         .filter(|(expression, _)| expressions.contains_key(expression))
         .map(|(expr, res)| (*expr, res.clone()))
         .collect();
+    let tuple_constructions: crate::checker::analysis::TupleConstructionResolutionIndex = context
+        .tuple_constructions
+        .iter()
+        .filter(|(expression, _)| expressions.contains_key(expression))
+        .map(|(expr, res)| (*expr, res.clone()))
+        .collect();
     let type_tests: crate::checker::type_test::TypeTestAnalysisIndex = context
         .type_tests
         .iter()
@@ -560,6 +566,7 @@ fn analyze_static_expression_with_demands_at(
         callable_reference_resolutions: Arc::new(callable_reference_resolutions),
         family_applications: Arc::new(family_applications),
         sequence_literals: Arc::new(sequence_literals),
+        tuple_constructions: Arc::new(tuple_constructions),
         type_tests: Arc::new(type_tests),
         match_resolutions: Arc::new(proofs.matches),
         pattern_site_resolutions: Arc::new(proofs.sites),
@@ -896,6 +903,12 @@ fn analyze_static_body_inner(
         .filter(|(expression, _)| expressions.contains_key(expression))
         .map(|(expression, resolution)| (*expression, resolution.clone()))
         .collect();
+    let tuple_constructions: crate::checker::analysis::TupleConstructionResolutionIndex = context
+        .tuple_constructions
+        .into_iter()
+        .filter(|(expression, _)| expressions.contains_key(expression))
+        .map(|(expression, resolution)| (*expression, resolution.clone()))
+        .collect();
     let static_iteration_lanes: crate::checker::static_iteration::StaticIterationLaneResolutionIndex = context
         .static_iteration_lanes
         .into_iter()
@@ -953,6 +966,7 @@ fn analyze_static_body_inner(
         callable_reference_resolutions: Arc::new(callable_reference_resolutions),
         family_applications: Arc::new(family_applications),
         sequence_literals: Arc::new(sequence_literals),
+        tuple_constructions: Arc::new(tuple_constructions),
         type_tests: Arc::new(type_tests),
         match_resolutions: Arc::new(proofs.matches),
         pattern_site_resolutions: Arc::new(proofs.sites),
@@ -1207,6 +1221,7 @@ mod tests {
             callable_reference_resolutions: Default::default(),
             family_applications: Default::default(),
             sequence_literals: Default::default(),
+            tuple_constructions: Default::default(),
             type_tests: Default::default(),
             match_resolutions: Arc::new(proofs.matches),
             pattern_site_resolutions: Arc::new(proofs.sites),
@@ -1242,6 +1257,7 @@ mod tests {
             callable_reference_resolutions: expression.callable_reference_resolutions.clone(),
             family_applications: expression.family_applications.clone(),
             sequence_literals: expression.sequence_literals.clone(),
+            tuple_constructions: expression.tuple_constructions.clone(),
             type_tests: expression.type_tests.clone(),
             match_resolutions: expression.match_resolutions.clone(),
             pattern_site_resolutions: expression.pattern_site_resolutions.clone(),

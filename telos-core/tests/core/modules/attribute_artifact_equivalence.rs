@@ -397,7 +397,7 @@ fn hostile_attribute_artifact_matrix_rejects_before_vm_mutation() {
     );
 
     // 3. Wrong ATTRIBUTES schema version
-    let wrong_schema = rebuild_without_attrs(true, true, ATTRIBUTE_SECTION_SCHEMA_V1 + 1, attrs_bytes.clone());
+    let wrong_schema = rebuild_without_attrs(true, true, ATTRIBUTE_SECTION_SCHEMA_V1 + 2, attrs_bytes.clone());
     assert!(
         load_package_telosc_from_bytes(&wrong_schema, &universe, &[], &limits).is_err(),
         "must reject unsupported ATTRIBUTES schema version"

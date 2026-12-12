@@ -125,6 +125,10 @@ pub enum StaticValuePlan {
     String(Box<str>),
     Symbol(Box<str>),
     Tuple(Vec<StaticValuePlan>),
+    LabeledTuple {
+        positionals: Vec<StaticValuePlan>,
+        labeled: Vec<(Box<str>, StaticValuePlan)>,
+    },
     Sequence {
         family: StaticSequenceFamilyRef,
         elements: Vec<StaticValuePlan>,
@@ -685,6 +689,16 @@ impl Planner<'_> {
                     .map(|value| self.static_value(*value, next))
                     .collect::<Result<Vec<_>, _>>()?,
             ),
+            StaticValueNode::LabeledTuple { positionals, labeled } => StaticValuePlan::LabeledTuple {
+                positionals: positionals
+                    .iter()
+                    .map(|value| self.static_value(*value, next))
+                    .collect::<Result<Vec<_>, _>>()?,
+                labeled: labeled
+                    .iter()
+                    .map(|(label, value)| Ok((label.clone(), self.static_value(*value, next)?)))
+                    .collect::<Result<Vec<_>, ReifyBlock>>()?,
+            },
             StaticValueNode::Sequence { family, elements, .. } => StaticValuePlan::Sequence {
                 family,
                 elements: elements
@@ -1099,6 +1113,8 @@ fn node_shape(node: &TypeNode) -> &'static str {
         TypeNode::TypeLambda(_) => "TypeLambda",
         TypeNode::AssociatedProjection { .. } => "AssociatedProjection",
         TypeNode::TypePack(_) => "TypePack",
+        TypeNode::OpenTypePack { .. } => "OpenTypePack",
+        TypeNode::OpenLabeledTypePack { .. } => "OpenLabeledTypePack",
         TypeNode::LabeledTypePack(_) => "LabeledTypePack",
         TypeNode::CompleteTypePack { .. } => "CompleteTypePack",
         TypeNode::TypePackConcat(_) => "TypePackConcat",
@@ -1456,6 +1472,28 @@ mod tests {
                 &vector,
                 vec![DescriptorPlan::Singleton(StaticValuePlan::Int(StaticInt::Small(3)))]
             ))
+        );
+    }
+
+    #[test]
+    fn labeled_tuple_singleton_plan_preserves_both_ordered_lanes() {
+        let mut fixture = Fixture::new();
+        let one = fixture.value(StaticValueNode::Int(StaticInt::Small(1)));
+        let two = fixture.value(StaticValueNode::Int(StaticInt::Small(2)));
+        let three = fixture.value(StaticValueNode::Int(StaticInt::Small(3)));
+        let four = fixture.value(StaticValueNode::Int(StaticInt::Small(4)));
+        let value = fixture.value(StaticValueNode::LabeledTuple {
+            positionals: Box::new([one, two]),
+            labeled: Box::new([("x".into(), three), ("y".into(), four)]),
+        });
+        let node = fixture.node(TypeNode::Exact(value));
+        let integer = |value| StaticValuePlan::Int(StaticInt::Small(value));
+        assert_eq!(
+            plan_type_node(&fixture.bundle(), node),
+            Ok(DescriptorPlan::Singleton(StaticValuePlan::LabeledTuple {
+                positionals: vec![integer(1), integer(2)],
+                labeled: vec![("x".into(), integer(3)), ("y".into(), integer(4))],
+            }))
         );
     }
 

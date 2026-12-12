@@ -127,12 +127,31 @@ impl<'a> StaticValueTableExporter<'a> {
                 ));
             }
             StaticValueData::Tuple(id) => {
-                let elements = self.store.get_tuple(*id).map_err(|e| MetadataExportError::StaticValue(e.to_string()))?.to_vec();
-                let mut child_ids = Vec::with_capacity(elements.len());
-                for elem in elements {
-                    child_ids.push(self.export_value(elem, export_type)?);
+                let tuple = self
+                    .store
+                    .get_tuple_data(*id)
+                    .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
+                    .clone();
+                let mut positionals = Vec::with_capacity(tuple.positionals.len());
+                for value in tuple.positionals.iter().copied() {
+                    positionals.push(self.export_value(value, export_type)?);
                 }
-                StaticValueNode::Tuple(child_ids.into_boxed_slice())
+                if tuple.labels.is_empty() {
+                    StaticValueNode::Tuple(positionals.into_boxed_slice())
+                } else {
+                    let mut labeled = Vec::with_capacity(tuple.labels.len());
+                    for (label, value) in tuple.labels.iter().copied().zip(tuple.labeled_values.iter().copied()) {
+                        let spelling = self
+                            .store
+                            .get_symbol(label)
+                            .ok_or_else(|| MetadataExportError::StaticValue("unknown Tuple label Symbol".into()))?;
+                        labeled.push((spelling.into(), self.export_value(value, export_type)?));
+                    }
+                    StaticValueNode::LabeledTuple {
+                        positionals: positionals.into_boxed_slice(),
+                        labeled: labeled.into_boxed_slice(),
+                    }
+                }
             }
             StaticValueData::Sequence(id) => {
                 let seq = self.store.get_sequence(*id).map_err(|e| MetadataExportError::StaticValue(e.to_string()))?;

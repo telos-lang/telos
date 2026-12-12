@@ -21,6 +21,18 @@ use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::identity::{StableCallableRef, StableDataComponentRef, StableDeclarationRef, StableFieldRef, StableModuleRef, StableVariantRef};
 
 pub const ATTRIBUTE_SECTION_SCHEMA_V1: u32 = 1;
+/// Same independent pre-acquisition pool layout, admitting open Tuple recipes.
+pub const ATTRIBUTE_SECTION_SCHEMA_V2: u32 = 2;
+
+/// Extract the schema of an encoded ATTRIBUTES payload for its directory entry.
+pub fn attribute_section_schema(bytes: &[u8]) -> Result<u32, ArtifactError> {
+    let mut reader = BinaryReader::new(bytes);
+    let schema = reader.read_u32()?;
+    if !matches!(schema, ATTRIBUTE_SECTION_SCHEMA_V1 | ATTRIBUTE_SECTION_SCHEMA_V2) {
+        return Err(crate::ContainerError::UnsupportedSectionSchema { section: crate::SectionKind::Attributes, schema }.into());
+    }
+    Ok(schema)
+}
 
 /// Allocation and structural bounds for decoding `SectionKind::Attributes`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -564,10 +576,10 @@ pub struct PortableExecutableAttributeSectionV1 {
 
 impl PortableExecutableAttributeSectionV1 {
     fn validate_declared_rest_domains(&self) -> Result<(), ArtifactError> {
-        // ATTRIBUTES V1 is an independent legacy schema; the executable
-        // image's schema 36 does not authorize new products in this pool.
+        // ATTRIBUTES is independent of the executable image schema. Neither
+        // V1 nor V2 admits declared structural rest domains.
         if self.semantic_pool.type_test_surfaces.iter().any(|spec| spec.uses_declared_rest_domains()) {
-            return Err(invalid("declared structural rest domains are not supported in ATTRIBUTES schema 1"));
+            return Err(invalid("declared structural rest domains are not supported in ATTRIBUTES schema 1 or 2"));
         }
         Ok(())
     }
@@ -628,16 +640,37 @@ impl AttributeArtifactSectionV1 {
         self.semantic_modules.is_empty() && self.executable.is_none()
     }
 
+    pub fn schema_version(&self) -> u32 {
+        if self.executable.as_ref().is_some_and(|exec| exec.semantic_pool.type_recipes.iter().any(|recipe|
+            matches!(recipe, crate::executable::semantic::PortableTypeRecipeV1::OpenTuple { .. }))) {
+            ATTRIBUTE_SECTION_SCHEMA_V2
+        } else {
+            ATTRIBUTE_SECTION_SCHEMA_V1
+        }
+    }
+
+    fn validate_tuple_recipes(&self, schema: u32, budget: Option<&mut AllocationBudget>) -> Result<(), ArtifactError> {
+        if schema < self.schema_version() {
+            return Err(invalid("open Tuple recipes require ATTRIBUTES schema 2"));
+        }
+        if let Some(exec) = &self.executable {
+            crate::executable::image::validate_tuple_type_recipes(&exec.semantic_pool.type_recipes, budget)?;
+        }
+        Ok(())
+    }
+
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         let mut writer = BinaryWriter::new();
-        writer.write_u32(ATTRIBUTE_SECTION_SCHEMA_V1);
+        self.validate_tuple_recipes(self.schema_version(), None)?;
+        writer.write_u32(self.schema_version());
         self.write(&mut writer)?;
         Ok(writer.into_vec())
     }
 
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<telos_type_meta::identity::StableProjectRef>), ArtifactError> {
         let mut writer = BinaryWriter::collecting_project_refs();
-        writer.write_u32(ATTRIBUTE_SECTION_SCHEMA_V1);
+        self.validate_tuple_recipes(self.schema_version(), None)?;
+        writer.write_u32(self.schema_version());
         self.write(&mut writer)?;
         Ok(writer.into_vec_and_project_refs())
     }
@@ -658,7 +691,7 @@ impl AttributeArtifactSectionV1 {
         let mut child_budget = transaction.child(section_limit);
         let mut reader = BinaryReader::new(bytes);
         let schema = reader.read_u32()?;
-        if schema != ATTRIBUTE_SECTION_SCHEMA_V1 {
+        if !matches!(schema, ATTRIBUTE_SECTION_SCHEMA_V1 | ATTRIBUTE_SECTION_SCHEMA_V2) {
             return Err(crate::ContainerError::UnsupportedSectionSchema {
                 section: crate::SectionKind::Attributes,
                 schema,
@@ -682,6 +715,7 @@ impl AttributeArtifactSectionV1 {
             return Err(CodecError::CorruptedData("trailing bytes in ATTRIBUTES section".into()).into());
         }
         section.validate_limits(attr_limits)?;
+        section.validate_tuple_recipes(schema, Some(&mut child_budget))?;
         transaction.commit_child(child_budget)?;
         Ok(section)
     }

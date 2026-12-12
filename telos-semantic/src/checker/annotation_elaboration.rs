@@ -6,14 +6,22 @@
 
 use crate::checker::causal::CausalInvalidity;
 use crate::checker::context::CheckingContext;
-use crate::checker::inference::{InferenceContextId, InferenceFrameId, InferenceStaticArgument, InferenceTerm};
+use crate::checker::inference::{ConstraintOrigin, InferenceContextId, InferenceFrameId, InferenceRelation, InferenceStaticArgument, InferenceTerm};
+use crate::checker::row_inference::{InferenceRecord, InferenceRecordTail};
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
 use crate::identity::InferVarId;
 use crate::types::annotation::{TypeFormationSite, TypeResolver};
 use crate::types::id::{KindId, TypeId, TypeParameterId};
 use crate::types::kind::KindData;
+use crate::types::row_solver::RecordRowVarId;
 use telos_ast::ast::{GenericArgumentSyntax, TypeAnnotation, TypeAnnotationExpr};
 use telos_common::range::SourceRange;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InferenceHoleVariable {
+    Type(InferVarId),
+    RecordRow(RecordRowVarId),
+}
 
 /// Origin of a single inference hole in an elaborated annotation.
 #[derive(Clone, Debug, PartialEq)]
@@ -21,7 +29,7 @@ pub struct InferenceHoleOrigin {
     pub range: SourceRange,
     pub parameter: Option<TypeParameterId>,
     pub kind: KindId,
-    pub variable: InferVarId,
+    pub variable: InferenceHoleVariable,
 }
 
 /// The checked outcome of elaborating a type annotation.
@@ -219,14 +227,55 @@ fn elaborate_annotation_inner(
                 match arg {
                     GenericArgumentSyntax::InferenceHole { range } => {
                         let session_rc = ctx.inference_session(context).unwrap();
-                        let var = session_rc.borrow_mut().fresh_variable_in_frame(frame, param_kind);
-                        holes.push(InferenceHoleOrigin {
-                            range: *range,
-                            parameter: param_id,
-                            kind: param_kind,
-                            variable: var,
-                        });
-                        static_args.push(InferenceStaticArgument::Term(InferenceTerm::Var(var)));
+                        if param_kind == KindId::RECORD_ROW {
+                            let var = session_rc.borrow_mut().fresh_record_row_variable_in_frame(frame);
+                            if let Some(parameter) = param_id {
+                                session_rc.borrow_mut().bind_record_row_parameter(frame, parameter, var);
+                            }
+                            holes.push(InferenceHoleOrigin {
+                                range: *range,
+                                parameter: param_id,
+                                kind: param_kind,
+                                variable: InferenceHoleVariable::RecordRow(var),
+                            });
+                            static_args.push(InferenceStaticArgument::RecordRow(InferenceRecord {
+                                fields: Box::new([]),
+                                tail: InferenceRecordTail::Var(var),
+                            }));
+                        } else if param_kind == KindId::COMPLETE_TYPE_PACK {
+                            let (var, complete) = {
+                                let mut session = session_rc.borrow_mut();
+                                let var = session.fresh_variable_in_frame(frame, param_kind);
+                                let positionals = session.fresh_variable_in_frame(frame, KindId::POSITIONAL_TYPE_PACK);
+                                let labeled = session.fresh_variable_in_frame(frame, KindId::LABELED_TYPE_PACK);
+                                let complete = InferenceTerm::CompleteTypePack {
+                                    positionals: Box::new(InferenceTerm::Var(positionals)),
+                                    labeled: Box::new(InferenceTerm::Var(labeled)),
+                                };
+                                session.add_constraint(
+                                    InferenceRelation::Equivalent(InferenceTerm::Var(var), complete.clone()),
+                                    ConstraintOrigin::Explicit,
+                                    None,
+                                );
+                                (var, complete)
+                            };
+                            holes.push(InferenceHoleOrigin {
+                                range: *range,
+                                parameter: param_id,
+                                kind: param_kind,
+                                variable: InferenceHoleVariable::Type(var),
+                            });
+                            static_args.push(InferenceStaticArgument::Term(complete));
+                        } else {
+                            let var = session_rc.borrow_mut().fresh_variable_in_frame(frame, param_kind);
+                            holes.push(InferenceHoleOrigin {
+                                range: *range,
+                                parameter: param_id,
+                                kind: param_kind,
+                                variable: InferenceHoleVariable::Type(var),
+                            });
+                            static_args.push(InferenceStaticArgument::Term(InferenceTerm::Var(var)));
+                        }
                     }
                     GenericArgumentSyntax::Single(arg_ann) => {
                         if annotation_contains_inference_hole(arg_ann) {
@@ -286,6 +335,42 @@ fn elaborate_annotation_inner(
                         "Vector extent must be nonnegative",
                         annotation.range,
                     )]);
+                }
+            }
+
+            if let Some(origin_decl) = origin_decl.as_ref() {
+                if origin_decl == &ctx.core_ids.tuple || origin_decl == &ctx.core_ids.pack {
+                    if let [InferenceStaticArgument::Term(complete)] = static_args.as_slice() {
+                        let (positionals, labeled) = match complete {
+                            InferenceTerm::CompleteTypePack { positionals, labeled } => ((**positionals).clone(), (**labeled).clone()),
+                            _ => (
+                                InferenceTerm::PackProjection {
+                                    subject: Box::new(complete.clone()),
+                                    lane: crate::checker::inference::InferencePackProjectionLane::Positionals,
+                                },
+                                InferenceTerm::PackProjection {
+                                    subject: Box::new(complete.clone()),
+                                    lane: crate::checker::inference::InferencePackProjectionLane::Labeled,
+                                },
+                            ),
+                        };
+                        return Ok(if origin_decl == &ctx.core_ids.tuple {
+                            InferenceTerm::TupleFromPacks {
+                                positionals: Box::new(positionals),
+                                labeled: Box::new(labeled),
+                            }
+                        } else {
+                            InferenceTerm::PackFromPacks {
+                                positionals: Box::new(positionals),
+                                labeled: Box::new(labeled),
+                            }
+                        });
+                    }
+                }
+                if origin_decl == &crate::core_surface::identity::StructuralDomainUniverseIds::canonical().record {
+                    if let [InferenceStaticArgument::RecordRow(record)] = static_args.as_slice() {
+                        return Ok(InferenceTerm::Record(record.clone()));
+                    }
                 }
             }
 

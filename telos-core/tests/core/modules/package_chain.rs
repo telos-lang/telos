@@ -2634,3 +2634,448 @@ System.print(slice[0])
     loaded.install_into(&mut vm).expect("execute genericindexers source-free");
     assert_eq!(captured.bytes(), b"66\n30\n40\nSome(80)\n60\n50\n");
 }
+
+#[test]
+fn stable_tuple_g4_open_receiver_executes_from_portable_package() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(&scratch.path().join("packages"), "stabletupleat", &[],
+        &[(".telos", "expose .main\n"), ("main.telos", r#"
+const key: Int = 0
+type Both = (Int, *: String, ready: Bool, **: Symbol)
+fn firstOf(_ t: Both) -> Option<Int> { t.at(0) }
+class Probe {
+    readFirst(_ t: Both) -> Option<Int> { t.at(0) }
+    Self.read(_ t: Both, _ index: Int) -> Option<Int | String | Bool | Symbol> {
+        let literal = t.at(0)
+        let signed = t.at(-1)
+        let fromConstant = t.at(key)
+        t.at(index)
+    }
+}
+let hit = Probe.read((7, "text", ready: true, extra: #tail), -1)
+let miss = Probe.read((7, ready: false), 9)
+System.print(hit is Option<Int | String | Bool | Symbol>)
+System.print(miss is Option<Int | String | Bool | Symbol>)
+System.print(hit is Option<Symbol>)
+System.print(miss is Option<Never>)
+System.print(firstOf((7, "text", ready: true, extra: #tail)) is Option<Int>)
+System.print(Probe().readFirst((7, ready: false)) is Option<Int>)
+"#)]);
+    let built = build_full_package_telosc(&project, &universe, &[], &limits)
+        .expect("publish open Tuple owner specialization");
+    {
+        use telos_compiler_artifact::{container::TeloscContainerView, section::SectionKind, semantic::world::{SemanticWorldV4, CallableTupleAtKeyV1}};
+        let view = TeloscContainerView::parse(&built.bytes, &limits).unwrap();
+        let world = SemanticWorldV4::decode(view.require_section(SectionKind::SemanticWorld).unwrap(), &limits).unwrap();
+        let keys: Vec<_> = world.callable_analyses.iter().flat_map(|a| &a.tuple_at.0).map(|row| &row.key).collect();
+        assert!(keys.iter().any(|key| matches!(key, CallableTupleAtKeyV1::Literal { .. })));
+        assert!(keys.iter().any(|key| matches!(key, CallableTupleAtKeyV1::SignedLiteral { .. })));
+        assert!(keys.iter().any(|key| matches!(key, CallableTupleAtKeyV1::ModuleConstant { .. })));
+        assert!(keys.iter().any(|key| matches!(key, CallableTupleAtKeyV1::Runtime)));
+    }
+    std::fs::remove_dir_all(project.join("src")).unwrap();
+    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits)
+        .expect("admit open Tuple owner recipe without package source");
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute relocated open Tuple owner recipe");
+    assert_eq!(captured.bytes(), b"true\ntrue\nfalse\nfalse\ntrue\ntrue\n");
+    if std::env::var_os("TELOS_DENY_SOURCE_BOOTSTRAP").is_some() {
+        assert_eq!(telos_semantic::canonical_image::canonical_universe_formal_image_build_count(), 0);
+    }
+}
+
+#[test]
+fn stable_tuple_g4_literal_parameter_site_survives_portable_package() {
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V40;
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_type_meta::allocation::AllocationBudget;
+
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(&scratch.path().join("packages"), "stabletuplesite", &[],
+        &[(".telos", "expose .main\n"), ("main.telos", r#"
+class Probe {
+    Self.read(_ t: (Int, Int)) -> Option<Int> { t.at(0) }
+}
+System.print(Probe.read((7, 8)))
+"#)]);
+    let built = build_full_package_telosc(&project, &universe, &[], &limits)
+        .expect("publish checked Tuple literal parameter site");
+    let container = TeloscContainerView::parse(&built.bytes, &limits).unwrap();
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).unwrap(),
+        &limits, &ExecutableImageLimitsV1::default(), &mut AllocationBudget::new(128 * 1024 * 1024),
+    ).unwrap();
+    let sites: Vec<_> = image.prototypes.iter().flat_map(|p| &p.send_sites).filter_map(|site| site.tuple_at.as_ref()).collect();
+    assert_eq!(sites.len(), 1, "one authenticated literal parameter send");
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V40);
+    assert_eq!(sites[0].receiver_slot, 1);
+    assert_eq!(sites[0].literal_bits, 0);
+    image.encode().expect("round trip V40 site");
+    let mut older = image.clone();
+    older.compatibility.executable_schema = 39;
+    assert!(older.encode().is_err(), "must not downgrade an authenticated site");
+    let mut corrupt = image.clone();
+    corrupt.prototypes.iter_mut().flat_map(|p| &mut p.send_sites).find_map(|s| s.tuple_at.as_mut()).unwrap().payload = u32::MAX;
+    assert!(corrupt.encode().is_err(), "must reject missing recipe");
+
+    std::fs::remove_dir_all(project.join("src")).unwrap();
+    // Rebuild complete containers with valid digests; these must be
+    // rejected by semantic/executable authority, not just checksum failure.
+    use telos_compiler_artifact::container::TeloscContainerBuilder;
+    use telos_compiler_artifact::digest::ArtifactDigest;
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    use telos_compiler_artifact::executable::constant::ConstantRecipeV1;
+    for mutation in 0..7 {
+        let mut hostile = image.clone();
+        let prototype = hostile.prototypes.iter_mut().find(|p| p.send_sites.iter().any(|s| s.tuple_at.is_some())).unwrap();
+        let site = prototype.send_sites.iter_mut().find(|s| s.tuple_at.is_some()).unwrap();
+        let row = site.tuple_at.as_mut().unwrap();
+        match mutation {
+            0 => row.expression = u32::MAX,
+            1 => row.receiver_slot = 2,
+            2 => row.literal_bits = 1,
+            3 => row.payload = row.receiver,
+            4 => row.result = row.payload,
+            5 => {
+                let PortableInstructionV1::Constant { operand0 } = prototype.code[1] else { panic!("expected literal producer") };
+                hostile.constants[prototype.constants[usize::from(operand0)].0 as usize] = ConstantRecipeV1::Integer { bits: 1 };
+            }
+            6 => prototype.spans[1].start = prototype.spans[1].end,
+            _ => unreachable!(),
+        }
+        let payload = hostile.encode().expect("structurally valid hostile executable");
+        let mut header = container.header().clone();
+        header.artifact_digest = ArtifactDigest::ZERO;
+        let mut builder = TeloscContainerBuilder::new(header);
+        for entry in container.directory() {
+            let section = if entry.kind == SectionKind::Executable {
+                payload.clone()
+            } else {
+                container.require_section(entry.kind).unwrap().to_vec()
+            };
+            builder.add_section(entry.kind, entry.schema_version, entry.flags, section);
+        }
+        let bytes = builder.build().unwrap();
+        let error = load_package_telosc_from_bytes(&bytes, &universe, &[], &limits)
+            .err().unwrap_or_else(|| panic!("mutation {mutation} was admitted"));
+        assert!(format!("{error:?}").contains("Tuple at native result authority"), "mutation {mutation}: {error:?}");
+    }
+    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits)
+        .expect("admit V40 site without package source");
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute authenticated Tuple site");
+    assert_eq!(captured.bytes(), b"Some(7)\n");
+}
+
+#[test]
+fn stable_tuple_g4_mandatory_precise_result_survives_portable_package() {
+    use telos_compiler_artifact::{container::{TeloscContainerBuilder, TeloscContainerView}, digest::ArtifactDigest, section::SectionKind};
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::semantic::world::{SemanticWorldV4, CallableTupleAtResultV1};
+    use telos_type_meta::allocation::AllocationBudget;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(&scratch.path().join("packages"), "stabletupleprecise", &[],
+        &[(".telos", "expose .main\n"), ("main.telos", r#"
+const key: Int = 1
+class Probe {
+    Self.read(_ t: (Int, String, Int)) -> Option<Int> {
+        let first = t.at(0)
+        let second = t.at(key)
+        let third = t.at(-1)
+        second
+        third
+        first
+    }
+    Self.miss(_ t: (Int, String)) -> Option<Never> { t.at(2) }
+}
+let hit = Probe.read((7, "text", 42))
+let miss = Probe.miss((7, "text"))
+System.print(hit)
+System.print(miss)
+"#)]);
+    let built = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish mandatory precise Tuple result");
+    let container = TeloscContainerView::parse(&built.bytes, &limits).unwrap();
+    let world = SemanticWorldV4::decode(container.require_section(SectionKind::SemanticWorld).unwrap(), &limits).unwrap();
+    assert_eq!(world.callable_analyses.iter().flat_map(|a| &a.tuple_at.0).filter(|row|
+        matches!(row.result, CallableTupleAtResultV1::RequiredResolved { .. })).count(), 4);
+    let image = ExecutableImageV1::decode(container.require_section(SectionKind::Executable).unwrap(), &limits,
+        &ExecutableImageLimitsV1::default(), &mut AllocationBudget::new(128 * 1024 * 1024)).unwrap();
+    assert_eq!(image.prototypes.iter().flat_map(|p| &p.send_sites).filter(|s| s.tuple_at.is_some()).count(), 4);
+    std::fs::remove_dir_all(project.join("src")).unwrap();
+    for mutation in 0..3 {
+        let mut hostile = image.clone();
+        let mut sites = hostile.prototypes.iter_mut().flat_map(|p| &mut p.send_sites).filter(|s| s.tuple_at.is_some());
+        sites.next().unwrap().tuple_at = None;
+        if mutation != 0 {
+            for site in sites { site.tuple_at = None; }
+        }
+        if mutation == 2 { hostile.compatibility.executable_schema = 39; }
+        let payload = hostile.encode().expect("structurally valid missing-site image");
+        let mut header = container.header().clone();
+        header.artifact_digest = ArtifactDigest::ZERO;
+        let mut builder = TeloscContainerBuilder::new(header);
+        for entry in container.directory() {
+            let (version, section) = if entry.kind == SectionKind::Executable {
+                (hostile.compatibility.executable_schema, payload.clone())
+            } else {
+                (entry.schema_version, container.require_section(entry.kind).unwrap().to_vec())
+            };
+            builder.add_section(entry.kind, version, entry.flags, section);
+        }
+        let bytes = builder.build().unwrap();
+        let error = load_package_telosc_from_bytes(&bytes, &universe, &[], &limits).err()
+            .unwrap_or_else(|| panic!("missing-site mutation {mutation} admitted"));
+        assert!(format!("{error:?}").contains("mandatory Tuple at result"), "mutation {mutation}: {error:?}");
+    }
+    // Removing the semantic obligation cannot turn a published precise
+    // expression into an ordinary broad call. Check this independently of
+    // the executable census, including erasure of the entire V62 row.
+    let mut old_world_bytes = world.encode().unwrap();
+    old_world_bytes[..4].copy_from_slice(&61u32.to_le_bytes());
+    assert!(SemanticWorldV4::decode(&old_world_bytes, &limits).is_err());
+    let mut no_sites = image.clone();
+    for site in no_sites.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
+        site.tuple_at = None;
+    }
+    let no_sites_bytes = no_sites.encode().unwrap();
+    let rebuild = |world_bytes: &[u8], executable_bytes: &[u8]| {
+        let mut header = container.header().clone();
+        header.artifact_digest = ArtifactDigest::ZERO;
+        header.semantic_digest = ArtifactDigest::digest_domain(telos_compiler_artifact::digest::DOMAIN_SEMANTIC_WORLD, world_bytes);
+        let mut builder = TeloscContainerBuilder::new(header);
+        for entry in container.directory() {
+            let section = match entry.kind {
+                SectionKind::SemanticWorld => world_bytes.to_vec(),
+                SectionKind::Executable => executable_bytes.to_vec(),
+                _ => container.require_section(entry.kind).unwrap().to_vec(),
+            };
+            builder.add_section(entry.kind, entry.schema_version, entry.flags, section);
+        }
+        builder.build().unwrap()
+    };
+    // All mutations preserve the number of obligations and descriptors.
+    for mutation in 0..3 {
+        use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as Op;
+        let mut hostile = image.clone();
+        let body = hostile.prototypes.iter_mut().find(|p| p.send_sites.iter().filter(|s| s.tuple_at.is_some()).count() == 3).unwrap();
+        if mutation == 2 {
+            // Both locals are Option<Int>, but returning the third changes 7 to 42.
+            let load = body.code.iter_mut().rev().find_map(|op| match op {
+                Op::GetLocal { operand0 } => Some(operand0),
+                _ => None,
+            }).unwrap();
+            assert_eq!(*load, 2);
+            *load = 4;
+        } else if mutation == 0 {
+            let slot = body.code.iter_mut().find_map(|op| match op {
+                Op::SetLocal { operand0 } => Some(operand0),
+                _ => None,
+            }).unwrap();
+            *slot = 1;
+        } else {
+            let mut sites = body.send_sites.iter_mut().filter_map(|s| s.tuple_at.as_mut());
+            std::mem::swap(sites.next().unwrap(), sites.next().unwrap());
+        }
+        let bytes = rebuild(&world.encode().unwrap(), &hostile.encode().unwrap());
+        let error = load_package_telosc_from_bytes(&bytes, &universe, &[], &limits).err().expect("invalid lookup sequence admitted");
+        assert!(format!("{error:?}").contains("mandatory Tuple at result sequence"), "{error:?}");
+    }
+    for remove_row in [false, true] {
+        let mut hostile = world.clone();
+        for analysis in &mut hostile.callable_analyses {
+            if remove_row {
+                analysis.tuple_at.0.retain(|row| !matches!(row.result, CallableTupleAtResultV1::RequiredResolved { .. }));
+            } else {
+                for row in &mut analysis.tuple_at.0 {
+                    if let CallableTupleAtResultV1::RequiredResolved { payload, result, presence, slot } = row.result.clone() {
+                        row.result = CallableTupleAtResultV1::Resolved { payload, result, presence, slot };
+                    }
+                }
+            }
+        }
+        let bytes = rebuild(&hostile.encode().expect("structurally valid erased semantic rows"), &no_sites_bytes);
+        let error = load_package_telosc_from_bytes(&bytes, &universe, &[], &limits).err()
+            .unwrap_or_else(|| panic!("semantic obligation erasure (remove_row={remove_row}) admitted"));
+        assert!(format!("{error:?}").contains("mandatory Tuple at result obligation missing"), "remove_row={remove_row}: {error:?}");
+    }
+    // Swap the two otherwise shape-compatible class method bodies. Their
+    // prototype labels/ordinals/recipes are untouched, but their actual
+    // installation owners no longer agree with those labels.
+    {
+        use telos_compiler_artifact::executable::constant::{ConstantRecipeV1, MethodBodyV1};
+        let mut hostile = image.clone();
+        let method_constants: Vec<_> = hostile.constants.iter().enumerate().filter_map(|(index, constant)| {
+            let ConstantRecipeV1::Method { recipe } = constant else { return None; };
+            let MethodBodyV1::Closure { template } = recipe.body else { return None; };
+            let ConstantRecipeV1::ClosureTemplate { prototype, .. } = hostile.constants.get(template.0 as usize)? else { return None; };
+            hostile.prototypes.get(prototype.0 as usize)?.send_sites.iter().any(|site| site.tuple_at.is_some()).then_some((index, template))
+        }).collect();
+        assert_eq!(method_constants.len(), 2);
+        let [(first, first_template), (second, second_template)] = method_constants.as_slice() else { unreachable!() };
+        if let ConstantRecipeV1::Method { recipe } = &mut hostile.constants[*first] {
+            recipe.body = MethodBodyV1::Closure { template: *second_template };
+        }
+        if let ConstantRecipeV1::Method { recipe } = &mut hostile.constants[*second] {
+            recipe.body = MethodBodyV1::Closure { template: *first_template };
+        }
+        let bytes = rebuild(&world.encode().unwrap(), &hostile.encode().expect("shape-compatible swapped method bodies"));
+        let error = load_package_telosc_from_bytes(&bytes, &universe, &[], &limits).err()
+            .expect("swapped callable installations must reject");
+        assert!(format!("{error:?}").contains("no exact callable installation"), "installation mutation: {error:?}");
+    }
+    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).expect("admit precise source-free package");
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute mandatory precise sites");
+    assert_eq!(captured.bytes(), b"Some(7)\nNone\n");
+    // Inspect actual specialized carriers rather than printed payloads alone.
+    let module = vm.module_registry.iter().find_map(|(_, entry)| {
+        let object = vm.heap.module(entry.object);
+        object.get(vm.interner.find("hit")?).map(|_| entry.object)
+    }).expect("package module containing precise result");
+    let read = |name| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
+    let exact = |name| vm.adt_registry.specialization(vm.runtime_sum_specialization_of(read(name)).unwrap()).unwrap().exact_type;
+    for (name, expected) in [("hit", "Int"), ("miss", "Never")] {
+        let args = telos_core::typing::inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, exact(name)).unwrap();
+        let [telos_core::typing::RuntimeStaticArgument::Term(payload)] = args.as_slice() else { panic!("invalid Option payload {args:?}") };
+        assert_eq!(telos_core::typing::inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, *payload), expected);
+    }
+}
+
+#[test]
+fn stable_tuple_g5_package_checks_slot_authority_without_source() {
+    use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
+    use telos_compiler_artifact::digest::ArtifactDigest;
+    use telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V41;
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as Op;
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_type_meta::allocation::AllocationBudget;
+
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(&scratch.path().join("packages"), "stabletupleprojection", &[],
+        &[(".telos", "expose .main\n"), ("main.telos", r#"
+class Probe {
+    Self.first(_ t: (Int, ready: Bool)) -> Int { t.0 }
+    Self.ready(_ t: (Int, ready: Bool)) -> Bool { t.ready }
+    Self.chain(_ t: ((Int, Int), Bool)) -> Int { t.0.1 }
+    Self.alias(_ t: (Int, Bool), _ other: (Int, Bool)) -> Int {
+        let unused = other
+        let value = t
+        value.0
+    }
+}
+System.print(Probe.first((7, ready: true)))
+System.print(Probe.ready((7, ready: true)))
+System.print(Probe.chain(((5, 6), true)))
+System.print(Probe.alias((8, true), (99, false)))
+"#)]);
+    let built = build_full_package_telosc(&project, &universe, &[], &limits).unwrap();
+    let container = TeloscContainerView::parse(&built.bytes, &limits).unwrap();
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).unwrap(),
+        &limits, &ExecutableImageLimitsV1::default(), &mut AllocationBudget::new(128 * 1024 * 1024),
+    ).unwrap();
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V41);
+    assert_eq!(image.prototypes.iter().flat_map(|p| &p.code).filter(|op| matches!(op, Op::GetTupleSlot { .. })).count(), 5);
+    std::fs::remove_dir_all(project.join("src")).unwrap();
+    for mutation in 0..6 {
+        let mut hostile = image.clone();
+        let prototype = hostile.prototypes.iter_mut().find(|p| {
+            if mutation < 4 {
+                matches!(p.code.get(1), Some(Op::GetTupleSlot { labeled: true, .. }))
+            } else {
+                p.code.iter().any(|op| matches!(op, Op::ReserveScratchLocal { operand0: 4 }))
+            }
+        }).unwrap();
+        match mutation {
+            0 => prototype.code[1] = Op::GetTupleSlot { labeled: false, index: 0 },
+            1 => prototype.code[1] = Op::GetTupleSlot { labeled: true, index: u32::MAX },
+            2 => prototype.code[0] = Op::GetLocal { operand0: 0 },
+            3 => prototype.spans[1].start = prototype.spans[1].end,
+            4 => {
+                let load = prototype.code.iter_mut().find(|op| matches!(op, Op::GetLocal { operand0: 4 })).unwrap();
+                *load = Op::GetLocal { operand0: 3 };
+            }
+            5 => {
+                let store = prototype.code.iter_mut().find(|op| matches!(op, Op::SetLocal { operand0: 4 })).unwrap();
+                *store = Op::SetLocal { operand0: 3 };
+            }
+            _ => unreachable!(),
+        }
+        let payload = hostile.encode().unwrap();
+        let mut header = container.header().clone();
+        header.artifact_digest = ArtifactDigest::ZERO;
+        let mut builder = TeloscContainerBuilder::new(header);
+        for entry in container.directory() {
+            let section = if entry.kind == SectionKind::Executable {
+                payload.clone()
+            } else {
+                container.require_section(entry.kind).unwrap().to_vec()
+            };
+            builder.add_section(entry.kind, entry.schema_version, entry.flags, section);
+        }
+        let bytes = builder.build().unwrap();
+        let error = load_package_telosc_from_bytes(&bytes, &universe, &[], &limits)
+            .err().unwrap_or_else(|| panic!("projection mutation {mutation} admitted"));
+        assert!(format!("{error:?}").contains("Tuple projection authority"), "{error:?}");
+    }
+    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).unwrap();
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).unwrap();
+    assert_eq!(captured.bytes(), b"7\ntrue\n6\n8\n");
+}
+
+#[test]
+fn stable_tuple_g4_reified_and_conditional_package() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(&scratch.path().join("packages"), "stabletuplereified", &[],
+        &[(".telos", "expose .main\n"), ("main.telos", r#"
+class Probe {
+    Self.pick<T>(_ t: (T, String)) -> Option<T> { t.at(0) }
+    Self.choose(_ flag: Bool, _ t: (Int, String, Int)) -> Option<Int> {
+        let first = t.at(0)
+        let last = t.at(-1)
+        if flag { first } else { last }
+    }
+}
+let number = Probe.pick<Int>((7, "text"))
+let boolean = Probe.pick<Bool>((true, "text"))
+System.print(number is Option<Int>)
+System.print(boolean is Option<Bool>)
+System.print(Probe.choose(true, (7, "text", 42)))
+System.print(Probe.choose(false, (7, "text", 42)))
+"#)]);
+    let built = build_full_package_telosc(&project, &universe, &[], &limits).unwrap();
+    std::fs::remove_dir_all(project.join("src")).unwrap();
+    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).unwrap();
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).unwrap();
+    assert_eq!(captured.bytes(), b"true\ntrue\nSome(7)\nSome(42)\n");
+}

@@ -227,6 +227,7 @@ fn remap_associated_data_recipes(spec: &mut crate::modules::semantic_lowering::A
         }
         A::GetDataComponent { .. }
         | A::GetVariantSlot { .. }
+        | A::GetTupleSlot { .. }
         | A::GetDataProductSlot { .. }
         | A::LoadCallKeySelector { .. }
         | A::MakeDataComponentThunk { .. } => {}
@@ -553,6 +554,12 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
                 if let Some(contract) = caller_contract.as_mut() {
                     contract.arguments = remap_data_construction_type_recipe(contract.arguments, pool_id);
                     contract.result = remap_data_construction_type_recipe(contract.result, pool_id);
+                    if let Some(at) = contract.tuple_at.as_mut() {
+                        at.recipes.receiver = remap_runtime_type_recipe(at.recipes.receiver, pool_id);
+                        at.recipes.key_term = remap_runtime_type_ref(at.recipes.key_term, pool_id);
+                        at.recipes.payload = remap_runtime_type_recipe(at.recipes.payload, pool_id);
+                        at.recipes.result = remap_runtime_type_recipe(at.recipes.result, pool_id);
+                    }
                 }
             }
             crate::chunk::ExecutableSendSite::Checked { caller_surface, .. } => {

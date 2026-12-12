@@ -332,7 +332,12 @@ impl<'vm> Compiler<'vm> {
         authority: InvocationAuthority,
         site: crate::modules::semantic_lowering::CallEnvironmentSite,
     ) -> Result<(), CompilerError> {
-        if authority == InvocationAuthority::Ordinary && self.try_emit_runtime_intrinsic_for_selected_call(arity, selector_idx, range, site)? {
+        let mandatory_tuple_at = self.lowering().and_then(|lowering| lowering.send_sites.get(&site))
+            .and_then(|site| site.tuple_at()).is_some_and(|at| at.mandatory);
+        if mandatory_tuple_at && authority != InvocationAuthority::Ordinary {
+            return Err(CompilerError::MissingMandatoryTupleAtSite(range));
+        }
+        if !mandatory_tuple_at && authority == InvocationAuthority::Ordinary && self.try_emit_runtime_intrinsic_for_selected_call(arity, selector_idx, range, site)? {
             return Ok(());
         }
         let invoke_ip = self.functions.last().expect("compiler always has an active function").chunk.code.len();
@@ -354,7 +359,7 @@ impl<'vm> Compiler<'vm> {
             true
         };
         if emitted {
-            self.attach_send_site_semantics(site);
+            self.attach_send_site_semantics(site)?;
             self.attach_case_checked_call_at(Some(invoke_ip), range)?;
             // A generated-proxy creation send carries the compiler-certified
             // surface evidence its native reads from this exact instruction.
@@ -409,19 +414,51 @@ impl<'vm> Compiler<'vm> {
 
     /// Attaches explicit send-site boundary metadata for `site` to the send
     /// instruction most recently appended to the active chunk.
-    pub(crate) fn attach_send_site_semantics(&mut self, site: crate::modules::semantic_lowering::CallEnvironmentSite) {
-        let Some(send_site) = self.lowering().and_then(|lowering| lowering.send_sites.get(&site)).cloned() else {
-            return;
+    pub(crate) fn attach_send_site_semantics(&mut self, site: crate::modules::semantic_lowering::CallEnvironmentSite) -> Result<(), CompilerError> {
+        let Some(mut send_site) = self.lowering().and_then(|lowering| lowering.send_sites.get(&site)).cloned() else {
+            return Ok(());
         };
-        let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
+        use crate::chunk::tuple_sequence::KeyProducer;
+        let producer = self.lowering().and_then(|l| l.tuple_key_producers.get(&site)).cloned().unwrap_or(KeyProducer::Literal);
+        let state = self.functions.last_mut().expect("compiler always has an active function");
+        let chunk = &mut state.chunk;
         let ip = chunk.code.len() - 1;
+        if let crate::chunk::ExecutableSendSite::Proven { caller_contract: Some(contract), .. } = &mut send_site {
+            if let Some(at) = contract.tuple_at.as_ref() {
+                let symbol = |index: u16| chunk.constants.get(index as usize).and_then(|v| v.as_symbol().ok())
+                    .map(|symbol| self.vm.interner.lookup(symbol));
+                let key_ip = ip.checked_sub(if matches!(producer, KeyProducer::Signed(_)) { 2 } else { 1 });
+                let valid = (ip == 2 || at.mandatory) && !state.is_block && state.upvalues.is_empty()
+                    && matches!(chunk.code[ip], Bytecode::Invoke(1, selector) | Bytecode::InvokeSpecialized(1, selector, _)
+                        if symbol(selector) == Some("at(_)"))
+                    && key_ip.is_some_and(|key| {
+                        if !matches!(key.checked_sub(1).and_then(|i| chunk.code.get(i)), Some(Bytecode::GetLocal(slot)) if u32::from(*slot) == at.receiver_slot) {
+                            return false;
+                        }
+                        if let KeyProducer::Signed(sign) = &producer
+                            && !matches!(chunk.code[key + 1], Bytecode::Invoke(0, idx) | Bytecode::InvokeSpecialized(0, idx, _) if symbol(idx) == Some(*sign))
+                        { return false; }
+                        match (&producer, &chunk.code[key]) {
+                            (KeyProducer::Module(name), Bytecode::LoadStaticConstant(idx)) => symbol(*idx) == Some(name.as_str()),
+                            (_, Bytecode::Constant(idx)) => chunk.constants.get(*idx as usize).and_then(|v| v.as_int())
+                                .is_some_and(|actual| Some(actual) == producer.magnitude(at.literal)),
+                            _ => false,
+                        }
+                    });
+                if !valid {
+                    if at.mandatory { return Err(CompilerError::MissingMandatoryTupleAtSite(chunk.spans[ip])); }
+                    contract.tuple_at = None;
+                }
+            }
+        }
         chunk.register_send_site_at(ip, send_site);
+        Ok(())
     }
 
     /// Attaches explicit send-site boundary metadata to the send instruction
     /// just emitted for a source expression at `range`.
-    pub(crate) fn attach_send_site_at_range(&mut self, range: SourceRange) {
-        self.attach_send_site_semantics(crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range));
+    pub(crate) fn attach_send_site_at_range(&mut self, range: SourceRange) -> Result<(), CompilerError> {
+        self.attach_send_site_semantics(crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range))
     }
 
     /// Attaches the caller-boundary row for one bilateral orientation to the
@@ -690,7 +727,7 @@ impl<'vm> Compiler<'vm> {
         }
         let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
         self.emit(Bytecode::SuperSend(argc, selector_idx), range);
-        self.attach_send_site_at_range(range);
+        self.attach_send_site_at_range(range)?;
         let site = crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range);
         let recipe = self
             .lowering()

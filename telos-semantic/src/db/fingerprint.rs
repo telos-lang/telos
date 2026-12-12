@@ -1772,6 +1772,71 @@ fn hash_sequence_literals(
     }
 }
 
+fn hash_tuple_constructions(
+    constructions: &crate::checker::analysis::TupleConstructionResolutionIndex,
+    identity: &PortableIdentity<'_>,
+    coordinates: BodyCoordinateFingerprint,
+    hasher: &mut impl Hasher,
+) {
+    use crate::checker::analysis::{TupleConstructionContribution as C, TupleConstructionLabelEvidence as L, TupleExpansionAdmission as A};
+    constructions.len().hash(hasher);
+    for (expression, construction) in constructions {
+        expression.hash(hasher);
+        construction.source_expression.hash(hasher);
+        coordinates.hash(construction.source_range, hasher);
+        construction.result_type.map(|ty| identity.ty(ty)).hash(hasher);
+        construction.contributions.len().hash(hasher);
+        for contribution in construction.contributions.iter() {
+            match contribution {
+                C::Positional { source_range, value_expression, value_type } => {
+                    0u8.hash(hasher);
+                    coordinates.hash(*source_range, hasher);
+                    value_expression.hash(hasher);
+                    value_type.map(|ty| identity.ty(ty)).hash(hasher);
+                }
+                C::Labeled { source_range, label, value_expression, value_type } => {
+                    1u8.hash(hasher);
+                    coordinates.hash(*source_range, hasher);
+                    match label {
+                        L::Exact { symbol, key_expression } => {
+                            0u8.hash(hasher);
+                            symbol.hash(hasher);
+                            key_expression.hash(hasher);
+                        }
+                        L::Runtime { key_expression } => {
+                            1u8.hash(hasher);
+                            key_expression.hash(hasher);
+                        }
+                    }
+                    value_expression.hash(hasher);
+                    value_type.map(|ty| identity.ty(ty)).hash(hasher);
+                }
+                C::Expand { source_range, mode, value_expression, source_type, admission } => {
+                    2u8.hash(hasher);
+                    coordinates.hash(*source_range, hasher);
+                    match mode {
+                        telos_ast::ast::ExpansionMode::Positional => 0u8.hash(hasher),
+                        telos_ast::ast::ExpansionMode::Labeled => 1u8.hash(hasher),
+                        telos_ast::ast::ExpansionMode::Complete => 2u8.hash(hasher),
+                    }
+                    value_expression.hash(hasher);
+                    identity.ty(*source_type).hash(hasher);
+                    match admission {
+                        A::Tuple => 0u8.hash(hasher),
+                        A::LegacyPack => 1u8.hash(hasher),
+                        A::Record => 2u8.hash(hasher),
+                        A::Map => 3u8.hash(hasher),
+                        A::Iteration { item_type } => {
+                            4u8.hash(hasher);
+                            identity.ty(*item_type).hash(hasher);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn hash_causal_invalidity_shape(causal: &CausalInvalidity, hasher: &mut impl Hasher) {
     match causal {
         CausalInvalidity::Clean => 0u8.hash(hasher),
@@ -2939,7 +3004,9 @@ fn callable_body_product_fingerprint_with_identity(analysis: &CallableAnalysis, 
     hash_type_tests(&analysis.type_tests, identity, coordinates, &mut hasher);
     hash_existential_coercions(&analysis.existential_coercions, identity, coordinates, &mut hasher);
     hash_callable_proof_predicates(&analysis.proof_predicates, identity, coordinates, &mut hasher);
+    hash_callable_static_applications(analysis, identity, coordinates, &mut hasher);
     hash_sequence_literals(&analysis.sequence_literals, identity, coordinates, &mut hasher);
+    hash_tuple_constructions(&analysis.tuple_constructions, identity, coordinates, &mut hasher);
     hash_callable_reference_resolutions(&analysis.callable_reference_resolutions, identity, &mut hasher);
     hash_family_application_resolutions(&analysis.family_applications, identity, &mut hasher);
     hash_flow_graph_semantics(&analysis.flow_graph, &mut hasher);
@@ -3019,7 +3086,9 @@ pub(crate) fn callable_body_fingerprint_components(analysis: &CallableAnalysis, 
     part!("type_tests", h, { hash_type_tests(&analysis.type_tests, identity, coordinates, &mut h); });
     part!("coercions", h, { hash_existential_coercions(&analysis.existential_coercions, identity, coordinates, &mut h); });
     part!("proof_predicates", h, { hash_callable_proof_predicates(&analysis.proof_predicates, identity, coordinates, &mut h); });
+    part!("static_applications", h, { hash_callable_static_applications(analysis, identity, coordinates, &mut h); });
     part!("sequences", h, { hash_sequence_literals(&analysis.sequence_literals, identity, coordinates, &mut h); });
+    part!("tuple_constructions", h, { hash_tuple_constructions(&analysis.tuple_constructions, identity, coordinates, &mut h); });
     part!("callable_refs", h, { hash_callable_reference_resolutions(&analysis.callable_reference_resolutions, identity, &mut h); });
     part!("family_applications", h, { hash_family_application_resolutions(&analysis.family_applications, identity, &mut h); });
     part!("flow_graph", h, { hash_flow_graph_semantics(&analysis.flow_graph, &mut h); });
@@ -3037,6 +3106,46 @@ pub(crate) fn callable_body_fingerprint_components(analysis: &CallableAnalysis, 
         hash_return_contract_validation(analysis.return_validation, &mut h);
     });
     output
+}
+
+fn hash_callable_static_applications(
+    analysis: &CallableAnalysis,
+    identity: &PortableIdentity<'_>,
+    coordinates: BodyCoordinateFingerprint,
+    hasher: &mut impl Hasher,
+) {
+    // Preserve existing empty-table body fingerprints. Nonempty evidence is
+    // source-only until a corresponding portable owner table is introduced.
+    if analysis.static_applications.is_empty() { return; }
+    "callable-static-applications-v1".hash(hasher);
+    analysis.static_applications.len().hash(hasher);
+    for (expression, application) in analysis.static_applications.iter() {
+        expression.hash(hasher);
+        application.target.hash(hasher);
+        hash_static_definition_signature(&application.signature, identity, hasher);
+        application.arguments.len().hash(hasher);
+        for argument in application.arguments.iter() {
+            use crate::static_definition::CheckedStaticApplicationArgument as A;
+            match argument {
+                A::Kinded { parameter_index, term } => {
+                    0u8.hash(hasher);
+                    parameter_index.hash(hasher);
+                    identity.hash_ty(*term, hasher);
+                }
+                A::KindedExpression { parameter_index, expression } => {
+                    1u8.hash(hasher);
+                    parameter_index.hash(hasher);
+                    expression.hash(hasher);
+                }
+                A::Value { parameter_index, expression } => {
+                    2u8.hash(hasher);
+                    parameter_index.hash(hasher);
+                    expression.hash(hasher);
+                }
+            }
+        }
+        coordinates.hash(application.source_range, hasher);
+    }
 }
 
 fn hash_callable_proof_predicates(
@@ -3116,6 +3225,7 @@ fn hash_expression_analysis(
         binding_write,
         call_boundary,
         caller_surface,
+        tuple_at_source_observation,
     } = expression;
     expression_id.hash(hasher);
     hash_call_boundary(call_boundary.as_ref(), identity, hasher);
@@ -3125,6 +3235,50 @@ fn hash_expression_analysis(
     hash_type_knowledge(knowledge, false, identity, hasher);
     callable.hash(hasher);
     hash_call_specialization(call_specialization.as_ref(), identity, hasher);
+    if let Some(observation) = tuple_at_source_observation {
+        use crate::core_surface::tuple_calls::{TupleAtKeyOrigin as O, TupleAtSourceKey as K};
+        use crate::types::tuple_calculus::{Observation, Presence};
+        // Absence preserves the pre-V61 fingerprint stream. Only a real
+        // semantic observation adds this domain-separated contribution.
+        "checked-tuple-at-v1".hash(hasher);
+        if observation.requires_executable_result() { "mandatory-tuple-at-result-v1".hash(hasher); }
+        observation.call().local.hash(hasher);
+        observation.receiver_expression().local.hash(hasher);
+        observation.key_expression().local.hash(hasher);
+        observation.contract().callable().hash(hasher);
+        observation.contract().declaration_revision().hash(hasher);
+        identity.ty(observation.contract().option_origin()).hash(hasher);
+        identity.ty(observation.receiver()).hash(hasher);
+        observation.key_term().map(|term| identity.ty(term)).hash(hasher);
+        match observation.key() {
+            K::Exact { value, origin } => {
+                0u8.hash(hasher);
+                value.hash(hasher);
+                match origin {
+                    O::Literal => 0u8.hash(hasher),
+                    O::SignedLiteral(callable) => { 1u8.hash(hasher); callable.hash(hasher); }
+                    O::StaticTerm(term) => { 2u8.hash(hasher); identity.ty(*term).hash(hasher); }
+                    O::ModuleConstant(id) => { 3u8.hash(hasher); id.hash(hasher); }
+                }
+            }
+            K::Dependent(term) => { 1u8.hash(hasher); identity.ty(*term).hash(hasher); }
+            K::Runtime => 2u8.hash(hasher),
+            K::UnavailableStatic => 3u8.hash(hasher),
+        }
+        match observation.result() {
+            None => 0u8.hash(hasher),
+            Some(Observation::Uninhabited) => 1u8.hash(hasher),
+            Some(Observation::Symbolic) => 2u8.hash(hasher),
+            Some(Observation::Resolved(result)) => {
+                3u8.hash(hasher);
+                identity.ty(result.payload()).hash(hasher);
+                identity.ty(result.result()).hash(hasher);
+                match result.presence() { Presence::Guaranteed => 0u8, Presence::Conditional => 1, Presence::Impossible => 2 }.hash(hasher);
+                result.slot().map(|slot| (matches!(slot.lane, crate::types::store::TupleLane::Labeled), slot.index)).hash(hasher);
+            }
+        }
+        observation.symbolic_result().map(|symbolic| (identity.ty(symbolic.key_term()), identity.ty(symbolic.payload()), identity.ty(symbolic.result()))).hash(hasher);
+    }
     hash_checked_case_call_transfer(checked_case_call_transfer.as_ref(), identity, hasher);
     conditional_dispatch.hash(hasher);
     hash_conditional_selected_call_capability(conditional_capability.as_ref(), identity, hasher);
@@ -3403,6 +3557,12 @@ fn hash_associated_resolution(resolution: &crate::checker::associated::Associate
         AssociatedResolutionKind::VariantSlotRead { field, value_type } => {
             9u8.hash(hasher);
             field.hash(hasher);
+            identity.ty(*value_type).hash(hasher);
+        }
+        AssociatedResolutionKind::TupleProjection { slot, value_type, .. } => {
+            10u8.hash(hasher);
+            matches!(slot.lane, crate::types::store::TupleLane::Labeled).hash(hasher);
+            slot.index.hash(hasher);
             identity.ty(*value_type).hash(hasher);
         }
         AssociatedResolutionKind::DataExpansionField { logical_index, value_type } => {
@@ -5405,6 +5565,7 @@ pub fn checked_static_body_product_fingerprint(
         callable_reference_resolutions,
         family_applications,
         sequence_literals,
+        tuple_constructions,
         type_tests,
         match_resolutions,
         pattern_site_resolutions,
@@ -5512,6 +5673,7 @@ pub fn checked_static_body_product_fingerprint(
     hash_callable_reference_resolutions(callable_reference_resolutions, &identity, hasher);
     hash_family_application_resolutions(family_applications, &identity, hasher);
     hash_sequence_literals(sequence_literals, &identity, BodyCoordinateFingerprint::Absolute, hasher);
+    hash_tuple_constructions(tuple_constructions, &identity, BodyCoordinateFingerprint::Absolute, hasher);
     hash_match_resolutions(match_resolutions, &identity, BodyCoordinateFingerprint::Absolute, hasher);
     hash_pattern_site_resolutions(pattern_site_resolutions, &identity, BodyCoordinateFingerprint::Absolute, hasher);
     static_iteration_lanes.len().hash(hasher);
@@ -5952,11 +6114,22 @@ pub fn static_constant_product_fingerprint(
     projects: &telos_modules::ProjectUniverse,
 ) -> Result<ProductFingerprint, String> {
     let mut hasher = StableHasher::new();
-    if !matches!(product.outcome, crate::static_eval::StaticEvalOutcome::Symbolic(_)) {
-        product.id.hash(&mut hasher);
-    }
-    if let Some(checked) = &product.checked {
-        checked.record_key_static_constant_reads.hash(&mut hasher);
+    let mut semantic = crate::db::static_fingerprint::StaticSemanticFingerprinter::new(types, store, product.residuals.as_deref(), projects);
+    semantic.constant_owner(&product.id)?.hash(&mut hasher);
+    let record_key_static_constant_reads = product
+        .authority
+        .as_ref()
+        .map(|authority| authority.record_key_static_constant_reads.as_ref())
+        .or_else(|| product.checked.as_ref().map(|checked| checked.record_key_static_constant_reads.as_ref()));
+    match record_key_static_constant_reads {
+        Some(reads) => {
+            1u8.hash(&mut hasher);
+            reads.len().hash(&mut hasher);
+            for read in reads {
+                semantic.constant_owner(&crate::static_constant::StaticConstantId(read.clone()))?.hash(&mut hasher);
+            }
+        }
+        None => 0u8.hash(&mut hasher),
     }
     if let Some(imported) = &product.imported {
         imported.value_fingerprint.hash(&mut hasher);
@@ -5967,7 +6140,6 @@ pub fn static_constant_product_fingerprint(
         .as_ref()
         .and_then(|authority| authority.result_type)
         .or_else(|| product.checked.as_ref().and_then(|checked| checked.result_type));
-    let mut semantic = crate::db::static_fingerprint::StaticSemanticFingerprinter::new(types, store, product.residuals.as_deref(), projects);
     match result_type {
         Some(result_type) => {
             1u8.hash(&mut hasher);
@@ -5986,7 +6158,6 @@ pub fn static_constant_product_fingerprint(
         }
         crate::static_eval::StaticEvalOutcome::Symbolic(residual_ref) => {
             2u8.hash(&mut hasher);
-            semantic.constant_owner(&product.id)?.hash(&mut hasher);
             semantic.residual(*residual_ref)?.hash(&mut hasher);
         }
         crate::static_eval::StaticEvalOutcome::Invalid(err) => {
@@ -6479,6 +6650,127 @@ mod tests {
             "equivalent result types in stores with different local TypeIds have the same fingerprint"
         );
     }
+
+    #[test]
+    fn static_constant_fingerprint_matches_source_and_artifact_package_owner() {
+        use crate::static_constant::{CheckedStaticConstantInitializer, CheckedStaticExpression, StaticConstantId, StaticConstantProduct};
+        use crate::static_eval::StaticEvalOutcome;
+        use crate::static_value::StaticValueStore;
+        use crate::types::store::TypeStore;
+        use telos_common::range::SourceRange;
+        use telos_modules::{ModuleComponent, ModuleId, ModulePath, ProjectUniverse, ValidatedPackageAuthorityReceipt};
+        use telos_type_meta::fingerprint::Fingerprint128;
+        use telos_type_meta::identity::StableProjectRef;
+
+        fn package_owner(artifact_byte: u8) -> (ProjectUniverse, ModuleId) {
+            let mut projects = ProjectUniverse::new();
+            let namespace = ModuleComponent::from_identifier("stable_static_owner").expect("valid package namespace");
+            let project = projects
+                .register_artifact_package(
+                    "stable-static-owner-test",
+                    "1.0.0",
+                    namespace,
+                    &format!("static-owner-{artifact_byte}.telosc"),
+                )
+                .expect("register package artifact project");
+            let stable = StableProjectRef::Package {
+                package: "stable-static-owner-test".into(),
+                version: "1.0.0".into(),
+                artifact_fingerprint: Fingerprint128([artifact_byte; 16]),
+            };
+            let digest = telos_compiler_artifact::digest::ArtifactDigest([artifact_byte; 32]);
+            let receipt = ValidatedPackageAuthorityReceipt::from_trusted_resolver(stable.clone(), digest, project)
+                .expect("package stable identity");
+            projects
+                .register_package_authority_receipt(&stable, receipt, Some(digest))
+                .expect("bind trusted package identity");
+            (projects, ModuleId::resolved(project, ModulePath::root()))
+        }
+
+        let (source_projects, module) = package_owner(1);
+        let (relocated_projects, relocated_module) = package_owner(2);
+        assert_eq!(module, relocated_module, "package project IDs are stable across artifact relocation");
+
+        let id = StaticConstantId::new(module, "KEY");
+        let read = StaticConstantId::new(id.module().clone(), "DEPENDENCY").symbol().clone();
+        let mut types = TypeStore::new();
+        let int_type = types.nominal_type(crate::core_surface::identity::CoreDeclarationIds::default().int);
+        let mut values = StaticValueStore::new();
+        let value = values.intern_int(7);
+        let checked = Arc::new(CheckedStaticConstantInitializer {
+            id: id.clone(),
+            declaration_range: SourceRange::default(),
+            initializer_range: SourceRange::default(),
+            expression: CheckedStaticExpression {
+                root: telos_ast::ast::Expr::Boolean {
+                    value: true,
+                    range: SourceRange::default(),
+                },
+                expressions: Default::default(),
+                bindings: Default::default(),
+                static_operations: Default::default(),
+                static_applications: Arc::from([]),
+                static_constructions: Default::default(),
+                associated_resolutions: Default::default(),
+                callable_reference_resolutions: Default::default(),
+                family_applications: Default::default(),
+                sequence_literals: Default::default(),
+                tuple_constructions: Default::default(),
+                type_tests: Default::default(),
+                match_resolutions: Default::default(),
+                pattern_site_resolutions: Default::default(),
+                local_proof_graph: Default::default(),
+                proof_predicates: Default::default(),
+                local_slots: Default::default(),
+                static_constant_bindings: Default::default(),
+                static_constant_reads: Arc::from([read.clone()]),
+                dependencies: Arc::from([]),
+                result_type: Some(int_type),
+                diagnostics: Arc::from([]),
+            },
+            record_key_static_constant_reads: Arc::from([read]),
+            input_fingerprint: InputFingerprint::ZERO,
+        });
+        let source_product = StaticConstantProduct::for_source(
+            id.clone(),
+            SourceRange::default(),
+            SourceRange::default(),
+            checked,
+            StaticEvalOutcome::Reduced(value),
+            None,
+            Some(value),
+            None,
+            Arc::from([]),
+        );
+        let artifact_product = StaticConstantProduct {
+            id,
+            declaration_range: SourceRange::default(),
+            initializer_range: SourceRange::default(),
+            checked: None,
+            authority: source_product.authority.clone(),
+            outcome: source_product.outcome.clone(),
+            residuals: None,
+            value: Some(value),
+            lkg_value: None,
+            diagnostics: Arc::from([]),
+            imported: None,
+        };
+        let fingerprint = |product, projects: &ProjectUniverse| {
+            static_constant_product_fingerprint(product, &values, &types, projects).expect("portable package constant fingerprint")
+        };
+
+        let source_fingerprint = fingerprint(&source_product, &source_projects);
+        assert_eq!(
+            source_fingerprint,
+            fingerprint(&artifact_product, &source_projects),
+            "artifact-reconstructed authority must preserve source product identity and record-key reads"
+        );
+        assert_ne!(
+            source_fingerprint,
+            fingerprint(&artifact_product, &relocated_projects),
+            "the same local package project ID under a different authenticated artifact owner has a distinct stable fingerprint"
+        );
+    }
 }
 
 #[cfg(test)]
@@ -6686,6 +6978,11 @@ fn hash_static_value_store_error(error: &crate::static_value::StaticValueStoreEr
             key.hash(hasher);
         }
         E::NotAFieldKey => 9u8.hash(hasher),
+        E::DuplicateTupleLabel(label) => {
+            22u8.hash(hasher);
+            label.hash(hasher);
+        }
+        E::LabeledTupleRequiresLaneAccess => 23u8.hash(hasher),
         E::DuplicatePackLabel(label) => {
             10u8.hash(hasher);
             label.hash(hasher);

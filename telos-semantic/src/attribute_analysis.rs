@@ -5,7 +5,7 @@ use crate::checker::CallableAnalysis;
 use crate::identity::{CallableId, DataComponentId, DeclarationId, FieldId, ModuleId};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use telos_ast::ast::{AttrKind, Attribute, ClassMember, Expr, Program, Statement, UnqualifiedCallExpr};
+use telos_ast::ast::{AttrKind, Attribute, ClassMember, Expr, GetPropertyExpr, InvocationAuthority, MethodCallExpr, Program, Statement, UnqualifiedCallExpr};
 
 /// Canonical source owner of an attribute site.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -120,9 +120,36 @@ pub fn attribute_trait_declaration() -> DeclarationId {
     DeclarationId::new(crate::core_surface::universe_module(&["attribute"]), "Attribute".into())
 }
 
-/// The ordinary `Name(arguments...)` expression shared by runtime and static
-/// attribute checking and lowering.
+/// The ordinary constructor, getter or member call shared by runtime and
+/// static attribute checking and lowering.
 pub fn runtime_attribute_construction(attribute: &Attribute) -> Expr {
+    if let AttrKind::UserMember { root, members, call, .. } = &attribute.kind {
+        let mut object = Expr::Var { value: root.name.clone(), range: root.range };
+        for (index, member) in members.iter().enumerate() {
+            let terminal = index + 1 == members.len();
+            let range = if terminal { attribute.range } else { (root.range.start..member.range.end).into() };
+            object = if terminal && *call {
+                Expr::MethodCall(Box::new(MethodCallExpr {
+                    object,
+                    method: member.name.clone(),
+                    method_range: Some(member.range),
+                    args: attribute.arguments.clone(),
+                    type_arguments: None,
+                    invocation_authority: InvocationAuthority::Ordinary,
+                    range,
+                }))
+            } else {
+                Expr::GetProperty(Box::new(GetPropertyExpr {
+                    object,
+                    property: member.name.clone().into(),
+                    property_range: Some(member.range),
+                    interpolation_site: None,
+                    range,
+                }))
+            };
+        }
+        return object;
+    }
     Expr::UnqualifiedCall(Box::new(UnqualifiedCallExpr {
         name: attribute.name.clone(),
         name_range: None,
@@ -359,7 +386,7 @@ pub(crate) fn collect_supported_attribute_argument_sites_with_inherent(
                       member: Option<AttributedMember>| {
         let occurrence_key = (owner.clone(), attribute.name.clone().into_boxed_str(), context);
         let occurrence = occurrences.entry(occurrence_key).or_default();
-        let runtime_construction = matches!(&attribute.kind, AttrKind::User(_)) && attribute.name != "__synthetic";
+        let runtime_construction = attribute.kind.is_user() && attribute.name != "__synthetic";
         let expressions = if runtime_construction {
             vec![(ATTRIBUTE_CONSTRUCTION_ARGUMENT, runtime_attribute_construction(attribute))]
         } else {
@@ -401,7 +428,7 @@ pub(crate) fn collect_supported_attribute_argument_sites_with_inherent(
                     for attribute in behavior.attributes() {
                         // This checkpoint covers retained ordinary user attributes,
                         // not receiver-shaped contracts, providers or parameter sites.
-                        if !matches!(&attribute.kind, AttrKind::User(_)) || matches!(attribute.name.as_str(), "requires" | "ensures" | "invariant") { continue; }
+                        if !attribute.kind.is_user() || matches!(attribute.name.as_str(), "requires" | "ensures" | "invariant") { continue; }
                         append(AttributeOwnerId::Callable(member.callable.clone()), attribute,
                             AttributeAnalysisContext::ModuleInitialization, None,
                             Some(AttributedMember::of_behavior_member(behavior)));
@@ -666,6 +693,31 @@ mod tests {
         assert_eq!(found[0].id.owner, AttributeOwnerId::Callable(callable));
         assert_eq!(found[0].id.context, AttributeAnalysisContext::ModuleInitialization);
         assert!(found[0].callable_context.is_none());
+    }
+
+    #[test]
+    fn qualified_attribute_sites_preserve_getter_and_factory_construction() {
+        let source = "@policies.mode.release\n@policies.mode.release()\nfn check() -> Unit {}\n";
+        let found = sites(source);
+        assert_eq!(found.len(), 2);
+        assert!(found.iter().all(|site| site.id.is_construction()));
+        assert_ne!(found[0].id, found[1].id);
+        let Expr::GetProperty(getter) = &found[0].expression else { panic!("getter expected") };
+        assert_eq!(getter.property, "release");
+        let Expr::GetProperty(receiver) = &getter.object else { panic!("nested getter expected") };
+        assert_eq!(receiver.property, "mode");
+        assert!(matches!(&receiver.object, Expr::Var { value, .. } if value == "policies"));
+        let Expr::MethodCall(factory) = &found[1].expression else { panic!("factory expected") };
+        assert_eq!(factory.method, "release");
+        assert!(factory.args.is_empty());
+    }
+
+    #[test]
+    fn qualified_attribute_factory_keeps_labeled_arguments() {
+        let found = sites("@policies.make(value: 42)\nfn check() -> Unit {}\n");
+        let Expr::MethodCall(factory) = &found[0].expression else { panic!("factory expected") };
+        assert_eq!(factory.args.len(), 1);
+        assert!(matches!(&factory.args[0], telos_ast::ast::PackItem::Labeled { .. }));
     }
 
     #[test]

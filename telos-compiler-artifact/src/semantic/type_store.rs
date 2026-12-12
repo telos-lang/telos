@@ -27,6 +27,11 @@ pub const TYPE_GRAPH_SCHEMA_V9: u32 = 9;
 pub const TYPE_GRAPH_SCHEMA_V10: u32 = 10;
 /// Explicit declared structural rest domains.
 pub const TYPE_GRAPH_SCHEMA_V11: u32 = 11;
+/// Scoped open proper Tuple terms, retaining independent remainder children.
+pub const TYPE_GRAPH_SCHEMA_V12: u32 = 12;
+/// Private open positional/labeled kinded lanes for variadic inference.
+pub const TYPE_GRAPH_SCHEMA_V13: u32 = 13;
+pub const TYPE_GRAPH_SCHEMA_CURRENT: u32 = TYPE_GRAPH_SCHEMA_V13;
 macro_rules! graph_id {
     ($($name:ident),* $(,)?) => { $(
         #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Serialize)]
@@ -401,6 +406,8 @@ tagged!(#[derive(serde::Serialize)] TypeV1 {
     37 => SurfaceSelf { binder: u32 },
     38 => StaticApplicationArgs { definition: StableDeclarationRef, arguments: Vec<StaticArgumentV1>, result_kind: ArtifactKindId },
     39 => Intersection { members: Vec<ArtifactTypeId> },
+    40 => OpenTypePack { fixed: Vec<ArtifactTypeId>, remainder: TupleRemainderV1 },
+    41 => OpenLabeledTypePack { fixed: Vec<LabeledTypeV1>, remainder: TupleRemainderV1 },
 });
 record!(#[derive(serde::Serialize)] TypeEntryV1 limit max_type_nodes { kind: ArtifactKindId, form: TypeV1 });
 record!(#[derive(serde::Serialize)] ScopedElementV1 { label: Option<String>, ty: ArtifactScopedTypeId });
@@ -477,6 +484,9 @@ tagged!(#[derive(serde::Serialize)] ScopedTypeV1 limit max_type_nodes {
     25 => SurfaceSelf { binder: u32 },
     26 => StaticApplicationArgs { definition: StableDeclarationRef, arguments: Vec<ScopedStaticArgumentV1>, result_kind: ArtifactKindId },
     27 => CallableExact { callable: ScopedExactCallableV1 },
+    28 => OpenTuple { tuple: ScopedPackV1 },
+    29 => OpenTypePack { fixed: Vec<ArtifactScopedTypeId>, remainder: ScopedRemainderV1 },
+    30 => OpenLabeledTypePack { fixed: Vec<ScopedLabeledTypeV1>, remainder: ScopedRemainderV1 },
 });
 record!(#[derive(serde::Serialize)] LambdaV1 limit max_type_nodes { parameter_kinds: Vec<ArtifactKindId>, parameter_modes: Vec<ParameterModeV1>, body: ArtifactScopedTypeId, result_kind: ArtifactKindId });
 record!(#[derive(serde::Serialize)] TypeGraphV1 {
@@ -520,6 +530,16 @@ impl TypeGraphV1 {
                 .iter()
                 .any(|ty| matches!(ty, ScopedTypeV1::CallableExact { callable } if callable.parameters.iter().any(|p| p.rest.value_kind().is_some())))
     }
+    pub fn uses_scoped_open_tuples(&self) -> bool {
+        self.scoped.iter().any(|ty| matches!(ty, ScopedTypeV1::OpenTuple { .. }))
+    }
+    pub fn uses_open_kinded_lanes(&self) -> bool {
+        self.types.iter().any(|ty| {
+            matches!(&ty.form, TypeV1::OpenTypePack { .. } | TypeV1::OpenLabeledTypePack { .. })
+        }) || self.scoped.iter().any(|ty| {
+            matches!(ty, ScopedTypeV1::OpenTypePack { .. } | ScopedTypeV1::OpenLabeledTypePack { .. })
+        })
+    }
     pub fn uses_exact_scoped_callables(&self) -> bool {
         self.scoped.iter().any(|ty| matches!(ty, ScopedTypeV1::CallableExact { .. }))
     }
@@ -528,7 +548,7 @@ impl TypeGraphV1 {
     }
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         let mut out = BinaryWriter::new();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V11);
+        out.write_u32(TYPE_GRAPH_SCHEMA_CURRENT);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -536,7 +556,7 @@ impl TypeGraphV1 {
     /// Encodes the graph and collects the stable projects referenced by its nodes.
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V11);
+        out.write_u32(TYPE_GRAPH_SCHEMA_CURRENT);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -590,6 +610,8 @@ impl TypeGraphV1 {
                 && schema != TYPE_GRAPH_SCHEMA_V9
                 && schema != TYPE_GRAPH_SCHEMA_V10
                 && schema != TYPE_GRAPH_SCHEMA_V11
+                && schema != TYPE_GRAPH_SCHEMA_V12
+                && schema != TYPE_GRAPH_SCHEMA_V13
             {
                 return Err(invalid("unsupported type graph schema"));
             }
@@ -605,6 +627,12 @@ impl TypeGraphV1 {
             }
             if schema < TYPE_GRAPH_SCHEMA_V8 && graph.uses_intersection() {
                 return Err(invalid("intersection type nodes require type graph schema V8"));
+            }
+            if schema < TYPE_GRAPH_SCHEMA_V12 && graph.uses_scoped_open_tuples() {
+                return Err(invalid("scoped open Tuple terms require type graph schema V12"));
+            }
+            if schema < TYPE_GRAPH_SCHEMA_V13 && graph.uses_open_kinded_lanes() {
+                return Err(invalid("open kinded lane terms require type graph schema V13"));
             }
             if schema < TYPE_GRAPH_SCHEMA_V11 && graph.uses_declared_rest_domains() {
                 return Err(invalid("declared structural rest domains require type graph schema V11"));
@@ -876,9 +904,23 @@ impl TypeGraphV1 {
                     }
                 }
                 TypeV1::SurfaceSelf { .. } => {}
+                TypeV1::OpenTypePack { fixed, remainder } => {
+                    types!(fixed);
+                    if let TupleRemainderV1::Typed { ty } = remainder {
+                        index!(ty, types);
+                    }
+                }
                 TypeV1::LabeledTypePack { members } => {
                     for member in members {
                         index!(member.ty, types);
+                    }
+                }
+                TypeV1::OpenLabeledTypePack { fixed, remainder } => {
+                    for member in fixed {
+                        index!(member.ty, types);
+                    }
+                    if let TupleRemainderV1::Typed { ty } = remainder {
+                        index!(ty, types);
                     }
                 }
                 TypeV1::CompleteTypePack { positionals, labeled }
@@ -1006,7 +1048,7 @@ impl TypeGraphV1 {
                     }
                     index!(callable.result, scoped);
                 }
-                ScopedTypeV1::Pack { pack } => {
+                ScopedTypeV1::Pack { pack } | ScopedTypeV1::OpenTuple { tuple: pack } => {
                     for element in &pack.elements {
                         index!(element.ty, scoped);
                     }
@@ -1016,9 +1058,23 @@ impl TypeGraphV1 {
                         }
                     }
                 }
+                ScopedTypeV1::OpenTypePack { fixed, remainder } => {
+                    scoped!(fixed);
+                    if let ScopedRemainderV1::Typed { ty } = remainder {
+                        index!(ty, scoped);
+                    }
+                }
                 ScopedTypeV1::LabeledTypePack { members } => {
                     for member in members {
                         index!(member.ty, scoped);
+                    }
+                }
+                ScopedTypeV1::OpenLabeledTypePack { fixed, remainder } => {
+                    for member in fixed {
+                        index!(member.ty, scoped);
+                    }
+                    if let ScopedRemainderV1::Typed { ty } = remainder {
+                        index!(ty, scoped);
                     }
                 }
                 ScopedTypeV1::CompleteTypePack { positionals, labeled }
@@ -1183,8 +1239,20 @@ impl TypeGraphV1 {
                                 SurfaceRowTailV1::Projection { ty } => work.push(Work::Type(*ty)),
                             }
                         }
+                        TypeV1::OpenTypePack { fixed, remainder } => {
+                            work.extend(fixed.iter().copied().map(Work::Type));
+                            if let TupleRemainderV1::Typed { ty } = remainder {
+                                work.push(Work::Type(*ty));
+                            }
+                        }
                         TypeV1::LabeledTypePack { members } => {
                             work.extend(members.iter().map(|m| Work::Type(m.ty)));
+                        }
+                        TypeV1::OpenLabeledTypePack { fixed, remainder } => {
+                            work.extend(fixed.iter().map(|m| Work::Type(m.ty)));
+                            if let TupleRemainderV1::Typed { ty } = remainder {
+                                work.push(Work::Type(*ty));
+                            }
                         }
                         TypeV1::CompleteTypePack { positionals, labeled }
                         | TypeV1::TupleFromPacks { positionals, labeled }
@@ -1328,7 +1396,7 @@ impl TypeGraphV1 {
                             work.extend(callable.parameters.iter().map(|p| Work::Scoped(p.ty)));
                             work.push(Work::Scoped(callable.result));
                         }
-                        ScopedTypeV1::Pack { pack } => {
+                        ScopedTypeV1::Pack { pack } | ScopedTypeV1::OpenTuple { tuple: pack } => {
                             work.extend(pack.elements.iter().map(|e| Work::Scoped(e.ty)));
                             for rem in [&pack.positionals, &pack.labeled] {
                                 if let ScopedRemainderV1::Typed { ty } = rem {
@@ -1336,8 +1404,20 @@ impl TypeGraphV1 {
                                 }
                             }
                         }
+                        ScopedTypeV1::OpenTypePack { fixed, remainder } => {
+                            work.extend(fixed.iter().copied().map(Work::Scoped));
+                            if let ScopedRemainderV1::Typed { ty } = remainder {
+                                work.push(Work::Scoped(*ty));
+                            }
+                        }
                         ScopedTypeV1::LabeledTypePack { members } => {
                             work.extend(members.iter().map(|m| Work::Scoped(m.ty)));
+                        }
+                        ScopedTypeV1::OpenLabeledTypePack { fixed, remainder } => {
+                            work.extend(fixed.iter().map(|m| Work::Scoped(m.ty)));
+                            if let ScopedRemainderV1::Typed { ty } = remainder {
+                                work.push(Work::Scoped(*ty));
+                            }
                         }
                         ScopedTypeV1::CompleteTypePack { positionals, labeled }
                         | ScopedTypeV1::TupleFromPacks { positionals, labeled }
@@ -1401,8 +1481,54 @@ impl TypeGraphV1 {
         false
     }
 
+    /// Checked scoped Tuple shape publication, shared by decoded and direct
+    /// graph relocation paths. Scratch storage is allocation-budgeted.
+    pub fn validate_scoped_tuple_topology(&self, allocations: &mut AllocationBudget) -> Result<(), ArtifactError> {
+        for node in &self.scoped {
+            let elements = match node {
+                ScopedTypeV1::Tuple { elements } => {
+                    if elements.is_empty() { return Err(invalid("noncanonical empty scoped Tuple; rebuild artifact")); }
+                    elements
+                }
+                ScopedTypeV1::OpenTuple { tuple } => {
+                    if matches!(tuple.positionals, ScopedRemainderV1::None) && matches!(tuple.labeled, ScopedRemainderV1::None) {
+                        return Err(invalid("noncanonical closed scoped OpenTuple; rebuild artifact"));
+                    }
+                    for tail in [&tuple.positionals, &tuple.labeled] {
+                        if let ScopedRemainderV1::Typed { ty } = tail {
+                            let child = self.scoped.get(ty.0 as usize).ok_or_else(|| invalid("scoped Tuple tail out of bounds"))?;
+                            if let ScopedTypeV1::Free { ty } = child
+                                && matches!(self.types.get(ty.0 as usize).map(|entry| &entry.form), Some(TypeV1::Never))
+                            {
+                                return Err(invalid("noncanonical bottom scoped Tuple tail; rebuild artifact"));
+                            }
+                        }
+                    }
+                    &tuple.elements
+                }
+                _ => continue,
+            };
+            u32::try_from(elements.len()).map_err(|_| invalid("scoped Tuple arity exceeds coordinate capacity"))?;
+            let mut labels = allocations.vector::<&str>(elements.iter().filter(|e| e.label.is_some()).count()).map_err(ArtifactError::Allocation)?;
+            let mut labeled = false;
+            for element in elements {
+                match element.label.as_deref() {
+                    Some(label) => { labeled = true; labels.push(label); }
+                    None if labeled => return Err(invalid("positional scoped Tuple component follows a labeled component")),
+                    None => {}
+                }
+            }
+            labels.sort_unstable();
+            if labels.windows(2).any(|pair| pair[0] == pair[1]) {
+                return Err(invalid("duplicate scoped Tuple label"));
+            }
+        }
+        Ok(())
+    }
+
     /// Rejects structural cycles across all graph-local reference families.
     pub fn validate_graph_cycles(&self, allocations: &mut AllocationBudget) -> Result<(), ArtifactError> {
+        self.validate_scoped_tuple_topology(allocations)?;
         let families = [
             ("types", self.types.len()),
             ("kinds", self.kinds.len()),
@@ -1489,31 +1615,114 @@ impl TypeGraphV1 {
         if roots.is_empty() && !self.types.iter().any(|entry| matches!(entry.form, TypeV1::Lambda { .. })) {
             return Ok(());
         }
+        // A scoped node has no independent kind field: its result kind is
+        // determined by its lexical binder environment and constructor.
+        #[derive(Clone, Copy)]
+        enum ScopedKind {
+            Known(ArtifactKindId, usize),
+            Lambda(ArtifactTypeLambdaId, usize),
+            Proper,
+            NonProper,
+        }
         struct Validator<'a, 'b> {
             graph: &'a TypeGraphV1,
             limits: &'a ValidationLimits,
             allocations: &'b mut AllocationBudget,
             calls: usize,
-            context: Vec<usize>,
-            completed: Vec<(ArtifactScopedTypeId, Vec<usize>)>,
+            context: Vec<ArtifactTypeLambdaId>,
+            completed: Vec<(ArtifactScopedTypeId, Vec<ArtifactTypeLambdaId>)>,
         }
         impl Validator<'_, '_> {
+            fn bound_kind(&self, depth: u32, index: u32) -> Result<ArtifactKindId, ArtifactError> {
+                self.context.iter().rev().nth(depth as usize)
+                    .and_then(|lambda| self.graph.lambdas[lambda.0 as usize].parameter_kinds.get(index as usize))
+                    .copied().ok_or_else(|| invalid("out-of-scope type graph lambda binder"))
+            }
             fn bound(&self, depth: u32, index: u32) -> Result<(), ArtifactError> {
-                let width = self.context.iter().rev().nth(depth as usize);
-                if width.is_none_or(|width| index as usize >= *width) {
-                    return Err(invalid("out-of-scope type graph lambda binder"));
-                }
-                Ok(())
+                self.bound_kind(depth, index).map(|_| ())
             }
             fn lambda(&mut self, id: ArtifactTypeLambdaId, depth: usize) -> Result<(), ArtifactError> {
                 if self.context.len() >= self.limits.max_recursion_depth {
                     return Err(invalid("type graph lambda binder depth exceeded"));
                 }
                 let lambda = &self.graph.lambdas[id.0 as usize];
-                self.context.push(lambda.parameter_kinds.len());
+                self.context.push(id);
                 let result = self.walk(lambda.body, depth);
                 self.context.pop();
                 result
+            }
+            fn charge(&mut self, depth: usize) -> Result<(), ArtifactError> {
+                if depth >= self.limits.max_recursion_depth {
+                    return Err(invalid("type graph scoped kind depth exceeded"));
+                }
+                self.calls = self.calls.checked_add(1).ok_or_else(|| invalid("type graph scoped work overflow"))?;
+                if self.calls > self.limits.max_semantic_entries_per_family {
+                    return Err(invalid("type graph scoped work budget exceeded"));
+                }
+                Ok(())
+            }
+            // Only result-kind classification is needed here. Full application
+            // argument fitting remains the semantic formation authority.
+            fn scoped_kind(&mut self, id: ArtifactScopedTypeId, depth: usize) -> Result<ScopedKind, ArtifactError> {
+                use ScopedKind as K;
+                self.charge(depth)?;
+                Ok(match &self.graph.scoped[id.0 as usize] {
+                    ScopedTypeV1::Bound { depth, index } => K::Known(self.bound_kind(*depth, *index)?, 0),
+                    ScopedTypeV1::Free { ty } => K::Known(self.graph.types[ty.0 as usize].kind, 0),
+                    ScopedTypeV1::Applied { origin, arguments } => {
+                        let count = arguments.len();
+                        let origin = self.scoped_kind(*origin, depth + 1)?;
+                        if count == 0 { return Ok(origin); }
+                        match origin {
+                            K::Known(kind, consumed) => {
+                                let applied = consumed.checked_add(count).ok_or_else(|| invalid("scoped application arity overflow"))?;
+                                match &self.graph.kinds[kind.0 as usize] {
+                                    KindV1::Arrow { parameters, result } if applied == parameters.len() => {
+                                        match self.graph.types[result.0 as usize].form {
+                                            TypeV1::TypeForm { kind } => K::Known(kind, 0),
+                                            _ => K::Proper,
+                                        }
+                                    }
+                                    KindV1::Arrow { parameters, .. } if applied < parameters.len() => K::Known(kind, applied),
+                                    KindV1::LegacyArrow { parameters, result } if applied == parameters.len() => K::Known(*result, 0),
+                                    KindV1::LegacyArrow { parameters, .. } if applied < parameters.len() => K::Known(kind, applied),
+                                    _ => return Err(invalid("invalid scoped Tuple payload application")),
+                                }
+                            }
+                            K::Lambda(lambda, consumed) => {
+                                let lambda_data = &self.graph.lambdas[lambda.0 as usize];
+                                let applied = consumed.checked_add(count).ok_or_else(|| invalid("scoped application arity overflow"))?;
+                                if applied == lambda_data.parameter_kinds.len() { K::Known(lambda_data.result_kind, 0) }
+                                else if applied < lambda_data.parameter_kinds.len() { K::Lambda(lambda, applied) }
+                                else { return Err(invalid("invalid scoped Tuple lambda application")); }
+                            }
+                            _ => return Err(invalid("nonconstructor scoped Tuple payload application")),
+                        }
+                    }
+                    ScopedTypeV1::Lambda { lambda } => {
+                        let data = &self.graph.lambdas[lambda.0 as usize];
+                        if data.parameter_kinds.is_empty() { K::Known(data.result_kind, 0) } else { K::Lambda(*lambda, 0) }
+                    }
+                    ScopedTypeV1::StaticApplication { result_kind, .. } | ScopedTypeV1::StaticApplicationArgs { result_kind, .. } => K::Known(*result_kind, 0),
+                    ScopedTypeV1::TypeMemberProjection { projection } => K::Known(projection.result_kind, 0),
+                    ScopedTypeV1::TypePack { .. } | ScopedTypeV1::OpenTypePack { .. } |
+                    ScopedTypeV1::LabeledTypePack { .. } | ScopedTypeV1::OpenLabeledTypePack { .. } |
+                    ScopedTypeV1::CompleteTypePack { .. } | ScopedTypeV1::TypePackConcat { .. } |
+                    ScopedTypeV1::LabeledTypePackConcat { .. } | ScopedTypeV1::RecordRow { .. } |
+                    ScopedTypeV1::PackProjection { .. } | ScopedTypeV1::SurfaceRow { .. } => K::NonProper,
+                    ScopedTypeV1::Union { .. } | ScopedTypeV1::Tuple { .. } | ScopedTypeV1::OpenTuple { .. } |
+                    ScopedTypeV1::Record { .. } | ScopedTypeV1::OpenRecord { .. } | ScopedTypeV1::Callable { .. } |
+                    ScopedTypeV1::CallableExact { .. } | ScopedTypeV1::Pack { .. } | ScopedTypeV1::TupleFromPacks { .. } |
+                    ScopedTypeV1::PackFromPacks { .. } | ScopedTypeV1::CallableFromPacks { .. } |
+                    ScopedTypeV1::Surface { .. } | ScopedTypeV1::RecursiveSurface { .. } | ScopedTypeV1::SurfaceSelf { .. } => K::Proper,
+                })
+            }
+            fn proper_tuple_child(&mut self, id: ArtifactScopedTypeId, depth: usize) -> Result<(), ArtifactError> {
+                match self.scoped_kind(id, depth)? {
+                    ScopedKind::Proper => Ok(()),
+                    ScopedKind::Known(kind, 0) if matches!(self.graph.kinds[kind.0 as usize], KindV1::Type) => Ok(()),
+                    _ => Err(invalid("scoped Tuple payload must have kind Type in its lexical binder context")),
+                }
             }
             fn walk(&mut self, id: ArtifactScopedTypeId, depth: usize) -> Result<(), ArtifactError> {
                 if depth >= self.limits.max_recursion_depth {
@@ -1550,6 +1759,7 @@ impl TypeGraphV1 {
                     }
                     ScopedTypeV1::Tuple { elements } => {
                         for element in elements {
+                            self.proper_tuple_child(element.ty, next)?;
                             self.walk(element.ty, next)?;
                         }
                     }
@@ -1584,19 +1794,42 @@ impl TypeGraphV1 {
                         }
                         self.walk(callable.result, next)?;
                     }
-                    ScopedTypeV1::Pack { pack } => {
+                    ScopedTypeV1::Pack { pack } | ScopedTypeV1::OpenTuple { tuple: pack } => {
+                        let is_tuple = matches!(self.graph.scoped[id.0 as usize], ScopedTypeV1::OpenTuple { .. });
                         for element in &pack.elements {
+                            if is_tuple { self.proper_tuple_child(element.ty, next)?; }
                             self.walk(element.ty, next)?;
                         }
                         for tail in [&pack.positionals, &pack.labeled] {
                             if let ScopedRemainderV1::Typed { ty } = tail {
+                                if is_tuple { self.proper_tuple_child(*ty, next)?; }
                                 self.walk(*ty, next)?;
                             }
+                        }
+                    }
+                    ScopedTypeV1::OpenTypePack { fixed, remainder } => {
+                        for member in fixed {
+                            self.proper_tuple_child(*member, next)?;
+                            self.walk(*member, next)?;
+                        }
+                        if let ScopedRemainderV1::Typed { ty } = remainder {
+                            self.proper_tuple_child(*ty, next)?;
+                            self.walk(*ty, next)?;
                         }
                     }
                     ScopedTypeV1::LabeledTypePack { members } => {
                         for member in members {
                             self.walk(member.ty, next)?;
+                        }
+                    }
+                    ScopedTypeV1::OpenLabeledTypePack { fixed, remainder } => {
+                        for member in fixed {
+                            self.proper_tuple_child(member.ty, next)?;
+                            self.walk(member.ty, next)?;
+                        }
+                        if let ScopedRemainderV1::Typed { ty } = remainder {
+                            self.proper_tuple_child(*ty, next)?;
+                            self.walk(*ty, next)?;
                         }
                     }
                     ScopedTypeV1::CompleteTypePack { positionals, labeled }
@@ -1746,6 +1979,93 @@ mod tests {
         bytes[..4].copy_from_slice(&TYPE_GRAPH_SCHEMA_V5.to_le_bytes());
         let error = TypeGraphV1::decode(&bytes, &ValidationLimits::default()).unwrap_err();
         assert!(error.to_string().contains("schema V6"), "{error}");
+    }
+
+    #[test]
+    fn open_kinded_lanes_require_type_graph_schema_v13() {
+        let graph = TypeGraphV1 {
+            kinds: vec![KindV1::Type, KindV1::TypePack, KindV1::LabeledTypePack],
+            types: vec![
+                TypeEntryV1 { kind: ArtifactKindId(0), form: TypeV1::Unit },
+                TypeEntryV1 {
+                    kind: ArtifactKindId(1),
+                    form: TypeV1::OpenTypePack {
+                        fixed: vec![ArtifactTypeId(0)],
+                        remainder: TupleRemainderV1::Typed { ty: ArtifactTypeId(0) },
+                    },
+                },
+                TypeEntryV1 {
+                    kind: ArtifactKindId(2),
+                    form: TypeV1::OpenLabeledTypePack {
+                        fixed: vec![LabeledTypeV1 { label: "field".into(), ty: ArtifactTypeId(0) }],
+                        remainder: TupleRemainderV1::Unconstrained,
+                    },
+                },
+            ],
+            parameters: vec![],
+            current_parameters: vec![],
+            rows: vec![],
+            families: vec![],
+            variants: vec![],
+            static_domains: vec![],
+            static_constructors: vec![],
+            scoped: vec![],
+            lambdas: vec![],
+            variance_overrides: vec![],
+            values: Default::default(),
+        };
+        assert!(graph.uses_open_kinded_lanes());
+
+        let bytes = graph.encode().expect("V13 open-lane graph");
+        assert_eq!(&bytes[..4], &TYPE_GRAPH_SCHEMA_V13.to_le_bytes());
+        assert_eq!(TypeGraphV1::decode(&bytes, &ValidationLimits::default()).unwrap(), graph);
+
+        let mut legacy = bytes;
+        legacy[..4].copy_from_slice(&TYPE_GRAPH_SCHEMA_V12.to_le_bytes());
+        let error = TypeGraphV1::decode(&legacy, &ValidationLimits::default()).unwrap_err();
+        assert!(error.to_string().contains("schema V13"), "{error}");
+    }
+
+    #[test]
+    fn stable_tuple_scoped_wire_requires_proper_payload_in_each_context() {
+        let mut graph = TypeGraphV1 {
+            kinds: vec![
+                KindV1::Type, KindV1::TypePack,
+                KindV1::LegacyArrow { parameters: vec![ArtifactKindId(0)], result: ArtifactKindId(0) },
+                KindV1::LegacyArrow { parameters: vec![ArtifactKindId(0)], result: ArtifactKindId(1) },
+                KindV1::LegacyArrow { parameters: vec![ArtifactKindId(0), ArtifactKindId(0)], result: ArtifactKindId(0) },
+            ],
+            types: vec![
+                TypeEntryV1 { kind: ArtifactKindId(0), form: TypeV1::Unit },
+                TypeEntryV1 { kind: ArtifactKindId(2), form: TypeV1::Lambda { lambda: ArtifactTypeLambdaId(0) } },
+                TypeEntryV1 { kind: ArtifactKindId(1), form: TypeV1::TypePack { members: vec![] } },
+            ],
+            scoped: vec![
+                ScopedTypeV1::Bound { depth: 0, index: 0 },
+                ScopedTypeV1::Free { ty: ArtifactTypeId(0) },
+                ScopedTypeV1::Applied { origin: ArtifactScopedTypeId(0), arguments: vec![ArtifactScopedTypeId(1)] },
+                ScopedTypeV1::OpenTuple { tuple: ScopedPackV1 { elements: vec![], positionals: ScopedRemainderV1::Typed { ty: ArtifactScopedTypeId(2) }, labeled: ScopedRemainderV1::Unconstrained } },
+            ],
+            lambdas: vec![LambdaV1 { parameter_kinds: vec![ArtifactKindId(2)], parameter_modes: vec![ParameterModeV1::Single], body: ArtifactScopedTypeId(3), result_kind: ArtifactKindId(0) }],
+            parameters: vec![], current_parameters: vec![], rows: vec![], families: vec![], variants: vec![],
+            static_domains: vec![], static_constructors: vec![], variance_overrides: vec![], values: Default::default(),
+        };
+        let limits = ValidationLimits::default();
+        let check = |graph: &TypeGraphV1| TypeGraphV1::decode(&graph.encode().unwrap(), &limits);
+        assert!(check(&graph).is_ok(), "saturated Type-returning application");
+        for kind in [1, 3, 4] {
+            graph.lambdas[0].parameter_kinds[0] = ArtifactKindId(kind);
+            assert!(check(&graph).is_err(), "nonconstructor, nonproper result, or residual arrow kind {kind}");
+        }
+        graph.lambdas[0].parameter_kinds[0] = ArtifactKindId(2);
+        graph.scoped[2] = ScopedTypeV1::Free { ty: ArtifactTypeId(2) };
+        assert!(check(&graph).is_err(), "free TypePack is not a Tuple payload");
+        graph.scoped[2] = ScopedTypeV1::Bound { depth: 0, index: 0 };
+        graph.lambdas[0].parameter_kinds[0] = ArtifactKindId(0);
+        assert!(check(&graph).is_ok());
+        graph.lambdas.push(LambdaV1 { parameter_kinds: vec![ArtifactKindId(1)], parameter_modes: vec![ParameterModeV1::Single], body: ArtifactScopedTypeId(3), result_kind: ArtifactKindId(0) });
+        graph.types.push(TypeEntryV1 { kind: ArtifactKindId(2), form: TypeV1::Lambda { lambda: ArtifactTypeLambdaId(1) } });
+        assert!(check(&graph).is_err(), "same-width binder context must not reuse a proper-kind result");
     }
 
     #[test]

@@ -402,7 +402,17 @@ pub enum TypeNode {
         requirement: StableAssociatedTypeRequirementRef,
     },
     TypePack(Box<[TypeNodeId]>),
+    /// Private open positional kinded lane retained for variadic inference.
+    OpenTypePack {
+        fixed: Box<[TypeNodeId]>,
+        remainder: AnonymousTupleRemainderRef,
+    },
     LabeledTypePack(Box<[LabeledTypePackElementRef]>),
+    /// Private open labeled kinded lane retained for variadic inference.
+    OpenLabeledTypePack {
+        fixed: Box<[LabeledTypePackElementRef]>,
+        remainder: AnonymousTupleRemainderRef,
+    },
     CompleteTypePack {
         positionals: TypeNodeId,
         labeled: TypeNodeId,

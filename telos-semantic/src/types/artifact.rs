@@ -601,6 +601,10 @@ impl<'identity> ExportIds<'identity> {
             },
             TypeData::SurfaceSelf(binder) => TypeV1::SurfaceSelf { binder: *binder },
             TypeData::TypePack(members) => TypeV1::TypePack { members: self.types(members)? },
+            TypeData::OpenTypePack { fixed, remainder } => TypeV1::OpenTypePack {
+                fixed: self.types(fixed)?,
+                remainder: self.remainder(*remainder)?,
+            },
             TypeData::LabeledTypePack(members) => TypeV1::LabeledTypePack {
                 members: members
                     .iter()
@@ -611,6 +615,18 @@ impl<'identity> ExportIds<'identity> {
                         })
                     })
                     .collect::<Result<_, ArtifactError>>()?,
+            },
+            TypeData::OpenLabeledTypePack { fixed, remainder } => TypeV1::OpenLabeledTypePack {
+                fixed: fixed
+                    .iter()
+                    .map(|value| {
+                        Ok(LabeledTypeV1 {
+                            label: value.label.to_string(),
+                            ty: self.ty(value.element)?,
+                        })
+                    })
+                    .collect::<Result<_, ArtifactError>>()?,
+                remainder: self.remainder(*remainder)?,
             },
             TypeData::CompleteTypePack { positionals, labeled } => TypeV1::CompleteTypePack {
                 positionals: self.ty(*positionals)?,
@@ -898,6 +914,13 @@ impl<'identity> ExportIds<'identity> {
                     result: self.scoped(value.return_type)?,
                 },
             },
+            ScopedTypeData::OpenTuple(value) => ScopedTypeV1::OpenTuple {
+                tuple: ScopedPackV1 {
+                    elements: self.scoped_elements(&value.elements)?,
+                    positionals: self.scoped_remainder(value.positional_remainder)?,
+                    labeled: self.scoped_remainder(value.labeled_remainder)?,
+                },
+            },
             ScopedTypeData::Pack(value) => ScopedTypeV1::Pack {
                 pack: ScopedPackV1 {
                     elements: self.scoped_elements(&value.elements)?,
@@ -907,6 +930,10 @@ impl<'identity> ExportIds<'identity> {
             },
             ScopedTypeData::TypePack(members) => ScopedTypeV1::TypePack {
                 members: self.scopes(members)?,
+            },
+            ScopedTypeData::OpenTypePack { fixed, remainder } => ScopedTypeV1::OpenTypePack {
+                fixed: self.scopes(fixed)?,
+                remainder: self.scoped_remainder(*remainder)?,
             },
             ScopedTypeData::LabeledTypePack(members) => ScopedTypeV1::LabeledTypePack {
                 members: members
@@ -918,6 +945,18 @@ impl<'identity> ExportIds<'identity> {
                         })
                     })
                     .collect::<Result<_, ArtifactError>>()?,
+            },
+            ScopedTypeData::OpenLabeledTypePack { fixed, remainder } => ScopedTypeV1::OpenLabeledTypePack {
+                fixed: fixed
+                    .iter()
+                    .map(|value| {
+                        Ok(ScopedLabeledTypeV1 {
+                            label: value.label.to_string(),
+                            ty: self.scoped(value.element)?,
+                        })
+                    })
+                    .collect::<Result<_, ArtifactError>>()?,
+                remainder: self.scoped_remainder(*remainder)?,
             },
             ScopedTypeData::CompleteTypePack { positionals, labeled } => ScopedTypeV1::CompleteTypePack {
                 positionals: self.scoped(*positionals)?,
@@ -1327,6 +1366,14 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
                         self.visit_type(value)?;
                     }
                 }
+                TypeData::OpenTypePack { fixed, remainder } => {
+                    for value in fixed.iter().copied() {
+                        self.visit_type(value)?;
+                    }
+                    if let AnonymousTupleRemainder::Typed(ty) = remainder {
+                        self.visit_type(ty)?;
+                    }
+                }
                 TypeData::Tuple(value) => {
                     self.visit_tuple_parts(&value.elements, value.positional_remainder, value.labeled_remainder)?;
                 }
@@ -1353,6 +1400,14 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
                 TypeData::LabeledTypePack(values) => {
                     for value in values.iter() {
                         self.visit_type(value.element)?;
+                    }
+                }
+                TypeData::OpenLabeledTypePack { fixed, remainder } => {
+                    for value in fixed.iter() {
+                        self.visit_type(value.element)?;
+                    }
+                    if let AnonymousTupleRemainder::Typed(ty) = remainder {
+                        self.visit_type(ty)?;
                     }
                 }
                 TypeData::CompleteTypePack { positionals, labeled }
@@ -1688,6 +1743,12 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
                         self.visit_scoped(value)?;
                     }
                 }
+                ScopedTypeData::OpenTypePack { fixed, remainder } => {
+                    for value in fixed.iter().copied() {
+                        self.visit_scoped(value)?;
+                    }
+                    self.visit_scoped_remainder(remainder)?;
+                }
                 ScopedTypeData::Tuple(values) => {
                     for value in values.iter() {
                         self.visit_scoped(value.ty)?;
@@ -1720,7 +1781,7 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
                     }
                     self.visit_scoped(value.return_type)?;
                 }
-                ScopedTypeData::Pack(value) => {
+                ScopedTypeData::Pack(value) | ScopedTypeData::OpenTuple(value) => {
                     for element in value.elements.iter() {
                         self.visit_scoped(element.ty)?;
                     }
@@ -1731,6 +1792,12 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
                     for value in values.iter() {
                         self.visit_scoped(value.element)?;
                     }
+                }
+                ScopedTypeData::OpenLabeledTypePack { fixed, remainder } => {
+                    for value in fixed.iter() {
+                        self.visit_scoped(value.element)?;
+                    }
+                    self.visit_scoped_remainder(remainder)?;
                 }
                 ScopedTypeData::CompleteTypePack { positionals, labeled }
                 | ScopedTypeData::TupleFromPacks { positionals, labeled }
@@ -2834,6 +2901,8 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
             Ok(v)
         }
 
+        graph.validate_scoped_tuple_topology(allocations)?;
+        graph.validate_scoped_binders(limits, allocations)?;
         let active = allocations.vector(limits.max_recursion_depth).map_err(ArtifactError::Allocation)?;
         let types = make_options(graph.types.len(), allocations)?;
         let kinds = make_options(graph.kinds.len(), allocations)?;
@@ -3472,6 +3541,10 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
             TypeV1::RecursiveSurface { row } => TypeData::RecursiveSurface(self.surface_row_in(row)?),
             TypeV1::SurfaceSelf { binder } => TypeData::SurfaceSelf(*binder),
             TypeV1::TypePack { members } => TypeData::TypePack(self.type_list(members)?),
+            TypeV1::OpenTypePack { fixed, remainder } => TypeData::OpenTypePack {
+                fixed: self.type_list(fixed)?,
+                remainder: self.remainder(remainder)?,
+            },
             TypeV1::LabeledTypePack { members } => {
                 let mut elements = self.allocations.vector(members.len()).map_err(ArtifactError::Allocation)?;
                 for value in members {
@@ -3482,6 +3555,20 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                     });
                 }
                 TypeData::LabeledTypePack(self.allocations.boxed_slice(elements).map_err(ArtifactError::Allocation)?)
+            }
+            TypeV1::OpenLabeledTypePack { fixed, remainder } => {
+                let mut elements = self.allocations.vector(fixed.len()).map_err(ArtifactError::Allocation)?;
+                for value in fixed {
+                    let label = self.allocations.boxed_str(&value.label).map_err(ArtifactError::Allocation)?;
+                    elements.push(LabeledTypePackElement {
+                        label,
+                        element: self.ty(value.ty)?,
+                    });
+                }
+                TypeData::OpenLabeledTypePack {
+                    fixed: self.allocations.boxed_slice(elements).map_err(ArtifactError::Allocation)?,
+                    remainder: self.remainder(remainder)?,
+                }
             }
             TypeV1::CompleteTypePack { positionals, labeled } => TypeData::CompleteTypePack {
                 positionals: self.ty(*positionals)?,
@@ -3751,12 +3838,21 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                     return_type: self.scoped(callable.result)?,
                 })
             }
+            ScopedTypeV1::OpenTuple { tuple: pack } => ScopedTypeData::OpenTuple(ScopedTupleType {
+                elements: self.scoped_elements(&pack.elements)?,
+                positional_remainder: self.scoped_remainder(&pack.positionals)?,
+                labeled_remainder: self.scoped_remainder(&pack.labeled)?,
+            }),
             ScopedTypeV1::Pack { pack } => ScopedTypeData::Pack(ScopedPackType {
                 elements: self.scoped_elements(&pack.elements)?,
                 positional_remainder: self.scoped_remainder(&pack.positionals)?,
                 labeled_remainder: self.scoped_remainder(&pack.labeled)?,
             }),
             ScopedTypeV1::TypePack { members } => ScopedTypeData::TypePack(self.scope_list(members)?),
+            ScopedTypeV1::OpenTypePack { fixed, remainder } => ScopedTypeData::OpenTypePack {
+                fixed: self.scope_list(fixed)?,
+                remainder: self.scoped_remainder(remainder)?,
+            },
             ScopedTypeV1::LabeledTypePack { members } => {
                 let mut elements = self.allocations.vector(members.len()).map_err(ArtifactError::Allocation)?;
                 for member in members {
@@ -3767,6 +3863,20 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                     });
                 }
                 ScopedTypeData::LabeledTypePack(self.allocations.boxed_slice(elements).map_err(ArtifactError::Allocation)?)
+            }
+            ScopedTypeV1::OpenLabeledTypePack { fixed, remainder } => {
+                let mut elements = self.allocations.vector(fixed.len()).map_err(ArtifactError::Allocation)?;
+                for member in fixed {
+                    let label = self.allocations.boxed_str(&member.label).map_err(ArtifactError::Allocation)?;
+                    elements.push(ScopedLabeledTypePackElement {
+                        label,
+                        element: self.scoped(member.ty)?,
+                    });
+                }
+                ScopedTypeData::OpenLabeledTypePack {
+                    fixed: self.allocations.boxed_slice(elements).map_err(ArtifactError::Allocation)?,
+                    remainder: self.scoped_remainder(remainder)?,
+                }
             }
             ScopedTypeV1::CompleteTypePack { positionals, labeled } => ScopedTypeData::CompleteTypePack {
                 positionals: self.scoped(*positionals)?,
@@ -3925,7 +4035,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
         };
         Ok(self.finish_lambda(id, lambda_data))
     }
-    fn validate_type(&self, data: &TypeData, kind: KindId) -> Result<(), ArtifactError> {
+    fn validate_type(&mut self, data: &TypeData, kind: KindId) -> Result<(), ArtifactError> {
         let proper = |ty| {
             if self.kind_of(ty)? == KindId::TYPE {
                 Ok(())
@@ -3964,8 +4074,10 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
             {
                 return Err(invalid("proper type form has non-Type kind"));
             }
-            TypeData::TypePack(_) | TypeData::TypePackConcat(_) if kind != KindId::TYPE_PACK => return Err(invalid("positional pack form has wrong kind")),
-            TypeData::LabeledTypePack(_) | TypeData::LabeledTypePackConcat(_) if kind != KindId::LABELED_TYPE_PACK => {
+            TypeData::TypePack(_) | TypeData::OpenTypePack { .. } | TypeData::TypePackConcat(_) if kind != KindId::TYPE_PACK => {
+                return Err(invalid("positional pack form has wrong kind"));
+            }
+            TypeData::LabeledTypePack(_) | TypeData::OpenLabeledTypePack { .. } | TypeData::LabeledTypePackConcat(_) if kind != KindId::LABELED_TYPE_PACK => {
                 return Err(invalid("labeled pack form has wrong kind"));
             }
             TypeData::CompleteTypePack { .. } if kind != KindId::COMPLETE_TYPE_PACK => return Err(invalid("complete pack form has wrong kind")),
@@ -3978,13 +4090,34 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                 }
             }
             TypeData::Tuple(value) => {
+                u32::try_from(value.elements.len()).map_err(|_| invalid("Tuple fixed arity exceeds coordinate capacity"))?;
+                let mut saw_label = false;
+                let mut label_count = 0;
                 for element in &value.elements {
                     proper(element.ty)?;
+                    if element.label.is_some() {
+                        saw_label = true;
+                        label_count += 1;
+                    } else if saw_label {
+                        return Err(invalid("positional Tuple element follows a labeled element"));
+                    }
+                }
+                if value.elements.is_empty() && value.is_closed() {
+                    return Err(invalid("noncanonical empty Tuple; rebuild the artifact"));
                 }
                 for remainder in [value.positional_remainder, value.labeled_remainder] {
                     if let AnonymousTupleRemainder::Typed(ty) = remainder {
                         proper(ty)?;
+                        if matches!(self.get_type(ty)?, TypeData::Never) {
+                            return Err(invalid("noncanonical bottom Tuple tail; rebuild the artifact"));
+                        }
                     }
+                }
+                let mut labels = self.allocations.vector::<&str>(label_count).map_err(ArtifactError::Allocation)?;
+                labels.extend(value.elements.iter().filter_map(|element| element.label.as_deref()));
+                labels.sort_unstable();
+                if labels.windows(2).any(|pair| pair[0] == pair[1]) {
+                    return Err(invalid("duplicate tuple label"));
                 }
             }
             TypeData::Pack(value) => {
@@ -4024,6 +4157,20 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                     proper(*ty)?;
                 }
             }
+            TypeData::OpenTypePack { fixed, remainder } => {
+                if matches!(remainder, AnonymousTupleRemainder::None) {
+                    return Err(invalid("noncanonical closed OpenTypePack"));
+                }
+                for ty in fixed {
+                    proper(*ty)?;
+                }
+                if let AnonymousTupleRemainder::Typed(ty) = remainder {
+                    proper(*ty)?;
+                    if matches!(self.get_type(*ty)?, TypeData::Never) {
+                        return Err(invalid("noncanonical bottom OpenTypePack tail"));
+                    }
+                }
+            }
             TypeData::LabeledTypePack(members) => {
                 for (i, member) in members.iter().enumerate() {
                     proper(member.element)?;
@@ -4031,6 +4178,25 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                         if member.label == other.label {
                             return Err(invalid("duplicate labeled pack label"));
                         }
+                    }
+                }
+            }
+            TypeData::OpenLabeledTypePack { fixed, remainder } => {
+                if matches!(remainder, AnonymousTupleRemainder::None) {
+                    return Err(invalid("noncanonical closed OpenLabeledTypePack"));
+                }
+                for (i, member) in fixed.iter().enumerate() {
+                    proper(member.element)?;
+                    for other in &fixed[..i] {
+                        if member.label == other.label {
+                            return Err(invalid("duplicate open labeled pack label"));
+                        }
+                    }
+                }
+                if let AnonymousTupleRemainder::Typed(ty) = remainder {
+                    proper(*ty)?;
+                    if matches!(self.get_type(*ty)?, TypeData::Never) {
+                        return Err(invalid("noncanonical bottom OpenLabeledTypePack tail"));
                     }
                 }
             }
@@ -5100,6 +5266,14 @@ fn validate_scoped_roots(store: &TypeStore, limits: &ValidationLimits, allocatio
                         self.walk(*value, context, next)?;
                     }
                 }
+                ScopedTypeData::OpenTypePack { fixed, remainder } => {
+                    for value in fixed {
+                        self.walk(*value, context, next)?;
+                    }
+                    if let ScopedPackRemainder::Typed(ty) = remainder {
+                        self.walk(*ty, context, next)?;
+                    }
+                }
                 ScopedTypeData::Tuple(elements) => {
                     for value in elements {
                         self.walk(value.ty, context, next)?;
@@ -5136,7 +5310,7 @@ fn validate_scoped_roots(store: &TypeStore, limits: &ValidationLimits, allocatio
                     }
                     self.walk(value.return_type, context, next)?;
                 }
-                ScopedTypeData::Pack(value) => {
+                ScopedTypeData::Pack(value) | ScopedTypeData::OpenTuple(value) => {
                     for element in &value.elements {
                         self.walk(element.ty, context, next)?;
                     }
@@ -5149,6 +5323,14 @@ fn validate_scoped_roots(store: &TypeStore, limits: &ValidationLimits, allocatio
                 ScopedTypeData::LabeledTypePack(members) => {
                     for value in members {
                         self.walk(value.element, context, next)?;
+                    }
+                }
+                ScopedTypeData::OpenLabeledTypePack { fixed, remainder } => {
+                    for value in fixed {
+                        self.walk(value.element, context, next)?;
+                    }
+                    if let ScopedPackRemainder::Typed(ty) = remainder {
+                        self.walk(*ty, context, next)?;
                     }
                 }
                 ScopedTypeData::CompleteTypePack { positionals, labeled }

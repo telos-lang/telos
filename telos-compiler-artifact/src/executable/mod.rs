@@ -100,6 +100,12 @@ pub const EXECUTABLE_SCHEMA_V36: u32 = 36;
 pub const EXECUTABLE_SCHEMA_V37: u32 = 37;
 /// Proof-directed runtime-intrinsic wrapper certificates and `CertifiedWrapper` authority.
 pub const EXECUTABLE_SCHEMA_V38: u32 = 38;
+/// Ordered open Tuple runtime type recipes with independent remainder lanes.
+pub const EXECUTABLE_SCHEMA_V39: u32 = 39;
+/// Checked Tuple integer result descriptors attached to exact proven sends.
+pub const EXECUTABLE_SCHEMA_V40: u32 = 40;
+/// Checked lane-relative Tuple reads.
+pub const EXECUTABLE_SCHEMA_V41: u32 = 41;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.
@@ -140,6 +146,7 @@ pub const PORTABLE_BYTECODE_ABI_V17: u32 = 17;
 pub const PORTABLE_BYTECODE_ABI_V18: u32 = 18;
 /// Adds proof-directed runtime-intrinsic bytecodes (`TryRuntimeIntrinsic`, `RuntimeIntrinsic`).
 pub const PORTABLE_BYTECODE_ABI_V19: u32 = 19;
+pub const PORTABLE_BYTECODE_ABI_V20: u32 = 20;
 pub const EMITTER_ABI_V1: u32 = 1;
 pub const VM_OPERAND_FRAME_ABI_V1: u32 = 1;
 pub const NATIVE_RUNTIME_ABI_V1: u32 = 1;

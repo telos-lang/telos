@@ -18,7 +18,7 @@ impl Duration {
   /// @param value — Number of nanoseconds.
   /// @returns A [`Duration`] representing `value` nanoseconds.
 
-  Self.nanoseconds(_ value: Int) -> Duration {
+  const Self.nanoseconds(_ value: Int) -> Duration {
     Duration(value)
   }
 
@@ -27,7 +27,7 @@ impl Duration {
   /// @param value — Number of microseconds.
   /// @returns A [`Duration`] representing `value * 1_000` nanoseconds.
 
-  Self.microseconds(_ value: Int) -> Duration {
+  const Self.microseconds(_ value: Int) -> Duration {
     Duration(value * 1_000)
   }
 
@@ -36,7 +36,7 @@ impl Duration {
   /// @param value — Number of milliseconds.
   /// @returns A [`Duration`] representing `value * 1_000_000` nanoseconds.
 
-  Self.milliseconds(_ value: Int) -> Duration {
+  const Self.milliseconds(_ value: Int) -> Duration {
     Duration(value * 1_000_000)
   }
 
@@ -45,7 +45,7 @@ impl Duration {
   /// @param value — Number of seconds.
   /// @returns A [`Duration`] representing `value * 1_000_000_000` nanoseconds.
 
-  Self.seconds(_ value: Int) -> Duration {
+  const Self.seconds(_ value: Int) -> Duration {
     Duration(value * 1_000_000_000)
   }
 
@@ -54,7 +54,7 @@ impl Duration {
   /// @param value — Number of minutes.
   /// @returns A [`Duration`] representing `value * 60` seconds.
 
-  Self.minutes(_ value: Int) -> Duration {
+  const Self.minutes(_ value: Int) -> Duration {
     Duration.seconds(value * 60)
   }
 
@@ -63,7 +63,7 @@ impl Duration {
   /// @param value — Number of hours.
   /// @returns A [`Duration`] representing `value * 3_600` seconds.
 
-  Self.hours(_ value: Int) -> Duration {
+  const Self.hours(_ value: Int) -> Duration {
     Duration.minutes(value * 60)
   }
 
@@ -175,5 +175,11 @@ impl Duration {
 /// The generic argument remains part of the canonical data identity; no runtime
 /// measurement side channel is introduced.
 data Measurement<T>(_ value: T, _ duration: Duration)
+
+/// Ordinary numeric suffix binding: `900s` is `s(900)` when imported.
+export const fn s(_ value: Int) -> Duration = Duration.seconds(value)
+
+/// Ordinary numeric suffix binding: `500ms` is `ms(500)` when imported.
+export const fn ms(_ value: Int) -> Duration = Duration.milliseconds(value)
 
 export Duration, Measurement

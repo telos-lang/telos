@@ -101,6 +101,7 @@ pub struct SemanticMetadataImporter<'a> {
     store: &'a mut StaticValueStore,
     types: &'a mut TypeStore,
     projects: &'a ProjectUniverse,
+    validated: bool,
     type_map: HashMap<TypeNodeId, TypeId>,
     value_map: HashMap<StaticValueNodeId, StaticValueRef>,
 }
@@ -112,12 +113,25 @@ impl<'a> SemanticMetadataImporter<'a> {
             store,
             types,
             projects,
+            validated: false,
             type_map: HashMap::new(),
             value_map: HashMap::new(),
         }
     }
 
+    // The bundle is immutably borrowed for the lifetime of this importer.
+    // Validate once even for callers using the single-node entry points.
+    fn ensure_validated(&mut self) -> Result<(), MetadataExportError> {
+        if !self.validated {
+            validate_metadata_bundle(self.bundle, &ValidationLimits::default())
+                .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?;
+            self.validated = true;
+        }
+        Ok(())
+    }
+
     pub fn resolve_type(&mut self, node_id: TypeNodeId) -> Result<TypeId, MetadataExportError> {
+        self.ensure_validated()?;
         if let Some(&existing) = self.type_map.get(&node_id) {
             return Ok(existing);
         }
@@ -143,7 +157,27 @@ impl<'a> SemanticMetadataImporter<'a> {
                     let ty = self.resolve_type(el.ty)?;
                     elems.push(TupleTypeElement { label: el.label.clone(), ty });
                 }
-                self.types.tuple(elems.into_boxed_slice())
+                self.types
+                    .try_tuple(elems.into_boxed_slice())
+                    .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
+            }
+            TypeNode::OpenTuple(open) => {
+                use crate::types::store::AnonymousTupleRemainder as R;
+                use telos_type_meta::type_node::AnonymousTupleRemainderRef as M;
+                let mut elements = Vec::with_capacity(open.elements.len());
+                for el in open.elements.iter() {
+                    let ty = self.resolve_type(el.ty)?;
+                    elements.push(TupleTypeElement { label: el.label.clone(), ty });
+                }
+                let mut tail = |remainder| match remainder {
+                    M::None => Ok(R::None),
+                    M::Unconstrained => Ok(R::Unconstrained),
+                    M::Typed(ty) => self.resolve_type(ty).map(R::Typed),
+                };
+                let pos = tail(open.positional_remainder)?;
+                let lab = tail(open.labeled_remainder)?;
+                self.types.try_open_tuple(elements.into_boxed_slice(), pos, lab)
+                    .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
             }
             TypeNode::Record(fields) => {
                 let mut rec_fields = Vec::with_capacity(fields.len());
@@ -386,6 +420,7 @@ impl<'a> SemanticMetadataImporter<'a> {
     /// Reconstructs one static value, and the values and types it mentions, on demand. Types and
     /// values reference each other, so import order follows the references, not table order.
     pub fn resolve_value(&mut self, node_id: StaticValueNodeId) -> Result<StaticValueRef, MetadataExportError> {
+        self.ensure_validated()?;
         if let Some(&existing) = self.value_map.get(&node_id) {
             return Ok(existing);
         }
@@ -422,6 +457,22 @@ impl<'a> SemanticMetadataImporter<'a> {
             StaticValueNode::Tuple(elements) => {
                 let children = elements.iter().map(|id| self.resolve_value(*id)).collect::<Result<Vec<_>, _>>()?;
                 self.store.intern_tuple(children).map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
+            }
+            StaticValueNode::LabeledTuple { positionals, labeled } => {
+                let positionals = positionals
+                    .iter()
+                    .map(|id| self.resolve_value(*id))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let labeled = labeled
+                    .iter()
+                    .map(|(label, id)| {
+                        let value = self.resolve_value(*id)?;
+                        Ok((self.store.intern_symbol_id(label), value))
+                    })
+                    .collect::<Result<Vec<_>, MetadataExportError>>()?;
+                self.store
+                    .intern_tuple_lanes(positionals, labeled)
+                    .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
             }
             StaticValueNode::Sequence {
                 family: _,
@@ -491,7 +542,7 @@ impl<'a> SemanticMetadataImporter<'a> {
     }
 
     pub fn import_all(mut self, constants_table: &mut StaticConstantTable) -> Result<Vec<StaticValueRef>, MetadataExportError> {
-        validate_metadata_bundle(self.bundle, &ValidationLimits::default()).map_err(|e| MetadataExportError::StaticValue(e.to_string()))?;
+        self.ensure_validated()?;
 
         // Reconstruct static values; types they mention are resolved on demand:
         for index in 0..self.bundle.static_values.len() {

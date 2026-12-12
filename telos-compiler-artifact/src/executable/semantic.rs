@@ -58,6 +58,13 @@ tagged!(PortableTypeRecipeV1 {
     18 => CompleteTypePack { positionals: PortableTypeRecipeId, labeled: PortableTypeRecipeId },
     19 => CallableExact { parameters: Vec<PortableExactCallableTypeParameterV1>, return_type: PortableTypeRecipeId },
     20 => CallableContract { parameters: Vec<PortableContractCallableTypeParameterV1>, return_type: PortableTypeRecipeId },
+    21 => OpenTuple { elements: Vec<PortableTupleTypeElementV1>, positional_remainder: PortableTupleRemainderV1, labeled_remainder: PortableTupleRemainderV1 },
+});
+
+tagged!(PortableTupleRemainderV1 {
+    0 => Closed,
+    1 => Unconstrained,
+    2 => Typed { ty: PortableTypeRecipeId },
 });
 
 tagged!(PortableKindRecipeV1 {

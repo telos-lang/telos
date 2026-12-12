@@ -72,6 +72,15 @@ pub enum StaticValueNode {
 
     /// Canonical selector pattern encoded string (`SelectorPattern::encode()`).
     SelectorPattern(Box<str>),
+
+    /// Canonical finite Tuple with independent positional and labeled lanes.
+    ///
+    /// Kept separate from the legacy positional-only Tuple node so existing
+    /// metadata remains backward-compatible.
+    LabeledTuple {
+        positionals: Box<[StaticValueNodeId]>,
+        labeled: Box<[(Box<str>, StaticValueNodeId)]>,
+    },
 }
 
 /// One entry in the metadata bundle's deduplicated static value table.
@@ -274,6 +283,18 @@ where
         StaticValueNode::SelectorPattern(encoded) => {
             fp.write_u8(15);
             fp.write_str(encoded);
+        }
+        StaticValueNode::LabeledTuple { positionals, labeled } => {
+            fp.write_u8(16);
+            fp.write_u32(positionals.len() as u32);
+            for value in positionals.iter() {
+                fp.write_fingerprint(child_fingerprint(*value));
+            }
+            fp.write_u32(labeled.len() as u32);
+            for (label, value) in labeled.iter() {
+                fp.write_str(label);
+                fp.write_fingerprint(child_fingerprint(*value));
+            }
         }
     }
     fp.finish()

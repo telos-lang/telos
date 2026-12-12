@@ -55,8 +55,25 @@ pub enum ReceiverSpecializationFailure {
 }
 
 fn structural_complete_pack_argument(store: &mut TypeStore, receiver: TypeId) -> Option<StaticArgument> {
-    let pos = store.project_positionals(receiver).ok()?;
-    let lab = store.project_labeled(receiver).ok()?;
+    // Owner binding is a kinded lane capture, not a closed-lane projection.
+    // Preserve both anonymous remainders without changing the contracts of
+    // project_positionals/project_labeled for other callers.
+    let (pos, lab) = match store.get(receiver).clone() {
+        TypeData::Tuple(tuple) if !tuple.is_closed() => {
+            let pos = store.open_type_pack(
+                tuple.elements.iter().filter(|el| el.label.is_none()).map(|el| el.ty).collect(),
+                tuple.positional_remainder,
+            ).ok()?;
+            let lab = store.open_labeled_type_pack(
+                tuple.elements.iter().filter_map(|el| Some(super::store::LabeledTypePackElement {
+                    label: el.label.clone()?, element: el.ty,
+                })).collect(),
+                tuple.labeled_remainder,
+            ).ok()?;
+            (pos, lab)
+        }
+        _ => (store.project_positionals(receiver).ok()?, store.project_labeled(receiver).ok()?),
+    };
     let pack = store.complete_type_pack(pos, lab).ok()?;
     Some(StaticArgument::Term(pack))
 }
@@ -72,7 +89,7 @@ fn receiver_parts(store: &mut TypeStore, receiver: TypeId) -> Option<(Declaratio
             crate::core_surface::universe_declaration(UniverseKey::Tuple),
             vec![structural_complete_pack_argument(store, receiver)?],
         )),
-        TypeData::Tuple(tuple) if tuple.is_closed() => Some((
+        TypeData::Tuple(_) => Some((
             crate::core_surface::universe_declaration(UniverseKey::Tuple),
             vec![structural_complete_pack_argument(store, receiver)?],
         )),

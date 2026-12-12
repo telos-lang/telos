@@ -518,6 +518,14 @@ fn materialize_view(store: &mut TypeStore, ty: TypeId, env: &TypeEnvironment) ->
             let subst_elements: Vec<TypeId> = elements.iter().map(|&elem| materialize_view(store, elem, env)).collect();
             store.type_pack(subst_elements.into_boxed_slice()).unwrap_or(ty)
         }
+        TypeData::OpenTypePack { fixed, remainder } => {
+            let fixed = fixed.iter().map(|&elem| materialize_view(store, elem, env)).collect::<Vec<_>>();
+            let remainder = match remainder {
+                AnonymousTupleRemainder::Typed(t) => AnonymousTupleRemainder::Typed(materialize_view(store, t, env)),
+                remainder => remainder,
+            };
+            store.open_type_pack(fixed.into_boxed_slice(), remainder).unwrap_or(ty)
+        }
         TypeData::LabeledTypePack(elements) => {
             let subst_elements: Vec<crate::types::store::LabeledTypePackElement> = elements
                 .iter()
@@ -527,6 +535,20 @@ fn materialize_view(store: &mut TypeStore, ty: TypeId, env: &TypeEnvironment) ->
                 })
                 .collect();
             store.labeled_type_pack(subst_elements.into_boxed_slice()).unwrap_or(ty)
+        }
+        TypeData::OpenLabeledTypePack { fixed, remainder } => {
+            let fixed = fixed
+                .iter()
+                .map(|elem| crate::types::store::LabeledTypePackElement {
+                    label: elem.label.clone(),
+                    element: materialize_view(store, elem.element, env),
+                })
+                .collect::<Vec<_>>();
+            let remainder = match remainder {
+                AnonymousTupleRemainder::Typed(t) => AnonymousTupleRemainder::Typed(materialize_view(store, t, env)),
+                remainder => remainder,
+            };
+            store.open_labeled_type_pack(fixed.into_boxed_slice(), remainder).unwrap_or(ty)
         }
         TypeData::Pack(pack) => {
             let subst_elements: Vec<super::store::PackTypeElement> = pack

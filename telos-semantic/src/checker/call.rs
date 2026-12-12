@@ -161,7 +161,7 @@ impl DataConstructorShapeAdapter {
     fn bind_arguments(
         &self,
         arguments: &[ApplicationArgument<'_>],
-        parameters: &[CallableParameter],
+        fixed_parameter_count: usize,
         store: &TypeStore,
     ) -> Result<Vec<Option<DataConstructorArgumentRole>>, Vec<ArgumentShapeFailure>> {
         let expansions = self
@@ -190,7 +190,7 @@ impl DataConstructorShapeAdapter {
                 DataConstructorParameterContribution::Expansion(_) => None,
             })
             .collect::<Vec<_>>();
-        if fixed.len() != parameters.len() {
+        if fixed.len() != fixed_parameter_count {
             return Err(vec![ArgumentShapeFailure::DynamicShape]);
         }
 
@@ -387,14 +387,12 @@ impl DataConstructorShapeAdapter {
     pub(crate) fn argument_to_components(
         &self,
         arguments: &[ApplicationArgument<'_>],
-        parameters: &[CallableParameter],
         store: &TypeStore,
         shape: &crate::data_semantics::DataProductShapeMaterialization,
     ) -> Option<Box<[u32]>> {
         if shape.state != crate::data_semantics::DataProductShapeState::Concrete {
             return None;
         }
-        let roles = self.bind_arguments(arguments, parameters, store).ok()?;
         let fixed = self
             .template
             .parameters
@@ -404,6 +402,10 @@ impl DataConstructorShapeAdapter {
                 DataConstructorParameterContribution::Expansion(_) => None,
             })
             .collect::<Vec<_>>();
+        // Mapping is defined against the declaration template's fixed
+        // parameters, not against a fully-specialized callable signature that
+        // may materialize expansion-generated fields as ordinary call slots.
+        let roles = self.bind_arguments(arguments, fixed.len(), store).ok()?;
         let expansion = self.expansion()?;
         let mut positional_components = shape.components.iter().enumerate().filter_map(|(index, component)| {
             (component.component.is_none() && component.label.is_none() && component.expansion_source == expansion.source).then_some(index as u32)
@@ -766,6 +768,7 @@ pub(crate) fn callable_value_target(store: &TypeStore, callable_ty: TypeId, auth
 
 #[derive(Clone, Debug)]
 pub(crate) struct CallPremise {
+    pub expression: Option<crate::identity::ExpressionId>,
     pub knowledge: TypeKnowledge,
     pub status: AnalysisStatus,
     pub causal_invalidity: CausalInvalidity,
@@ -775,6 +778,7 @@ pub(crate) struct CallPremise {
 impl CallPremise {
     pub(crate) fn from_typed(ctx: &CheckingContext<'_>, expression: &crate::checker::typed_expr::TypedExpression) -> Self {
         Self {
+            expression: expression.expression_id,
             knowledge: expression.knowledge.clone(),
             status: expression.status.clone(),
             causal_invalidity: expression.causal_invalidity,
@@ -784,6 +788,7 @@ impl CallPremise {
 
     pub(crate) fn established(knowledge: TypeKnowledge) -> Self {
         Self {
+            expression: None,
             knowledge,
             status: AnalysisStatus::Ready,
             causal_invalidity: CausalInvalidity::Clean,
@@ -818,6 +823,9 @@ pub(crate) enum ApplicationArgument<'a> {
     PreAnalyzed {
         label: Option<&'a str>,
         typed: &'a TypedExpression,
+        /// Original syntax only for observing an already checked operand.
+        /// The ordinary expression() accessor still returns None.
+        source_expression: Option<&'a Expr>,
         range: SourceRange,
     },
 }
@@ -838,6 +846,13 @@ impl<'a> ApplicationArgument<'a> {
             | Self::DynamicLabel { expression, .. }
             | Self::Expansion { expression, .. } => Some(expression),
             Self::PreAnalyzed { .. } => None,
+        }
+    }
+
+    pub(crate) fn checked_source_expression(self) -> Option<&'a Expr> {
+        match self {
+            Self::PreAnalyzed { source_expression, .. } => source_expression,
+            _ => self.expression(),
         }
     }
 
@@ -1806,7 +1821,7 @@ fn apply_non_generic_callable(
     premise: &CallPremise,
     arguments: &[ApplicationArgument<'_>],
     call_range: SourceRange,
-) -> TypeKnowledge {
+) -> (TypeKnowledge, Option<std::sync::Arc<crate::core_surface::tuple_calls::TupleAtSourceObservation>>) {
     if let Some(explicit) = ctx.explicit_method_type_arguments.get(&call_range)
         && explicit.len() > target.signature.phantom_generic_arity
     {
@@ -1827,6 +1842,7 @@ fn apply_non_generic_callable(
     };
 
     let mut analyzed_arguments = Vec::with_capacity(arguments.len());
+    let mut tuple_at_observation = None;
     // Receiver specialization can leave a formal such as
     // `Quantity<<Temperature as PointKind>::Difference, N>`; check arguments
     // against its normalized form.
@@ -1860,6 +1876,32 @@ fn apply_non_generic_callable(
                 argument_relation_message(argument_index, argument, parameter),
                 argument.range(),
             );
+            // A key demand belongs to the already checked formal, not to
+            // selector spelling or an independent analysis of the operand.
+            // Keep the ordinary broad result until native result authority
+            // and the portable checked-application product are integrated.
+            if relation.outcome.is_proven()
+                && arguments.len() == 1
+                && plan.as_ref().is_some_and(|plan| plan.bindings.iter().any(|binding| {
+                    binding.argument_index == argument_index && binding.parameter_index == 0
+                }))
+                && premise.status.is_ready()
+                && premise.causal_invalidity == CausalInvalidity::Clean
+                && typed.status.is_ready()
+                && typed.causal_invalidity == CausalInvalidity::Clean
+                && ctx.owning_cause_for_current_expression().is_none()
+                && matches!(target.authority, CallTargetAuthority::ExactDispatch)
+                && target.specialization.is_some()
+                && let Some(callable) = target.callable.as_ref()
+                && crate::core_surface::tuple_calls::is_tuple_at_identity(callable)
+                && let Some(signature) = ctx.resolve_callable_signature(callable)
+                && let Some(contract) = crate::core_surface::tuple_calls::tuple_callable_contract(ctx.store, callable, signature)
+            {
+                match super::static_key_read::observe_tuple_at_key(ctx, target, premise, argument, &typed, contract) {
+                    Ok(observation) => tuple_at_observation = observation.map(std::sync::Arc::new),
+                    Err(status) => ctx.record_call_status(status),
+                }
+            }
             if let (Some(call), Some(argument_id), Some(expected_ty)) = (ctx.current_expression_id(), typed.expression_id, parameter.ty.ty()) {
                 let mut parents = Vec::new();
                 if let Some(argument_explanation) = ctx.explanation_for_expression(argument_id) {
@@ -1925,7 +1967,7 @@ fn apply_non_generic_callable(
         }
     }
 
-    derive_fixed_return(target, premise, call_range)
+    (derive_fixed_return(target, premise, call_range), tuple_at_observation)
 }
 
 /// Transitional semantic fallback.
@@ -2033,6 +2075,7 @@ pub struct CallCheckResult {
     pub callable: Option<crate::identity::CallableId>,
     pub(crate) local_type: Option<crate::types::rigid::LocalType>,
     pub(crate) symbolic_result: Option<crate::checker::typed_expr::SymbolicInferenceResult>,
+    pub(crate) tuple_at_source_observation: Option<std::sync::Arc<crate::core_surface::tuple_calls::TupleAtSourceObservation>>,
 }
 
 fn local_type_from_arguments(
@@ -2437,9 +2480,9 @@ impl<'a> GenericApplicationDomains<'a> {
         session: &mut InferenceSession,
         store: &TypeStore,
         frame: crate::checker::inference::InferenceFrameId,
-        fixed_generics: &[(TypeParameterId, TypeId)],
+        fixed_arguments: &std::collections::BTreeMap<TypeParameterId, crate::types::store::StaticArgument>,
     ) -> std::collections::HashMap<TypeParameterId, InferenceTerm> {
-        let fixed = fixed_generics.iter().map(|(parameter, _)| *parameter).collect::<std::collections::HashSet<_>>();
+        let fixed = fixed_arguments.keys().copied().collect::<std::collections::HashSet<_>>();
         let mut result = std::collections::HashMap::new();
         for signature in self.signatures() {
             let instantiated = session.instantiate_generic_signature_in_frame_excluding(signature, store, frame, &fixed);
@@ -2455,7 +2498,7 @@ fn apply_generic_callable_inner(
     signature: &CallableSignature,
     callable: Option<CallableId>,
     domains: GenericApplicationDomains<'_>,
-    fixed_generics: &[(TypeParameterId, TypeId)],
+    fixed_arguments: &std::collections::BTreeMap<TypeParameterId, crate::types::store::StaticArgument>,
     args: &[ApplicationArgument<'_>],
     expected: &ExpectedType,
     call_range: SourceRange,
@@ -2493,7 +2536,7 @@ fn apply_generic_callable_inner(
         signature,
         callable,
         domains,
-        fixed_generics,
+        fixed_arguments,
         args,
         expected,
         call_range,
@@ -2514,7 +2557,7 @@ fn apply_generic_callable_in_context(
     signature: &CallableSignature,
     callable: Option<CallableId>,
     domains: GenericApplicationDomains<'_>,
-    fixed_generics: &[(TypeParameterId, TypeId)],
+    fixed_arguments: &std::collections::BTreeMap<TypeParameterId, crate::types::store::StaticArgument>,
     args: &[ApplicationArgument<'_>],
     expected: &ExpectedType,
     call_range: SourceRange,
@@ -2527,14 +2570,20 @@ fn apply_generic_callable_in_context(
     };
 
     let publication_owner = super::sequence_publication::PublicationOwner(context, frame);
-    let has_row_generics = domains.has_record_row_parameters(ctx) || !session_handle.borrow().row_parameter_terms_for_frame(frame).is_empty();
+    let has_unfixed_row_generics = domains
+        .signatures()
+        .flat_map(|signature| signature.parameters.iter().copied())
+        .any(|parameter| ctx.store.type_parameter(parameter).kind == KindId::RECORD_ROW && !fixed_arguments.contains_key(&parameter));
+    let has_row_generics = has_unfixed_row_generics || !session_handle.borrow().row_parameter_terms_for_frame(frame).is_empty();
     let domain_signatures = domains.signatures().collect::<Vec<_>>();
-    let mut var_map = domains.instantiate(&mut session_handle.borrow_mut(), ctx.store, frame, fixed_generics);
-    for &(parameter, ty) in fixed_generics {
-        var_map.insert(parameter, InferenceTerm::Canonical(ty));
+    let mut var_map = domains.instantiate(&mut session_handle.borrow_mut(), ctx.store, frame, fixed_arguments);
+    for (&parameter, &argument) in fixed_arguments {
+        if let crate::types::store::StaticArgument::Term(ty) = argument {
+            var_map.insert(parameter, InferenceTerm::Canonical(ty));
+        }
     }
     let mut row_session = has_row_generics
-        .then(|| GenericApplicationSession::new_for_query_context(&domain_signatures, ctx.store, session_handle.clone(), frame, &var_map, fixed_generics));
+        .then(|| GenericApplicationSession::new_for_query_context(&domain_signatures, ctx.store, session_handle.clone(), frame, &var_map, fixed_arguments));
     if let Some(rows) = row_session.as_mut() {
         for parameter in signature.parameters.iter() {
             if let Some(ty) = parameter.ty.ty() {
@@ -2629,7 +2678,7 @@ fn apply_generic_callable_in_context(
     };
 
     let argument_roles = match target.data_constructor_shape.as_ref() {
-        Some(adapter) => adapter.bind_arguments(args, &signature.parameters, ctx.store),
+        Some(adapter) => adapter.bind_arguments(args, signature.parameters.len(), ctx.store),
         None => bind_static_arguments(args, &signature.parameters).map(|plan| {
             let mut roles = vec![None; args.len()];
             for binding in plan.bindings {
@@ -2734,7 +2783,7 @@ fn apply_generic_callable_in_context(
             data.index == target_index && matches!(&data.owner, TypeParameterOwner::Callable(owner) if owner == proxy_callable)
         });
         if let (Some(source_parameter), Some(target_parameter)) = (source_parameter, target_parameter)
-            && !fixed_generics.iter().any(|(parameter, _)| *parameter == source_parameter)
+            && !fixed_arguments.contains_key(&source_parameter)
         {
             let contextual_surface = expected.ty().filter(|ty| {
                 if crate::types::projection::is_protocol_form(ctx.store, *ty) {
@@ -3807,7 +3856,7 @@ fn apply_generic_callable_in_context(
             ctx,
             specialization_owner,
             &domains,
-            fixed_generics,
+            fixed_arguments,
             &exact_argument_bindings,
             &var_map,
             &session_handle,
@@ -4547,7 +4596,15 @@ impl<'a> ParameterUseWalker<'a> {
             TypeData::TypePack(elements) | TypeData::TypePackConcat(elements) | TypeData::LabeledTypePackConcat(elements) => {
                 elements.iter().copied().any(|element| self.visit_type(element))
             }
+            TypeData::OpenTypePack { fixed, remainder } => {
+                fixed.iter().copied().any(|element| self.visit_type(element))
+                    || matches!(remainder, crate::types::store::AnonymousTupleRemainder::Typed(ty) if self.visit_type(ty))
+            }
             TypeData::LabeledTypePack(elements) => elements.iter().any(|element| self.visit_type(element.element)),
+            TypeData::OpenLabeledTypePack { fixed, remainder } => {
+                fixed.iter().any(|element| self.visit_type(element.element))
+                    || matches!(remainder, crate::types::store::AnonymousTupleRemainder::Typed(ty) if self.visit_type(ty))
+            }
             TypeData::CompleteTypePack { positionals, labeled }
             | TypeData::TupleFromPacks { positionals, labeled }
             | TypeData::PackFromPacks { positionals, labeled } => self.visit_type(positionals) || self.visit_type(labeled),
@@ -4689,7 +4746,7 @@ impl<'a> ParameterUseWalker<'a> {
             ScopedTypeData::Callable(callable) => {
                 callable.parameters.iter().any(|parameter| self.visit_scoped_type(parameter.ty)) || self.visit_scoped_type(callable.return_type)
             }
-            ScopedTypeData::Pack(pack) => {
+            ScopedTypeData::Pack(pack) | ScopedTypeData::OpenTuple(pack) => {
                 pack.elements.iter().any(|element| self.visit_scoped_type(element.ty))
                     || match pack.positional_remainder {
                         ScopedPackRemainder::Typed(ty) => self.visit_scoped_type(ty),
@@ -4700,7 +4757,15 @@ impl<'a> ParameterUseWalker<'a> {
                         ScopedPackRemainder::None | ScopedPackRemainder::Unconstrained => false,
                     }
             }
+            ScopedTypeData::OpenTypePack { fixed, remainder } => {
+                fixed.iter().copied().any(|element| self.visit_scoped_type(element))
+                    || matches!(remainder, ScopedPackRemainder::Typed(ty) if self.visit_scoped_type(ty))
+            }
             ScopedTypeData::LabeledTypePack(elements) => elements.iter().any(|element| self.visit_scoped_type(element.element)),
+            ScopedTypeData::OpenLabeledTypePack { fixed, remainder } => {
+                fixed.iter().any(|element| self.visit_scoped_type(element.element))
+                    || matches!(remainder, ScopedPackRemainder::Typed(ty) if self.visit_scoped_type(ty))
+            }
             ScopedTypeData::CompleteTypePack { positionals, labeled }
             | ScopedTypeData::TupleFromPacks { positionals, labeled }
             | ScopedTypeData::PackFromPacks { positionals, labeled } => self.visit_scoped_type(positionals) || self.visit_scoped_type(labeled),
@@ -4833,6 +4898,207 @@ fn substitute_signature_types(
     }
 }
 
+
+fn resolve_explicit_callable_generic_bindings(
+    ctx: &mut CheckingContext<'_>,
+    generics: &GenericSignature,
+    arguments: &[telos_ast::ast::GenericArgumentSyntax],
+    call_range: SourceRange,
+) -> Option<Vec<(TypeParameterId, crate::types::store::StaticArgument)>> {
+    use crate::types::parameter::GenericParameterMode;
+    use crate::types::store::StaticArgument;
+    use telos_ast::ast::GenericArgumentSyntax;
+
+    let fixed_count = generics
+        .parameter_modes
+        .iter()
+        .take_while(|mode| **mode == GenericParameterMode::Single)
+        .count();
+    let has_trailing_variadic = fixed_count < generics.parameters.len();
+    let max_slots = fixed_count + usize::from(has_trailing_variadic);
+    if arguments.len() < fixed_count || arguments.len() > max_slots {
+        ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::ApplicationTooManyArguments,
+            format!(
+                "method generic application requires {} fixed slot(s){}; {} were supplied",
+                fixed_count,
+                if has_trailing_variadic { " plus at most one trailing variadic contribution" } else { "" },
+                arguments.len()
+            ),
+            call_range,
+        ));
+        return None;
+    }
+
+    let resolver = ctx.resolver.clone();
+    let mut bindings = Vec::new();
+    for (index, argument) in arguments.iter().enumerate() {
+        if matches!(argument, GenericArgumentSyntax::InferenceHole { .. }) {
+            continue;
+        }
+        let parameter = *generics.parameters.get(index)?;
+        let parameter_data = ctx.store.type_parameter(parameter).clone();
+        let kind = generics.parameter_kinds.get(index).copied().unwrap_or(parameter_data.kind);
+        let mode = generics
+            .parameter_modes
+            .get(index)
+            .copied()
+            .unwrap_or(GenericParameterMode::Single);
+
+        let static_argument = match (mode, kind, argument) {
+            (GenericParameterMode::Single, _, GenericArgumentSyntax::Single(annotation)) => {
+                let (knowledge, _) = ctx.resolve_type_argument_annotation(resolver.inner(), annotation);
+                let ty = knowledge.ty()?;
+                let actual_kind = ctx.store.kind_of(ty);
+                if actual_kind != kind {
+                    ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        DiagnosticCode::AnnotationUnsaturatedConstructor,
+                        format!(
+                            "generic argument has kind `{}`, but this method parameter expects `{}`",
+                            ctx.store.format_kind(actual_kind),
+                            ctx.store.format_kind(kind)
+                        ),
+                        argument.range(),
+                    ));
+                    return None;
+                }
+                let static_argument = StaticArgument::Term(ty);
+                if let Some(classifier) = parameter_data.value_classifier {
+                    if matches!(
+                        crate::types::fits::argument_fits(ctx.store, ctx.hierarchy.inner(), static_argument, classifier),
+                        crate::types::fits::Fit::No(_)
+                    ) {
+                        ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                            ctx.current_module.clone(),
+                            DiagnosticCode::ApplicationArgumentKindMismatch,
+                            format!(
+                                "generic argument does not inhabit classifier `{}`",
+                                ctx.store.format_type(classifier)
+                            ),
+                            argument.range(),
+                        ));
+                        return None;
+                    }
+                }
+                static_argument
+            }
+            (GenericParameterMode::Single, _, GenericArgumentSyntax::Value(expression)) => {
+                let mut diagnostics = Vec::new();
+                let classifier = parameter_data.value_classifier.map(crate::types::kind::ParameterClassifier::single);
+                let outcome = crate::types::annotation::resolve_static_generic_value_argument(
+                    ctx.store,
+                    classifier,
+                    kind,
+                    expression,
+                    argument.range(),
+                    &mut diagnostics,
+                    &ctx.current_module,
+                );
+                let Some(static_argument) = outcome.into_ready() else {
+                    for diagnostic in diagnostics {
+                        ctx.emit_diagnostic(diagnostic);
+                    }
+                    return None;
+                };
+                if let Some(classifier) = parameter_data.value_classifier {
+                    match crate::types::fits::argument_fits(ctx.store, ctx.hierarchy.inner(), static_argument, classifier) {
+                        crate::types::fits::Fit::Yes | crate::types::fits::Fit::Unknown => {}
+                        crate::types::fits::Fit::No(_) => {
+                            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                                ctx.current_module.clone(),
+                                DiagnosticCode::ApplicationArgumentKindMismatch,
+                                format!(
+                                    "static generic argument does not inhabit classifier `{}`",
+                                    ctx.store.format_type(classifier)
+                                ),
+                                argument.range(),
+                            ));
+                            return None;
+                        }
+                    }
+                }
+                static_argument
+            }
+            (GenericParameterMode::PositionalPack, KindId::POSITIONAL_TYPE_PACK, GenericArgumentSyntax::Expansion(expansion))
+                if expansion.mode == telos_ast::ast::ExpansionMode::Positional =>
+            {
+                let (knowledge, _) = ctx.resolve_type_argument_annotation(resolver.inner(), &expansion.operand);
+                StaticArgument::Term(ctx.store.project_positionals(knowledge.ty()?).ok()?)
+            }
+            (GenericParameterMode::LabeledPack, KindId::LABELED_TYPE_PACK, GenericArgumentSyntax::Expansion(expansion))
+                if expansion.mode == telos_ast::ast::ExpansionMode::Labeled =>
+            {
+                let (knowledge, _) = ctx.resolve_type_argument_annotation(resolver.inner(), &expansion.operand);
+                StaticArgument::Term(ctx.store.project_labeled(knowledge.ty()?).ok()?)
+            }
+            (GenericParameterMode::CompletePack, KindId::COMPLETE_TYPE_PACK, GenericArgumentSyntax::Expansion(expansion))
+                if expansion.mode == telos_ast::ast::ExpansionMode::Complete =>
+            {
+                let (knowledge, _) = ctx.resolve_type_argument_annotation(resolver.inner(), &expansion.operand);
+                StaticArgument::Term(ctx.store.project_complete(knowledge.ty()?).ok()?)
+            }
+            (
+                GenericParameterMode::LabeledPack,
+                KindId::RECORD_ROW,
+                GenericArgumentSyntax::Expansion(expansion),
+            ) if expansion.mode == telos_ast::ast::ExpansionMode::Labeled => {
+                let (knowledge, _) = ctx.resolve_type_argument_annotation(resolver.inner(), &expansion.operand);
+                let ty = knowledge.ty()?;
+                let TypeData::Record(row) = ctx.store.get(ty) else {
+                    ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        DiagnosticCode::ApplicationArgumentKindMismatch,
+                        "RecordFields method arguments require a labeled record-row expansion",
+                        argument.range(),
+                    ));
+                    return None;
+                };
+                StaticArgument::RecordRow(*row)
+            }
+            _ => {
+                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::AnnotationUnsupported,
+                    "explicit method generic argument is incompatible with the selected binder; use the matching pack expansion or `_`",
+                    argument.range(),
+                ));
+                return None;
+            }
+        };
+        bindings.push((parameter, static_argument));
+    }
+
+    if has_trailing_variadic && arguments.len() == fixed_count {
+        let index = fixed_count;
+        let parameter = generics.parameters[index];
+        let mode = generics.parameter_modes[index];
+        let kind = generics.parameter_kinds[index];
+        let empty = match (mode, kind) {
+            (GenericParameterMode::PositionalPack, KindId::POSITIONAL_TYPE_PACK) => {
+                StaticArgument::Term(ctx.store.type_pack(Box::new([])).ok()?)
+            }
+            (GenericParameterMode::LabeledPack, KindId::LABELED_TYPE_PACK) => {
+                StaticArgument::Term(ctx.store.labeled_type_pack(Box::new([])).ok()?)
+            }
+            (GenericParameterMode::CompletePack, KindId::COMPLETE_TYPE_PACK) => {
+                let positionals = ctx.store.type_pack(Box::new([])).ok()?;
+                let labeled = ctx.store.labeled_type_pack(Box::new([])).ok()?;
+                StaticArgument::Term(ctx.store.complete_type_pack(positionals, labeled).ok()?)
+            }
+            (GenericParameterMode::LabeledPack, KindId::RECORD_ROW) => {
+                let row = ctx.store.record_row_checked(Vec::new(), RecordRowTail::Closed).ok()?;
+                StaticArgument::RecordRow(row)
+            }
+            _ => return None,
+        };
+        bindings.push((parameter, empty));
+    }
+
+    Some(bindings)
+}
+
 fn apply_generic_callable(
     ctx: &mut CheckingContext<'_>,
     target: &CallableApplicationTarget,
@@ -4846,58 +5112,35 @@ fn apply_generic_callable(
         declaration: declaration_generics.as_ref(),
         callable: target.signature.generics.as_ref(),
     };
-    let mut fixed_generics = fixed_generics_with_impl_parameters(ctx, target);
+    let mut fixed_arguments = fixed_generics_with_impl_parameters(ctx, target)
+        .into_iter()
+        .map(|(parameter, ty)| (parameter, crate::types::store::StaticArgument::Term(ty)))
+        .collect::<std::collections::BTreeMap<_, _>>();
     let mut explicit_target: Option<CallableApplicationTarget> = None;
     if let Some(explicit) = ctx.explicit_method_type_arguments.get(&call_range).cloned()
         && let Some(generics) = target.signature.generics.as_ref()
     {
-        if explicit.len() > generics.parameters.len() {
-            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
-                ctx.current_module.clone(),
-                DiagnosticCode::ApplicationTooManyArguments,
-                format!(
-                    "method takes {} type argument(s), but {} were supplied",
-                    generics.parameters.len(),
-                    explicit.len()
-                ),
-                call_range,
-            ));
-        } else {
-            let mut instantiation = crate::types::instantiation::GenericInstantiation::default();
-            for (index, (&parameter, &(ty, argument_range))) in generics.parameters.iter().zip(explicit.iter()).enumerate() {
-                // A proper argument keeps the pre-existing behavior; only a
-                // constructor argument must match its binder's kind exactly.
-                let expected_kind = generics.parameter_kinds.get(index).copied().unwrap_or(KindId::TYPE);
-                let actual_kind = ctx.store.kind_of(ty);
-                if actual_kind != KindId::TYPE && actual_kind != expected_kind {
-                    let message = if expected_kind == KindId::TYPE {
-                        "type constructor requires type arguments and cannot be used directly as a value type".to_owned()
-                    } else {
-                        format!(
-                            "type argument has kind `{}`, but the type parameter expects kind `{}`",
-                            ctx.store.format_kind(actual_kind),
-                            ctx.store.format_kind(expected_kind)
-                        )
-                    };
-                    ctx.emit_diagnostic(SemanticDiagnostic::error_in(
-                        ctx.current_module.clone(),
-                        DiagnosticCode::AnnotationUnsaturatedConstructor,
-                        message,
-                        argument_range,
-                    ));
-                    continue;
-                }
-                if !fixed_generics.iter().any(|(fixed, _)| *fixed == parameter) {
-                    fixed_generics.push((parameter, ty));
-                    instantiation.bind_type(parameter, ty);
-                }
+        let Some(explicit_bindings) = resolve_explicit_callable_generic_bindings(ctx, generics, &explicit, call_range) else {
+            return TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause);
+        };
+        let mut instantiation = crate::types::instantiation::GenericInstantiation::default();
+        for (parameter, argument) in explicit_bindings {
+            if fixed_arguments.contains_key(&parameter) {
+                continue;
             }
-            // Fixed parameters are excluded from inference, so the signature's
-            // own types must already mention the explicit arguments.
-            let mut substituted = target.clone();
-            substitute_signature_types(ctx, &mut substituted.signature, &instantiation);
-            explicit_target = Some(substituted);
+            fixed_arguments.insert(parameter, argument);
+            match argument {
+                crate::types::store::StaticArgument::Term(ty) => instantiation.bind_type(parameter, ty),
+                crate::types::store::StaticArgument::RecordRow(row) => instantiation.bind_row(parameter, row),
+                crate::types::store::StaticArgument::Value(value) => instantiation.bind_value(parameter, value),
+                crate::types::store::StaticArgument::DynamicType => instantiation.bind_dynamic(parameter),
+            }
         }
+        // Fixed parameters are excluded from inference, so the signature's
+        // own types must already mention the explicit arguments.
+        let mut substituted = target.clone();
+        substitute_signature_types(ctx, &mut substituted.signature, &instantiation);
+        explicit_target = Some(substituted);
     }
     let target = explicit_target.as_ref().unwrap_or(target);
     apply_generic_callable_inner(
@@ -4906,7 +5149,7 @@ fn apply_generic_callable(
         &target.signature,
         target.callable.clone(),
         domains,
-        &fixed_generics,
+        &fixed_arguments,
         arguments,
         expected,
         call_range,
@@ -5236,7 +5479,8 @@ fn discharge_generic_obligations_with_instantiation(
                             &mut budget,
                             &ctx.control.cancellation,
                         )
-                        .with_used_proof_goals(&mut used_goals);
+                        .with_inhabitance_resolver(&ctx.resolver)
+        .with_used_proof_goals(&mut used_goals);
                         let norm_left = crate::types::normalize_type(ctx.store, instantiated_left, &mut norm_context)
                             .type_id()
                             .unwrap_or(instantiated_left);
@@ -5338,7 +5582,8 @@ fn discharge_generic_obligations_with_instantiation(
                             &mut budget,
                             &ctx.control.cancellation,
                         )
-                        .with_used_proof_goals(&mut used_goals);
+                        .with_inhabitance_resolver(&ctx.resolver)
+        .with_used_proof_goals(&mut used_goals);
                         let norm_lower = crate::types::normalize_type(ctx.store, lower, &mut norm_context).type_id().unwrap_or(lower);
                         let norm_upper = crate::types::normalize_type(ctx.store, upper, &mut norm_context).type_id().unwrap_or(upper);
                         (norm_lower, norm_upper)
@@ -5509,7 +5754,7 @@ fn publish_call_specialization(
     ctx: &mut CheckingContext<'_>,
     callable: Option<CallableId>,
     domains: &GenericApplicationDomains<'_>,
-    fixed_generics: &[(TypeParameterId, TypeId)],
+    fixed_arguments: &std::collections::BTreeMap<TypeParameterId, crate::types::store::StaticArgument>,
     exact_argument_bindings: &std::collections::BTreeMap<TypeParameterId, TypeId>,
     type_terms: &std::collections::HashMap<TypeParameterId, InferenceTerm>,
     session_handle: &std::rc::Rc<std::cell::RefCell<crate::checker::inference::InferenceCoordinator>>,
@@ -5521,11 +5766,11 @@ fn publish_call_specialization(
     let Some(expression) = ctx.current_expression_id() else {
         return;
     };
-    let mut bindings = std::collections::BTreeMap::new();
-    for &(parameter, ty) in fixed_generics {
-        bindings.insert(parameter, crate::types::store::StaticArgument::Term(ty));
-    }
+    let mut bindings = fixed_arguments.clone();
     for parameter in domains.signatures().flat_map(|signature| signature.parameters.iter()).copied() {
+        if bindings.contains_key(&parameter) {
+            continue;
+        }
         if ctx.store.type_parameter(parameter).kind == crate::types::id::KindId::RECORD_ROW {
             return;
         }
@@ -6104,6 +6349,7 @@ fn apply_route_call(
         .map(|(index, argument)| ApplicationArgument::PreAnalyzed {
             label: argument.label(),
             typed: &typed_arguments[index],
+            source_expression: argument.checked_source_expression(),
             range: argument.range(),
         })
         .collect::<Vec<_>>();
@@ -6508,15 +6754,15 @@ fn apply_resolved_callable_unnormalized_inner(
     }
     let target = restored_target.as_ref().unwrap_or(target);
     let has_gens = target_has_generic_domains(ctx, target);
-    let (knowledge, symbolic_result) = if has_gens {
+    let (knowledge, symbolic_result, tuple_at_source_observation) = if has_gens {
         let result = apply_generic_callable(ctx, target, premise, arguments, expected, call_range);
         let symbolic_result = ctx
             .current_expression_id()
             .and_then(|expression| ctx.take_symbolic_inference_result(expression));
-        (cap_result_to_premise_authority(target, premise, result, call_range), symbolic_result)
+        (cap_result_to_premise_authority(target, premise, result, call_range), symbolic_result, None)
     } else {
-        let result = apply_non_generic_callable(ctx, target, premise, arguments, call_range);
-        (result, None)
+        let (result, observation) = apply_non_generic_callable(ctx, target, premise, arguments, call_range);
+        (result, None, observation)
     };
     // Intrinsic construction preserves structural type identity. Keep inference's
     // nominal binder template private and publish the canonical proper Pack.
@@ -6570,6 +6816,18 @@ fn apply_resolved_callable_unnormalized_inner(
         });
     let mut status = status;
     ctx.finish_call_sequence_publication(&mut status, causal_invalidity);
+    // Publish exact result and the mandatory executable obligation together,
+    // only after ordinary application and sequence status are clean.
+    let mut tuple_at_source_observation = tuple_at_source_observation;
+    let mut knowledge = knowledge;
+    if status.is_ready() && causal_invalidity == CausalInvalidity::Clean
+        && knowledge.ty().is_some()
+        && let Some(observation) = tuple_at_source_observation.as_mut()
+        && let Some(precise) = crate::core_surface::tuple_calls::mandatory_tuple_at_result(ctx, observation, call_range)
+    {
+        std::sync::Arc::make_mut(observation).requires_executable_result = true;
+        knowledge = knowledge.map_type(|_| precise);
+    }
     let current_expression = ctx.current_expression_id();
     let case_call_transfer_context_active = ctx
         .active_case_witness
@@ -6612,6 +6870,9 @@ fn apply_resolved_callable_unnormalized_inner(
     };
     let proven_contract = proven_send_contract_for_target(ctx, target, &knowledge);
     ctx.stage_proven_call(proven_contract);
+    let tuple_at_source_observation = if status.is_ready() && causal_invalidity == CausalInvalidity::Clean {
+        tuple_at_source_observation
+    } else { None };
     let result = CallCheckResult {
         knowledge,
         status,
@@ -6620,6 +6881,7 @@ fn apply_resolved_callable_unnormalized_inner(
         callable: target.callable.clone(),
         local_type,
         symbolic_result,
+        tuple_at_source_observation,
     };
     if !matches!(
         target.target,
@@ -7001,6 +7263,7 @@ pub(crate) fn apply_union_resolved_call(
             ApplicationArgument::PreAnalyzed {
                 label,
                 typed: &typed_arguments[index],
+                source_expression: argument.checked_source_expression(),
                 range: argument.range(),
             }
         })
@@ -7269,6 +7532,7 @@ pub(crate) fn apply_union_resolved_call(
         callable: (all_found && callable_consistent).then_some(first_callable).flatten().flatten(),
         local_type,
         symbolic_result: None,
+        tuple_at_source_observation: None,
     };
     ctx.flow.invalidate_opaque_calls();
     debug_assert_call_result_coherent(&result);
@@ -7401,6 +7665,7 @@ pub(crate) fn analyze_unresolved_application(
         callable: None,
         local_type,
         symbolic_result: None,
+        tuple_at_source_observation: None,
     };
     ctx.flow.invalidate_opaque_calls();
     debug_assert_call_result_coherent(&result);

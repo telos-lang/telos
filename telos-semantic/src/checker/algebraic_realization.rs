@@ -301,7 +301,7 @@ fn known_leaf_value_type(ctx: &mut CheckingContext<'_>, expression: &Expr) -> Op
             let Expr::Var { value: module_alias, .. } = &get.object else {
                 return None;
             };
-            ctx.resolve_module_export_value(module_alias, &get.property)
+            ctx.resolve_module_export_value(module_alias, get.property.name()?)
                 .and_then(|fact| fact.knowledge.ty())
         }
         _ => None,

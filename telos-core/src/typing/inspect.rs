@@ -807,6 +807,30 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                         .collect::<Vec<_>>()
                         .join(", ")
                 ),
+                TypeNode::OpenTypePack { fixed, remainder } => {
+                    use telos_type_meta::type_node::AnonymousTupleRemainderRef as R;
+                    let mut parts = fixed.iter().map(|&node| {
+                        display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node }, depth + 1)
+                    }).collect::<Vec<_>>();
+                    match remainder {
+                        R::None => {}
+                        R::Unconstrained => parts.push("*:".into()),
+                        R::Typed(node) => parts.push(format!("*: {}", display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *node }, depth + 1))),
+                    }
+                    format!("TypePack({})", parts.join(", "))
+                }
+                TypeNode::OpenLabeledTypePack { fixed, remainder } => {
+                    use telos_type_meta::type_node::AnonymousTupleRemainderRef as R;
+                    let mut parts = fixed.iter().map(|element| format!("{}: {}", element.label,
+                        display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: element.element }, depth + 1)
+                    )).collect::<Vec<_>>();
+                    match remainder {
+                        R::None => {}
+                        R::Unconstrained => parts.push("**:".into()),
+                        R::Typed(node) => parts.push(format!("**: {}", display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *node }, depth + 1))),
+                    }
+                    format!("LabeledTypePack({})", parts.join(", "))
+                }
                 TypeNode::CompleteTypePack { positionals, labeled } => format!(
                     "CompleteTypePack({}, {})",
                     display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *positionals }, depth + 1),

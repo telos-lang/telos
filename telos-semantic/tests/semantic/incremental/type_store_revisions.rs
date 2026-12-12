@@ -1362,3 +1362,38 @@ fn generated_variant_getters_follow_incremental_payload_edits() {
         }
     }
 }
+
+#[test]
+fn stable_tuple_g5_getter_changes_named_resolution_only() {
+    use telos_semantic::checker::AssociatedResolutionKind;
+    let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("tuple").unwrap()]));
+    let source = r#"
+intrinsic type data TypePack
+intrinsic type data LabeledTypePack
+intrinsic type data CompleteTypePack
+intrinsic data Tuple<***Es>(***Es)
+class Probe {
+    Self.named(_ t: (Int, ready: Bool)) -> Bool { t.ready }
+    Self.ordinal(_ t: (Int, ready: Bool)) -> Bool { t.1 }
+}
+"#;
+    let changed = format!("{source}\nimpl<***Es> Tuple<***Es> {{ ready -> Bool {{ false }} }}\n");
+    let mut session = SemanticWorkspaceSession::new();
+    for (generation, text) in [source, changed.as_str(), source].into_iter().enumerate() {
+        let input = || single_module_input(module.clone(), text, generation as u64 + 1);
+        let warm = session.update(input()).unwrap();
+        let cold = SemanticWorkspaceSession::new().update(input()).unwrap();
+        for snapshot in [&warm.snapshot, &cold.snapshot] {
+            assert!(!snapshot.has_errors(), "{:?}", snapshot.diagnostics);
+            for (selector, structural) in [("named(_)", generation != 1), ("ordinal(_)", true)] {
+                let (_, body) = snapshot.executable_analyses().find(|(id, _)| id.selector.encode() == selector).unwrap();
+                let projections = body.associated_resolutions.iter().filter(|(_, resolution)|
+                    matches!(resolution.kind, AssociatedResolutionKind::TupleProjection { .. })).count();
+                assert_eq!(projections, usize::from(structural), "{selector} generation {generation}");
+                if !structural {
+                    assert!(body.expressions.values().any(|e| e.callable.as_ref().is_some_and(|id| id.selector.encode() == "ready")));
+                }
+            }
+        }
+    }
+}

@@ -63,6 +63,8 @@ pub struct ProjectionNormalizationContext<'a> {
     used_proof_goals: Option<&'a mut BTreeSet<GenericConformanceKey>>,
     pending_proof_goals: BTreeSet<GenericConformanceKey>,
     normalization_depth: usize,
+    inhabitance_resolver: Option<&'a dyn super::annotation::TypeResolver>,
+    inhabitance_tables: Option<(&'a crate::data_semantics::DataSemanticTable, &'a crate::enum_semantics::EnumSemanticTable)>,
 }
 
 struct CurrentExactEvidence<'a> {
@@ -83,7 +85,21 @@ impl<'a> ProjectionNormalizationContext<'a> {
             used_proof_goals: None,
             pending_proof_goals: BTreeSet::new(),
             normalization_depth: 0,
+            inhabitance_resolver: None,
+            inhabitance_tables: None,
         }
+    }
+
+    /// Immutable snapshot normalization, not an incremental owner. Callers
+    /// publishing checked products must instead provide a tracking resolver.
+    pub(crate) fn with_snapshot_inhabitance(mut self, data: &'a crate::data_semantics::DataSemanticTable, enums: &'a crate::enum_semantics::EnumSemanticTable) -> Self {
+        self.inhabitance_tables = Some((data, enums));
+        self
+    }
+
+    pub(crate) fn with_inhabitance_resolver(mut self, resolver: &'a dyn super::annotation::TypeResolver) -> Self {
+        self.inhabitance_resolver = Some(resolver);
+        self
     }
 
     /// Supplies the exact associated bindings currently being assembled for
@@ -1346,66 +1362,34 @@ fn map_structural_payload(
     }
 }
 
-/// Outcome of addressing a Tuple's linear component order (TDR-0086 §5–§8).
-enum TupleIndex {
-    /// The index addresses a fixed entry of this type.
-    Entry(TypeId),
-    /// An open lane leaves the addressed position unknown.
-    Undetermined,
-    /// The Tuple is closed with this total arity and the index lies outside it.
-    OutOfBounds(usize),
-}
-
-/// Resolves a compile-time integer index against `positional ++ labeled`.
-///
-/// Concrete bounds require a concrete total arity. On an open Tuple only the
-/// fixed positional prefix is addressable from the front, and only a fixed
-/// labeled suffix behind a closed labeled lane is addressable from the back;
-/// every other index stays undetermined because a remainder may supply it.
-fn tuple_linear_index(tuple: &TupleType, idx: &num_bigint::BigInt) -> TupleIndex {
-    let positional: Vec<TypeId> = tuple.elements.iter().filter(|e| e.label.is_none()).map(|e| e.ty).collect();
-    let labeled: Vec<TypeId> = tuple.elements.iter().filter(|e| e.label.is_some()).map(|e| e.ty).collect();
-    let positional_closed = tuple.positional_remainder == AnonymousTupleRemainder::None;
-    let labeled_closed = tuple.labeled_remainder == AnonymousTupleRemainder::None;
-    let total = positional.len() + labeled.len();
-    let from_end = idx.sign() == num_bigint::Sign::Minus;
-    // Offset from the addressed end: `i` from the front, `-i - 1` from the back.
-    let offset = if from_end { -idx - 1 } else { idx.clone() };
-    let Ok(offset) = usize::try_from(&offset) else {
-        return if positional_closed && labeled_closed {
-            TupleIndex::OutOfBounds(total)
-        } else {
-            TupleIndex::Undetermined
+/// Transform the declared topology, including required bottom components.
+fn map_tuple_shape(
+    store: &mut TypeStore,
+    tuple: TupleType,
+    transform: TypeId,
+    context: &mut ProjectionNormalizationContext<'_>,
+) -> Result<MappedPayload, ProjectionNormalizationResult> {
+    let mut symbolic = false;
+    let mut elements = Vec::with_capacity(tuple.elements.len());
+    for elem in tuple.elements.iter() {
+        let mapped = map_structural_payload(store, transform, elem.ty, context)?;
+        symbolic |= mapped.symbolic;
+        elements.push(TupleTypeElement { label: elem.label.clone(), ty: mapped.ty });
+    }
+    let mut tails = [tuple.positional_remainder, tuple.labeled_remainder];
+    for tail in &mut tails {
+        let bound = match *tail {
+            AnonymousTupleRemainder::None => continue,
+            AnonymousTupleRemainder::Typed(ty) => ty,
+            AnonymousTupleRemainder::Unconstrained => store.any(),
         };
-    };
-    // From the back the labeled remainder is the outermost region.
-    if from_end && !labeled_closed {
-        return TupleIndex::Undetermined;
+        let mapped = map_structural_payload(store, transform, bound, context)?;
+        symbolic |= mapped.symbolic;
+        *tail = AnonymousTupleRemainder::Typed(mapped.ty);
     }
-    let (near, near_closed, far) = if from_end {
-        (&labeled, labeled_closed, &positional)
-    } else {
-        (&positional, positional_closed, &labeled)
-    };
-    if let Some(&entry) = if from_end { near.iter().rev().nth(offset) } else { near.get(offset) } {
-        return TupleIndex::Entry(entry);
-    }
-    // Lanes are laid out `positional fixed, positional remainder, labeled
-    // fixed, labeled remainder`. From the front the positional remainder
-    // separates the lanes; from the back both the labeled remainder and the
-    // positional remainder stand between the end and the positional prefix.
-    if !near_closed || (from_end && !positional_closed) {
-        return TupleIndex::Undetermined;
-    }
-    let far_offset = offset - near.len();
-    if let Some(&entry) = if from_end { far.iter().rev().nth(far_offset) } else { far.get(far_offset) } {
-        return TupleIndex::Entry(entry);
-    }
-    if positional_closed && labeled_closed {
-        TupleIndex::OutOfBounds(total)
-    } else {
-        TupleIndex::Undetermined
-    }
+    let ty = store.try_open_tuple(elements.into_boxed_slice(), tails[0], tails[1])
+        .map_err(|error| ProjectionNormalizationResult::InternalFailure(error.to_string().into_boxed_str()))?;
+    Ok(MappedPayload { ty, symbolic })
 }
 
 fn normalize_intrinsic_projection(
@@ -1458,7 +1442,15 @@ fn normalize_intrinsic_projection(
             return Some(normalize_type(store, canonical, context));
         }
     }
-    let subject_data = match subject {
+    let subject_data = if matches!(
+        intrinsic,
+        IntrinsicTypeOperation::TuplePositionals | IntrinsicTypeOperation::TupleLabeled
+            | IntrinsicTypeOperation::TupleEntries | IntrinsicTypeOperation::TupleElement
+            | IntrinsicTypeOperation::TupleAt | IntrinsicTypeOperation::TupleMap
+    ) {
+        None
+    } else {
+        match subject {
         ProjectionSubject::Type(ty) => match store.get(*ty).clone() {
             TypeData::Tuple(tuple) => Some(TypeData::Tuple(tuple)),
             TypeData::TupleFromPacks { positionals, labeled } => match (store.get(positionals).clone(), store.get(labeled).clone()) {
@@ -1482,152 +1474,144 @@ fn normalize_intrinsic_projection(
             _ => None,
         },
         ProjectionSubject::RecordRow(_) => None,
+        }
     };
 
     match intrinsic {
-        IntrinsicTypeOperation::TuplePositionals => match subject {
-            ProjectionSubject::Type(subject_ty) => {
-                if matches!(
-                    store.get(*subject_ty),
-                    TypeData::Tuple(tuple) if tuple.positional_remainder != AnonymousTupleRemainder::None
-                ) {
-                    return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
-                }
-                match store.try_project_closed_positionals(*subject_ty) {
-                    Ok(pack) if subject_symbolic => Some(ProjectionNormalizationResult::Symbolic(pack)),
-                    Ok(pack) => Some(ProjectionNormalizationResult::Normalized(pack)),
-                    Err(_) => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
-                }
-            }
-            ProjectionSubject::RecordRow(_) => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
-        },
-        IntrinsicTypeOperation::TupleLabeled => match subject {
-            ProjectionSubject::Type(subject_ty) => {
-                if matches!(
-                    store.get(*subject_ty),
-                    TypeData::Tuple(tuple) if tuple.labeled_remainder != AnonymousTupleRemainder::None
-                ) {
-                    return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
-                }
-                match store.try_project_closed_labeled(*subject_ty) {
-                    Ok(pack) if subject_symbolic => Some(ProjectionNormalizationResult::Symbolic(pack)),
-                    Ok(pack) => Some(ProjectionNormalizationResult::Normalized(pack)),
-                    Err(_) => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
-                }
-            }
-            ProjectionSubject::RecordRow(_) => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
-        },
-        IntrinsicTypeOperation::TupleEntries => match subject {
-            ProjectionSubject::Type(subject_ty) => {
-                let complete_allowed = match store.get(*subject_ty) {
-                    TypeData::Tuple(tuple) => tuple.is_closed(),
-                    TypeData::Unit | TypeData::TupleFromPacks { .. } | TypeData::PackFromPacks { .. } | TypeData::CompleteTypePack { .. } => true,
-                    _ => store.kind_of(*subject_ty) == crate::types::id::KindId::COMPLETE_TYPE_PACK,
-                };
-                if !complete_allowed {
-                    return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
-                }
-                match store.project_complete(*subject_ty) {
-                    Ok(entries) if subject_symbolic => Some(ProjectionNormalizationResult::Symbolic(entries)),
-                    Ok(entries) => Some(ProjectionNormalizationResult::Normalized(entries)),
-                    Err(_) => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
-                }
-            }
-            ProjectionSubject::RecordRow(_) => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
-        },
-        IntrinsicTypeOperation::TupleElement => {
-            let tuple = match subject_data? {
-                TypeData::Tuple(tuple) => tuple,
-                _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+        IntrinsicTypeOperation::TuplePositionals | IntrinsicTypeOperation::TupleLabeled | IntrinsicTypeOperation::TupleEntries => {
+            let ProjectionSubject::Type(receiver) = subject else {
+                return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
             };
-            // Element is the least upper bound of every entry the Tuple may
-            // hold, so typed remainders contribute their element type and an
-            // unconstrained remainder leaves the bound unknown.
-            let mut elem_types: Vec<TypeId> = tuple.elements.iter().map(|e| e.ty).collect();
-            for remainder in [tuple.positional_remainder, tuple.labeled_remainder] {
-                match remainder {
-                    AnonymousTupleRemainder::None => {}
-                    AnonymousTupleRemainder::Typed(element) => elem_types.push(element),
-                    AnonymousTupleRemainder::Unconstrained => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+            let members = match store.get(*receiver) {
+                TypeData::Union(members) => members.to_vec(),
+                _ => vec![*receiver],
+            };
+            let mut results = Vec::with_capacity(members.len());
+            let mut control = super::tuple_calculus::CalculusControl { budget: context.budget, cancel: context.cancel, authority: None };
+            for member in members {
+                if let Err(terminal) = control.step() { return Some(terminal); }
+                if intrinsic == IntrinsicTypeOperation::TupleEntries {
+                    results.push(member);
+                    continue;
+                }
+                let positional = intrinsic == IntrinsicTypeOperation::TuplePositionals;
+                if let Some(shape) = store.tuple_shape(member) {
+                    let (fixed, p, l) = if positional {
+                        (shape.positional_fixed, shape.positional_tail, AnonymousTupleRemainder::None)
+                    } else {
+                        (shape.labeled_fixed, AnonymousTupleRemainder::None, shape.labeled_tail)
+                    };
+                    for _ in fixed { if let Err(terminal) = control.step() { return Some(terminal); } }
+                    let fixed = fixed.to_vec().into_boxed_slice();
+                    results.push(store.open_tuple(fixed, p, l));
+                } else if let TypeData::TupleFromPacks { positionals, labeled } = store.get(member).clone() {
+                    let empty_pos = store.type_pack(Box::new([])).expect("empty positional lane");
+                    let empty_lab = store.labeled_type_pack(Box::new([])).expect("empty labeled lane");
+                    let (p, l) = if positional { (positionals, empty_lab) } else { (empty_pos, labeled) };
+                    match store.tuple_from_packs(p, l) {
+                        Ok(ty) => results.push(ty),
+                        Err(error) => return Some(ProjectionNormalizationResult::InternalFailure(error.to_string().into_boxed_str())),
+                    }
+                } else {
+                    return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
                 }
             }
-            if elem_types.is_empty() {
-                Some(ProjectionNormalizationResult::Normalized(store.never()))
-            } else {
-                let union_ty = store.union(&elem_types);
-                Some(ProjectionNormalizationResult::Normalized(union_ty))
-            }
+            let result = store.union(&results);
+            Some(normalize_type(store, result, context))
         }
-        IntrinsicTypeOperation::TupleAt => {
-            let idx = match arguments.first()? {
-                TypeMemberArgument::Type(argument) => match store.exact_int_value(*argument) {
-                    Some(value) => value.to_bigint(),
-                    None => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
-                },
-                _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+        IntrinsicTypeOperation::TupleElement | IntrinsicTypeOperation::TupleAt => {
+            use super::tuple_calculus::{self, CalculusControl, LookupKey, Observation};
+            let ProjectionSubject::Type(receiver) = subject else {
+                return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
             };
-            let tuple = match subject_data? {
-                TypeData::Tuple(tuple) => tuple,
-                _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+            let resolver = context.inhabitance_resolver;
+            let enums = resolver.and_then(|r| r.enum_semantics_table());
+            let data = resolver.and_then(|r| r.data_semantics_table());
+            let hierarchy = resolver.and_then(|r| r.class_hierarchy());
+            let empty_hierarchy = super::relation::MapTypeHierarchy::new();
+            let observe = |owner: &crate::identity::DeclarationId, is_enum| {
+                if let Some(resolver) = resolver { resolver.observe_inhabitance_owner(owner, is_enum); }
             };
-            match tuple_linear_index(&tuple, &idx) {
-                TupleIndex::Entry(target_ty) => Some(normalize_type(store, target_ty, context)),
-                // An open lane may still supply the addressed entry: Stuck, not invalid (TDR-0086 §8).
-                TupleIndex::Undetermined => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
-                TupleIndex::OutOfBounds(n) => Some(ProjectionNormalizationResult::InternalFailure(
-                    format!("tuple index out of bounds: {idx} (length {n})").into_boxed_str(),
-                )),
-            }
+            let observe_missing = |owner: &crate::identity::DeclarationId| {
+                if let Some(resolver) = resolver { resolver.observe_missing_inhabitance_owner(owner); }
+            };
+            let mode_hierarchy = match &context.mode {
+                ProjectionNormalizationMode::Exact { hierarchy, .. } | ProjectionNormalizationMode::Generic { hierarchy, .. } => Some(*hierarchy),
+                _ => None,
+            };
+            let authority = (resolver.is_some() || context.inhabitance_tables.is_some()).then(|| mode_declarations(&context.mode)).flatten().map(|declarations| tuple_calculus::InhabitanceAuthority {
+                declarations,
+                hierarchy: hierarchy.as_deref().map(|h| h as &dyn super::relation::TypeHierarchy).or(mode_hierarchy).unwrap_or(&empty_hierarchy),
+                enums: enums.as_deref().or(context.inhabitance_tables.map(|(_, e)| e)),
+                data: data.as_deref().or(context.inhabitance_tables.map(|(d, _)| d)),
+                observe: &observe,
+                observe_missing: Some(&observe_missing),
+            });
+            let mut control = CalculusControl { budget: context.budget, cancel: context.cancel, authority };
+            let result = if intrinsic == IntrinsicTypeOperation::TupleAt {
+                let Some(TypeMemberArgument::Type(arg)) = arguments.first() else {
+                    return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
+                };
+                let Some(idx) = store.exact_int_value(*arg) else {
+                    return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
+                };
+                tuple_calculus::lookup(store, *receiver, LookupKey::Integer(&idx.to_bigint()), &mut control).map(|outcome| match outcome {
+                    Observation::Resolved(facts) => Observation::Resolved(facts.payload),
+                    Observation::Uninhabited => Observation::Uninhabited,
+                    Observation::Symbolic => Observation::Symbolic,
+                })
+            } else {
+                tuple_calculus::element(store, *receiver, &mut control)
+            };
+            Some(match result {
+                Ok(Observation::Resolved(ty)) => normalize_type(store, ty, context),
+                Ok(Observation::Uninhabited) => ProjectionNormalizationResult::Normalized(store.never()),
+                Ok(Observation::Symbolic) => ProjectionNormalizationResult::Symbolic(symbolic_fallback),
+                Err(terminal) => terminal,
+            })
         }
         IntrinsicTypeOperation::TupleMap => {
-            let transform_fn = match arguments.first()? {
-                TypeMemberArgument::Type(ty) => *ty,
-                _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+            let Some(TypeMemberArgument::Type(transform)) = arguments.first() else {
+                return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
             };
-            if !is_type_to_type_transform(store, transform_fn) {
+            let transform = *transform;
+            if !is_type_to_type_transform(store, transform) {
                 return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
             }
-            let tuple = match subject_data? {
-                TypeData::Tuple(tuple) => tuple,
-                _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+            let ProjectionSubject::Type(receiver) = subject else {
+                return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
+            };
+            let members = match store.get(*receiver) {
+                TypeData::Union(members) => members.to_vec(),
+                _ => vec![*receiver],
             };
             let mut symbolic = false;
-            let mut transformed_elements = Vec::with_capacity(tuple.elements.len());
-            for elem in tuple.elements.iter() {
-                let mapped = match map_structural_payload(store, transform_fn, elem.ty, context) {
-                    Ok(mapped) => mapped,
-                    Err(early) => return Some(early),
+            let mut outputs = Vec::with_capacity(members.len());
+            for member in members {
+                if let Err(report) = context.budget.charge_step() {
+                    return Some(ProjectionNormalizationResult::BudgetExceeded(report));
+                }
+                if context.cancel.is_cancelled() {
+                    return Some(ProjectionNormalizationResult::Cancelled);
+                }
+                let tuple = match store.get(member).clone() {
+                    TypeData::Unit => TupleType::closed(Box::new([])),
+                    TypeData::Tuple(tuple) => tuple,
+                    _ => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
                 };
-                symbolic |= mapped.symbolic;
-                transformed_elements.push(TupleTypeElement {
-                    label: elem.label.clone(),
-                    ty: mapped.ty,
-                });
-            }
-            // Map is shape-preserving (TDR-0087): openness survives and a typed
-            // remainder maps its element type. Unconstrained remainder entries
-            // have no known payload to map, so the projection stays symbolic.
-            let mut remainders = [tuple.positional_remainder, tuple.labeled_remainder];
-            for remainder in &mut remainders {
-                match *remainder {
-                    AnonymousTupleRemainder::None => {}
-                    AnonymousTupleRemainder::Typed(element) => {
-                        let mapped = match map_structural_payload(store, transform_fn, element, context) {
-                            Ok(mapped) => mapped,
-                            Err(early) => return Some(early),
-                        };
+                match map_tuple_shape(store, tuple, transform, context) {
+                    Ok(mapped) => {
                         symbolic |= mapped.symbolic;
-                        *remainder = AnonymousTupleRemainder::Typed(mapped.ty);
+                        outputs.push(mapped.ty);
                     }
-                    AnonymousTupleRemainder::Unconstrained => return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+                    Err(early) => return Some(early),
                 }
             }
-            let [positional_remainder, labeled_remainder] = remainders;
-            let mapped_tuple = store.open_tuple(transformed_elements.into_boxed_slice(), positional_remainder, labeled_remainder);
+            let mapped = store.union(&outputs);
             Some(if symbolic {
-                ProjectionNormalizationResult::Symbolic(mapped_tuple)
+                ProjectionNormalizationResult::Symbolic(mapped)
             } else {
-                ProjectionNormalizationResult::Normalized(mapped_tuple)
+                ProjectionNormalizationResult::Normalized(mapped)
             })
         }
         IntrinsicTypeOperation::RecordMap => {
@@ -2409,71 +2393,5 @@ mod proven_condition_tests {
 
         assert_eq!(used, [outer_key, inner_key].into());
         assert!(!used.contains(&unrelated_key));
-    }
-}
-
-#[cfg(test)]
-mod tuple_index_tests {
-    use super::{TupleIndex, tuple_linear_index};
-    use crate::types::id::TypeId;
-    use crate::types::store::{AnonymousTupleRemainder, TupleType, TupleTypeElement};
-
-    /// `(TypeId(1), TypeId(2), a: TypeId(3))` with the given lane remainders.
-    fn tuple(positional_remainder: AnonymousTupleRemainder, labeled_remainder: AnonymousTupleRemainder) -> TupleType {
-        TupleType {
-            elements: Box::new([
-                TupleTypeElement::unlabeled(TypeId(1)),
-                TupleTypeElement::unlabeled(TypeId(2)),
-                TupleTypeElement::labeled("a".into(), TypeId(3)),
-            ]),
-            positional_remainder,
-            labeled_remainder,
-        }
-    }
-
-    fn at(tuple: &TupleType, index: i64) -> TupleIndex {
-        tuple_linear_index(tuple, &num_bigint::BigInt::from(index))
-    }
-
-    fn entry(index: TupleIndex) -> Option<TypeId> {
-        match index {
-            TupleIndex::Entry(ty) => Some(ty),
-            _ => None,
-        }
-    }
-
-    #[test]
-    fn closed_tuple_indexes_full_linear_order() {
-        let closed = tuple(AnonymousTupleRemainder::None, AnonymousTupleRemainder::None);
-        assert_eq!(entry(at(&closed, 0)), Some(TypeId(1)));
-        assert_eq!(entry(at(&closed, 2)), Some(TypeId(3)));
-        assert_eq!(entry(at(&closed, -1)), Some(TypeId(3)));
-        assert_eq!(entry(at(&closed, -3)), Some(TypeId(1)));
-        assert!(matches!(at(&closed, 3), TupleIndex::OutOfBounds(3)));
-        assert!(matches!(at(&closed, -4), TupleIndex::OutOfBounds(3)));
-    }
-
-    #[test]
-    fn inc013_open_positional_lane_leaves_later_indexes_stuck() {
-        let open = tuple(AnonymousTupleRemainder::Unconstrained, AnonymousTupleRemainder::None);
-        assert_eq!(entry(at(&open, 1)), Some(TypeId(2)), "fixed positional prefix stays addressable");
-        assert!(matches!(at(&open, 2), TupleIndex::Undetermined), "remainder may precede the labeled lane");
-        assert!(matches!(at(&open, 7), TupleIndex::Undetermined), "an open Tuple has no concrete bound");
-        assert_eq!(entry(at(&open, -1)), Some(TypeId(3)), "closed labeled suffix stays addressable from the back");
-        assert!(
-            matches!(at(&open, -2), TupleIndex::Undetermined),
-            "the positional remainder sits behind the labeled suffix"
-        );
-    }
-
-    #[test]
-    fn inc013_open_labeled_lane_leaves_back_indexes_stuck() {
-        let open = tuple(AnonymousTupleRemainder::None, AnonymousTupleRemainder::Typed(TypeId(9)));
-        assert_eq!(entry(at(&open, 2)), Some(TypeId(3)), "fixed labeled entry follows a closed positional lane");
-        assert!(matches!(at(&open, 3), TupleIndex::Undetermined));
-        assert!(
-            matches!(at(&open, -1), TupleIndex::Undetermined),
-            "the labeled remainder is the outermost region"
-        );
     }
 }

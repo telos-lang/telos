@@ -87,6 +87,31 @@ let u2_name = u2.name
     assert_eq!(vm.heap.module(main_mod).get(u2_id_sym), Some(Value::int(99)));
 }
 
+
+#[test]
+fn intrinsic_structural_generic_constructors_preserve_explicit_and_inferred_specializations() {
+    let src = r#"
+let tuple_hole = Tuple<_>(1, "x")
+let tuple_explicit = Tuple<***(Int, String)>(1, "x")
+let pack_hole = Pack<_>(1, "x")
+let pack_explicit = Pack<***(Int, String)>(1, "x")
+let record_empty = Record<> {}
+let record_hole = Record<_> { a: 1 }
+let record_explicit = Record<**{ a: Int }> { a: 2 }
+let contextual_tuple: Tuple<_> = (3, "y")
+let contextual_record: Record<_> = { a: 4, b: "z" }
+
+let hole_a = record_hole.a
+let explicit_a = record_explicit.a
+let contextual_a = contextual_record.a
+"#;
+
+    let (vm, main_mod) = run_inline(src).expect("intrinsic structural generic constructors should preserve explicit/inferred specializations");
+    assert_eq!(vm.heap.module(main_mod).get(vm.interner.find("hole_a").unwrap()), Some(Value::int(1)));
+    assert_eq!(vm.heap.module(main_mod).get(vm.interner.find("explicit_a").unwrap()), Some(Value::int(2)));
+    assert_eq!(vm.heap.module(main_mod).get(vm.interner.find("contextual_a").unwrap()), Some(Value::int(4)));
+}
+
 #[test]
 fn data_exact_sameness_value_semantics() {
     let src = r#"
@@ -1105,5 +1130,396 @@ let domestic = Policy<Jurisdiction::Domestic>().isExport
     let (vm, module) = run_inline(source).expect("value-classified parameters should evaluate as their bound values");
     for (name, expected) in [("usd", true), ("eur", true), ("exported", true), ("domestic", false)] {
         assert_eq!(vm.heap.module(module).get(vm.interner.find(name).unwrap()), Some(Value::bool(expected)), "{name}");
+    }
+}
+
+#[test]
+fn stable_tuple_exact_symbol_and_computed_key_lowering_agree_at_runtime() {
+    let source = r#"
+class Probe {
+  Self.build(_ key: Symbol) -> (name: Int, **: Bool) {
+    (name: 7, [key]: true)
+  }
+}
+let exact = (#move(_): 1, #move(_,to): "two", [#[_]]: true)
+let computed = ([#move(_)]: 1, [#move(_,to)]: "two", [#[_]]: true)
+let result = exact == computed and exact.labelAt(0) == #move(_) and exact.labelAt(1) == #move(_,to) and exact.labelAt(2) == #[_]
+let runtime = Probe.build(#ready)
+let runtimeResult = runtime.labelAt(0) == #name and runtime.labelAt(1) == #ready
+"#;
+    let (vm, module) = run_inline(source).expect("checked exact and computed Tuple construction");
+    for name in ["result", "runtimeResult"] {
+        assert_eq!(vm.heap.module(module).get(vm.interner.find(name).unwrap()), Some(Value::bool(true)), "{name}");
+    }
+}
+
+#[test]
+fn stable_tuple_dynamic_payload_constructs_a_tuple_at_runtime() {
+    let source = r#"
+class Probe {
+  Self.build(value: Dynamic) -> Dynamic { (name: value, count: 1) }
+}
+let result = Probe.build(value: 7)
+let valid = result == (name: 7, count: 1) and result.labelAt(0) == #name and result.labelAt(1) == #count
+"#;
+    let (vm, module) = run_inline(source).expect("Dynamic payload retains checked Tuple construction authority");
+    assert_eq!(vm.heap.module(module).get(vm.interner.find("valid").unwrap()), Some(Value::bool(true)));
+    let result = vm.heap.module(module).get(vm.interner.find("result").unwrap()).unwrap();
+    assert!(vm.tuple_view_value(result).is_some());
+    assert!(vm.pack_view_value(result).is_none());
+}
+
+#[test]
+fn stable_tuple_unordered_expansion_bounds_agree_with_runtime_admission() {
+    let source = r#"
+class Probe {
+  Self.fromRow(_ row: {z: Int, a: Bool}) -> (**: Int | Bool | String) {
+    (**row, later: "s")
+  }
+  Self.fromMap(_ map: Map<Symbol, String>) -> (tag: Int, **: String) {
+    (tag: 1, **map)
+  }
+}
+let row = Probe.fromRow({z: 7, a: true})
+let map = Probe.fromMap(Map {ready: "yes"})
+let rowResult = row is (**: Int | Bool | String) and row.size == 3 and row.labelAt(0) == #z and row.labelAt(2) == #later
+let mapResult = map is (tag: Int, **: String) and map.size == 2 and map.labelAt(0) == #tag and map.labelAt(1) == #ready
+"#;
+    let (vm, module) = run_inline(source).expect("checked unordered labeled expansion");
+    for name in ["rowResult", "mapResult"] {
+        assert_eq!(vm.heap.module(module).get(vm.interner.find(name).unwrap()), Some(Value::bool(true)), "{name}");
+    }
+}
+
+#[test]
+fn stable_tuple_rejected_inference_keeps_construction_without_type_claims() {
+    use telos_semantic::checker::analysis::{
+        TupleConstructionContribution as Contribution, TupleConstructionLabelEvidence as LabelEvidence,
+    };
+
+    let rejected_source = r#"
+fn dyn_id<T>(_ x: T) -> Dynamic { x }
+let pair = (dyn_id(1), count: 2)
+let valid = pair == (1, count: 2) and pair[0] == 1 and pair.labelAt(0) == #count and pair[1] == 2
+"#;
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(rejected_source.into()))
+        .expect("rejected inference retains fixed Tuple construction");
+    let snapshot = program.semantic_snapshot.as_ref().expect("semantic snapshot");
+    let rejected_tuple = snapshot
+        .callable_analyses
+        .iter()
+        .filter(|(id, _)| *id.module() == program.entry)
+        .flat_map(|(_, analysis)| analysis.tuple_constructions.values())
+        .find(|row| {
+            matches!(
+                row.contributions.as_ref(),
+                [
+                    Contribution::Positional { .. },
+                    Contribution::Labeled {
+                        label: LabelEvidence::Exact { symbol, key_expression: None },
+                        ..
+                    }
+                ] if symbol.as_ref() == "count"
+            )
+        })
+        .expect("rejected-inference Tuple construction product");
+    assert_eq!(rejected_tuple.result_type, None);
+    assert!(rejected_tuple.contributions.iter().all(|contribution| matches!(
+        contribution,
+        Contribution::Positional { value_type: None, .. } | Contribution::Labeled { value_type: None, .. }
+    )));
+
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("rejected-inference Tuple executes");
+    let entry_module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(
+        vm.heap.module(entry_module).get(vm.interner.find("valid").unwrap()),
+        Some(Value::bool(true))
+    );
+    let pair = vm.heap.module(entry_module).get(vm.interner.find("pair").unwrap()).unwrap();
+    assert!(vm.tuple_view_value(pair).is_some());
+    assert!(vm.pack_view_value(pair).is_none());
+
+    // Control: without a rejected generic owner, the sibling literal retains its Int type claim.
+    let control_source = r#"
+fn non_generic_dyn(_ x: Int) -> Dynamic { x }
+let pair = (non_generic_dyn(1), count: 2)
+"#;
+    let control_program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(control_source.into()))
+        .expect("control Tuple construction");
+    let control_snapshot = control_program.semantic_snapshot.as_ref().expect("control semantic snapshot");
+    let control_tuple = control_snapshot
+        .callable_analyses
+        .iter()
+        .filter(|(id, _)| *id.module() == control_program.entry)
+        .flat_map(|(_, analysis)| analysis.tuple_constructions.values())
+        .find(|row| {
+            matches!(
+                row.contributions.as_ref(),
+                [
+                    Contribution::Positional { .. },
+                    Contribution::Labeled {
+                        label: LabelEvidence::Exact { symbol, key_expression: None },
+                        ..
+                    }
+                ] if symbol.as_ref() == "count"
+            )
+        })
+        .expect("control Tuple construction product");
+    assert!(matches!(
+        control_tuple.contributions.as_ref(),
+        [
+            Contribution::Positional { value_type: None, .. },
+            Contribution::Labeled { value_type: Some(_), .. }
+        ]
+    ));
+}
+
+#[test]
+fn stable_tuple_g3_proper_member_source_execution() {
+    let source = r#"
+type Open = (Int, *: String, ready: Bool)
+fn p(_ x: Open::Positionals) -> Open::Positionals { x }
+fn l(_ x: Open::Labeled) -> Open::Labeled { x }
+fn a(_ x: Open::At<1>) -> Open::At<1> { x }
+let positional = p((7, "s"))
+let labeled = l((ready: true))
+let valid = positional.size == 2 and labeled.labelAt(0) == #ready and a(true) == true and a("s") == "s"
+"#;
+    let (vm, module) = run_inline(source).expect("proper Tuple members should check and execute");
+    assert_eq!(vm.heap.module(module).get(vm.interner.find("valid").unwrap()), Some(Value::bool(true)));
+}
+
+
+/// An explicit artifact path makes the same execution probes usable in a
+/// fresh process with source bootstrap denied. Do not allow fallback to a
+/// source-backed compiler when this test authority was supplied.
+fn run_g4_inline(source: &str) -> Result<(VM, telos_core::heap::ObjRef), telos_core::error::VmDriveError> {
+    let Some(path) = std::env::var_os("TELOS_TEST_G4_ARTIFACT") else { return run_inline(source); };
+    let artifact = telos_core::modules::canonical_artifact::load_universe_telosc(
+        std::path::Path::new(&path), &Default::default()).expect("validated full Universe artifact");
+    assert!(artifact.has_portable_executable());
+    let package = tempfile::tempdir().expect("G4 package fixture");
+    std::fs::write(package.path().join(".telos"), "expose .main\n").unwrap();
+    std::fs::write(package.path().join("main.telos"), source).unwrap();
+    let program = artifact.compile_user_entry(EntrySelection::Package(package.path().to_path_buf())).map_err(PhError::from)?;
+    let mut vm = artifact.new_vm().expect("artifact VM");
+    vm.run_compiled(&program)?;
+    let entry_id = program.initialization_order.iter().find(|id| !id.project.is_universe() && id.path.to_string() == "main").expect("main fixture module");
+    let module = vm.module_registry.get(entry_id).unwrap().object;
+    assert_eq!(telos_semantic::canonical_image::canonical_universe_formal_image_build_count(), 0);
+    Ok((vm, module))
+}
+
+#[test]
+fn stable_tuple_g4_legacy_public_at_checked_execution() {
+    let source = r#"
+let t = (10, 20, last: 30)
+let first = t.at(0).unwrapOr(-999)
+let last = t.at(-1).unwrapOr(-999)
+let before = t.at(-4).unwrapOr(-999)
+let after = t.at(3).unwrapOr(-999)
+let huge = t.at(1000000000000000000000000000000000000).unwrapOr(-999)
+let valid = first == 10 and last == 30 and before == -999 and after == -999 and huge == -999
+"#;
+    let (vm, module) = run_g4_inline(source).expect("checked source must execute the transitional public Tuple at contract");
+    assert_eq!(vm.heap.module(module).get(vm.interner.find("valid").unwrap()), Some(Value::bool(true)));
+}
+
+#[test]
+fn stable_tuple_g4_native_at_broad_carrier_identity() {
+    use telos_core::typing::{identity, inspect, RuntimeStaticArgument};
+    use telos_native_meta::{UniverseKey, NativeDispatch, PrimitiveKey, PrimitiveAbi};
+    let source = r#"
+fn lookup(_ t: (Int, String, last: Bool), _ index: Int) -> Option<Int | String | Bool> { t.at(index) }
+let t = (10, "text", last: true)
+let first = lookup(t, 0)
+let second = lookup(t, 1)
+let last = lookup(t, -1)
+let miss = lookup(t, 3)
+let huge = lookup(t, -1000000000000000000000000000000000000)
+let expected = Option<Int | String | Bool>::None
+let empty = ().at(0)
+let emptyExpected = Option<Never>::None
+fn widened(_ t: (Any, String), _ index: Int) -> Option<Any> { t.at(index) }
+let wider = widened((10, "text"), 0)
+let widerMiss = widened((10, "text"), 2)
+let widerExpected = Option<Any>::None
+"#;
+    let (vm, module) = run_g4_inline(source).expect("checked native broad Tuple lookup");
+    let read = |name| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
+    let tuple = vm.universe.classes.resolve(UniverseKey::Tuple);
+    let method = vm.heap.class(tuple).get_method(vm.interner.find("at(_)").unwrap()).expect("installed public Tuple.at");
+    let implementation = vm.typing_registry.method_implementations.get(method).expect("native provenance");
+    assert_eq!(implementation.key, Some(PrimitiveKey { owner: UniverseKey::Tuple, side: NativeDispatch::Instance, selector: "at(_)", arm: "" }));
+    assert_eq!(implementation.abi, Some(PrimitiveAbi::Shape));
+    let metadata = vm.typing_registry.method_semantics.get(method).expect("native semantic metadata");
+    let loaded = vm.typing_registry.get_pool(metadata.pool).unwrap();
+    let record = &loaded.bundle.callables[metadata.record.0 as usize];
+    assert_eq!(record.callable, telos_semantic::metadata::stable_identity::to_stable_callable(
+        &telos_semantic::identity::CallableId::new(
+            telos_semantic::core_surface::universe_declaration(UniverseKey::Tuple),
+            telos_common::selector::Selector::method("at", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+            telos_semantic::identity::DispatchSide::Instance)));
+    let exact = |name| vm.adt_registry.specialization(vm.runtime_sum_specialization_of(read(name)).expect("specialized Option")).unwrap().exact_type;
+    // Explicit associated case construction retains an ExactCase form in
+    // the sum specialization. Compare its enclosing application, not the
+    // case constructor's narrower classifier, to the native result.
+    let expected_application = |name| {
+        use telos_core::typing::{RuntimeTypeRef, RuntimeOverlayTypeNode};
+        use telos_type_meta::type_node::TypeNode;
+        match exact(name) {
+            RuntimeTypeRef::Base { pool, node } => match &vm.typing_registry.get_pool(pool).unwrap().bundle.types[node.0 as usize].form {
+                TypeNode::ExactCase { enum_type, .. } => RuntimeTypeRef::Base { pool, node: *enum_type },
+                other => panic!("expected control exact case, got {other:?}"),
+            },
+            RuntimeTypeRef::Overlay(id) => match vm.runtime_typing_context.overlay.type_node(id).unwrap() {
+                RuntimeOverlayTypeNode::ExactCase { enum_type, .. } => *enum_type,
+                other => panic!("expected control exact case, got {other:?}"),
+            }
+        }
+    };
+    let expected = expected_application("expected");
+    for name in ["first", "second", "last", "miss", "huge"] {
+        assert!(matches!(inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, exact(name)).unwrap().as_slice(), [RuntimeStaticArgument::Term(_)]));
+        assert!(identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, exact(name), expected),
+            "{name}: expected {} ({expected:?}), got {} ({:?}); expected args {:?}, actual args {:?}",
+            inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, expected),
+            inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, exact(name)), exact(name),
+            inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, expected),
+            inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, exact(name)));
+    }
+    assert!(read("miss").is_none());
+    assert!(read("huge").is_none());
+    assert!(read("empty").is_none());
+    assert!(identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, exact("empty"), expected_application("emptyExpected")));
+    assert!(matches!(inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, expected).unwrap().as_slice(), [RuntimeStaticArgument::Term(_)]));
+    for name in ["wider", "widerMiss"] {
+        assert!(identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, exact(name), expected_application("widerExpected")),
+            "{name}: widened semantic receiver must retain Option<Any>, got {}", inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, exact(name)));
+    }
+    assert!(read("widerMiss").is_none());
+}
+
+#[test]
+fn stable_tuple_g4_native_at_broad_generic_and_bound_routes() {
+    let source = r#"
+class Lookup {
+    Self.generic<***Es>(_ t: Tuple<***Es>, _ index: Int) -> Option<Tuple<***Es>::Element> {
+        t.at(index)
+    }
+}
+let t = (10, "text")
+let genericHit = Lookup.generic<***(Int, String)>(t, 0)
+let genericMiss = Lookup.generic<***(Int, String)>(t, 2)
+let reader = &t.at(_)
+let boundHit = reader.call(0)
+"#;
+    let (vm, module) = run_g4_inline(source).expect("native broad Tuple explicit generic and bound family call routes");
+    let read = |name| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
+    assert_eq!(vm.unwrap_some_value(read("genericHit")), Some(Value::int(10)));
+    assert!(read("genericMiss").is_none());
+    assert_eq!(vm.unwrap_some_value(read("boundHit")), Some(Value::int(10)));
+    let exact = |name| vm.adt_registry.specialization(vm.runtime_sum_specialization_of(read(name)).expect("specialized Option")).unwrap().exact_type;
+    for name in ["genericMiss", "boundHit"] {
+        assert!(telos_core::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, exact(name), exact("genericHit")));
+    }
+}
+
+#[test]
+fn stable_tuple_g4_native_at_broad_open_receiver() {
+    let source = r#"
+type Open = (Int, *: String, ready: Bool)
+fn read(_ t: Open, _ index: Int) -> Option<Int | String | Bool> {
+    t.at(index)
+}
+let hit = read((7, ready: true), -1)
+let tailHit = read((7, "tail", ready: true), 1)
+let miss = read((7, ready: false), 9)
+let expected = Option<Int | String | Bool>::None
+type Both = (Int, *: String, ready: Bool, **: Symbol)
+fn readBoth(_ t: Both, _ index: Int) -> Option<Int | String | Bool | Symbol> {
+    t.at(index)
+}
+let bothHit = readBoth((7, ready: true, extra: #tail), -1)
+let bothMiss = readBoth((7, ready: false), 9)
+let bothExpected = Option<Int | String | Bool | Symbol>::None
+"#;
+    let (vm, module) = run_g4_inline(source).expect("native broad Tuple open receiver");
+    let read = |name| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
+    assert_eq!(vm.unwrap_some_value(read("hit")), Some(Value::bool(true)));
+    assert!(vm.unwrap_some_value(read("tailHit")).is_some());
+    assert!(read("miss").is_none());
+    let exact = |name| vm.adt_registry.specialization(vm.runtime_sum_specialization_of(read(name)).expect("specialized Option")).unwrap().exact_type;
+    for name in ["tailHit", "miss"] {
+        assert!(telos_core::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, exact(name), exact("hit")));
+    }
+    // Union member display order is not semantic identity. Compare to the
+    // enclosing application of an explicitly specialized control case.
+    use telos_core::typing::{RuntimeTypeRef, RuntimeOverlayTypeNode};
+    use telos_type_meta::type_node::TypeNode;
+    let expected_application = |name| match exact(name) {
+        RuntimeTypeRef::Base { pool, node } => match &vm.typing_registry.get_pool(pool).unwrap().bundle.types[node.0 as usize].form {
+            TypeNode::ExactCase { enum_type, .. } => RuntimeTypeRef::Base { pool, node: *enum_type },
+            other => panic!("expected control exact case, got {other:?}"),
+        },
+        RuntimeTypeRef::Overlay(id) => match vm.runtime_typing_context.overlay.type_node(id).unwrap() {
+            RuntimeOverlayTypeNode::ExactCase { enum_type, .. } => *enum_type,
+            other => panic!("expected control exact case, got {other:?}"),
+        },
+    };
+    assert!(vm.unwrap_some_value(read("bothHit")).is_some());
+    assert!(read("bothMiss").is_none());
+    for (name, control) in [("hit", "expected"), ("bothHit", "bothExpected"), ("bothMiss", "bothExpected")] {
+        assert!(telos_core::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, exact(name), expected_application(control)),
+            "{name}: {}", telos_core::typing::inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, exact(name)));
+    }
+}
+
+#[test]
+fn stable_tuple_g4_mandatory_precise_result_source_execution() {
+    let source = r#"
+const key: Int = 1
+class Probe {
+    Self.read(_ t: (Int, String)) -> Option<Int> { t.at(0) }
+    Self.miss(_ t: (Int, String)) -> Option<Never> { t.at(2) }
+    Self.widened(_ t: (Any, String)) -> Option<String> { t.at(1) }
+    readLocal(_ t: (Int, String)) -> Option<String> { t.at(1) }
+    Self.open(_ t: (Int, *: String, ready: Bool, **: Symbol)) -> Option<Int> { t.at(0) }
+    Self.signed(_ t: (Int, String)) -> Option<String> { t.at(-1) }
+    Self.positive(_ t: (Int, String)) -> Option<String> { t.at(+1) }
+    Self.constant(_ t: (Int, String)) -> Option<String> { t.at(key) }
+    Self.local(_ t: (Int, String)) -> Option<Never> {
+        let first = t.at(0)
+        let absent = t.at(2)
+        absent
+    }
+    Self.sequence(_ t: (Int, String)) -> Option<String> {
+        let first = t.at(0)
+        let absent = t.at(2)
+        t.at(1)
+    }
+}
+let hit = Probe.read((7, "text"))
+let miss = Probe.miss((7, "text"))
+let widened = Probe.widened((7, "text"))
+let sequence = Probe.sequence((7, "text"))
+let local = Probe.local((7, "text"))
+fn localRead(_ t: (Int, String)) -> Option<Int> { t.at(0) }
+let moduleHit = localRead((7, "text"))
+let instanceHit = Probe().readLocal((7, "text"))
+let openHit = Probe.open((7, "text", ready: true, extra: #tail))
+let signed = Probe.signed((7, "text"))
+let positive = Probe.positive((7, "text"))
+let constant = Probe.constant((7, "text"))
+"#;
+    let (vm, module) = run_g4_inline(source).expect("checked source precise Tuple calls");
+    let read = |name| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
+    assert!(read("miss").is_none());
+    for (name, expected) in [("hit", "Int"), ("miss", "Never"), ("widened", "String"), ("sequence", "String"), ("local", "Never"), ("signed", "String"), ("positive", "String"), ("constant", "String"), ("moduleHit", "Int"), ("instanceHit", "String"), ("openHit", "Int")] {
+        let exact = vm.adt_registry.specialization(vm.runtime_sum_specialization_of(read(name)).unwrap()).unwrap().exact_type;
+        let args = telos_core::typing::inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, exact).unwrap();
+        let [telos_core::typing::RuntimeStaticArgument::Term(payload)] = args.as_slice() else { panic!("invalid Option payload {args:?}") };
+        assert_eq!(telos_core::typing::inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, *payload), expected);
     }
 }

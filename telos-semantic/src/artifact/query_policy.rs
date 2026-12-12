@@ -147,13 +147,23 @@ pub const fn query_kind_profile_support(kind: QueryKind) -> QueryProfileSupport 
 ///
 /// Persistence eligibility and wire product location are independent gates:
 /// `ParsedModule` is structurally classified by PERF003 but source-dependent,
-/// while `HierarchyEdge` is only dependency evidence in this artifact profile.
+/// while `HierarchyEdge` and `StaticConstant` are only dependency evidence in
+/// this artifact profile.
 pub const fn query_root_is_reusable(kind: QueryKind) -> bool {
     matches!(canonical_query_persistence(kind), CanonicalQueryPersistence::EligibleStructural)
         && matches!(
             query_kind_profile_support(kind),
             QueryProfileSupport::RepresentedByModuleWorld | QueryProfileSupport::RepresentedBySemanticWorld
         )
+}
+
+/// Returns whether a query family may serve as dependency evidence in an
+/// artifact, either through a reusable query root or authenticated aggregate
+/// evidence. Dependency admissibility does not make an aggregate-only family
+/// a reusable query root.
+pub const fn query_dependency_is_admissible(kind: QueryKind) -> bool {
+    query_root_is_reusable(kind)
+        || matches!(query_kind_profile_support(kind), QueryProfileSupport::AggregateDependencyEvidenceOnly)
 }
 
 /// Explicit current compiler-image root profile required by ARTF001.C1.P2.R4.T4.
@@ -216,9 +226,27 @@ mod tests {
 
     #[test]
     fn static_query_families_have_explicit_semantic_world_dispositions() {
-        for kind in [QueryKind::StaticDefinition, QueryKind::StaticConstant, QueryKind::CheckedStaticBody] {
+        for kind in [QueryKind::StaticDefinition, QueryKind::CheckedStaticBody] {
             assert_eq!(query_kind_profile_support(kind), QueryProfileSupport::RepresentedBySemanticWorld);
         }
+    }
+
+    #[test]
+    fn aggregate_dependency_evidence_is_admissible_without_becoming_a_reusable_root() {
+        for kind in [QueryKind::HierarchyEdge, QueryKind::StaticConstant] {
+            assert_eq!(query_kind_profile_support(kind), QueryProfileSupport::AggregateDependencyEvidenceOnly);
+            assert!(query_dependency_is_admissible(kind), "{kind:?} must be admissible dependency evidence");
+            assert!(!query_root_is_reusable(kind), "{kind:?} must not be a reusable query root");
+        }
+
+        for kind in QueryKind::ALL {
+            if query_root_is_reusable(kind) {
+                assert!(query_dependency_is_admissible(kind), "reusable root {kind:?} must be admissible as dependency evidence");
+            }
+        }
+
+        assert!(!query_dependency_is_admissible(QueryKind::ParsedModule));
+        assert!(!query_dependency_is_admissible(QueryKind::ModuleBehaviorCatalog));
     }
 
     #[test]

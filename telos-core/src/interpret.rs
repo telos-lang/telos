@@ -140,6 +140,7 @@ impl VM {
 
     /// Runs a materialized compiled program: compiles only missing initializers and initializes the DAG.
     pub fn run_compiled(&mut self, program: &CompiledProgram) -> VmDriveResult<()> {
+        let _intrinsic_scope = telos_semantic::runtime_intrinsic::VerifiedArtifactIntrinsicAuthority::scope(self.artifact_intrinsic_authority);
         self.materialize_program(program)?;
 
         // Compile providers before their consumers, as package executable

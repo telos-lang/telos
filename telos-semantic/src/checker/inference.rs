@@ -18,7 +18,7 @@ use crate::types::row::RecordRowField;
 use crate::types::row_solver::{
     RecordRowShapeSolveResult, RecordRowSolution, RecordRowSolveResult, RecordRowSolver, RecordRowTerm, RecordRowTermTail, RecordRowVarId,
 };
-use crate::types::store::{CallableParameterType, CallableType, TypeData, TypeStore};
+use crate::types::store::{AnonymousTupleRemainder, CallableParameterType, CallableType, TypeData, TypeStore};
 use crate::types::type_lambda::{ScopedRecordRowTail, ScopedRecordTail, ScopedTypeData};
 use crate::types::type_member::{ConstTerm, ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector};
 use crate::types::variance::Variance;
@@ -67,7 +67,7 @@ pub enum InferenceTerm {
     },
     Union(Box<[InferenceTerm]>),
     Intersection(Box<[InferenceTerm]>),
-    Tuple(Box<[InferenceTupleElement]>),
+    Tuple(InferenceTupleShape),
     Callable(InferenceCallable),
     Record(InferenceRecord),
     Family(InferenceFamily),
@@ -87,7 +87,15 @@ pub enum InferenceTerm {
         result_kind: KindId,
     },
     TypePack(Box<[InferenceTerm]>),
+    OpenTypePack {
+        fixed: Box<[InferenceTerm]>,
+        remainder: InferenceTupleRemainder,
+    },
     LabeledTypePack(Box<[InferenceLabeledTypePackElement]>),
+    OpenLabeledTypePack {
+        fixed: Box<[InferenceLabeledTypePackElement]>,
+        remainder: InferenceTupleRemainder,
+    },
     CompleteTypePack {
         positionals: Box<InferenceTerm>,
         labeled: Box<InferenceTerm>,
@@ -198,6 +206,92 @@ struct InferenceFrame {
 pub struct InferenceTupleElement {
     pub label: Option<Box<str>>,
     pub term: InferenceTerm,
+}
+
+/// Declared tail state is distinct from its admission bound.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum InferenceTupleRemainder {
+    Closed,
+    Unconstrained,
+    Typed(Box<InferenceTerm>),
+}
+
+impl InferenceTupleRemainder {
+    fn from_canonical(remainder: AnonymousTupleRemainder, mut convert: impl FnMut(TypeId) -> InferenceTerm) -> Self {
+        match remainder {
+            AnonymousTupleRemainder::None => Self::Closed,
+            AnonymousTupleRemainder::Unconstrained => Self::Unconstrained,
+            AnonymousTupleRemainder::Typed(ty) => Self::Typed(Box::new(convert(ty))),
+        }
+    }
+
+    pub fn term(&self) -> Option<&InferenceTerm> {
+        match self { Self::Typed(term) => Some(term), _ => None }
+    }
+
+    fn map(&self, mut convert: impl FnMut(&InferenceTerm) -> InferenceTerm) -> Self {
+        match self {
+            Self::Closed => Self::Closed,
+            Self::Unconstrained => Self::Unconstrained,
+            Self::Typed(term) => Self::Typed(Box::new(convert(term))),
+        }
+    }
+
+    fn materialize<E>(&self, mut convert: impl FnMut(&InferenceTerm) -> Result<TypeId, E>) -> Result<AnonymousTupleRemainder, E> {
+        Ok(match self {
+            Self::Closed => AnonymousTupleRemainder::None,
+            Self::Unconstrained => AnonymousTupleRemainder::Unconstrained,
+            Self::Typed(term) => AnonymousTupleRemainder::Typed(convert(term)?),
+        })
+    }
+}
+
+/// Solver-local proper Tuple shape, including independently typed tails.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InferenceTupleShape {
+    pub elements: Box<[InferenceTupleElement]>,
+    pub positional_remainder: InferenceTupleRemainder,
+    pub labeled_remainder: InferenceTupleRemainder,
+}
+
+impl InferenceTupleShape {
+    pub fn closed(elements: Box<[InferenceTupleElement]>) -> Self {
+        Self { elements, positional_remainder: InferenceTupleRemainder::Closed, labeled_remainder: InferenceTupleRemainder::Closed }
+    }
+
+    fn from_canonical(shape: &crate::types::store::TupleType, mut convert: impl FnMut(TypeId) -> InferenceTerm) -> Self {
+        Self {
+            elements: shape.elements.iter().map(|element| InferenceTupleElement {
+                label: element.label.clone(), term: convert(element.ty),
+            }).collect(),
+            positional_remainder: InferenceTupleRemainder::from_canonical(shape.positional_remainder, &mut convert),
+            labeled_remainder: InferenceTupleRemainder::from_canonical(shape.labeled_remainder, convert),
+        }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &InferenceTupleElement> {
+        self.elements.iter()
+    }
+
+    pub fn terms(&self) -> impl Iterator<Item = &InferenceTerm> {
+        self.elements.iter().map(|element| &element.term)
+            .chain(self.positional_remainder.term()).chain(self.labeled_remainder.term())
+    }
+
+    pub fn is_closed(&self) -> bool {
+        matches!(self.positional_remainder, InferenceTupleRemainder::Closed)
+            && matches!(self.labeled_remainder, InferenceTupleRemainder::Closed)
+    }
+
+    fn map(&self, mut convert: impl FnMut(&InferenceTerm) -> InferenceTerm) -> Self {
+        Self {
+            elements: self.elements.iter().map(|element| InferenceTupleElement {
+                label: element.label.clone(), term: convert(&element.term),
+            }).collect(),
+            positional_remainder: self.positional_remainder.map(&mut convert),
+            labeled_remainder: self.labeled_remainder.map(convert),
+        }
+    }
 }
 
 use telos_ast::ast::RestMode;
@@ -457,7 +551,7 @@ fn inference_term_contains_row_variable(
             .any(|argument| inference_static_argument_contains_row_variable(argument, target, row_solver, slots, visiting)),
         InferenceTerm::ExactCase { enum_type, .. } => visit!(enum_type),
         InferenceTerm::Union(members) | InferenceTerm::Intersection(members) => members.iter().any(|nested| visit!(nested)),
-        InferenceTerm::Tuple(elements) => elements.iter().any(|element| visit!(&element.term)),
+        InferenceTerm::Tuple(elements) => elements.terms().any(|term| visit!(term)),
         InferenceTerm::Callable(callable) => callable.parameters.iter().any(|parameter| visit!(&parameter.term)) || visit!(&callable.return_type),
         InferenceTerm::Record(record) => inference_record_contains_row_variable(record, target, row_solver, slots, visiting),
         InferenceTerm::Family(family) => family.iter().any(|member| visit!(&member.term)),
@@ -475,7 +569,13 @@ fn inference_term_contains_row_variable(
                 })
         }
         InferenceTerm::TypePack(elements) => elements.iter().any(|nested| visit!(nested)),
+        InferenceTerm::OpenTypePack { fixed, remainder } => {
+            fixed.iter().any(|nested| visit!(nested)) || remainder.term().is_some_and(|nested| visit!(nested))
+        }
         InferenceTerm::LabeledTypePack(elements) => elements.iter().any(|element| visit!(&element.term)),
+        InferenceTerm::OpenLabeledTypePack { fixed, remainder } => {
+            fixed.iter().any(|element| visit!(&element.term)) || remainder.term().is_some_and(|nested| visit!(nested))
+        }
         InferenceTerm::CompleteTypePack { positionals, labeled } => visit!(positionals) || visit!(labeled),
         InferenceTerm::TypePackConcat(segments) | InferenceTerm::LabeledTypePackConcat(segments) => segments.iter().any(|nested| visit!(nested)),
         InferenceTerm::TupleFromPacks { positionals, labeled } => visit!(positionals) || visit!(labeled),
@@ -1382,17 +1482,8 @@ impl InferenceSession {
                 let member_terms: Vec<InferenceTerm> = members.iter().map(|&m| self.type_id_to_inference(m, subst, store)).collect();
                 InferenceTerm::Intersection(member_terms.into_boxed_slice())
             }
-            TypeData::Tuple(elems) => {
-                let elem_terms: Vec<InferenceTupleElement> = elems
-                    .elements
-                    .iter()
-                    .map(|e| InferenceTupleElement {
-                        label: e.label.clone(),
-                        term: self.type_id_to_inference(e.ty, subst, store),
-                    })
-                    .collect();
-                InferenceTerm::Tuple(elem_terms.into_boxed_slice())
-            }
+            TypeData::Unit => InferenceTerm::Tuple(InferenceTupleShape::closed(Box::new([]))),
+            TypeData::Tuple(shape) => InferenceTerm::Tuple(InferenceTupleShape::from_canonical(shape, |ty| self.type_id_to_inference(ty, subst, store))),
             TypeData::Callable(c) => {
                 let param_terms: Vec<InferenceCallableParameter> = c
                     .parameters
@@ -1464,6 +1555,14 @@ impl InferenceSession {
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
             ),
+            TypeData::OpenTypePack { fixed, remainder } => InferenceTerm::OpenTypePack {
+                fixed: fixed
+                    .iter()
+                    .map(|&elem| self.type_id_to_inference(elem, subst, store))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+                remainder: InferenceTupleRemainder::from_canonical(*remainder, |ty| self.type_id_to_inference(ty, subst, store)),
+            },
             TypeData::LabeledTypePack(elements) => InferenceTerm::LabeledTypePack(
                 elements
                     .iter()
@@ -1474,6 +1573,17 @@ impl InferenceSession {
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
             ),
+            TypeData::OpenLabeledTypePack { fixed, remainder } => InferenceTerm::OpenLabeledTypePack {
+                fixed: fixed
+                    .iter()
+                    .map(|elem| InferenceLabeledTypePackElement {
+                        label: elem.label.clone(),
+                        term: self.type_id_to_inference(elem.element, subst, store),
+                    })
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+                remainder: InferenceTupleRemainder::from_canonical(*remainder, |ty| self.type_id_to_inference(ty, subst, store)),
+            },
             TypeData::CompleteTypePack { positionals, labeled } => InferenceTerm::CompleteTypePack {
                 positionals: Box::new(self.type_id_to_inference(*positionals, subst, store)),
                 labeled: Box::new(self.type_id_to_inference(*labeled, subst, store)),
@@ -1598,17 +1708,8 @@ impl InferenceSession {
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
             ),
-            TypeData::Tuple(elements) => InferenceTerm::Tuple(
-                elements
-                    .elements
-                    .iter()
-                    .map(|element| InferenceTupleElement {
-                        label: element.label.clone(),
-                        term: self.type_id_to_inference_with_rows(element.ty, subst, row_subst, store),
-                    })
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice(),
-            ),
+            TypeData::Unit => InferenceTerm::Tuple(InferenceTupleShape::closed(Box::new([]))),
+            TypeData::Tuple(shape) => InferenceTerm::Tuple(InferenceTupleShape::from_canonical(shape, |ty| self.type_id_to_inference_with_rows(ty, subst, row_subst, store))),
             TypeData::Callable(callable) => InferenceTerm::Callable(InferenceCallable {
                 parameters: callable
                     .parameters
@@ -1682,6 +1783,16 @@ impl InferenceSession {
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
             ),
+            TypeData::OpenTypePack { fixed, remainder } => InferenceTerm::OpenTypePack {
+                fixed: fixed
+                    .iter()
+                    .map(|&elem| self.type_id_to_inference_with_rows(elem, subst, row_subst, store))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+                remainder: InferenceTupleRemainder::from_canonical(*remainder, |ty| {
+                    self.type_id_to_inference_with_rows(ty, subst, row_subst, store)
+                }),
+            },
             TypeData::LabeledTypePack(elements) => InferenceTerm::LabeledTypePack(
                 elements
                     .iter()
@@ -1692,6 +1803,19 @@ impl InferenceSession {
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
             ),
+            TypeData::OpenLabeledTypePack { fixed, remainder } => InferenceTerm::OpenLabeledTypePack {
+                fixed: fixed
+                    .iter()
+                    .map(|elem| InferenceLabeledTypePackElement {
+                        label: elem.label.clone(),
+                        term: self.type_id_to_inference_with_rows(elem.element, subst, row_subst, store),
+                    })
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+                remainder: InferenceTupleRemainder::from_canonical(*remainder, |ty| {
+                    self.type_id_to_inference_with_rows(ty, subst, row_subst, store)
+                }),
+            },
             TypeData::CompleteTypePack { positionals, labeled } => InferenceTerm::CompleteTypePack {
                 positionals: Box::new(self.type_id_to_inference_with_rows(*positionals, subst, row_subst, store)),
                 labeled: Box::new(self.type_id_to_inference_with_rows(*labeled, subst, row_subst, store)),
@@ -1934,17 +2058,14 @@ impl InferenceSession {
                     .collect::<Option<Vec<_>>>()?;
                 Some(store.intersection(&members))
             }
-            InferenceTerm::Tuple(elements) => {
-                let elements = elements
-                    .iter()
-                    .map(|element| {
-                        Some(TupleTypeElement {
-                            label: element.label.clone(),
-                            ty: self.materialize_for_expected(&element.term, store)?,
-                        })
-                    })
-                    .collect::<Option<Vec<_>>>()?;
-                Some(store.tuple(elements.into_boxed_slice()))
+            InferenceTerm::Tuple(shape) => {
+                let elements = shape.iter().map(|element| Some(TupleTypeElement {
+                    label: element.label.clone(),
+                    ty: self.materialize_for_expected(&element.term, store)?,
+                })).collect::<Option<Vec<_>>>()?;
+                let positional = shape.positional_remainder.materialize(|term| self.materialize_for_expected(term, store).ok_or(())).ok()?;
+                let labeled = shape.labeled_remainder.materialize(|term| self.materialize_for_expected(term, store).ok_or(())).ok()?;
+                store.try_open_tuple(elements.into_boxed_slice(), positional, labeled).ok()
             }
             InferenceTerm::Callable(callable) => {
                 let callable_parameters = callable
@@ -2033,6 +2154,16 @@ impl InferenceSession {
                     .collect::<Option<Vec<_>>>()?;
                 store.type_pack(elements.into_boxed_slice()).ok()
             }
+            InferenceTerm::OpenTypePack { fixed, remainder } => {
+                let fixed = fixed
+                    .iter()
+                    .map(|elem| self.materialize_for_expected(elem, store))
+                    .collect::<Option<Vec<_>>>()?;
+                let remainder = remainder
+                    .materialize(|term| self.materialize_for_expected(term, store).ok_or(()))
+                    .ok()?;
+                store.open_type_pack(fixed.into_boxed_slice(), remainder).ok()
+            }
             InferenceTerm::LabeledTypePack(elements) => {
                 let elements = elements
                     .iter()
@@ -2044,6 +2175,21 @@ impl InferenceSession {
                     })
                     .collect::<Option<Vec<_>>>()?;
                 store.labeled_type_pack(elements.into_boxed_slice()).ok()
+            }
+            InferenceTerm::OpenLabeledTypePack { fixed, remainder } => {
+                let fixed = fixed
+                    .iter()
+                    .map(|elem| {
+                        Some(crate::types::store::LabeledTypePackElement {
+                            label: elem.label.clone(),
+                            element: self.materialize_for_expected(&elem.term, store)?,
+                        })
+                    })
+                    .collect::<Option<Vec<_>>>()?;
+                let remainder = remainder
+                    .materialize(|term| self.materialize_for_expected(term, store).ok_or(()))
+                    .ok()?;
+                store.open_labeled_type_pack(fixed.into_boxed_slice(), remainder).ok()
             }
             InferenceTerm::CompleteTypePack { positionals, labeled } => {
                 let pos = self.materialize_for_expected(positionals, store)?;
@@ -2227,18 +2373,28 @@ impl InferenceSession {
                     .collect::<Option<Vec<_>>>()?
                     .into_boxed_slice(),
             )),
-            ScopedTypeData::Tuple(elements) => Some(InferenceTerm::Tuple(
-                elements
-                    .iter()
-                    .map(|element| {
-                        Some(InferenceTupleElement {
-                            label: element.label.clone(),
-                            term: self.scoped_to_inference(element.ty, depth, arguments, store)?,
-                        })
-                    })
-                    .collect::<Option<Vec<_>>>()?
-                    .into_boxed_slice(),
-            )),
+            ScopedTypeData::Tuple(elements) => Some(InferenceTerm::Tuple(InferenceTupleShape::closed(
+                elements.iter().map(|element| Some(InferenceTupleElement {
+                    label: element.label.clone(),
+                    term: self.scoped_to_inference(element.ty, depth, arguments, store)?,
+                })).collect::<Option<Vec<_>>>()?.into_boxed_slice(),
+            ))),
+            ScopedTypeData::OpenTuple(shape) => {
+                use crate::types::type_lambda::ScopedPackRemainder as R;
+                let convert_remainder = |remainder| Some(match remainder {
+                    R::None => InferenceTupleRemainder::Closed,
+                    R::Unconstrained => InferenceTupleRemainder::Unconstrained,
+                    R::Typed(ty) => InferenceTupleRemainder::Typed(Box::new(self.scoped_to_inference(ty, depth, arguments, store)?)),
+                });
+                Some(InferenceTerm::Tuple(InferenceTupleShape {
+                    elements: shape.elements.iter().map(|element| Some(InferenceTupleElement {
+                        label: element.label.clone(),
+                        term: self.scoped_to_inference(element.ty, depth, arguments, store)?,
+                    })).collect::<Option<Vec<_>>>()?.into_boxed_slice(),
+                    positional_remainder: convert_remainder(shape.positional_remainder)?,
+                    labeled_remainder: convert_remainder(shape.labeled_remainder)?,
+                }))
+            }
             ScopedTypeData::Record(fields) => Some(InferenceTerm::Record(InferenceRecord {
                 fields: fields
                     .iter()
@@ -2323,6 +2479,20 @@ impl InferenceSession {
                     .collect::<Option<Vec<_>>>()?
                     .into_boxed_slice(),
             )),
+            ScopedTypeData::OpenTypePack { fixed, remainder } => Some(InferenceTerm::OpenTypePack {
+                fixed: fixed
+                    .iter()
+                    .map(|&elem| self.scoped_to_inference(elem, depth, arguments, store))
+                    .collect::<Option<Vec<_>>>()?
+                    .into_boxed_slice(),
+                remainder: match remainder {
+                    crate::types::type_lambda::ScopedPackRemainder::None => InferenceTupleRemainder::Closed,
+                    crate::types::type_lambda::ScopedPackRemainder::Unconstrained => InferenceTupleRemainder::Unconstrained,
+                    crate::types::type_lambda::ScopedPackRemainder::Typed(ty) => {
+                        InferenceTupleRemainder::Typed(Box::new(self.scoped_to_inference(ty, depth, arguments, store)?))
+                    }
+                },
+            }),
             ScopedTypeData::LabeledTypePack(elements) => Some(InferenceTerm::LabeledTypePack(
                 elements
                     .iter()
@@ -2335,6 +2505,25 @@ impl InferenceSession {
                     .collect::<Option<Vec<_>>>()?
                     .into_boxed_slice(),
             )),
+            ScopedTypeData::OpenLabeledTypePack { fixed, remainder } => Some(InferenceTerm::OpenLabeledTypePack {
+                fixed: fixed
+                    .iter()
+                    .map(|elem| {
+                        Some(InferenceLabeledTypePackElement {
+                            label: elem.label.clone(),
+                            term: self.scoped_to_inference(elem.element, depth, arguments, store)?,
+                        })
+                    })
+                    .collect::<Option<Vec<_>>>()?
+                    .into_boxed_slice(),
+                remainder: match remainder {
+                    crate::types::type_lambda::ScopedPackRemainder::None => InferenceTupleRemainder::Closed,
+                    crate::types::type_lambda::ScopedPackRemainder::Unconstrained => InferenceTupleRemainder::Unconstrained,
+                    crate::types::type_lambda::ScopedPackRemainder::Typed(ty) => {
+                        InferenceTupleRemainder::Typed(Box::new(self.scoped_to_inference(ty, depth, arguments, store)?))
+                    }
+                },
+            }),
             ScopedTypeData::CompleteTypePack { positionals, labeled } => Some(InferenceTerm::CompleteTypePack {
                 positionals: Box::new(self.scoped_to_inference(positionals, depth, arguments, store)?),
                 labeled: Box::new(self.scoped_to_inference(labeled, depth, arguments, store)?),
@@ -2705,16 +2894,7 @@ impl InferenceSession {
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
             ),
-            InferenceTerm::Tuple(elements) => InferenceTerm::Tuple(
-                elements
-                    .iter()
-                    .map(|element| InferenceTupleElement {
-                        label: element.label.clone(),
-                        term: self.term_for_expected(&element.term),
-                    })
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice(),
-            ),
+            InferenceTerm::Tuple(shape) => InferenceTerm::Tuple(shape.map(|term| self.term_for_expected(term))),
             InferenceTerm::Callable(callable) => InferenceTerm::Callable(InferenceCallable {
                 parameters: callable
                     .parameters
@@ -2796,6 +2976,10 @@ impl InferenceSession {
             InferenceTerm::TypePack(elements) => {
                 InferenceTerm::TypePack(elements.iter().map(|elem| self.term_for_expected(elem)).collect::<Vec<_>>().into_boxed_slice())
             }
+            InferenceTerm::OpenTypePack { fixed, remainder } => InferenceTerm::OpenTypePack {
+                fixed: fixed.iter().map(|elem| self.term_for_expected(elem)).collect::<Vec<_>>().into_boxed_slice(),
+                remainder: remainder.map(|term| self.term_for_expected(term)),
+            },
             InferenceTerm::LabeledTypePack(elements) => InferenceTerm::LabeledTypePack(
                 elements
                     .iter()
@@ -2806,6 +2990,17 @@ impl InferenceSession {
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
             ),
+            InferenceTerm::OpenLabeledTypePack { fixed, remainder } => InferenceTerm::OpenLabeledTypePack {
+                fixed: fixed
+                    .iter()
+                    .map(|elem| InferenceLabeledTypePackElement {
+                        label: elem.label.clone(),
+                        term: self.term_for_expected(&elem.term),
+                    })
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+                remainder: remainder.map(|term| self.term_for_expected(term)),
+            },
             InferenceTerm::CompleteTypePack { positionals, labeled } => InferenceTerm::CompleteTypePack {
                 positionals: Box::new(self.term_for_expected(positionals)),
                 labeled: Box::new(self.term_for_expected(labeled)),
@@ -3327,16 +3522,7 @@ impl InferenceSession {
             InferenceTerm::Intersection(members) => {
                 InferenceTerm::Intersection(members.iter().map(|m| self.term_substitute_variables(m)).collect::<Vec<_>>().into_boxed_slice())
             }
-            InferenceTerm::Tuple(elems) => InferenceTerm::Tuple(
-                elems
-                    .iter()
-                    .map(|e| InferenceTupleElement {
-                        label: e.label.clone(),
-                        term: self.term_substitute_variables(&e.term),
-                    })
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice(),
-            ),
+            InferenceTerm::Tuple(shape) => InferenceTerm::Tuple(shape.map(|term| self.term_substitute_variables(term))),
             InferenceTerm::Callable(c) => InferenceTerm::Callable(InferenceCallable {
                 parameters: c
                     .parameters
@@ -3426,6 +3612,10 @@ impl InferenceSession {
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
             ),
+            InferenceTerm::OpenTypePack { fixed, remainder } => InferenceTerm::OpenTypePack {
+                fixed: fixed.iter().map(|e| self.term_substitute_variables(e)).collect::<Vec<_>>().into_boxed_slice(),
+                remainder: remainder.map(|term| self.term_substitute_variables(term)),
+            },
             InferenceTerm::LabeledTypePack(elements) => InferenceTerm::LabeledTypePack(
                 elements
                     .iter()
@@ -3436,6 +3626,13 @@ impl InferenceSession {
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
             ),
+            InferenceTerm::OpenLabeledTypePack { fixed, remainder } => InferenceTerm::OpenLabeledTypePack {
+                fixed: fixed.iter().map(|e| InferenceLabeledTypePackElement {
+                    label: e.label.clone(),
+                    term: self.term_substitute_variables(&e.term),
+                }).collect::<Vec<_>>().into_boxed_slice(),
+                remainder: remainder.map(|term| self.term_substitute_variables(term)),
+            },
             InferenceTerm::CompleteTypePack { positionals, labeled } => InferenceTerm::CompleteTypePack {
                 positionals: Box::new(self.term_substitute_variables(positionals)),
                 labeled: Box::new(self.term_substitute_variables(labeled)),
@@ -3498,12 +3695,20 @@ impl InferenceSession {
                 InferenceStaticArgument::RecordRow(_) | InferenceStaticArgument::DynamicType | InferenceStaticArgument::Value(_) => false,
             }),
             InferenceTerm::Union(members) | InferenceTerm::Intersection(members) => members.iter().any(|m| self.term_contains_projection(m)),
-            InferenceTerm::Tuple(elems) => elems.iter().any(|e| self.term_contains_projection(&e.term)),
+            InferenceTerm::Tuple(elems) => elems.terms().any(|term| self.term_contains_projection(term)),
             InferenceTerm::Callable(c) => c.parameters.iter().any(|p| self.term_contains_projection(&p.term)) || self.term_contains_projection(&c.return_type),
             InferenceTerm::Record(r) => r.fields.iter().any(|f| self.term_contains_projection(&f.term)),
             InferenceTerm::Family(members) => members.iter().any(|m| self.term_contains_projection(&m.term)),
             InferenceTerm::TypePack(elements) => elements.iter().any(|e| self.term_contains_projection(e)),
+            InferenceTerm::OpenTypePack { fixed, remainder } => {
+                fixed.iter().any(|e| self.term_contains_projection(e))
+                    || remainder.term().is_some_and(|term| self.term_contains_projection(term))
+            }
             InferenceTerm::LabeledTypePack(elements) => elements.iter().any(|e| self.term_contains_projection(&e.term)),
+            InferenceTerm::OpenLabeledTypePack { fixed, remainder } => {
+                fixed.iter().any(|e| self.term_contains_projection(&e.term))
+                    || remainder.term().is_some_and(|term| self.term_contains_projection(term))
+            }
             InferenceTerm::CompleteTypePack { positionals, labeled } => self.term_contains_projection(positionals) || self.term_contains_projection(labeled),
             InferenceTerm::TypePackConcat(segments) => segments.iter().any(|s| self.term_contains_projection(s)),
             InferenceTerm::LabeledTypePackConcat(segments) => segments.iter().any(|s| self.term_contains_projection(s)),
@@ -3916,7 +4121,7 @@ impl InferenceSession {
             InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(|argument| self.static_argument_has_unresolved_variables(argument)),
             InferenceTerm::ExactCase { enum_type, .. } => self.term_has_unresolved_variables(enum_type),
             InferenceTerm::Union(members) | InferenceTerm::Intersection(members) => members.iter().any(|member| self.term_has_unresolved_variables(member)),
-            InferenceTerm::Tuple(elements) => elements.iter().any(|element| self.term_has_unresolved_variables(&element.term)),
+            InferenceTerm::Tuple(elements) => elements.terms().any(|term| self.term_has_unresolved_variables(term)),
             InferenceTerm::Callable(callable) => {
                 callable.parameters.iter().any(|parameter| self.term_has_unresolved_variables(&parameter.term))
                     || self.term_has_unresolved_variables(&callable.return_type)
@@ -3939,7 +4144,15 @@ impl InferenceSession {
                     })
             }
             InferenceTerm::TypePack(elements) => elements.iter().any(|elem| self.term_has_unresolved_variables(elem)),
+            InferenceTerm::OpenTypePack { fixed, remainder } => {
+                fixed.iter().any(|elem| self.term_has_unresolved_variables(elem))
+                    || remainder.term().is_some_and(|term| self.term_has_unresolved_variables(term))
+            }
             InferenceTerm::LabeledTypePack(elements) => elements.iter().any(|elem| self.term_has_unresolved_variables(&elem.term)),
+            InferenceTerm::OpenLabeledTypePack { fixed, remainder } => {
+                fixed.iter().any(|elem| self.term_has_unresolved_variables(&elem.term))
+                    || remainder.term().is_some_and(|term| self.term_has_unresolved_variables(term))
+            }
             InferenceTerm::CompleteTypePack { positionals, labeled } => {
                 self.term_has_unresolved_variables(positionals) || self.term_has_unresolved_variables(labeled)
             }
@@ -4042,9 +4255,9 @@ impl InferenceSession {
                     self.collect_term_variables(member, variables);
                 }
             }
-            InferenceTerm::Tuple(elements) => {
-                for element in elements.iter() {
-                    self.collect_term_variables(&element.term, variables);
+            InferenceTerm::Tuple(shape) => {
+                for term in shape.terms() {
+                    self.collect_term_variables(term, variables);
                 }
             }
             InferenceTerm::Callable(callable) => {
@@ -4087,9 +4300,25 @@ impl InferenceSession {
                     self.collect_term_variables(elem, variables);
                 }
             }
+            InferenceTerm::OpenTypePack { fixed, remainder } => {
+                for elem in fixed.iter() {
+                    self.collect_term_variables(elem, variables);
+                }
+                if let Some(term) = remainder.term() {
+                    self.collect_term_variables(term, variables);
+                }
+            }
             InferenceTerm::LabeledTypePack(elements) => {
                 for elem in elements.iter() {
                     self.collect_term_variables(&elem.term, variables);
+                }
+            }
+            InferenceTerm::OpenLabeledTypePack { fixed, remainder } => {
+                for elem in fixed.iter() {
+                    self.collect_term_variables(&elem.term, variables);
+                }
+                if let Some(term) = remainder.term() {
+                    self.collect_term_variables(term, variables);
                 }
             }
             InferenceTerm::CompleteTypePack { positionals, labeled } => {
@@ -4175,9 +4404,9 @@ impl InferenceSession {
                     self.record_term_proof_state(member, proof.clone());
                 }
             }
-            InferenceTerm::Tuple(elements) => {
-                for element in elements.iter() {
-                    self.record_term_proof_state(&element.term, proof.clone());
+            InferenceTerm::Tuple(shape) => {
+                for term in shape.terms() {
+                    self.record_term_proof_state(term, proof.clone());
                 }
             }
             InferenceTerm::Callable(callable) => {
@@ -4220,9 +4449,25 @@ impl InferenceSession {
                     self.record_term_proof_state(elem, proof.clone());
                 }
             }
+            InferenceTerm::OpenTypePack { fixed, remainder } => {
+                for elem in fixed.iter() {
+                    self.record_term_proof_state(elem, proof.clone());
+                }
+                if let Some(term) = remainder.term() {
+                    self.record_term_proof_state(term, proof.clone());
+                }
+            }
             InferenceTerm::LabeledTypePack(elements) => {
                 for elem in elements.iter() {
                     self.record_term_proof_state(&elem.term, proof.clone());
+                }
+            }
+            InferenceTerm::OpenLabeledTypePack { fixed, remainder } => {
+                for elem in fixed.iter() {
+                    self.record_term_proof_state(&elem.term, proof.clone());
+                }
+                if let Some(term) = remainder.term() {
+                    self.record_term_proof_state(term, proof.clone());
                 }
             }
             InferenceTerm::CompleteTypePack { positionals, labeled } => {
@@ -4299,9 +4544,9 @@ impl InferenceSession {
                     self.record_term_support(member, support);
                 }
             }
-            InferenceTerm::Tuple(elements) => {
-                for element in elements.iter() {
-                    self.record_term_support(&element.term, support);
+            InferenceTerm::Tuple(shape) => {
+                for term in shape.terms() {
+                    self.record_term_support(term, support);
                 }
             }
             InferenceTerm::Callable(callable) => {
@@ -4344,9 +4589,25 @@ impl InferenceSession {
                     self.record_term_support(elem, support);
                 }
             }
+            InferenceTerm::OpenTypePack { fixed, remainder } => {
+                for elem in fixed.iter() {
+                    self.record_term_support(elem, support);
+                }
+                if let Some(term) = remainder.term() {
+                    self.record_term_support(term, support);
+                }
+            }
             InferenceTerm::LabeledTypePack(elements) => {
                 for elem in elements.iter() {
                     self.record_term_support(&elem.term, support);
+                }
+            }
+            InferenceTerm::OpenLabeledTypePack { fixed, remainder } => {
+                for elem in fixed.iter() {
+                    self.record_term_support(&elem.term, support);
+                }
+                if let Some(term) = remainder.term() {
+                    self.record_term_support(term, support);
                 }
             }
             InferenceTerm::CompleteTypePack { positionals, labeled } => {
@@ -4477,7 +4738,9 @@ impl InferenceSession {
             }
             TypeData::ExactCase { enum_type, .. } => self.occurs_in_type(var, *enum_type, store),
             TypeData::Union(members) | TypeData::Intersection(members) => members.iter().any(|&m| self.occurs_in_type(var, m, store)),
-            TypeData::Tuple(elems) => elems.elements.iter().any(|e| self.occurs_in_type(var, e.ty, store)),
+            TypeData::Tuple(shape) => shape.elements.iter().any(|e| self.occurs_in_type(var, e.ty, store))
+                || [shape.positional_remainder, shape.labeled_remainder].iter().any(|tail|
+                    matches!(tail, AnonymousTupleRemainder::Typed(ty) if self.occurs_in_type(var, *ty, store))),
             TypeData::Record(row_id) => store.record_row(*row_id).fields.iter().any(|f| self.occurs_in_type(var, f.ty, store)),
             TypeData::Callable(c) => c.parameters.iter().any(|p| self.occurs_in_type(var, p.ty, store)) || self.occurs_in_type(var, c.return_type, store),
             TypeData::Family(fid) => store.get_family(*fid).members.iter().any(|m| self.occurs_in_type(var, m.ty, store)),
@@ -4502,7 +4765,7 @@ impl InferenceSession {
             InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(|arg| self.occurs_in_static_argument(rep, arg)),
             InferenceTerm::ExactCase { enum_type, .. } => self.occurs_in_term(rep, enum_type),
             InferenceTerm::Union(members) | InferenceTerm::Intersection(members) => members.iter().any(|m| self.occurs_in_term(rep, m)),
-            InferenceTerm::Tuple(elems) => elems.iter().any(|e| self.occurs_in_term(rep, &e.term)),
+            InferenceTerm::Tuple(elems) => elems.terms().any(|term| self.occurs_in_term(rep, term)),
             InferenceTerm::Callable(c) => c.parameters.iter().any(|p| self.occurs_in_term(rep, &p.term)) || self.occurs_in_term(rep, &c.return_type),
             InferenceTerm::Record(record) => self
                 .normalized_record_row(record)
@@ -4526,7 +4789,15 @@ impl InferenceSession {
                     })
             }
             InferenceTerm::TypePack(elements) => elements.iter().any(|elem| self.occurs_in_term(rep, elem)),
+            InferenceTerm::OpenTypePack { fixed, remainder } => {
+                fixed.iter().any(|elem| self.occurs_in_term(rep, elem))
+                    || remainder.term().is_some_and(|term| self.occurs_in_term(rep, term))
+            }
             InferenceTerm::LabeledTypePack(elements) => elements.iter().any(|elem| self.occurs_in_term(rep, &elem.term)),
+            InferenceTerm::OpenLabeledTypePack { fixed, remainder } => {
+                fixed.iter().any(|elem| self.occurs_in_term(rep, &elem.term))
+                    || remainder.term().is_some_and(|term| self.occurs_in_term(rep, term))
+            }
             InferenceTerm::CompleteTypePack { positionals, labeled } => self.occurs_in_term(rep, positionals) || self.occurs_in_term(rep, labeled),
             InferenceTerm::TypePackConcat(segments) | InferenceTerm::LabeledTypePackConcat(segments) => {
                 segments.iter().any(|seg| self.occurs_in_term(rep, seg))
@@ -4579,7 +4850,7 @@ impl InferenceSession {
             InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(|arg| self.static_argument_has_projection(arg, store)),
             InferenceTerm::ExactCase { enum_type, .. } => self.term_has_projection(enum_type, store),
             InferenceTerm::Union(members) | InferenceTerm::Intersection(members) => members.iter().any(|m| self.term_has_projection(m, store)),
-            InferenceTerm::Tuple(elems) => elems.iter().any(|e| self.term_has_projection(&e.term, store)),
+            InferenceTerm::Tuple(elems) => elems.terms().any(|term| self.term_has_projection(term, store)),
             InferenceTerm::Callable(c) => {
                 c.parameters.iter().any(|p| self.term_has_projection(&p.term, store)) || self.term_has_projection(&c.return_type, store)
             }
@@ -4590,7 +4861,15 @@ impl InferenceSession {
                 .any(|field| self.term_has_projection(&field.ty, store)),
             InferenceTerm::Family(family) => family.iter().any(|member| self.term_has_projection(&member.term, store)),
             InferenceTerm::TypePack(elements) => elements.iter().any(|elem| self.term_has_projection(elem, store)),
+            InferenceTerm::OpenTypePack { fixed, remainder } => {
+                fixed.iter().any(|elem| self.term_has_projection(elem, store))
+                    || remainder.term().is_some_and(|term| self.term_has_projection(term, store))
+            }
             InferenceTerm::LabeledTypePack(elements) => elements.iter().any(|elem| self.term_has_projection(&elem.term, store)),
+            InferenceTerm::OpenLabeledTypePack { fixed, remainder } => {
+                fixed.iter().any(|elem| self.term_has_projection(&elem.term, store))
+                    || remainder.term().is_some_and(|term| self.term_has_projection(term, store))
+            }
             InferenceTerm::CompleteTypePack { positionals, labeled } => {
                 self.term_has_projection(positionals, store) || self.term_has_projection(labeled, store)
             }
@@ -4621,10 +4900,10 @@ impl InferenceSession {
         }
     }
 
-    fn inference_tuple_lanes(elements: &[InferenceTupleElement]) -> (InferenceTerm, InferenceTerm) {
+    fn inference_tuple_lanes(shape: &InferenceTupleShape) -> Option<(InferenceTerm, InferenceTerm)> {
         let mut pos = Vec::new();
         let mut lab = Vec::new();
-        for elem in elements {
+        for elem in shape.iter() {
             if let Some(label) = &elem.label {
                 lab.push(InferenceLabeledTypePackElement {
                     label: label.clone(),
@@ -4634,10 +4913,23 @@ impl InferenceSession {
                 pos.push(elem.term.clone());
             }
         }
-        (
-            InferenceTerm::TypePack(pos.into_boxed_slice()),
-            InferenceTerm::LabeledTypePack(lab.into_boxed_slice()),
-        )
+        let positionals = if matches!(shape.positional_remainder, InferenceTupleRemainder::Closed) {
+            InferenceTerm::TypePack(pos.into_boxed_slice())
+        } else {
+            InferenceTerm::OpenTypePack {
+                fixed: pos.into_boxed_slice(),
+                remainder: shape.positional_remainder.clone(),
+            }
+        };
+        let labeled = if matches!(shape.labeled_remainder, InferenceTupleRemainder::Closed) {
+            InferenceTerm::LabeledTypePack(lab.into_boxed_slice())
+        } else {
+            InferenceTerm::OpenLabeledTypePack {
+                fixed: lab.into_boxed_slice(),
+                remainder: shape.labeled_remainder.clone(),
+            }
+        };
+        Some((positionals, labeled))
     }
 
     fn inference_callable_lanes(callable: &InferenceCallable) -> Option<(InferenceTerm, InferenceTerm)> {
@@ -5104,27 +5396,27 @@ impl InferenceSession {
                 self.unify_terms(&canonical_term, &InferenceTerm::Callable(callable.clone()), store)
             }
             (InferenceTerm::Canonical(ty), InferenceTerm::Tuple(tuple)) | (InferenceTerm::Tuple(tuple), InferenceTerm::Canonical(ty)) => {
-                let TypeData::Tuple(canonical) = store.get(*ty).clone() else {
-                    return Err(InferenceFailureReason::StructuralMismatch {
-                        left: Box::new(left.clone()),
-                        right: Box::new(right.clone()),
-                    });
+                let canonical = match store.get(*ty) {
+                    TypeData::Unit => InferenceTupleShape::closed(Box::new([])),
+                    TypeData::Tuple(shape) => InferenceTupleShape::from_canonical(shape, InferenceTerm::Canonical),
+                    _ => return Err(InferenceFailureReason::StructuralMismatch { left: Box::new(left.clone()), right: Box::new(right.clone()) }),
                 };
-                if canonical.elements.len() != tuple.len()
-                    || canonical
-                        .elements
-                        .iter()
-                        .zip(tuple.iter())
-                        .any(|(canonical, inferred)| canonical.label != inferred.label)
-                {
-                    return Err(InferenceFailureReason::StructuralMismatch {
-                        left: Box::new(left.clone()),
-                        right: Box::new(right.clone()),
-                    });
+                self.unify_terms(&InferenceTerm::Tuple(canonical), &InferenceTerm::Tuple(tuple.clone()), store)
+            }
+            (InferenceTerm::Tuple(a), InferenceTerm::Tuple(b)) => {
+                let mismatch = || InferenceFailureReason::StructuralMismatch { left: Box::new(left.clone()), right: Box::new(right.clone()) };
+                use InferenceTupleRemainder as R;
+                if a.elements.len() != b.elements.len() || a.iter().zip(b.iter()).any(|(a,b)| a.label != b.label) {
+                    return Err(mismatch());
+                }
+                for (a,b) in [(&a.positional_remainder, &b.positional_remainder), (&a.labeled_remainder, &b.labeled_remainder)] {
+                    if !matches!((a,b), (R::Closed,R::Closed) | (R::Unconstrained,R::Unconstrained) | (R::Typed(_),R::Typed(_))) {
+                        return Err(mismatch());
+                    }
                 }
                 let mut changed = false;
-                for (canonical, inferred) in canonical.elements.iter().zip(tuple.iter()) {
-                    changed |= self.unify_terms(&InferenceTerm::Canonical(canonical.ty), &inferred.term, store)?.is_changed();
+                for (a,b) in a.terms().zip(b.terms()) {
+                    changed |= self.unify_terms(a,b,store)?.is_changed();
                 }
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
@@ -5210,7 +5502,9 @@ impl InferenceSession {
                 | InferenceTerm::AssociatedProjection { .. }
                 | InferenceTerm::TypeMemberProjection { .. }
                 | InferenceTerm::TypePack(_)
+                | InferenceTerm::OpenTypePack { .. }
                 | InferenceTerm::LabeledTypePack(_)
+                | InferenceTerm::OpenLabeledTypePack { .. }
                 | InferenceTerm::CompleteTypePack { .. }
                 | InferenceTerm::TypePackConcat(_)
                 | InferenceTerm::LabeledTypePackConcat(_)
@@ -5225,7 +5519,9 @@ impl InferenceSession {
                 | InferenceTerm::AssociatedProjection { .. }
                 | InferenceTerm::TypeMemberProjection { .. }
                 | InferenceTerm::TypePack(_)
+                | InferenceTerm::OpenTypePack { .. }
                 | InferenceTerm::LabeledTypePack(_)
+                | InferenceTerm::OpenLabeledTypePack { .. }
                 | InferenceTerm::CompleteTypePack { .. }
                 | InferenceTerm::TypePackConcat(_)
                 | InferenceTerm::LabeledTypePackConcat(_)
@@ -5264,6 +5560,31 @@ impl InferenceSession {
                 }
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
+            (InferenceTerm::OpenTypePack { fixed: left_fixed, remainder: left_remainder },
+             InferenceTerm::OpenTypePack { fixed: right_fixed, remainder: right_remainder }) => {
+                if left_fixed.len() != right_fixed.len()
+                    || !matches!(
+                        (left_remainder, right_remainder),
+                        (InferenceTupleRemainder::Unconstrained, InferenceTupleRemainder::Unconstrained)
+                            | (InferenceTupleRemainder::Typed(_), InferenceTupleRemainder::Typed(_))
+                    )
+                {
+                    return Err(InferenceFailureReason::StructuralMismatch {
+                        left: Box::new(left.clone()),
+                        right: Box::new(right.clone()),
+                    });
+                }
+                let mut changed = false;
+                for (left_elem, right_elem) in left_fixed.iter().zip(right_fixed.iter()) {
+                    changed |= self.unify_terms(left_elem, right_elem, store)?.is_changed();
+                }
+                if let (InferenceTupleRemainder::Typed(left_tail), InferenceTupleRemainder::Typed(right_tail)) =
+                    (left_remainder, right_remainder)
+                {
+                    changed |= self.unify_terms(left_tail, right_tail, store)?.is_changed();
+                }
+                Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
+            }
             (InferenceTerm::LabeledTypePack(left_elems), InferenceTerm::LabeledTypePack(right_elems)) => {
                 if left_elems.len() != right_elems.len() {
                     return Err(InferenceFailureReason::StructuralMismatch {
@@ -5280,6 +5601,32 @@ impl InferenceSession {
                         });
                     }
                     changed |= self.unify_terms(&left_elem.term, &right_elem.term, store)?.is_changed();
+                }
+                Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
+            }
+            (InferenceTerm::OpenLabeledTypePack { fixed: left_fixed, remainder: left_remainder },
+             InferenceTerm::OpenLabeledTypePack { fixed: right_fixed, remainder: right_remainder }) => {
+                if left_fixed.len() != right_fixed.len()
+                    || left_fixed.iter().zip(right_fixed.iter()).any(|(left, right)| left.label != right.label)
+                    || !matches!(
+                        (left_remainder, right_remainder),
+                        (InferenceTupleRemainder::Unconstrained, InferenceTupleRemainder::Unconstrained)
+                            | (InferenceTupleRemainder::Typed(_), InferenceTupleRemainder::Typed(_))
+                    )
+                {
+                    return Err(InferenceFailureReason::StructuralMismatch {
+                        left: Box::new(left.clone()),
+                        right: Box::new(right.clone()),
+                    });
+                }
+                let mut changed = false;
+                for (left_elem, right_elem) in left_fixed.iter().zip(right_fixed.iter()) {
+                    changed |= self.unify_terms(&left_elem.term, &right_elem.term, store)?.is_changed();
+                }
+                if let (InferenceTupleRemainder::Typed(left_tail), InferenceTupleRemainder::Typed(right_tail)) =
+                    (left_remainder, right_remainder)
+                {
+                    changed |= self.unify_terms(left_tail, right_tail, store)?.is_changed();
                 }
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
@@ -5353,7 +5700,9 @@ impl InferenceSession {
             }
             (InferenceTerm::TupleFromPacks { positionals, labeled }, InferenceTerm::Tuple(elements))
             | (InferenceTerm::Tuple(elements), InferenceTerm::TupleFromPacks { positionals, labeled }) => {
-                let (tuple_pos, tuple_lab) = Self::inference_tuple_lanes(elements);
+                let Some((tuple_pos, tuple_lab)) = Self::inference_tuple_lanes(elements) else {
+                    return Err(InferenceFailureReason::StructuralMismatch { left: Box::new(left.clone()), right: Box::new(right.clone()) });
+                };
                 let mut changed = self.unify_terms(positionals, &tuple_pos, store)?.is_changed();
                 changed |= self.unify_terms(labeled, &tuple_lab, store)?.is_changed();
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
@@ -5780,21 +6129,37 @@ impl InferenceSession {
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
             (InferenceTerm::Tuple(left), InferenceTerm::Tuple(right)) => {
-                if left.len() != right.len() {
-                    return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
-                        left: Box::new(sub.clone()),
-                        right: Box::new(sup.clone()),
-                    }));
+                use InferenceTupleRemainder as R;
+                let mismatch = || SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch { left: Box::new(sub.clone()), right: Box::new(sup.clone()) });
+                let split = |shape: &InferenceTupleShape| shape.elements.iter().position(|e| e.label.is_some()).unwrap_or(shape.elements.len());
+                let (lp,ll) = left.elements.split_at(split(left));
+                let (rp,rl) = right.elements.split_at(split(right));
+                let lanes = [
+                    (lp, rp, &left.positional_remainder, &right.positional_remainder),
+                    (ll, rl, &left.labeled_remainder, &right.labeled_remainder),
+                ];
+                // Shape refutation precedes any payload constraint.
+                for (source,target,st,tt) in lanes {
+                    if source.len() < target.len() || source.iter().zip(target).any(|(a,b)| a.label != b.label)
+                        || (source.len() > target.len() && matches!(tt,R::Closed))
+                        || !matches!((st,tt), (R::Closed,_) | (_,R::Unconstrained) | (R::Typed(_),R::Typed(_)))
+                    {
+                        return Err(mismatch());
+                    }
                 }
                 let mut changed = false;
-                for (left, right) in left.iter().zip(right.iter()) {
-                    if left.label != right.label {
-                        return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
-                            left: Box::new(sub.clone()),
-                            right: Box::new(sup.clone()),
-                        }));
+                for (source,target,st,tt) in lanes {
+                    for (a,b) in source.iter().zip(target) {
+                        changed |= self.subtype_terms(&a.term,&b.term,store,hier,control)?.is_changed();
                     }
-                    changed |= self.subtype_terms(&left.term, &right.term, store, hier, control)?.is_changed();
+                    if let R::Typed(bound) = tt {
+                        for entry in &source[target.len()..] {
+                            changed |= self.subtype_terms(&entry.term,bound,store,hier,control)?.is_changed();
+                        }
+                        if let R::Typed(source_bound) = st {
+                            changed |= self.subtype_terms(source_bound,bound,store,hier,control)?.is_changed();
+                        }
+                    }
                 }
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
@@ -5808,6 +6173,18 @@ impl InferenceSession {
                         }));
                     };
                     changed |= self.subtype_terms(&left_field.term, &right_field.term, store, hier, control)?.is_changed();
+                }
+                // A whole-row inference hole such as Record<_> is represented
+                // as an otherwise-empty Record whose tail is a row variable.
+                // Width subtyping alone would accept every concrete Record
+                // without ever solving that variable. Preserve the subtype
+                // checks above, but additionally equate the row hole with the
+                // exact concrete row so the annotation materializes to the
+                // initializer's shape.
+                if right.fields.is_empty()
+                    && matches!(right.tail, crate::checker::row_inference::InferenceRecordTail::Var(_))
+                {
+                    changed |= self.enqueue_record_row_equation(right, left).is_changed();
                 }
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
@@ -5864,7 +6241,9 @@ impl InferenceSession {
                 },
                 InferenceTerm::Tuple(elements),
             ) => {
-                let (tuple_pos, tuple_lab) = Self::inference_tuple_lanes(elements);
+                let Some((tuple_pos, tuple_lab)) = Self::inference_tuple_lanes(elements) else {
+                    return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch { left: Box::new(sub.clone()), right: Box::new(sup.clone()) }));
+                };
                 let mut changed = self.unify_terms(sub_pos, &tuple_pos, store)?.is_changed();
                 changed |= self.unify_terms(sub_lab, &tuple_lab, store)?.is_changed();
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
@@ -5876,7 +6255,9 @@ impl InferenceSession {
                     labeled: sup_lab,
                 },
             ) => {
-                let (tuple_pos, tuple_lab) = Self::inference_tuple_lanes(sub_elements);
+                let Some((tuple_pos, tuple_lab)) = Self::inference_tuple_lanes(sub_elements) else {
+                    return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch { left: Box::new(sub.clone()), right: Box::new(sup.clone()) }));
+                };
                 let mut changed = self.unify_terms(&tuple_pos, sup_pos, store)?.is_changed();
                 changed |= self.unify_terms(&tuple_lab, sup_lab, store)?.is_changed();
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
@@ -6053,15 +6434,15 @@ impl InferenceSession {
                 }
                 Ok(store.intersection(&member_tys))
             }
-            InferenceTerm::Tuple(elems) => {
-                let mut tuple_elems = Vec::with_capacity(elems.len());
-                for e in elems.iter() {
-                    tuple_elems.push(TupleTypeElement {
-                        label: e.label.clone(),
-                        ty: self.materialize(&e.term, store)?,
-                    });
+            InferenceTerm::Tuple(shape) => {
+                let mut elements = Vec::with_capacity(shape.elements.len());
+                for element in shape.iter() {
+                    elements.push(TupleTypeElement { label: element.label.clone(), ty: self.materialize(&element.term, store)? });
                 }
-                Ok(store.tuple(tuple_elems.into_boxed_slice()))
+                let positional = shape.positional_remainder.materialize(|term| self.materialize(term, store))?;
+                let labeled = shape.labeled_remainder.materialize(|term| self.materialize(term, store))?;
+                store.try_open_tuple(elements.into_boxed_slice(), positional, labeled)
+                    .map_err(|_| InferenceMaterializationFailure::InternalInvariant)
             }
             InferenceTerm::Callable(c) => {
                 let mut params = Vec::with_capacity(c.parameters.len());
@@ -6146,6 +6527,14 @@ impl InferenceSession {
                 }
                 store.type_pack(elem_tys.into_boxed_slice()).map_err(InferenceMaterializationFailure::Pack)
             }
+            InferenceTerm::OpenTypePack { fixed, remainder } => {
+                let mut fixed_tys = Vec::with_capacity(fixed.len());
+                for e in fixed.iter() {
+                    fixed_tys.push(self.materialize(e, store)?);
+                }
+                let remainder = remainder.materialize(|term| self.materialize(term, store))?;
+                store.open_type_pack(fixed_tys.into_boxed_slice(), remainder).map_err(InferenceMaterializationFailure::Pack)
+            }
             InferenceTerm::LabeledTypePack(elements) => {
                 let mut elem_tys = Vec::with_capacity(elements.len());
                 for e in elements.iter() {
@@ -6157,6 +6546,17 @@ impl InferenceSession {
                 store
                     .labeled_type_pack(elem_tys.into_boxed_slice())
                     .map_err(InferenceMaterializationFailure::Pack)
+            }
+            InferenceTerm::OpenLabeledTypePack { fixed, remainder } => {
+                let mut fixed_tys = Vec::with_capacity(fixed.len());
+                for e in fixed.iter() {
+                    fixed_tys.push(crate::types::store::LabeledTypePackElement {
+                        label: e.label.clone(),
+                        element: self.materialize(&e.term, store)?,
+                    });
+                }
+                let remainder = remainder.materialize(|term| self.materialize(term, store))?;
+                store.open_labeled_type_pack(fixed_tys.into_boxed_slice(), remainder).map_err(InferenceMaterializationFailure::Pack)
             }
             InferenceTerm::CompleteTypePack { positionals, labeled } => {
                 let pos = self.materialize(positionals, store)?;
@@ -6865,6 +7265,64 @@ mod tests {
         assert!(members.iter().any(|member| member == &InferenceTerm::Canonical(right)));
 
         assert_eq!(session.materialize(&term, &mut store).unwrap(), intersection);
+    }
+
+    #[test]
+    fn open_tuple_lanes_survive_solver_capture_and_reassembly() {
+        use crate::types::store::{AnonymousTupleRemainder, TupleTypeElement};
+
+        let mut store = TypeStore::new();
+        let positional_head = store.nominal(test_decl("SolverOpenPosHead"));
+        let positional_tail = store.nominal(test_decl("SolverOpenPosTail"));
+        let labeled_head = store.nominal(test_decl("SolverOpenLabelHead"));
+        let labeled_tail = store.nominal(test_decl("SolverOpenLabelTail"));
+        let open = store
+            .try_open_tuple(
+                vec![
+                    TupleTypeElement::unlabeled(positional_head),
+                    TupleTypeElement::labeled("field".into(), labeled_head),
+                ]
+                .into_boxed_slice(),
+                AnonymousTupleRemainder::Typed(positional_tail),
+                AnonymousTupleRemainder::Typed(labeled_tail),
+            )
+            .expect("open Tuple");
+
+        let session = InferenceSession::new();
+        let term = session.type_id_to_inference(open, &std::collections::HashMap::new(), &store);
+        let InferenceTerm::Tuple(shape) = term else {
+            panic!("canonical open Tuple must remain a Tuple shape in inference");
+        };
+        let (positionals, labeled) = InferenceSession::inference_tuple_lanes(&shape).expect("open lane capture");
+
+        let InferenceTerm::OpenTypePack { fixed, remainder } = &positionals else {
+            panic!("open positional Tuple lane must capture as OpenTypePack: {positionals:?}");
+        };
+        assert_eq!(fixed.as_ref(), &[InferenceTerm::Canonical(positional_head)]);
+        assert_eq!(
+            remainder.term(),
+            Some(&InferenceTerm::Canonical(positional_tail)),
+        );
+
+        let InferenceTerm::OpenLabeledTypePack { fixed, remainder } = &labeled else {
+            panic!("open labeled Tuple lane must capture as OpenLabeledTypePack: {labeled:?}");
+        };
+        assert_eq!(fixed.len(), 1);
+        assert_eq!(fixed[0].label.as_ref(), "field");
+        assert_eq!(fixed[0].term, InferenceTerm::Canonical(labeled_head));
+        assert_eq!(
+            remainder.term(),
+            Some(&InferenceTerm::Canonical(labeled_tail)),
+        );
+
+        let reconstructed = InferenceTerm::TupleFromPacks {
+            positionals: Box::new(positionals),
+            labeled: Box::new(labeled),
+        };
+        assert_eq!(
+            session.materialize(&reconstructed, &mut store).expect("materialize reconstructed open Tuple"),
+            open,
+        );
     }
 
     #[test]

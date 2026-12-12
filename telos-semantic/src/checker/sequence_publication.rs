@@ -3,7 +3,9 @@
 //! Solver progress is not acceptance. A locally ready owner must also wait for
 //! its actual ancestors; rejection removes only products using that evidence.
 
-use super::analysis::{SequenceLiteralResolution, SequenceLiteralResolutionIndex};
+use super::analysis::{
+    SequenceLiteralResolution, SequenceLiteralResolutionIndex, TupleConstructionResolution, TupleConstructionResolutionIndex,
+};
 use super::inference::{InferenceContextId, InferenceFrameId};
 use crate::identity::ExpressionId;
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,6 +33,7 @@ struct Owner {
 pub(crate) struct SequencePublication {
     owners: BTreeMap<PublicationOwner, Owner>,
     pending: BTreeMap<ExpressionId, (SequenceLiteralResolution, PublicationDependencies)>,
+    pending_tuples: BTreeMap<ExpressionId, (TupleConstructionResolution, PublicationDependencies)>,
     pub expression_dependencies: BTreeMap<ExpressionId, PublicationDependencies>,
 }
 
@@ -47,6 +50,10 @@ impl SequencePublication {
         self.pending
             .values()
             .any(|(_, dependencies)| dependencies.iter().any(|dependency| self.depends_on(*dependency, owner)))
+            || self
+                .pending_tuples
+                .values()
+                .any(|(_, dependencies)| dependencies.iter().any(|dependency| self.depends_on(*dependency, owner)))
     }
     pub fn register(&mut self, owner: PublicationOwner, parent: Option<PublicationOwner>) {
         self.owners.entry(owner).or_insert_with(|| Owner {
@@ -69,12 +76,28 @@ impl SequencePublication {
         self.flush(committed);
     }
 
+    pub fn stage_tuple(
+        &mut self,
+        resolution: TupleConstructionResolution,
+        dependencies: PublicationDependencies,
+        committed: &mut TupleConstructionResolutionIndex,
+    ) {
+        let expression = resolution.source_expression;
+        self.pending_tuples.insert(expression, (resolution, dependencies));
+        self.flush_tuples(committed);
+    }
+
     pub fn local_resolution(&self, expression: ExpressionId) -> Option<&SequenceLiteralResolution> {
         self.pending.get(&expression).map(|(resolution, _)| resolution)
     }
 
+    pub fn discard_sequence_literal(&mut self, expression: ExpressionId) {
+        self.pending.remove(&expression);
+    }
+
     pub fn discard_expression(&mut self, expression: ExpressionId) {
         self.pending.remove(&expression);
+        self.pending_tuples.remove(&expression);
     }
 
     pub fn locally_ready(&mut self, owner: PublicationOwner, committed: &mut SequenceLiteralResolutionIndex) {
@@ -105,7 +128,7 @@ impl SequencePublication {
     }
 
     pub fn has_pending(&self) -> bool {
-        !self.pending.is_empty()
+        !self.pending.is_empty() || !self.pending_tuples.is_empty()
     }
 
     fn accepted(&self, owner: &PublicationOwner) -> bool {
@@ -163,6 +186,66 @@ impl SequencePublication {
                 committed
                     .insert_source(expression, resolution)
                     .expect("checker sequence products are source mutable");
+            }
+        }
+    }
+
+    fn inference_independent_tuple_fallback(resolution: &TupleConstructionResolution) -> Option<TupleConstructionResolution> {
+        use super::analysis::{TupleConstructionContribution as C, TupleConstructionLabelEvidence as L};
+
+        if resolution.contributions.iter().any(|contribution| matches!(contribution, C::Expand { .. })) {
+            return None;
+        }
+
+        let mut fallback = resolution.clone();
+        fallback.result_type = None;
+        for contribution in fallback.contributions.iter_mut() {
+            match contribution {
+                C::Positional { value_type, .. } => *value_type = None,
+                C::Labeled { label, value_type, .. } => {
+                    *value_type = None;
+                    if let L::Exact {
+                        key_expression: Some(key_expression),
+                        ..
+                    } = label
+                    {
+                        *label = L::Runtime {
+                            key_expression: *key_expression,
+                        };
+                    }
+                }
+                C::Expand { .. } => unreachable!("expansions were rejected above"),
+            }
+        }
+        Some(fallback)
+    }
+
+    pub fn flush_tuples(&mut self, committed: &mut TupleConstructionResolutionIndex) {
+        let completed = self
+            .pending_tuples
+            .iter()
+            .filter_map(|(expression, (_, dependencies))| {
+                if dependencies.iter().any(|owner| self.rejected(owner)) {
+                    Some((*expression, false))
+                } else if dependencies.iter().all(|owner| self.accepted(owner)) {
+                    Some((*expression, true))
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        for (expression, accepted) in completed {
+            if let Some((resolution, _)) = self.pending_tuples.remove(&expression) {
+                let fallback = (!accepted).then(|| Self::inference_independent_tuple_fallback(&resolution)).flatten();
+                if accepted {
+                    committed
+                        .insert_source(expression, resolution)
+                        .expect("checker Tuple construction products are source mutable");
+                } else if let Some(fallback) = fallback {
+                    committed
+                        .insert_source(expression, fallback)
+                        .expect("checker Tuple runtime fallback products are source mutable");
+                }
             }
         }
     }
@@ -257,7 +340,10 @@ impl DeferredApplicationRequirements {
 
 #[cfg(test)]
 mod tests {
-    use super::super::analysis::{SequenceConstructionPlan, SequenceLiteralFamily};
+    use super::super::analysis::{
+        SequenceConstructionPlan, SequenceLiteralFamily, TupleConstructionContribution, TupleConstructionResolution,
+        TupleConstructionLabelEvidence, TupleExpansionAdmission,
+    };
     use super::*;
     use crate::identity::{BodyId, LocalExpressionId};
     use crate::types::id::TypeId;
@@ -279,6 +365,31 @@ mod tests {
         }
     }
 
+    fn tuple_resolution(index: u32) -> TupleConstructionResolution {
+        TupleConstructionResolution {
+            source_expression: ExpressionId::new(BodyId(0), LocalExpressionId(index)),
+            source_range: Default::default(),
+            result_type: Some(TypeId(0)),
+            contributions: Box::new([]),
+        }
+    }
+
+    fn expanding_tuple_resolution(index: u32) -> TupleConstructionResolution {
+        let expression = ExpressionId::new(BodyId(0), LocalExpressionId(index));
+        TupleConstructionResolution {
+            source_expression: expression,
+            source_range: Default::default(),
+            result_type: Some(TypeId(0)),
+            contributions: Box::new([TupleConstructionContribution::Expand {
+                source_range: Default::default(),
+                mode: telos_ast::ast::ExpansionMode::Positional,
+                value_expression: ExpressionId::new(BodyId(0), LocalExpressionId(index + 100)),
+                source_type: TypeId(1),
+                admission: TupleExpansionAdmission::Tuple,
+            }]),
+        }
+    }
+
     #[test]
     fn conjunction_waits_for_all_owners_and_rejection_preserves_independent_products() {
         let mut publication = SequencePublication::default();
@@ -291,6 +402,80 @@ mod tests {
         assert_eq!(committed.len(), 1);
         publication.reject(owner(1), &mut committed);
         assert_eq!(committed.keys().copied().collect::<Vec<_>>(), vec![resolution(2).source_expression]);
+        assert!(!publication.has_pending());
+    }
+
+    #[test]
+    fn tuple_products_preserve_inference_independent_runtime_authority() {
+        let mut publication = SequencePublication::default();
+        let mut sequences = SequenceLiteralResolutionIndex::new();
+        let mut tuples = TupleConstructionResolutionIndex::new();
+        publication.register(owner(1), None);
+
+        let key = ExpressionId::new(BodyId(0), LocalExpressionId(10));
+        let value = ExpressionId::new(BodyId(0), LocalExpressionId(11));
+        let mut staged = tuple_resolution(1);
+        staged.contributions = Box::new([
+            TupleConstructionContribution::Positional {
+                source_range: Default::default(), value_expression: value, value_type: Some(TypeId(1)),
+            },
+            TupleConstructionContribution::Labeled {
+                source_range: Default::default(),
+                label: TupleConstructionLabelEvidence::Exact { symbol: "literal".into(), key_expression: None },
+                value_expression: value, value_type: Some(TypeId(2)),
+            },
+            TupleConstructionContribution::Labeled {
+                source_range: Default::default(),
+                label: TupleConstructionLabelEvidence::Exact { symbol: "computed".into(), key_expression: Some(key) },
+                value_expression: value, value_type: Some(TypeId(3)),
+            },
+        ]);
+        publication.stage_tuple(staged, [owner(1)].into_iter().collect(), &mut tuples);
+        publication.stage_tuple(tuple_resolution(2), Default::default(), &mut tuples);
+        assert_eq!(tuples.keys().copied().collect::<Vec<_>>(), vec![tuple_resolution(2).source_expression]);
+        assert!(publication.has_pending());
+
+        publication.reject(owner(1), &mut sequences);
+        publication.flush_tuples(&mut tuples);
+        let fallback = tuples
+            .get(&tuple_resolution(1).source_expression)
+            .expect("rejected inference retains fixed Tuple runtime authority");
+        assert_eq!(fallback.result_type, None);
+        assert!(matches!(fallback.contributions.as_ref(), [
+            TupleConstructionContribution::Positional { value_type: None, .. },
+            TupleConstructionContribution::Labeled {
+                label: TupleConstructionLabelEvidence::Exact { symbol, key_expression: None }, value_type: None, ..
+            },
+            TupleConstructionContribution::Labeled {
+                label: TupleConstructionLabelEvidence::Runtime { key_expression }, value_type: None, ..
+            },
+        ] if symbol.as_ref() == "literal" && *key_expression == key));
+        assert!(tuples.contains_key(&tuple_resolution(2).source_expression));
+        assert!(!publication.has_pending());
+
+        publication.register(owner(3), None);
+        publication.stage_tuple(
+            tuple_resolution(3),
+            [owner(3)].into_iter().collect(),
+            &mut tuples,
+        );
+        publication.locally_ready(owner(3), &mut sequences);
+        publication.flush_tuples(&mut tuples);
+        assert_eq!(tuples.get(&tuple_resolution(3).source_expression).unwrap().result_type, Some(TypeId(0)));
+        assert!(!publication.has_pending());
+    }
+
+    #[test]
+    fn rejected_inference_never_fabricates_expansion_authority() {
+        let mut publication = SequencePublication::default();
+        let mut sequences = SequenceLiteralResolutionIndex::new();
+        let mut tuples = TupleConstructionResolutionIndex::new();
+        publication.register(owner(4), None);
+        let expanding = expanding_tuple_resolution(4);
+        publication.stage_tuple(expanding.clone(), [owner(4)].into_iter().collect(), &mut tuples);
+        publication.reject(owner(4), &mut sequences);
+        publication.flush_tuples(&mut tuples);
+        assert!(!tuples.contains_key(&expanding.source_expression));
         assert!(!publication.has_pending());
     }
 

@@ -95,6 +95,38 @@ impl TupleType {
     }
 }
 
+/// Borrowed interpretation of a canonical proper Tuple (including Unit).
+/// This is structural shape data, not executable projection authority.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TupleShapeRef<'a> {
+    pub positional_fixed: &'a [TupleTypeElement],
+    pub labeled_fixed: &'a [TupleTypeElement],
+    pub positional_tail: AnonymousTupleRemainder,
+    pub labeled_tail: AnonymousTupleRemainder,
+}
+
+impl<'a> TupleShapeRef<'a> {
+    fn empty() -> Self {
+        Self {
+            positional_fixed: &[],
+            labeled_fixed: &[],
+            positional_tail: AnonymousTupleRemainder::None,
+            labeled_tail: AnonymousTupleRemainder::None,
+        }
+    }
+
+    pub fn is_closed(self) -> bool {
+        self.positional_tail == AnonymousTupleRemainder::None && self.labeled_tail == AnonymousTupleRemainder::None
+    }
+
+    pub fn fixed(self, lane: TupleLane, index: u32) -> Option<&'a TupleTypeElement> {
+        match lane {
+            TupleLane::Positional => self.positional_fixed.get(index as usize),
+            TupleLane::Labeled => self.labeled_fixed.get(index as usize),
+        }
+    }
+}
+
 pub type PackTypeElement = TupleTypeElement;
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -182,6 +214,31 @@ pub struct AssociatedTypeProjection {
     pub subject: TypeId,
     pub trait_ref: TraitRef,
     pub requirement: AssociatedTypeRequirementId,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TupleLane {
+    Positional,
+    Labeled,
+}
+
+/// Failure before publishing a proper canonical Tuple form.
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum TupleFormationError {
+    #[error("tuple element {index} references unknown type {ty:?}")]
+    UnknownElementType { index: usize, ty: TypeId },
+    #[error("tuple element {index} ({ty:?}) has kind {kind:?}, expected proper type")]
+    InvalidElementKind { index: usize, ty: TypeId, kind: KindId },
+    #[error("positional tuple element {index} follows a labeled element")]
+    PositionalAfterLabel { index: usize },
+    #[error("duplicate tuple label: {0}")]
+    DuplicateLabel(Box<str>),
+    #[error("{lane:?} tuple remainder references unknown type {ty:?}")]
+    UnknownTailType { lane: TupleLane, ty: TypeId },
+    #[error("{lane:?} tuple remainder {ty:?} has kind {kind:?}, expected proper type")]
+    InvalidTailKind { lane: TupleLane, ty: TypeId, kind: KindId },
+    #[error("tuple fixed arity exceeds the encoded coordinate domain")]
+    EncodedArityOverflow,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
@@ -280,8 +337,20 @@ pub enum TypeData {
     SurfaceSelf(u32),
     /// Flat, ordered pack of types (kind TypePack).
     TypePack(Box<[TypeId]>),
+    /// Private open positional type-pack lane. This is kinded inference
+    /// machinery, not a proper public Pack identity.
+    OpenTypePack {
+        fixed: Box<[TypeId]>,
+        remainder: AnonymousTupleRemainder,
+    },
     /// Flat, ordered pack of labeled types (kind LabeledTypePack).
     LabeledTypePack(Box<[LabeledTypePackElement]>),
+    /// Private open labeled type-pack lane. Labels on the fixed prefix remain
+    /// ordered and exact; the remainder describes only later entries.
+    OpenLabeledTypePack {
+        fixed: Box<[LabeledTypePackElement]>,
+        remainder: AnonymousTupleRemainder,
+    },
     /// Exact type-level product of positional and labeled pack lanes.
     CompleteTypePack { positionals: TypeId, labeled: TypeId },
     /// Flat ordered composition of positional pack contributions.
@@ -1320,6 +1389,10 @@ impl TypeStore {
                 super::type_member::TypeMemberArgument::Const(super::type_member::ConstTerm::Int(value)) => {
                     super::type_member::TypeMemberArgument::Type(self.exact_int(value.clone()))
                 }
+                super::type_member::TypeMemberArgument::Type(ty) => match self.get(*ty) {
+                    TypeData::ConstInt(value) => super::type_member::TypeMemberArgument::Type(self.exact_int(value.clone())),
+                    _ => argument.clone(),
+                },
                 other => other.clone(),
             })
             .collect::<Vec<_>>()
@@ -2394,7 +2467,7 @@ impl TypeStore {
                 }
                 Err(BetaReductionError::UnboundVariable { .. }) => return Err(TypeApplicationError::MalformedLambda),
                 Err(BetaReductionError::Application(error)) => return Err(error),
-                Err(BetaReductionError::UnsupportedRecordRowArgument | BetaReductionError::RecordRowFormation(_) | BetaReductionError::PackFormation(_)) => {
+                Err(BetaReductionError::UnsupportedRecordRowArgument | BetaReductionError::RecordRowFormation(_) | BetaReductionError::PackFormation(_) | BetaReductionError::TupleFormation(_)) => {
                     return Err(TypeApplicationError::MalformedLambda);
                 }
             }
@@ -2463,46 +2536,116 @@ impl TypeStore {
         self.apply_static_form_with_arena(arena, origin, &arguments)
     }
 
-    /// Interns a closed tuple type with full validation.
+    /// Borrows the fixed lanes without cloning or allocating. Canonical
+    /// producers validate kinds and label uniqueness before publication.
+    /// Refuse malformed lane order even for legacy direct interning callers.
+    /// The partition is computed once per view; no fixed-slot proof follows
+    /// merely from acquiring this structural descriptor.
+    pub fn tuple_shape(&self, ty: TypeId) -> Option<TupleShapeRef<'_>> {
+        let data = self.try_get(ty)?;
+        if !self.is_proper_type(ty) {
+            return None;
+        }
+        match data {
+            TypeData::Unit => Some(TupleShapeRef::empty()),
+            TypeData::Tuple(tuple) => {
+                let split = tuple.elements.iter().position(|element| element.label.is_some()).unwrap_or(tuple.elements.len());
+                let (positional_fixed, labeled_fixed) = tuple.elements.split_at(split);
+                if labeled_fixed.iter().any(|element| element.label.is_none()) {
+                    return None;
+                }
+                let never = self.never();
+                if (tuple.elements.is_empty() && tuple.is_closed())
+                    || [tuple.positional_remainder, tuple.labeled_remainder].contains(&AnonymousTupleRemainder::Typed(never))
+                {
+                    return None;
+                }
+                Some(TupleShapeRef {
+                    positional_fixed,
+                    labeled_fixed,
+                    positional_tail: tuple.positional_remainder,
+                    labeled_tail: tuple.labeled_remainder,
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// Interns a closed tuple from trusted, validated inputs.
     pub fn tuple(&mut self, elements: Box<[TupleTypeElement]>) -> TypeId {
         self.open_tuple(elements, AnonymousTupleRemainder::None, AnonymousTupleRemainder::None)
     }
 
-    /// Interns a tuple type with optional lane remainders and full validation.
+    /// Checked closed Tuple formation for external producers.
+    pub fn try_tuple(&mut self, elements: Box<[TupleTypeElement]>) -> Result<TypeId, TupleFormationError> {
+        self.try_open_tuple(elements, AnonymousTupleRemainder::None, AnonymousTupleRemainder::None)
+    }
+
+    /// Interns a Tuple from trusted inputs, normalizing its remainder states.
+    /// Source and imported inputs should use the fallible entry point.
     pub fn open_tuple(
         &mut self,
         elements: Box<[TupleTypeElement]>,
         positional_remainder: AnonymousTupleRemainder,
         labeled_remainder: AnonymousTupleRemainder,
     ) -> TypeId {
-        if elements.is_empty() && positional_remainder == AnonymousTupleRemainder::None && labeled_remainder == AnonymousTupleRemainder::None {
-            return self.unit();
-        }
-        let mut seen_labels = std::collections::HashSet::new();
+        self.try_open_tuple(elements, positional_remainder, labeled_remainder)
+            .expect("invalid trusted tuple formation")
+    }
+
+    /// Validates the ordered fixed lanes and independently normalizes both
+    /// remainder states before publishing any canonical proper type.
+    pub fn try_open_tuple(
+        &mut self,
+        elements: Box<[TupleTypeElement]>,
+        positional_remainder: AnonymousTupleRemainder,
+        labeled_remainder: AnonymousTupleRemainder,
+    ) -> Result<TypeId, TupleFormationError> {
+        use AnonymousTupleRemainder as R;
+        use TupleFormationError as E;
+        u32::try_from(elements.len()).map_err(|_| E::EncodedArityOverflow)?;
+        let type_count = self.type_count();
+        let mut seen_labels = std::collections::HashSet::<&str>::new();
         let mut seen_labeled = false;
-        for elem in elements.iter() {
-            assert!(self.is_proper_type(elem.ty), "tuple element must be a proper type");
-            if let Some(ref l) = elem.label {
-                seen_labeled = true;
-                assert!(seen_labels.insert(l.clone()), "duplicate label in tuple: {}", l);
-            } else {
-                assert!(!seen_labeled, "unlabeled tuple element cannot follow labeled elements");
+        for (index, elem) in elements.iter().enumerate() {
+            if elem.ty.index() >= type_count {
+                return Err(E::UnknownElementType { index, ty: elem.ty });
+            }
+            let kind = self.kind_of(elem.ty);
+            if kind != KindId::TYPE {
+                return Err(E::InvalidElementKind { index, ty: elem.ty, kind });
+            }
+            match elem.label.as_deref() {
+                Some(label) => {
+                    seen_labeled = true;
+                    if !seen_labels.insert(label) {
+                        return Err(E::DuplicateLabel(label.into()));
+                    }
+                }
+                None if seen_labeled => return Err(E::PositionalAfterLabel { index }),
+                None => {}
             }
         }
-        if let AnonymousTupleRemainder::Typed(ty) = positional_remainder {
-            assert!(self.is_proper_type(ty), "tuple positional remainder element must be a proper type");
+
+        let normalize = |lane, remainder| match remainder {
+            R::Typed(ty) if ty.index() >= type_count => Err(E::UnknownTailType { lane, ty }),
+            R::Typed(ty) if !self.is_proper_type(ty) => Err(E::InvalidTailKind { lane, ty, kind: self.kind_of(ty) }),
+            R::Typed(ty) if ty == self.never() => Ok(R::None),
+            remainder => Ok(remainder),
+        };
+        let positional_remainder = normalize(TupleLane::Positional, positional_remainder)?;
+        let labeled_remainder = normalize(TupleLane::Labeled, labeled_remainder)?;
+        if elements.is_empty() && positional_remainder == R::None && labeled_remainder == R::None {
+            return Ok(self.unit());
         }
-        if let AnonymousTupleRemainder::Typed(ty) = labeled_remainder {
-            assert!(self.is_proper_type(ty), "tuple labeled remainder element must be a proper type");
-        }
-        self.intern_with_kind(
+        Ok(self.intern_with_kind(
             TypeData::Tuple(TupleType {
                 elements,
                 positional_remainder,
                 labeled_remainder,
             }),
             KindId::TYPE,
-        )
+        ))
     }
 
     /// Interns a closed proper Pack type with full validation.
@@ -2571,6 +2714,36 @@ impl TypeStore {
         Ok(self.intern_with_kind(TypeData::TypePack(elements), KindId::TYPE_PACK))
     }
 
+    /// Interns a private open positional type-pack lane.
+    ///
+    /// This carrier has kind TypePack but is never itself a proper value type.
+    /// A bottom typed remainder normalizes to the ordinary closed pack.
+    pub fn open_type_pack(
+        &mut self,
+        fixed: Box<[TypeId]>,
+        remainder: AnonymousTupleRemainder,
+    ) -> Result<TypeId, PackFormationError> {
+        for &elem in fixed.iter() {
+            if !self.is_proper_type(elem) {
+                return Err(PackFormationError::ElementNotProperType {
+                    ty: elem,
+                    kind: self.kind_of(elem),
+                });
+            }
+        }
+        let remainder = match remainder {
+            AnonymousTupleRemainder::Typed(ty) if !self.is_proper_type(ty) => {
+                return Err(PackFormationError::ElementNotProperType { ty, kind: self.kind_of(ty) });
+            }
+            AnonymousTupleRemainder::Typed(ty) if ty == self.never() => AnonymousTupleRemainder::None,
+            remainder => remainder,
+        };
+        if remainder == AnonymousTupleRemainder::None {
+            return self.type_pack(fixed);
+        }
+        Ok(self.intern_with_kind(TypeData::OpenTypePack { fixed, remainder }, KindId::TYPE_PACK))
+    }
+
     /// Interns a LabeledTypePack into the store after validation.
     pub fn labeled_type_pack(&mut self, elements: Box<[LabeledTypePackElement]>) -> Result<TypeId, PackFormationError> {
         let mut seen = std::collections::HashSet::new();
@@ -2586,6 +2759,40 @@ impl TypeStore {
             }
         }
         Ok(self.intern_with_kind(TypeData::LabeledTypePack(elements), KindId::LABELED_TYPE_PACK))
+    }
+
+    /// Interns a private open labeled type-pack lane.
+    pub fn open_labeled_type_pack(
+        &mut self,
+        fixed: Box<[LabeledTypePackElement]>,
+        remainder: AnonymousTupleRemainder,
+    ) -> Result<TypeId, PackFormationError> {
+        let mut seen = std::collections::HashSet::new();
+        for elem in fixed.iter() {
+            if !seen.insert(elem.label.clone()) {
+                return Err(PackFormationError::DuplicateLabel(elem.label.to_string()));
+            }
+            if !self.is_proper_type(elem.element) {
+                return Err(PackFormationError::ElementNotProperType {
+                    ty: elem.element,
+                    kind: self.kind_of(elem.element),
+                });
+            }
+        }
+        let remainder = match remainder {
+            AnonymousTupleRemainder::Typed(ty) if !self.is_proper_type(ty) => {
+                return Err(PackFormationError::ElementNotProperType { ty, kind: self.kind_of(ty) });
+            }
+            AnonymousTupleRemainder::Typed(ty) if ty == self.never() => AnonymousTupleRemainder::None,
+            remainder => remainder,
+        };
+        if remainder == AnonymousTupleRemainder::None {
+            return self.labeled_type_pack(fixed);
+        }
+        Ok(self.intern_with_kind(
+            TypeData::OpenLabeledTypePack { fixed, remainder },
+            KindId::LABELED_TYPE_PACK,
+        ))
     }
 
     /// Interns the exact two-lane type-level pack product.
@@ -2969,10 +3176,19 @@ impl TypeStore {
 
         let pos_data = self.get(positionals).clone();
         let lab_data = self.get(labeled).clone();
-        if let (TypeData::TypePack(pos_elems), TypeData::LabeledTypePack(lab_elems)) = (pos_data, lab_data) {
-            if pos_elems.is_empty() && lab_elems.is_empty() {
-                return Ok(self.unit());
-            }
+        let positional_lane = match pos_data {
+            TypeData::TypePack(fixed) => Some((fixed, AnonymousTupleRemainder::None)),
+            TypeData::OpenTypePack { fixed, remainder } => Some((fixed, remainder)),
+            _ => None,
+        };
+        let labeled_lane = match lab_data {
+            TypeData::LabeledTypePack(fixed) => Some((fixed, AnonymousTupleRemainder::None)),
+            TypeData::OpenLabeledTypePack { fixed, remainder } => Some((fixed, remainder)),
+            _ => None,
+        };
+        if let (Some((pos_elems, positional_remainder)), Some((lab_elems, labeled_remainder))) =
+            (positional_lane, labeled_lane)
+        {
             let mut elements = Vec::with_capacity(pos_elems.len() + lab_elems.len());
             for &elem in pos_elems.iter() {
                 elements.push(TupleTypeElement::unlabeled(elem));
@@ -2980,7 +3196,15 @@ impl TypeStore {
             for elem in lab_elems.iter() {
                 elements.push(TupleTypeElement::labeled(elem.label.clone(), elem.element));
             }
-            return Ok(self.tuple(elements.into_boxed_slice()));
+            return self
+                .try_open_tuple(elements.into_boxed_slice(), positional_remainder, labeled_remainder)
+                .map_err(|error| match error {
+                    TupleFormationError::DuplicateLabel(label) => PackFormationError::DuplicateLabel(label.to_string()),
+                    _ => PackFormationError::InvalidTuplePackComponent {
+                        ty: positionals,
+                        kind: KindId::TYPE_PACK,
+                    },
+                });
         }
 
         Ok(self.intern_with_kind(TypeData::TupleFromPacks { positionals, labeled }, KindId::TYPE))
@@ -3751,6 +3975,15 @@ impl TypeStore {
                 let elems = elements.iter().map(|&t| self.format_type(t)).collect::<Vec<_>>().join(", ");
                 format!("[{elems}]")
             }
+            TypeData::OpenTypePack { fixed, remainder } => {
+                let mut elems = fixed.iter().map(|&t| self.format_type(t)).collect::<Vec<_>>();
+                match remainder {
+                    AnonymousTupleRemainder::None => {}
+                    AnonymousTupleRemainder::Unconstrained => elems.push("*:".into()),
+                    AnonymousTupleRemainder::Typed(ty) => elems.push(format!("*: {}", self.format_type(*ty))),
+                }
+                format!("OpenTypePack([{}])", elems.join(", "))
+            }
             TypeData::LabeledTypePack(elements) => {
                 let elems = elements
                     .iter()
@@ -3758,6 +3991,18 @@ impl TypeStore {
                     .collect::<Vec<_>>()
                     .join(", ");
                 format!("[{elems}]")
+            }
+            TypeData::OpenLabeledTypePack { fixed, remainder } => {
+                let mut elems = fixed
+                    .iter()
+                    .map(|e| format!("{}: {}", e.label, self.format_type(e.element)))
+                    .collect::<Vec<_>>();
+                match remainder {
+                    AnonymousTupleRemainder::None => {}
+                    AnonymousTupleRemainder::Unconstrained => elems.push("**:".into()),
+                    AnonymousTupleRemainder::Typed(ty) => elems.push(format!("**: {}", self.format_type(*ty))),
+                }
+                format!("OpenLabeledTypePack([{}])", elems.join(", "))
             }
             TypeData::CompleteTypePack { positionals, labeled } => {
                 format!("CompleteTypePack({}, {})", self.format_type(*positionals), self.format_type(*labeled))
@@ -4172,6 +4417,14 @@ impl TypeStore {
                         super::type_member::TypeMemberArgument::Const(_) => false,
                     })
             }
+            TypeData::OpenTypePack { fixed, remainder } => {
+                fixed.iter().any(|&element| self.contains_type_parameter(element, target))
+                    || matches!(remainder, AnonymousTupleRemainder::Typed(ty) if self.contains_type_parameter(*ty, target))
+            }
+            TypeData::OpenLabeledTypePack { fixed, remainder } => {
+                fixed.iter().any(|element| self.contains_type_parameter(element.element, target))
+                    || matches!(remainder, AnonymousTupleRemainder::Typed(ty) if self.contains_type_parameter(*ty, target))
+            }
             TypeData::CompleteTypePack { positionals, labeled } | TypeData::TupleFromPacks { positionals, labeled } => {
                 self.contains_type_parameter(*positionals, target) || self.contains_type_parameter(*labeled, target)
             }
@@ -4246,6 +4499,14 @@ impl TypeStore {
                         .arguments
                         .iter()
                         .any(|&argument| self.contains_any_type_parameter(argument))
+            }
+            TypeData::OpenTypePack { fixed, remainder } => {
+                fixed.iter().any(|&element| self.contains_any_type_parameter(element))
+                    || matches!(remainder, AnonymousTupleRemainder::Typed(ty) if self.contains_any_type_parameter(*ty))
+            }
+            TypeData::OpenLabeledTypePack { fixed, remainder } => {
+                fixed.iter().any(|element| self.contains_any_type_parameter(element.element))
+                    || matches!(remainder, AnonymousTupleRemainder::Typed(ty) if self.contains_any_type_parameter(*ty))
             }
             TypeData::CompleteTypePack { positionals, labeled } => self.contains_any_type_parameter(*positionals) || self.contains_any_type_parameter(*labeled),
             TypeData::TypePackConcat(segments) | TypeData::LabeledTypePackConcat(segments) => {
@@ -4413,6 +4674,69 @@ mod tests {
     fn empty_tuple_normalizes_to_unit() {
         let mut store = TypeStore::new();
         assert_eq!(store.tuple(Box::new([])), store.unit());
+    }
+
+    #[test]
+    fn open_kinded_lanes_reassemble_exact_open_tuple_shape() {
+        let mut store = TypeStore::new();
+        let positional_head = store.nominal(test_decl("OpenLanePosHead"));
+        let positional_tail = store.nominal(test_decl("OpenLanePosTail"));
+        let labeled_head = store.nominal(test_decl("OpenLaneLabelHead"));
+        let labeled_tail = store.nominal(test_decl("OpenLaneLabelTail"));
+
+        let positionals = store
+            .open_type_pack(
+                vec![positional_head].into_boxed_slice(),
+                AnonymousTupleRemainder::Typed(positional_tail),
+            )
+            .expect("open positional lane");
+        let labeled = store
+            .open_labeled_type_pack(
+                vec![LabeledTypePackElement {
+                    label: "name".into(),
+                    element: labeled_head,
+                }]
+                .into_boxed_slice(),
+                AnonymousTupleRemainder::Typed(labeled_tail),
+            )
+            .expect("open labeled lane");
+
+        assert_eq!(store.kind_of(positionals), KindId::TYPE_PACK);
+        assert_eq!(store.kind_of(labeled), KindId::LABELED_TYPE_PACK);
+
+        let assembled = store.tuple_from_packs(positionals, labeled).expect("open Tuple from kinded lanes");
+        let expected = store
+            .try_open_tuple(
+                vec![
+                    TupleTypeElement::unlabeled(positional_head),
+                    TupleTypeElement::labeled("name".into(), labeled_head),
+                ]
+                .into_boxed_slice(),
+                AnonymousTupleRemainder::Typed(positional_tail),
+                AnonymousTupleRemainder::Typed(labeled_tail),
+            )
+            .expect("canonical open Tuple");
+        assert_eq!(assembled, expected);
+
+        let TypeData::Tuple(tuple) = store.get(assembled) else {
+            panic!("open kinded lanes must materialize as a proper Tuple");
+        };
+        assert_eq!(tuple.positional_remainder, AnonymousTupleRemainder::Typed(positional_tail));
+        assert_eq!(tuple.labeled_remainder, AnonymousTupleRemainder::Typed(labeled_tail));
+    }
+
+    #[test]
+    fn open_kinded_lane_bottom_tail_normalizes_closed() {
+        let mut store = TypeStore::new();
+        let head = store.nominal(test_decl("OpenLaneClosedHead"));
+        let never = store.never();
+        let positionals = store
+            .open_type_pack(
+                vec![head].into_boxed_slice(),
+                AnonymousTupleRemainder::Typed(never),
+            )
+            .expect("bottom tail normalizes");
+        assert!(matches!(store.get(positionals), TypeData::TypePack(elements) if elements.as_ref() == [head]));
     }
 
     #[test]

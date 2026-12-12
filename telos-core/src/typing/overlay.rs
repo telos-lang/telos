@@ -253,13 +253,70 @@ pub(crate) trait RuntimeTypeOverlaySink {
     fn type_ref(&mut self, node: RuntimeOverlayTypeNode) -> RuntimeTypeRef;
 }
 
-fn canonicalize_type_node(node: &mut RuntimeOverlayTypeNode) {
-    match node {
-        RuntimeOverlayTypeNode::Pack(elements) | RuntimeOverlayTypeNode::OpenPack { elements, .. } => {
-            elements.sort_by(|left, right| left.label.cmp(&right.label));
-        }
-        _ => {}
+/// Exact ordered fixed topology. No sorting of Tuple labels.
+pub(crate) fn ordered_tuple_labels_valid<'a>(labels: impl ExactSizeIterator<Item = Option<&'a str>>) -> bool {
+    if u32::try_from(labels.len()).is_err() {
+        return false;
     }
+    let mut seen = std::collections::HashSet::new();
+    for label in labels {
+        match label {
+            Some(label) if seen.insert(label) => {}
+            Some(_) => return false,
+            None if seen.is_empty() => {}
+            None => return false,
+        }
+    }
+    true
+}
+
+/// Local normalization applies to direct and transactional interners.
+/// Base references require the checked context boundary (registry access).
+fn canonicalize_type_node<'a>(
+    node: &mut RuntimeOverlayTypeNode,
+    mut lookup: impl FnMut(RuntimeOverlayTypeId) -> Option<&'a RuntimeOverlayTypeNode>,
+) -> Option<()> {
+    use RuntimeOverlayTypeNode as N;
+    use RuntimePackRemainder as R;
+    let (elements, positional, labeled) = match node {
+        N::Pack(elements) | N::OpenPack { elements, .. } => {
+            elements.sort_by(|left, right| left.label.cmp(&right.label));
+            return Some(());
+        }
+        N::Tuple(elements) => (elements, R::None, R::None),
+        N::OpenTuple { elements, positional_remainder, labeled_remainder } =>
+            (elements, *positional_remainder, *labeled_remainder),
+        _ => return Some(()),
+    };
+    if !ordered_tuple_labels_valid(elements.iter().map(|e| e.label.as_deref())) {
+        return None;
+    }
+    let mut check = |ty| match ty {
+        RuntimeTypeRef::Base { .. } => Some(false),
+        RuntimeTypeRef::Overlay(id) => match lookup(id)? {
+            N::TypePack(_) | N::LabeledTypePack(_) | N::CompleteTypePack { .. } |
+            N::TypeLambda { .. } => None,
+            N::Special(name) if name.as_ref() == "Never" => Some(true),
+            _ => Some(false),
+        },
+    };
+    for element in elements.iter() {
+        check(element.ty)?;
+    }
+    let mut normalize = |tail| match tail {
+        R::Typed(ty) => Some(if check(ty)? { R::None } else { R::Typed(ty) }),
+        other => Some(other),
+    };
+    let positional = normalize(positional)?;
+    let labeled = normalize(labeled)?;
+    if positional == R::None && labeled == R::None {
+        *node = if elements.is_empty() { N::Special("Unit".into()) }
+                else { N::Tuple(std::mem::take(elements)) };
+    } else if let N::OpenTuple { positional_remainder, labeled_remainder, .. } = node {
+        *positional_remainder = positional;
+        *labeled_remainder = labeled;
+    }
+    Some(())
 }
 
 /// Append-only transaction for type nodes produced by one runtime typing
@@ -285,14 +342,18 @@ impl RuntimeTypingOverlayTypeDelta {
 
 impl RuntimeTypeOverlaySink for RuntimeTypingOverlayTypeTransaction<'_> {
     fn type_ref(&mut self, mut node: RuntimeOverlayTypeNode) -> RuntimeTypeRef {
-        canonicalize_type_node(&mut node);
+        canonicalize_type_node(&mut node, |id| {
+            let index = id.0 as usize;
+            if index < self.base_len { self.base.type_node(id) }
+            else { self.types.get(index - self.base_len) }
+        }).expect("invalid trusted runtime Tuple transaction");
         if let Some(&id) = self.base.type_interner.get(&node) {
             return RuntimeTypeRef::Overlay(id);
         }
         if let Some(&id) = self.interner.get(&node) {
             return RuntimeTypeRef::Overlay(id);
         }
-        let id = RuntimeOverlayTypeId((self.base_len + self.types.len()) as u32);
+        let id = RuntimeOverlayTypeId(u32::try_from(self.base_len.checked_add(self.types.len()).expect("runtime overlay capacity")).expect("runtime overlay capacity"));
         self.types.push(node.clone());
         self.interner.insert(node, id);
         RuntimeTypeRef::Overlay(id)
@@ -329,15 +390,19 @@ impl RuntimeTypingOverlay {
         Self::default()
     }
 
-    pub fn intern_type(&mut self, mut node: RuntimeOverlayTypeNode) -> RuntimeOverlayTypeId {
-        canonicalize_type_node(&mut node);
+    pub fn intern_type(&mut self, node: RuntimeOverlayTypeNode) -> RuntimeOverlayTypeId {
+        self.try_intern_type(node).expect("invalid trusted runtime Tuple formation")
+    }
+
+    pub(crate) fn try_intern_type(&mut self, mut node: RuntimeOverlayTypeNode) -> Option<RuntimeOverlayTypeId> {
+        canonicalize_type_node(&mut node, |id| self.type_node(id))?;
         if let Some(&id) = self.type_interner.get(&node) {
-            return id;
+            return Some(id);
         }
-        let id = RuntimeOverlayTypeId(self.types.len() as u32);
+        let id = RuntimeOverlayTypeId(u32::try_from(self.types.len()).ok()?);
         self.types.push(node.clone());
         self.type_interner.insert(node, id);
-        id
+        Some(id)
     }
 
     pub fn type_ref(&mut self, node: RuntimeOverlayTypeNode) -> RuntimeTypeRef {
@@ -364,8 +429,8 @@ impl RuntimeTypingOverlay {
             "runtime typing overlay changed while a type transaction was active"
         );
         crate::perf_counter!(telos_observability::PerfCounter::RuntimeOverlayTypeNodesCommitted, delta.types.len());
-        for mut node in delta.types {
-            canonicalize_type_node(&mut node);
+        for node in delta.types {
+            // Already normalized against the base and preceding staged nodes.
             if self.type_interner.contains_key(&node) {
                 // The transaction assigns IDs against an unchanged append-only
                 // base, so a pre-existing node here would invalidate the IDs
@@ -400,6 +465,39 @@ impl RuntimeTypingOverlay {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stable_tuple_overlay_checked_and_transactional_formation() {
+        use RuntimeOverlayTypeNode as N;
+        use RuntimePackRemainder as R;
+        let mut overlay = RuntimeTypingOverlay::new();
+        let unit = overlay.type_ref(N::Special("Unit".into()));
+        let never = overlay.type_ref(N::Special("Never".into()));
+        let pack = overlay.type_ref(N::TypePack(Box::new([])));
+        assert_eq!(overlay.type_ref(N::Tuple(Box::new([]))), unit);
+        assert_eq!(overlay.type_ref(N::OpenTuple { elements: Box::new([]), positional_remainder: R::Typed(never), labeled_remainder: R::None }), unit);
+        let element = |label: Option<&str>, ty| RuntimeTupleElement { label: label.map(Into::into), ty };
+        let before = overlay.types.len();
+        for elements in [
+            vec![element(Some("x"), unit), element(None, unit)].into_boxed_slice(),
+            vec![element(Some("x"), unit), element(Some("x"), unit)].into_boxed_slice(),
+            vec![element(None, pack)].into_boxed_slice(),
+            vec![element(None, RuntimeTypeRef::Overlay(RuntimeOverlayTypeId(u32::MAX)))].into_boxed_slice(),
+        ] {
+            assert!(overlay.try_intern_type(N::Tuple(elements)).is_none());
+        }
+        assert_eq!(overlay.types.len(), before);
+        let fixed = Box::new([element(Some("z"), never), element(Some("a"), unit)]);
+        let closed = overlay.type_ref(N::Tuple(fixed.clone()));
+        let mut tx = overlay.type_transaction();
+        assert_eq!(tx.type_ref(N::OpenTuple { elements: fixed, positional_remainder: R::Typed(never), labeled_remainder: R::None }), closed);
+        let any = tx.type_ref(N::Special("Any".into()));
+        let staged = tx.type_ref(N::Tuple(Box::new([element(None, any)])));
+        let delta = tx.finish();
+        overlay.commit_type_delta(delta);
+        let RuntimeTypeRef::Overlay(id) = staged else { panic!("expected overlay") };
+        assert!(matches!(overlay.type_node(id), Some(N::Tuple(elements)) if elements[0].ty == any));
+    }
 
     #[test]
     fn type_transaction_preserves_ids_and_commits_only_new_nodes() {

@@ -352,6 +352,20 @@ fn materialize_type_inner(
                 .type_pack(elements.into_boxed_slice())
                 .map_err(|_| TypeMaterializationError::TypeApplication)
         }
+        TypeData::OpenTypePack { fixed, remainder } => {
+            let fixed = fixed
+                .iter()
+                .map(|&elem| materialize_type_inner(store, elem, instantiation, row_mode, visiting_rows))
+                .collect::<Result<Vec<_>, TypeMaterializationError>>()?;
+            let remainder = match remainder {
+                AnonymousTupleRemainder::Typed(t) => AnonymousTupleRemainder::Typed(
+                    materialize_type_inner(store, t, instantiation, row_mode, visiting_rows)?
+                ),
+                remainder => remainder,
+            };
+            store.open_type_pack(fixed.into_boxed_slice(), remainder)
+                .map_err(|_| TypeMaterializationError::TypeApplication)
+        }
         TypeData::LabeledTypePack(elements) => {
             let elements = elements
                 .iter()
@@ -364,6 +378,25 @@ fn materialize_type_inner(
                 .collect::<Result<Vec<_>, TypeMaterializationError>>()?;
             store
                 .labeled_type_pack(elements.into_boxed_slice())
+                .map_err(|_| TypeMaterializationError::TypeApplication)
+        }
+        TypeData::OpenLabeledTypePack { fixed, remainder } => {
+            let fixed = fixed
+                .iter()
+                .map(|elem| {
+                    Ok(crate::types::store::LabeledTypePackElement {
+                        label: elem.label.clone(),
+                        element: materialize_type_inner(store, elem.element, instantiation, row_mode, visiting_rows)?,
+                    })
+                })
+                .collect::<Result<Vec<_>, TypeMaterializationError>>()?;
+            let remainder = match remainder {
+                AnonymousTupleRemainder::Typed(t) => AnonymousTupleRemainder::Typed(
+                    materialize_type_inner(store, t, instantiation, row_mode, visiting_rows)?
+                ),
+                remainder => remainder,
+            };
+            store.open_labeled_type_pack(fixed.into_boxed_slice(), remainder)
                 .map_err(|_| TypeMaterializationError::TypeApplication)
         }
         TypeData::Pack(pack) => {

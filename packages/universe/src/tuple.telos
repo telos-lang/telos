@@ -37,11 +37,11 @@ export intrinsic data Tuple<***Es>(***Es)
 
 /// Immutable fixed-arity product collection.
 impl<***Es> Tuple<***Es> {
-  intrinsic type Positionals: TypePack
+  intrinsic type Positionals: Type
 
-  intrinsic type Labeled: LabeledTypePack
+  intrinsic type Labeled: Type
 
-  intrinsic type Entries: CompleteTypePack
+  intrinsic type Entries: Type
 
   intrinsic type Element: Type
 
@@ -80,12 +80,12 @@ impl<***Es> Tuple<***Es> {
   /// Returns the tuple's positional elements as a tuple.
   ///
   /// @returns A tuple containing positional elements in order.
-  internal native rawPositionals -> Tuple<*Tuple<***Es>::Positionals>
+  internal native rawPositionals -> Tuple<***Es>::Positionals
 
   /// Returns the tuple's labeled elements as a tuple.
   ///
   /// @returns A tuple containing labeled elements in order.
-  internal native rawLabeled -> Tuple<**Tuple<***Es>::Labeled>
+  internal native rawLabeled -> Tuple<***Es>::Labeled
 
   /// Slice bounds determine the result Tuple shape at runtime.
   ///
@@ -99,21 +99,33 @@ impl<***Es> Tuple<***Es> {
   /// @returns The tuple size.
   size -> Int = self.rawSize
 
+  /// Number of entries addressable in the positional lane.
+  positionalSize -> Int = self.rawPositionalSize
+
+  /// Number of insertion-ordered labels accepted by labelAt.
+  labeledSize -> Int = self.rawSize - self.rawPositionalSize
+
   /// Returns the positional elements as a tuple.
   ///
   /// @returns The positional elements in order.
-  positionals -> Tuple<*Tuple<***Es>::Positionals> = self.rawPositionals
+  positionals -> Tuple<***Es>::Positionals = self.rawPositionals
 
   /// Returns the labeled elements as a tuple.
   ///
   /// @returns The labeled elements in order.
-  labeled -> Tuple<**Tuple<***Es>::Labeled> = self.rawLabeled
+  labeled -> Tuple<***Es>::Labeled = self.rawLabeled
 
   /// Returns the label at insertion-ordered position `index`.
   ///
   /// @param index Zero-based labeled-element position.
   /// @returns The label at that position.
-  labelAt(_ index: Int) -> Symbol = self.rawLabelAt(index)
+  /// @raises IndexError — When the labeled-element position is out of range.
+  labelAt(_ index: Int) -> Symbol {
+    if index < 0 or index >= self.labeledSize {
+      throw IndexError("Tuple label index out of range")
+    }
+    return self.rawLabelAt(index)
+  }
 
   /// Returns the first element, or `None` for an empty tuple.
   ///
@@ -149,22 +161,14 @@ impl<***Es> Tuple<***Es> {
   ///
   /// @param i Zero-based index, or a negative index relative to the tuple's end.
   /// @returns The element when the index is in range, otherwise `None`.
-  at(_ i: Int) -> Option<Tuple<***Es>::Element> {
-    let mut len = self.size
-    let mut index = i
-    if index < 0 { index = len + index }
-    if index >= 0 and index < len {
-      return Some(self.rawAt(index))
-    }
-    return None
-  }
+  native at(_ i: Int) -> Option<Tuple<***Es>::Element>
 
   /// Finds the position for a labeled element.
   ///
   /// @param sym Label to find.
   /// @returns Its element index, or `None` when absent.
   private findLabel(_ sym: Symbol) -> Option<Int> {
-    let mut num_labeled = self.size - self.rawPositionalSize
+    let mut num_labeled = self.labeledSize
     let mut i = 0
     while i < num_labeled {
       if self.rawLabelAt(i) == sym {

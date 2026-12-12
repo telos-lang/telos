@@ -1328,6 +1328,15 @@ pub fn query_bootstrap_trait_header(
     header: Arc<crate::traits::TraitHeader>,
     store: &TypeStore,
 ) -> QueryOutcome<Arc<crate::traits::TraitHeader>> {
+    query_bootstrap_trait_header_with_dependencies(db, header, store, Vec::new())
+}
+
+pub fn query_bootstrap_trait_header_with_dependencies(
+    db: &mut SemanticDb,
+    header: Arc<crate::traits::TraitHeader>,
+    store: &TypeStore,
+    dependencies: Vec<DependencyEdge>,
+) -> QueryOutcome<Arc<crate::traits::TraitHeader>> {
     let query_start = Instant::now();
     let key = QueryKey::TraitHeader(header.declaration.clone());
     let input_fingerprint = crate::db::fingerprint::trait_header_input_fingerprint(&header, store);
@@ -1347,7 +1356,7 @@ pub fn query_bootstrap_trait_header(
         input_fingerprint,
         crate::db::fingerprint::trait_header_product_fingerprint(&header, store),
         SemanticProduct::TraitHeader(header.clone()),
-        Vec::new(),
+        dependencies,
     ) {
         return query_failure(db, key, error);
     }
@@ -1553,6 +1562,15 @@ pub fn query_data_declaration(
     product: Arc<crate::db::product::DataDeclarationProduct>,
     store: &TypeStore,
 ) -> QueryOutcome<Arc<crate::db::product::DataDeclarationProduct>> {
+    query_data_declaration_with_dependencies(db, product, store, Vec::new())
+}
+
+pub fn query_data_declaration_with_dependencies(
+    db: &mut SemanticDb,
+    product: Arc<crate::db::product::DataDeclarationProduct>,
+    store: &TypeStore,
+    dependencies: Vec<DependencyEdge>,
+) -> QueryOutcome<Arc<crate::db::product::DataDeclarationProduct>> {
     let query_start = Instant::now();
     let key = QueryKey::DataDeclaration(product.info.owner.clone());
     let input_fingerprint = crate::db::fingerprint::data_declaration_input_fingerprint(&product, store);
@@ -1573,7 +1591,7 @@ pub fn query_data_declaration(
         input_fingerprint,
         product_fingerprint,
         SemanticProduct::DataDeclaration(product.clone()),
-        Vec::new(),
+        dependencies,
     ) {
         return query_failure(db, key, error);
     }
@@ -1584,6 +1602,15 @@ pub fn query_enum_declaration(
     db: &mut SemanticDb,
     product: Arc<crate::db::product::EnumDeclarationProduct>,
     store: &TypeStore,
+) -> QueryOutcome<Arc<crate::db::product::EnumDeclarationProduct>> {
+    query_enum_declaration_with_dependencies(db, product, store, Vec::new())
+}
+
+pub fn query_enum_declaration_with_dependencies(
+    db: &mut SemanticDb,
+    product: Arc<crate::db::product::EnumDeclarationProduct>,
+    store: &TypeStore,
+    dependencies: Vec<DependencyEdge>,
 ) -> QueryOutcome<Arc<crate::db::product::EnumDeclarationProduct>> {
     let query_start = Instant::now();
     let key = QueryKey::EnumDeclaration(product.info.owner.clone());
@@ -1605,7 +1632,7 @@ pub fn query_enum_declaration(
         input_fingerprint,
         product_fingerprint,
         SemanticProduct::EnumDeclaration(product.clone()),
-        Vec::new(),
+        dependencies,
     ) {
         return query_failure(db, key, error);
     }
@@ -1650,6 +1677,15 @@ pub fn query_type_member_declaration(
     unit: Option<&ParsedModuleUnit>,
     product: Arc<crate::db::product::TypeMemberDeclarationProduct>,
 ) -> QueryOutcome<Arc<crate::db::product::TypeMemberDeclarationProduct>> {
+    query_type_member_declaration_with_dependencies(db, unit, product, Vec::new())
+}
+
+pub fn query_type_member_declaration_with_dependencies(
+    db: &mut SemanticDb,
+    unit: Option<&ParsedModuleUnit>,
+    product: Arc<crate::db::product::TypeMemberDeclarationProduct>,
+    dependencies: Vec<DependencyEdge>,
+) -> QueryOutcome<Arc<crate::db::product::TypeMemberDeclarationProduct>> {
     let query_start = Instant::now();
     let key = QueryKey::TypeMemberDeclaration(product.id.clone());
     let input_fingerprint = crate::db::fingerprint::type_member_declaration_input_fingerprint(unit, &product);
@@ -1670,7 +1706,7 @@ pub fn query_type_member_declaration(
         input_fingerprint,
         product_fingerprint,
         SemanticProduct::TypeMemberDeclaration(product.clone()),
-        Vec::new(),
+        dependencies,
     ) {
         return query_failure(db, key, error);
     }
@@ -1864,6 +1900,19 @@ pub fn query_static_constant(
     inputs: &FormalQueryInputs<'_>,
     type_store: &mut TypeStore,
 ) -> QueryOutcome<Arc<crate::static_constant::StaticConstantProduct>> {
+    query_static_constant_with_execution_dependencies(db, product, value_store, inputs, type_store, &std::collections::BTreeSet::new())
+}
+
+/// Static evaluation may execute checked source callables. These are local
+/// execution dependencies, not reusable imported StaticConstant roots.
+pub(crate) fn query_static_constant_with_execution_dependencies(
+    db: &mut SemanticDb,
+    product: Arc<crate::static_constant::StaticConstantProduct>,
+    value_store: &crate::static_value::StaticValueStore,
+    inputs: &FormalQueryInputs<'_>,
+    type_store: &mut TypeStore,
+    execution_dependencies: &std::collections::BTreeSet<CallableId>,
+) -> QueryOutcome<Arc<crate::static_constant::StaticConstantProduct>> {
     let query_start = Instant::now();
     match &product.outcome {
         crate::static_eval::StaticEvalOutcome::Cancelled => return QueryOutcome::Cancelled,
@@ -1874,7 +1923,14 @@ pub fn query_static_constant(
     }
     let key = QueryKey::StaticConstant(product.id.clone());
     let input_fingerprint = product.checked.as_ref().map_or(crate::db::key::InputFingerprint::ZERO, |c| c.input_fingerprint);
-    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
+    let retained_execution_frontier = db.index().dependencies_of(&key).into_iter().flatten()
+        .filter_map(|edge| match &edge.dependency {
+            QueryKey::CallableBody(callable) => Some(callable.clone()),
+            _ => None,
+        })
+        .collect::<std::collections::BTreeSet<_>>();
+    let execution_frontier_matches = &retained_execution_frontier == execution_dependencies;
+    if execution_frontier_matches && validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_static_constant()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -1949,6 +2005,15 @@ pub fn query_static_constant(
             }
         }
     }
+    for callable in execution_dependencies {
+        let dependency = QueryKey::CallableBody(callable.clone());
+        if !db.is_current(&dependency) {
+            return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(dependency)));
+        }
+        if let Err(error) = db.record_dependency(&mut recorder, dependency) {
+            return query_failure(db, key, error);
+        }
+    }
     let dependencies = recorder.finish();
     let product_fingerprint = match crate::db::fingerprint::static_constant_product_fingerprint(&product, value_store, type_store, &inputs.linked.universe) {
         Ok(fingerprint) => fingerprint,
@@ -1975,6 +2040,17 @@ pub fn query_static_definition(
     values: &crate::static_value::StaticValueStore,
     projects: &telos_modules::ProjectUniverse,
 ) -> QueryOutcome<Arc<crate::static_definition::StaticDefinitionProduct>> {
+    query_static_definition_with_dependencies(db, product, store, values, projects, Vec::new())
+}
+
+pub fn query_static_definition_with_dependencies(
+    db: &mut SemanticDb,
+    product: Arc<crate::static_definition::StaticDefinitionProduct>,
+    store: &TypeStore,
+    values: &crate::static_value::StaticValueStore,
+    projects: &telos_modules::ProjectUniverse,
+    dependencies: Vec<DependencyEdge>,
+) -> QueryOutcome<Arc<crate::static_definition::StaticDefinitionProduct>> {
     let query_start = Instant::now();
     let key = QueryKey::StaticDefinition(product.definition.id.clone());
     let input_fingerprint = crate::db::fingerprint::static_definition_input_fingerprint(&product, store);
@@ -1999,7 +2075,7 @@ pub fn query_static_definition(
         input_fingerprint,
         product_fingerprint,
         SemanticProduct::StaticDefinition(product.clone()),
-        Vec::new(),
+        dependencies,
     ) {
         return query_failure(db, key, error);
     }
@@ -3664,17 +3740,21 @@ pub(crate) fn refresh_generic_conformance_root_for_settlement(
 }
 
 /// The cached replay boundary distinguishes valid observations from a frontier
-/// that must be reconstructed. Temporary unavailability remains a Blocked
-/// outcome, not evidence that an admitted conformance has disappeared.
+/// that must be reconstructed. Temporary unavailability of an exact body
+/// owner remains Blocked, not evidence that the observed owner has disappeared.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum CachedFormalDependencyReplay {
     Replayed,
     RequiresRecomputation,
 }
 
-/// Body replay has a dedicated scheduler for admitted conformance heads.
+/// Body replay exposes exact conformance-dispatch and static-constant owners
+/// when their providers are temporarily unavailable, so the session can wait
+/// on the selected owner instead of treating it as an untracked suppression.
 fn attribute_body_dispatch_block(reason: BlockReason, dependency: &QueryKey) -> BlockReason {
-    if matches!(reason, BlockReason::SuppressedDependency) && matches!(dependency, QueryKey::ConformanceDispatch(_)) {
+    if matches!(reason, BlockReason::SuppressedDependency)
+        && matches!(dependency, QueryKey::ConformanceDispatch(_) | QueryKey::StaticConstant(_))
+    {
         BlockReason::UnavailableSemanticOwner(Box::new(dependency.clone()))
     } else {
         reason
@@ -3682,9 +3762,10 @@ fn attribute_body_dispatch_block(reason: BlockReason, dependency: &QueryKey) -> 
 }
 
 /// Replays retained dependencies without discarding the old graph. A retired
-/// exact conformance head cannot become Ready in this admission universe.
-/// Leave its stale observation installed so normal validation rejects reuse
-/// and the provider can replace the frontier from current semantic facts.
+/// exact conformance head cannot become Ready in this admission universe, and
+/// an unavailable static constant must keep its exact owner identity for the
+/// session scheduler. Leave stale observations installed so normal validation
+/// rejects reuse and the provider can replace the frontier from current facts.
 pub(crate) fn try_revalidate_cached_formal_semantic_dependencies(
     db: &mut SemanticDb,
     key: &QueryKey,
@@ -3800,7 +3881,9 @@ pub(crate) fn ensure_cached_formal_semantic_dependencies_current(
             // The body provider is already being invoked. Its retained
             // frontier may belong to an older source body: do not strand a
             // changed body on a dependency it no longer consumes. Session
-            // preflight still returns the exact blocker without discarding.
+            // preflight still returns the exact conformance blocker without
+            // discarding. Static-constant owner blockers remain exact here so
+            // session preflight can install a waiter for their provider.
             db.discard_for_recompute(key);
             QueryOutcome::Ready(())
         }
@@ -7020,7 +7103,7 @@ fn selected_checked_body_acquisition_target(callable: &CallableId) -> bool {
 /// recomputed receiving-generation products. This isolates body-value
 /// installation and frontier replay from cross-generation dependency
 /// reconstruction.
-#[cfg(feature = "perf-observability")]
+#[cfg(any(test, feature = "perf-observability"))]
 fn qualify_callable_body_candidate_in_shadow_receiver(
     callable: &CallableId,
     candidate: &DetachedCallableBodyCandidate,
@@ -7095,7 +7178,7 @@ pub(crate) fn qualify_detached_callable_body_in_shadow_receiver(
     qualify_callable_body_candidate_in_shadow_receiver(callable, &candidate, store)
 }
 
-#[cfg(feature = "perf-observability")]
+#[cfg(any(test, feature = "perf-observability"))]
 pub(crate) fn qualify_reconstructed_callable_body_in_shadow_receiver(
     callable: &CallableId,
     reconstructed: Arc<CallableAnalysis>,
@@ -7706,6 +7789,7 @@ fn query_callable_body_with_requirement_inner(
     let crate::checker::body::ObservedCallableAnalysis {
         mut analysis,
         mut observations,
+        pending_query_demands,
         control,
         remaining_budget,
     } = if let Some(expression) = expression_body {
@@ -7730,6 +7814,20 @@ fn query_callable_body_with_requirement_inner(
         *post_span = CallableBodyPerfScope::new(telos_observability::PerfPhase::CallableBodyPostChecker);
     }
     budget = remaining_budget;
+
+    // The checker can select an exact static-constant owner before that
+    // product is available in its resolver view. Discard this attempt and let
+    // the query driver service one deterministic owner before retrying; these
+    // demands are not dependency observations and must not reach publication.
+    if matches!(
+        analysis.status,
+        CallableAnalysisStatus::Complete | CallableAnalysisStatus::Partial | CallableAnalysisStatus::InternalFailure(_)
+    ) && let Some(owner) = pending_query_demands
+        .into_iter()
+        .find(|owner| matches!(owner, QueryKey::StaticConstant(_)))
+    {
+        return query_blocked(db, key, BlockReason::UnavailableSemanticOwner(Box::new(owner)));
+    }
 
     if let Some(surface) = trait_surface {
         let dependency = crate::checker::analysis::SemanticDependency::TraitSurface(surface.declaration.clone());
@@ -8579,10 +8677,15 @@ mod generic_conformance_query_tests {
         let module = ModuleId::universe_root();
         let head = crate::identity::ConformanceHeadId::new(crate::identity::ImplId::new(module.clone(), crate::identity::ImplLocalId(3)), 0);
         let dispatch = QueryKey::ConformanceDispatch(head);
+        let static_constant = QueryKey::StaticConstant(crate::static_constant::StaticConstantId::new(module.clone(), "key"));
         let unrelated = QueryKey::PublicExport(module, "other".into());
         assert_eq!(
             attribute_body_dispatch_block(BlockReason::SuppressedDependency, &dispatch),
             BlockReason::UnavailableSemanticOwner(Box::new(dispatch.clone())),
+        );
+        assert_eq!(
+            attribute_body_dispatch_block(BlockReason::SuppressedDependency, &static_constant),
+            BlockReason::UnavailableSemanticOwner(Box::new(static_constant.clone())),
         );
         assert_eq!(
             attribute_body_dispatch_block(BlockReason::SuppressedDependency, &unrelated),
@@ -8590,6 +8693,10 @@ mod generic_conformance_query_tests {
         );
         assert_eq!(
             attribute_body_dispatch_block(BlockReason::RecursiveFixpoint, &dispatch),
+            BlockReason::RecursiveFixpoint,
+        );
+        assert_eq!(
+            attribute_body_dispatch_block(BlockReason::RecursiveFixpoint, &static_constant),
             BlockReason::RecursiveFixpoint,
         );
         let exact = BlockReason::UnavailableSemanticOwner(Box::new(dispatch));

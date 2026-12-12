@@ -182,6 +182,7 @@ fn sample_semantic_world() -> SemanticWorldV4 {
         variant_values: vec![],
         pack_backings: vec![],
         packs: vec![],
+        tuple_lanes: Default::default(),
     };
 
     let universe_project = StableProjectRef::Builtin {
@@ -1817,4 +1818,38 @@ fn type_form_identity_operations_require_v41_and_round_trip() {
             "V40 must reject V41 TypeForm identity operation tags"
         );
     }
+}
+
+
+#[test]
+fn stable_tuple_semantic_world_v56_preserves_scoped_open_shape_and_rejects_legacy() {
+    use telos_compiler_artifact::semantic::type_store::{
+        ArtifactScopedTypeId, ScopedPackV1, ScopedRemainderV1, ScopedTypeV1,
+    };
+    use telos_compiler_artifact::semantic::world::{SEMANTIC_WORLD_SCHEMA_V55, SEMANTIC_WORLD_SCHEMA_CURRENT};
+
+    let mut world = sample_semantic_world();
+    world.type_graph.scoped.push(ScopedTypeV1::Free { ty: ArtifactTypeId(0) });
+    world.type_graph.scoped.push(ScopedTypeV1::OpenTuple {
+        tuple: ScopedPackV1 {
+            elements: vec![],
+            positionals: ScopedRemainderV1::Typed { ty: ArtifactScopedTypeId(0) },
+            labeled: ScopedRemainderV1::Unconstrained,
+        },
+    });
+    let limits = ValidationLimits::default();
+    let bytes = world.encode().expect("current scoped Tuple world encodes");
+    assert_eq!(&bytes[..4], &SEMANTIC_WORLD_SCHEMA_CURRENT.to_le_bytes());
+    let restored = SemanticWorldV4::decode(&bytes, &limits).expect("current scoped Tuple world decodes");
+    assert_eq!(restored.type_graph, world.type_graph);
+    let mut old = bytes;
+    old[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V55.to_le_bytes());
+    assert!(SemanticWorldV4::decode(&old, &limits).unwrap_err().to_string().contains("schema V56"));
+    assert!(world.to_v3_for_validation().encode().unwrap_err().to_string().contains("schema V56"));
+
+    let ScopedTypeV1::OpenTuple { tuple } = &mut world.type_graph.scoped[1] else { unreachable!() };
+    tuple.positionals = ScopedRemainderV1::None;
+    tuple.labeled = ScopedRemainderV1::None;
+    assert!(world.validate(&limits).is_err());
+    assert!(world.encode().is_err());
 }

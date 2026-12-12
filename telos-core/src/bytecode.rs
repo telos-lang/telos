@@ -162,6 +162,7 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "InvokeCaseTraitRequirement",
     "TryRuntimeIntrinsic",
     "RuntimeIntrinsic",
+    "GetTupleSlot",
 ];
 
 /// Compiler-owned runtime operation on reified type-form denotations.
@@ -974,6 +975,8 @@ pub enum Bytecode {
     /// This bypasses declaration-component mapping and is only emitted from a
     /// canonical specialized data-shape projection.
     GetDataProductSlot(u16),
+    /// Read a visible Tuple lane without selector dispatch or label search.
+    GetTupleSlot { labeled: bool, index: u32 },
 
     /// Invokes a conditional inherent method with runtime override preservation.
     /// `invocation` indexes the chunk's `executable_semantics.conditional_invocations`
@@ -1054,7 +1057,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 158;
+    pub const VARIANTS: usize = 159;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -1223,6 +1226,7 @@ impl Bytecode {
             Bytecode::InvokeCaseTraitRequirement { .. } => 155,
             Bytecode::TryRuntimeIntrinsic { .. } => 156,
             Bytecode::RuntimeIntrinsic { .. } => 157,
+            Bytecode::GetTupleSlot { .. } => 158,
         }
     }
 
@@ -1388,6 +1392,7 @@ impl Bytecode {
             | Bytecode::LoadDataSingleton(..)
             | Bytecode::ConstructData { .. }
             | Bytecode::GetDataComponent(..)
+            | Bytecode::GetTupleSlot { .. }
             | Bytecode::GetDataProductSlot(..)
             | Bytecode::InvokeConditional { .. }
             | Bytecode::MakeConditionalFamily { .. }

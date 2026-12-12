@@ -621,3 +621,17 @@ fn test_metadata_from_ast_maps_all_kinds() {
     assert_eq!(meta_mod.attributes.len(), 1);
     assert_eq!(meta_mod.attributes[0].target, MetadataTarget::Module);
 }
+
+#[test]
+fn test_unadmitted_header_construction_cannot_become_inert_metadata() {
+    for source in ["@!mode.release\n", "@!timeout(900s)\n", "@!timeout(Duration.seconds(900))\n"] {
+        let parsed = parse(source, 0);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        for kind in [ModuleKind::Module, ModuleKind::Package] {
+            assert!(matches!(
+                ModuleMetadata::from_ast(&parsed.program.preamble.metadata, kind),
+                Err(InterfaceError::InvalidModuleMetadata { .. })
+            ), "{source}: construction lost at interface boundary");
+        }
+    }
+}

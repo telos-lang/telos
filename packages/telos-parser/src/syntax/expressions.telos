@@ -60,6 +60,7 @@ export data Expr {
   Cast(_ subject: ExprId, _ operator: TokenIndex, _ target: TypeId)
   Membership(_ subject: ExprId, _ operator: TokenIndex, _ negated: Bool, _ collection: ExprId)
   Subscript(_ receiver: ExprId, _ arguments: List<CallArgument>)
+  Ordinal(_ receiver: ExprId, _ digits: TokenIndex)
   Member(_ receiver: ExprId, _ operator: TokenIndex, _ name: TokenIndex)
   TypeApplication(_ receiver: ExprId, _ arguments: List<TypeId>)
   Symbol(_ selector: SelectorSyntax)

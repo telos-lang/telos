@@ -276,6 +276,7 @@ pub(crate) fn portable_from_chunk_instruction(value: Bytecode, pool: &Executable
         Bytecode::LoadDataSingleton(operand0) => PortableInstructionV1::LoadDataSingleton { operand0 },
         Bytecode::ConstructData { constructor, arity } => PortableInstructionV1::ConstructData { constructor, arity },
         Bytecode::GetDataComponent(operand0) => PortableInstructionV1::GetDataComponent { operand0 },
+        Bytecode::GetTupleSlot { labeled, index } => PortableInstructionV1::GetTupleSlot { labeled, index },
         Bytecode::GetDataProductSlot(operand0) => PortableInstructionV1::GetDataProductSlot { operand0 },
         Bytecode::InvokeConditional { arity, invocation } => {
             let descriptor = pool.conditional_invocation(invocation).ok_or(invocation)?;
@@ -514,6 +515,7 @@ impl Bytecode {
             PortableInstructionV1::LoadDataSingleton { operand0 } => Self::LoadDataSingleton(operand0),
             PortableInstructionV1::ConstructData { constructor, arity } => Self::ConstructData { constructor, arity },
             PortableInstructionV1::GetDataComponent { operand0 } => Self::GetDataComponent(operand0),
+            PortableInstructionV1::GetTupleSlot { labeled, index } => Self::GetTupleSlot { labeled, index },
             PortableInstructionV1::GetDataProductSlot { operand0 } => Self::GetDataProductSlot(operand0),
             PortableInstructionV1::InvokeConditional {
                 arity,

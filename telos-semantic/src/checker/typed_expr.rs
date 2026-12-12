@@ -25,6 +25,7 @@ pub(crate) struct SymbolicInferenceResult {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TypedExpression {
     pub expression_id: Option<ExpressionId>,
+    pub(crate) tuple_at_source_observation: Option<Arc<crate::core_surface::tuple_calls::TupleAtSourceObservation>>,
     pub bottom_intrinsic: Option<crate::bottom_intrinsic::BottomIntrinsic>,
     /// Semantic bilateral dispatch contract for this expression, when it is
     /// the result of a binary operator analysis.
@@ -99,6 +100,7 @@ impl TypedExpression {
         };
         Self {
             expression_id: None,
+            tuple_at_source_observation: None,
             bottom_intrinsic: None,
             bilateral_dispatch: None,
             case_trait_dispatch: None,
@@ -132,6 +134,7 @@ impl TypedExpression {
         provenance.ranges.push(range);
         Self {
             expression_id: None,
+            tuple_at_source_observation: None,
             bottom_intrinsic: None,
             bilateral_dispatch: None,
             case_trait_dispatch: None,
@@ -162,6 +165,7 @@ impl TypedExpression {
         provenance.ranges.push(range);
         Self {
             expression_id: None,
+            tuple_at_source_observation: None,
             bottom_intrinsic: None,
             bilateral_dispatch: None,
             case_trait_dispatch: None,
@@ -189,6 +193,7 @@ impl TypedExpression {
     pub fn unknown(reason: UnknownReason) -> Self {
         Self {
             expression_id: None,
+            tuple_at_source_observation: None,
             bottom_intrinsic: None,
             bilateral_dispatch: None,
             case_trait_dispatch: None,
@@ -216,6 +221,7 @@ impl TypedExpression {
     pub fn dynamic(reason: crate::types::evidence::DynamicReason) -> Self {
         Self {
             expression_id: None,
+            tuple_at_source_observation: None,
             bottom_intrinsic: None,
             bilateral_dispatch: None,
             case_trait_dispatch: None,
@@ -312,6 +318,7 @@ impl From<crate::checker::call::CallCheckResult> for TypedExpression {
         typed.callable = result.callable;
         typed.local_type = result.local_type;
         typed.symbolic_result = result.symbolic_result.map(Box::new);
+        typed.tuple_at_source_observation = result.tuple_at_source_observation;
         typed.debug_assert_coherent();
         typed
     }

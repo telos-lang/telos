@@ -72,6 +72,8 @@ pub struct CheckedStaticExpression {
     /// Exact checked activation products for first-class Family values.
     pub family_applications: Arc<crate::checker::associated::FamilyApplicationResolutionIndex>,
     pub sequence_literals: Arc<crate::checker::analysis::SequenceLiteralResolutionIndex>,
+    /// Checker-issued source-ordered Tuple construction authority for this expression.
+    pub tuple_constructions: Arc<crate::checker::analysis::TupleConstructionResolutionIndex>,
     /// Certified membership decisions for expression type tests.
     pub type_tests: Arc<crate::checker::type_test::TypeTestAnalysisIndex>,
     pub match_resolutions: Arc<crate::types::proof::FrozenMatchResolutionIndex>,

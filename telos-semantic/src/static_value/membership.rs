@@ -369,8 +369,20 @@ pub(crate) fn mentions_open_structure(
             | TypeData::LabeledTypePackConcat(members) => {
                 pending.extend(members.iter().copied().map(Node::Type));
             }
+            TypeData::OpenTypePack { fixed, remainder } => {
+                pending.extend(fixed.iter().copied().map(Node::Type));
+                if let AnonymousTupleRemainder::Typed(ty) = remainder {
+                    pending.push(Node::Type(*ty));
+                }
+            }
             TypeData::LabeledTypePack(members) => {
                 pending.extend(members.iter().map(|member| Node::Type(member.element)));
+            }
+            TypeData::OpenLabeledTypePack { fixed, remainder } => {
+                pending.extend(fixed.iter().map(|member| Node::Type(member.element)));
+                if let AnonymousTupleRemainder::Typed(ty) = remainder {
+                    pending.push(Node::Type(*ty));
+                }
             }
             TypeData::Tuple(tuple) => {
                 pending.extend(tuple.elements.iter().map(|element| Node::Type(element.ty)));

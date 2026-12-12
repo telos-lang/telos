@@ -223,10 +223,7 @@ pub(crate) fn validate_query_owner_authority(image: &QueryImageV4, owners: &supe
         validate_owner_authority(&dependency.key.owner, owners)?;
         validate_owner_authority(&dependency.stable_aggregate_owner, owners)?;
         let kind = super::query_policy::query_kind_from_portable(dependency.key.kind);
-        if matches!(
-            super::query_policy::canonical_query_persistence(kind),
-            super::query_policy::CanonicalQueryPersistence::EligibleStructural
-        ) {
+        if super::query_policy::query_dependency_is_admissible(kind) {
             QueryKey::from_portable_owner(dependency.key.kind, &dependency.key.owner, owners)?;
         }
     }

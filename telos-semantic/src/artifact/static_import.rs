@@ -174,12 +174,53 @@ impl<'a> StaticValueImporter<'a> {
                     .graph
                     .tuples
                     .get(tuple_id.0 as usize)
-                    .ok_or_else(|| referential("invalid static tuple reference"))?;
-                let mut children = self.allocations.vector::<StaticValueRef>(row.len()).map_err(ArtifactError::Allocation)?;
-                for child in row {
-                    children.push(self.value_ref(*child)?);
+                    .ok_or_else(|| referential("invalid static tuple reference"))?
+                    .clone();
+                let lanes = self
+                    .graph
+                    .tuple_lanes
+                    .rows
+                    .binary_search_by_key(&tuple_id.0, |row| row.tuple.0)
+                    .ok()
+                    .and_then(|index| self.graph.tuple_lanes.rows.get(index))
+                    .cloned();
+                let positional_len = lanes.as_ref().map_or(row.len(), |lanes| lanes.positional_len as usize);
+                if positional_len > row.len() {
+                    return Err(referential("invalid static Tuple positional extent"));
                 }
-                self.store.intern_tuple(children).map_err(|error| referential(error.to_string()))?
+
+                let mut positionals = self
+                    .allocations
+                    .vector::<StaticValueRef>(positional_len)
+                    .map_err(ArtifactError::Allocation)?;
+                for child in &row[..positional_len] {
+                    positionals.push(self.value_ref(*child)?);
+                }
+
+                let labeled_len = lanes.as_ref().map_or(0, |lanes| lanes.labels.len());
+                let mut labeled = self
+                    .allocations
+                    .vector::<(crate::static_value::StaticSymbolId, StaticValueRef)>(labeled_len)
+                    .map_err(ArtifactError::Allocation)?;
+                if let Some(lanes) = lanes {
+                    if lanes.labels.len() != row.len() - positional_len {
+                        return Err(referential("static Tuple label extent disagrees with flattened children"));
+                    }
+                    for (label, child) in lanes.labels.iter().zip(&row[positional_len..]) {
+                        let spelling = self
+                            .graph
+                            .symbols
+                            .get(label.0 as usize)
+                            .ok_or_else(|| referential("invalid static Tuple label reference"))?
+                            .clone();
+                        let symbol = self.store.intern_symbol_id(&spelling);
+                        let value = self.value_ref(*child)?;
+                        labeled.push((symbol, value));
+                    }
+                }
+                self.store
+                    .intern_tuple_lanes(positionals, labeled)
+                    .map_err(|error| referential(error.to_string()))?
             }
             StaticValueV1::Sequence { id: sequence_id } => {
                 let row = self
@@ -423,7 +464,8 @@ fn referential(message: impl Into<String>) -> ArtifactError {
 mod tests {
     use super::*;
     use telos_compiler_artifact::semantic::static_value::{
-        ArtifactStaticSymbolId, ArtifactStaticTupleId, StaticPackBackingV1, StaticPackSliceV1, StaticRecordFieldV1, StaticValueV1,
+        ArtifactStaticSymbolId, ArtifactStaticTupleId, StaticPackBackingV1, StaticPackSliceV1, StaticRecordFieldV1, StaticTupleLaneRowsV1,
+        StaticTupleLaneV1, StaticValueV1,
     };
     use telos_compiler_artifact::semantic::type_store::TypeGraphV1;
 
@@ -489,6 +531,14 @@ mod tests {
                 labeled_start: 0,
                 labeled_len: 1,
             }],
+            tuple_lanes: StaticTupleLaneRowsV1 {
+                rows: vec![StaticTupleLaneV1 {
+                    tuple: ArtifactStaticTupleId(0),
+                    positional_len: 1,
+                    labels: vec![ArtifactStaticSymbolId(0)],
+                }],
+                present: true,
+            },
         };
 
         let imported = reconstruct_static_values(&graph, &types, &owners, &ValidationLimits::default(), &mut budget).unwrap();
@@ -496,7 +546,13 @@ mod tests {
         let StaticValueData::Tuple(tuple_id) = imported.store.get(tuple).unwrap() else {
             panic!("portable tuple did not become a live tuple");
         };
-        assert_eq!(imported.store.get_tuple(*tuple_id).unwrap().len(), 2);
+        assert_eq!(imported.store.tuple_positionals(*tuple_id).unwrap().len(), 1);
+        assert_eq!(imported.store.tuple_labels(*tuple_id).unwrap().len(), 1);
+        assert_eq!(imported.store.tuple_labeled_values(*tuple_id).unwrap().len(), 1);
+        assert!(matches!(
+            imported.store.get_tuple(*tuple_id),
+            Err(crate::static_value::StaticValueStoreError::LabeledTupleRequiresLaneAccess)
+        ));
 
         let record = imported.value(ArtifactStaticValueId(4)).unwrap();
         let StaticValueData::Record(record_id) = imported.store.get(record).unwrap() else {
@@ -530,6 +586,7 @@ mod tests {
             variant_values: vec![],
             pack_backings: vec![],
             packs: vec![],
+            tuple_lanes: Default::default(),
         };
         let error = reconstruct_static_values(&graph, &types, &owners, &ValidationLimits::default(), &mut budget).unwrap_err();
         assert!(matches!(error, ArtifactError::Validation(ValidationError::ReferentialIntegrity(message)) if message.contains("cyclic")));

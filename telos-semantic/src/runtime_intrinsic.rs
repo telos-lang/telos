@@ -388,10 +388,40 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
 /// semantic construction path; it never inherits these source-local ordinals.
 /// The differential test below checks all 51 bindings, not just the typed arms.
 const VERIFIED_REGISTRY_SOURCE: telos_compiler_artifact::digest::ArtifactDigest = telos_compiler_artifact::digest::ArtifactDigest::from_bytes([
-    52, 198, 22, 229, 5, 29, 63, 82, 183, 72, 233, 79, 74, 234, 196, 235, 216, 97, 61, 163, 16, 207, 193, 83, 201, 196, 119, 123, 162, 194, 211, 218,
+    84, 108, 21, 222, 18, 180, 154, 78, 120, 126, 105, 86, 132, 221, 126, 53, 198, 108, 12, 207, 193, 18, 148, 172, 65, 212, 246, 13, 57, 28, 86, 76,
 ]);
 const VERIFIED_REGISTRY_CATALOG: telos_native_surface::NativeCatalogFingerprint =
-    telos_native_surface::NativeCatalogFingerprint([23, 205, 230, 71, 14, 79, 1, 85, 232, 51, 74, 127, 178, 170, 216, 140]);
+    telos_native_surface::NativeCatalogFingerprint([103, 10, 7, 233, 53, 53, 86, 18, 204, 163, 0, 210, 36, 203, 75, 130]);
+
+// This is a scoped lease on the host's fixed, differentially verified
+// projection, not a registry constructed from untrusted artifact IDs.
+// A loaded artifact must independently agree with every binding.
+thread_local! {
+    static VERIFIED_ARTIFACT_SCOPE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct VerifiedArtifactIntrinsicAuthority(());
+
+pub struct VerifiedArtifactIntrinsicScope {
+    previous: bool,
+    _thread_bound: std::marker::PhantomData<std::rc::Rc<()>>,
+}
+
+impl Drop for VerifiedArtifactIntrinsicScope {
+    fn drop(&mut self) {
+        VERIFIED_ARTIFACT_SCOPE.with(|scope| scope.set(self.previous));
+    }
+}
+
+impl VerifiedArtifactIntrinsicAuthority {
+    /// An unmatched nested world must mask an enclosing receipt, not inherit it.
+    pub fn scope(authority: Option<Self>) -> VerifiedArtifactIntrinsicScope {
+        let previous = VERIFIED_ARTIFACT_SCOPE.with(|scope| scope.replace(authority.is_some()));
+        VerifiedArtifactIntrinsicScope { previous, _thread_bound: std::marker::PhantomData }
+    }
+}
+
 
 fn verified_typed_local(key: PrimitiveKey) -> Option<crate::identity::CallableLocalId> {
     use telos_native_meta::{NativeDispatch, UniverseKey};
@@ -423,6 +453,9 @@ impl RuntimeIntrinsicRegistry {
     /// canonical semantic construction, including exact typed-arm binding.
     #[track_caller]
     pub fn canonical() -> &'static Self {
+        if VERIFIED_ARTIFACT_SCOPE.with(|scope| scope.get()) {
+            return Self::verified_host_projection().expect("verified artifact registry lease");
+        }
         static REGISTRY: OnceLock<RuntimeIntrinsicRegistry> = OnceLock::new();
         #[cfg(feature = "perf-observability")]
         let caller = std::panic::Location::caller();
@@ -442,6 +475,35 @@ impl RuntimeIntrinsicRegistry {
             }
             Self::build_canonical().0
         })
+    }
+
+    fn verified_host_projection() -> Option<&'static Self> {
+        static VERIFIED: OnceLock<Option<RuntimeIntrinsicRegistry>> = OnceLock::new();
+        VERIFIED.get_or_init(|| Self::from_verified_projection(
+            Some(VERIFIED_REGISTRY_SOURCE), telos_native_surface::catalog_fingerprint(), &NATIVE_SURFACE_CATALOG,
+        )).as_ref()
+    }
+
+    /// Admit only the exact host receipt and independently matching canonical
+    /// signature table. No imported signature can add or change a binding.
+    /// Callers must use the returned lease only within that artifact world.
+    pub fn verified_artifact_authority(
+        image: &crate::canonical_image::CanonicalUniverseFormalImage,
+    ) -> Option<VerifiedArtifactIntrinsicAuthority> {
+        use crate::canonical_image::CanonicalWorldProvenance;
+        let CanonicalWorldProvenance::Artifact { source_digest, compatibility } = image.world().provenance() else { return None; };
+        if *source_digest != VERIFIED_REGISTRY_SOURCE
+            || compatibility.source_digest != *source_digest
+            || compatibility.native_catalog_fingerprint != VERIFIED_REGISTRY_CATALOG.0
+        {
+            return None;
+        }
+        let expected = Self::verified_host_projection()?;
+        let actual = Self::from_catalog_and_signatures(&NATIVE_SURFACE_CATALOG, &image.snapshot().callable_signatures);
+        if actual.by_callable != expected.by_callable || actual.by_native_key != expected.by_native_key {
+            return None;
+        }
+        Some(VerifiedArtifactIntrinsicAuthority(()))
     }
 
     fn build_canonical() -> (Self, &'static str) {
@@ -638,6 +700,20 @@ mod tests {
                 .is_none()
             );
         }
+    }
+
+    #[test]
+    fn artifact_intrinsic_scope_masks_nested_unmatched_world_and_restores() {
+        assert!(!VERIFIED_ARTIFACT_SCOPE.with(|scope| scope.get()));
+        let outer = VerifiedArtifactIntrinsicAuthority::scope(Some(VerifiedArtifactIntrinsicAuthority(())));
+        assert!(VERIFIED_ARTIFACT_SCOPE.with(|scope| scope.get()));
+        {
+            let _inner = VerifiedArtifactIntrinsicAuthority::scope(None);
+            assert!(!VERIFIED_ARTIFACT_SCOPE.with(|scope| scope.get()));
+        }
+        assert!(VERIFIED_ARTIFACT_SCOPE.with(|scope| scope.get()));
+        drop(outer);
+        assert!(!VERIFIED_ARTIFACT_SCOPE.with(|scope| scope.get()));
     }
 
     #[test]

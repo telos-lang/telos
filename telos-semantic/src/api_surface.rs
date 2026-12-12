@@ -753,6 +753,27 @@ fn type_signature_tokens(
             tokens.push(punctuation("]"));
             tokens
         }
+        TypeData::OpenTypePack { fixed, remainder } => {
+            let mut tokens = vec![punctuation("[")];
+            for (index, element) in fixed.iter().enumerate() {
+                if index > 0 { tokens.push(punctuation(", ")); }
+                tokens.extend(type_signature_tokens(*element, store, identity_context, snapshot));
+            }
+            match remainder {
+                crate::types::store::AnonymousTupleRemainder::None => {}
+                crate::types::store::AnonymousTupleRemainder::Unconstrained => {
+                    if !fixed.is_empty() { tokens.push(punctuation(", ")); }
+                    tokens.push(punctuation("*:"));
+                }
+                crate::types::store::AnonymousTupleRemainder::Typed(ty) => {
+                    if !fixed.is_empty() { tokens.push(punctuation(", ")); }
+                    tokens.push(punctuation("*: "));
+                    tokens.extend(type_signature_tokens(*ty, store, identity_context, snapshot));
+                }
+            }
+            tokens.push(punctuation("]"));
+            tokens
+        }
         TypeData::LabeledTypePack(elements) => {
             let mut tokens = vec![punctuation("[")];
             for (index, element) in elements.iter().enumerate() {
@@ -762,6 +783,29 @@ fn type_signature_tokens(
                 tokens.push(signature_token(ApiTokenKind::Parameter, element.label.as_ref(), None));
                 tokens.push(punctuation(": "));
                 tokens.extend(type_signature_tokens(element.element, store, identity_context, snapshot));
+            }
+            tokens.push(punctuation("]"));
+            tokens
+        }
+        TypeData::OpenLabeledTypePack { fixed, remainder } => {
+            let mut tokens = vec![punctuation("[")];
+            for (index, element) in fixed.iter().enumerate() {
+                if index > 0 { tokens.push(punctuation(", ")); }
+                tokens.push(signature_token(ApiTokenKind::Parameter, element.label.as_ref(), None));
+                tokens.push(punctuation(": "));
+                tokens.extend(type_signature_tokens(element.element, store, identity_context, snapshot));
+            }
+            match remainder {
+                crate::types::store::AnonymousTupleRemainder::None => {}
+                crate::types::store::AnonymousTupleRemainder::Unconstrained => {
+                    if !fixed.is_empty() { tokens.push(punctuation(", ")); }
+                    tokens.push(punctuation("**:"));
+                }
+                crate::types::store::AnonymousTupleRemainder::Typed(ty) => {
+                    if !fixed.is_empty() { tokens.push(punctuation(", ")); }
+                    tokens.push(punctuation("**: "));
+                    tokens.extend(type_signature_tokens(*ty, store, identity_context, snapshot));
+                }
             }
             tokens.push(punctuation("]"));
             tokens

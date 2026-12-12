@@ -99,7 +99,10 @@ pub(crate) fn bootstrap_vm_with_output(
     let executable = artifact
         .executable()
         .ok_or_else(|| VmBootstrapError::Invariant("Universe artifact has no validated executable image".into()))?;
+    let authority = telos_semantic::RuntimeIntrinsicRegistry::verified_artifact_authority(&artifact.formal_image);
+    let _intrinsic_scope = telos_semantic::runtime_intrinsic::VerifiedArtifactIntrinsicAuthority::scope(authority);
     let mut vm = VM::new_kernel_with_output(output);
+    vm.artifact_intrinsic_authority = authority;
     vm.materialize_universe_artifact_topology(&artifact.formal_image)
         .map_err(VmBootstrapError::Runtime)?;
     VM::install_native_runtime_on_artifact_topology(&mut vm, NativeInstallMode::DescriptorOnly)?;
@@ -709,6 +712,12 @@ impl<'a> ExecutableMaterializer<'a> {
             chunk.portable_case_provenance_anchors = row.case_provenance_anchors.clone();
             chunk.portable_case_metadata_owner = Some(callable.clone());
         }
+        if row.code.iter().any(|op| matches!(op, telos_compiler_artifact::executable::instruction::PortableInstructionV1::GetTupleSlot { .. })) {
+            let telos_compiler_artifact::executable::prototype::PrototypeOwnerV1::Callable { callable } = &row.owner else {
+                return Err(internal(format!("artifact prototype {} projection has no callable owner", id.0)));
+            };
+            chunk.tuple_projection_owner = Some(std::sync::Arc::new(callable.clone()));
+        }
         for site in &row.variant_constructions {
             let spec = variant_constructions.get(site.construction as usize).cloned().ok_or_else(|| {
                 internal(format!(
@@ -752,7 +761,35 @@ impl<'a> ExecutableMaterializer<'a> {
                     let proven_arguments = read_exact_recipe(site.proven_arguments, "proven arguments")?;
                     let proven_result = read_exact_recipe(site.proven_result, "proven result")?;
                     let caller_contract = match (proven_arguments, proven_result) {
-                        (Some(arguments), Some(result)) => Some(crate::chunk::ProvenCallSiteSpec { arguments, result }),
+                        (Some(arguments), Some(result)) => {
+                            let tuple_at = if let Some(at) = site.tuple_at {
+                                use crate::typing::RuntimeTypeRecipe;
+                                let closed = |index, label| -> PhResult<RuntimeTypeRecipe> {
+                                    match read_exact_recipe(Some(index), label)? {
+                                        Some(recipe @ RuntimeTypeRecipe::Closed(_)) => Ok(recipe),
+                                        _ => Err(internal("artifact Tuple at literal recipe is not closed")),
+                                    }
+                                };
+                                let RuntimeTypeRecipe::Closed(key_term) = closed(at.key, "Tuple at key")? else { unreachable!() };
+                                // Admission proved the recipe mode and canonical root.
+                                // Preserve templates until the caller environment is available.
+                                let reified = |index, label| read_exact_recipe(Some(index), label)?
+                                    .ok_or_else(|| internal("missing admitted Tuple result recipe"));
+                                let telos_compiler_artifact::executable::prototype::PrototypeOwnerV1::Callable { callable } = &row.owner else {
+                                    return Err(internal("Tuple at site has no callable prototype owner"));
+                                };
+                                Some(crate::chunk::TupleAtLiteralSiteSpec {
+                                    owner: std::sync::Arc::new(callable.clone()),
+                                    mandatory: true, // admitted descriptors are never discarded
+                                    expression: at.expression, receiver_slot: at.receiver_slot, literal: at.literal_bits as i64,
+                                    recipes: crate::primitive::tuple::TupleAtCheckedResultRecipes {
+                                        receiver: reified(at.receiver, "Tuple at receiver")?, key_term,
+                                        payload: reified(at.payload, "Tuple at payload")?, result: reified(at.result, "Tuple at result")?,
+                                    },
+                                })
+                            } else { None };
+                            Some(crate::chunk::ProvenCallSiteSpec { arguments, result, tuple_at })
+                        },
                         (None, None) => None,
                         _ => {
                             return Err(internal(format!("artifact prototype {} has partial proven send-site contract", id.0)));

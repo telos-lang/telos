@@ -1,3 +1,4 @@
+pub(crate) mod tuple_sequence;
 use crate::bytecode::Bytecode;
 use crate::compiler::lib::CompilerError;
 use crate::heap::ClassId;
@@ -214,11 +215,23 @@ impl CheckedCallSiteSpec {
     }
 }
 
+/// Checked result recipes for the first immutable-parameter/literal profile.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TupleAtLiteralSiteSpec {
+    pub owner: Arc<StableCallableRef>,
+    pub mandatory: bool,
+    pub expression: u32,
+    pub receiver_slot: u32,
+    pub literal: i64,
+    pub recipes: crate::primitive::tuple::TupleAtCheckedResultRecipes,
+}
+
 /// Compiler-proven site contract established against the static receiver surface `S`.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ProvenCallSiteSpec {
     pub arguments: RuntimeTypeRecipe,
     pub result: RuntimeTypeRecipe,
+    pub tuple_at: Option<TupleAtLiteralSiteSpec>,
 }
 
 /// Explicit dispatch-boundary metadata for one executable call site.
@@ -263,9 +276,13 @@ impl ExecutableSendSite {
     /// The compiler-proven site contract, or `None` when not recorded or checked.
     pub fn proven_contract(&self) -> Option<ProvenCallSiteSpec> {
         match self {
-            Self::Proven { caller_contract, .. } => *caller_contract,
+            Self::Proven { caller_contract, .. } => caller_contract.clone(),
             Self::Checked { .. } | Self::Unrecorded => None,
         }
+    }
+
+    pub fn tuple_at(&self) -> Option<TupleAtLiteralSiteSpec> {
+        self.proven_contract().and_then(|contract| contract.tuple_at)
     }
 
     /// The checked caller contract, or `None` for a proven or unrecorded site.
@@ -991,6 +1008,8 @@ pub struct Chunk {
     pub portable_case_provenance_anchors: Vec<PortableCaseProvenanceAnchorV1>,
     /// Portable prototype owner for retained rows; kept distinct from native `CallableId`.
     pub portable_case_metadata_owner: Option<StableCallableRef>,
+    /// Checked lexical owner for capture. Installation is proven separately.
+    pub(crate) tuple_projection_owner: Option<Arc<StableCallableRef>>,
     /// Set when `send_sites` is authoritative for every send in this chunk:
     /// the chunk was materialized from an executable schema 10 artifact,
     /// which persists proven and checked rows. A send without a row is then
@@ -1063,6 +1082,7 @@ impl Chunk {
             portable_case_trait_sites: Vec::new(),
             portable_case_provenance_anchors: Vec::new(),
             portable_case_metadata_owner: None,
+            tuple_projection_owner: None,
             send_sites_recorded: false,
             proxy_creation_sites: HashMap::new(),
             family_restriction_sites: HashMap::new(),
@@ -1416,7 +1436,8 @@ impl Chunk {
         // Validate metadata before changing code so an invalid side-table row
         // cannot leave a partially fused chunk behind.
         for p in 0..self.code.len().saturating_sub(1) {
-            if cfg.is_independent_entry(p + 1) {
+            if cfg.is_independent_entry(p + 1) || self.send_sites.get(&(p + 1)).is_some_and(|site| site.tuple_at().is_some())
+                || self.send_sites.get(&(p + 2)).is_some_and(|site| site.tuple_at().is_some_and(|at| at.mandatory)) {
                 continue;
             }
             let Bytecode::Invoke(..) = self.code[p + 1] else { continue };
@@ -1439,7 +1460,8 @@ impl Chunk {
         }
 
         for p in 0..self.code.len().saturating_sub(1) {
-            if cfg.is_independent_entry(p + 1) {
+            if cfg.is_independent_entry(p + 1) || self.send_sites.get(&(p + 1)).is_some_and(|site| site.tuple_at().is_some())
+                || self.send_sites.get(&(p + 2)).is_some_and(|site| site.tuple_at().is_some_and(|at| at.mandatory)) {
                 continue;
             }
             let Bytecode::Invoke(arity, selector) = self.code[p + 1] else { continue };

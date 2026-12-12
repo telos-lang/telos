@@ -456,7 +456,19 @@ impl<'a> StaticSemanticFingerprinter<'a> {
                 } => {
                     positionals.iter().chain(labeled_values.iter()).copied().for_each(&mut push_term);
                 }
-                StaticResidualData::Tuple { elements, .. } => elements.iter().copied().for_each(&mut push_term),
+                StaticResidualData::Tuple {
+                    positionals,
+                    labels,
+                    labeled_values,
+                    ..
+                } => {
+                    positionals.iter().chain(labeled_values.iter()).copied().for_each(&mut push_term);
+                    for label in labels.iter() {
+                        if let crate::static_eval::residual::StaticResidualTupleLabel::Dynamic(term) = label {
+                            push_term(*term);
+                        }
+                    }
+                }
                 StaticResidualData::Record { fields, .. } => fields.iter().for_each(|(_, term)| push_term(*term)),
                 StaticResidualData::Data { components, .. } => components.iter().for_each(|(_, term)| push_term(*term)),
                 StaticResidualData::Variant { fields, .. } => fields.iter().for_each(|(_, term)| push_term(*term)),
@@ -549,10 +561,33 @@ impl<'a> StaticSemanticFingerprinter<'a> {
                     self.term(*term, &mut hash)?;
                 }
             }
-            StaticResidualData::Tuple { elements, result_type } => {
+            StaticResidualData::Tuple {
+                positionals,
+                labels,
+                labeled_values,
+                result_type,
+            } => {
+                if labels.len() != labeled_values.len() {
+                    return Err("Tuple residual has mismatched labeled lanes".into());
+                }
                 hash.write_u8(7);
                 hash.write_fingerprint(self.ty(result_type)?);
-                for term in elements.iter() {
+                hash.write_u32(positionals.len() as u32);
+                for term in positionals.iter() {
+                    self.term(*term, &mut hash)?;
+                }
+                hash.write_u32(labels.len() as u32);
+                for (label, term) in labels.iter().zip(labeled_values.iter()) {
+                    match label {
+                        crate::static_eval::residual::StaticResidualTupleLabel::Exact(label) => {
+                            hash.write_u8(0);
+                            hash.write_str(label);
+                        }
+                        crate::static_eval::residual::StaticResidualTupleLabel::Dynamic(label_term) => {
+                            hash.write_u8(1);
+                            self.term(*label_term, &mut hash)?;
+                        }
+                    }
                     self.term(*term, &mut hash)?;
                 }
             }

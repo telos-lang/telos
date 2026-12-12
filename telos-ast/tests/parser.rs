@@ -472,7 +472,7 @@ fn interpolated_string_synthetic_getters_use_outer_range() {
                     getters.push(property.range);
                     interpolation_sites.push(property.interpolation_site.expect("synthetic getter has a syntax site"));
                 } else if let Some(property_range) = property.property_range {
-                    source_properties.push((property.property.clone(), property_range));
+                    source_properties.push((property.property.name().unwrap().to_owned(), property_range));
                 }
                 collect_sites(&property.object, getters, interpolation_sites, source_properties);
             }

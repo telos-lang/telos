@@ -87,6 +87,20 @@ impl PortableSendSiteKindV1 {
     }
 }
 
+/// Narrow first native-result profile: a direct immutable parameter read
+/// and exact nonnegative integer literal, with four independent recipe roots.
+/// Expression is a callable-local semantic ordinal, not a source offset.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PortableTupleAtSiteV1 {
+    pub expression: u32,
+    pub receiver_slot: u32,
+    pub literal_bits: u64,
+    pub receiver: u32,
+    pub key: u32,
+    pub payload: u32,
+    pub result: u32,
+}
+
 /// One send-site boundary row of a prototype.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PortableSendSiteV2 {
@@ -100,6 +114,7 @@ pub struct PortableSendSiteV2 {
     pub proven_arguments: Option<u32>,
     /// Index into the prototype semantic pool's exact type recipes for `Site::Result` on a proven site.
     pub proven_result: Option<u32>,
+    pub tuple_at: Option<PortableTupleAtSiteV1>,
 }
 
 /// One proxy-creation evidence row of a prototype.
@@ -422,7 +437,7 @@ impl Wire for ParameterShapeV1 {
     }
 }
 
-fn invalid(message: &'static str) -> ArtifactError {
+fn invalid(message: impl Into<String>) -> ArtifactError {
     ArtifactError::LimitExceeded(message.into())
 }
 fn count(reader: &mut BinaryReader<'_>, cap: usize, minimum_item_bytes: usize, item: &'static str) -> Result<usize, ArtifactError> {
@@ -467,6 +482,12 @@ impl PortablePrototypeV1 {
     }
 
     pub(crate) fn encode_for_schema(&self, schema: u32) -> Result<Vec<u8>, ArtifactError> {
+        if schema < super::EXECUTABLE_SCHEMA_V41 && self.code.iter().any(|op| matches!(op, PortableInstructionV1::GetTupleSlot { .. })) {
+            return Err(invalid("Tuple projection requires schema 41"));
+        }
+        if schema < super::EXECUTABLE_SCHEMA_V40 && self.send_sites.iter().any(|site| site.tuple_at.is_some()) {
+            return Err(invalid("checked Tuple at result sites require executable schema 40"));
+        }
         if schema < super::EXECUTABLE_SCHEMA_V14 && self.send_sites.iter().any(|site| site.caller_surface.is_some()) {
             return Err(invalid("caller surfaces require executable schema 14"));
         }
@@ -668,6 +689,18 @@ impl PortablePrototypeV1 {
                                 out.write_u8(1);
                                 out.write_u32(index);
                             }
+                        }
+                    }
+                }
+                if schema >= super::EXECUTABLE_SCHEMA_V40 {
+                    match site.tuple_at {
+                        None => out.write_u8(0),
+                        Some(row) => {
+                            out.write_u8(1);
+                            out.write_u32(row.expression);
+                            out.write_u32(row.receiver_slot);
+                            out.write_u64(row.literal_bits);
+                            for root in [row.receiver, row.key, row.payload, row.result] { out.write_u32(root); }
                         }
                     }
                 }
@@ -894,12 +927,28 @@ fn decode_inner(
             } else {
                 (None, None, None)
             };
+            let tuple_at = if schema >= super::EXECUTABLE_SCHEMA_V40 {
+                match input.reader.read_u8()? {
+                    0 => None,
+                    1 => Some(PortableTupleAtSiteV1 {
+                        expression: input.reader.read_u32()?,
+                        receiver_slot: input.reader.read_u32()?,
+                        literal_bits: input.reader.read_u64()?,
+                        receiver: input.reader.read_u32()?,
+                        key: input.reader.read_u32()?,
+                        payload: input.reader.read_u32()?,
+                        result: input.reader.read_u32()?,
+                    }),
+                    _ => return Err(invalid("invalid checked Tuple at site presence")),
+                }
+            } else { None };
             sites.push(PortableSendSiteV2 {
                 instruction,
                 kind,
                 caller_surface,
                 proven_arguments,
                 proven_result,
+                tuple_at,
             });
         }
         sites
@@ -916,6 +965,7 @@ fn decode_inner(
                 caller_surface: None,
                 proven_arguments: None,
                 proven_result: None,
+                tuple_at: None,
             });
         }
         sites
@@ -1082,6 +1132,11 @@ fn instruction_accepts_case_anchor(anchor: &PortableCaseProvenanceAnchorV1, inst
 }
 
 fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1, schema: u32) -> Result<(), ArtifactError> {
+    if row.code.iter().any(|op| matches!(op, PortableInstructionV1::GetTupleSlot { .. }))
+        && (schema < super::EXECUTABLE_SCHEMA_V41 || !matches!(row.owner, PrototypeOwnerV1::Callable { .. }))
+    {
+        return Err(invalid("Tuple projection requires callable-owned schema 41"));
+    }
     if row.code.len() > caps.max_code
         || row.constants.len() > caps.max_constants
         || row.upvalues.len() > caps.max_upvalues
@@ -1116,6 +1171,19 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1,
         .any(|site| !instruction_accepts_send_site_contract(&row.code[site.instruction as usize]))
     {
         return Err(invalid("prototype send-site contract is attached to a non-send instruction"));
+    }
+    for site in &row.send_sites {
+        if let Some(at) = site.tuple_at {
+            if schema < super::EXECUTABLE_SCHEMA_V40
+                || !matches!(row.owner, PrototypeOwnerV1::Callable { .. })
+                || site.kind != PortableSendSiteKindV1::Proven
+                || site.proven_arguments.is_none() || site.proven_result.is_none()
+                || site.caller_surface.is_none()
+                || at.receiver_slot == 0
+                || !matches!(row.code.get(site.instruction as usize),
+                    Some(PortableInstructionV1::Invoke { operand0: 1, .. } | PortableInstructionV1::InvokeSpecialized { operand0: 1, .. }))
+            { return Err(invalid(format!("invalid checked Tuple at site profile: schema={schema} owner={:?} site={site:?} instruction={:?}", row.owner, row.code.get(site.instruction as usize)))); }
+        }
     }
     if row.send_sites.windows(2).any(|pair| pair[0].instruction >= pair[1].instruction) {
         return Err(invalid("prototype send-site contracts must be strictly sorted by instruction"));

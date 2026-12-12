@@ -588,6 +588,7 @@ fn world(status: CallableAnalysisStatusV1) -> SemanticWorldV3 {
             variant_values: vec![],
             pack_backings: vec![],
             packs: vec![],
+            tuple_lanes: Default::default(),
         },
         static_definitions: vec![],
         static_constants: vec![],
@@ -787,6 +788,7 @@ fn valid_static_callable_world() -> SemanticWorldV4 {
         callable: callable(),
         lane: StaticCallableBodyLaneV1::PublicEntry,
         program: StaticCallableProgramV1 {
+            applications: Default::default(),
             parameter_count: 0,
             local_count: 0,
             root: OperationalOpV1::Tuple { elements: vec![] },
@@ -877,6 +879,7 @@ fn valid_static_callable_match_world() -> SemanticWorldV4 {
         callable: callable(),
         lane: StaticCallableBodyLaneV1::PublicEntry,
         program: StaticCallableProgramV1 {
+            applications: Default::default(),
             parameter_count: 0,
             local_count: 3,
             root: OperationalOpV1::Match {
@@ -2657,6 +2660,7 @@ fn exact_case_slot_read_round_trip_and_authority() {
         callable,
         lane: StaticCallableBodyLaneV1::PublicEntry,
         program: StaticCallableProgramV1 {
+            applications: Default::default(),
             parameter_count: 0,
             local_count: 0,
             root: OperationalOpV1::VariantSlotRead {

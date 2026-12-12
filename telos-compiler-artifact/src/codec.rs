@@ -27,6 +27,7 @@ pub struct BinaryWriter<'a> {
     pub(crate) legacy_native_identity: bool,
     pub(crate) allow_legacy_typed_native: bool,
     pub(crate) legacy_v3_world: bool,
+    pub(crate) legacy_v60_world: bool,
 }
 
 impl std::fmt::Debug for BinaryWriter<'_> {
@@ -59,6 +60,7 @@ impl<'a> BinaryWriter<'a> {
             legacy_native_identity: false,
             allow_legacy_typed_native: false,
             legacy_v3_world: false,
+            legacy_v60_world: false,
         }
     }
 
@@ -74,6 +76,7 @@ impl<'a> BinaryWriter<'a> {
             legacy_native_identity: false,
             allow_legacy_typed_native: false,
             legacy_v3_world: false,
+            legacy_v60_world: false,
         }
     }
 
@@ -87,6 +90,7 @@ impl<'a> BinaryWriter<'a> {
             legacy_native_identity: false,
             allow_legacy_typed_native: false,
             legacy_v3_world: false,
+            legacy_v60_world: false,
         }
     }
 
@@ -102,6 +106,7 @@ impl<'a> BinaryWriter<'a> {
             legacy_native_identity: false,
             allow_legacy_typed_native: false,
             legacy_v3_world: false,
+            legacy_v60_world: false,
         }
     }
 
@@ -116,6 +121,7 @@ impl<'a> BinaryWriter<'a> {
             legacy_native_identity: false,
             allow_legacy_typed_native: false,
             legacy_v3_world: false,
+            legacy_v60_world: false,
         }
     }
 
@@ -134,6 +140,7 @@ impl<'a> BinaryWriter<'a> {
             legacy_native_identity: false,
             allow_legacy_typed_native: false,
             legacy_v3_world: false,
+            legacy_v60_world: false,
         }
     }
 

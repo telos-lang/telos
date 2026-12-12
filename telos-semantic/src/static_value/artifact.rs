@@ -13,7 +13,7 @@ use crate::metadata::stable_identity::{
     StableIdentityContext, to_stable_callable_with_context, to_stable_declaration_with_context, to_stable_module_with_context, to_stable_variant_with_context,
 };
 use crate::static_value::store::{
-    FrozenStaticValuePrefix, StaticDataValue, StaticDataValueId, StaticFloat, StaticPackBacking, StaticPackBackingId, StaticPackData, StaticPackId,
+    FrozenStaticValuePrefix, StaticDataValue, StaticDataValueId, StaticFloat, StaticPackBacking, StaticPackBackingId, StaticPackData, StaticPackId, StaticTupleData,
     StaticRecordField, StaticRecordId, StaticSequenceData, StaticSequenceFamily, StaticSequenceId, StaticStringId, StaticSymbolId, StaticTupleId,
     StaticValueData, StaticValueId, StaticValueRef, StaticValueStore, StaticValueStoreError, StaticValueStoreId, StaticVariantValue, StaticVariantValueId,
 };
@@ -244,7 +244,9 @@ impl StaticExportContext {
             match data {
                 StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => type_roots[0] = Some(*ty),
                 StaticValueData::Tuple(id) => {
-                    children.extend(store.get_tuple(*id).map_err(store_error)?.iter().copied());
+                    let tuple = store.get_tuple_data(*id).map_err(store_error)?;
+                    children.extend(tuple.positionals.iter().copied());
+                    children.extend(tuple.labeled_values.iter().copied());
                 }
                 StaticValueData::Sequence(id) => {
                     let s = store.get_sequence(*id).map_err(store_error)?;
@@ -385,9 +387,16 @@ impl StaticExportContext {
                         self.type_export.export_type(*ty)?;
                     }
                     StaticValueData::Tuple(tid) => {
-                        let tuple = self.store.get_tuple(*tid).map_err(store_error)?;
-                        for child in tuple.iter() {
+                        let tuple = self.store.get_tuple_data(*tid).map_err(store_error)?.clone();
+                        for child in tuple.positionals.iter().chain(tuple.labeled_values.iter()) {
                             self.walk(child.value_id(), depth + 1)?;
+                        }
+                        for label in tuple.labels.iter().copied() {
+                            if !self.context.symbol_ids.contains_key(&label) {
+                                let wid = ArtifactStaticSymbolId(self.context.symbol_order.len() as u32);
+                                self.context.symbol_ids.insert(label, wid);
+                                self.context.symbol_order.push(label);
+                            }
                         }
                         if !self.context.tuple_ids.contains_key(tid) {
                             let wid = ArtifactStaticTupleId(self.context.tuple_order.len() as u32);
@@ -569,14 +578,28 @@ impl StaticExportContext {
             })
             .collect::<Result<_, _>>()?;
 
-        let tuples: Vec<Vec<ArtifactStaticValueId>> = self
-            .tuple_order
-            .iter()
-            .map(|tid| {
-                let tuple = store.get_tuple(*tid).map_err(store_error)?;
-                tuple.iter().map(|&v| self.value(v)).collect::<Result<Vec<_>, _>>()
-            })
-            .collect::<Result<_, _>>()?;
+        let mut tuples = Vec::<Vec<ArtifactStaticValueId>>::with_capacity(self.tuple_order.len());
+        let mut tuple_lanes = Vec::<StaticTupleLaneV1>::new();
+        for (ordinal, tid) in self.tuple_order.iter().enumerate() {
+            let tuple = store.get_tuple_data(*tid).map_err(store_error)?;
+            let mut flattened = Vec::with_capacity(tuple.arity());
+            for value in tuple.positionals.iter().chain(tuple.labeled_values.iter()) {
+                flattened.push(self.value(*value)?);
+            }
+            if !tuple.labels.is_empty() {
+                tuple_lanes.push(StaticTupleLaneV1 {
+                    tuple: ArtifactStaticTupleId(ordinal as u32),
+                    positional_len: u32::try_from(tuple.positionals.len())
+                        .map_err(|_| referential("static Tuple positional extent exceeds artifact range"))?,
+                    labels: tuple
+                        .labels
+                        .iter()
+                        .map(|label| self.symbol(*label))
+                        .collect::<Result<Vec<_>, _>>()?,
+                });
+            }
+            tuples.push(flattened);
+        }
 
         let sequences: Vec<StaticSequenceV1> = self
             .sequence_order
@@ -775,6 +798,7 @@ impl StaticExportContext {
             variant_values,
             pack_backings,
             packs,
+            tuple_lanes: StaticTupleLaneRowsV1 { rows: tuple_lanes, present: true },
         };
         graph.validate(limits)?;
         Ok(graph)
@@ -963,13 +987,47 @@ pub(crate) fn relocate_static_value_graph_for_semantic_world(
 
     // 4. Tuples
     let mut tuples_buf = allocations.vector(graph.tuples.len()).map_err(ArtifactError::Allocation)?;
-    for tuple in &graph.tuples {
-        let mut elements_vec = allocations.vector(tuple.len()).map_err(ArtifactError::Allocation)?;
-        for &child in tuple {
-            elements_vec.push(relocation.value(child)?);
+    let mut lane_index = 0usize;
+    for (tuple_ordinal, tuple) in graph.tuples.iter().enumerate() {
+        let lanes = graph
+            .tuple_lanes
+            .rows
+            .get(lane_index)
+            .filter(|lanes| lanes.tuple.0 as usize == tuple_ordinal);
+        let positional_len = lanes.map_or(tuple.len(), |lanes| lanes.positional_len as usize);
+        let mut positionals_vec = allocations.vector(positional_len).map_err(ArtifactError::Allocation)?;
+        for &child in &tuple[..positional_len] {
+            positionals_vec.push(relocation.value(child)?);
         }
-        let elements = allocations.boxed_slice(elements_vec).map_err(ArtifactError::Allocation)?;
-        tuples_buf.push(elements);
+        let positionals = allocations.boxed_slice(positionals_vec).map_err(ArtifactError::Allocation)?;
+
+        let (labels, labeled_values) = if let Some(lanes) = lanes {
+            let mut labels_vec = allocations.vector(lanes.labels.len()).map_err(ArtifactError::Allocation)?;
+            for label in lanes.labels.iter().copied() {
+                labels_vec.push(relocation.symbol(label)?);
+            }
+            let labels = allocations.boxed_slice(labels_vec).map_err(ArtifactError::Allocation)?;
+            let mut values_vec = allocations.vector(tuple.len() - positional_len).map_err(ArtifactError::Allocation)?;
+            for &child in &tuple[positional_len..] {
+                values_vec.push(relocation.value(child)?);
+            }
+            let values = allocations.boxed_slice(values_vec).map_err(ArtifactError::Allocation)?;
+            lane_index += 1;
+            (labels, values)
+        } else {
+            (
+                Vec::<StaticSymbolId>::new().into_boxed_slice(),
+                Vec::<StaticValueRef>::new().into_boxed_slice(),
+            )
+        };
+        tuples_buf.push(StaticTupleData {
+            positionals,
+            labels,
+            labeled_values,
+        });
+    }
+    if lane_index != graph.tuple_lanes.rows.len() {
+        return Err(referential("static Tuple lane authority references absent Tuple root"));
     }
     let tuples = allocations.boxed_slice(tuples_buf).map_err(ArtifactError::Allocation)?;
 
@@ -1478,11 +1536,26 @@ pub(crate) fn relocate_static_value_graph_into_store_for_semantic_world(
                     .tuples
                     .get(id.0 as usize)
                     .ok_or_else(|| referential("static tuple identity is out of range"))?;
-                let mut children = allocations.vector(wire.len()).map_err(ArtifactError::Allocation)?;
-                for child in wire {
-                    children.push(relocated(&values, *child)?);
+                let lanes = tuple_lane_row(graph, *id);
+                let positional_len = lanes.map_or(wire.len(), |lanes| lanes.positional_len as usize);
+                let mut positionals = allocations.vector(positional_len).map_err(ArtifactError::Allocation)?;
+                for child in &wire[..positional_len] {
+                    positionals.push(relocated(&values, *child)?);
                 }
-                candidate.intern_tuple(children).map_err(store_error)?
+                let mut labeled = allocations
+                    .vector(lanes.map_or(0, |lanes| lanes.labels.len()))
+                    .map_err(ArtifactError::Allocation)?;
+                if let Some(lanes) = lanes {
+                    for (label, child) in lanes.labels.iter().zip(&wire[positional_len..]) {
+                        let spelling = graph
+                            .symbols
+                            .get(label.0 as usize)
+                            .ok_or_else(|| referential("static Tuple label identity is out of range"))?;
+                        let symbol = candidate.intern_symbol_id(spelling);
+                        labeled.push((symbol, relocated(&values, *child)?));
+                    }
+                }
+                candidate.intern_tuple_lanes(positionals, labeled).map_err(store_error)?
             }
             StaticValueV1::Sequence { id } => {
                 let wire = graph
@@ -1773,8 +1846,20 @@ pub(crate) fn reconstruct_paired_value(
             source.paired_store().intern_test_carrier_reconstructed(ty)
         }
         StaticValueV1::Tuple { id } => {
-            let elements = children(source, row(&graph.tuples, id.0, "tuple")?.iter().copied())?;
-            source.paired_store().intern_tuple(elements).map_err(store_error)?
+            let wire = row(&graph.tuples, id.0, "tuple")?;
+            let lanes = tuple_lane_row(graph, *id);
+            let positional_len = lanes.map_or(wire.len(), |lanes| lanes.positional_len as usize);
+            let positionals = children(source, wire[..positional_len].iter().copied())?;
+            let mut labeled = Vec::with_capacity(lanes.map_or(0, |lanes| lanes.labels.len()));
+            if let Some(lanes) = lanes {
+                for (label, child) in lanes.labels.iter().zip(&wire[positional_len..]) {
+                    let value = source.paired_value(*child)?;
+                    let spelling = row(&graph.symbols, label.0, "Tuple label")?;
+                    let symbol = source.paired_store().intern_symbol_id(spelling);
+                    labeled.push((symbol, value));
+                }
+            }
+            source.paired_store().intern_tuple_lanes(positionals, labeled).map_err(store_error)?
         }
         StaticValueV1::Sequence { id } => {
             let wire = row(&graph.sequences, id.0, "sequence")?;
@@ -1921,6 +2006,15 @@ fn key_from_wire_budgeted(key: &FieldKeyV1, limits: &ValidationLimits, allocatio
         }
         FieldKeyV1::Bool { value } => FieldKey::bool(*value),
     })
+}
+
+fn tuple_lane_row(graph: &StaticValueGraphV1, id: ArtifactStaticTupleId) -> Option<&StaticTupleLaneV1> {
+    graph
+        .tuple_lanes
+        .rows
+        .binary_search_by_key(&id.0, |row| row.tuple.0)
+        .ok()
+        .and_then(|index| graph.tuple_lanes.rows.get(index))
 }
 
 fn referential(message: impl Into<String>) -> ArtifactError {
@@ -2484,6 +2578,7 @@ const alias = first
             variant_values: vec![],
             pack_backings: vec![],
             packs: vec![],
+            tuple_lanes: Default::default(),
         };
         let data = DataSemanticTable::new();
         let enums = EnumSemanticTable::new();
@@ -2546,6 +2641,7 @@ const alias = first
             variant_values: vec![],
             pack_backings: vec![],
             packs: vec![],
+            tuple_lanes: Default::default(),
         };
         let data = DataSemanticTable::new();
         let enums = EnumSemanticTable::new();

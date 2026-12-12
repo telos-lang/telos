@@ -30,6 +30,7 @@ pub mod substitution;
 pub mod type_form_identity;
 pub mod type_lambda;
 pub mod type_member;
+pub mod tuple_calculus;
 pub mod variance;
 
 pub use type_member::{

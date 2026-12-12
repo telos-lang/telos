@@ -412,3 +412,163 @@ fn unknown_and_inapplicable_derivations_are_rejected() {
     assert_eq!(error_kinds("data p(*Base) deriving Eq\n")[0].code(), "attr.deriving.inapplicable");
     assert_eq!(error_kinds("data d {\n  A\n  B\n} deriving Hash\n")[0].code(), "attr.deriving.inapplicable");
 }
+
+#[test]
+fn module_header_recovery_ignores_body_lexical_errors() {
+    let source = "//! expected parser failure\n@!test\n@!tag(#stress, #memoization)\nlet x = \"unterminated";
+    let header = telos_ast::parse_module_header(source, 11);
+    assert!(header.errors.is_empty(), "{:?}", header.errors);
+    assert_eq!(header.metadata.len(), 2);
+    assert_eq!(header.metadata[0].name, "test");
+    assert_eq!(header.metadata[1].arguments.len(), 2);
+    assert_eq!(header.body_start, 11 + source.find("let x").unwrap());
+    assert_eq!(header.documentation.len(), 1);
+    assert_eq!(header.documentation[0].range.start, 11);
+    assert!(!parse(source, 11).errors.is_empty());
+}
+
+#[test]
+fn module_header_prefix_agrees_with_full_parser() {
+    let source = "//! doc\n@!meta((1, #name), {x: true})\n@!test\nlet x = 1\n";
+    let header = telos_ast::parse_module_header(source, 0);
+    assert!(header.errors.is_empty(), "{:?}", header.errors);
+    assert_eq!(header.metadata, parse_source(source, 0).unwrap().preamble.metadata);
+    assert_eq!(header.body_start, source.find("let x").unwrap());
+}
+
+#[test]
+fn module_header_recovery_rejects_incomplete_header() {
+    for source in ["@!test\n@!", "@!tag(#stress", "@!tag(\"unterminated", "@! 123"] {
+        let header = telos_ast::parse_module_header(source, 0);
+        assert!(!header.errors.is_empty(), "{source}: accepted incomplete header");
+    }
+}
+
+#[test]
+fn module_header_recovery_does_not_scan_through_body() {
+    for source in ["let x = 1\n@!test", "\"@!test\"\n@!test", "/* @!test */\nlet x = 1", "\"unterminated\n@!test"] {
+        let header = telos_ast::parse_module_header(source, 0);
+        assert!(header.metadata.is_empty(), "{source}: unexpected registration");
+    }
+}
+
+#[test]
+fn getter_attribute_and_empty_member_call_have_distinct_syntax() {
+    let getter = first_member_attribute("class Job {\n  @mode.release\n  run() -> Int { 1 }\n}\n");
+    let factory = first_member_attribute("class Job {\n  @mode.release()\n  run() -> Int { 1 }\n}\n");
+    let AttrKind::UserMember { name, root, members, call } = getter.kind else { panic!("getter expected") };
+    assert_eq!(name, "mode.release");
+    assert_eq!(root.name, "mode");
+    assert_eq!(members[0].name, "release");
+    assert!(!call);
+    assert!(matches!(factory.kind, AttrKind::UserMember { call: true, .. }));
+}
+
+#[test]
+fn qualified_attribute_factory_preserves_full_pack_and_is_not_builtin() {
+    let attr = first_member_attribute("class Job {\n  @policies.family.requires(value: 42)\n  run() -> Int { 1 }\n}\n");
+    let AttrKind::UserMember { root, members, call, .. } = attr.kind else { panic!("member factory expected") };
+    assert_eq!(root.name, "policies");
+    assert_eq!(members.iter().map(|member| member.name.as_str()).collect::<Vec<_>>(), ["family", "requires"]);
+    assert!(call);
+    assert_eq!(attr.arguments.len(), 1);
+    assert!(attr.args.is_empty());
+}
+
+#[test]
+fn module_header_recovery_handles_first_body_token_lexical_failure() {
+    let source = "@!test\n\"unterminated";
+    let header = telos_ast::parse_module_header(source, 0);
+    assert!(header.errors.is_empty(), "{:?}", header.errors);
+    assert_eq!(header.metadata.len(), 1);
+    assert_eq!(header.body_start, source.find('"').unwrap());
+}
+
+#[test]
+fn module_header_recovery_keeps_doc_only_source() {
+    let source = "//! documentation only";
+    let header = telos_ast::parse_module_header(source, 17);
+    assert!(header.errors.is_empty());
+    assert!(header.metadata.is_empty());
+    assert_eq!(header.documentation.len(), 1);
+    assert_eq!(header.body_start, 17 + source.len());
+}
+
+#[test]
+fn qualified_module_headers_preserve_structure_and_body_failure() {
+    use telos_ast::ast::ModuleHeaderArgument;
+    let source = "//! parse negative\n@!test\n@!mode.release\n@!tag(#stress, #memoization)\n@!timeout(900s)\n@!diagnostics.allowErrors(\"secondary\")\nlet x = \"unterminated";
+    let header = telos_ast::parse_module_header(source, 7);
+    assert!(header.errors.is_empty(), "{:?}", header.errors);
+    assert_eq!(header.metadata.len(), 5);
+    assert_eq!(header.body_start, 7 + source.find("let x").unwrap());
+    assert_eq!(header.documentation.len(), 1);
+    let mode = header.metadata[1].construction.as_ref().unwrap();
+    assert_eq!(mode.root.name, "mode");
+    assert_eq!(mode.members[0].name, "release");
+    assert!(mode.arguments.is_none());
+    assert_eq!(&source[mode.members[0].range.start - 7..mode.members[0].range.end - 7], "release");
+    assert!(header.metadata[2].construction.is_none());
+    assert_eq!(header.metadata[2].arguments.len(), 2);
+    let timeout = header.metadata[3].construction.as_ref().unwrap();
+    let ModuleHeaderArgument::NumericSuffix { coefficient, coefficient_range, suffix, .. } = &timeout.arguments.as_ref().unwrap()[0] else { panic!("suffix syntax missing") };
+    assert!(matches!(coefficient, telos_ast::ast::ImaginaryCoefficient::Int { digits, radix: 10 } if digits == "900"));
+    assert_eq!(&source[coefficient_range.start - 7..coefficient_range.end - 7], "900");
+    assert_eq!(suffix.name, "s");
+    let factory = header.metadata[4].construction.as_ref().unwrap();
+    assert_eq!(factory.members[0].name, "allowErrors");
+    assert!(factory.arguments.is_some());
+    assert!(!parse(source, 7).errors.is_empty());
+}
+
+#[test]
+fn structured_header_prefix_matches_full_parse_and_preserves_radix() {
+    use telos_ast::ast::ModuleHeaderArgument;
+    let source = "@!test\n@!mode.release\n@!timeout(Duration.seconds(0x10))\nlet x = 1";
+    let header = telos_ast::parse_module_header(source, 0);
+    assert!(header.errors.is_empty(), "{:?}", header.errors);
+    assert_eq!(header.metadata, parse_source(source, 0).unwrap().preamble.metadata);
+    let timeout = header.metadata[2].construction.as_ref().unwrap();
+    let ModuleHeaderArgument::Call { construction, .. } = &timeout.arguments.as_ref().unwrap()[0] else { panic!("factory missing") };
+    assert_eq!(construction.root.name, "Duration");
+    assert_eq!(construction.members[0].name, "seconds");
+    assert!(matches!(&construction.arguments.as_ref().unwrap()[0], ModuleHeaderArgument::Integer { digits, radix: 16, .. } if digits == "10"));
+}
+
+#[test]
+fn malformed_qualified_header_is_not_truncated() {
+    for source in ["@!test\n@!mode.123\nlet x = 1", "@!mode::release\nlet x = 1", "@!mode.release().extra\nlet x = 1", "@!mode.release()()", "@!timeout(Duration.seconds(900)", "@!mode."] {
+        let header = telos_ast::parse_module_header(source, 0);
+        assert!(!header.errors.is_empty(), "{source}: truncated header accepted");
+        assert!(header.metadata.is_empty(), "{source}: partially published metadata");
+        assert!(!parse(source, 0).errors.is_empty(), "{source}: full parser accepted");
+    }
+}
+
+#[test]
+fn structured_header_hash_distinguishes_getters_calls_and_units() {
+    use std::hash::{DefaultHasher, Hasher};
+    use telos_ast::StructuralHash;
+    fn hash(source: &str) -> u64 {
+        let parsed = parse_source(source, 0).unwrap();
+        let mut state = DefaultHasher::new();
+        parsed.preamble.metadata.hash_structure(&mut state);
+        state.finish()
+    }
+    assert_eq!(hash("@!mode.release\n"), hash("\n@!mode.release\n"));
+    assert_ne!(hash("@!mode.release\n"), hash("@!mode.release()\n"));
+    assert_ne!(hash("@!timeout(900s)\n"), hash("@!timeout(900ms)\n"));
+    assert_ne!(hash("@!timeout(Duration.seconds(10))\n"), hash("@!timeout(Duration.seconds(0x10))\n"));
+}
+
+#[test]
+fn adjacent_lexical_failure_is_not_an_independent_body_failure() {
+    for source in ["@!mode.release\"unterminated", "@!timeout(900s)\"unterminated"] {
+        let header = telos_ast::parse_module_header(source, 0);
+        assert!(!header.errors.is_empty(), "{source}: accepted broken header");
+        assert!(header.metadata.is_empty());
+    }
+    let header = telos_ast::parse_module_header("@!mode.release\n\"unterminated", 0);
+    assert!(header.errors.is_empty());
+    assert_eq!(header.metadata.len(), 1);
+}

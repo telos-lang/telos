@@ -6,7 +6,9 @@ use crate::static_domain::StaticValueDomain;
 use crate::static_eval::application::{StaticSpecializationArgument, StaticSpecializationEnvironmentError, StaticSpecializationEnvironmentKey};
 use crate::static_eval::error::StaticEvalError;
 use crate::static_eval::machine::{StaticArgument, StaticEvaluator, Stop};
-use crate::static_eval::residual::{StaticEvalTerm, StaticResidualApplication, StaticResidualData, StaticResidualParameter, StaticResidualRef};
+use crate::static_eval::residual::{
+    StaticEvalTerm, StaticResidualApplication, StaticResidualData, StaticResidualParameter, StaticResidualRef, StaticResidualTupleLabel,
+};
 use crate::traits::TraitRef;
 use crate::types::id::TypeId;
 use crate::types::parameter::TypeTerm;
@@ -78,7 +80,12 @@ pub(crate) fn specialize_residual_term(
             labeled_values,
             result_type,
         } => specialize_pack(evaluator, residual, &positionals, &labels, &labeled_values, result_type, supplied),
-        StaticResidualData::Tuple { elements, result_type } => specialize_tuple(evaluator, residual, &elements, result_type, supplied),
+        StaticResidualData::Tuple {
+            positionals,
+            labels,
+            labeled_values,
+            result_type,
+        } => specialize_tuple(evaluator, residual, &positionals, &labels, &labeled_values, result_type, supplied),
         StaticResidualData::Record { fields, result_type } => specialize_record(evaluator, residual, &fields, result_type, supplied),
         StaticResidualData::Data {
             owner,
@@ -402,13 +409,45 @@ fn specialize_pack(
     evaluator.validate_specialized_result(StaticEvalTerm::Value(value), domain)
 }
 
+fn specialize_one_term(
+    evaluator: &mut StaticEvaluator<'_>,
+    element: StaticEvalTerm,
+    environment: &StaticSpecializationEnvironmentKey,
+    changed: &mut bool,
+    symbolic: &mut bool,
+) -> Result<StaticEvalTerm, Stop> {
+    if evaluator.is_cancelled() {
+        return Err(Stop::Cancelled);
+    }
+    evaluator.charge_step()?;
+    let term = match element {
+        StaticEvalTerm::Value(value) => {
+            evaluator.validate_static_value_reference(value)?;
+            StaticEvalTerm::Value(value)
+        }
+        StaticEvalTerm::Kinded(ty) => {
+            let ty = evaluator.substitute_specialization_type(ty, environment)?;
+            StaticEvalTerm::Value(evaluator.intern_kinded_static_value(ty)?)
+        }
+        StaticEvalTerm::Residual(reference) => specialize_residual_term(evaluator, reference, environment)?,
+    };
+    *changed |= term != element;
+    *symbolic |= matches!(term, StaticEvalTerm::Residual(_));
+    Ok(term)
+}
+
 fn specialize_tuple(
     evaluator: &mut StaticEvaluator<'_>,
     original: StaticResidualRef,
-    elements: &[StaticEvalTerm],
+    positionals: &[StaticEvalTerm],
+    labels: &[StaticResidualTupleLabel],
+    labeled_values: &[StaticEvalTerm],
     result_type: TypeId,
     supplied: &StaticSpecializationEnvironmentKey,
 ) -> Result<StaticEvalTerm, Stop> {
+    if labels.len() != labeled_values.len() {
+        return Err(Stop::invalid(StaticEvalError::InvalidResultDomain));
+    }
     let inherited = evaluator.inherited_specialization_environment().clone();
     let composed = evaluator.compose_specialization_environment(&inherited, supplied)?;
     let (domain, type_changed) = evaluator.substitute_specialization_domain(StaticValueDomain::ValueType(result_type), &composed)?;
@@ -417,42 +456,93 @@ fn specialize_tuple(
     };
     let mut changed = type_changed;
     let mut symbolic = false;
-    let mut specialized = Vec::with_capacity(elements.len());
-    for &element in elements {
-        if evaluator.is_cancelled() {
-            return Err(Stop::Cancelled);
-        }
-        evaluator.charge_step()?;
-        let term = match element {
-            StaticEvalTerm::Value(value) => {
-                evaluator.validate_static_value_reference(value)?;
-                StaticEvalTerm::Value(value)
-            }
-            StaticEvalTerm::Kinded(ty) => {
-                let ty = evaluator.substitute_specialization_type(ty, &composed)?;
-                StaticEvalTerm::Value(evaluator.intern_kinded_static_value(ty)?)
-            }
-            StaticEvalTerm::Residual(reference) => specialize_residual_term(evaluator, reference, &composed)?,
-        };
-        changed |= term != element;
-        symbolic |= matches!(term, StaticEvalTerm::Residual(_));
-        specialized.push(term);
+    let mut specialized_positionals = Vec::with_capacity(positionals.len());
+    for &term in positionals {
+        specialized_positionals.push(specialize_one_term(
+            evaluator,
+            term,
+            &composed,
+            &mut changed,
+            &mut symbolic,
+        )?);
     }
-    if symbolic {
-        if !changed {
+    let mut specialized_labels = Vec::with_capacity(labels.len());
+    for label in labels {
+        let label = match label {
+            StaticResidualTupleLabel::Exact(label) => StaticResidualTupleLabel::Exact(label.clone()),
+            StaticResidualTupleLabel::Dynamic(term) => {
+                let specialized = specialize_one_term(
+                    evaluator,
+                    *term,
+                    &composed,
+                    &mut changed,
+                    &mut symbolic,
+                )?;
+                match specialized {
+                    StaticEvalTerm::Value(value) => {
+                        let spelling = evaluator
+                            .static_symbol_spelling(value)?
+                            .ok_or_else(|| Stop::invalid(StaticEvalError::InvalidResultDomain))?;
+                        StaticResidualTupleLabel::Exact(spelling)
+                    }
+                    StaticEvalTerm::Residual(_) => StaticResidualTupleLabel::Dynamic(specialized),
+                    StaticEvalTerm::Kinded(_) => return Err(Stop::invalid(StaticEvalError::InvalidResultDomain)),
+                }
+            }
+        };
+        specialized_labels.push(label);
+    }
+    let mut specialized_labeled_values = Vec::with_capacity(labeled_values.len());
+    for &term in labeled_values {
+        specialized_labeled_values.push(specialize_one_term(
+            evaluator,
+            term,
+            &composed,
+            &mut changed,
+            &mut symbolic,
+        )?);
+    }
+    let mut seen = std::collections::HashSet::new();
+    for label in &specialized_labels {
+        if let StaticResidualTupleLabel::Exact(label) = label
+            && !seen.insert(label.as_ref())
+        {
+            return Err(Stop::invalid(StaticEvalError::InvalidResultDomain));
+        }
+    }
+    if symbolic || specialized_labels.iter().any(|label| matches!(label, StaticResidualTupleLabel::Dynamic(_))) {
+        if !changed && specialized_labels.as_slice() == labels {
             return Ok(StaticEvalTerm::Residual(original));
         }
-        let residual = evaluator.intern_tuple_residual_node(specialized.into_boxed_slice(), result_type)?;
+        let residual = evaluator.intern_tuple_residual_lanes(
+            specialized_positionals.into_boxed_slice(),
+            specialized_labels.into_boxed_slice(),
+            specialized_labeled_values.into_boxed_slice(),
+            result_type,
+        )?;
         return Ok(StaticEvalTerm::Residual(residual));
     }
-    let values = specialized
+    let positionals = specialized_positionals
         .into_iter()
         .map(|term| match term {
-            StaticEvalTerm::Value(value) => value,
-            _ => unreachable!("all tuple elements were reduced"),
+            StaticEvalTerm::Value(value) => Ok(value),
+            _ => Err(Stop::invalid(StaticEvalError::InvalidResultDomain)),
         })
-        .collect();
-    let value = evaluator.intern_tuple_static_values(values)?;
+        .collect::<Result<Vec<_>, Stop>>()?;
+    let labeled = specialized_labels
+        .into_iter()
+        .zip(specialized_labeled_values)
+        .map(|(label, term)| {
+            let StaticResidualTupleLabel::Exact(label) = label else {
+                unreachable!("all tuple labels are exact");
+            };
+            match term {
+                StaticEvalTerm::Value(value) => Ok((label, value)),
+                _ => Err(Stop::invalid(StaticEvalError::InvalidResultDomain)),
+            }
+        })
+        .collect::<Result<Vec<_>, Stop>>()?;
+    let value = evaluator.intern_tuple_static_lanes(positionals, labeled)?;
     evaluator.validate_specialized_result(StaticEvalTerm::Value(value), domain)
 }
 

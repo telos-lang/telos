@@ -1,8 +1,11 @@
-from telos_parser import SourceDocument, lex(_)
 from universe.reflect import TypeDescriptor
+from universe.callable import Family
+from universe.traits import Eq
+from universe.selector import Selector
 
-let source = SourceDocument("let x = \"İstanbul\" // note\r\n")
-let output = lex(source)
-for token in output {
-    System.print(token)
-}
+let print: Family<_> = &System.print(...)
+let selector = Selector.parse(#print(_))
+print(print.spec.pattern.matches(selector.unwrap))
+
+print(TypeDescriptor(of: print).head.name)
+//print(TypeDescriptor(of: print).arguments[0].name)

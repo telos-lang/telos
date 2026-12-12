@@ -530,22 +530,14 @@ impl CanonicalUniverseSemanticBaseline {
             }
         }
 
-        // Publish source-authored class members into the reusable baseline.
-        // Native metadata remains authoritative for colliding native members;
-        // source-only members (including generic iterator constructors) are
-        // added to the same declaration surface consumed by user analysis.
-        let mut canonical_native_diagnostics: BTreeMap<ModuleId, Vec<SemanticDiagnostic>> = BTreeMap::new();
+        // Resolve source generic where-clause headers before algebraic and
+        // type-member formation, preserving their declaration-owned binders.
         for node in provider.nodes() {
             let path = telos_modules::ModulePath::from_components(
-                node.path
-                    .iter()
-                    .map(|p| telos_modules::ModuleComponent::from_identifier(p).expect("valid component"))
-                    .collect::<Vec<_>>(),
+                node.path.iter().map(|p| telos_modules::ModuleComponent::from_identifier(p).expect("valid component")).collect::<Vec<_>>(),
             );
             let module_id = telos_modules::ModuleId::universe(path);
-            let parsed = provider
-                .load_parsed(&module_id)
-                .unwrap_or_else(|e| panic!("failed to load universe module {module_id}: {e}"));
+            let parsed = provider.load_parsed(&module_id).unwrap_or_else(|e| panic!("failed to load universe module {module_id}: {e}"));
             for stmt in &parsed.program.statements {
                 let Statement::Class(class_def) = stmt else { continue };
                 let declaration = DeclarationId::new(module_id.clone(), class_def.name.clone().into());
@@ -571,6 +563,189 @@ impl CanonicalUniverseSemanticBaseline {
                         }
                     }
                 }
+            }
+        }
+
+        for node in provider.nodes() {
+            let path = telos_modules::ModulePath::from_components(
+                node.path
+                    .iter()
+                    .map(|p| telos_modules::ModuleComponent::from_identifier(p).expect("valid component"))
+                    .collect::<Vec<_>>(),
+            );
+            let module_id = telos_modules::ModuleId::universe(path);
+            let parsed = provider
+                .load_parsed(&module_id)
+                .unwrap_or_else(|e| panic!("failed to load universe module {module_id}: {e}"));
+            for stmt in &parsed.program.statements {
+                if let telos_ast::ast::Statement::Data(data_def) = stmt {
+                    let decl_id = DeclarationId::new(module_id.clone(), data_def.name.clone().into());
+                    if data_def.is_sum() {
+                        let Some(enum_product) =
+                            crate::checker::enum_declaration::build_enum_semantics(&decl_id, data_def, &mut store, &base_declarations, &resolver, &module_id)
+                        else {
+                            continue;
+                        };
+                        base_enum_semantics.insert_enum(enum_product.info.clone());
+                        for v in enum_product.variants.iter() {
+                            base_enum_semantics.insert_variant(v.clone());
+                        }
+                        // Variant identities must be present before member
+                        // shells are admitted, so a colliding type member
+                        // cannot temporarily become callable authority.
+                        let variants = data_def.cases().unwrap_or_default().iter().map(|variant| {
+                            crate::identity::VariantId::new(decl_id.clone(), telos_ast::selector::selector_from_variant(variant))
+                        }).collect::<Vec<_>>();
+                        let (assoc_surface, _diags) = build_associated_surface(
+                            &decl_id, Some(&variants), &HashSet::new(), &HashSet::new(), &module_id,
+                            Some(crate::diagnostic::SemanticSourceSpan::new(module_id.clone(), data_def.range)),
+                        );
+                        base_associated_surfaces.insert(decl_id.clone(), assoc_surface);
+                        base_enum_products.push(Arc::new(enum_product));
+                    } else {
+                        let Some(data_product) =
+                            crate::checker::data_declaration::build_data_semantics(&decl_id, data_def, &mut store, &base_declarations, &resolver, &module_id)
+                        else {
+                            continue;
+                        };
+                        base_data_semantics.insert_data(data_product.info.clone());
+                        base_data_products.push(Arc::new(data_product));
+
+                        let assoc_surface = crate::associated::build_data_associated_surface(&decl_id);
+                        base_associated_surfaces.insert(decl_id.clone(), assoc_surface.clone());
+                        base_associated_surface_products.push(assoc_surface);
+                    }
+                }
+            }
+        }
+
+        // Publish structural declarations to the type resolver before forming
+        // impl heads, including const singleton arguments from other modules.
+        // Attaching tables to the checker alone does not make them available
+        // to annotation formation through the linked resolver.
+        resolver.update_enum_semantics(&base_enum_semantics);
+        resolver.update_data_semantics(&base_data_semantics);
+
+        // Collect the entire associated namespace before checking member
+        // signatures. Shells identify declarations but do not certify their
+        // domains; unresolved products remain pending for session acquisition.
+        let mut member_inputs = Vec::new();
+        let mut base_type_member_shells = BTreeMap::<DeclarationId, Vec<crate::associated::AssociatedMemberShell>>::new();
+        for node in provider.nodes() {
+            let path = telos_modules::ModulePath::from_components(
+                node.path.iter().map(|p| telos_modules::ModuleComponent::from_identifier(p).expect("valid component")).collect::<Vec<_>>(),
+            );
+            let module_id = telos_modules::ModuleId::universe(path);
+            let parsed = provider.load_parsed(&module_id).unwrap_or_else(|e| panic!("failed to load universe module {module_id}: {e}"));
+            for stmt in &parsed.program.statements {
+                let (owner, definitions) = match stmt {
+                    telos_ast::ast::Statement::Class(class_def) => (
+                        Some(DeclarationId::new(module_id.clone(), class_def.name.clone().into())),
+                        class_def.members.iter().filter_map(|member| match member {
+                            telos_ast::ast::ClassMember::TypeMember(definition) => Some(definition),
+                            _ => None,
+                        }).collect::<Vec<_>>(),
+                    ),
+                    telos_ast::ast::Statement::Impl(impl_def) if matches!(impl_def.kind, telos_ast::ast::ImplKind::Inherent) => (
+                        implementation_owner(&module_id, impl_def, &resolver, &base_declarations, &store),
+                        impl_def.members.iter().filter_map(|member| match member {
+                            telos_ast::ast::ImplMember::TypeMember(definition) => Some(definition),
+                            _ => None,
+                        }).collect::<Vec<_>>(),
+                    ),
+                    _ => continue,
+                };
+                let Some(owner) = owner else { continue };
+                for definition in definitions {
+                    let selector = crate::types::type_member::TypeMemberSelector::from_syntax(&definition.selector);
+                    let member_id = crate::types::type_member::TypeMemberDeclarationId::new(owner.clone(), selector.clone());
+                    let base = match &selector {
+                        crate::types::type_member::TypeMemberSelector::Named(name) => telos_common::selector::SelectorBase::Named(name.to_string()),
+                        crate::types::type_member::TypeMemberSelector::Subscript => telos_common::selector::SelectorBase::Subscript,
+                    };
+                    let kind = if base_declarations.intrinsic_type_owner(&owner)
+                        .and_then(|owner| crate::types::type_member::lookup_intrinsic_type_operation(owner, &selector)).is_some()
+                    {
+                        crate::associated::AssociatedFamilyKind::IntrinsicTypeMember
+                    } else {
+                        crate::associated::AssociatedFamilyKind::TypeMember
+                    };
+                    base_type_member_shells.entry(owner.clone()).or_default().push(crate::associated::AssociatedMemberShell {
+                        base, kind, member: crate::associated::AssociatedMemberId::TypeMember(member_id),
+                        module: module_id.clone(), source_range: definition.range,
+                    });
+                    member_inputs.push((owner.clone(), module_id.clone(), definition.clone()));
+                }
+            }
+        }
+        for (owner, shells) in &base_type_member_shells {
+            let base = base_associated_surfaces.surfaces.get(owner).cloned()
+                .unwrap_or_else(|| Arc::new(crate::associated::AssociatedSurface::new(owner.clone())));
+            let (surface, _diags) = crate::associated::extend_associated_surface_with_shells(
+                owner, base, shells, &HashSet::new(), &HashSet::new(), &owner.module,
+            );
+            base_associated_surfaces.insert(owner.clone(), surface);
+        }
+        let mut base_type_member_declarations = BTreeMap::new();
+        let mut base_type_member_products = Vec::new();
+        let mut canonical_pending_type_members = BTreeMap::new();
+        let empty_member_index = crate::parent_map::ParentMap::default();
+        resolver.update_associated_type_members(&base_associated_surfaces, &empty_member_index);
+        let mut pending = member_inputs;
+        while !pending.is_empty() {
+            let mut waiting = Vec::new();
+            let mut ready = Vec::new();
+            for (owner, module_id, definition) in pending {
+                let (product, _diags) = crate::checker::type_member_declaration::build_type_member_declaration(
+                    &mut store, &owner, &definition, &base_declarations, &resolver, &module_id,
+                );
+                if let Some(product) = product {
+                    ready.push(Arc::new(product));
+                } else {
+                    waiting.push((owner, module_id, definition));
+                }
+            }
+            if ready.is_empty() {
+                for (owner, module_id, definition) in waiting {
+                    let id = crate::types::type_member::TypeMemberDeclarationId::new(
+                        owner, crate::types::type_member::TypeMemberSelector::from_syntax(&definition.selector),
+                    );
+                    canonical_pending_type_members.insert(id, (module_id, definition));
+                }
+                break;
+            }
+            for product in ready {
+                base_type_member_declarations.insert(product.id.clone(), product.clone());
+                base_type_member_products.push(product);
+            }
+            let ready_index = base_type_member_declarations.iter()
+                .map(|(key, value)| (key.clone(), value.clone())).collect::<crate::parent_map::ParentMap<_, _>>();
+            resolver.update_associated_type_members(&base_associated_surfaces, &ready_index);
+            pending = waiting;
+        }
+        let base_type_member_declarations_index = base_type_member_declarations.iter()
+            .map(|(key, value)| (key.clone(), value.clone())).collect::<crate::parent_map::ParentMap<_, _>>();
+        resolver.update_associated_type_members(&base_associated_surfaces, &base_type_member_declarations_index);
+
+        // Publish source-authored class members into the reusable baseline.
+        // Native metadata remains authoritative for colliding native members;
+        // source-only members (including generic iterator constructors) are
+        // added to the same declaration surface consumed by user analysis.
+        let mut canonical_native_diagnostics: BTreeMap<ModuleId, Vec<SemanticDiagnostic>> = BTreeMap::new();
+        for node in provider.nodes() {
+            let path = telos_modules::ModulePath::from_components(
+                node.path
+                    .iter()
+                    .map(|p| telos_modules::ModuleComponent::from_identifier(p).expect("valid component"))
+                    .collect::<Vec<_>>(),
+            );
+            let module_id = telos_modules::ModuleId::universe(path);
+            let parsed = provider
+                .load_parsed(&module_id)
+                .unwrap_or_else(|e| panic!("failed to load universe module {module_id}: {e}"));
+            for stmt in &parsed.program.statements {
+                let Statement::Class(class_def) = stmt else { continue };
+                let declaration = DeclarationId::new(module_id.clone(), class_def.name.clone().into());
                 let mut context =
                     CheckingContext::new_with_dispatch_ref(&mut store, &base_hierarchy, &resolver, &base_declarations, &base_dispatch, module_id.clone());
                 let (source_surface, source_signatures) = crate::checker::declaration::build_declared_class_surface(&mut context, class_def);
@@ -721,54 +896,7 @@ impl CanonicalUniverseSemanticBaseline {
             }
         }
 
-        for node in provider.nodes() {
-            let path = telos_modules::ModulePath::from_components(
-                node.path
-                    .iter()
-                    .map(|p| telos_modules::ModuleComponent::from_identifier(p).expect("valid component"))
-                    .collect::<Vec<_>>(),
-            );
-            let module_id = telos_modules::ModuleId::universe(path);
-            let parsed = provider
-                .load_parsed(&module_id)
-                .unwrap_or_else(|e| panic!("failed to load universe module {module_id}: {e}"));
-            for stmt in &parsed.program.statements {
-                if let telos_ast::ast::Statement::Data(data_def) = stmt {
-                    let decl_id = DeclarationId::new(module_id.clone(), data_def.name.clone().into());
-                    if data_def.is_sum() {
-                        let Some(enum_product) =
-                            crate::checker::enum_declaration::build_enum_semantics(&decl_id, data_def, &mut store, &base_declarations, &resolver, &module_id)
-                        else {
-                            continue;
-                        };
-                        base_enum_semantics.insert_enum(enum_product.info.clone());
-                        for v in enum_product.variants.iter() {
-                            base_enum_semantics.insert_variant(v.clone());
-                        }
-                        base_enum_products.push(Arc::new(enum_product));
-                    } else {
-                        let Some(data_product) =
-                            crate::checker::data_declaration::build_data_semantics(&decl_id, data_def, &mut store, &base_declarations, &resolver, &module_id)
-                        else {
-                            continue;
-                        };
-                        base_data_semantics.insert_data(data_product.info.clone());
-                        base_data_products.push(Arc::new(data_product));
 
-                        let assoc_surface = crate::associated::build_data_associated_surface(&decl_id);
-                        base_associated_surfaces.insert(decl_id.clone(), assoc_surface.clone());
-                        base_associated_surface_products.push(assoc_surface);
-                    }
-                }
-            }
-        }
-
-        // Publish structural declarations to the type resolver before forming
-        // impl heads, including const singleton arguments from other modules.
-        // Attaching tables to the checker alone does not make them available
-        // to annotation formation through the linked resolver.
-        resolver.update_enum_semantics(&base_enum_semantics);
-        resolver.update_data_semantics(&base_data_semantics);
 
         for node in provider.nodes() {
             let path = telos_modules::ModulePath::from_components(
@@ -925,6 +1053,13 @@ impl CanonicalUniverseSemanticBaseline {
                         &module_id,
                         Some(crate::diagnostic::SemanticSourceSpan::new(module_id.clone(), enum_def.range)),
                     );
+                    let assoc_surface = if let Some(shells) = base_type_member_shells.get(&decl_id) {
+                        crate::associated::extend_associated_surface_with_shells(
+                            &decl_id, assoc_surface, shells, &behavior_bases, &HashSet::new(), &module_id,
+                        ).0
+                    } else {
+                        assoc_surface
+                    };
                     base_associated_surfaces.insert(decl_id.clone(), assoc_surface.clone());
                     base_associated_surface_products.push(assoc_surface);
 
@@ -965,152 +1100,9 @@ impl CanonicalUniverseSemanticBaseline {
             }
         }
 
-        let mut base_type_member_declarations = BTreeMap::new();
-        let mut base_type_member_products = Vec::new();
-        let mut base_type_member_shells = BTreeMap::<DeclarationId, Vec<crate::associated::AssociatedMemberShell>>::new();
-        let mut canonical_pending_type_members = BTreeMap::new();
-
-        for node in provider.nodes() {
-            let path = telos_modules::ModulePath::from_components(
-                node.path
-                    .iter()
-                    .map(|p| telos_modules::ModuleComponent::from_identifier(p).expect("valid component"))
-                    .collect::<Vec<_>>(),
-            );
-            let module_id = telos_modules::ModuleId::universe(path);
-            let parsed = provider
-                .load_parsed(&module_id)
-                .unwrap_or_else(|e| panic!("failed to load universe module {module_id}: {e}"));
-
-            for stmt in &parsed.program.statements {
-                match stmt {
-                    telos_ast::ast::Statement::Class(class_def) => {
-                        let owner = DeclarationId::new(module_id.clone(), class_def.name.clone().into());
-                        for member in &class_def.members {
-                            let telos_ast::ast::ClassMember::TypeMember(definition) = member else {
-                                continue;
-                            };
-                            let (product, _diags) = crate::checker::type_member_declaration::build_type_member_declaration(
-                                &mut store,
-                                &owner,
-                                definition,
-                                &base_declarations,
-                                &resolver,
-                                &module_id,
-                            );
-                            // The namespace shell is identity-only (owner plus canonical selector), so
-                            // it is published even when the signature cannot be checked yet. A member
-                            // whose domains name a canonical alias is retained as pending and completed
-                            // by the session after first-update alias lowering instead of vanishing.
-                            let selector = crate::types::type_member::TypeMemberSelector::from_syntax(&definition.selector);
-                            let member_id = crate::types::type_member::TypeMemberDeclarationId::new(owner.clone(), selector.clone());
-                            let base = match &selector {
-                                crate::types::type_member::TypeMemberSelector::Named(name) => telos_common::selector::SelectorBase::Named(name.to_string()),
-                                crate::types::type_member::TypeMemberSelector::Subscript => telos_common::selector::SelectorBase::Subscript,
-                            };
-                            let kind = if base_declarations
-                                .intrinsic_type_owner(&owner)
-                                .and_then(|owner| crate::types::type_member::lookup_intrinsic_type_operation(owner, &selector))
-                                .is_some()
-                            {
-                                crate::associated::AssociatedFamilyKind::IntrinsicTypeMember
-                            } else {
-                                crate::associated::AssociatedFamilyKind::TypeMember
-                            };
-                            base_type_member_shells
-                                .entry(owner.clone())
-                                .or_default()
-                                .push(crate::associated::AssociatedMemberShell {
-                                    base,
-                                    kind,
-                                    member: crate::associated::AssociatedMemberId::TypeMember(member_id.clone()),
-                                    module: module_id.clone(),
-                                    source_range: definition.range,
-                                });
-                            if let Some(product) = product {
-                                let arc_prod = Arc::new(product);
-                                base_type_member_declarations.insert(arc_prod.id.clone(), arc_prod.clone());
-                                base_type_member_products.push(arc_prod);
-                            } else {
-                                canonical_pending_type_members.insert(member_id, (module_id.clone(), definition.clone()));
-                            }
-                        }
-                    }
-                    telos_ast::ast::Statement::Impl(impl_def) if matches!(impl_def.kind, telos_ast::ast::ImplKind::Inherent) => {
-                        let Some(owner) = implementation_owner(&module_id, impl_def, &resolver, &base_declarations, &store) else {
-                            continue;
-                        };
-                        for member in &impl_def.members {
-                            let telos_ast::ast::ImplMember::TypeMember(definition) = member else {
-                                continue;
-                            };
-                            let (product, _diags) = crate::checker::type_member_declaration::build_type_member_declaration(
-                                &mut store,
-                                &owner,
-                                definition,
-                                &base_declarations,
-                                &resolver,
-                                &module_id,
-                            );
-                            // The namespace shell is identity-only (owner plus canonical selector), so
-                            // it is published even when the signature cannot be checked yet. A member
-                            // whose domains name a canonical alias is retained as pending and completed
-                            // by the session after first-update alias lowering instead of vanishing.
-                            let selector = crate::types::type_member::TypeMemberSelector::from_syntax(&definition.selector);
-                            let member_id = crate::types::type_member::TypeMemberDeclarationId::new(owner.clone(), selector.clone());
-                            let base = match &selector {
-                                crate::types::type_member::TypeMemberSelector::Named(name) => telos_common::selector::SelectorBase::Named(name.to_string()),
-                                crate::types::type_member::TypeMemberSelector::Subscript => telos_common::selector::SelectorBase::Subscript,
-                            };
-                            let kind = if base_declarations
-                                .intrinsic_type_owner(&owner)
-                                .and_then(|owner| crate::types::type_member::lookup_intrinsic_type_operation(owner, &selector))
-                                .is_some()
-                            {
-                                crate::associated::AssociatedFamilyKind::IntrinsicTypeMember
-                            } else {
-                                crate::associated::AssociatedFamilyKind::TypeMember
-                            };
-                            base_type_member_shells
-                                .entry(owner.clone())
-                                .or_default()
-                                .push(crate::associated::AssociatedMemberShell {
-                                    base,
-                                    kind,
-                                    member: crate::associated::AssociatedMemberId::TypeMember(member_id.clone()),
-                                    module: module_id.clone(),
-                                    source_range: definition.range,
-                                });
-                            if let Some(product) = product {
-                                let arc_prod = Arc::new(product);
-                                base_type_member_declarations.insert(arc_prod.id.clone(), arc_prod.clone());
-                                base_type_member_products.push(arc_prod);
-                            } else {
-                                canonical_pending_type_members.insert(member_id, (module_id.clone(), definition.clone()));
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-
-        for (owner, shells) in base_type_member_shells {
-            let base_surface = base_associated_surfaces
-                .surfaces
-                .get(&owner)
-                .cloned()
-                .unwrap_or_else(|| Arc::new(crate::associated::AssociatedSurface::new(owner.clone())));
-            let (surface, _diags) =
-                crate::associated::extend_associated_surface_with_shells(&owner, base_surface, &shells, &HashSet::new(), &HashSet::new(), &owner.module);
-            base_associated_surfaces.insert(owner.clone(), surface.clone());
-            base_associated_surface_products.push(surface);
-        }
-
-        let base_type_member_declarations_index = base_type_member_declarations
-            .iter()
-            .map(|(key, value)| (key.clone(), value.clone()))
-            .collect::<crate::parent_map::ParentMap<_, _>>();
+        // Publish one final associated product per owner, including the merged
+        // enum namespace. Earlier shell-only products are not query roots.
+        base_associated_surface_products = base_associated_surfaces.surfaces.iter().map(|(_, surface)| surface.clone()).collect();
         resolver.update_associated_type_members(&base_associated_surfaces, &base_type_member_declarations_index);
 
         let base_class_instantiation = {

@@ -366,7 +366,7 @@ fn hash_getter(components: &[String], range: SourceRange) -> ImplMember {
                 value: component.clone(),
                 range,
             },
-            property: "hash".to_string(),
+            property: "hash".into(),
             property_range: None,
             interpolation_site: None,
             range,

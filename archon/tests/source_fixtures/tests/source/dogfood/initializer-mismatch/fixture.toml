@@ -4,5 +4,5 @@ mode = "fail"
 code = "type.binding.initializer_mismatch"
 at   = "value"
 
-  [[expect.related]]
-  at = "declared"
+[[expect.related]]
+at = "declared"

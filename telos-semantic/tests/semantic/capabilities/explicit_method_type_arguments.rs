@@ -12,7 +12,8 @@ class Box<T> {
 class Probe {
   Self.plain() -> Int { 1 }
   Self.make<T>() -> Box<T> { Box<T>() }
-  Self.pair<A, B>() -> Box<A> { Box<A>() }
+  Self.pair<A, B>(_ a: A, _ b: B) -> Box<A> { Box<A>() }
+  Self.packed<***Es>(***xs: ***Es) -> Int { 1 }
   Self.phantom<P>() -> Int { 1 }
 "#;
 
@@ -46,11 +47,86 @@ fn too_many_explicit_arguments_are_rejected() {
     f.assert_diagnostic(DiagnosticCode::ApplicationTooManyArguments, 1);
 }
 
-/// A prefix of the parameters may be fixed; the remaining ones are inferred.
+/// Once an explicit generic application is written, every fixed slot is
+/// represented explicitly; `_` is the spelling that leaves one slot inferable.
 #[test]
-fn explicit_prefix_leaves_remaining_parameters_to_inference() {
-    let f = Fixture::new(&source("  Self.run() -> Unit {\n    let boxed: Box<Int> = Probe.pair<Int>()\n  }"));
-    f.assert_no_diagnostic(DiagnosticCode::ApplicationTooManyArguments);
+fn explicit_hole_leaves_only_that_fixed_parameter_to_inference() {
+    let f = Fixture::new(&source("  Self.run() -> Unit {\n    let boxed: Box<Int> = Probe.pair<Int, _>(1, true)\n  }"));
+    f.assert_no_error_diagnostics();
+}
+
+#[test]
+fn explicit_empty_application_does_not_infer_required_fixed_parameters() {
+    let f = Fixture::new(&source("  Self.run() -> Unit {\n    let boxed = Probe.make<>()\n  }"));
+    f.assert_diagnostic(DiagnosticCode::ApplicationTooManyArguments, 1);
+}
+
+#[test]
+fn mixed_explicit_and_inferred_method_arguments_preserve_explicit_constraints() {
+    let f = Fixture::new(&source("  Self.run() -> Unit {\n    let boxed = Probe.pair<String, _>(1, true)\n  }"));
+    assert!(
+        !f.diagnostics(DiagnosticCode::GenericInferenceConflict).is_empty(),
+        "the explicit String slot must conflict with the Int argument rather than being discarded"
+    );
+}
+
+#[test]
+fn explicit_complete_pack_method_arguments_are_enforced() {
+    let ok = Fixture::new(&source("  Self.run() -> Unit {\n    let n = Probe.packed<***(Int, Bool)>(1, true)\n  }"));
+    ok.assert_no_error_diagnostics();
+
+    let bad = Fixture::new(&source("  Self.run() -> Unit {\n    let n = Probe.packed<***(String, Bool)>(1, true)\n  }"));
+    assert!(
+        !bad.diagnostics(DiagnosticCode::GenericInferenceConflict).is_empty(),
+        "the explicit complete-pack specialization must constrain the call arguments"
+    );
+
+    let empty = Fixture::new(&source("  Self.run() -> Unit {\n    let n = Probe.packed<>(1)\n  }"));
+    assert!(
+        !empty.diagnostics(DiagnosticCode::CallShapeMismatch).is_empty(),
+        "an explicit empty complete pack must reject a nonempty runtime argument list"
+    );
+}
+
+
+#[test]
+fn explicit_record_fields_method_arguments_are_heterogeneous_static_bindings() {
+    let explicit = Fixture::new(
+        "class Probe {\n  Self.row<**Fs>() -> Int where Fs: RecordFields { 1 }\n  Self.run() -> Unit { let n = Probe.row<**{ a: Int }>() }\n}\n",
+    );
+    explicit.assert_no_error_diagnostics();
+
+    let empty = Fixture::new(
+        "class Probe {\n  Self.row<**Fs>() -> Int where Fs: RecordFields { 1 }\n  Self.run() -> Unit { let n = Probe.row<>() }\n}\n",
+    );
+    empty.assert_no_error_diagnostics();
+
+    let wrong = Fixture::new(
+        "class Probe {\n  Self.row<**Fs>() -> Int where Fs: RecordFields { 1 }\n  Self.run() -> Unit { let n = Probe.row<Int>() }\n}\n",
+    );
+    assert!(
+        !wrong.diagnostics(DiagnosticCode::AnnotationUnsupported).is_empty(),
+        "a RecordFields binder must reject an ordinary Type argument"
+    );
+}
+
+#[test]
+fn explicit_static_value_method_arguments_honor_the_value_classifier() {
+    let ok = Fixture::new(
+        "class Probe {\n  Self.value<N: Int>() -> Int { N }\n  Self.run() -> Unit { let n = Probe.value<3>() }\n}\n",
+    );
+    ok.assert_no_error_diagnostics();
+
+    for bad_argument in ["true", "Int"] {
+        let source = format!(
+            "class Probe {{\n  Self.value<N: Int>() -> Int {{ N }}\n  Self.run() -> Unit {{ let n = Probe.value<{bad_argument}>() }}\n}}\n"
+        );
+        let bad = Fixture::new(&source);
+        assert!(
+            !bad.diagnostics(DiagnosticCode::ApplicationArgumentKindMismatch).is_empty(),
+            "{bad_argument} must not satisfy a static Int generic parameter"
+        );
+    }
 }
 
 /// Explicit type arguments on a non-generic method are diagnosed.

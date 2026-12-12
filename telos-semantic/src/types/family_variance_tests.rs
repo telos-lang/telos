@@ -254,11 +254,19 @@ fn declared_rest_family_restriction_retains_only_authenticated_domains() {
     assert_eq!(proof.retained_routes()[0].domain(), &scope.domains()[0]);
     let restricted_lane = applied(&mut store, form, &[proof.effective_fragment()]);
     assert!(certify_exact_family_restriction(&mut store, &hierarchy, restricted_lane, source, &mut budget, &cancel).is_err());
-    let pack = store.open_pack(
-        Box::new([crate::types::store::PackTypeElement::unlabeled(unit), crate::types::store::PackTypeElement { label: Some("mode".into()), ty: unit }]),
-        crate::types::store::AnonymousTupleRemainder::Typed(any),
-        crate::types::store::AnonymousTupleRemainder::None,
-    ).unwrap();
+    let pack = store
+        .open_pack(
+            Box::new([
+                crate::types::store::PackTypeElement::unlabeled(unit),
+                crate::types::store::PackTypeElement {
+                    label: Some("mode".into()),
+                    ty: unit,
+                },
+            ]),
+            crate::types::store::AnonymousTupleRemainder::Typed(any),
+            crate::types::store::AnonymousTupleRemainder::None,
+        )
+        .unwrap();
     let lane = make(&mut store, RestMode::Complete, Role::Lane, pack);
     let row = SurfaceRowData::new(vec![], vec![lane], SurfaceRowTail::Closed).unwrap();
     let scope = row.confined_selector_scope(&store).expect("mandatory mixed prefix and open positional lane");

@@ -1,7 +1,37 @@
 use crate::semantic::support::{Fixture, assert_source_contract};
+use telos_semantic::diagnostic::DiagnosticCode;
 use telos_semantic::identity::DispatchSide;
 use telos_semantic::types::evidence::{EvidenceStatus, TypeKnowledge, UnknownReason};
 use telos_semantic::types::store::TypeData;
+
+#[test]
+fn record_fields_static_iteration_fails_before_lowering_until_canonical_static_lane_exists() {
+    let fixture = Fixture::new(
+        r#"
+data Row<**Fs> where Fs: RecordFields {
+  **Fs
+}
+
+impl<**Fs> Row<**Fs> where Fs: RecordFields {
+  count -> Int {
+    let mut n = 0
+    for (key, value) in Fs {
+      n = n + 1
+    }
+    n
+  }
+}
+"#,
+    );
+
+    let diagnostics = fixture.diagnostics(DiagnosticCode::AnnotationUnsupported);
+    assert!(
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("static iteration over a RecordFields generic has no canonical runtime lowering yet")),
+        "static RecordFields iteration must fail at semantic analysis rather than survive to lowering: {diagnostics:#?}"
+    );
+}
 
 /// Legacy cursor-shaped members are not a substitute for the canonical traits.
 #[test]

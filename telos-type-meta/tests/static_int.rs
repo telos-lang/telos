@@ -74,3 +74,18 @@ fn type_member_arguments_round_trip_exact_integers() {
         assert_eq!(serde_json::from_str::<TypeMemberArgumentRef>(&json).unwrap(), argument);
     }
 }
+
+#[test]
+fn unsigned_conversion_is_exact_across_the_signed_boundary() {
+    for (value, expected) in [
+        ("-1", None),
+        ("0", Some(0)),
+        ("9223372036854775807", Some(i64::MAX as u64)),
+        ("9223372036854775808", Some(i64::MAX as u64 + 1)),
+        ("18446744073709551615", Some(u64::MAX)),
+        ("18446744073709551616", None),
+    ] {
+        let integer = StaticInt::new(value.parse::<BigInt>().unwrap());
+        assert_eq!(integer.try_to_u64(), expected, "{value}");
+    }
+}

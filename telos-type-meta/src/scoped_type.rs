@@ -273,7 +273,17 @@ pub enum ScopedTypeNode {
     /// structural `Record` or an open structural record type.
     RecordRow(ScopedRecordRowTypeRef),
     TypePack(Box<[ScopedTypeNodeId]>),
+    /// Private open positional kinded lane inside a type lambda.
+    OpenTypePack {
+        fixed: Box<[ScopedTypeNodeId]>,
+        remainder: ScopedAnonymousTupleRemainderRef,
+    },
     LabeledTypePack(Box<[ScopedLabeledTypePackElementRef]>),
+    /// Private open labeled kinded lane inside a type lambda.
+    OpenLabeledTypePack {
+        fixed: Box<[ScopedLabeledTypePackElementRef]>,
+        remainder: ScopedAnonymousTupleRemainderRef,
+    },
     CompleteTypePack {
         positionals: ScopedTypeNodeId,
         labeled: ScopedTypeNodeId,

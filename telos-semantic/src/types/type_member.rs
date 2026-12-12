@@ -299,9 +299,9 @@ impl IntrinsicTypeOperation {
     pub fn signature_kinds(self, store: &mut TypeStore) -> (Box<[KindId]>, KindId) {
         let type_to_type = store.arrow_kind_from_kinds(&[KindId::TYPE], KindId::TYPE);
         match self {
-            Self::TuplePositionals => (Box::new([]), KindId::TYPE_PACK),
-            Self::TupleLabeled => (Box::new([]), KindId::LABELED_TYPE_PACK),
-            Self::TupleEntries => (Box::new([]), KindId::COMPLETE_TYPE_PACK),
+            Self::TuplePositionals => (Box::new([]), KindId::TYPE),
+            Self::TupleLabeled => (Box::new([]), KindId::TYPE),
+            Self::TupleEntries => (Box::new([]), KindId::TYPE),
             Self::TupleElement => (Box::new([]), KindId::TYPE),
             Self::TupleAt => {
                 let const_int = store.static_domain_kind(store.const_int_domain());
@@ -437,6 +437,7 @@ pub(crate) fn intrinsic_owner_for_type(store: &TypeStore, declarations: Option<&
     }
     match store.get(subject) {
         TypeData::Tuple(_) | TypeData::TupleFromPacks { .. } | TypeData::Unit => Some(IntrinsicTypeOwner::Tuple),
+        TypeData::Union(members) if members.iter().all(|&member| matches!(store.get(member), TypeData::Tuple(_) | TypeData::TupleFromPacks { .. } | TypeData::Unit)) => Some(IntrinsicTypeOwner::Tuple),
         TypeData::Record(_) => Some(IntrinsicTypeOwner::Record),
         TypeData::Nominal { declaration } => nominal_intrinsic_owner(declarations, declaration),
         TypeData::Applied { .. } => store
@@ -538,7 +539,7 @@ fn is_exact_int_value_type(store: &TypeStore, ty: TypeId) -> bool {
     }
 }
 
-fn is_int_value_classified_parameter(store: &TypeStore, ty: TypeId) -> bool {
+pub(crate) fn is_int_value_classified_parameter(store: &TypeStore, ty: TypeId) -> bool {
     let crate::types::store::TypeData::Parameter(parameter) = store.get(ty) else {
         return false;
     };
@@ -787,6 +788,7 @@ fn scoped_type_known_kind(store: &mut TypeStore, scoped: crate::types::id::Scope
     match store.arena().get_scoped(scoped) {
         ScopedTypeData::Free(ty) => Some(store.kind_of(*ty)),
         ScopedTypeData::Tuple(_)
+        | ScopedTypeData::OpenTuple(_)
         | ScopedTypeData::Record(_)
         | ScopedTypeData::OpenRecord(_)
         | ScopedTypeData::Callable(_)
@@ -799,8 +801,8 @@ fn scoped_type_known_kind(store: &mut TypeStore, scoped: crate::types::id::Scope
         | ScopedTypeData::RecursiveSurface(_) => Some(KindId::TYPE),
         ScopedTypeData::RecordRow(_) => Some(KindId::RECORD_ROW),
         ScopedTypeData::SurfaceRow(_) => Some(KindId::SELECTOR_ROW),
-        ScopedTypeData::TypePack(_) | ScopedTypeData::TypePackConcat(_) => Some(KindId::TYPE_PACK),
-        ScopedTypeData::LabeledTypePack(_) | ScopedTypeData::LabeledTypePackConcat(_) => Some(KindId::LABELED_TYPE_PACK),
+        ScopedTypeData::TypePack(_) | ScopedTypeData::OpenTypePack { .. } | ScopedTypeData::TypePackConcat(_) => Some(KindId::TYPE_PACK),
+        ScopedTypeData::LabeledTypePack(_) | ScopedTypeData::OpenLabeledTypePack { .. } | ScopedTypeData::LabeledTypePackConcat(_) => Some(KindId::LABELED_TYPE_PACK),
         ScopedTypeData::CompleteTypePack { .. } => Some(KindId::COMPLETE_TYPE_PACK),
         ScopedTypeData::PackProjection { lane, .. } => Some(match lane {
             crate::types::type_lambda::ScopedPackProjectionLane::Positionals => KindId::TYPE_PACK,
@@ -847,10 +849,21 @@ fn scoped_subject_intrinsic_owner_and_kind(
                 let kind = owner.map(|_| KindId::TYPE);
                 (owner, kind)
             }
+            ScopedTypeData::Union(members) => {
+                // Scoped unions may carry bound payloads. Their owner is
+                // nevertheless known when every alternative is structurally
+                // a Tuple. Do not accept an arbitrary proper bound as Tuple.
+                let members = members.clone();
+                let all_tuples = !members.is_empty() && members.iter().all(|&member| {
+                    let (owner, kind) = scoped_subject_intrinsic_owner_and_kind(store, declarations, &ScopedProjectionSubject::Type(member));
+                    owner == Some(IntrinsicTypeOwner::Tuple) && kind == Some(KindId::TYPE)
+                });
+                (all_tuples.then_some(IntrinsicTypeOwner::Tuple), Some(KindId::TYPE))
+            }
             _ => {
                 let kind = scoped_type_known_kind(store, *scoped_ty);
                 let owner = match store.arena().get_scoped(*scoped_ty) {
-                    ScopedTypeData::Tuple(_) | ScopedTypeData::TupleFromPacks { .. } => Some(IntrinsicTypeOwner::Tuple),
+                    ScopedTypeData::Tuple(_) | ScopedTypeData::OpenTuple(_) | ScopedTypeData::TupleFromPacks { .. } => Some(IntrinsicTypeOwner::Tuple),
                     ScopedTypeData::Record(_) | ScopedTypeData::OpenRecord(_) => Some(IntrinsicTypeOwner::Record),
                     _ => kind.and_then(IntrinsicTypeOwner::from_static_domain),
                 };

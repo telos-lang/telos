@@ -27,6 +27,6 @@ pub mod util;
 
 pub use ast::declaration_documentation_anchor;
 pub use lexer::{CommentTrivia, CommentTriviaKind, Lexer, scan_comment_trivia};
-pub use parser::{Parse, ParserResult, parse, parse_source};
+pub use parser::{ModuleHeaderParse, Parse, ParserResult, parse, parse_module_header, parse_source};
 pub use selector::{comma_form, comma_form_from_labels, selector_from_member};
 pub use structural_hash::{StructuralHash, hash_behavior_signature_structure, hash_member_signature_structure};

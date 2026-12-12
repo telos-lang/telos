@@ -105,7 +105,7 @@ impl PortableQueryKindV1 {
     pub const fn profile_support(self) -> QueryProfileSupport {
         match self {
             Self::ParsedModule | Self::SourceStructure | Self::SourceFormalAttachment => QueryProfileSupport::OmittedSourceDependent,
-            Self::HierarchyEdge => QueryProfileSupport::AggregateDependencyEvidenceOnly,
+            Self::HierarchyEdge | Self::StaticConstant => QueryProfileSupport::AggregateDependencyEvidenceOnly,
             Self::UnlinkedInterface
             | Self::ResolvedImports
             | Self::LinkedInterface
@@ -143,7 +143,6 @@ impl PortableQueryKindV1 {
             | Self::StaticCaseSignature
             | Self::AssociatedStaticDomainDeclaration
             | Self::StaticDefinition
-            | Self::StaticConstant
             | Self::ModuleStaticBindingCatalog
             | Self::CheckedStaticBody
             | Self::AttributePublication
@@ -207,6 +206,29 @@ impl PortableQueryKindV1 {
             50 => Some(Self::CallableDeclarationContract),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod profile_tests {
+    use super::{PortableQueryKindV1, QueryProfileSupport};
+
+    #[test]
+    fn static_constant_profile_is_dependency_only_and_keeps_its_wire_tag() {
+        assert_eq!(PortableQueryKindV1::StaticConstant as u16, 45);
+        assert_eq!(PortableQueryKindV1::from_raw(45), Some(PortableQueryKindV1::StaticConstant));
+        assert_eq!(
+            PortableQueryKindV1::StaticConstant.profile_support(),
+            QueryProfileSupport::AggregateDependencyEvidenceOnly
+        );
+        assert_eq!(
+            PortableQueryKindV1::HierarchyEdge.profile_support(),
+            QueryProfileSupport::AggregateDependencyEvidenceOnly
+        );
+        assert_eq!(
+            PortableQueryKindV1::CallableSignature.profile_support(),
+            QueryProfileSupport::RepresentedBySemanticWorld
+        );
     }
 }
 

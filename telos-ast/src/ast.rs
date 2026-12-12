@@ -232,7 +232,35 @@ pub struct ExposeDecl {
 pub struct ModuleMetadataAttribute {
     pub name: String,
     pub arguments: Vec<MetadataLiteral>,
+    /// Source-only construction syntax. Inert metadata never carries this
+    /// field; operational consumers must explicitly admit the construction.
+    pub construction: Option<ModuleHeaderConstruction>,
     pub range: SourceRange,
+}
+
+/// A restricted, unevaluated header construction. No policy authority follows
+/// from the spelling of the path. None arguments denote getter access; Some
+/// denotes an explicit call, including an empty argument list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModuleHeaderConstruction {
+    pub root: PathSegment,
+    pub members: Vec<PathSegment>,
+    pub arguments: Option<Vec<ModuleHeaderArgument>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum ModuleHeaderArgument {
+    Literal { value: MetadataLiteral, range: SourceRange },
+    /// Preserve the radix for typed numeric arguments (legacy inert metadata
+    /// intentionally retains its historical representation).
+    Integer { digits: String, radix: u32, range: SourceRange },
+    NumericSuffix {
+        coefficient: ImaginaryCoefficient,
+        coefficient_range: SourceRange,
+        suffix: PathSegment,
+        range: SourceRange,
+    },
+    Call { construction: Box<ModuleHeaderConstruction>, range: SourceRange },
 }
 
 /// Inert literal value in a module/package header attribute.
@@ -1223,6 +1251,14 @@ impl BuiltinAttr {
 pub enum AttrKind {
     Builtin(BuiltinAttr),
     User(String),
+    /// A user attribute constructed through ordinary member access or a
+    /// terminal member call, not a dotted constructor name or variant.
+    UserMember {
+        name: String,
+        root: PathSegment,
+        members: Vec<PathSegment>,
+        call: bool,
+    },
 }
 
 impl AttrKind {
@@ -1230,6 +1266,19 @@ impl AttrKind {
         match self {
             AttrKind::Builtin(b) => b.name(),
             AttrKind::User(s) => s.as_str(),
+            AttrKind::UserMember { name, .. } => name.as_str(),
+        }
+    }
+
+    pub fn is_user(&self) -> bool {
+        !matches!(self, Self::Builtin(_))
+    }
+
+    /// Lexical root used by conservative import-dependency analysis.
+    pub fn lexical_root(&self) -> &str {
+        match self {
+            Self::UserMember { root, .. } => &root.name,
+            other => other.name(),
         }
     }
 }
@@ -3696,20 +3745,66 @@ pub struct MethodCallExpr {
     /// The written selector/property token, if this call came from source syntax.
     pub method_range: Option<SourceRange>,
     pub args: Vec<PackItem>,
-    /// Explicit method-level type arguments written between the selector name
-    /// and the argument list (`value.method<T>(...)`). Empty when the call
-    /// site supplies none; those are then inferred from arguments and context.
-    pub type_arguments: Vec<GenericArgumentSyntax>,
+    /// Explicit method-level generic application written between the selector
+    /// name and the argument list (`value.method<T>(...)`).
+    ///
+    /// `None` means no generic application was written; `Some([])` preserves
+    /// an explicit `<>` and therefore must not trigger ordinary omission-based
+    /// inference.
+    pub type_arguments: Option<Vec<GenericArgumentSyntax>>,
     /// Exact call-site authority; never inferred from selector spelling or the
     /// containing method.
     pub invocation_authority: InvocationAuthority,
     pub range: SourceRange,
 }
 
+/// Ordinals retain their source magnitude until the checker proves a coordinate.
+#[derive(Clone, PartialEq, Eq)]
+pub enum PropertyKey {
+    Named(String),
+    Ordinal(String),
+}
+
+impl PropertyKey {
+    pub fn name(&self) -> Option<&str> {
+        match self {
+            Self::Named(name) => Some(name),
+            Self::Ordinal(_) => None,
+        }
+    }
+}
+
+impl From<String> for PropertyKey {
+    fn from(name: String) -> Self {
+        Self::Named(name)
+    }
+}
+
+impl From<&str> for PropertyKey {
+    fn from(name: &str) -> Self {
+        Self::Named(name.to_owned())
+    }
+}
+
+impl PartialEq<&str> for PropertyKey {
+    fn eq(&self, other: &&str) -> bool {
+        self.name() == Some(*other)
+    }
+}
+
+impl std::fmt::Debug for PropertyKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Named(name) => std::fmt::Debug::fmt(name, f),
+            Self::Ordinal(digits) => f.debug_tuple("Ordinal").field(digits).finish(),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct GetPropertyExpr {
     pub object: Expr,
-    pub property: String,
+    pub property: PropertyKey,
     /// The written property token, if this access came from source syntax.
     pub property_range: Option<SourceRange>,
     /// Snapshot-local syntax identity for a getter synthesized from one
@@ -4101,8 +4196,13 @@ pub struct RecordLiteralField {
 pub struct RecordConstructionExpr {
     /// The target name or path of the constructed type.
     pub target: StaticSymbolRef,
-    /// Generic type arguments applied to the type, if written (e.g. `Person<Int> { ... }`).
-    pub type_arguments: Vec<TypeAnnotation>,
+    /// Generic arguments exactly as written on the constructor head.
+    ///
+    /// `None` means no generic application was written, while `Some([])`
+    /// preserves an explicit empty application `Name<> { ... }`. Keeping the
+    /// full generic syntax is required for inference holes, variadic
+    /// expansions, and static-value arguments.
+    pub generic_arguments: Option<Vec<GenericArgumentSyntax>>,
     /// The record entries in source order.
     pub entries: Vec<RecordConstructionEntry>,
     /// The source span covering the whole nominal record construction.

@@ -147,6 +147,130 @@ pub fn parse(source: &str, offset: usize) -> Parse {
     }
 }
 
+/// A source header recovered without parsing or tokenizing the remaining body.
+#[derive(Debug)]
+pub struct ModuleHeaderParse {
+    pub metadata: Vec<ModuleMetadataAttribute>,
+    /// Leading inner documentation comments, with caller-offset-adjusted spans.
+    pub documentation: Vec<crate::lexer::CommentTrivia>,
+    /// First non-header token (or lexical failure / end of input).
+    pub body_start: usize,
+    /// Header-only syntax diagnostics. Body failures are left to the full parser.
+    pub errors: Vec<SyntaxError>,
+}
+
+/// Parse the existing module metadata grammar on a bounded lexical prefix.
+/// The scanner below only determines the envelope; the ordinary header parser
+/// remains the authority on argument syntax. Never search past a body token
+/// or lexical failure for another registration.
+pub fn parse_module_header(source: &str, offset: usize) -> ModuleHeaderParse {
+    #[derive(Clone, Copy)]
+    enum Envelope { Boundary, Name, AfterName, AfterCall, Arguments(usize) }
+
+    let mut lexer = Lexer::with_comment_capture(source);
+    let mut tokens = Vec::new();
+    let mut errors = Vec::new();
+    let mut state = Envelope::Boundary;
+    let mut first_attribute = None;
+    let mut body_start = source.len() + offset;
+    for item in lexer.by_ref() {
+        let (start, token, end) = match item {
+            Ok((start, token, end)) => (start + offset, token, end + offset),
+            Err(error) => {
+                let mut lowered = Vec::new();
+                push_lex_error(&mut lowered, error, offset);
+                body_start = lowered.first().map_or(body_start, |error| error.range.start);
+                let inside = matches!(state, Envelope::Name | Envelope::Arguments(_))
+                    || (matches!(state, Envelope::AfterName | Envelope::AfterCall)
+                        && tokens.last().is_some_and(|previous: &Lexeme| previous.end == body_start));
+                if inside {
+                    errors.extend(lowered);
+                }
+                break;
+            }
+        };
+        if matches!(token, Token::Eof) {
+            // A complete header may be followed only by comments or spaces.
+            // The lexer EOF span is at the last real token, not necessarily
+            // the end of the source. Preserve leading doc-only modules.
+            if matches!(state, Envelope::Boundary | Envelope::AfterName | Envelope::AfterCall) {
+                body_start = source.len() + offset;
+            } else {
+                body_start = start;
+            }
+            break;
+        }
+        state = match state {
+            Envelope::Boundary | Envelope::AfterName | Envelope::AfterCall => match token {
+                Token::Newline => Envelope::Boundary,
+                Token::AtBang => {
+                    first_attribute.get_or_insert(start);
+                    Envelope::Name
+                }
+                Token::LParen if matches!(state, Envelope::AfterName) => Envelope::Arguments(1),
+                Token::Dot if matches!(state, Envelope::AfterName) => Envelope::Name,
+                Token::ColonColon if matches!(state, Envelope::AfterName | Envelope::AfterCall) => {
+                    // Variant syntax is not getter syntax.
+                    tokens.push(Lexeme { token, start, end });
+                    body_start = end;
+                    break;
+                }
+                Token::Float(_) if matches!(state, Envelope::AfterName | Envelope::AfterCall)
+                    && tokens.last().is_some_and(|previous: &Lexeme| previous.end == start)
+                    && source[start - offset..end - offset].starts_with('.') => {
+                    // The ordinary lexer recognizes .123 as a float. Attached
+                    // to a header path it is a malformed member, not a body.
+                    tokens.push(Lexeme { token, start, end });
+                    body_start = end;
+                    break;
+                }
+                Token::Dot | Token::LParen if matches!(state, Envelope::AfterCall) => {
+                    // This restricted grammar permits only a terminal call.
+                    tokens.push(Lexeme { token, start, end });
+                    body_start = end;
+                    break;
+                }
+                _ => { body_start = start; break; }
+            },
+            Envelope::Name => {
+                if !matches!(token, Token::Identifier(_)) {
+                    // Retain the offending token for the shared parser.
+                    tokens.push(Lexeme { token, start, end });
+                    body_start = end;
+                    break;
+                }
+                Envelope::AfterName
+            }
+            Envelope::Arguments(depth) => match token {
+                Token::LParen => Envelope::Arguments(depth + 1),
+                Token::RParen if depth == 1 => Envelope::AfterCall,
+                Token::RParen => Envelope::Arguments(depth - 1),
+                _ => Envelope::Arguments(depth),
+            },
+        };
+        tokens.push(Lexeme { token, start, end });
+    }
+    tokens.push(Lexeme { token: Token::Eof, start: body_start, end: body_start });
+    let doc_end = first_attribute.unwrap_or(body_start);
+    let documentation = lexer.into_comments().unwrap_or_default().into_iter()
+        .filter(|comment| comment.kind.is_inner_doc() && comment.range.end + offset <= doc_end)
+        .map(|mut comment| {
+            comment.range = (comment.range.start + offset..comment.range.end + offset).into();
+            comment.content_range = (comment.content_range.start + offset..comment.content_range.end + offset).into();
+            comment
+        })
+        .collect();
+    let mut parser = Parser::from_tokens(source, offset, tokens, errors);
+    let metadata = match parser.parse_module_metadata_header() {
+        Ok(metadata) => metadata,
+        Err(error) => { parser.errors.push(error); Vec::new() }
+    };
+    // A header with any lexical or syntactic failure must never publish a
+    // partly accepted registration.
+    let metadata = if parser.errors.is_empty() { metadata } else { Vec::new() };
+    ModuleHeaderParse { metadata, documentation, body_start, errors: parser.errors }
+}
+
 /// The set of terminals that may begin an expression, in the order LALRPOP
 /// reported them.
 ///
@@ -438,6 +562,10 @@ impl<'source> Parser<'source> {
                 end,
             });
         }
+        Self::from_tokens(source, offset, tokens, errors)
+    }
+
+    fn from_tokens(source: &'source str, offset: usize, tokens: Vec<Lexeme>, errors: Vec<SyntaxError>) -> Self {
         Self {
             source,
             offset,
@@ -824,6 +952,7 @@ impl<'source> Parser<'source> {
             return false;
         }
         let mut depth: i32 = 0;
+        let mut record_depth: i32 = 0;
         let mut saw_compact_type_lambda = false;
         let mut i = self.pos;
         while i < self.tokens.len() {
@@ -840,17 +969,19 @@ impl<'source> Parser<'source> {
                         saw_compact_type_lambda = true;
                     }
                     if depth == 0 {
-                        return !compact_type_lambda || saw_compact_type_lambda;
+                        return record_depth == 0 && (!compact_type_lambda || saw_compact_type_lambda);
                     }
                 }
                 Token::ShiftRight => {
                     depth -= 2;
                     if depth <= 0 {
-                        return !compact_type_lambda || saw_compact_type_lambda;
+                        return record_depth == 0 && (!compact_type_lambda || saw_compact_type_lambda);
                     }
                 }
+                Token::LBrace => record_depth += 1,
+                Token::RBrace if record_depth > 0 => record_depth -= 1,
                 Token::Newline => {}
-                Token::Semicolon | Token::Eof | Token::LBrace | Token::RBrace => return false,
+                Token::Semicolon | Token::Eof | Token::RBrace => return false,
                 _ => {}
             }
             i += 1;
@@ -979,19 +1110,115 @@ impl<'source> Parser<'source> {
             }
             let start = self.cur_start();
             self.bump(); // consume '@!'
+            let root_start = self.cur_start();
             let name = self.expect_identifier(&["attribute name"])?;
-            let arguments = if self.eat(&Token::LParen) {
-                let args = self.parse_metadata_argument_list()?;
-                self.expect(&Token::RParen, &["\")\""])?;
-                args
+            let root = PathSegment { name: name.clone(), range: (root_start..self.prev_end).into() };
+            let members = self.parse_header_members()?;
+            let (arguments, construction) = if members.is_empty() {
+                if self.eat(&Token::LParen) {
+                    // Try the existing inert grammar first. Only a complete
+                    // inert parse is publishable as legacy metadata.
+                    let checkpoint = self.save_parser_checkpoint();
+                    match self.parse_metadata_argument_list().and_then(|args| {
+                        self.expect(&Token::RParen, &["\")\""])?;
+                        Ok(args)
+                    }) {
+                        Ok(args) => (args, None),
+                        Err(_) => {
+                            self.restore_parser_checkpoint(checkpoint);
+                            let args = self.parse_header_construction_arguments(0)?;
+                            (Vec::new(), Some(ModuleHeaderConstruction { root, members, arguments: Some(args) }))
+                        }
+                    }
+                } else {
+                    (Vec::new(), None)
+                }
             } else {
-                Vec::new()
+                let args = if self.eat(&Token::LParen) {
+                    Some(self.parse_header_construction_arguments(0)?)
+                } else {
+                    None
+                };
+                (Vec::new(), Some(ModuleHeaderConstruction { root, members, arguments: args }))
             };
+            if matches!(self.peek(), Token::Dot | Token::ColonColon | Token::LParen)
+                || (matches!(self.peek(), Token::Float(_))
+                    && self.cur_start() == self.prev_end
+                    && self.cur_text().starts_with('.'))
+            {
+                return Err(self.error_here(strs(&["module header boundary"])));
+            }
             let range = (start..self.prev_end).into();
-            metadata.push(ModuleMetadataAttribute { name, arguments, range });
+            metadata.push(ModuleMetadataAttribute { name, arguments, construction, range });
             self.skip_newlines();
         }
         Ok(metadata)
+    }
+
+    fn parse_header_members(&mut self) -> ParserResult<Vec<PathSegment>> {
+        let mut members = Vec::new();
+        while self.eat(&Token::Dot) {
+            let start = self.cur_start();
+            let name = self.expect_identifier(&["attribute member name"])?;
+            members.push(PathSegment { name, range: (start..self.prev_end).into() });
+        }
+        if matches!(self.peek(), Token::ColonColon) {
+            return Err(self.error_here(strs(&["header getter or call"])));
+        }
+        Ok(members)
+    }
+
+    /// Restricted source syntax, not an evaluator. Calls remain unresolved,
+    /// and only an authenticated policy consumer can admit their meaning.
+    fn parse_header_construction_arguments(&mut self, depth: usize) -> ParserResult<Vec<ModuleHeaderArgument>> {
+        if depth >= 32 {
+            return Err(self.error_here(strs(&["header argument nesting within limit"])));
+        }
+        let mut arguments = Vec::new();
+        self.skip_newlines();
+        while !matches!(self.peek(), Token::RParen) {
+            let start = self.cur_start();
+            let argument = match self.peek().clone() {
+                Token::Int { digits, radix } => {
+                    self.bump();
+                    ModuleHeaderArgument::Integer { digits, radix, range: (start..self.prev_end).into() }
+                }
+                Token::NumericSuffix { coefficient, suffix } => {
+                    self.bump();
+                    let end = self.prev_end;
+                    let split = end - suffix.len();
+                    ModuleHeaderArgument::NumericSuffix {
+                        coefficient,
+                        coefficient_range: (start..split).into(),
+                        suffix: PathSegment { name: suffix, range: (split..end).into() },
+                        range: (start..end).into(),
+                    }
+                }
+                Token::Identifier(_) => {
+                    let name = self.expect_identifier(&["header argument factory"])?;
+                    let root = PathSegment { name, range: (start..self.prev_end).into() };
+                    let members = self.parse_header_members()?;
+                    self.expect(&Token::LParen, &["\"(\""])?;
+                    let args = self.parse_header_construction_arguments(depth + 1)?;
+                    ModuleHeaderArgument::Call {
+                        construction: Box::new(ModuleHeaderConstruction { root, members, arguments: Some(args) }),
+                        range: (start..self.prev_end).into(),
+                    }
+                }
+                _ => {
+                    let value = self.parse_metadata_literal()?;
+                    ModuleHeaderArgument::Literal { value, range: (start..self.prev_end).into() }
+                }
+            };
+            arguments.push(argument);
+            self.skip_newlines();
+            if !self.eat(&Token::Comma) {
+                break;
+            }
+            self.skip_newlines();
+        }
+        self.expect(&Token::RParen, &["\")\""])?;
+        Ok(arguments)
     }
 
     /// Parses a parenthesized list of metadata literal arguments.
@@ -2300,7 +2527,7 @@ impl<'source> Parser<'source> {
                     expr: cleanup,
                     range: cleanup_range,
                 }],
-                type_arguments: Vec::new(),
+                type_arguments: None,
                 invocation_authority: Default::default(),
                 range,
             }));
@@ -2335,7 +2562,7 @@ impl<'source> Parser<'source> {
                     range: handler_range,
                 },
             ],
-            type_arguments: Vec::new(),
+            type_arguments: None,
             invocation_authority: Default::default(),
             range,
         }))
@@ -3355,11 +3582,7 @@ impl<'source> Parser<'source> {
         } else if matches!(self.peek(), Token::Hash) {
             // parse_hash_symbol consumes '#' itself and checks adjacency.
             let sym = self.parse_hash_symbol()?;
-            let name = match sym {
-                SymbolLiteralKind::Name(n) => n,
-                SymbolLiteralKind::Selector { name, .. } => name,
-                _ => return Err(self.error_here(strs(&["a symbol name"]))),
-            };
+            let name = exact_product_label_text(&sym, (start..self.prev_end).into())?;
             Ok(RecordKeySyntax::Symbol {
                 name,
                 range: (start..self.prev_end).into(),
@@ -7955,7 +8178,8 @@ impl<'source> Parser<'source> {
     fn parse_attribute(&mut self) -> ParserResult<Option<Attribute>> {
         let start = self.cur_start();
         self.bump(); // '@'
-        let name = if self.eat(&Token::Data) {
+        let root_start = self.cur_start();
+        let mut name = if self.eat(&Token::Data) {
             "data".to_string()
         } else if self.eat(&Token::Native) {
             "native".to_string()
@@ -7976,7 +8200,17 @@ impl<'source> Parser<'source> {
         } else {
             self.expect_identifier(&["attribute name"])?
         };
-        let arguments = if self.eat(&Token::LParen) {
+        let root = PathSegment { name: name.clone(), range: (root_start..self.prev_end).into() };
+        let mut members = Vec::new();
+        while self.eat(&Token::Dot) {
+            let member_start = self.cur_start();
+            let member = self.expect_identifier(&["attribute member name"])?;
+            name.push('.');
+            name.push_str(&member);
+            members.push(PathSegment { name: member, range: (member_start..self.prev_end).into() });
+        }
+        let call = self.eat(&Token::LParen);
+        let arguments = if call {
             let arguments = self.parse_arg_list()?;
             self.expect(&Token::RParen, &["\")\""])?;
             arguments
@@ -7984,9 +8218,13 @@ impl<'source> Parser<'source> {
             Vec::new()
         };
         let range: SourceRange = (start..self.prev_end).into();
-        let kind = match BuiltinAttr::parse(&name) {
-            Some(b) => AttrKind::Builtin(b),
-            None => AttrKind::User(name.clone()),
+        let kind = if members.is_empty() {
+            match BuiltinAttr::parse(&name) {
+                Some(b) => AttrKind::Builtin(b),
+                None => AttrKind::User(name.clone()),
+            }
+        } else {
+            AttrKind::UserMember { name: name.clone(), root, members, call }
         };
         if matches!(kind, AttrKind::Builtin(_))
             && let Some(item) = arguments.iter().find(|item| !matches!(item, PackItem::Positional { .. }))
@@ -9598,6 +9836,11 @@ impl<'source> Parser<'source> {
         let start = self.cur_start();
         let left = self.parse_coalesce()?;
 
+        if (compound_op(self.peek()).is_some() || matches!(self.peek(), Token::Equal))
+            && matches!(&left, Expr::GetProperty(get) if get.property.name().is_none())
+        {
+            return Err(self.error_here(strs(&["an immutable Tuple ordinal cannot be assigned"])));
+        }
         if let Some(op) = compound_op(self.peek()) {
             let op_start = self.cur_start();
             self.bump();
@@ -9625,7 +9868,7 @@ impl<'source> Parser<'source> {
             return Ok(match left {
                 Expr::GetProperty(get) => Expr::SetProperty(Box::new(SetPropertyExpr {
                     object: get.object,
-                    property: get.property,
+                    property: get.property.name().expect("named assignment").to_owned(),
                     property_range: get.property_range,
                     value,
                     range,
@@ -9743,7 +9986,7 @@ impl<'source> Parser<'source> {
                 method: "orElse".to_string(),
                 method_range: None,
                 args: vec![PackItem::Positional { expr: block, range }],
-                type_arguments: Vec::new(),
+                type_arguments: None,
                 invocation_authority: Default::default(),
                 range,
             })));
@@ -9795,7 +10038,7 @@ impl<'source> Parser<'source> {
                     let inner = self.parse_interp_expr(&source, range)?;
                     Expr::GetProperty(Box::new(GetPropertyExpr {
                         object: inner,
-                        property: "toString".to_string(),
+                        property: "toString".to_string().into(),
                         property_range: None,
                         interpolation_site: Some(interpolation_site),
                         range: outer_range,
@@ -10283,9 +10526,17 @@ impl<'source> Parser<'source> {
             }
 
             if self.trailing_closures_enabled && matches!(self.peek(), Token::LBrace) && self.starts_record_construction() {
-                if let Some((target, type_arguments)) = Self::extract_record_construction_target(&expr) {
+                if let Some((target, generic_arguments)) = Self::extract_record_construction_target(&expr) {
                     if target.root == "Map" && target.members.is_empty() {
-                        let type_args = if type_arguments.is_empty() { None } else { Some(type_arguments) };
+                        let type_args = match &generic_arguments {
+                            None => None,
+                            Some(arguments) => {
+                                let Some(arguments) = arguments.iter().map(|argument| argument.as_single().cloned()).collect::<Option<Vec<_>>>() else {
+                                    break;
+                                };
+                                Some(arguments)
+                            }
+                        };
                         expr = self.parse_map_literal(start, target, type_args)?;
                         trailing_target = TrailingTarget::None;
                         continue;
@@ -10294,7 +10545,7 @@ impl<'source> Parser<'source> {
                     let range = (start..self.prev_end).into();
                     expr = Expr::RecordConstruction(Box::new(RecordConstructionExpr {
                         target,
-                        type_arguments,
+                        generic_arguments,
                         entries,
                         range,
                     }));
@@ -10316,6 +10567,25 @@ impl<'source> Parser<'source> {
                 expr = self.parse_associated_suffix(expr, start)?;
                 trailing_target = TrailingTarget::None;
             } else if self.eat(&Token::Dot) {
+                if let Token::Int { digits, radix: 10 } = self.peek()
+                    && self.cur_start() == self.prev_end
+                {
+                    let property = PropertyKey::Ordinal(digits.clone());
+                    let digit_start = self.cur_start();
+                    self.bump();
+                    if matches!(self.peek(), Token::LParen) || self.method_type_arguments_follow("ordinal") {
+                        return Err(self.error_here(strs(&["an ordinal projection without method arguments"])));
+                    }
+                    expr = Expr::GetProperty(Box::new(GetPropertyExpr {
+                        object: expr,
+                        property,
+                        property_range: Some((digit_start..self.prev_end).into()),
+                        interpolation_site: None,
+                        range: (start..self.prev_end).into(),
+                    }));
+                    trailing_target = TrailingTarget::None;
+                    continue;
+                }
                 let is_method_call = matches!(self.peek_next(), Token::LParen);
                 let field_kind = if is_method_call {
                     None
@@ -10342,9 +10612,9 @@ impl<'source> Parser<'source> {
                 // lowercase selector qualifies, so `Module.Type<T>(...)` keeps
                 // parsing as a qualified generic type application.
                 let type_arguments = if self.method_type_arguments_follow(&property) {
-                    self.parse_method_type_arguments()?
+                    Some(self.parse_method_type_arguments()?)
                 } else {
-                    Vec::new()
+                    None
                 };
                 if self.eat(&Token::LParen) {
                     let args = self.parse_arg_list()?;
@@ -10363,7 +10633,7 @@ impl<'source> Parser<'source> {
                     let range = (start..self.prev_end).into();
                     expr = Expr::GetProperty(Box::new(GetPropertyExpr {
                         object: expr,
-                        property,
+                        property: property.into(),
                         property_range,
                         interpolation_site: None,
                         range,
@@ -10386,7 +10656,7 @@ impl<'source> Parser<'source> {
                         method: "call".to_string(),
                         method_range: None,
                         args,
-                        type_arguments: Vec::new(),
+                        type_arguments: None,
                         invocation_authority: Default::default(),
                         range,
                     })),
@@ -10417,7 +10687,7 @@ impl<'source> Parser<'source> {
         Ok(expr)
     }
 
-    fn extract_record_construction_target(expr: &Expr) -> Option<(StaticSymbolRef, Vec<TypeAnnotation>)> {
+    fn extract_record_construction_target(expr: &Expr) -> Option<(StaticSymbolRef, Option<Vec<GenericArgumentSyntax>>)> {
         match expr {
             Expr::Var { value, range } if value.chars().next().is_some_and(|c| c.is_uppercase()) => Some((
                 StaticSymbolRef {
@@ -10426,24 +10696,13 @@ impl<'source> Parser<'source> {
                     members: Vec::new(),
                     range: *range,
                 },
-                Vec::new(),
+                None,
             )),
             Expr::TypeForm(ann) => match &ann.expr {
-                TypeAnnotationExpr::Reference(sym) => Some((sym.clone(), Vec::new())),
+                TypeAnnotationExpr::Reference(sym) => Some((sym.clone(), None)),
                 TypeAnnotationExpr::Application { origin, arguments, .. } => {
                     if let TypeAnnotationExpr::Reference(sym) = &origin.expr {
-                        let arguments = arguments
-                            .iter()
-                            .map(|argument| match argument {
-                                GenericArgumentSyntax::Single(argument) => Some(argument.clone()),
-                                GenericArgumentSyntax::Labeled { .. }
-                                | GenericArgumentSyntax::Expansion(_)
-                                | GenericArgumentSyntax::Remainder(_)
-                                | GenericArgumentSyntax::Value(_)
-                                | GenericArgumentSyntax::InferenceHole { .. } => None,
-                            })
-                            .collect::<Option<Vec<_>>>()?;
-                        Some((sym.clone(), arguments))
+                        Some((sym.clone(), Some(arguments.clone())))
                     } else {
                         None
                     }
@@ -10452,15 +10711,15 @@ impl<'source> Parser<'source> {
             },
             Expr::GetProperty(gp) => {
                 let (mut sym, args) = Self::extract_record_construction_target(&gp.object)?;
-                if !args.is_empty() {
+                if args.is_some() {
                     return None;
                 }
                 sym.members.push(PathSegment {
-                    name: gp.property.clone(),
+                    name: gp.property.name()?.to_owned(),
                     range: gp.property_range.unwrap_or(gp.range),
                 });
                 sym.range = (sym.range.start..gp.range.end).into();
-                Some((sym, Vec::new()))
+                Some((sym, None))
             }
             _ => None,
         }
@@ -10709,7 +10968,7 @@ impl<'source> Parser<'source> {
                             method: name,
                             method_range: Some(name_range),
                             args,
-                            type_arguments: Vec::new(),
+                            type_arguments: None,
                             invocation_authority: Default::default(),
                             range,
                         }));
@@ -10717,7 +10976,7 @@ impl<'source> Parser<'source> {
                         let range = (receiver_start..self.prev_end).into();
                         receiver = Expr::GetProperty(Box::new(GetPropertyExpr {
                             object: receiver,
-                            property: name,
+                            property: name.into(),
                             property_range: Some(name_range),
                             interpolation_site: None,
                             range,
@@ -10858,7 +11117,7 @@ impl<'source> Parser<'source> {
                             method: "call".to_string(),
                             method_range: None,
                             args,
-                            type_arguments: Vec::new(),
+                            type_arguments: None,
                             invocation_authority: Default::default(),
                             range,
                         })),
@@ -11442,10 +11701,10 @@ impl<'source> Parser<'source> {
         match expr {
             Expr::GetProperty(get) => Ok(Expr::MethodCall(Box::new(MethodCallExpr {
                 object: get.object,
-                method: get.property,
+                method: get.property.name().ok_or_else(|| self.error_here(strs(&["a named method"])))?.to_owned(),
                 method_range: get.property_range,
                 args,
-                type_arguments: Vec::new(),
+                type_arguments: None,
                 invocation_authority: Default::default(),
                 range: (get.range.start..end).into(),
             }))),
@@ -11491,7 +11750,7 @@ impl<'source> Parser<'source> {
                 method: property,
                 method_range: None,
                 args,
-                type_arguments: Vec::new(),
+                type_arguments: None,
                 invocation_authority: Default::default(),
                 range,
             }))
@@ -11502,7 +11761,7 @@ impl<'source> Parser<'source> {
                     value: recv_name.clone(),
                     range,
                 },
-                property,
+                property: property.into(),
                 property_range: None,
                 interpolation_site: None,
                 range,
@@ -11515,7 +11774,7 @@ impl<'source> Parser<'source> {
             method: "map".to_string(),
             method_range: None,
             args: vec![PackItem::Positional { expr: mapper, range }],
-            type_arguments: Vec::new(),
+            type_arguments: None,
             invocation_authority: Default::default(),
             range,
         })))
@@ -12100,7 +12359,7 @@ impl<'source> Parser<'source> {
                 if self.in_class_body {
                     Ok(Expr::GetProperty(Box::new(GetPropertyExpr {
                         object: Expr::SelfVar { range },
-                        property: "class".to_string(),
+                        property: "class".to_string().into(),
                         property_range: None,
                         interpolation_site: None,
                         range,
@@ -12158,7 +12417,7 @@ impl<'source> Parser<'source> {
                 let parent_ann = Self::expr_to_type_annotation(&gp.object)?;
                 if let TypeAnnotationExpr::Reference(mut sym) = parent_ann.expr {
                     sym.members.push(PathSegment {
-                        name: gp.property.clone(),
+                        name: gp.property.name()?.to_owned(),
                         range: gp.property_range.unwrap_or(gp.range),
                     });
                     let range = (parent_ann.range.start..gp.range.end).into();
@@ -13149,7 +13408,7 @@ impl<'source> Parser<'source> {
                     labeled_phase = true;
                     let label = match label {
                         ProductLabel::Static { symbol, range, .. } => PackLabel::Static {
-                            text: symbol_text(&symbol),
+                            text: exact_product_label_text(&symbol, range)?,
                             range,
                         },
                         ProductLabel::Computed { expr, range } => PackLabel::Computed { expr, range },
@@ -13165,7 +13424,7 @@ impl<'source> Parser<'source> {
                         labeled_phase = true;
                         let label = match label {
                             ProductLabel::Static { symbol, range, .. } => PackLabel::Static {
-                                text: symbol_text(&symbol),
+                                text: exact_product_label_text(&symbol, range)?,
                                 range,
                             },
                             ProductLabel::Computed { expr, range } => PackLabel::Computed { expr, range },
@@ -13205,27 +13464,11 @@ impl<'source> Parser<'source> {
     }
 }
 
-fn symbol_text(symbol: &SymbolLiteralKind) -> String {
-    match symbol {
-        SymbolLiteralKind::Name(text) => text.clone(),
-        SymbolLiteralKind::Selector { name, labels } => {
-            let slots = labels
-                .iter()
-                .map(|label| label.clone().unwrap_or_else(|| "_".to_string()))
-                .collect::<Vec<_>>()
-                .join(",");
-            format!("{name}({slots})")
-        }
-        SymbolLiteralKind::Subscript { labels, setter } => {
-            let slots = labels
-                .iter()
-                .map(|label| label.clone().unwrap_or_else(|| "_".to_string()))
-                .collect::<Vec<_>>()
-                .join(",");
-            if *setter { format!("[{slots}]=(_)") } else { format!("[{slots}]") }
-        }
-        SymbolLiteralKind::Pattern(pattern) => pattern.normalize().map(|p| p.encode()).unwrap_or_else(|_| pattern.base.clone()),
-    }
+fn exact_product_label_text(symbol: &SymbolLiteralKind, range: SourceRange) -> ParserResult<String> {
+    crate::selector::exact_symbol_spelling(symbol).map_err(|error| SyntaxError {
+        kind: SyntaxErrorKind::Message(error.to_string()),
+        range: range.start..range.end,
+    })
 }
 
 fn exact_symbol_kind(spec: ExactSelectorSyntax) -> SymbolLiteralKind {
@@ -13828,19 +14071,32 @@ mod tests {
     }
 
     #[test]
-    fn method_call_accepts_explicit_type_arguments_after_a_lowercase_selector() {
+    fn method_call_preserves_omitted_empty_and_explicit_generic_applications() {
         let Statement::Expr { expr, .. } = only_statement("Probe.make<Int>()") else {
             panic!()
         };
         let Expr::MethodCall(call) = expr else { panic!("expected a method call") };
-        assert_eq!(call.type_arguments.len(), 1);
-        assert!(matches!(&call.type_arguments[0], GenericArgumentSyntax::Single(_)));
+        let arguments = call.type_arguments.as_ref().expect("explicit generic application");
+        assert_eq!(arguments.len(), 1);
+        assert!(matches!(&arguments[0], GenericArgumentSyntax::Single(_)));
 
         let Statement::Expr { expr, .. } = only_statement("value.convert<Int, String>(1)") else {
             panic!()
         };
         let Expr::MethodCall(call) = expr else { panic!("expected a method call") };
-        assert_eq!(call.type_arguments.len(), 2);
+        assert_eq!(call.type_arguments.as_ref().expect("explicit generic application").len(), 2);
+
+        let Statement::Expr { expr, .. } = only_statement("value.convert<>()") else {
+            panic!()
+        };
+        let Expr::MethodCall(call) = expr else { panic!("expected a method call") };
+        assert!(call.type_arguments.as_ref().is_some_and(Vec::is_empty), "explicit <> must remain present");
+
+        let Statement::Expr { expr, .. } = only_statement("value.convert()") else {
+            panic!()
+        };
+        let Expr::MethodCall(call) = expr else { panic!("expected a method call") };
+        assert!(call.type_arguments.is_none(), "omitted generics must remain distinct from explicit <>");
     }
 
     #[test]
@@ -13852,7 +14108,7 @@ mod tests {
             else {
                 panic!("expected a method call: {source}");
             };
-            assert_eq!(call.type_arguments.len(), 1, "{source}");
+            assert_eq!(call.type_arguments.as_ref().expect("explicit generic application").len(), 1, "{source}");
         }
 
         let Statement::Expr {
@@ -13870,7 +14126,7 @@ mod tests {
             panic!()
         };
         let Expr::MethodCall(call) = expr else { return };
-        assert!(call.type_arguments.is_empty(), "an uppercase member keeps type-application meaning");
+        assert!(call.type_arguments.is_none(), "an uppercase member keeps type-application meaning");
     }
 
     #[test]
@@ -13879,8 +14135,9 @@ mod tests {
             panic!()
         };
         let Expr::MethodCall(call) = expr else { panic!("expected a method call") };
-        assert_eq!(call.type_arguments.len(), 2);
-        let GenericArgumentSyntax::Single(annotation) = &call.type_arguments[0] else {
+        let call_arguments = call.type_arguments.as_ref().expect("explicit generic application");
+        assert_eq!(call_arguments.len(), 2);
+        let GenericArgumentSyntax::Single(annotation) = &call_arguments[0] else {
             panic!()
         };
         let TypeAnnotationExpr::Application { arguments, .. } = &annotation.expr else {

@@ -664,6 +664,36 @@ class Lexer {
       (byte == 13 and self.byte(offset + 1) != 10)
   }
 
+  private followsReceiver -> Bool {
+    if _tokens.size == 0 {
+      return false
+    }
+    // Trivia occupies physical token slots, so adjacency is significant.
+    match _tokens.at(_tokens.size - 1).kind {
+      TokenKind::Identifier | TokenKind::FieldIdentifier | TokenKind::SelfKw |
+      TokenKind::Super | TokenKind::Integer | TokenKind::Float | TokenKind::Imaginary |
+      TokenKind::NumericSuffix | TokenKind::StringLiteral | TokenKind::InterpolatedString |
+      TokenKind::Character | TokenKind::QuotedSymbol | TokenKind::True | TokenKind::False |
+      TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => true
+      _ => false
+    }
+  }
+
+  private scanOrdinal(_ start: Int) -> Unit {
+    _position = _position + 1
+    self.emit(TokenKind::Dot, start)
+    let digits = _position
+    while self.isDigit(self.current) {
+      _position = _position + 1
+    }
+    if (_position > digits + 1 and self.byte(digits) == 48) or self.isIdentifierPart(self.current) {
+      self.report(DiagnosticCode::InvalidNumber, digits, "invalid Tuple ordinal")
+      self.emit(TokenKind::Invalid, digits)
+    } else {
+      self.emit(TokenKind::Integer, digits)
+    }
+  }
+
   private scan() -> Unit {
     let start = _position
     let b = self.current
@@ -693,6 +723,8 @@ class Lexer {
       self.scanQuoted(start, 34, TokenKind::StringLiteral)
     } else if b == 39 {
       self.scanCharacter(start)
+    } else if b == 46 and self.isDigit(self.byte(_position + 1)) and self.followsReceiver {
+      self.scanOrdinal(start)
     } else if self.isDigit(b) or (b == 46 and self.isDigit(self.byte(_position + 1))) {
       self.scanNumber(start)
     } else if self.isLetter(b) or b == 95 {

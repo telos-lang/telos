@@ -255,7 +255,7 @@ fn test_domain_identity_map_members_remain_distinct() {
 }
 
 #[test]
-fn tuple_entries_is_complete_pack_projection_for_concrete_and_symbolic_tuples() {
+fn tuple_entries_is_proper_identity_for_concrete_and_symbolic_tuples() {
     let mut env = setup();
     let tuple_syntax = tuple_ann(vec![(None, ref_ann("Int")), (None, ref_ann("String")), (Some("name"), ref_ann("Bool"))]);
     let mut diagnostics = Vec::new();
@@ -275,8 +275,8 @@ fn tuple_entries_is_complete_pack_projection_for_concrete_and_symbolic_tuples() 
     let TypeFormResolution::Ready(entries) = entries_resolution else {
         panic!("Tuple::Entries resolves: {entries_resolution:?}; {diagnostics:?}");
     };
-    assert_eq!(env.store.kind_of(entries), KindId::COMPLETE_TYPE_PACK);
-    assert_eq!(entries, env.store.project_complete(tuple).expect("complete projection"));
+    assert_eq!(env.store.kind_of(entries), KindId::TYPE);
+    assert_eq!(entries, tuple);
 
     let owner = TypeParameterOwner::Declaration(decl("SymbolicTuple"));
     let positionals = env
@@ -288,7 +288,7 @@ fn tuple_entries_is_complete_pack_projection_for_concrete_and_symbolic_tuples() 
     let positional_form = env.store.parameter_form(positionals);
     let labeled_form = env.store.parameter_form(labeled);
     let symbolic_tuple = env.store.tuple_from_packs(positional_form, labeled_form).expect("symbolic tuple from packs");
-    let expected = env.store.project_complete(symbolic_tuple).expect("symbolic complete projection");
+    let expected = symbolic_tuple;
     let projection = env.store.type_member_projection(
         TypeLevelProjection {
             subject: ProjectionSubject::Type(symbolic_tuple),
@@ -297,7 +297,7 @@ fn tuple_entries_is_complete_pack_projection_for_concrete_and_symbolic_tuples() 
             source_declaration: None,
             viewer: None,
         },
-        KindId::COMPLETE_TYPE_PACK,
+        KindId::TYPE,
     );
     let mut budget = QueryBudget::new(100);
     let cancel = CancellationToken::new();
@@ -893,7 +893,7 @@ fn test_index_boundaries_and_out_of_bounds() {
     );
     assert_eq!(r_neg2.ty(), Some(int_id));
 
-    // Invalid positive OOB: 2 (arity is 2) -> returns Invalid(Syntax) and pushes diagnostic
+    // Absent positive coordinate is bottom, not a diagnostic.
     let r_oob_pos = resolve_type_form(
         &mut env.store,
         &env.declarations,
@@ -902,9 +902,9 @@ fn test_index_boundaries_and_out_of_bounds() {
         &subscript_ann(tup.clone(), 2),
         &mut diags,
     );
-    assert_eq!(r_oob_pos, TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
+    assert_eq!(r_oob_pos, TypeFormResolution::Ready(env.store.never()));
 
-    // Invalid negative OOB: -3 (min valid is -2) -> returns Invalid(Syntax) and pushes diagnostic
+    // Absent negative coordinate is bottom, not a diagnostic.
     let r_oob_neg = resolve_type_form(
         &mut env.store,
         &env.declarations,
@@ -913,7 +913,8 @@ fn test_index_boundaries_and_out_of_bounds() {
         &subscript_ann(tup.clone(), -3),
         &mut diags,
     );
-    assert_eq!(r_oob_neg, TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
+    assert_eq!(r_oob_neg, TypeFormResolution::Ready(env.store.never()));
+    assert!(diags.is_empty());
 }
 
 // ---------------------------------------------------------------------------
@@ -932,7 +933,7 @@ fn test_symbolic_projection_survives_generic_substitution() {
     let type_t = store.parameter_form(param_t);
 
     // Int proper type
-    let int_id = store.nominal(DeclarationId::new(module.clone(), "Int".into()));
+    let int_id = store.nominal(decl("Int"));
 
     // Symbolic tuple: (T, Int)
     let sym_tuple = store.tuple(Box::new([TupleTypeElement::unlabeled(type_t), TupleTypeElement::unlabeled(int_id)]));
@@ -950,7 +951,7 @@ fn test_symbolic_projection_survives_generic_substitution() {
     );
 
     // Substitute T => String
-    let str_id = store.nominal(DeclarationId::new(module.clone(), "String".into()));
+    let str_id = store.nominal(decl("String"));
     let mut subst = TypeSubstitution::new();
     subst.bind(param_t, str_id);
     let substituted = subst.apply(&mut store, proj_0);
@@ -977,6 +978,98 @@ fn test_symbolic_projection_survives_generic_substitution() {
     assert_eq!(norm_res, ProjectionNormalizationResult::Normalized(str_id));
 }
 
+#[test]
+fn stable_tuple_g3_substitution_of_open_tail_and_static_key() {
+    use telos_semantic::types::store::{AnonymousTupleRemainder as Tail, StaticArgument};
+    let mut store = TypeStore::new();
+    let owner = TypeParameterOwner::Declaration(DeclarationId::new(ModuleId::universe_root(), "OpenLookup".into()));
+    let int = store.nominal(decl("Int"));
+    let string = store.nominal(decl("String"));
+    let t = store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "T", KindId::TYPE));
+    let i = store.intern_type_parameter(TypeParameterData::new(owner, 1, "I", KindId::TYPE).with_value_classifier(int));
+    let tail = store.parameter_form(t);
+    let key = store.parameter_form(i);
+    let receiver = store.open_tuple(Box::new([TupleTypeElement::unlabeled(int)]), Tail::Typed(tail), Tail::None);
+    let projection = store.type_member_projection(TypeLevelProjection {
+        subject: ProjectionSubject::Type(receiver),
+        selector: TypeMemberSelector::Subscript,
+        arguments: Box::new([TypeMemberArgument::Type(key)]),
+        source_declaration: None,
+        viewer: None,
+    }, KindId::TYPE);
+    let mut budget = QueryBudget::default();
+    let cancel = CancellationToken::new();
+    let conformance_index = telos_semantic::impls::ConformanceIndex::new();
+    let witness_plans = telos_semantic::parent_map::ParentMap::default();
+    let trait_surfaces = telos_semantic::traits::TraitSurfaceTable::new();
+    let hierarchy = telos_semantic::types::relation::MapTypeHierarchy::new();
+    let declarations = DeclarationTypeTable::new();
+    let mut context = ProjectionNormalizationContext::new(ProjectionNormalizationMode::Exact {
+        conformance_index: &conformance_index, witness_plans: &witness_plans,
+        trait_surfaces: &trait_surfaces, derived_rules: None, declarations: &declarations, hierarchy: &hierarchy,
+    }, &mut budget, &cancel);
+    assert!(matches!(normalize_type(&mut store, projection, &mut context), ProjectionNormalizationResult::Symbolic(_)));
+    let StaticArgument::Value(index) = store.int_argument(telos_semantic::StaticInt::from(1)) else { panic!("static key") };
+    let mut subst = TypeSubstitution::new();
+    subst.bind(t, string);
+    subst.bind_value(i, index);
+    let specialized = subst.try_apply(&mut store, projection).unwrap();
+    assert_eq!(normalize_type(&mut store, specialized, &mut context), ProjectionNormalizationResult::Normalized(string));
+    subst.bind(t, store.never());
+    let specialized = subst.try_apply(&mut store, projection).unwrap();
+    assert_eq!(normalize_type(&mut store, specialized, &mut context), ProjectionNormalizationResult::Normalized(store.never()));
+}
+
+#[test]
+fn stable_tuple_g3_map_transforms_declared_bottom_and_unconstrained_tails() {
+    use telos_semantic::types::store::AnonymousTupleRemainder as Tail;
+    let mut env = setup();
+    let never = env.store.never();
+    let any = env.store.any();
+    let list = env.declarations.form(&decl("List")).unwrap();
+    let list_never = env.store.apply_type_form(list, &[never]).unwrap();
+    let list_any = env.store.apply_type_form(list, &[any]).unwrap();
+    let receiver = env.store.open_tuple(Box::new([TupleTypeElement::unlabeled(never)]), Tail::Unconstrained, Tail::None);
+    let expected = env.store.open_tuple(Box::new([TupleTypeElement::unlabeled(list_never)]), Tail::Typed(list_any), Tail::None);
+    env.resolver.insert_type_form_binding("MapInput", receiver);
+    let mut diags = Vec::new();
+    for selector in ["Element", "Map", "Positionals", "Labeled"] {
+        let args = if selector == "Map" { vec![TypeMemberArgumentSyntax::TypeForm(ref_ann("List"))] } else { vec![] };
+        let annotation = proj_ann(ref_ann("MapInput"), selector, args);
+        let actual = resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &annotation, &mut diags);
+        let expected = match selector { "Map" => expected, "Positionals" => receiver, "Labeled" => env.store.unit(), _ => never };
+        assert_eq!(actual, TypeFormResolution::Ready(expected), "{selector}: {diags:?}");
+    }
+    let open = env.store.open_tuple(Box::new([]), Tail::Unconstrained, Tail::None);
+    env.resolver.insert_type_form_binding("OpenInput", open);
+    let actual = resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &proj_ann(ref_ann("OpenInput"), "Element", vec![]), &mut diags);
+    assert_eq!(actual, TypeFormResolution::Ready(any), "{diags:?}");
+    assert!(diags.is_empty());
+}
+
+#[test]
+fn stable_tuple_g3_union_members_keep_alternative_shapes() {
+    let mut env = setup();
+    let int = env.store.nominal(decl("Int"));
+    let string = env.store.nominal(decl("String"));
+    let boolean = env.store.nominal(decl("Bool"));
+    let a = env.store.tuple(Box::new([TupleTypeElement::unlabeled(int), TupleTypeElement::labeled("name".into(), boolean)]));
+    let b = env.store.tuple(Box::new([TupleTypeElement::unlabeled(string)]));
+    let receiver = env.store.union(&[a, b]);
+    env.resolver.insert_type_form_binding("UnionInput", receiver);
+    let a_pos = env.store.tuple(Box::new([TupleTypeElement::unlabeled(int)]));
+    let expected_pos = env.store.union(&[a_pos, b]);
+    let expected_at = env.store.union(&[int, string]);
+    let mut diags = Vec::new();
+    for (annotation, expected) in [
+        (proj_ann(ref_ann("UnionInput"), "Positionals", vec![]), expected_pos),
+        (at_ann(ref_ann("UnionInput"), 0), expected_at),
+        (at_ann(ref_ann("UnionInput"), 1), boolean),
+    ] {
+        assert_eq!(resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &annotation, &mut diags), TypeFormResolution::Ready(expected), "{diags:?}");
+    }
+    assert!(diags.is_empty());
+}
 // ---------------------------------------------------------------------------
 // 8. Stable Metadata Export and Deterministic Fingerprints
 // ---------------------------------------------------------------------------
@@ -1200,4 +1293,69 @@ fn canonical_structural_projection_metadata_round_trips_preserve_source_owners()
         let exported_module_segments: Vec<&str> = stable_member.owner.module.path.iter().map(AsRef::as_ref).collect();
         assert_eq!(exported_module_segments, expected_path);
     }
+}
+
+#[test]
+fn stable_tuple_g3_exact_nominal_inhabitance_and_dependencies() {
+    use std::cell::RefCell;
+    use std::collections::BTreeSet;
+    use num_bigint::BigInt;
+    use crate::semantic::support::WorkspaceFixture;
+    use telos_semantic::types::tuple_calculus::{CalculusControl, InhabitanceAuthority, LookupKey, Observation, Presence, lookup, element};
+    use telos_semantic::types::store::AnonymousTupleRemainder as Tail;
+
+    let fixture = WorkspaceFixture::new().module("main", r#"
+data Product(_ value: Int)
+data Dead(_ impossible: Never)
+data Chain { End; Link(_ next: Chain) }
+data Loop { Next(_ next: Loop) }
+data Generic<T>(_ value: T)
+"#).analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    assert!(!snapshot.has_errors(), "{:?}", snapshot.diagnostics);
+    let mut store = (*snapshot.store).clone();
+    let int = store.nominal(decl("Int"));
+    let product = snapshot.declarations.form(&fixture.decl("main", "Product")).unwrap();
+    let dead = snapshot.declarations.form(&fixture.decl("main", "Dead")).unwrap();
+    let chain = snapshot.declarations.form(&fixture.decl("main", "Chain")).unwrap();
+    let loop_ty = snapshot.declarations.form(&fixture.decl("main", "Loop")).unwrap();
+    let generic = snapshot.declarations.form(&fixture.decl("main", "Generic")).unwrap();
+    let generic_int = store.apply_type_form(generic, &[int]).unwrap();
+    let never = store.never();
+    let generic_never = store.apply_type_form(generic, &[never]).unwrap();
+    let observed = RefCell::new(BTreeSet::new());
+    let observe = |owner: &DeclarationId, is_enum| { observed.borrow_mut().insert((owner.clone(), is_enum)); };
+    let mut budget = QueryBudget::new(100_000);
+    let cancel = CancellationToken::new();
+    let mut control = CalculusControl {
+        budget: &mut budget, cancel: &cancel,
+        authority: Some(InhabitanceAuthority {
+            declarations: &snapshot.declarations, hierarchy: snapshot.hierarchy.as_ref(),
+            enums: Some(&snapshot.enum_semantics), data: Some(&snapshot.data_semantics), observe: &observe,
+            observe_missing: None,
+        }),
+    };
+    for (ty, inhabited) in [(product,true), (dead,false), (chain,true), (loop_ty,false), (generic_int,true), (generic_never,false)] {
+        let receiver = store.tuple(Box::new([TupleTypeElement::unlabeled(ty)]));
+        let facts = lookup(&mut store, receiver, LookupKey::Integer(&BigInt::from(0)), &mut control).unwrap();
+        if inhabited {
+            let Observation::Resolved(facts) = facts else { panic!("expected inhabited {}: {facts:?}", store.format_type(ty)); };
+            assert_eq!(facts.payload, ty);
+            assert_eq!(facts.presence, Presence::Guaranteed);
+            assert!(facts.slot.is_some());
+        } else {
+            assert_eq!(facts, Observation::Uninhabited, "{}", store.format_type(ty));
+        }
+    }
+    let receiver = store.open_tuple(Box::new([TupleTypeElement::unlabeled(int)]), Tail::Typed(dead), Tail::None);
+    assert_eq!(element(&mut store, receiver, &mut control).unwrap(), Observation::Resolved(int));
+    let Observation::Resolved(absent) = lookup(&mut store, receiver, LookupKey::Integer(&BigInt::from(1)), &mut control).unwrap() else { panic!("empty tail"); };
+    assert_eq!(absent.presence, Presence::Impossible);
+    for (name, is_enum) in [("Product",false), ("Dead",false), ("Generic",false), ("Chain",true), ("Loop",true)] {
+        assert!(observed.borrow().contains(&(fixture.decl("main", name), is_enum)), "missing {name} dependency");
+    }
+    let t = store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Declaration(fixture.decl("main", "Generic")), 99, "Unknown", KindId::TYPE));
+    let t = store.parameter_form(t);
+    let receiver = store.tuple(Box::new([TupleTypeElement::unlabeled(t)]));
+    assert_eq!(lookup(&mut store, receiver, LookupKey::Integer(&BigInt::from(0)), &mut control).unwrap(), Observation::Symbolic);
 }

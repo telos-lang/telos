@@ -199,3 +199,16 @@ fn tuple_grammar_remains_unchanged() {
     // Tuple does NOT accept record remainder syntax
     assert!(parse_source("type T = (Int, **[String]: Value)\n", 0).is_err());
 }
+
+#[test]
+fn exact_selector_record_keys_preserve_complete_symbol_identity() {
+    let program = parse_source("type R = { #move(_): Int, #move(_,to): Bool, #[_]: String }\n", 0).unwrap();
+    let Statement::TypeDefinition(alias) = &program.statements[0] else { panic!() };
+    let TypeAnnotationExpr::Record { fields, .. } = &alias.type_form_body().unwrap().expr else { panic!() };
+    let labels = fields.iter().map(|field| match &field.key {
+        RecordKeySyntax::Symbol { name, .. } => name.as_str(),
+        _ => panic!("expected exact Symbol"),
+    }).collect::<Vec<_>>();
+    assert_eq!(labels, vec!["move(_)", "move(_,to)", "[_]"]);
+    assert!(parse_source("type R = { #move(...): Int }\n", 0).is_err());
+}

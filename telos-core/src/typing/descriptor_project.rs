@@ -184,7 +184,11 @@ fn project(vm: &mut VM, descriptor: Value, depth: usize) -> Projected<RuntimeTyp
                     ty: project(vm, element, next)?,
                 });
             }
-            Ok(vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(projected.into())))
+            use crate::typing::overlay::RuntimePackRemainder as R;
+            match vm.runtime_typing_context.try_tuple_ref(&vm.typing_registry, projected.into(), R::None, R::None) {
+                Some(ty) => Ok(ty),
+                None => malformed("invalid Tuple descriptor payload"),
+            }
         }
         "Pack" => {
             use crate::typing::overlay::RuntimePackRemainder;

@@ -155,6 +155,12 @@ pub struct StaticResidualMatch {
 
 /// Interned canonical payload of a static residual.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum StaticResidualTupleLabel {
+    Exact(Box<str>),
+    Dynamic(StaticEvalTerm),
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum StaticResidualData {
     Parameter {
         parameter: StaticResidualParameter,
@@ -190,7 +196,9 @@ pub enum StaticResidualData {
         result_type: TypeId,
     },
     Tuple {
-        elements: Box<[StaticEvalTerm]>,
+        positionals: Box<[StaticEvalTerm]>,
+        labels: Box<[StaticResidualTupleLabel]>,
+        labeled_values: Box<[StaticEvalTerm]>,
         result_type: TypeId,
     },
     Record {
@@ -237,7 +245,24 @@ impl StaticResidualData {
                 .saturating_add(labeled_values.len())
                 .saturating_add(labels.len())
                 .saturating_add(labels.iter().map(|label| label.len()).fold(0usize, usize::saturating_add)),
-            Self::Tuple { elements, .. } => elements.len(),
+            Self::Tuple {
+                positionals,
+                labels,
+                labeled_values,
+                ..
+            } => positionals
+                .len()
+                .saturating_add(labeled_values.len())
+                .saturating_add(labels.len())
+                .saturating_add(
+                    labels
+                        .iter()
+                        .map(|label| match label {
+                            StaticResidualTupleLabel::Exact(label) => label.len(),
+                            StaticResidualTupleLabel::Dynamic(_) => 1,
+                        })
+                        .fold(0usize, usize::saturating_add),
+                ),
             Self::Record { fields, .. } => fields.len().saturating_add(
                 fields
                     .iter()
@@ -286,6 +311,10 @@ pub enum StaticResidualStoreError {
     InvalidPackLanes,
     #[error("Pack residual has duplicate Symbol label `{0}`")]
     DuplicatePackLabel(Box<str>),
+    #[error("Tuple residual has mismatched labeled lanes")]
+    InvalidTupleLanes,
+    #[error("Tuple residual has duplicate Symbol label `{0}`")]
+    DuplicateTupleLabel(Box<str>),
     #[error("static residual node budget exceeded: {0:?}")]
     BudgetExceeded(BudgetReport),
 }
@@ -483,11 +512,30 @@ impl StaticResidualStore {
 
     pub fn tuple(
         &mut self,
-        elements: Box<[StaticEvalTerm]>,
+        positionals: Box<[StaticEvalTerm]>,
         result_type: TypeId,
         budget: &mut impl ResidualBudget,
     ) -> Result<StaticResidualRef, StaticResidualStoreError> {
-        self.intern(StaticResidualData::Tuple { elements, result_type }, budget)
+        self.tuple_lanes(positionals, Box::new([]), Box::new([]), result_type, budget)
+    }
+
+    pub fn tuple_lanes(
+        &mut self,
+        positionals: Box<[StaticEvalTerm]>,
+        labels: Box<[StaticResidualTupleLabel]>,
+        labeled_values: Box<[StaticEvalTerm]>,
+        result_type: TypeId,
+        budget: &mut impl ResidualBudget,
+    ) -> Result<StaticResidualRef, StaticResidualStoreError> {
+        self.intern(
+            StaticResidualData::Tuple {
+                positionals,
+                labels,
+                labeled_values,
+                result_type,
+            },
+            budget,
+        )
     }
 
     pub fn record(
@@ -605,9 +653,28 @@ impl StaticResidualStore {
                     validate(term)?;
                 }
             }
-            StaticResidualData::Tuple { elements, .. } => {
-                for element in elements.iter() {
-                    validate(element)?;
+            StaticResidualData::Tuple {
+                positionals,
+                labels,
+                labeled_values,
+                ..
+            } => {
+                if labels.len() != labeled_values.len() {
+                    return Err(StaticResidualStoreError::InvalidTupleLanes);
+                }
+                let mut seen = std::collections::HashSet::with_capacity(labels.len());
+                for label in labels.iter() {
+                    match label {
+                        StaticResidualTupleLabel::Exact(label) => {
+                            if !seen.insert(label.as_ref()) {
+                                return Err(StaticResidualStoreError::DuplicateTupleLabel(label.clone()));
+                            }
+                        }
+                        StaticResidualTupleLabel::Dynamic(term) => validate(term)?,
+                    }
+                }
+                for term in positionals.iter().chain(labeled_values.iter()) {
+                    validate(term)?;
                 }
             }
             StaticResidualData::Record { fields, .. } => {
@@ -742,12 +809,34 @@ impl StaticResidualStore {
                     self.fingerprint_term(lv, hasher)?;
                 }
             }
-            StaticResidualData::Tuple { elements, result_type } => {
+            StaticResidualData::Tuple {
+                positionals,
+                labels,
+                labeled_values,
+                result_type,
+            } => {
                 17u8.hash(hasher);
                 result_type.hash(hasher);
-                elements.len().hash(hasher);
-                for e in elements.iter() {
-                    self.fingerprint_term(e, hasher)?;
+                positionals.len().hash(hasher);
+                for term in positionals.iter() {
+                    self.fingerprint_term(term, hasher)?;
+                }
+                labels.len().hash(hasher);
+                for label in labels.iter() {
+                    match label {
+                        StaticResidualTupleLabel::Exact(label) => {
+                            0u8.hash(hasher);
+                            label.hash(hasher);
+                        }
+                        StaticResidualTupleLabel::Dynamic(term) => {
+                            1u8.hash(hasher);
+                            self.fingerprint_term(term, hasher)?;
+                        }
+                    }
+                }
+                labeled_values.len().hash(hasher);
+                for term in labeled_values.iter() {
+                    self.fingerprint_term(term, hasher)?;
                 }
             }
             StaticResidualData::Record { fields, result_type } => {

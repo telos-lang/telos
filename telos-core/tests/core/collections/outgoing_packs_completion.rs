@@ -1000,3 +1000,197 @@ let nested_hash_equal = Pack(Pack(7)).hash == Pack(Pack(7)).hash
         assert_eq!(root.to_string(&vm), "Pack(1, 2, right: 3, left: 4)");
     });
 }
+
+#[test]
+fn stable_tuple_duplicate_computed_reservation_precedes_payload_effect() {
+    let source = r#"
+let mut state = 0
+let result = (
+  name: 1,
+  [if true { state = 1; #name } else { #other }]:
+    if true { state = 99; 2 } else { 3 }
+)
+"#;
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into()))
+        .expect("compile checked Tuple construction");
+    let mut vm = VM::new();
+    let result = vm.run_compiled(&program).map_err(|error| error.to_string());
+    let error = result.expect_err("duplicate computed Tuple label must fail");
+    assert!(error.contains("duplicate argument label `name`"), "unexpected error: {error}");
+    let main = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(compiled_global_value(&mut vm, main, "state"), Value::int(1));
+}
+
+#[test]
+fn stable_tuple_rejected_inference_downgrades_computed_key_reservation_and_validation() {
+    use telos_semantic::checker::analysis::{
+        TupleConstructionContribution as Contribution, TupleConstructionLabelEvidence as LabelEvidence,
+    };
+
+    // 1. Valid computed key after rejected inference: key executes before payload, Runtime label preserved.
+    let valid_source = r#"
+fn dyn_id<T>(_ x: T) -> Dynamic { x }
+let mut trace = 0
+let result = (
+  dyn_id(1),
+  [if true { trace = trace + 1; #ok } else { #other }]:
+    if true { trace = trace * 10; 42 } else { 0 }
+)
+let ok = result[0] == 1 and result.ok == 42 and result.labelAt(0) == #ok
+"#;
+    let valid_program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(valid_source.into()))
+        .expect("compile downgraded computed-key Tuple");
+    let snapshot = valid_program.semantic_snapshot.as_ref().expect("semantic snapshot");
+    let tuple_row = snapshot
+        .callable_analyses
+        .iter()
+        .filter(|(id, _)| *id.module() == valid_program.entry)
+        .flat_map(|(_, analysis)| analysis.tuple_constructions.values())
+        .find(|row| {
+            matches!(
+                row.contributions.as_ref(),
+                [
+                    Contribution::Positional { value_type: None, .. },
+                    Contribution::Labeled {
+                        label: LabelEvidence::Runtime { .. },
+                        value_type: None,
+                        ..
+                    }
+                ]
+            )
+        })
+        .expect("downgraded Runtime computed-key Tuple construction");
+    assert_eq!(tuple_row.result_type, None);
+
+    let mut vm = VM::new();
+    vm.run_compiled(&valid_program).expect("downgraded computed-key Tuple executes");
+    let main = vm.module_registry.get(&valid_program.entry).expect("entry module").object;
+    assert_eq!(compiled_global_value(&mut vm, main, "ok"), Value::bool(true));
+    assert_eq!(compiled_global_value(&mut vm, main, "trace"), Value::int(10));
+
+    // 1b. Exact computed key (`[#ok]`) is downgraded to Runtime when inference is rejected.
+    let exact_key_source = r#"
+fn dyn_id<T>(_ x: T) -> Dynamic { x }
+let exact_control = (1, [#ok]: 42)
+let downgraded = (dyn_id(1), [#ok]: 42)
+"#;
+    let exact_program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(exact_key_source.into()))
+        .expect("compile exact vs downgraded computed-key Tuple");
+    let exact_snapshot = exact_program.semantic_snapshot.as_ref().expect("semantic snapshot");
+    let exact_constructions: Vec<_> = exact_snapshot
+        .callable_analyses
+        .iter()
+        .filter(|(id, _)| *id.module() == exact_program.entry)
+        .flat_map(|(_, analysis)| analysis.tuple_constructions.values())
+        .collect();
+    assert!(
+        exact_constructions.iter().any(|row| {
+            row.result_type.is_some()
+                && matches!(
+                    row.contributions.as_ref(),
+                    [
+                        Contribution::Positional { value_type: Some(_), .. },
+                        Contribution::Labeled {
+                            label: LabelEvidence::Exact { symbol, key_expression: Some(_) },
+                            value_type: Some(_),
+                            ..
+                        }
+                    ] if symbol.as_ref() == "ok"
+                )
+        }),
+        "control should retain Exact computed key"
+    );
+    assert!(
+        exact_constructions.iter().any(|row| {
+            row.result_type.is_none()
+                && matches!(
+                    row.contributions.as_ref(),
+                    [
+                        Contribution::Positional { value_type: None, .. },
+                        Contribution::Labeled {
+                            label: LabelEvidence::Runtime { .. },
+                            value_type: None,
+                            ..
+                        }
+                    ]
+                )
+        }),
+        "rejected inference must downgrade Exact computed key to Runtime"
+    );
+
+    // 2. Non-Symbol computed key after rejected inference: runtime validation rejects before payload.
+    let invalid_key_source = r#"
+fn dyn_id<T>(_ x: T) -> Dynamic { x }
+fn coerce_sym(_ x: Dynamic) -> Symbol { x }
+let mut state = 0
+let result = (
+  dyn_id(1),
+  [if true { state = 1; coerce_sym(99) } else { #ok }]:
+    if true { state = 99; 2 } else { 3 }
+)
+"#;
+    let invalid_key_program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(invalid_key_source.into()))
+        .expect("compile downgraded non-Symbol key Tuple");
+    let mut vm = VM::new();
+    let error = vm
+        .run_compiled(&invalid_key_program)
+        .map_err(|error| error.to_string())
+        .expect_err("non-Symbol computed Tuple label must fail at runtime");
+    assert!(error.contains("Symbol"), "unexpected error: {error}");
+    let main = vm.module_registry.get(&invalid_key_program.entry).expect("entry module").object;
+    assert_eq!(compiled_global_value(&mut vm, main, "state"), Value::int(1));
+
+    // 3. Duplicate computed key after rejected inference: reservation fails before payload effect.
+    let duplicate_source = r#"
+fn dyn_id<T>(_ x: T) -> Dynamic { x }
+let mut state = 0
+let result = (
+  dyn_id(1),
+  name: 1,
+  [if true { state = 1; #name } else { #other }]:
+    if true { state = 99; 2 } else { 3 }
+)
+"#;
+    let duplicate_program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(duplicate_source.into()))
+        .expect("compile downgraded duplicate-key Tuple");
+    let mut vm = VM::new();
+    let error = vm
+        .run_compiled(&duplicate_program)
+        .map_err(|error| error.to_string())
+        .expect_err("duplicate computed Tuple label must fail after rejected inference");
+    assert!(error.contains("duplicate argument label `name`"), "unexpected error: {error}");
+    let main = vm.module_registry.get(&duplicate_program.entry).expect("entry module").object;
+    assert_eq!(compiled_global_value(&mut vm, main, "state"), Value::int(1));
+
+    // 4. Expansion fail-closed after rejected inference: never fabricates expansion admission.
+    let expansion_source = r#"
+fn dyn_id<T>(_ x: T) -> Dynamic { x }
+let base = (1, 2)
+let result = (dyn_id(1), *base)
+"#;
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(expansion_source.into()))
+        .expect("semantic analysis succeeds without fabricating expansion authority");
+    let snapshot = program.semantic_snapshot.as_ref().expect("semantic snapshot");
+    let entry_tuples: Vec<_> = snapshot
+        .callable_analyses
+        .iter()
+        .filter(|(id, _)| *id.module() == program.entry)
+        .flat_map(|(_, analysis)| analysis.tuple_constructions.values())
+        .collect();
+    assert!(
+        entry_tuples.iter().all(|row| !row
+            .contributions
+            .iter()
+            .any(|contribution| matches!(contribution, Contribution::Expand { .. }))),
+        "rejected inference must not publish expansion Tuple authority"
+    );
+    let mut vm = VM::new();
+    let error = vm
+        .run_compiled(&program)
+        .map_err(|error| error.to_string())
+        .expect_err("expansion Tuple after rejected inference must fail closed at lowering");
+    assert!(
+        error.contains("missing checked Tuple construction authority"),
+        "unexpected error: {error}"
+    );
+}

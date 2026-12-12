@@ -140,6 +140,16 @@ export data StringPayload(_ parts: List<StringPart>, _ multiline: Bool)
 /// A physical source token and its optional decoded string payload.
 export data Token(_ kind: TokenKind, _ span: Span, _ stringPayload: Option<StringPayload>)
 
+impl Token {
+  toString -> String {
+    let mut result = tokenDescription(kind) + " " + span.toString
+    if stringPayload.isSome {
+      result = result + " " + stringPayload.unwrap().toString
+    }
+    result
+  }
+}
+
 /// Physical tokens retain trivia; grammar navigation may skip selected trivia.
 export class TokenStore {
   _items: List<Token>
@@ -171,6 +181,18 @@ export class TokenStore {
   size -> Int = _items.size
 
   at(_ index: TokenIndex) -> Token = _items.at(index.value)
+
+  toString -> String {
+    let mut result = String()
+    let mut i = 0
+
+    while i < _items.size {
+      let token = _items.at(i)
+      result = result + token.kind.toString + " " + token.span.toString + "\n"
+      i = i + 1
+    }
+    result
+  }
 }
 
 export fn isTrivia(_ kind: TokenKind) -> Bool {

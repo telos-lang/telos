@@ -2814,6 +2814,7 @@ fn export_callable_analysis_record(
     binding_source_authorities: &std::collections::BTreeMap<crate::identity::BindingId, CallableBindingSourceAuthority>,
     types: &TypeExportContext<'_>,
     store: &TypeStore,
+    data_semantics: Option<&crate::data_semantics::DataSemanticTable>,
     limits: &ValidationLimits,
 ) -> Result<CallableAnalysisRecordV1, ArtifactError> {
     if analysis.callable != *callable_id {
@@ -3401,16 +3402,77 @@ fn export_callable_analysis_record(
                     value_type: types.ty(*value_type)?,
                 }
             }
+            crate::checker::associated::AssociatedResolutionKind::TupleProjection { receiver, key, slot, value_type } => {
+                use crate::types::store::TupleLane;
+                use telos_ast::ast::PropertyKey;
+                let (named, key) = match key {
+                    PropertyKey::Named(name) => (true, name.clone()),
+                    PropertyKey::Ordinal(digits) => (false, digits.clone()),
+                };
+                wire::CallableAssociatedResolutionKindV1::TupleProjection {
+                    receiver: ordinals.expressions.get(receiver).copied().ok_or_else(|| referential("missing Tuple projection receiver"))?,
+                    named,
+                    key,
+                    slot: match slot.lane {
+                        TupleLane::Positional => wire::CallableTupleAtSlotV1::Positional { index: slot.index },
+                        TupleLane::Labeled => wire::CallableTupleAtSlotV1::Labeled { index: slot.index },
+                    },
+                    value_type: types.ty(*value_type)?,
+                }
+            }
             crate::checker::associated::AssociatedResolutionKind::DataExpansionField { logical_index, value_type } => {
-                let valid = match store.get(resolution.owner_form) {
-                    crate::types::store::TypeData::Pack(pack) => pack.is_closed()
-                        && pack.elements.get(*logical_index as usize).is_some_and(|element| element.label.is_some() && element.ty == *value_type),
+                let pack_valid = match store.get(resolution.owner_form) {
+                    crate::types::store::TypeData::Pack(pack) => {
+                        pack.is_closed()
+                            && pack
+                                .elements
+                                .get(*logical_index as usize)
+                                .is_some_and(|element| element.label.is_some() && element.ty == *value_type)
+                            && resolution.lookup_owner.module.project == telos_modules::ProjectIdentity::Universe
+                            && resolution.lookup_owner.name.as_ref() == "Pack"
+                    }
                     _ => false,
                 };
-                if !valid || resolution.family.is_some() || resolution.lookup_owner.module.project != telos_modules::ProjectIdentity::Universe
-                    || resolution.lookup_owner.name.as_ref() != "Pack"
-                {
-                    return Err(referential("data expansion field is outside the closed labeled Pack portable profile"));
+                let record_row = match store.get(resolution.owner_form) {
+                    crate::types::store::TypeData::Record(row) => Some(*row),
+                    crate::types::store::TypeData::Applied { origin, arguments }
+                        if store.nominal_origin_declaration(*origin)
+                            == Some(&crate::core_surface::identity::StructuralDomainUniverseIds::canonical().record) =>
+                    {
+                        match arguments.as_ref() {
+                            [crate::types::store::StaticArgument::RecordRow(row)] => Some(*row),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
+                let record_valid = record_row.is_some_and(|row| {
+                    let row = store.record_row(row);
+                    resolution.lookup_owner == crate::core_surface::identity::StructuralDomainUniverseIds::canonical().record
+                        && matches!(row.tail, crate::types::row::RecordRowTail::Closed)
+                        && row.fields.get(*logical_index as usize).is_some_and(|field| {
+                            matches!(field.key, crate::field_key::FieldKey::Symbol(_)) && field.ty == *value_type
+                        })
+                });
+                let nominal_valid = data_semantics
+                    .and_then(|table| table.data_info(&resolution.lookup_owner))
+                    .is_some_and(|info| {
+                        let mut proof_store = store.clone();
+                        crate::data_semantics::materialize_data_product_shape(&mut proof_store, info, resolution.owner_form)
+                            .ok()
+                            .filter(|shape| shape.state == crate::data_semantics::DataProductShapeState::Concrete)
+                            .and_then(|shape| shape.components.get(*logical_index as usize).cloned())
+                            .is_some_and(|component| {
+                                component.component.is_none()
+                                    && component.label.is_some()
+                                    && component.ty == Some(*value_type)
+                                    && component.expansion_source.is_some()
+                            })
+                    });
+                if resolution.family.is_some() || (!pack_valid && !record_valid && !nominal_valid) {
+                    return Err(referential(
+                        "data expansion field lacks exact closed Pack, closed Record, or nominal data-product authority",
+                    ));
                 }
                 wire::CallableAssociatedResolutionKindV1::DataExpansionField { logical_index: *logical_index, value_type: types.ty(*value_type)? }
             }
@@ -5042,6 +5104,7 @@ fn export_static_callable_program(
     if analysis.callable != program.callable {
         return Err(referential("static callable program and analysis owners disagree"));
     }
+
     let ordinals = CallableAnalysisOrdinalMap::new(&program.callable, analysis, types.identity_context())?;
     let mut evidence = CallableConformanceEvidenceExport {
         types,
@@ -5175,6 +5238,32 @@ fn export_static_callable_program(
         return Err(referential("static callable constant reads are not uniquely sorted"));
     }
 
+    let mut applications = wire::StaticCallableApplicationRowsV1::default();
+    for (ordinal, row) in program.applications.iter().enumerate() {
+        let expression = ordinals.expressions.get(&row.expression).copied()
+            .ok_or_else(|| referential("static callable application expression is absent"))?;
+        let checked = analysis.static_applications.get(&row.expression)
+            .ok_or_else(|| referential("static callable application lacks checked authority"))?;
+        if checked.target != row.target || checked.signature != row.signature || checked.source_range != row.source_range {
+            return Err(referential("static callable application disagrees with checked authority"));
+        }
+        let arguments = row.arguments.iter().map(|argument| {
+            use crate::static_definition::CanonicalStaticApplicationArgument as A;
+            Ok(match argument {
+                A::Value { parameter_index } => wire::CanonicalStaticApplicationArgumentV1::Value { parameter_index: *parameter_index },
+                _ => return Err(referential("unsupported callable application execution argument")),
+            })
+        }).collect::<Result<Vec<_>, ArtifactError>>()?;
+        applications.expressions.push(expression);
+        applications.rows.push(wire::CanonicalCheckedStaticApplicationV1 {
+            ordinal: u32::try_from(ordinal).map_err(|_| referential("static callable application ordinal exceeds portable range"))?,
+            source: export_source_range(row.source_range)?,
+            target: to_stable_declaration_with_context(&row.target, types.identity_context()),
+            signature: crate::artifact::operational::export_static_definition_signature(&row.signature, types)?,
+            arguments,
+        });
+    }
+
     Ok(wire::StaticCallableProgramV1 {
         parameter_count: program.parameter_count,
         local_count: program.local_count,
@@ -5183,6 +5272,7 @@ fn export_static_callable_program(
         patterns,
         conformance_evidence: evidence.nodes,
         static_constant_reads,
+        applications,
     })
 }
 
@@ -5238,6 +5328,25 @@ pub fn export_semantic_world(
 /// (conditional inherent sets) are rebuilt from owned contributions only.
 /// `types` and `statics` must have been rooted through the same scope.
 pub fn export_semantic_world_scoped(
+    projection: super::projection::ArtifactSemanticProjection<'_>,
+    types: &TypeExportContext<'_>,
+    statics: &StaticExportContext,
+    limits: &ValidationLimits,
+) -> Result<SemanticWorldV3, ArtifactError> {
+    if projection.snapshot().callable_analyses.iter().any(|(id, analysis)| {
+        projection.scope().owns_callable(id) && !analysis.static_applications.is_empty()
+    }) {
+        return Err(referential("legacy semantic world cannot represent callable static application authority"));
+    }
+    if projection.snapshot().callable_analyses.iter().any(|(id, analysis)| {
+        projection.scope().owns_callable(id) && analysis.expressions.values().any(|expression| expression.tuple_at_source_observation.is_some())
+    }) {
+        return Err(referential("legacy semantic world cannot represent checked Tuple at observations"));
+    }
+    export_semantic_world_base(projection, types, statics, limits)
+}
+
+fn export_semantic_world_base(
     projection: super::projection::ArtifactSemanticProjection<'_>,
     types: &TypeExportContext<'_>,
     statics: &StaticExportContext,
@@ -5706,6 +5815,7 @@ pub fn export_semantic_world_scoped(
             &binding_source_authorities,
             types,
             &snapshot.store,
+            Some(&snapshot.data_semantics),
             limits,
         )?);
     }
@@ -6367,7 +6477,7 @@ pub fn export_semantic_world_v4_scoped(
 
     let snapshot = projection.snapshot();
     let scope = projection.scope();
-    let base = export_semantic_world_scoped(projection, types, statics, limits)?;
+    let base = export_semantic_world_base(projection, types, statics, limits)?;
     let structural_contracts = export_structural_primary_contracts_v2(snapshot, scope, types, base.structural_contracts, limits)?;
     let module_execution_authority = export_module_execution_authority(snapshot, scope, module_world, runtime_requirements, projection.identity_context())?;
     let static_callable_bodies = export_static_callable_body_records(snapshot, scope, types, statics, limits)?;
@@ -6436,6 +6546,184 @@ pub fn export_semantic_world_v4_scoped(
         let (checked_case_calls, checked_case_result_bindings) = export_callable_checked_case_calls(analysis, &ordinals, types)?;
         portable.checked_case_calls.0 = checked_case_calls;
         portable.checked_case_result_bindings.0 = checked_case_result_bindings;
+        for (expression, row) in analysis.static_applications.iter() {
+            use crate::static_definition::CheckedStaticApplicationArgument as A;
+            let expression_ordinal = |id| ordinals.expressions.get(id).copied()
+                .ok_or_else(|| referential("checked callable application references absent expression"));
+            let arguments = row.arguments.iter().map(|argument| Ok(match argument {
+                A::Value { parameter_index, expression } => wire::CallableStaticApplicationArgumentV1::Value {
+                    parameter_index: *parameter_index, expression: expression_ordinal(expression)?,
+                },
+                A::Kinded { parameter_index, term } => wire::CallableStaticApplicationArgumentV1::Kinded {
+                    parameter_index: *parameter_index, term: types.ty(*term)?,
+                },
+                A::KindedExpression { parameter_index, expression } => wire::CallableStaticApplicationArgumentV1::KindedExpression {
+                    parameter_index: *parameter_index, expression: expression_ordinal(expression)?,
+                },
+            })).collect::<Result<Vec<_>, ArtifactError>>()?;
+            portable.static_applications.0.push(wire::CallableStaticApplicationV1 {
+                expression: expression_ordinal(expression)?,
+                source: export_source_range(row.source_range)?,
+                target: to_stable_declaration_with_context(&row.target, types.identity_context()),
+                signature: crate::artifact::operational::export_static_definition_signature(&row.signature, types)?,
+                arguments,
+            });
+        }
+        portable.static_applications.0.sort_unstable_by_key(|row| row.expression);
+
+        let expression_ordinal = |id: &crate::identity::ExpressionId| {
+            ordinals
+                .expressions
+                .get(id)
+                .copied()
+                .ok_or_else(|| referential("Tuple construction authority references absent expression"))
+        };
+        for (expression, construction) in analysis.tuple_constructions.iter() {
+            use crate::checker::analysis::{
+                TupleConstructionContribution as C, TupleConstructionLabelEvidence as L, TupleExpansionAdmission as A,
+            };
+            use telos_compiler_artifact::semantic::world::{
+                CallableTupleConstructionContributionV1 as WC, CallableTupleConstructionLabelV1 as WL,
+                CallableTupleExpansionAdmissionV1 as WA, CallableTupleExpansionModeV1 as WM,
+            };
+
+            let mut contributions = Vec::with_capacity(construction.contributions.len());
+            for contribution in construction.contributions.iter() {
+                contributions.push(match contribution {
+                    C::Positional {
+                        source_range,
+                        value_expression,
+                        value_type,
+                    } => WC::Positional {
+                        source: export_source_range(*source_range)?,
+                        value_expression: expression_ordinal(value_expression)?,
+                        value_type: value_type.map(|value_type| types.ty(value_type)).transpose()?,
+                    },
+                    C::Labeled {
+                        source_range,
+                        label,
+                        value_expression,
+                        value_type,
+                    } => {
+                        let label = match label {
+                            L::Exact { symbol, key_expression } => WL::Exact {
+                                symbol: symbol.to_string(),
+                                key_expression: key_expression
+                                    .as_ref()
+                                    .map(expression_ordinal)
+                                    .transpose()?,
+                            },
+                            L::Runtime { key_expression } => WL::Runtime {
+                                key_expression: expression_ordinal(key_expression)?,
+                            },
+                        };
+                        WC::Labeled {
+                            source: export_source_range(*source_range)?,
+                            label,
+                            value_expression: expression_ordinal(value_expression)?,
+                            value_type: value_type.map(|value_type| types.ty(value_type)).transpose()?,
+                        }
+                    }
+                    C::Expand {
+                        source_range,
+                        mode,
+                        value_expression,
+                        source_type,
+                        admission,
+                    } => {
+                        let mode = match mode {
+                            telos_ast::ast::ExpansionMode::Positional => WM::Positional,
+                            telos_ast::ast::ExpansionMode::Labeled => WM::Labeled,
+                            telos_ast::ast::ExpansionMode::Complete => WM::Complete,
+                        };
+                        let admission = match admission {
+                            A::Tuple => WA::Tuple,
+                            A::LegacyPack => WA::LegacyPack,
+                            A::Record => WA::Record,
+                            A::Map => WA::Map,
+                            A::Iteration { item_type } => WA::Iteration {
+                                item_type: types.ty(*item_type)?,
+                            },
+                        };
+                        WC::Expand {
+                            source: export_source_range(*source_range)?,
+                            mode,
+                            value_expression: expression_ordinal(value_expression)?,
+                            source_type: types.ty(*source_type)?,
+                            admission,
+                        }
+                    }
+                });
+            }
+            portable
+                .tuple_constructions
+                .0
+                .push(telos_compiler_artifact::semantic::world::CallableTupleConstructionV1 {
+                    expression: expression_ordinal(expression)?,
+                    source: export_source_range(construction.source_range)?,
+                    result_type: construction.result_type.map(|result_type| types.ty(result_type)).transpose()?,
+                    contributions,
+                });
+        }
+        portable.tuple_constructions.0.sort_unstable_by_key(|row| row.expression);
+        for (id, expression) in &analysis.expressions {
+            use crate::core_surface::tuple_calls::{TupleAtKeyOrigin as O, TupleAtSourceKey as K};
+            use crate::types::tuple_calculus::{Observation, Presence};
+            use wire::{CallableTupleAtKeyV1 as WK, CallableTupleAtResultV1 as WR,
+                CallableTupleAtPresenceV1 as WP, CallableTupleAtSlotV1 as WS};
+            let Some(row) = &expression.tuple_at_source_observation else { continue; };
+            if !row.belongs_to(*id, expression.callable.as_ref()) {
+                return Err(referential("Tuple at observation has detached expression authority"));
+            }
+            let term = || types.ty(row.key_term().ok_or_else(|| referential("Tuple at exact/dependent key has no term"))?);
+            let key = match row.key() {
+                K::Exact { origin, .. } => match origin {
+                    O::Literal => WK::Literal { term: term()? },
+                    O::SignedLiteral(callable) => WK::SignedLiteral { term: term()?, callable: to_stable_callable_with_context(callable, types.identity_context()) },
+                    O::StaticTerm(_) => WK::StaticTerm { term: term()? },
+                    O::ModuleConstant(id) => WK::ModuleConstant { term: term()?, symbol: wire::StaticConstantSymbolV1 {
+                        module: to_stable_module_with_context(&id.0.module, types.identity_context()), name: id.0.name.clone(),
+                    } },
+                },
+                K::Dependent(_) => WK::Dependent { term: term()? },
+                K::Runtime => WK::Runtime,
+                K::UnavailableStatic => WK::UnavailableStatic,
+            };
+            let result = if let Some(symbolic) = row.symbolic_result() {
+                WR::Symbolic { payload: types.ty(symbolic.payload())?, result: types.ty(symbolic.result())? }
+            } else { match row.result() {
+                None => WR::Absent,
+                Some(Observation::Uninhabited) => WR::Uninhabited,
+                Some(Observation::Symbolic) => return Err(referential("symbolic Tuple at result missing projection")),
+                Some(Observation::Resolved(result)) => WR::Resolved {
+                    payload: types.ty(result.payload())?, result: types.ty(result.result())?,
+                    presence: match result.presence() {
+                        Presence::Guaranteed => WP::Guaranteed, Presence::Conditional => WP::Conditional, Presence::Impossible => WP::Impossible,
+                    },
+                    slot: result.slot().map(|slot| match slot.lane {
+                        crate::types::store::TupleLane::Positional => WS::Positional { index: slot.index },
+                        crate::types::store::TupleLane::Labeled => WS::Labeled { index: slot.index },
+                    }),
+                },
+            }};
+            let result = if row.requires_executable_result() {
+                match result {
+                    WR::Resolved { payload, result, presence, slot } => WR::RequiredResolved { payload, result, presence, slot },
+                    _ => return Err(referential("mandatory Tuple at result must be resolved")),
+                }
+            } else { result };
+            portable.tuple_at.0.push(wire::CallableTupleAtV1 {
+                expression: expression_ordinal(id)?,
+                receiver_expression: expression_ordinal(&row.receiver_expression())?,
+                key_expression: expression_ordinal(&row.key_expression())?,
+                receiver: types.ty(row.receiver())?,
+                callable: to_stable_callable_with_context(row.contract().callable(), types.identity_context()),
+                declaration_revision: telos_type_meta::fingerprint::Fingerprint128(*row.contract().declaration_revision().fingerprint().as_bytes()),
+                option_origin: types.ty(row.contract().option_origin())?,
+                key, result,
+            });
+        }
+        portable.tuple_at.0.sort_unstable_by_key(|row| row.expression);
         callable_analyses.push(portable);
     }
 
@@ -7035,7 +7323,7 @@ fn query_root_dependency_closure_failure(
     mut current_fingerprint: impl FnMut(&crate::db::QueryKey) -> Option<crate::db::ProductFingerprint>,
     identity: &crate::metadata::stable_identity::StableIdentityContext<'_>,
 ) -> Option<String> {
-    use crate::artifact::query_policy::query_root_is_reusable;
+    use crate::artifact::query_policy::query_dependency_is_admissible;
 
     for edge in dependencies {
         let dependency = &edge.dependency;
@@ -7051,7 +7339,7 @@ fn query_root_dependency_closure_failure(
         if portable_query_owner_v4(dependency, identity).is_err() {
             return Some(format!("dependency {dependency:?} has no representable portable owner"));
         }
-        if !query_root_is_reusable(dependency.kind()) && dependency.kind() != crate::db::QueryKind::HierarchyEdge {
+        if !query_dependency_is_admissible(dependency.kind()) {
             return Some(format!("dependency {dependency:?} is outside canonical artifact dependency policy"));
         }
     }
@@ -7109,6 +7397,85 @@ mod query_export_required_root_tests {
         assert_eq!(
             query_root_dependency_closure_failure(std::slice::from_ref(&edge), |key| current.get(key).copied(), &identity),
             None
+        );
+    }
+
+    #[test]
+    fn portable_static_constant_owner_uses_stable_project_module_and_binding_identity() {
+        use crate::static_constant::StaticConstantId;
+        use telos_modules::identity::ModuleComponent;
+        use telos_modules::{ModulePath, ProjectUniverse};
+        use telos_type_meta::fingerprint::Fingerprint128;
+        use telos_type_meta::identity::StableProjectRef;
+
+        let projects = ProjectUniverse::new();
+        let stable_project = StableProjectRef::Package {
+            package: "tuplekeyprovider".into(),
+            version: "1.0.0".into(),
+            artifact_fingerprint: Fingerprint128([0x71; 16]),
+        };
+        let project = telos_modules::stable_project_id(&stable_project).unwrap();
+        let identity = crate::metadata::stable_identity::StableIdentityContext::publishing(&projects, project, &stable_project);
+        let module = ModuleId::resolved(
+            project,
+            ModulePath::from_components(vec![
+                ModuleComponent::from_identifier("tuplekeyprovider").unwrap(),
+                ModuleComponent::from_identifier("main").unwrap(),
+            ]),
+        );
+        let constant = StaticConstantId::new(module.clone(), "Key");
+
+        let owner = portable_query_owner_v4(&QueryKey::StaticConstant(constant), &identity).unwrap();
+        let telos_compiler_artifact::query::PortableQueryOwnerKeyV1::StaticConstant(owner) = owner else {
+            panic!("static constant queries must use the exact static-constant owner variant");
+        };
+
+        assert_eq!(owner.module.project, stable_project);
+        assert_eq!(
+            owner.module.path.iter().map(|component| component.as_ref()).collect::<Vec<_>>(),
+            vec!["tuplekeyprovider", "main"]
+        );
+        assert_eq!(owner.name.as_ref(), "Key");
+
+        let other_binding = StaticConstantId::new(module, "Other");
+        let other_owner = portable_query_owner_v4(&QueryKey::StaticConstant(other_binding), &identity).unwrap();
+        assert_ne!(other_owner, telos_compiler_artifact::query::PortableQueryOwnerKeyV1::StaticConstant(owner));
+    }
+
+    #[test]
+    fn required_callable_contract_closure_admits_exact_static_constant_dependency_evidence() {
+        use crate::identity::{CallableId, DeclarationId, DispatchSide};
+        use crate::static_constant::StaticConstantId;
+        use telos_common::selector::Selector;
+        use telos_modules::identity::ModuleComponent;
+        use telos_modules::{ModulePath, ProjectUniverse};
+
+        let callable_owner = DeclarationId::new(ModuleId::universe_root(), "Kernel".into());
+        let callable = CallableId::method(callable_owner, Selector::method("read", []).unwrap(), DispatchSide::Class);
+        let dependency = QueryKey::StaticConstant(StaticConstantId::new(
+            ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("tuplekeyprovider").unwrap()])),
+            "Key",
+        ));
+        let observed = ProductFingerprint::new(0x53);
+        let edge = DependencyEdge {
+            dependent: QueryKey::CallableDeclarationContract(callable),
+            dependency: dependency.clone(),
+            observed_fingerprint: observed,
+        };
+        let projects = ProjectUniverse::new();
+        let identity = crate::metadata::stable_identity::StableIdentityContext::new(&projects);
+        let stale = CanonicalDependencyFingerprints::Source(BTreeMap::from([(dependency.clone(), ProductFingerprint::new(0x54))]));
+        assert!(
+            query_root_dependency_closure_failure(std::slice::from_ref(&edge), |key| stale.get(key).copied(), &identity)
+                .expect("static constant dependency must retain current fingerprint matching")
+                .contains("does not match current live fingerprint")
+        );
+
+        let current = CanonicalDependencyFingerprints::Source(BTreeMap::from([(dependency, observed)]));
+        assert_eq!(
+            query_root_dependency_closure_failure(std::slice::from_ref(&edge), |key| current.get(key).copied(), &identity),
+            None,
+            "an exact static-constant fingerprint and stable owner may close a callable contract dependency"
         );
     }
 }
@@ -7367,6 +7734,9 @@ fn portable_query_owner_v4(
                 crate::types::type_member::TypeMemberSelector::Subscript => "[]".into(),
             },
         }),
+        Q::StaticConstant(constant) => Owner::StaticConstant(
+            crate::metadata::stable_identity::to_stable_static_constant_with_context(constant, identity),
+        ),
         Q::ConformanceDispatch(head_id) => Owner::ConformanceHead(super::identity::to_stable_conformance_head_with_context(head_id, identity)),
         _ => return Err(referential("query kind has no project-qualified portable owner")),
     })
@@ -7630,6 +8000,7 @@ mod callable_analysis_status_tests {
             existential_coercions: Default::default(),
             unreachable_statements: Default::default(),
             proof_predicates: Default::default(),
+            static_applications: Default::default(),
             callable: callable.clone(),
             body_source_owner: None,
             body_range: SourceRange::default(),
@@ -7641,6 +8012,7 @@ mod callable_analysis_status_tests {
             positional_expansions: std::sync::Arc::new(Default::default()),
             known_invalid_positional_expansions: std::sync::Arc::new(Default::default()),
             sequence_literals: std::sync::Arc::new(Default::default()),
+            tuple_constructions: std::sync::Arc::new(Default::default()),
             associated_resolutions: std::sync::Arc::new(Default::default()),
             callable_reference_resolutions: std::sync::Arc::new(Default::default()),
             family_applications: std::sync::Arc::new(Default::default()),
@@ -7948,7 +8320,7 @@ mod callable_analysis_status_tests {
         super::super::roots::register_callable_analysis_roots(&mut types, &analysis, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
         let identity = types.identity_context();
-        let record = export_callable_analysis_record(&callable, &analysis, &binding_source_authorities, &types, &store, &ValidationLimits::default()).unwrap();
+        let record = export_callable_analysis_record(&callable, &analysis, &binding_source_authorities, &types, &store, None, &ValidationLimits::default()).unwrap();
         assert_eq!(record.status, PortableStatus::Blocked);
         assert_eq!(
             &record.body_source_owner,
@@ -8034,7 +8406,7 @@ mod callable_analysis_status_tests {
             telos_compiler_artifact::semantic::world::CallableConformanceEvidenceNodeV1::CompilerDerived { .. }
         ));
         let wrong_key = other_callable;
-        assert!(export_callable_analysis_record(&wrong_key, &analysis, &binding_source_authorities, &types, &store, &ValidationLimits::default()).is_err());
+        assert!(export_callable_analysis_record(&wrong_key, &analysis, &binding_source_authorities, &types, &store, None, &ValidationLimits::default()).is_err());
     }
 
     pub(super) fn empty_callable_analysis(callable: crate::identity::CallableId) -> crate::checker::analysis::CallableAnalysis {
@@ -8048,6 +8420,7 @@ mod callable_analysis_status_tests {
             existential_coercions: Default::default(),
             unreachable_statements: Default::default(),
             proof_predicates: Default::default(),
+            static_applications: Default::default(),
             callable,
             body_range: SourceRange::default(),
             body_source_owner: None,
@@ -8059,6 +8432,7 @@ mod callable_analysis_status_tests {
             positional_expansions: Arc::new(Default::default()),
             known_invalid_positional_expansions: Arc::new(Default::default()),
             sequence_literals: Arc::new(Default::default()),
+            tuple_constructions: Arc::new(Default::default()),
             associated_resolutions: Arc::new(Default::default()),
             callable_reference_resolutions: Arc::new(Default::default()),
             family_applications: Arc::new(Default::default()),
@@ -8119,6 +8493,7 @@ mod callable_analysis_status_tests {
             &std::collections::BTreeMap::new(),
             &types,
             &store,
+            None,
             &ValidationLimits::default(),
         );
         assert!(result.is_err(), "complete export must reject ready unresolved authority");
@@ -8201,7 +8576,7 @@ mod callable_analysis_status_tests {
         );
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &source, &store).unwrap();
         types.close_graph(&store, &limits).unwrap();
-        let portable_record = export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, &limits).unwrap();
+        let portable_record = export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, None, &limits).unwrap();
         assert_eq!(portable_record.diagnostic_cause_count, 1);
         assert_eq!(portable_record.diagnostics[0].root_cause, Some(0));
         let record =
@@ -8239,7 +8614,7 @@ mod callable_analysis_status_tests {
         );
         crate::artifact::roots::register_callable_analysis_roots(&mut imported_types, imported, &imported_store).unwrap();
         imported_types.close_graph(&imported_store, &limits).unwrap();
-        let reexported = export_callable_analysis_record(&callable, imported, &BTreeMap::new(), &imported_types, &store, &limits).unwrap();
+        let reexported = export_callable_analysis_record(&callable, imported, &BTreeMap::new(), &imported_types, &store, None, &limits).unwrap();
         assert_eq!(
             portable_record, reexported,
             "complete portable authority must survive fresh-store and local-ID relocation"
@@ -8285,8 +8660,8 @@ mod callable_analysis_status_tests {
         );
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &denoted, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
-        let empty_record = export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, &ValidationLimits::default()).unwrap();
-        let denoted_record = export_callable_analysis_record(&callable, &denoted, &BTreeMap::new(), &types, &store, &ValidationLimits::default()).unwrap();
+        let empty_record = export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, None, &ValidationLimits::default()).unwrap();
+        let denoted_record = export_callable_analysis_record(&callable, &denoted, &BTreeMap::new(), &types, &store, None, &ValidationLimits::default()).unwrap();
 
         assert_ne!(
             empty_record, denoted_record,
@@ -8388,7 +8763,7 @@ mod callable_analysis_status_tests {
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &source, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
         let record = telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
-            export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, &ValidationLimits::default())
+            export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, None, &ValidationLimits::default())
                 .expect("checked family applications must have portable owner rows"),
             Vec::new(),
         );
@@ -8570,7 +8945,7 @@ mod callable_analysis_status_tests {
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &source, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
         let mut record = telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
-            export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, &ValidationLimits::default())
+            export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, None, &ValidationLimits::default())
                 .expect("both executable and known-invalid expansion authority must be transported"),
             Vec::new(),
         );
@@ -8755,11 +9130,11 @@ mod callable_analysis_status_tests {
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &enriched, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
         let source_record = telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
-            export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, &ValidationLimits::default()).unwrap(),
+            export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, None, &ValidationLimits::default()).unwrap(),
             Vec::new(),
         );
         let enriched_record = telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
-            export_callable_analysis_record(&callable, &enriched, &BTreeMap::new(), &types, &store, &ValidationLimits::default()).unwrap(),
+            export_callable_analysis_record(&callable, &enriched, &BTreeMap::new(), &types, &store, None, &ValidationLimits::default()).unwrap(),
             Vec::new(),
         );
 
@@ -8916,6 +9291,594 @@ mod package_owned_identity_tests {
         assert_eq!(imported_site.owner, crate::identity::SourceOwner::Callable(imported_owner));
         let start = source.find("first").unwrap();
         assert_eq!(local.formal_range, Some((start..start + "first".len()).into()));
+    }
+
+    #[test]
+    fn v57_callable_static_application_rows_round_trip_and_reject_mutations() {
+        use telos_compiler_artifact::semantic::world::{SemanticWorldV4, CallableStaticApplicationArgumentV1, SEMANTIC_WORLD_SCHEMA_CURRENT};
+        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("application_test").unwrap()]));
+        let source: Arc<str> = Arc::from(r#"
+type Key<N: Int>: Symbol = #token
+class Keys {
+    const Self.label(_ n: Int) -> Symbol { Key<n> }
+}
+"#);
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let snapshot = crate::workspace::try_analyze_single_module_with_request(module.clone(), source, Arc::new(parsed), crate::request::SemanticProductRequest::canonical_compiler_image()).unwrap().snapshot;
+        assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
+        let projects = ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let scope = ArtifactProjectionScope::new([module]);
+        let projection = ArtifactSemanticProjection::new(&snapshot, &scope, identity);
+        let limits = ValidationLimits::default();
+        let mut types = TypeExportContext::new(&snapshot.store, identity);
+        let mut statics = StaticExportContext::new(&snapshot.static_values);
+        crate::artifact::roots::register_semantic_world_roots_scoped(projection, &mut types, &mut statics).unwrap();
+        types.close_graph(&snapshot.store, &limits).unwrap();
+        statics.close_graph(&snapshot.static_values, &types, &limits).unwrap();
+        let module_world = ModuleWorldV5 {
+            entry: ArtifactModuleId(0), initialization_order: vec![], modules: vec![], semantic_rows: vec![],
+            external_projects: vec![], external_modules: vec![], topology_fingerprint: 0, availability_witnesses: vec![],
+            bootstrap_modules: vec![], bootstrap_availability: vec![],
+        };
+        assert!(export_semantic_world_scoped(projection, &types, &statics, &limits).is_err());
+        let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits).unwrap();
+        let owner = world.callable_analyses.iter().position(|record| !record.static_applications.0.is_empty()).expect("checked application owner");
+        let program = world.static_callable_bodies.iter().position(|record| !record.program.applications.rows.is_empty()).expect("executable application owner");
+        let checked = &world.callable_analyses[owner].static_applications.0[0];
+        assert_eq!(world.static_callable_bodies[program].program.applications.expressions, vec![checked.expression]);
+        assert!(matches!(checked.arguments.as_slice(), [CallableStaticApplicationArgumentV1::Value { parameter_index: 0, .. }]));
+        let bytes = world.encode().unwrap();
+        assert_eq!(&bytes[..4], &SEMANTIC_WORLD_SCHEMA_CURRENT.to_le_bytes());
+        let decoded = SemanticWorldV4::decode(&bytes, &limits).unwrap();
+        assert_eq!(decoded, world);
+        for mutation in 0..5 {
+            let mut hostile = world.clone();
+            match mutation {
+                0 => hostile.callable_analyses[owner].static_applications.0[0].expression = u32::MAX,
+                1 => {
+                    let row = &mut hostile.callable_analyses[owner].static_applications.0[0];
+                    row.arguments[0] = CallableStaticApplicationArgumentV1::Value { parameter_index: 0, expression: row.expression };
+                }
+                2 => hostile.static_callable_bodies[program].program.applications.rows[0].ordinal = 1,
+                3 => hostile.static_callable_bodies[program].program.applications.expressions.clear(),
+                4 => hostile.static_callable_bodies[program].program.applications.rows[0].target.path = vec!["Wrong".into()].into_boxed_slice(),
+                _ => unreachable!(),
+            }
+            assert!(hostile.validate(&limits).is_err(), "accepted hostile V57 mutation {mutation}");
+        }
+        let imported = crate::artifact::import::validate_and_import_semantic_world(decoded, &limits).unwrap();
+        let analysis = imported.snapshot.callable_analyses.values().find(|analysis| !analysis.static_applications.is_empty()).unwrap();
+        let (expression, site) = analysis.static_applications.iter().next().unwrap();
+        assert!(analysis.expressions.contains_key(expression));
+        let Some(crate::static_callable::StaticCallableLowering::Program(program)) = imported.snapshot.static_callable_programs.get(&analysis.callable) else { panic!("missing imported program") };
+        assert_eq!(program.applications[0].expression, *expression);
+        assert_eq!(program.applications[0].target, site.target);
+        assert_eq!(program.applications[0].signature, site.signature);
+
+        // Evaluate the imported operational callable and its application without
+        // consulting the provider's parsed or checked source bodies.
+        let definition = imported.snapshot.static_definitions.get(&site.target).unwrap();
+        let canonical = definition.canonical_program.as_ref().unwrap();
+        let mut values = imported.snapshot.static_values.as_ref().clone();
+        let mut types = imported.snapshot.store.as_ref().clone();
+        let root_argument = values.intern_int(0);
+        let call_argument = values.intern_int(1);
+        let receiver = values.intern_unit();
+        let mut budget = crate::db::QueryBudget::default();
+        let cancellation = crate::db::CancellationToken::new();
+        let mut evaluator = crate::static_eval::StaticEvaluator::for_canonical_definition(
+            &definition.definition, canonical, &mut values, &mut budget, &cancellation,
+            &[crate::static_eval::StaticArgument::Value(root_argument)],
+        )
+        .with_callable_programs(imported.snapshot.static_callable_programs.as_ref())
+        .with_static_definitions(imported.snapshot.static_definitions.as_ref())
+        .with_static_constants(imported.snapshot.static_constants.as_ref())
+        .with_hierarchy(imported.snapshot.hierarchy.as_ref())
+        .with_semantic_tables_mut(&mut types, imported.snapshot.data_semantics.as_ref(), imported.snapshot.enum_semantics.as_ref())
+        .with_root_call(crate::static_eval::StaticRootCall {
+            callable: analysis.callable.clone(),
+            receiver,
+            arguments: vec![call_argument],
+            type_bindings: vec![],
+            range: site.source_range,
+        });
+        let outcome = evaluator.evaluate();
+        drop(evaluator);
+        let crate::static_eval::StaticEvalOutcome::Reduced(value) = outcome else {
+            panic!("imported application execution failed: {outcome:?}");
+        };
+        let crate::static_value::StaticValueData::Symbol(symbol) = values.get(value).unwrap() else {
+            panic!("expected Symbol");
+        };
+        assert_eq!(values.get_symbol(*symbol), Some("token"));
+    }
+
+    #[test]
+    fn v60_callable_tuple_construction_rows_round_trip_and_reject_mutations() {
+        use telos_compiler_artifact::semantic::world::{
+            CallableTupleConstructionContributionV1, CallableTupleConstructionLabelV1, SemanticWorldV4,
+            CallableTupleExpansionAdmissionV1, CallableTupleExpansionModeV1, SEMANTIC_WORLD_SCHEMA_V60,
+        };
+
+        let module = ModuleId::universe(ModulePath::from_components(vec![
+            ModuleComponent::from_identifier("tuple_construction_test").unwrap(),
+        ]));
+        let source: Arc<str> = Arc::from(
+            r#"
+fn make() -> Unit {
+    let value = (1, name: #altun)
+}
+fn make_dynamic(value: Dynamic) -> Dynamic {
+    (payload: value, count: 1)
+}
+"#,
+        );
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let snapshot = crate::workspace::try_analyze_single_module_with_request(
+            module.clone(),
+            source,
+            Arc::new(parsed),
+            crate::request::SemanticProductRequest::canonical_compiler_image(),
+        )
+        .unwrap()
+        .snapshot;
+        assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
+
+        let projects = ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let scope = ArtifactProjectionScope::new([module]);
+        let projection = ArtifactSemanticProjection::new(&snapshot, &scope, identity);
+        let limits = ValidationLimits::default();
+        let mut types = TypeExportContext::new(&snapshot.store, identity);
+        let mut statics = StaticExportContext::new(&snapshot.static_values);
+        crate::artifact::roots::register_semantic_world_roots_scoped(projection, &mut types, &mut statics).unwrap();
+        types.close_graph(&snapshot.store, &limits).unwrap();
+        statics.close_graph(&snapshot.static_values, &types, &limits).unwrap();
+        let module_world = ModuleWorldV5 {
+            entry: ArtifactModuleId(0),
+            initialization_order: vec![],
+            modules: vec![],
+            semantic_rows: vec![],
+            external_projects: vec![],
+            external_modules: vec![],
+            topology_fingerprint: 0,
+            availability_witnesses: vec![],
+            bootstrap_modules: vec![],
+            bootstrap_availability: vec![],
+        };
+        let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits).unwrap();
+        let owner = world
+            .callable_analyses
+            .iter()
+            .position(|record| record.tuple_constructions.0.iter().any(|row| row.contributions.iter().any(|contribution| matches!(
+                contribution, CallableTupleConstructionContributionV1::Labeled {
+                    label: CallableTupleConstructionLabelV1::Exact { symbol, .. }, ..
+                } if symbol == "name"
+            ))))
+            .expect("checked Tuple construction owner");
+        let checked = &world.callable_analyses[owner].tuple_constructions.0[0];
+        assert_eq!(checked.contributions.len(), 2);
+        assert!(matches!(
+            checked.contributions.as_slice(),
+            [
+                CallableTupleConstructionContributionV1::Positional { .. },
+                CallableTupleConstructionContributionV1::Labeled {
+                    label: CallableTupleConstructionLabelV1::Exact { symbol, key_expression: None },
+                    ..
+                }
+            ] if symbol == "name"
+        ));
+        let dynamic_row = world.callable_analyses.iter().flat_map(|record| &record.tuple_constructions.0)
+            .find(|row| row.contributions.iter().any(|contribution| matches!(contribution,
+                CallableTupleConstructionContributionV1::Labeled {
+                    label: CallableTupleConstructionLabelV1::Exact { symbol, key_expression: None }, value_type: None, ..
+                } if symbol == "payload"
+            )))
+            .expect("Dynamic payload retains a literal Tuple label without a type claim");
+        assert_eq!(dynamic_row.contributions.len(), 2);
+
+        let bytes = world.encode_v60_without_tuple_at().unwrap();
+        assert_eq!(&bytes[..4], &SEMANTIC_WORLD_SCHEMA_V60.to_le_bytes());
+        let decoded = SemanticWorldV4::decode(&bytes, &limits).unwrap();
+        assert_eq!(decoded, world);
+
+        let mut without_types = world.clone();
+        let row = &mut without_types.callable_analyses[owner].tuple_constructions.0[0];
+        row.result_type = None;
+        for contribution in &mut row.contributions {
+            match contribution {
+                CallableTupleConstructionContributionV1::Positional { value_type, .. }
+                | CallableTupleConstructionContributionV1::Labeled { value_type, .. } => *value_type = None,
+                CallableTupleConstructionContributionV1::Expand { .. } => unreachable!(),
+            }
+        }
+        without_types.validate(&limits).unwrap();
+        let decoded_without_types = SemanticWorldV4::decode(&without_types.encode().unwrap(), &limits).unwrap();
+        assert_eq!(decoded_without_types, without_types);
+        let imported_without_types = crate::artifact::import::validate_and_import_semantic_world(decoded_without_types, &limits).unwrap();
+        let imported_row = imported_without_types.snapshot.callable_analyses.values()
+            .flat_map(|analysis| analysis.tuple_constructions.values())
+            .find(|row| row.contributions.iter().any(|contribution| matches!(contribution,
+                crate::checker::analysis::TupleConstructionContribution::Labeled {
+                    label: crate::checker::analysis::TupleConstructionLabelEvidence::Exact { symbol, .. }, ..
+                } if symbol.as_ref() == "name"
+            )))
+            .expect("imported untyped Tuple construction authority");
+        assert_eq!(imported_row.result_type, None);
+        assert!(imported_row.contributions.iter().all(|contribution| matches!(contribution,
+            crate::checker::analysis::TupleConstructionContribution::Positional { value_type: None, .. }
+            | crate::checker::analysis::TupleConstructionContribution::Labeled { value_type: None, .. }
+        )));
+
+        for mutation in 0..10 {
+            let mut hostile = world.clone();
+            let row = &mut hostile.callable_analyses[owner].tuple_constructions.0[0];
+            match mutation {
+                0 => row.expression = u32::MAX,
+                1 => row.result_type = Some(telos_compiler_artifact::semantic::type_store::ArtifactTypeId(u32::MAX)),
+                2 => match &mut row.contributions[0] {
+                    CallableTupleConstructionContributionV1::Positional { value_expression, .. } => {
+                        *value_expression = row.expression;
+                    }
+                    _ => unreachable!(),
+                },
+                3 => match &mut row.contributions[1] {
+                    CallableTupleConstructionContributionV1::Labeled {
+                        label: CallableTupleConstructionLabelV1::Exact { symbol, .. },
+                        ..
+                    } => symbol.clear(),
+                    _ => unreachable!(),
+                },
+                4 => row.contributions.swap(0, 1),
+                5 => {
+                    let wrong_type = match &row.contributions[1] {
+                        CallableTupleConstructionContributionV1::Labeled { value_type, .. } => *value_type,
+                        _ => unreachable!(),
+                    };
+                    match &mut row.contributions[0] {
+                        CallableTupleConstructionContributionV1::Positional { value_type, .. } => {
+                            assert_ne!(*value_type, wrong_type);
+                            *value_type = wrong_type;
+                        }
+                        _ => unreachable!(),
+                    }
+                }
+                6 => match &mut row.contributions[0] {
+                    CallableTupleConstructionContributionV1::Positional { value_type, .. } => {
+                        *value_type = Some(telos_compiler_artifact::semantic::type_store::ArtifactTypeId(u32::MAX));
+                    }
+                    _ => unreachable!(),
+                },
+                7 => {
+                    let wrong_type = match &row.contributions[0] {
+                        CallableTupleConstructionContributionV1::Positional { value_type, .. } => *value_type,
+                        _ => unreachable!(),
+                    };
+                    assert_ne!(row.result_type, wrong_type);
+                    row.result_type = wrong_type;
+                }
+                8 => match &mut row.contributions[1] {
+                    CallableTupleConstructionContributionV1::Labeled { label, .. } => {
+                        *label = CallableTupleConstructionLabelV1::Runtime { key_expression: u32::MAX };
+                    }
+                    _ => unreachable!(),
+                },
+                9 => {
+                    let CallableTupleConstructionContributionV1::Positional { source, value_expression, value_type: Some(source_type) } = &row.contributions[0] else {
+                        panic!("expected typed positional contribution");
+                    };
+                    row.contributions[0] = CallableTupleConstructionContributionV1::Expand {
+                        source: source.clone(), value_expression: *value_expression, source_type: *source_type,
+                        mode: CallableTupleExpansionModeV1::Positional,
+                        admission: CallableTupleExpansionAdmissionV1::Record,
+                    };
+                }
+                _ => unreachable!(),
+            }
+            assert!(hostile.validate(&limits).is_err(), "accepted hostile V60 Tuple mutation {mutation}");
+        }
+
+        let imported = crate::artifact::import::validate_and_import_semantic_world(decoded, &limits).unwrap();
+        let dynamic_imported = imported.snapshot.callable_analyses.values()
+            .flat_map(|analysis| analysis.tuple_constructions.values())
+            .any(|row| row.contributions.iter().any(|contribution| matches!(contribution,
+                crate::checker::analysis::TupleConstructionContribution::Labeled {
+                    label: crate::checker::analysis::TupleConstructionLabelEvidence::Exact { symbol, key_expression: None },
+                    value_type: None, ..
+                } if symbol.as_ref() == "payload"
+            )));
+        assert!(dynamic_imported, "Dynamic payload authority survives portable import");
+        let analysis = imported
+            .snapshot
+            .callable_analyses
+            .values()
+            .find(|analysis| analysis.tuple_constructions.values().any(|row| row.contributions.iter().any(|contribution| matches!(contribution,
+                crate::checker::analysis::TupleConstructionContribution::Labeled {
+                    label: crate::checker::analysis::TupleConstructionLabelEvidence::Exact { symbol, .. }, ..
+                } if symbol.as_ref() == "name"
+            ))))
+            .expect("imported Tuple construction authority");
+        let (expression, construction) = analysis.tuple_constructions.iter().next().unwrap();
+        assert_eq!(*expression, construction.source_expression);
+        assert!(analysis.expressions.contains_key(expression));
+        assert_eq!(construction.contributions.len(), 2);
+        assert!(matches!(
+            &construction.contributions[1],
+            crate::checker::analysis::TupleConstructionContribution::Labeled {
+                label: crate::checker::analysis::TupleConstructionLabelEvidence::Exact {
+                    symbol,
+                    key_expression: None,
+                },
+                ..
+            } if symbol.as_ref() == "name"
+        ));
+    }
+
+    #[test]
+    fn v61_tuple_at_semantic_candidates_round_trip_and_reject_mutations() {
+        use telos_compiler_artifact::semantic::world::{
+            CallableTupleAtKeyV1 as K, CallableTupleAtResultV1 as R,
+            CallableTupleAtPresenceV1 as P, CallableTupleAtSlotV1 as S,
+            SemanticWorldV4, SEMANTIC_WORLD_SCHEMA_V61, SEMANTIC_WORLD_SCHEMA_CURRENT,
+        };
+        use crate::core_surface::tuple_calls::{TupleAtEvidenceOrigin, TupleAtSourceKey};
+        use crate::types::tuple_calculus::Observation;
+
+        let module = ModuleId::universe(ModulePath::from_components(vec![
+            ModuleComponent::from_identifier("tuple_at_v61_test").unwrap(),
+        ]));
+        let source: Arc<str> = Arc::from(r#"
+const key: Int = 1
+fn probe(t: (Int, String, last: Bool), index: Int) -> Unit {
+    let first = t.at(0)
+    let last = t.at(-1)
+    let miss = t.at(3)
+    let huge = t.at(922337203685477580800)
+    let runtime = t.at(index)
+    let fromConstant = t.at(key)
+}
+fn dependent<N: Int>(_ t: (Int, String)) -> Unit {
+    let value = t.at(N)
+}
+fn open<***Es>(_ t: Tuple<***Es>) -> Unit {
+    let value = t.at(0)
+}
+"#);
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let snapshot = crate::workspace::try_analyze_single_module_with_request(
+            module.clone(), source, Arc::new(parsed),
+            crate::request::SemanticProductRequest::canonical_compiler_image(),
+        ).unwrap().snapshot;
+        assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
+        let projects = ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let scope = ArtifactProjectionScope::new([module]);
+        let projection = ArtifactSemanticProjection::new(&snapshot, &scope, identity);
+        let limits = ValidationLimits::default();
+        let mut types = TypeExportContext::new(&snapshot.store, identity);
+        let mut statics = StaticExportContext::new(&snapshot.static_values);
+        crate::artifact::roots::register_semantic_world_roots_scoped(projection, &mut types, &mut statics).unwrap();
+        types.close_graph(&snapshot.store, &limits).unwrap();
+        statics.close_graph(&snapshot.static_values, &types, &limits).unwrap();
+        let module_world = ModuleWorldV5 {
+            entry: ArtifactModuleId(0), initialization_order: vec![], modules: vec![],
+            semantic_rows: vec![], external_projects: vec![], external_modules: vec![],
+            topology_fingerprint: 0, availability_witnesses: vec![],
+            bootstrap_modules: vec![], bootstrap_availability: vec![],
+        };
+        let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits).unwrap();
+        let owner = world.callable_analyses.iter().position(|record| record.tuple_at.0.len() == 6)
+            .expect("ordinary callable lookup evidence");
+        let rows = &world.callable_analyses[owner].tuple_at.0;
+        assert_eq!(world.callable_analyses.iter().map(|record| record.tuple_at.0.len()).sum::<usize>(), 8);
+        assert!(rows.iter().any(|row| matches!(row.key, K::ModuleConstant { .. })));
+        assert!(rows.iter().any(|row| matches!(row.key, K::SignedLiteral { .. })));
+        assert!(rows.iter().any(|row| matches!(row.key, K::Runtime)));
+        assert!(rows.iter().any(|row| matches!(row.result, R::Resolved { presence: P::Impossible, slot: None, .. })));
+        assert_eq!(world.callable_analyses.iter().flat_map(|record| &record.tuple_at.0)
+            .filter(|row| matches!(row.result, R::Symbolic { .. })).count(), 2);
+
+        let bytes = world.encode().unwrap();
+        assert_eq!(&bytes[..4], &SEMANTIC_WORLD_SCHEMA_CURRENT.to_le_bytes());
+        // Nonmandatory candidates retain the V61 wire representation.
+        let mut legacy = bytes.clone();
+        legacy[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V61.to_le_bytes());
+        assert_eq!(SemanticWorldV4::decode(&legacy, &limits).unwrap(), world);
+        let decoded = SemanticWorldV4::decode(&bytes, &limits).unwrap();
+        assert_eq!(decoded, world);
+        assert!(world.encode_v60_without_tuple_at().is_err(), "legacy writer must not discard evidence");
+        assert!(export_semantic_world_scoped(projection, &types, &statics, &limits).is_err());
+
+        // Rehydrate without provider source. Check the exact key and payload,
+        // not just byte-level round-trip equality.
+        let imported = crate::artifact::import::validate_and_import_semantic_world(decoded, &limits).unwrap();
+        let imported_rows = imported.snapshot.callable_analyses.values()
+            .flat_map(|analysis| analysis.expressions.values())
+            .filter_map(|expression| expression.tuple_at_source_observation.as_ref())
+            .collect::<Vec<_>>();
+        assert_eq!(imported_rows.len(), 8);
+        assert!(imported_rows.iter().all(|row| row.evidence_origin() == TupleAtEvidenceOrigin::RelocatedCandidate));
+        let imported_store = &imported.snapshot.store;
+        for (key, payload) in [("0", "Int"), ("-1", "Bool"), ("3", "Never"), ("922337203685477580800", "Never"), ("1", "String")] {
+            let row = imported_rows.iter().find(|row| matches!(row.key(), TupleAtSourceKey::Exact { value, .. } if value.to_string() == key)
+                && matches!(row.result(), Some(Observation::Resolved(_)))).unwrap_or_else(|| panic!("missing exact key {key}"));
+            assert_eq!(imported_store.exact_int_value(row.key_term().unwrap()).unwrap().to_string(), key);
+            let Some(Observation::Resolved(candidate)) = row.result() else { unreachable!() };
+            assert_eq!(imported_store.format_type(candidate.payload()), payload);
+        }
+
+        for mutation in 0..10 {
+            let mut hostile = world.clone();
+            let row = &mut hostile.callable_analyses[owner].tuple_at.0[0];
+            match mutation {
+                0 => row.expression = u32::MAX,
+                1 => row.receiver_expression = row.key_expression,
+                2 => row.callable.selector = "get(_)".into(),
+                3 => row.option_origin = row.receiver,
+                4 => row.key = K::Literal { term: row.receiver },
+                5 => row.declaration_revision = telos_type_meta::fingerprint::Fingerprint128::ZERO,
+                6 => if let R::Resolved { result, .. } = &mut row.result { *result = row.receiver; } else { panic!("expected resolved row") },
+                7 => if let R::Resolved { presence, slot, .. } = &mut row.result {
+                    *presence = P::Conditional; *slot = Some(S::Positional { index: 0 });
+                } else { panic!("expected resolved row") },
+                8 => row.key = K::Runtime,
+                9 => row.receiver = row.option_origin,
+                _ => unreachable!(),
+            }
+            assert!(hostile.validate(&limits).is_err(), "accepted hostile V61 mutation {mutation}");
+        }
+        // Shape-valid but mathematically incorrect payload/slot pair.
+        let mut hostile = world.clone();
+        let rows = &mut hostile.callable_analyses[owner].tuple_at.0;
+        let replacement = rows.iter().find(|row| matches!(row.key, K::SignedLiteral { .. }))
+            .expect("signed key row").result.clone();
+        rows[0].result = replacement;
+        hostile.validate(&limits).unwrap();
+        assert!(crate::artifact::import::validate_and_import_semantic_world(hostile, &limits).is_err(),
+            "intrinsic replay must reject a coherent but incorrect lookup result");
+    }
+
+    #[test]
+    fn v58_v59_world_import_upgrades_mandatory_tuple_types() {
+        use telos_compiler_artifact::semantic::world::{
+            CallableTupleConstructionContributionV1, CallableTupleConstructionLabelV1,
+            CallableTupleConstructionRowsV1, SemanticWorldV4, SEMANTIC_WORLD_SCHEMA_V57,
+            SEMANTIC_WORLD_SCHEMA_V58, SEMANTIC_WORLD_SCHEMA_V59, SEMANTIC_WORLD_SCHEMA_V60,
+            encode_legacy_tuple_construction_rows, encode_v60_tuple_construction_rows,
+        };
+
+        let module = ModuleId::universe(ModulePath::from_components(vec![
+            ModuleComponent::from_identifier("v58_v59_tuple_world_test").unwrap(),
+        ]));
+        let source: Arc<str> = Arc::from(
+            r#"
+fn make() -> Unit {
+    let base = (1, name: #altun)
+    let computed = (*base, [#ok]: 2)
+}
+"#,
+        );
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let snapshot = crate::workspace::try_analyze_single_module_with_request(
+            module.clone(),
+            source,
+            Arc::new(parsed),
+            crate::request::SemanticProductRequest::canonical_compiler_image(),
+        )
+        .unwrap()
+        .snapshot;
+        assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
+
+        let projects = ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let scope = ArtifactProjectionScope::new([module]);
+        let projection = ArtifactSemanticProjection::new(&snapshot, &scope, identity);
+        let limits = ValidationLimits::default();
+        let mut types = TypeExportContext::new(&snapshot.store, identity);
+        let mut statics = StaticExportContext::new(&snapshot.static_values);
+        crate::artifact::roots::register_semantic_world_roots_scoped(projection, &mut types, &mut statics).unwrap();
+        types.close_graph(&snapshot.store, &limits).unwrap();
+        statics.close_graph(&snapshot.static_values, &types, &limits).unwrap();
+        let module_world = ModuleWorldV5 {
+            entry: ArtifactModuleId(0),
+            initialization_order: vec![],
+            modules: vec![],
+            semantic_rows: vec![],
+            external_projects: vec![],
+            external_modules: vec![],
+            topology_fingerprint: 0,
+            availability_witnesses: vec![],
+            bootstrap_modules: vec![],
+            bootstrap_availability: vec![],
+        };
+        let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits).unwrap();
+        let owner = world
+            .callable_analyses
+            .iter()
+            .position(|record| record.tuple_constructions.0.iter().any(|row| row.contributions.iter().any(|contribution| matches!(
+                contribution,
+                CallableTupleConstructionContributionV1::Labeled {
+                    label: CallableTupleConstructionLabelV1::Exact { symbol, .. },
+                    ..
+                } if symbol == "name"
+            ))))
+            .expect("fully typed Tuple construction owner");
+
+        let v60_bytes = world.encode_v60_without_tuple_at().unwrap();
+        assert_eq!(&v60_bytes[..4], &SEMANTIC_WORLD_SCHEMA_V60.to_le_bytes());
+        let v60_imported = crate::artifact::import::validate_and_import_semantic_world(
+            SemanticWorldV4::decode(&v60_bytes, &limits).unwrap(),
+            &limits,
+        )
+        .unwrap();
+
+        let splice_legacy = |base_bytes: &[u8],
+                             schema: u32,
+                             original_rows: &CallableTupleConstructionRowsV1,
+                             replacement_rows: &CallableTupleConstructionRowsV1|
+         -> Vec<u8> {
+            let v60_rows = encode_v60_tuple_construction_rows(original_rows).unwrap();
+            let legacy_rows = encode_legacy_tuple_construction_rows(replacement_rows, schema).unwrap();
+            let matches: Vec<_> = base_bytes.windows(v60_rows.len()).enumerate().filter(|(_, w)| *w == v60_rows.as_slice()).map(|(i, _)| i).collect();
+            assert_eq!(matches.len(), 1, "expected unique Tuple row slice in encoded world");
+            let at = matches[0];
+            let mut out = Vec::with_capacity(base_bytes.len() - v60_rows.len() + legacy_rows.len());
+            out.extend_from_slice(&base_bytes[..at]);
+            out.extend_from_slice(&legacy_rows);
+            out.extend_from_slice(&base_bytes[at + v60_rows.len()..]);
+            out[..4].copy_from_slice(&schema.to_le_bytes());
+            out
+        };
+
+        let owner_rows = &world.callable_analyses[owner].tuple_constructions;
+        for schema in [SEMANTIC_WORLD_SCHEMA_V58, SEMANTIC_WORLD_SCHEMA_V59] {
+            let legacy_bytes = splice_legacy(&v60_bytes, schema, owner_rows, owner_rows);
+            let decoded = SemanticWorldV4::decode(&legacy_bytes, &limits)
+                .unwrap_or_else(|e| panic!("V{schema} world decode failed: {e}"));
+            assert_eq!(decoded, world);
+            let imported = crate::artifact::import::validate_and_import_semantic_world(decoded, &limits)
+                .unwrap_or_else(|e| panic!("V{schema} world import failed: {e}"));
+            let imported_tuples: Vec<_> = imported
+                .snapshot
+                .callable_analyses
+                .iter()
+                .map(|(id, a)| (id.clone(), a.tuple_constructions.clone()))
+                .collect();
+            let expected_tuples: Vec<_> = v60_imported
+                .snapshot
+                .callable_analyses
+                .iter()
+                .map(|(id, a)| (id.clone(), a.tuple_constructions.clone()))
+                .collect();
+            assert_eq!(imported_tuples, expected_tuples);
+        }
+
+        // Negative 1: V57 header carrying V58 Tuple row bytes must be rejected.
+        let mut v57_bytes = splice_legacy(&v60_bytes, SEMANTIC_WORLD_SCHEMA_V58, owner_rows, owner_rows);
+        v57_bytes[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V57.to_le_bytes());
+        assert!(SemanticWorldV4::decode(&v57_bytes, &limits).is_err(), "V57 must reject non-empty V58 Tuple rows");
+
+        // Negative 2: legacy row with forged type ID fails decode validation.
+        let mut forged_rows = owner_rows.clone();
+        forged_rows.0[0].result_type = Some(telos_compiler_artifact::semantic::type_store::ArtifactTypeId(u32::MAX));
+        let forged_bytes = splice_legacy(&v60_bytes, SEMANTIC_WORLD_SCHEMA_V58, owner_rows, &forged_rows);
+        assert!(SemanticWorldV4::decode(&forged_bytes, &limits).is_err(), "legacy row with forged type ID must be rejected");
+
+        // Boundary: V59 accepts open kinded lanes while V58 rejects them.
+        let mut open_kinded_world = world.clone();
+        open_kinded_world.type_graph.scoped.push(
+            telos_compiler_artifact::semantic::type_store::ScopedTypeV1::OpenTypePack {
+                fixed: vec![],
+                remainder: telos_compiler_artifact::semantic::type_store::ScopedRemainderV1::Unconstrained,
+            },
+        );
+        let ok_bytes = open_kinded_world.encode_v60_without_tuple_at().unwrap();
+        let v59_ok_bytes = splice_legacy(&ok_bytes, SEMANTIC_WORLD_SCHEMA_V59, owner_rows, owner_rows);
+        assert!(SemanticWorldV4::decode(&v59_ok_bytes, &limits).is_ok(), "V59 must accept open kinded lanes");
+        let mut v58_ok_bytes = v59_ok_bytes;
+        v58_ok_bytes[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V58.to_le_bytes());
+        assert!(SemanticWorldV4::decode(&v58_ok_bytes, &limits).is_err(), "V58 must reject open kinded lanes");
     }
 
     #[test]

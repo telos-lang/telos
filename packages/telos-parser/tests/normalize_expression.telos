@@ -96,6 +96,9 @@ fn normalize(_ output: ParseOutput<ExprId>, _ id: ExprId) -> String {
         normalize(output, candidates),
       ])
     }
+    Expr::Ordinal(receiver, digits) => node("member", [
+      normalize(output, receiver), atom("ordinal", spelling(output, digits)),
+    ])
     Expr::Member(receiver, operator, name) => {
       if spelling(output, operator) != "." {
         throw Error("unsupported normalized member separator")

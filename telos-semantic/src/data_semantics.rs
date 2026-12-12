@@ -750,6 +750,13 @@ impl DataSemanticTable {
         Arc::make_mut(&mut self.data_decls).retain(|owner, _| &owner.module != module);
     }
 
+    pub fn remove_declaration(&mut self, owner: &DeclarationId) {
+        if let Some(ids) = self.module_data.get_mut(&owner.module) {
+            ids.retain(|id| id != owner);
+        }
+        Arc::make_mut(&mut self.data_decls).remove(owner);
+    }
+
     /// Iterates data declarations belonging to the specified module without full-table scanning.
     pub fn iter_module<'a>(&'a self, module: &'a telos_modules::identity::ModuleId) -> Box<dyn Iterator<Item = (&'a DeclarationId, &'a Arc<DataInfo>)> + 'a> {
         let local_iter = self

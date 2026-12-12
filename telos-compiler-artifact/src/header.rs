@@ -38,8 +38,11 @@ pub const SEMANTIC_ARTIFACT_ABI_V3: u32 = 3;
 /// V4 requires explicit record-row classification for labeled generic capture.
 /// The wire schema is unchanged; V3 compiler authority may reflect the former default.
 pub const SEMANTIC_ARTIFACT_ABI_V4: u32 = 4;
+/// V5 publishes proper Tuple lane members and the total Tuple lookup algebra.
+/// Earlier checked products may retain obsolete kinded or partial projections.
+pub const SEMANTIC_ARTIFACT_ABI_V5: u32 = 5;
 /// The compiler artifact ABI produced and accepted by this toolchain.
-pub const SEMANTIC_ARTIFACT_ABI_CURRENT: u32 = SEMANTIC_ARTIFACT_ABI_V4;
+pub const SEMANTIC_ARTIFACT_ABI_CURRENT: u32 = SEMANTIC_ARTIFACT_ABI_V5;
 pub const STABLE_IDENTITY_SCHEMA_V1: u32 = 1;
 
 bitflags::bitflags! {

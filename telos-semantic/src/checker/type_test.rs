@@ -798,7 +798,13 @@ fn type_is_ground(store: &TypeStore, ty: TypeId, visited: &mut HashSet<TypeId>) 
                 && remainder_is_ground(store, pack.labeled_remainder, visited)
         }
         TypeData::TypePack(elements) | TypeData::TypePackConcat(elements) => elements.iter().all(|e| type_is_ground(store, *e, visited)),
+        TypeData::OpenTypePack { fixed, remainder } => {
+            fixed.iter().all(|e| type_is_ground(store, *e, visited)) && remainder_is_ground(store, *remainder, visited)
+        }
         TypeData::LabeledTypePack(elements) => elements.iter().all(|e| type_is_ground(store, e.element, visited)),
+        TypeData::OpenLabeledTypePack { fixed, remainder } => {
+            fixed.iter().all(|e| type_is_ground(store, e.element, visited)) && remainder_is_ground(store, *remainder, visited)
+        }
         TypeData::LabeledTypePackConcat(segments) => segments.iter().all(|s| type_is_ground(store, *s, visited)),
         TypeData::CompleteTypePack { positionals, labeled }
         | TypeData::TupleFromPacks { positionals, labeled }

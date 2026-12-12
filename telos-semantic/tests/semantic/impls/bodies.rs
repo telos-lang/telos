@@ -82,6 +82,12 @@ impl ImplParameterGraph<'_> {
             | TypeData::TypePack(members)
             | TypeData::TypePackConcat(members)
             | TypeData::LabeledTypePackConcat(members) => members.iter().any(|member| self.contains_type(*member)),
+            TypeData::OpenTypePack { fixed, remainder } => {
+                fixed.iter().any(|member| self.contains_type(*member)) || self.contains_tuple_remainder(*remainder)
+            }
+            TypeData::OpenLabeledTypePack { fixed, remainder } => {
+                fixed.iter().any(|member| self.contains_type(member.element)) || self.contains_tuple_remainder(*remainder)
+            }
             TypeData::Tuple(tuple) => {
                 tuple.elements.iter().any(|element| self.contains_type(element.ty))
                     || self.contains_tuple_remainder(tuple.positional_remainder)
@@ -266,6 +272,36 @@ fn signature_contains_impl_parameter(
         visited_lambdas: HashSet::new(),
     }
     .contains_signature(signature)
+}
+
+#[test]
+fn impl_parameter_graph_visits_open_pack_elements_and_remainders() {
+    use telos_semantic::types::id::KindId;
+    use telos_semantic::types::parameter::TypeParameterData;
+    use telos_semantic::types::store::{AnonymousTupleRemainder as R, LabeledTypePackElement};
+
+    let mut store = TypeStore::new();
+    let owner = TypeParameterOwner::Declaration(DeclarationId::new(test_module(), "Owner".into()));
+    let parameter = store.intern_type_parameter(TypeParameterData::new(owner, 0, "T", KindId::TYPE));
+    let ty = store.parameter_form(parameter);
+    let any = store.any();
+    let label = |element| LabeledTypePackElement { label: "item".into(), element };
+    let cases = [
+        (store.open_type_pack(Box::new([ty]), R::Unconstrained).unwrap(), true),
+        (store.open_type_pack(Box::new([any]), R::Typed(ty)).unwrap(), true),
+        (store.open_labeled_type_pack(Box::new([label(ty)]), R::Unconstrained).unwrap(), true),
+        (store.open_labeled_type_pack(Box::new([label(any)]), R::Typed(ty)).unwrap(), true),
+        (store.open_type_pack(Box::new([any]), R::Unconstrained).unwrap(), false),
+        (store.open_labeled_type_pack(Box::new([label(any)]), R::Unconstrained).unwrap(), false),
+    ];
+    let forbidden = HashSet::from([parameter]);
+    for (pack, expected) in cases {
+        let mut graph = ImplParameterGraph {
+            store: &store, forbidden: &forbidden, visited_types: HashSet::new(), visited_rows: HashSet::new(),
+            visited_domains: HashSet::new(), visited_lambdas: HashSet::new(),
+        };
+        assert_eq!(graph.contains_type(pack), expected);
+    }
 }
 
 #[test]

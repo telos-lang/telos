@@ -15,6 +15,7 @@ use telos_type_meta::static_value::{StaticSequenceFamilyRef, StaticValueNode, St
 pub const STATIC_VALUE_GRAPH_SCHEMA_V1: u32 = 1;
 pub const STATIC_VALUE_GRAPH_SCHEMA_V2: u32 = 2;
 pub const STATIC_VALUE_GRAPH_SCHEMA_V3: u32 = 3;
+pub const STATIC_VALUE_GRAPH_SCHEMA_V4: u32 = 4;
 
 macro_rules! graph_id {
     ($($name:ident),* $(,)?) => { $(
@@ -78,6 +79,43 @@ record!(#[derive(serde::Serialize)] StaticVariantValueV1 {
     result_type: ArtifactTypeId,
     fields: Vec<StaticVariantFieldV1>,
 });
+record!(#[derive(serde::Serialize)] StaticTupleLaneV1 {
+    tuple: ArtifactStaticTupleId,
+    positional_len: u32,
+    labels: Vec<ArtifactStaticSymbolId>,
+});
+
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct StaticTupleLaneRowsV1 {
+    pub rows: Vec<StaticTupleLaneV1>,
+    #[serde(skip)]
+    pub present: bool,
+}
+
+impl PartialEq for StaticTupleLaneRowsV1 {
+    fn eq(&self, other: &Self) -> bool {
+        self.rows == other.rows
+    }
+}
+
+impl Eq for StaticTupleLaneRowsV1 {}
+
+impl Wire for StaticTupleLaneRowsV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.rows.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        if !input.reader.has_remaining() {
+            return Ok(Self::default());
+        }
+        Ok(Self {
+            rows: Vec::<StaticTupleLaneV1>::read(input)?,
+            present: true,
+        })
+    }
+}
+
 record!(#[derive(serde::Serialize)] StaticPackBackingV1 {
     positionals: Vec<ArtifactStaticValueId>,
     labels: Vec<ArtifactStaticSymbolId>,
@@ -137,6 +175,7 @@ record!(#[derive(serde::Serialize, Default)] StaticValueGraphV1 {
     variant_values: Vec<StaticVariantValueV1>,
     pack_backings: Vec<StaticPackBackingV1>,
     packs: Vec<StaticPackSliceV1>,
+    tuple_lanes: StaticTupleLaneRowsV1,
 });
 
 impl StaticValueGraphV1 {
@@ -144,7 +183,7 @@ impl StaticValueGraphV1 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(STATIC_VALUE_GRAPH_SCHEMA_V3);
+        out.write_u32(STATIC_VALUE_GRAPH_SCHEMA_V4);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -167,10 +206,17 @@ impl StaticValueGraphV1 {
             semantic_world_schema: None,
         };
         let schema = input.reader.read_u32()?;
-        if schema != STATIC_VALUE_GRAPH_SCHEMA_V1 && schema != STATIC_VALUE_GRAPH_SCHEMA_V2 && schema != STATIC_VALUE_GRAPH_SCHEMA_V3 {
+        if schema != STATIC_VALUE_GRAPH_SCHEMA_V1
+            && schema != STATIC_VALUE_GRAPH_SCHEMA_V2
+            && schema != STATIC_VALUE_GRAPH_SCHEMA_V3
+            && schema != STATIC_VALUE_GRAPH_SCHEMA_V4
+        {
             return Err(invalid("unsupported static-value graph schema"));
         }
         let graph = Self::read(&mut input)?;
+        if schema >= STATIC_VALUE_GRAPH_SCHEMA_V4 && !graph.tuple_lanes.present {
+            return Err(invalid("static-value graph V4 is missing Tuple lane authority"));
+        }
         if schema < STATIC_VALUE_GRAPH_SCHEMA_V2 && graph.uses_bound_family() {
             return Err(invalid("static bound families require static-value graph schema V2"));
         }
@@ -220,6 +266,7 @@ impl StaticValueGraphV1 {
         budget.collection::<String>(self.strings.len(), limits.max_semantic_entries_per_family)?;
         budget.collection::<String>(self.symbols.len(), limits.max_semantic_entries_per_family)?;
         budget.collection::<Vec<ArtifactStaticValueId>>(self.tuples.len(), limits.max_semantic_entries_per_family)?;
+        budget.collection::<StaticTupleLaneV1>(self.tuple_lanes.rows.len(), limits.max_semantic_entries_per_family)?;
         budget.collection::<StaticSequenceV1>(self.sequences.len(), limits.max_semantic_entries_per_family)?;
         budget.collection::<Vec<StaticRecordFieldV1>>(self.records.len(), limits.max_semantic_entries_per_family)?;
         budget.collection::<StaticDataValueV1>(self.data_values.len(), limits.max_semantic_entries_per_family)?;
@@ -236,6 +283,32 @@ impl StaticValueGraphV1 {
                 return Err(malformed("empty static tuple must be represented as Unit"));
             }
             self.check_children(tuple, &mut budget)?;
+        }
+        let mut previous_tuple_lane = None;
+        for lanes in &self.tuple_lanes.rows {
+            check_index(lanes.tuple.0, self.tuples.len(), "Tuple lane root")?;
+            if previous_tuple_lane.is_some_and(|previous| previous >= lanes.tuple.0) {
+                return Err(malformed("static Tuple lane rows must be unique and sorted"));
+            }
+            previous_tuple_lane = Some(lanes.tuple.0);
+            let tuple = &self.tuples[lanes.tuple.0 as usize];
+            let positional_len = usize::try_from(lanes.positional_len).map_err(|_| malformed("Tuple positional extent exceeds address space"))?;
+            if positional_len > tuple.len()
+                || lanes.labels.is_empty()
+                || lanes.labels.len() != tuple.len() - positional_len
+            {
+                return Err(malformed("static Tuple lane shape disagrees with its flattened children"));
+            }
+            budget.collection::<ArtifactStaticSymbolId>(lanes.labels.len(), limits.max_semantic_entries_per_family)?;
+            let mut labels = scratch.vector::<&str>(lanes.labels.len())?;
+            for label in &lanes.labels {
+                check_index(label.0, self.symbols.len(), "Tuple label")?;
+                labels.push(self.symbols[label.0 as usize].as_str());
+            }
+            labels.sort_unstable();
+            if labels.windows(2).any(|pair| pair[0] == pair[1]) {
+                return Err(malformed("duplicate static Tuple label"));
+            }
         }
         for sequence in &self.sequences {
             self.check_children(&sequence.elements, &mut budget)?;
@@ -788,6 +861,7 @@ impl StaticValueGraphV1 {
         let mut variant_values = Vec::new();
         let mut pack_backings = Vec::new();
         let mut packs = Vec::new();
+        let mut tuple_lanes = Vec::new();
 
         for entry in entries {
             let v = match &entry.node {
@@ -811,6 +885,26 @@ impl StaticValueGraphV1 {
                 StaticValueNode::Tuple(elems) => {
                     let id = ArtifactStaticTupleId(tuples.len() as u32);
                     tuples.push(elems.iter().map(|child| ArtifactStaticValueId(child.0)).collect());
+                    StaticValueV1::Tuple { id }
+                }
+                StaticValueNode::LabeledTuple { positionals, labeled } => {
+                    let id = ArtifactStaticTupleId(tuples.len() as u32);
+                    let mut flattened = Vec::with_capacity(positionals.len() + labeled.len());
+                    flattened.extend(positionals.iter().map(|child| ArtifactStaticValueId(child.0)));
+                    let mut labels = Vec::with_capacity(labeled.len());
+                    for (label, child) in labeled.iter() {
+                        let symbol = ArtifactStaticSymbolId(symbols.len() as u32);
+                        symbols.push(label.to_string());
+                        labels.push(symbol);
+                        flattened.push(ArtifactStaticValueId(child.0));
+                    }
+                    let positional_len = u32::try_from(positionals.len()).map_err(|_| invalid("metadata Tuple positional extent exceeds artifact range"))?;
+                    tuples.push(flattened);
+                    tuple_lanes.push(StaticTupleLaneV1 {
+                        tuple: id,
+                        positional_len,
+                        labels,
+                    });
                     StaticValueV1::Tuple { id }
                 }
                 StaticValueNode::Sequence { family, result_type, elements } => {
@@ -918,6 +1012,7 @@ impl StaticValueGraphV1 {
             variant_values,
             pack_backings,
             packs,
+            tuple_lanes: StaticTupleLaneRowsV1 { rows: tuple_lanes, present: true },
         };
         Ok(graph)
     }
@@ -952,9 +1047,39 @@ impl StaticValueGraphV1 {
                 }
                 StaticValueV1::StaticTerm { ty } => StaticValueNode::StaticTerm(telos_type_meta::type_node::TypeNodeId(ty.0)),
                 StaticValueV1::Tuple { id } => {
-                    let t = self.tuples.get(id.0 as usize).ok_or_else(|| invalid("invalid tuple id"))?;
-                    let nodes = t.iter().map(|child| StaticValueNodeId(child.0)).collect::<Vec<_>>().into_boxed_slice();
-                    StaticValueNode::Tuple(nodes)
+                    let tuple = self.tuples.get(id.0 as usize).ok_or_else(|| invalid("invalid tuple id"))?;
+                    let lanes = self
+                        .tuple_lanes
+                        .rows
+                        .binary_search_by_key(&id.0, |row| row.tuple.0)
+                        .ok()
+                        .and_then(|index| self.tuple_lanes.rows.get(index));
+                    if let Some(lanes) = lanes {
+                        let positional_len = lanes.positional_len as usize;
+                        if positional_len > tuple.len() || lanes.labels.len() != tuple.len() - positional_len {
+                            return Err(invalid("invalid Tuple lane authority"));
+                        }
+                        let positionals = tuple[..positional_len]
+                            .iter()
+                            .map(|child| StaticValueNodeId(child.0))
+                            .collect::<Vec<_>>()
+                            .into_boxed_slice();
+                        let mut labeled = Vec::with_capacity(lanes.labels.len());
+                        for (label, child) in lanes.labels.iter().zip(&tuple[positional_len..]) {
+                            let spelling = self
+                                .symbols
+                                .get(label.0 as usize)
+                                .ok_or_else(|| invalid("invalid Tuple label Symbol"))?;
+                            labeled.push((spelling.as_str().into(), StaticValueNodeId(child.0)));
+                        }
+                        StaticValueNode::LabeledTuple {
+                            positionals,
+                            labeled: labeled.into_boxed_slice(),
+                        }
+                    } else {
+                        let nodes = tuple.iter().map(|child| StaticValueNodeId(child.0)).collect::<Vec<_>>().into_boxed_slice();
+                        StaticValueNode::Tuple(nodes)
+                    }
                 }
                 StaticValueV1::Sequence { id } => {
                     let s = self.sequences.get(id.0 as usize).ok_or_else(|| invalid("invalid sequence id"))?;

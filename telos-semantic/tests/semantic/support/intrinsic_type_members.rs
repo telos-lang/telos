@@ -119,19 +119,19 @@ pub(crate) fn install_intrinsic_source_members(store: &mut TypeStore, declaratio
             operation: IntrinsicTypeOperation::TuplePositionals,
             selector: TypeMemberSelector::named("Positionals"),
             parameters: vec![],
-            result_domain: TypeMemberDomain::Kind(KindId::TYPE_PACK),
+            result_domain: TypeMemberDomain::Kind(KindId::TYPE),
         },
         IntrinsicMemberFixture {
             operation: IntrinsicTypeOperation::TupleLabeled,
             selector: TypeMemberSelector::named("Labeled"),
             parameters: vec![],
-            result_domain: TypeMemberDomain::Kind(KindId::LABELED_TYPE_PACK),
+            result_domain: TypeMemberDomain::Kind(KindId::TYPE),
         },
         IntrinsicMemberFixture {
             operation: IntrinsicTypeOperation::TupleEntries,
             selector: TypeMemberSelector::named("Entries"),
             parameters: vec![],
-            result_domain: TypeMemberDomain::Kind(KindId::COMPLETE_TYPE_PACK),
+            result_domain: TypeMemberDomain::Kind(KindId::TYPE),
         },
         IntrinsicMemberFixture {
             operation: IntrinsicTypeOperation::TupleElement,

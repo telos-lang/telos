@@ -65,6 +65,15 @@ impl StaticInt {
             Self::Large(value) => i64::try_from(value.as_ref()).ok(),
         }
     }
+
+    /// Converts exactly at an unsigned transport/resource boundary.
+    /// Rejects negative and out-of-range values without narrowing through i64.
+    pub fn try_to_u64(&self) -> Option<u64> {
+        match self {
+            Self::Small(value) => u64::try_from(*value).ok(),
+            Self::Large(value) => u64::try_from(value.as_ref()).ok(),
+        }
+    }
 }
 
 impl fmt::Display for StaticInt {

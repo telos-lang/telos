@@ -210,7 +210,9 @@ pub fn export_type_form(store: &TypeStore, form: TypeId) -> Result<CompiledTypeR
         | TypeData::Family(_)
         | TypeData::AssociatedProjection(_)
         | TypeData::TypePack(_)
+        | TypeData::OpenTypePack { .. }
         | TypeData::LabeledTypePack(_)
+        | TypeData::OpenLabeledTypePack { .. }
         | TypeData::CompleteTypePack { .. }
         | TypeData::TypePackConcat(_)
         | TypeData::LabeledTypePackConcat(_)

@@ -846,10 +846,10 @@ impl<'a> SemanticPoolRelocator<'a> {
                         })
                     })
                     .collect::<PhResult<Vec<_>>>()?;
-                self.vm
-                    .runtime_typing_context
-                    .overlay
-                    .type_ref(RuntimeOverlayTypeNode::Tuple(elements.into_boxed_slice()))
+                use crate::typing::overlay::RuntimePackRemainder as R;
+                self.vm.runtime_typing_context
+                    .try_tuple_ref(&self.vm.typing_registry, elements.into_boxed_slice(), R::None, R::None)
+                    .ok_or_else(|| internal("invalid artifact Tuple recipe"))?
             }
             portable::PortableTypeRecipeV1::Record { labels, values } => {
                 if labels.len() != values.len() {
@@ -918,10 +918,29 @@ impl<'a> SemanticPoolRelocator<'a> {
                         })
                     })
                     .collect::<PhResult<Vec<_>>>()?;
-                self.vm
-                    .runtime_typing_context
-                    .overlay
-                    .type_ref(RuntimeOverlayTypeNode::Tuple(elements.into_boxed_slice()))
+                use crate::typing::overlay::RuntimePackRemainder as R;
+                self.vm.runtime_typing_context
+                    .try_tuple_ref(&self.vm.typing_registry, elements.into_boxed_slice(), R::None, R::None)
+                    .ok_or_else(|| internal("invalid artifact Tuple recipe"))?
+            }
+            portable::PortableTypeRecipeV1::OpenTuple { elements, positional_remainder, labeled_remainder } => {
+                use crate::typing::overlay::RuntimePackRemainder as R;
+                use portable::PortableTupleRemainderV1 as P;
+                let elements = elements.into_iter().map(|element| Ok(RuntimeTupleElement {
+                    label: element.label.map(String::into_boxed_str),
+                    ty: self.type_recipe(element.ty)?,
+                })).collect::<PhResult<Vec<_>>>()?;
+                let mut tail = |remainder| -> PhResult<R> {
+                    Ok(match remainder {
+                        P::Closed => R::None,
+                        P::Unconstrained => R::Unconstrained,
+                        P::Typed { ty } => R::Typed(self.type_recipe(ty)?),
+                    })
+                };
+                let positional = tail(positional_remainder)?;
+                let labeled = tail(labeled_remainder)?;
+                self.vm.runtime_typing_context.try_tuple_ref(&self.vm.typing_registry, elements.into_boxed_slice(), positional, labeled)
+                    .ok_or_else(|| internal("invalid artifact open Tuple recipe"))?
             }
             portable::PortableTypeRecipeV1::RecordKeys { fields } => {
                 let fields = fields

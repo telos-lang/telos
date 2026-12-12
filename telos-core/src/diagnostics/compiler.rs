@@ -84,6 +84,7 @@ impl CompilerError {
         let no_spans = Vec::new();
         match self {
             ArityLimit { span, .. } => ("compiler.arity_limit", User, Some(*span), no_spans),
+            MissingMandatoryTupleAtSite(span) => ("compiler.missing_mandatory_tuple_at_site", Internal, Some(*span), no_spans),
             Unknown => ("compiler.unknown", Internal, None, no_spans),
             UndefinedVariable(_) => ("compiler.undefined_variable", User, None, no_spans),
             InvalidAssignmentTarget => ("compiler.invalid_assignment_target", User, None, no_spans),

@@ -642,6 +642,8 @@ impl ExternalSemanticSessionSeed {
         let mut trait_surfaces = TraitSurfaceTable::new();
         let mut type_aliases = TypeAliasTable::new();
         let mut enum_semantics = EnumSemanticTable::new();
+        let mut data_semantics = crate::data_semantics::DataSemanticTable::new();
+        let mut static_constants = crate::static_constant::StaticConstantTable::new();
         let mut conditional_dispatch: BTreeMap<crate::impls::InherentImplTarget, crate::impls::ConditionalInherentMemberSet> = BTreeMap::new();
 
         for generation in generations {
@@ -713,6 +715,12 @@ impl ExternalSemanticSessionSeed {
             for (_, surface) in generation.trait_surfaces.iter() {
                 trait_surfaces.insert(Arc::clone(surface));
             }
+            for (_, info) in generation.data_semantics.data_decls.iter() {
+                data_semantics.insert_data(Arc::clone(info));
+            }
+            for (_, constant) in generation.static_constants.iter() {
+                static_constants.insert(Arc::clone(constant));
+            }
             for (_, info) in generation.enum_semantics.enums.iter() {
                 enum_semantics.insert_enum(Arc::clone(info));
             }
@@ -748,6 +756,8 @@ impl ExternalSemanticSessionSeed {
         snapshot.trait_surfaces = Arc::new(trait_surfaces);
         snapshot.type_aliases = Arc::new(type_aliases);
         snapshot.enum_semantics = Arc::new(enum_semantics);
+        snapshot.data_semantics = Arc::new(data_semantics);
+        snapshot.static_constants = Arc::new(static_constants);
         Arc::new(snapshot)
     }
 

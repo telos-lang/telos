@@ -104,6 +104,9 @@ pub enum CallableBodyContent<'a> {
 pub(crate) struct ObservedCallableAnalysis {
     pub analysis: CallableAnalysis,
     pub observations: std::collections::BTreeMap<crate::db::key::QueryKey, crate::db::ProductFingerprint>,
+    /// Exact owner products selected by the body but unavailable in its
+    /// resolver view. Query owners service these before retrying publication.
+    pub pending_query_demands: std::collections::BTreeSet<crate::db::key::QueryKey>,
     pub control: crate::checker::analysis::AnalysisControlTerminal,
     pub remaining_budget: QueryBudget,
 }
@@ -377,6 +380,7 @@ fn analyze_callable_body_with_attribute_context(
         return ObservedCallableAnalysis {
             analysis: ctx.finalize(callable, body_range, status),
             observations,
+            pending_query_demands: std::collections::BTreeSet::new(),
             control,
             remaining_budget,
         };
@@ -570,6 +574,88 @@ fn analyze_callable_body_with_attribute_context(
                         source: None,
                     });
                 }
+            }
+        }
+    }
+
+    // Ordinary methods and module functions share the hidden receiver slot.
+    // Each lookup uses the same immutable positional parameter.
+    // The checked application still authenticates the selected native arm, exact receiver and integer key; syntax alone grants no authority.
+    if attribute_context.is_none() && !constructor_body && !setter_body
+        && callable.local.is_primary()
+        && matches!(callable.owner, crate::identity::CallableOwnerId::Declaration(_))
+        && trait_surface.is_none() && impl_domain.is_none()
+        && declared_contract.is_some_and(|(_, contract)| {
+            contract.callable == callable && contract.implementation == telos_common::modifier::ImplementationKind::Telos
+                && contract.static_call_contract == crate::signature::StaticCallContract::RuntimeOrdinary
+                && !contract.parameters.is_empty()
+                && contract.parameters.iter().all(|p| p.external_label.is_none() && p.rest == telos_ast::ast::RestMode::None)
+                && contract.declared_return.canonical_type().is_some()
+        })
+    {
+        use telos_ast::ast::{BindingKind, Expr, InvocationAuthority, PackItem, Pattern};
+        fn lookup<'a>(ctx: &CheckingContext<'_>, expr: &'a Expr) -> Option<(&'a str, telos_common::range::SourceRange)> {
+            let Expr::MethodCall(call) = expr else { return None; };
+            let Expr::Var { value, .. } = &call.object else { return None; };
+            let [PackItem::Positional { expr: key, .. }] = call.args.as_slice() else { return None; };
+            let supported = match key {
+                Expr::Int { .. } => true,
+                Expr::Unary(unary) => matches!(unary.op, telos_ast::ast::UnaryOp::Plus | telos_ast::ast::UnaryOp::Minus)
+                    && matches!(unary.expr, Expr::Int { .. }),
+                Expr::Var { value, .. } => ctx.lookup_binding_info(value).is_some_and(|binding| {
+                    ctx.is_static_binding(binding.id) && matches!(ctx.seeded_module_value_origins.get(&binding.id),
+                        Some(crate::checker::analysis::CallableBindingOrigin::ModuleValue { symbol, .. })
+                            if ctx.current_callable.as_ref().is_some_and(|caller| caller.owner.module() == &symbol.module))
+                }),
+                _ => false,
+            };
+            (supported && call.method == "at" && call.method_range.is_some()
+                && call.type_arguments.is_none() && call.invocation_authority == InvocationAuthority::Ordinary)
+                .then_some((value.as_str(), call.range))
+        }
+        if let Some(expr) = expression_body {
+            ctx.tuple_at_precise_sites.extend(lookup(&ctx, expr).map(|(_, range)| range));
+        } else {
+            // Only an initial run of immutable declarations can create slots.
+            // Local read identity is checked from the completed analysis.
+            let count = statements.iter().take_while(|s| matches!(s, Statement::Let(_))).count();
+            let (prefix, tail) = statements.split_at(count);
+            let mut locals = std::collections::BTreeSet::new();
+            let mut receiver = None;
+            for statement in prefix {
+                let Statement::Let(binding) = statement else { break };
+                let Pattern::Name { name, .. } = &binding.pattern else { break };
+                let Some((parameter, range)) = binding.value.as_ref().and_then(|expr| lookup(&ctx, expr)) else { break };
+                if binding.kind != BindingKind::Let || *receiver.get_or_insert(parameter) != parameter { break; }
+                locals.insert(name.as_str());
+                ctx.tuple_at_precise_sites.insert(range);
+            }
+            let valid_tail = match tail {
+                [Statement::Expr { expr, .. }] if let Some((parameter, range)) = lookup(&ctx, expr) => {
+                    receiver.is_none_or(|name| name == parameter) && ctx.tuple_at_precise_sites.insert(range)
+                }
+                [Statement::Expr { expr: Expr::If(branch), .. }] if !locals.is_empty() => {
+                    let local = |expr: &Expr| {
+                        let leaf = match expr {
+                            Expr::LexicalBlock(block) => match block.body.as_slice() {
+                                [Statement::Expr { expr, .. }] => expr,
+                                _ => return false,
+                            },
+                            other => other,
+                        };
+                        matches!(leaf, Expr::Var { value, .. } if locals.contains(value.as_str()))
+                    };
+                    matches!(&branch.condition, Expr::Var { value, .. } if ctx.lookup_binding_info(value)
+                        .and_then(|info| ctx.flow.get_binding(info.id))
+                        .is_some_and(|binding| binding.parameter.is_some() && !binding.mutable))
+                        && local(&branch.then_branch) && branch.else_branch.as_ref().is_some_and(local)
+                }
+                [] => false,
+                reads => reads.iter().all(|s| matches!(s, Statement::Expr { expr: Expr::Var { value, .. }, .. }
+                    if locals.contains(value.as_str()))),
+            };
+            if !valid_tail || locals.len() != count {
+                ctx.tuple_at_precise_sites.clear();
             }
         }
     }
@@ -830,10 +916,12 @@ fn analyze_callable_body_with_attribute_context(
 
     let (status, control) = ctx.promote_callable_status(status);
     let observations = ctx.semantic_observations_snapshot();
+    let pending_query_demands = ctx.semantic_query_demands_snapshot();
     let remaining_budget = ctx.control.budget.borrow().clone();
     ObservedCallableAnalysis {
         analysis: ctx.finalize(callable, body_range, status),
         observations,
+        pending_query_demands,
         control,
         remaining_budget,
     }

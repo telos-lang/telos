@@ -24,6 +24,7 @@ from universe.time.duration import (
   Duration,
   Measurement
 )
+export (s(_), ms(_)) from .duration
 from universe.time.timestamp import (
   Timestamp,
   WallClock,

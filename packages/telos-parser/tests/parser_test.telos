@@ -407,4 +407,34 @@ fn runCase15() -> Unit {
 
 suite.case("reference receiver may contain grouped and indexed expressions") || { runCase15() }
 
+suite.case("ordinal projections retain decimal spans and reject sends") || {
+  let output = parseExpression(SourceDocument("t.0.18446744073709551616"))
+  if output.diagnostics.size != 0 {
+    throw Error("ordinal chain")
+  }
+  match output.arena.get(output.root).value {
+    Expr::Ordinal(receiver, digits) => {
+      let span = output.tokens.at(digits).span
+      if span.start.value != 4 or span.end.value != 24 {
+        throw Error("ordinal magnitude span")
+      }
+      match output.arena.get(receiver).value {
+        Expr::Ordinal(_, _) => {}
+        _ => { throw Error("missing inner ordinal") }
+      }
+    }
+    _ => { throw Error("missing ordinal") }
+  }
+  for source in ["t.00", "t.0e1", "t.0()", "t.0<Int>()", "t.0 = 1", "t?.0"] {
+    if parseExpression(SourceDocument(source)).diagnostics.size == 0 {
+      throw Error("accepted " + source)
+    }
+  }
+  for source in ["t.0..3", "x + .5", "t.0.call(1)"] {
+    if parseExpression(SourceDocument(source)).diagnostics.size != 0 {
+      throw Error("rejected " + source)
+    }
+  }
+}
+
 export suite

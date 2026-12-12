@@ -83,6 +83,7 @@ pub(crate) fn normalize_projection(ctx: &mut CheckingContext<'_>, ty: TypeId) ->
             budget,
             cancellation,
         )
+        .with_inhabitance_resolver(&ctx.resolver)
         .with_used_proof_goals(&mut used_goals);
         normalize_type(ctx.store, ty, &mut normalization)
     });
@@ -380,6 +381,7 @@ pub(crate) fn resolve_for_iteration_lane(
                 callable: None,
                 local_type: None,
                 symbolic_result: None,
+                tuple_at_source_observation: None,
             };
             (Some(resolution), result)
         }

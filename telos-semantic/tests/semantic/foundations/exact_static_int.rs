@@ -267,7 +267,8 @@ fn type_member_compatibility_inputs_canonicalize_exact_integers_and_survive_meta
         let canonical = store.type_member_projection(projection(TypeMemberArgument::Type(integer)), KindId::TYPE);
         assert_eq!(compatibility, canonical);
         assert_eq!(TypeSubstitution::new().apply(&mut store, compatibility), canonical);
-        let mut exporter = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic);
+        let projects = telos_modules::ProjectUniverse::new();
+        let mut exporter = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic).with_project_universe(&projects);
         let node = exporter.export_type_form(compatibility).unwrap();
         let mut bundle = exporter.build_bundle(&[]).unwrap();
         let TypeNode::TypeMemberProjection(projected) = &bundle.types[node.0 as usize].form else {
@@ -276,7 +277,8 @@ fn type_member_compatibility_inputs_canonicalize_exact_integers_and_survive_meta
         let [TypeMemberArgumentRef::Type(integer_node)] = projected.arguments.as_ref() else {
             panic!("canonical integer term expected");
         };
-        assert_eq!(bundle.types[integer_node.0 as usize].form, TypeNode::ConstInt(StaticInt::new(value.clone())));
+        let TypeNode::Exact(static_value) = bundle.types[integer_node.0 as usize].form else { panic!("exact integer expected"); };
+        assert_eq!(bundle.static_values[static_value.0 as usize].node, telos_type_meta::static_value::StaticValueNode::Int(StaticInt::new(value.clone())));
 
         // Legacy direct member-argument transport uses the same exact scalar.
         let TypeNode::TypeMemberProjection(projected) = &mut bundle.types[node.0 as usize].form else {
@@ -289,7 +291,7 @@ fn type_member_compatibility_inputs_canonicalize_exact_integers_and_survive_meta
 }
 
 #[test]
-fn tuple_projection_reports_exact_huge_indices_out_of_bounds() {
+fn tuple_projection_normalizes_exact_huge_absent_indices_to_never() {
     use telos_semantic::types::projection::{ProjectionNormalizationContext, ProjectionNormalizationMode, ProjectionNormalizationResult, normalize_type};
     use telos_semantic::types::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberSelector};
     use telos_semantic::{CancellationToken, DeclarationTypeTable, KindId, MapTypeHierarchy, QueryBudget, TupleTypeElement};
@@ -324,8 +326,6 @@ fn tuple_projection_reports_exact_huge_indices_out_of_bounds() {
             hierarchy: &hierarchy,
         };
         let result = normalize_type(&mut store, projection, &mut ProjectionNormalizationContext::new(mode, &mut budget, &cancel));
-        assert!(
-            matches!(result, ProjectionNormalizationResult::InternalFailure(message) if message.contains(&value.to_string()) && message.contains("out of bounds"))
-        );
+        assert_eq!(result, ProjectionNormalizationResult::Normalized(store.never()));
     }
 }

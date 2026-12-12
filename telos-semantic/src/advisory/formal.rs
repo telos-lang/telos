@@ -72,7 +72,9 @@ fn shape_from_type_for_receiver(store: &TypeStore, ty: TypeId, receiver: &ValueS
         | TypeData::Lambda(_)
         | TypeData::AssociatedProjection(_)
         | TypeData::TypePack(_)
+        | TypeData::OpenTypePack { .. }
         | TypeData::LabeledTypePack(_)
+        | TypeData::OpenLabeledTypePack { .. }
         | TypeData::CompleteTypePack { .. }
         | TypeData::TypePackConcat(_)
         | TypeData::LabeledTypePackConcat(_)
@@ -146,7 +148,9 @@ fn shape_from_type(store: &TypeStore, ty: TypeId, depth: usize) -> ValueShape {
         | TypeData::Lambda(_)
         | TypeData::AssociatedProjection(_)
         | TypeData::TypePack(_)
+        | TypeData::OpenTypePack { .. }
         | TypeData::LabeledTypePack(_)
+        | TypeData::OpenLabeledTypePack { .. }
         | TypeData::CompleteTypePack { .. }
         | TypeData::TypePackConcat(_)
         | TypeData::LabeledTypePackConcat(_)

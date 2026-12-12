@@ -382,6 +382,17 @@ pub struct CheckedStaticApplication {
     pub arguments: Box<[CheckedStaticApplicationArgument]>,
 }
 
+/// Application evidence owned by a CallableAnalysis, keyed by its local
+/// ExpressionId. Unlike StaticApplicationId, this does not pretend that
+/// an overloaded callable is a declaration-owned static body.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckedCallableStaticApplication {
+    pub source_range: SourceRange,
+    pub target: DeclarationId,
+    pub signature: StaticDefinitionSignature,
+    pub arguments: Box<[CheckedStaticApplicationArgument]>,
+}
+
 /// Stable payload identity selected by ordinary constructor checking.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CheckedStaticPayloadId {
@@ -436,6 +447,8 @@ pub struct CheckedStaticBody {
     /// Exact checked activation products for first-class Family values.
     pub family_applications: Arc<crate::checker::associated::FamilyApplicationResolutionIndex>,
     pub sequence_literals: Arc<crate::checker::analysis::SequenceLiteralResolutionIndex>,
+    /// Checker-issued source-ordered Tuple construction authority for this body.
+    pub tuple_constructions: Arc<crate::checker::analysis::TupleConstructionResolutionIndex>,
     /// Certified membership decisions for expression type tests.
     pub type_tests: Arc<crate::checker::type_test::TypeTestAnalysisIndex>,
     pub match_resolutions: Arc<crate::types::proof::FrozenMatchResolutionIndex>,

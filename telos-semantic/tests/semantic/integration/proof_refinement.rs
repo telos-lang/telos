@@ -1387,3 +1387,16 @@ class Probe {
     fixture.assert_diagnostic(DiagnosticCode::GenericConstraintUnsatisfied, 1);
     fixture.assert_no_internal_incidents();
 }
+
+#[test]
+fn stable_tuple_static_application_normalizes_fixed_and_both_tail_payloads() {
+    let fixture = WorkspaceFixture::new().module("main", r#"
+type Identity<T: Type>: Type = T
+type Bottom<T: Type>: Type = Never
+type Shape<T: Type> = (Identity<T>, *: Bottom<T>, name: Identity<T>, **: Bottom<T>)
+fn collapse<T>(_ value: Shape<T>) -> (T, name: T) = value
+let result: (Int, name: Int) = collapse((1, name: 2))
+let empty: (*: Bottom<Int>, **: Bottom<Int>) = ()
+"#).analyze();
+    assert!(diagnostics(&fixture).is_empty(), "unexpected diagnostics: {:#?}", diagnostics(&fixture));
+}

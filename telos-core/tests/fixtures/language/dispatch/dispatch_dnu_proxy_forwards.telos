@@ -1,10 +1,8 @@
-// area: dispatch
-// spec: method-lookup.md §2; messages-and-selectors.md §5; ADR-0012
-// status: PASS
-// A Proxy overriding `doesNotUnderstand(_:)` reflectively forwards every
-// missed send to a wrapped target via `Message.send(to:)` — the canonical
-// proxy/forwarding mechanism. Both a getter (`greet`) and a two-arg method
-// (`add`) round-trip through the miss path.
+//! A proxy, overriding `doesNotUnderstand(_)`, reflectively forwards every
+//! missed send to a wrapped target via `Message#send(to: _)` — the proxy/forwarder mechanism.
+//! Both a getter (`greet`) and a two-arg method (`add`) round-trip through the miss path.
+//!
+//! @test("")
 
 from universe.message import Message
 from universe.pack import Pack
@@ -13,9 +11,7 @@ from universe.selector import Selector
 class Target {
   greet -> String = "hello"
 
-  add(_ x: Int, _ y: Int) -> Int {
-    return x + y
-  }
+  add(_ x: Int, _ y: Int) -> Int = x + y
 }
 
 class Proxy {
@@ -25,11 +21,25 @@ class Proxy {
     _target = t
   }
 
-  doesNotUnderstand<TSel <: Selector, A <: Pack<***: Any>, R>(_ msg: Message<TSel, A, R>) -> R {
-    return msg.send(to: _target)
+  doesNotUnderstand<TSel, A, R>(
+    _ msg: Message<TSel, A, R>
+  ) -> R
+   where TSel <: Selector,
+         A <: Pack<***: Any>,
+         R
+  {
+    /// @expect(type) R
+    msg.send(to: _target)
   }
 }
 
+/// @expect.type Proxy
+/// @expect.type.runtime Proxy
+/// @expect.class Proxy
 let p = Proxy(Target())
-System.print(p.greet)
-System.print(p.add(2, 3))
+
+/// @expect "hello"
+p.greet
+
+/// @expect 5
+p.add(2, 3)

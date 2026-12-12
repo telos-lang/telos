@@ -160,6 +160,15 @@ fn attribute_section_round_trips_deterministically_and_enforces_envelope() {
         })
     ));
 
+    // Supported directory schema cannot relabel the payload.
+    let mut mismatch = TeloscContainerBuilder::new(base_header(
+        TeloscCapabilities::CANONICAL_COMPILER_IMAGE_V1 | TeloscCapabilities::RUNTIME_PUBLIC_METADATA | TeloscCapabilities::ATTRIBUTE_PUBLICATION,
+    ));
+    add_required_base_sections(&mut mismatch);
+    mismatch.add_section(SectionKind::Attributes, telos_compiler_artifact::attribute::ATTRIBUTE_SECTION_SCHEMA_V2, SectionFlags::REQUIRED, encoded_a.clone());
+    let bytes = mismatch.build().unwrap();
+    assert!(TeloscContainerView::parse(&bytes, &limits).unwrap_err().to_string().contains("directory and payload schema disagree"));
+
     // Unsupported schema version -> rejected.
     let unsupported_schema_header =
         base_header(TeloscCapabilities::CANONICAL_COMPILER_IMAGE_V1 | TeloscCapabilities::RUNTIME_PUBLIC_METADATA | TeloscCapabilities::ATTRIBUTE_PUBLICATION);
@@ -167,7 +176,7 @@ fn attribute_section_round_trips_deterministically_and_enforces_envelope() {
     add_required_base_sections(&mut bad_schema_builder);
     bad_schema_builder.add_section(
         SectionKind::Attributes,
-        ATTRIBUTE_SECTION_SCHEMA_V1 + 1,
+        ATTRIBUTE_SECTION_SCHEMA_V1 + 2,
         SectionFlags::REQUIRED,
         encoded_a.clone(),
     );

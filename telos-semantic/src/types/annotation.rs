@@ -317,6 +317,15 @@ pub trait TypeResolver {
         None
     }
 
+    /// Records declaration products consumed by exact inhabitance proofs.
+    /// Tracking resolver overlays forward this to their query owner.
+    fn observe_inhabitance_owner(&self, _owner: &DeclarationId, _is_enum: bool) {}
+
+    /// Notifies the resolver when an exact inhabitance proof finds no checked
+    /// data or enum product for `owner`. Used by the scheduler's pending-owner
+    /// guard; non-recording for ordinary non-algebraic declarations.
+    fn observe_missing_inhabitance_owner(&self, _owner: &DeclarationId) {}
+
     /// Returns the snapshot's shared checked data table if available.
     fn data_semantics_table(&self) -> Option<std::sync::Arc<crate::data_semantics::DataSemanticTable>> {
         None
@@ -498,6 +507,14 @@ impl TypeResolver for ProjectedRecordKeyResolver<'_> {
         self.parent.resolve_static_constant(current_module, root, members)
     }
 
+    fn observe_inhabitance_owner(&self, owner: &DeclarationId, is_enum: bool) {
+        self.parent.observe_inhabitance_owner(owner, is_enum);
+    }
+
+    fn observe_missing_inhabitance_owner(&self, owner: &DeclarationId) {
+        self.parent.observe_missing_inhabitance_owner(owner);
+    }
+
     fn data_semantics_table(&self) -> Option<std::sync::Arc<crate::data_semantics::DataSemanticTable>> {
         self.parent.data_semantics_table()
     }
@@ -648,6 +665,14 @@ impl<'a> TypeResolver for ScopedTypeResolver<'a> {
         std::sync::Arc<crate::static_constant::StaticConstantProduct>,
     )> {
         self.parent.resolve_static_constant(current_module, root, members)
+    }
+
+    fn observe_inhabitance_owner(&self, owner: &DeclarationId, is_enum: bool) {
+        self.parent.observe_inhabitance_owner(owner, is_enum);
+    }
+
+    fn observe_missing_inhabitance_owner(&self, owner: &DeclarationId) {
+        self.parent.observe_missing_inhabitance_owner(owner);
     }
 
     fn data_semantics_table(&self) -> Option<std::sync::Arc<crate::data_semantics::DataSemanticTable>> {
@@ -2415,10 +2440,9 @@ fn record_field_key_literal(expr: &Expr) -> Result<FieldKey, RecordKeyProjection
         Expr::String { value, .. } => Ok(FieldKey::string(value.clone())),
         Expr::Boolean { value, .. } => Ok(FieldKey::bool(*value)),
         Expr::Float { .. } => Err(RecordKeyProjectionFailure::InvalidFieldKey),
-        Expr::Symbol(symbol) => match &symbol.kind {
-            telos_ast::ast::SymbolLiteralKind::Name(name) => Ok(FieldKey::symbol(name.clone())),
-            _ => Err(RecordKeyProjectionFailure::InvalidFieldKey),
-        },
+        Expr::Symbol(symbol) => telos_ast::selector::exact_symbol_spelling(&symbol.kind)
+            .map(FieldKey::symbol)
+            .map_err(|_| RecordKeyProjectionFailure::InvalidFieldKey),
         _ => Err(RecordKeyProjectionFailure::NotStatic),
     }
 }
@@ -2449,7 +2473,7 @@ fn scoped_kind(store: &mut TypeStore, scoped: crate::types::id::ScopedTypeId, bi
     match store.arena().get_scoped(scoped).clone() {
         ScopedTypeData::Bound { depth, index } => binders
             .layers
-            .get(binders.layers.len().saturating_sub(1).saturating_sub(depth as usize))
+            .iter().rev().nth(depth as usize)
             .and_then(|layer| layer.get(index as usize))
             .map_or(KindResolution::Invalid(TypeFormationInvalid::MalformedTypeLambda), |binder| {
                 KindResolution::Ready(binder.kind)
@@ -2472,6 +2496,7 @@ fn scoped_kind(store: &mut TypeStore, scoped: crate::types::id::ScopedTypeId, bi
         ScopedTypeData::StaticApplication { result_kind, .. } => KindResolution::Ready(result_kind),
         ScopedTypeData::Union(_)
         | ScopedTypeData::Tuple(_)
+        | ScopedTypeData::OpenTuple(_)
         | ScopedTypeData::Record(_)
         | ScopedTypeData::OpenRecord(_)
         | ScopedTypeData::Callable(_)
@@ -2480,8 +2505,8 @@ fn scoped_kind(store: &mut TypeStore, scoped: crate::types::id::ScopedTypeId, bi
         | ScopedTypeData::PackFromPacks { .. }
         | ScopedTypeData::CallableFromPacks { .. } => KindResolution::Ready(KindId::TYPE),
         ScopedTypeData::RecordRow(_) => KindResolution::Ready(KindId::RECORD_ROW),
-        ScopedTypeData::TypePack(_) | ScopedTypeData::TypePackConcat(_) => KindResolution::Ready(KindId::TYPE_PACK),
-        ScopedTypeData::LabeledTypePack(_) | ScopedTypeData::LabeledTypePackConcat(_) => KindResolution::Ready(KindId::LABELED_TYPE_PACK),
+        ScopedTypeData::TypePack(_) | ScopedTypeData::OpenTypePack { .. } | ScopedTypeData::TypePackConcat(_) => KindResolution::Ready(KindId::TYPE_PACK),
+        ScopedTypeData::LabeledTypePack(_) | ScopedTypeData::OpenLabeledTypePack { .. } | ScopedTypeData::LabeledTypePackConcat(_) => KindResolution::Ready(KindId::LABELED_TYPE_PACK),
         ScopedTypeData::CompleteTypePack { .. } => KindResolution::Ready(KindId::COMPLETE_TYPE_PACK),
         ScopedTypeData::PackProjection { lane, .. } => KindResolution::Ready(match lane {
             ScopedPackProjectionLane::Positionals => KindId::TYPE_PACK,
@@ -3471,6 +3496,9 @@ fn lower_scoped_type_form(
             let mut labeled_segments = Vec::new();
             let mut fixed_elements = Vec::with_capacity(elements.len());
             let mut has_expansion = false;
+            let mut positional_remainder = ScopedPackRemainder::None;
+            let mut labeled_remainder = ScopedPackRemainder::None;
+            let mut seen_labels = std::collections::HashSet::new();
             let mut labeled_phase = false;
             for element in elements {
                 match element {
@@ -3482,6 +3510,11 @@ fn lower_scoped_type_form(
                             ty,
                         });
                         if let Some(label) = &element.label {
+                            if !seen_labels.insert(label.clone()) {
+                                diagnostics.push(SemanticDiagnostic::error_in(current_module.clone(), DiagnosticCode::RecordDuplicateField,
+                                    format!("duplicate label `{label}` in tuple type annotation"), element.range));
+                                return TypeFormationOutcome::Invalid(TypeFormationInvalid::DuplicateRecordField(FieldKey::symbol(label.clone())));
+                            }
                             labeled_phase = true;
                             labeled_segments.push(
                                 store.arena_mut().intern_scoped(ScopedTypeData::LabeledTypePack(
@@ -3546,16 +3579,38 @@ fn lower_scoped_type_form(
                         }
                     }
                     telos_ast::ast::TypeTupleItem::Remainder(remainder) => {
-                        // In scoped context with no expansion, ignore or lower typed remainder if needed
-                        if let telos_ast::ast::AnonymousRemainderSyntax::Typed { constraint, range } = &remainder.remainder {
-                            let ty = scoped_ready_or_propagate!(lower_scoped_type_form(store, declarations, resolver, site, binders, constraint, diagnostics));
-                            scoped_ready_or_propagate!(require_scoped_proper(store, ty, binders, current_module, *range, diagnostics));
+                        let value = match &remainder.remainder {
+                            telos_ast::ast::AnonymousRemainderSyntax::Unconstrained(_) => ScopedPackRemainder::Unconstrained,
+                            telos_ast::ast::AnonymousRemainderSyntax::Typed { constraint, range } => {
+                                let ty = scoped_ready_or_propagate!(lower_scoped_type_form(store, declarations, resolver, site, binders, constraint, diagnostics));
+                                scoped_ready_or_propagate!(require_scoped_proper(store, ty, binders, current_module, *range, diagnostics));
+                                ScopedPackRemainder::Typed(ty)
+                            }
+                        };
+                        use telos_ast::ast::RemainderLaneMode as L;
+                        let pos = matches!(remainder.mode, L::Positional | L::Complete);
+                        let lab = matches!(remainder.mode, L::Labeled | L::Complete);
+                        if (pos && positional_remainder != ScopedPackRemainder::None) || (lab && labeled_remainder != ScopedPackRemainder::None) {
+                            diagnostics.push(SemanticDiagnostic::error_in(current_module.clone(), DiagnosticCode::AnnotationUnsupported,
+                                "duplicate remainder in scoped Tuple", remainder.range));
+                            return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
                         }
+                        if pos { positional_remainder = value; }
+                        if lab { labeled_remainder = value; }
                     }
                 }
             }
             if !has_expansion {
-                return TypeFormationOutcome::Ready(store.arena_mut().intern_scoped(ScopedTypeData::Tuple(fixed_elements.into_boxed_slice())));
+                let unit = store.unit();
+                let never = store.never();
+                return TypeFormationOutcome::Ready(store.arena_mut().intern_tuple_shape(
+                    crate::types::type_lambda::ScopedTupleType { elements: fixed_elements.into_boxed_slice(), positional_remainder, labeled_remainder },
+                    unit, never));
+            }
+            if positional_remainder != ScopedPackRemainder::None || labeled_remainder != ScopedPackRemainder::None {
+                diagnostics.push(SemanticDiagnostic::error_in(current_module.clone(), DiagnosticCode::AnnotationUnsupported,
+                    "Tuple remainders cannot be combined with type-pack expansion", annotation.range));
+                return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
             }
             let positionals = store
                 .arena_mut()
@@ -5594,7 +5649,18 @@ pub fn resolve_type_form(
                         telos_ast::ast::TypeTupleItem::Expansion(_) => unreachable!(),
                     }
                 }
-                return TypeFormResolution::Ready(store.open_tuple(tuple_elements.into_boxed_slice(), positional_remainder, labeled_remainder));
+                return match store.try_open_tuple(tuple_elements.into_boxed_slice(), positional_remainder, labeled_remainder) {
+                    Ok(ty) => TypeFormResolution::Ready(ty),
+                    Err(error) => {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            current_module.clone(),
+                            DiagnosticCode::AnnotationUnsupported,
+                            error.to_string(),
+                            annotation.range,
+                        ));
+                        TypeFormResolution::Invalid(TypeFormationInvalid::Syntax)
+                    }
+                };
             }
 
             let mut positional_segments = Vec::new();
@@ -6952,9 +7018,9 @@ fn resolve_type_member_projection(
     let intrinsic = intrinsic_owner.and_then(|owner| lookup_intrinsic_type_operation(owner, &canonical_selector));
 
     let mut kind = match intrinsic {
-        Some(IntrinsicTypeOperation::TuplePositionals) | Some(IntrinsicTypeOperation::TypePackMap) => KindId::TYPE_PACK,
-        Some(IntrinsicTypeOperation::TupleLabeled) | Some(IntrinsicTypeOperation::LabeledTypePackMap) => KindId::LABELED_TYPE_PACK,
-        Some(IntrinsicTypeOperation::TupleEntries | IntrinsicTypeOperation::CompleteTypePackMap) => KindId::COMPLETE_TYPE_PACK,
+        Some(IntrinsicTypeOperation::TypePackMap) => KindId::TYPE_PACK,
+        Some(IntrinsicTypeOperation::LabeledTypePackMap) => KindId::LABELED_TYPE_PACK,
+        Some(IntrinsicTypeOperation::CompleteTypePackMap) => KindId::COMPLETE_TYPE_PACK,
         Some(IntrinsicTypeOperation::CompleteTypePackPositionals) => KindId::TYPE_PACK,
         Some(IntrinsicTypeOperation::CompleteTypePackLabeled) => KindId::LABELED_TYPE_PACK,
         Some(IntrinsicTypeOperation::RecordRowMap) => KindId::RECORD_ROW,
@@ -7003,7 +7069,7 @@ fn resolve_type_member_projection(
             )
         )
     } else if at_operation {
-        matches!(canonical_args.as_slice(), [TypeMemberArgument::Type(argument)] if store.exact_int_value(*argument).is_some())
+        matches!(canonical_args.as_slice(), [TypeMemberArgument::Type(argument)] if store.exact_int_value(*argument).is_some() || super::type_member::is_int_value_classified_parameter(store, *argument))
     } else {
         canonical_args.is_empty()
     };
@@ -7120,7 +7186,7 @@ fn resolve_type_member_projection(
         declarations,
         hierarchy: &empty_hier,
     };
-    let mut context = crate::types::projection::ProjectionNormalizationContext::new(mode, &mut budget, &cancel);
+    let mut context = crate::types::projection::ProjectionNormalizationContext::new(mode, &mut budget, &cancel).with_inhabitance_resolver(resolver);
     let norm_res = crate::types::projection::normalize_type(store, proj_ty, &mut context);
     match norm_res {
         crate::types::projection::ProjectionNormalizationResult::Normalized(ty) | crate::types::projection::ProjectionNormalizationResult::Symbolic(ty) => {
@@ -7135,6 +7201,9 @@ fn resolve_type_member_projection(
             ));
             TypeFormResolution::Invalid(TypeFormationInvalid::Syntax)
         }
+        crate::types::projection::ProjectionNormalizationResult::Cancelled => TypeFormResolution::Cancelled,
+        crate::types::projection::ProjectionNormalizationResult::BudgetExceeded(report) => TypeFormResolution::BudgetExceeded(report),
+        crate::types::projection::ProjectionNormalizationResult::Blocked(reason) => TypeFormResolution::Blocked(reason),
         _ => TypeFormResolution::Ready(proj_ty),
     }
 }

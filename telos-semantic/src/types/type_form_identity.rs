@@ -364,7 +364,19 @@ fn contains_open_form(
             | TypeData::TypePack(members)
             | TypeData::TypePackConcat(members)
             | TypeData::LabeledTypePackConcat(members) => pending.extend(members.iter().copied()),
+            TypeData::OpenTypePack { fixed, remainder } => {
+                pending.extend(fixed.iter().copied());
+                if let AnonymousTupleRemainder::Typed(ty) = remainder {
+                    pending.push(*ty);
+                }
+            }
             TypeData::LabeledTypePack(members) => pending.extend(members.iter().map(|member| member.element)),
+            TypeData::OpenLabeledTypePack { fixed, remainder } => {
+                pending.extend(fixed.iter().map(|member| member.element));
+                if let AnonymousTupleRemainder::Typed(ty) = remainder {
+                    pending.push(*ty);
+                }
+            }
             TypeData::Tuple(tuple) => {
                 pending.extend(tuple.elements.iter().map(|element| element.ty));
                 for remainder in [tuple.positional_remainder, tuple.labeled_remainder] {

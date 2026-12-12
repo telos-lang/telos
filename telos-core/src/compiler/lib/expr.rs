@@ -11,7 +11,7 @@ use telos_ast::ast::{
 };
 use telos_common::range::SourceRange;
 
-use super::error::CompilerError;
+use super::error::{CompilerError, checked_product_slot};
 use super::scope::BareNameResolution;
 use super::{Compiler, UnitKind, checked_product_count, checked_send_arity};
 
@@ -373,7 +373,7 @@ impl<'vm> Compiler<'vm> {
             },
             range,
         );
-        self.attach_send_site_at_range(range);
+        self.attach_send_site_at_range(range)?;
         self.release_pack_scratch_from(receiver_slot, 2, range);
         Ok(())
     }
@@ -989,6 +989,140 @@ impl<'vm> Compiler<'vm> {
         Ok(())
     }
 
+
+    fn intrinsic_runtime_constructor_owner(
+        &self,
+        constructor: &telos_semantic::identity::DataConstructorId,
+    ) -> Option<telos_semantic::declarations::IntrinsicRuntimeOwner> {
+        use telos_native_meta::UniverseKey;
+        use telos_semantic::declarations::IntrinsicRuntimeOwner;
+
+        if constructor.owner == telos_semantic::core_surface::universe_declaration(UniverseKey::Tuple) {
+            return Some(IntrinsicRuntimeOwner::Tuple);
+        }
+        if constructor.owner == telos_semantic::core_surface::universe_declaration(UniverseKey::Record) {
+            return Some(IntrinsicRuntimeOwner::Record);
+        }
+        if constructor.owner == telos_semantic::core_surface::universe_declaration(UniverseKey::Pack) {
+            return Some(IntrinsicRuntimeOwner::Pack);
+        }
+
+        self.lowering()?
+            .intrinsic_runtime_facades
+            .iter()
+            .find(|facade| facade.declaration == constructor.owner)
+            .map(|facade| facade.owner)
+    }
+
+
+    fn intrinsic_resolved_constructor_owner(
+        &self,
+        spec: &crate::modules::semantic_lowering::ResolvedInvocationSpec,
+    ) -> Option<telos_semantic::declarations::IntrinsicRuntimeOwner> {
+        let crate::modules::semantic_lowering::ExecutableInvocationTarget::DataConstructor { constructor, .. } = &spec.target else {
+            return None;
+        };
+        self.intrinsic_runtime_constructor_owner(constructor)
+    }
+
+    fn compile_tuple_construction(&mut self, args: Vec<PackItem>, range: SourceRange) -> Result<(), CompilerError> {
+        if let Some(spec) = self.lowering().and_then(|lowering| lowering.anonymous_products.get(&range)).cloned()
+            && matches!(spec.kind, crate::modules::semantic_lowering::AnonymousProductConstructionKind::Tuple { .. })
+        {
+            let spec_idx = self
+                .functions
+                .last_mut()
+                .unwrap()
+                .chunk
+                .executable_semantics
+                .add_anonymous_product_spec(spec, range)?;
+            for arg in &args {
+                match arg {
+                    PackItem::Positional { expr, .. } | PackItem::Labeled { value: expr, .. } => self.compile_expr(expr.clone())?,
+                    PackItem::Expand { .. } => unreachable!("static tuple spec cannot contain expansion"),
+                }
+            }
+            self.emit(Bytecode::BuildStaticTuple { spec: spec_idx }, range);
+            return Ok(());
+        }
+
+        if Self::needs_dynamic_pack(&args) {
+            let builder_slot = self.reserve_pack_scratch("$tuple_builder", range)?;
+            self.emit(Bytecode::NewArgumentPack, range);
+            self.emit(Bytecode::SetLocal(builder_slot), range);
+            self.emit(Bytecode::Pop, range);
+            self.compile_dynamic_pack_items(builder_slot, args)?;
+            self.emit(Bytecode::GetLocal(builder_slot), range);
+            self.emit(Bytecode::FinishTuplePack, range);
+            self.release_pack_scratch_from(builder_slot, 1, range);
+            return Ok(());
+        }
+
+        let mut positional = 0u16;
+        let mut labeled = 0u16;
+        for arg in args {
+            match arg {
+                PackItem::Positional { expr, .. } => {
+                    positional = checked_product_count("Tuple positional", usize::from(positional) + 1, range)?;
+                    self.compile_expr(expr)?;
+                }
+                PackItem::Labeled {
+                    label: PackLabel::Static { text, range: label_range },
+                    value,
+                    ..
+                } => {
+                    labeled = checked_product_count("Tuple labeled", usize::from(labeled) + 1, range)?;
+                    let symbol = self.vm.interner.intern(&text);
+                    let index = self.add_constant(Value::symbol(symbol), label_range)?;
+                    self.emit(Bytecode::Constant(index), label_range);
+                    self.compile_expr(value)?;
+                }
+                _ => unreachable!("dynamic Tuple items use the builder path"),
+            }
+        }
+        self.emit(Bytecode::BuildTuple { positional, labeled }, range);
+        Ok(())
+    }
+
+    fn compile_structural_record_construction(
+        &mut self,
+        entries: Vec<telos_ast::ast::RecordConstructionEntry>,
+        range: SourceRange,
+    ) -> Result<(), CompilerError> {
+        if entries.is_empty() {
+            let idx = self.add_constant(Value::empty_record(), range)?;
+            self.emit(Bytecode::Constant(idx), range);
+            return Ok(());
+        }
+
+        if let Some(spec) = self.lowering().and_then(|lowering| lowering.anonymous_products.get(&range)).cloned()
+            && matches!(spec.kind, crate::modules::semantic_lowering::AnonymousProductConstructionKind::Record { .. })
+        {
+            let spec_idx = self
+                .functions
+                .last_mut()
+                .unwrap()
+                .chunk
+                .executable_semantics
+                .add_anonymous_product_spec(spec, range)?;
+            for entry in entries {
+                self.compile_expr(entry.value)?;
+            }
+            self.emit(Bytecode::BuildStaticRecord { spec: spec_idx }, range);
+            return Ok(());
+        }
+
+        let fields = checked_product_count("Record", entries.len(), range)?;
+        for entry in entries {
+            let symbol = self.vm.interner.intern(&entry.label);
+            let index = self.add_constant(Value::symbol(symbol), entry.label_range)?;
+            self.emit(Bytecode::Constant(index), entry.label_range);
+            self.compile_expr(entry.value)?;
+        }
+        self.emit(Bytecode::BuildRecord { fields }, range);
+        Ok(())
+    }
+
     /// Lowers a semantically certified unqualified `Pack(...)` construction.
     fn compile_pack_construction(&mut self, args: Vec<PackItem>, range: SourceRange) -> Result<(), CompilerError> {
         if let Some(spec) = self.lowering().and_then(|lowering| lowering.anonymous_products.get(&range)).cloned() {
@@ -1067,6 +1201,18 @@ impl<'vm> Compiler<'vm> {
                     return self.compile_pack_construction(call.args, call.range);
                 }
                 if let Some(spec) = self.resolved_invocation_spec(call.range, None) {
+                    match self.intrinsic_resolved_constructor_owner(&spec) {
+                        Some(telos_semantic::declarations::IntrinsicRuntimeOwner::Tuple) => {
+                            return self.compile_tuple_construction(call.args, call.range);
+                        }
+                        Some(telos_semantic::declarations::IntrinsicRuntimeOwner::Pack) => {
+                            return self.compile_pack_construction(call.args, call.range);
+                        }
+                        Some(telos_semantic::declarations::IntrinsicRuntimeOwner::Record) => {
+                            return Err(CompilerError::Message("Record intrinsic requires record-construction syntax".into()));
+                        }
+                        None => {}
+                    }
                     for arg in &call.args {
                         self.compile_pack_item(arg.clone())?;
                     }
@@ -1082,10 +1228,22 @@ impl<'vm> Compiler<'vm> {
                 }) {
                     match spec {
                         AssociatedLoweringSpec::ConstructData {
-                            constructor: _,
+                            constructor,
                             arity,
                             construction,
                         } => {
+                            match self.intrinsic_runtime_constructor_owner(&constructor) {
+                                Some(telos_semantic::declarations::IntrinsicRuntimeOwner::Tuple) => {
+                                    return self.compile_tuple_construction(call.args, call.range);
+                                }
+                                Some(telos_semantic::declarations::IntrinsicRuntimeOwner::Pack) => {
+                                    return self.compile_pack_construction(call.args, call.range);
+                                }
+                                Some(telos_semantic::declarations::IntrinsicRuntimeOwner::Record) => {
+                                    return Err(CompilerError::Message("Record intrinsic requires record-construction syntax".into()));
+                                }
+                                None => {}
+                            }
                             for arg in &call.args {
                                 self.compile_pack_item(arg.clone())?;
                             }
@@ -1202,7 +1360,7 @@ impl<'vm> Compiler<'vm> {
                             },
                             call.range,
                         );
-                        self.attach_send_site_at_range(call.range);
+                        self.attach_send_site_at_range(call.range)?;
                         self.release_pack_scratch_from(receiver_slot, 2, call.range);
                         return Ok(());
                     }
@@ -1291,6 +1449,9 @@ impl<'vm> Compiler<'vm> {
             }
             Expr::MethodCall(method_call) => {
                 self.check_bounded_method_call(&method_call)?;
+                if self.lowering().is_some_and(|lowering| lowering.pack_constructions.contains(&method_call.range)) {
+                    return self.compile_pack_construction(method_call.args, method_call.range);
+                }
                 // The compiler-owned type relation is selected only through
                 // the exact checked conditional invocation, never its spelling.
                 let relation_op = self.lowering().and_then(|lowering| {
@@ -1347,6 +1508,18 @@ impl<'vm> Compiler<'vm> {
                     return Ok(());
                 }
                 if let Some(spec) = self.resolved_invocation_spec(method_call.range, None) {
+                    match self.intrinsic_resolved_constructor_owner(&spec) {
+                        Some(telos_semantic::declarations::IntrinsicRuntimeOwner::Tuple) => {
+                            return self.compile_tuple_construction(method_call.args, method_call.range);
+                        }
+                        Some(telos_semantic::declarations::IntrinsicRuntimeOwner::Pack) => {
+                            return self.compile_pack_construction(method_call.args, method_call.range);
+                        }
+                        Some(telos_semantic::declarations::IntrinsicRuntimeOwner::Record) => {
+                            return Err(CompilerError::Message("Record intrinsic requires record-construction syntax".into()));
+                        }
+                        None => {}
+                    }
                     for arg in &method_call.args {
                         self.compile_pack_item(arg.clone())?;
                     }
@@ -1363,10 +1536,22 @@ impl<'vm> Compiler<'vm> {
                 }) {
                     match spec {
                         AssociatedLoweringSpec::ConstructData {
-                            constructor: _,
+                            constructor,
                             arity,
                             construction,
                         } => {
+                            match self.intrinsic_runtime_constructor_owner(&constructor) {
+                                Some(telos_semantic::declarations::IntrinsicRuntimeOwner::Tuple) => {
+                                    return self.compile_tuple_construction(method_call.args, method_call.range);
+                                }
+                                Some(telos_semantic::declarations::IntrinsicRuntimeOwner::Pack) => {
+                                    return self.compile_pack_construction(method_call.args, method_call.range);
+                                }
+                                Some(telos_semantic::declarations::IntrinsicRuntimeOwner::Record) => {
+                                    return Err(CompilerError::Message("Record intrinsic requires record-construction syntax".into()));
+                                }
+                                None => {}
+                            }
                             for arg in &method_call.args {
                                 self.compile_pack_item(arg.clone())?;
                             }
@@ -1453,7 +1638,7 @@ impl<'vm> Compiler<'vm> {
                     }) {
                         let receiver = Expr::GetProperty(Box::new(telos_ast::ast::GetPropertyExpr {
                             object: method_call.object,
-                            property: method_call.method,
+                            property: method_call.method.into(),
                             property_range: Some(method_range),
                             interpolation_site: None,
                             range: receiver_range,
@@ -1527,7 +1712,7 @@ impl<'vm> Compiler<'vm> {
                         self.emit(Bytecode::GetLocal(receiver_slot), mc.range);
                         self.emit(Bytecode::GetLocal(builder_slot), mc.range);
                         self.emit(Bytecode::SuperSendPack { base_name: base_idx }, mc.range);
-                        self.attach_send_site_at_range(mc.range);
+                        self.attach_send_site_at_range(mc.range)?;
                         self.release_pack_scratch_from(receiver_slot, 2, mc.range);
                         return Ok(());
                     }
@@ -1684,6 +1869,21 @@ impl<'vm> Compiler<'vm> {
                 self.compile_callable_reference(&expr)?;
             }
             Expr::GetProperty(get_prop) => {
+                if get_prop.property_range.is_some()
+                    && let Some(AssociatedLoweringSpec::GetTupleSlot { labeled, index, owner }) = self.lowering().and_then(|lowering| {
+                        lowering.associated.iter()
+                            .find(|(site, _)| site.range == get_prop.range && site.kind == LoweringSiteKind::AssociatedLookup)
+                            .map(|(_, spec)| spec.clone())
+                    })
+                {
+                    self.compile_expr(get_prop.object)?;
+                    let chunk = &mut self.functions.last_mut().unwrap().chunk;
+                    if chunk.tuple_projection_owner.get_or_insert_with(|| owner.clone()) != &owner {
+                        return Err(CompilerError::Message("conflicting Tuple projection owners".into()));
+                    }
+                    self.emit(Bytecode::GetTupleSlot { labeled, index }, get_prop.range);
+                    return Ok(());
+                }
                 let interpolation_site = get_prop.interpolation_site;
                 let carrier_site = interpolation_site.map_or_else(
                     || crate::modules::semantic_lowering::CallEnvironmentSite::source_range(get_prop.range),
@@ -1775,8 +1975,9 @@ impl<'vm> Compiler<'vm> {
                             .map(|(_, spec)| spec.clone())
                     })
                 {
+                    let index = checked_product_slot(logical_index, get_prop.range)?;
                     self.compile_expr(get_prop.object)?;
-                    self.emit(Bytecode::GetDataComponent(logical_index as u16), get_prop.range);
+                    self.emit(Bytecode::GetDataComponent(index), get_prop.range);
                     return Ok(());
                 }
                 if get_prop.property_range.is_some()
@@ -1787,21 +1988,23 @@ impl<'vm> Compiler<'vm> {
                             .map(|(_, spec)| spec.clone())
                     })
                 {
+                    let index = checked_product_slot(logical_index, get_prop.range)?;
                     self.compile_expr(get_prop.object)?;
-                    self.emit(Bytecode::GetDataProductSlot(logical_index as u16), get_prop.range);
+                    self.emit(Bytecode::GetDataProductSlot(index), get_prop.range);
                     return Ok(());
                 }
-                self.check_bounded_property(&get_prop.property, &get_prop.object, get_prop.range)?;
+                let name = get_prop.property.name().ok_or(CompilerError::MissingDataLoweringSemantics(get_prop.range))?;
+                self.check_bounded_property(name, &get_prop.object, get_prop.range)?;
                 // `super.prop` is a zero-arg super send (U-INH §3.4); the
                 // getter/no-arg selector is the bare property name, matching the
                 // ordinary getter dispatch below.
                 if matches!(&get_prop.object, Expr::SuperVar { .. }) {
-                    let selector_sym = self.vm.interner.intern(&get_prop.property);
+                    let selector_sym = self.vm.interner.intern(name);
                     return self.compile_super_send(selector_sym, Vec::new(), 0, get_prop.range);
                 }
                 let is_class_side = self.is_class_side_invocation(get_prop.range, interpolation_site);
                 self.compile_invocation_receiver(get_prop.object, is_class_side)?;
-                let selector_sym = self.vm.interner.intern(&get_prop.property);
+                let selector_sym = self.vm.interner.intern(name);
                 let selector_idx = self.add_constant(Value::symbol(selector_sym), get_prop.range)?;
                 if !self.emit_proven_invoke_at_site(0, selector_idx, get_prop.range, interpolation_site)? {
                     let site = interpolation_site.map_or_else(
@@ -1886,7 +2089,7 @@ impl<'vm> Compiler<'vm> {
                         },
                         six.range,
                     );
-                    self.attach_send_site_at_range(six.range);
+                    self.attach_send_site_at_range(six.range)?;
                     self.emit(Bytecode::Pop, six.range);
                     self.emit(Bytecode::GetLocal(rhs_slot), six.range);
                     self.release_pack_scratch_from(receiver_slot, 3, six.range);
@@ -2006,23 +2209,6 @@ impl<'vm> Compiler<'vm> {
                 // `Symbol` as the selector a `move(_,to:)` method definition
                 // registers (ADR-0012).
                 let canonical = match symbol_expr.kind {
-                    SymbolLiteralKind::Name(name) => name,
-                    SymbolLiteralKind::Selector { name, labels } => {
-                        let arity = checked_send_arity("pinned selector", labels.len(), range)?;
-                        encode_selector(&name, &labels, SignatureKind::Method(arity))
-                    }
-                    SymbolLiteralKind::Subscript { labels, setter } => {
-                        let arity = checked_send_arity("pinned subscript selector", labels.len(), range)?;
-                        encode_selector(
-                            "[]",
-                            &labels,
-                            if setter {
-                                SignatureKind::SubscriptSet(arity)
-                            } else {
-                                SignatureKind::SubscriptGet(arity)
-                            },
-                        )
-                    }
                     SymbolLiteralKind::Pattern(pattern) => {
                         let normalized = SelectorSpecSyntax::Pattern(pattern)
                             .normalize()
@@ -2032,6 +2218,8 @@ impl<'vm> Compiler<'vm> {
                         };
                         pattern.encode()
                     }
+                    kind => telos_ast::selector::exact_symbol_spelling(&kind)
+                        .map_err(|error| CompilerError::Message(format!("invalid exact Symbol at {range:?}: {error}")))?,
                 };
                 let sym = self.vm.interner.intern(&canonical);
                 let idx = self.add_constant(Value::symbol(sym), range)?;
@@ -2043,6 +2231,20 @@ impl<'vm> Compiler<'vm> {
                     let idx = self.add_constant(Value::unit(), tuple_expr.range)?;
                     self.emit(Bytecode::Constant(idx), tuple_expr.range);
                     return Ok(());
+                }
+                let checked_tuple = self
+                    .lowering()
+                    .and_then(|lowering| lowering.tuple_constructions.get(&tuple_expr.range))
+                    .cloned()
+                    .ok_or_else(|| CompilerError::Message(format!(
+                        "missing checked Tuple construction authority at {:?}",
+                        tuple_expr.range
+                    )))?;
+                if checked_tuple.source_range != tuple_expr.range || checked_tuple.contributions.len() != tuple_expr.entries.len() {
+                    return Err(CompilerError::Message(format!(
+                        "stale checked Tuple construction authority at {:?}",
+                        tuple_expr.range
+                    )));
                 }
                 if let Some(spec) = self.lowering().and_then(|lowering| lowering.anonymous_products.get(&tuple_expr.range)).cloned() {
                     let spec_idx = self
@@ -2061,12 +2263,16 @@ impl<'vm> Compiler<'vm> {
                     self.emit(Bytecode::BuildStaticTuple { spec: spec_idx }, tuple_expr.range);
                     return Ok(());
                 }
-                let dynamic = tuple_expr.entries.iter().any(|entry| {
+                let dynamic = checked_tuple.contributions.iter().any(|contribution| {
                     matches!(
-                        entry,
-                        TupleLiteralEntry::Expand { .. }
-                            | TupleLiteralEntry::Labeled {
-                                label: ProductLabel::Computed { .. },
+                        contribution,
+                        telos_semantic::checker::TupleConstructionContribution::Expand { .. }
+                            | telos_semantic::checker::TupleConstructionContribution::Labeled {
+                                label: telos_semantic::checker::TupleConstructionLabelEvidence::Runtime { .. }
+                                    | telos_semantic::checker::TupleConstructionLabelEvidence::Exact {
+                                        key_expression: Some(_),
+                                        ..
+                                    },
                                 ..
                             }
                     )
@@ -2076,33 +2282,68 @@ impl<'vm> Compiler<'vm> {
                     self.emit(Bytecode::NewArgumentPack, tuple_expr.range);
                     self.emit(Bytecode::SetLocal(builder_slot), tuple_expr.range);
                     self.emit(Bytecode::Pop, tuple_expr.range);
-                    for entry in tuple_expr.entries {
-                        match entry {
-                            TupleLiteralEntry::Positional { expr, range } => {
+                    for (entry, contribution) in tuple_expr.entries.into_iter().zip(checked_tuple.contributions.iter()) {
+                        match (entry, contribution) {
+                            (
+                                TupleLiteralEntry::Positional { expr, range },
+                                telos_semantic::checker::TupleConstructionContribution::Positional { .. },
+                            ) => {
                                 self.compile_expr(expr)?;
                                 self.emit(Bytecode::GetLocal(builder_slot), range);
                                 self.emit(Bytecode::PackPushPositional, range);
                             }
-                            TupleLiteralEntry::Labeled { label, value, range } => match label {
-                                ProductLabel::Static { symbol, .. } => {
-                                    let sym = self.canonical_symbol(symbol, range)?;
-                                    let idx = self.add_constant(Value::symbol(sym), range)?;
-                                    self.emit(Bytecode::GetLocal(builder_slot), range);
-                                    self.emit(Bytecode::PackReserveStaticLabel(idx), range);
-                                    self.compile_expr(value)?;
-                                    self.emit(Bytecode::GetLocal(builder_slot), range);
-                                    self.emit(Bytecode::PackFillReservedLabel, range);
-                                }
-                                ProductLabel::Computed { expr, .. } => {
-                                    self.compile_expr(*expr)?;
-                                    self.emit(Bytecode::GetLocal(builder_slot), range);
-                                    self.emit(Bytecode::PackReserveComputedLabel, range);
-                                    self.compile_expr(value)?;
-                                    self.emit(Bytecode::GetLocal(builder_slot), range);
-                                    self.emit(Bytecode::PackFillReservedLabel, range);
-                                }
-                            },
-                            TupleLiteralEntry::Expand { mode, expr, range } => match mode {
+                            (
+                                TupleLiteralEntry::Labeled {
+                                    label: ProductLabel::Static { .. },
+                                    value,
+                                    range,
+                                },
+                                telos_semantic::checker::TupleConstructionContribution::Labeled {
+                                    label: telos_semantic::checker::TupleConstructionLabelEvidence::Exact {
+                                        symbol,
+                                        key_expression: None,
+                                    },
+                                    ..
+                                },
+                            ) => {
+                                let sym = self.vm.interner.intern(symbol.as_ref());
+                                let idx = self.add_constant(Value::symbol(sym), range)?;
+                                self.emit(Bytecode::GetLocal(builder_slot), range);
+                                self.emit(Bytecode::PackReserveStaticLabel(idx), range);
+                                self.compile_expr(value)?;
+                                self.emit(Bytecode::GetLocal(builder_slot), range);
+                                self.emit(Bytecode::PackFillReservedLabel, range);
+                            }
+                            (
+                                TupleLiteralEntry::Labeled {
+                                    label: ProductLabel::Computed { expr, .. },
+                                    value,
+                                    range,
+                                },
+                                telos_semantic::checker::TupleConstructionContribution::Labeled { label, .. },
+                            ) if matches!(
+                                label,
+                                telos_semantic::checker::TupleConstructionLabelEvidence::Runtime { .. }
+                                    | telos_semantic::checker::TupleConstructionLabelEvidence::Exact {
+                                        key_expression: Some(_),
+                                        ..
+                                    }
+                            ) => {
+                                // The key executes before payload reservation/fill exactly as checked.
+                                self.compile_expr(*expr)?;
+                                self.emit(Bytecode::GetLocal(builder_slot), range);
+                                self.emit(Bytecode::PackReserveComputedLabel, range);
+                                self.compile_expr(value)?;
+                                self.emit(Bytecode::GetLocal(builder_slot), range);
+                                self.emit(Bytecode::PackFillReservedLabel, range);
+                            }
+                            (
+                                TupleLiteralEntry::Expand { mode, expr, range },
+                                telos_semantic::checker::TupleConstructionContribution::Expand {
+                                    mode: checked_mode,
+                                    ..
+                                },
+                            ) if mode == *checked_mode => match mode {
                                 telos_ast::ast::ExpansionMode::Positional => {
                                     self.compile_positional_expansion(PositionalExpansionTarget::ArgumentPack { builder_slot }, expr, range)?;
                                 }
@@ -2117,6 +2358,12 @@ impl<'vm> Compiler<'vm> {
                                     self.emit(Bytecode::PackExpandComplete, range);
                                 }
                             },
+                            _ => {
+                                return Err(CompilerError::Message(format!(
+                                    "Tuple AST no longer matches checked construction authority at {:?}",
+                                    tuple_expr.range
+                                )));
+                            }
                         }
                     }
                     self.emit(Bytecode::GetLocal(builder_slot), tuple_expr.range);
@@ -2124,23 +2371,44 @@ impl<'vm> Compiler<'vm> {
                     self.release_pack_scratch_from(builder_slot, 1, tuple_expr.range);
                     return Ok(());
                 }
-                let positional = tuple_expr
-                    .entries
+                let positional_count = checked_tuple
+                    .contributions
                     .iter()
-                    .filter(|entry| matches!(entry, TupleLiteralEntry::Positional { .. }))
+                    .filter(|contribution| matches!(
+                        contribution,
+                        telos_semantic::checker::TupleConstructionContribution::Positional { .. }
+                    ))
                     .count();
-                let labeled = tuple_expr.entries.len() - positional;
-                let positional = checked_product_count("Tuple positional lane", positional, tuple_expr.range)?;
-                let labeled = checked_product_count("Tuple labeled lane", labeled, tuple_expr.range)?;
-                let mut seen = std::collections::HashSet::new();
-                for entry in tuple_expr.entries {
-                    match entry {
-                        TupleLiteralEntry::Positional { expr, .. } => self.compile_expr(expr)?,
-                        TupleLiteralEntry::Labeled { label, value, range } => {
-                            self.compile_product_label(label, &mut seen, range)?;
+                let labeled_count = checked_tuple.contributions.len() - positional_count;
+                let positional = checked_product_count("Tuple positional lane", positional_count, tuple_expr.range)?;
+                let labeled = checked_product_count("Tuple labeled lane", labeled_count, tuple_expr.range)?;
+                for (entry, contribution) in tuple_expr.entries.into_iter().zip(checked_tuple.contributions.iter()) {
+                    match (entry, contribution) {
+                        (
+                            TupleLiteralEntry::Positional { expr, .. },
+                            telos_semantic::checker::TupleConstructionContribution::Positional { .. },
+                        ) => self.compile_expr(expr)?,
+                        (
+                            TupleLiteralEntry::Labeled { value, range, .. },
+                            telos_semantic::checker::TupleConstructionContribution::Labeled {
+                                label: telos_semantic::checker::TupleConstructionLabelEvidence::Exact {
+                                    symbol,
+                                    key_expression: None,
+                                },
+                                ..
+                            },
+                        ) => {
+                            let sym = self.vm.interner.intern(symbol.as_ref());
+                            let idx = self.add_constant(Value::symbol(sym), range)?;
+                            self.emit(Bytecode::Constant(idx), range);
                             self.compile_expr(value)?;
                         }
-                        TupleLiteralEntry::Expand { range, .. } => return Err(CompilerError::PackExpansionNotYetSupported(range)),
+                        _ => {
+                            return Err(CompilerError::Message(format!(
+                                "non-dynamic Tuple plan contains dynamic contribution at {:?}",
+                                tuple_expr.range
+                            )));
+                        }
                     }
                 }
                 self.emit(Bytecode::BuildTuple { positional, labeled }, tuple_expr.range);
@@ -2682,7 +2950,7 @@ impl<'vm> Compiler<'vm> {
                         self.emit_self(range);
                         let selector_idx = self.add_constant(Value::symbol(name_sym), range)?;
                         self.emit(Bytecode::Invoke(0, selector_idx), range);
-                        self.attach_send_site_at_range(range);
+                        self.attach_send_site_at_range(range)?;
                     }
                 }
             }
@@ -2716,7 +2984,7 @@ impl<'vm> Compiler<'vm> {
                     })
                 });
                 if let Some(index) = component_index {
-                    let index = u16::try_from(index).map_err(|_| CompilerError::Message("data component index exceeds bytecode limit".into()))?;
+                    let index = checked_product_slot(index, range)?;
                     self.emit_self(range);
                     self.emit(Bytecode::GetDataComponent(index), range);
                     return Ok(());
@@ -2814,7 +3082,7 @@ impl<'vm> Compiler<'vm> {
                             let selector_sym = self.vm.interner.intern(&selector);
                             let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
                             self.emit(Bytecode::Invoke(1, selector_idx), range);
-                            self.attach_send_site_at_range(range);
+                            self.attach_send_site_at_range(range)?;
                         } else {
                             self.compile_expr(assign_expr.value)?;
                             let name_idx = self.add_constant(Value::symbol(name_sym), range)?;
@@ -3208,11 +3476,16 @@ impl<'vm> Compiler<'vm> {
                 });
 
                 if let Some(AssociatedLoweringSpec::ConstructData {
-                    constructor: _,
+                    constructor,
                     arity,
                     construction,
                 }) = spec
                 {
+                    if self.intrinsic_runtime_constructor_owner(&constructor)
+                        == Some(telos_semantic::declarations::IntrinsicRuntimeOwner::Record)
+                    {
+                        return self.compile_structural_record_construction(record_expr.entries, record_expr.range);
+                    }
                     // Evaluate in source order; the executable product maps to logical component order.
                     for entry in &record_expr.entries {
                         self.compile_expr(entry.value.clone())?;
@@ -3450,7 +3723,7 @@ impl<'vm> Compiler<'vm> {
                     } else {
                         self.emit(Bytecode::Invoke(arity, selector), fallback.source_range);
                     }
-                    self.attach_send_site_semantics(site);
+                    self.attach_send_site_semantics(site)?;
                     let jump_ip = self.chunk_len();
                     let offset = fallback.continuation_ip as i32 - (jump_ip as i32 + 1);
                     self.emit(Bytecode::Jump(offset), fallback.source_range);
@@ -4078,26 +4351,8 @@ impl<'vm> Compiler<'vm> {
     }
 
     fn canonical_symbol(&mut self, kind: SymbolLiteralKind, range: SourceRange) -> Result<crate::interner::Symbol, CompilerError> {
-        let canonical = match kind {
-            SymbolLiteralKind::Name(name) => name,
-            SymbolLiteralKind::Selector { name, labels } => {
-                let arity = checked_send_arity("symbol selector", labels.len(), range)?;
-                encode_selector(&name, &labels, SignatureKind::Method(arity))
-            }
-            SymbolLiteralKind::Subscript { labels, setter } => {
-                let arity = checked_send_arity("symbol subscript selector", labels.len(), range)?;
-                encode_selector(
-                    "[]",
-                    &labels,
-                    if setter {
-                        SignatureKind::SubscriptSet(arity)
-                    } else {
-                        SignatureKind::SubscriptGet(arity)
-                    },
-                )
-            }
-            SymbolLiteralKind::Pattern(_) => return Err(CompilerError::Message("selector patterns are not product labels".into())),
-        };
+        let canonical = telos_ast::selector::exact_symbol_spelling(&kind)
+            .map_err(|error| CompilerError::Message(format!("invalid product label at {range:?}: {error}")))?;
         Ok(self.vm.interner.intern(&canonical))
     }
 

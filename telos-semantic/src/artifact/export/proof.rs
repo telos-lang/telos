@@ -848,7 +848,7 @@ class Test {
         let mut types = TypeExportContext::new(&snapshot.store, crate::metadata::stable_identity::StableIdentityContext::new(&projects));
         crate::artifact::roots::register_callable_analysis_roots(&mut types, callable, &snapshot.store).unwrap();
         types.close_graph(&snapshot.store, &limits).unwrap();
-        let record = export_callable_analysis_record(&callable.callable, callable, &authorities, &types, &snapshot.store, &limits).unwrap();
+        let record = export_callable_analysis_record(&callable.callable, callable, &authorities, &types, &snapshot.store, Some(&snapshot.data_semantics), &limits).unwrap();
         record.validate_proof_graph(&limits).unwrap();
         let graph = types.project_graph(&snapshot.store, &limits).unwrap();
         let (_fresh_store, relocation) = crate::types::TypeStore::import_type_graph(&graph, &limits).unwrap();
@@ -966,7 +966,7 @@ class Eval { eval<T>(_ value: Expr<T>) -> Int { match value { Expr::Wrap(Inner::
             crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_2),
         )
         .unwrap();
-        let full_record = export_callable_analysis_record(&callable.callable, callable, &authorities, &full_types, &snapshot.store, &limits).unwrap();
+        let full_record = export_callable_analysis_record(&callable.callable, callable, &authorities, &full_types, &snapshot.store, Some(&snapshot.data_semantics), &limits).unwrap();
         let full_graph = full_types.project_graph(&snapshot.store, &limits).unwrap();
         let contracts = export_structural_primary_contracts(
             &full_types,
@@ -986,7 +986,7 @@ class Eval { eval<T>(_ value: Expr<T>) -> Int { match value { Expr::Wrap(Inner::
         );
         crate::artifact::roots::register_callable_analysis_roots(&mut types, callable, &snapshot.store).unwrap();
         types.close_graph(&snapshot.store, &limits).unwrap();
-        let record = export_callable_analysis_record(&callable.callable, callable, &authorities, &types, &snapshot.store, &limits).unwrap();
+        let record = export_callable_analysis_record(&callable.callable, callable, &authorities, &types, &snapshot.store, Some(&snapshot.data_semantics), &limits).unwrap();
         record.validate_proof_graph(&limits).unwrap();
         let graph = types.project_graph(&snapshot.store, &limits).unwrap();
         let (_fresh_store, relocation) = crate::types::TypeStore::import_type_graph(&graph, &limits).unwrap();

@@ -364,7 +364,8 @@ fn analyze_non_binary_expr(expr: &Expr, context: &AdvisoryExpressionContext<'_>)
         Expr::GetProperty(property) => {
             let object = analyze_expr(&property.object, context);
             if let Some(resolve) = context.resolve_module_member
-                && let Some(shape) = resolve(&object.shape, &property.property)
+                && let Some(name) = property.property.name()
+                && let Some(shape) = resolve(&object.shape, name)
             {
                 return compiler_shape_fact(context, shape, property.range);
             }

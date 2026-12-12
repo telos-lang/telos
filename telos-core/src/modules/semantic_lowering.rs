@@ -345,6 +345,7 @@ pub enum AssociatedLoweringSpec {
     /// Exact projection of a specialization-only product slot. This has no
     /// declaration component identity and bypasses declaration-slot mapping.
     GetDataProductSlot { logical_index: u32 },
+    GetTupleSlot { labeled: bool, index: u32, owner: Arc<telos_type_meta::identity::StableCallableRef> },
     /// Direct resolved behavioral call (no hierarchy walk, no dNU).
     InvokeResolvedAssociated { target: ExecutableInvocationTarget, arity: u8 },
     /// Exact behavioral member reification as BoundMethod.
@@ -2138,6 +2139,8 @@ pub struct ModuleLoweringSemantics {
     pub runtime_intrinsics: BTreeMap<RuntimeIntrinsicSiteKey, RuntimeIntrinsicLoweringSpec>,
     /// Read safety classifications for binding reads published by static flow analysis.
     pub binding_read_safeties: BTreeMap<SourceRange, telos_semantic::checker::flow::BindingReadSafety>,
+    pub(crate) tuple_key_producers: BTreeMap<CallEnvironmentSite, crate::chunk::tuple_sequence::KeyProducer>,
+    pub(crate) tuple_result_reads: BTreeMap<SourceRange, Arc<[crate::chunk::tuple_sequence::LocalRead]>>,
     pub type_form_values: BTreeMap<SourceRange, RuntimeTypeFormValueSpec>,
     /// Exact compiler-owned first-class TypeForm operations selected by
     /// semantic checking. Runtime lowering consumes this exact-call authority;
@@ -2146,6 +2149,9 @@ pub struct ModuleLoweringSemantics {
     /// Checked class-side call sites, including ordinary dispatch.
     pub class_side_type_form_calls: BTreeSet<CallEnvironmentSite>,
     pub anonymous_products: BTreeMap<SourceRange, Arc<AnonymousProductConstructionLoweringSpec>>,
+    /// Checker-issued source-ordered Tuple construction authority. Runtime code generation
+    /// consumes this product and uses the AST only to locate the already-authorized operands.
+    pub tuple_constructions: BTreeMap<SourceRange, Arc<telos_semantic::checker::TupleConstructionResolution>>,
     /// Canonical contextual algebraic realization facts keyed by their AST
     /// source range. The compiler consumes these without repeating semantic
     /// capability discovery.
@@ -2879,9 +2885,12 @@ impl ModuleLoweringSemantics {
             bilateral_plans: BTreeMap::new(),
             runtime_intrinsics: BTreeMap::new(),
             binding_read_safeties: BTreeMap::new(),
+            tuple_key_producers: BTreeMap::new(),
+            tuple_result_reads: BTreeMap::new(),
             type_form_values: BTreeMap::new(),
             class_side_type_form_calls: BTreeSet::new(),
             anonymous_products: BTreeMap::new(),
+            tuple_constructions: BTreeMap::new(),
             contextual_realizations: BTreeMap::new(),
             pack_constructions: BTreeSet::new(),
             call_environment_recipes: BTreeMap::new(),
@@ -2946,6 +2955,8 @@ pub enum ProjectionError {
     UnsupportedContextualRealizationEvidence(&'static str),
     #[error("data type metadata projection failed: {0}")]
     DataTypeMetadata(String),
+    #[error("mandatory Tuple at result has no exact executable site at {0:?}")]
+    MissingMandatoryTupleAtSite(ExpressionId),
     #[error("ambiguous lowering site attachment at {0:?}")]
     AmbiguousLoweringSiteAttachment(LoweringSite),
     #[error("ambiguous constructor super-initializer attachment at {0:?}")]
@@ -3887,6 +3898,8 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
     }
 
     let mut binding_read_safeties = BTreeMap::new();
+    let mut tuple_result_reads = BTreeMap::new();
+    let mut tuple_key_producers = BTreeMap::new();
     for (_, analysis) in module_analyses {
         for expr in analysis.expressions.values() {
             if let Some(safety) = expr.binding_read_safety {
@@ -4209,7 +4222,7 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
             {
                 return Err(ProjectionError::MissingFieldLayout(Box::new(field.clone()), Box::new(field.variant.clone())));
             }
-            let (kind, spec) = project_associated_resolution(resolution, snapshot, projects, runtime_data_type_roots)?;
+            let (kind, spec) = project_associated_resolution(resolution, snapshot, projects, runtime_data_type_roots, Some(&analysis.callable))?;
             let site = LoweringSite::new(source_id.clone(), range, kind);
 
             if let Some(previous) = associated.get(&site) {
@@ -4344,6 +4357,8 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                 },
             );
         }
+        let tuple_ordinals = std::cell::OnceCell::new();
+        let tuple_reads = std::cell::OnceCell::<Arc<[crate::chunk::tuple_sequence::LocalRead]>>::new();
         // Family-valued expressions
         for expression in analysis.expressions.values() {
             if let Some(intrinsic) = expression.bottom_intrinsic {
@@ -4351,7 +4366,9 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
             }
             if let Some(boundary) = expression.call_boundary.as_ref() {
                 project_send_site(
+                    &tuple_ordinals,
                     expression,
+                    analysis,
                     boundary,
                     snapshot,
                     projects,
@@ -4359,6 +4376,25 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                     &mut send_sites,
                     &mut checked_send_site_types,
                 )?;
+            }
+            if expression.tuple_at_source_observation.as_ref().is_some_and(|row| row.requires_executable_result())
+                && !send_sites.get(&CallEnvironmentSite::for_expression(expression)).and_then(|site| site.tuple_at())
+                    .is_some_and(|at| at.mandatory && at.owner.as_ref() == &telos_semantic::metadata::stable_identity::to_stable_callable_with_context(&analysis.callable, &telos_semantic::metadata::stable_identity::StableIdentityContext::new(projects)))
+            {
+                return Err(ProjectionError::MissingMandatoryTupleAtSite(expression.id));
+            }
+            if expression.tuple_at_source_observation.as_ref().is_some_and(|row| row.requires_executable_result()) {
+                let producer = expression.tuple_at_source_observation.as_deref().and_then(crate::chunk::tuple_sequence::KeyProducer::checked)
+                    .ok_or(ProjectionError::MissingMandatoryTupleAtSite(expression.id))?;
+                tuple_key_producers.insert(CallEnvironmentSite::for_expression(expression), producer);
+                if tuple_reads.get().is_none() {
+                    let signature = snapshot.callable_signatures.get(&analysis.callable)
+                        .ok_or(ProjectionError::MissingMandatoryTupleAtSite(expression.id))?;
+                    let reads = crate::chunk::tuple_sequence::local_reads(analysis, signature.parameters.len())
+                        .ok_or(ProjectionError::MissingMandatoryTupleAtSite(expression.id))?;
+                    let _ = tuple_reads.set(reads.into());
+                }
+                tuple_result_reads.insert(expression.range, tuple_reads.get().unwrap().clone());
             }
             if let Some(specialization) = expression.call_specialization.as_ref()
                 && proxy_creation_evidence_parameter(&specialization.callable).is_some()
@@ -4661,8 +4697,9 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
         }
     }
 
+    let tuple_constructions = project_tuple_constructions(module_analyses)?;
     let anonymous_products = source_program
-        .map(|program| project_anonymous_products(module, snapshot, program, runtime_type_roots, module_analyses))
+        .map(|program| project_anonymous_products(module, snapshot, program, runtime_type_roots, module_analyses, &tuple_constructions))
         .unwrap_or_default();
     let type_form_values = project_type_form_values(module, snapshot, projects, runtime_data_type_roots, module_analyses);
     let runtime_type_form_operations = project_runtime_type_form_operations(module_analyses);
@@ -4912,9 +4949,12 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
         bilateral_plans,
         runtime_intrinsics,
         binding_read_safeties,
+        tuple_result_reads,
+        tuple_key_producers,
         type_form_values,
         class_side_type_form_calls,
         anonymous_products,
+        tuple_constructions,
         contextual_realizations,
         pack_constructions,
         call_environment_recipes: runtime_call_environment_recipes.clone(),
@@ -5018,6 +5058,7 @@ fn project_call_boundary_send_site(
                     (Some(&arg_root), Some(&res_root)) => Some(crate::chunk::ProvenCallSiteSpec {
                         arguments: runtime_type_recipe_for(&snapshot.store, arguments, arg_root),
                         result: runtime_type_recipe_for(&snapshot.store, result, res_root),
+                        tuple_at: None,
                     }),
                     _ => None,
                 },
@@ -5055,7 +5096,9 @@ fn project_call_boundary_send_site(
 /// failing closed whenever a Checked contract cannot be projected or two
 /// analyses of the same site disagree.
 fn project_send_site(
+    tuple_ordinals: &std::cell::OnceCell<Option<telos_semantic::artifact::export::CallableAnalysisIdentityOrdinals>>,
     expression: &telos_semantic::checker::analysis::ExpressionAnalysis,
+    analysis: &telos_semantic::checker::analysis::CallableAnalysis,
     boundary: &telos_semantic::caller_contract::CallBoundaryAnalysis,
     snapshot: &SemanticSnapshot,
     projects: &telos_modules::ProjectUniverse,
@@ -5086,9 +5129,82 @@ fn project_send_site(
             }
         },
     }
-    let projected = project_call_boundary_send_site(caller_surface, boundary, snapshot, projects, runtime_data_type_roots)?;
+    let mut projected = project_call_boundary_send_site(caller_surface, boundary, snapshot, projects, runtime_data_type_roots)?;
+    if let crate::chunk::ExecutableSendSite::Proven { caller_contract: Some(contract), .. } = &mut projected {
+        if let Some(at) = project_tuple_at_literal_site(tuple_ordinals, expression, analysis, snapshot, projects, runtime_data_type_roots) {
+            // Both the mandatory and optional profiles use the already
+            // published closed result, never the pre-normalization boundary projection.
+            contract.result = at.recipes.result;
+            contract.tuple_at = Some(at);
+        }
+    }
+    if expression.tuple_at_source_observation.as_ref().is_some_and(|row| row.requires_executable_result())
+        && projected.tuple_at().is_none()
+    {
+        return Err(ProjectionError::MissingMandatoryTupleAtSite(expression.id));
+    }
+    if send_sites.get(&site).and_then(|row| row.tuple_at()).is_some_and(|at| at.mandatory)
+        && send_sites.get(&site) != Some(&projected)
+    {
+        return Err(ProjectionError::AmbiguousSendSite(site));
+    }
     send_sites.insert(site, projected);
     Ok(())
+}
+
+/// Project only the narrow producer profile, initially when the existing
+/// published result already equals the candidate. The compiler then checks
+/// the actual emitted operand instructions before attaching the descriptor.
+fn project_tuple_at_literal_site(
+    tuple_ordinals: &std::cell::OnceCell<Option<telos_semantic::artifact::export::CallableAnalysisIdentityOrdinals>>,
+    expression: &telos_semantic::checker::analysis::ExpressionAnalysis,
+    analysis: &telos_semantic::checker::analysis::CallableAnalysis,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+    roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+) -> Option<crate::chunk::TupleAtLiteralSiteSpec> {
+    use telos_semantic::core_surface::tuple_calls::{tuple_at_literal_parameter_profile, TupleAtEvidenceOrigin};
+    let observation = expression.tuple_at_source_observation.as_ref()?;
+    if analysis.expressions.len() != 3 && !observation.requires_executable_result() { return None; }
+    if observation.evidence_origin() != TupleAtEvidenceOrigin::CheckedSource { return None; }
+    let receiver = analysis.expressions.get(&observation.receiver_expression())?;
+    let key = analysis.expressions.get(&observation.key_expression())?;
+    let binding = analysis.bindings.get(&receiver.binding_read?)?;
+    let caller = snapshot.callable_signatures.get(&analysis.callable)?;
+    let (receiver_slot, literal, result) = tuple_at_literal_parameter_profile(&snapshot.store, observation, receiver, key, binding, caller)?;
+    if expression.knowledge.ty() != Some(result.result()) { return None; }
+    let ordinals = tuple_ordinals.get_or_init(|| {
+        telos_semantic::artifact::export::callable_analysis_identity_ordinals(&analysis.callable, analysis).ok()
+    }).as_ref()?;
+    let recipe = |ty| roots.get(&ty).copied().map(|root| runtime_type_recipe_for(&snapshot.store, ty, root));
+    Some(crate::chunk::TupleAtLiteralSiteSpec {
+        owner: std::sync::Arc::new(telos_semantic::metadata::stable_identity::to_stable_callable_with_context(&analysis.callable, &telos_semantic::metadata::stable_identity::StableIdentityContext::new(projects))),
+        mandatory: observation.requires_executable_result(),
+        expression: ordinals.expression(expression.id)?,
+        receiver_slot,
+        literal,
+        recipes: crate::primitive::tuple::TupleAtCheckedResultRecipes {
+            receiver: recipe(observation.receiver())?,
+            key_term: *roots.get(&observation.key_term()?)?,
+            payload: recipe(result.payload())?,
+            result: recipe(result.result())?,
+        },
+    })
+}
+
+pub(super) fn collect_tuple_at_literal_roots(
+    expression: &telos_semantic::checker::analysis::ExpressionAnalysis,
+    roots: &mut BTreeSet<TypeId>,
+) {
+    use telos_semantic::core_surface::tuple_calls::{TupleAtSourceKey, TupleAtKeyOrigin};
+    use telos_semantic::types::tuple_calculus::Observation;
+    let Some(observation) = &expression.tuple_at_source_observation else { return; };
+    if !observation.requires_executable_result() && !matches!(observation.key(), TupleAtSourceKey::Exact { origin: TupleAtKeyOrigin::Literal, .. }) { return; }
+    let Some(Observation::Resolved(result)) = observation.result() else { return; };
+    if expression.knowledge.ty() != Some(result.result()) { return; }
+    if let Some(key) = observation.key_term() {
+        roots.extend([observation.receiver(), key, result.payload(), result.result()]);
+    }
 }
 
 fn project_bilateral_send_sites(
@@ -7771,10 +7887,8 @@ enum AnonymousProductSource {
 
 fn static_product_label(label: &telos_ast::ast::ProductLabel) -> Option<Box<str>> {
     match label {
-        telos_ast::ast::ProductLabel::Static {
-            symbol: telos_ast::ast::SymbolLiteralKind::Name(name),
-            ..
-        } => Some(name.clone().into_boxed_str()),
+        telos_ast::ast::ProductLabel::Static { symbol, .. } =>
+            telos_ast::selector::exact_symbol_spelling(symbol).ok().map(String::into_boxed_str),
         _ => None,
     }
 }
@@ -7891,6 +8005,10 @@ fn collect_anonymous_product_expr<S: AstSiteSink>(expr: &telos_ast::ast::Expr, o
                     TupleLiteralEntry::Labeled { label, value, range } => {
                         let Some(label) = static_product_label(label) else {
                             eligible = false;
+                            if let telos_ast::ast::ProductLabel::Computed { expr, .. } = label {
+                                collect_anonymous_product_expr(expr, out);
+                            }
+                            collect_anonymous_product_expr(value, out);
                             continue;
                         };
                         labels.push(label);
@@ -8375,12 +8493,48 @@ fn canonical_pack_construction_ranges(module: &ModuleId, snapshot: &SemanticSnap
         .collect()
 }
 
+fn project_tuple_constructions(
+    module_analyses: &[(&telos_semantic::identity::CallableId, &Arc<telos_semantic::checker::CallableAnalysis>)],
+) -> Result<BTreeMap<SourceRange, Arc<telos_semantic::checker::TupleConstructionResolution>>, ProjectionError> {
+    let mut projected = BTreeMap::new();
+    for (_, analysis) in module_analyses {
+        for (expression_id, construction) in analysis.tuple_constructions.iter() {
+            if construction.source_expression != *expression_id {
+                return Err(ProjectionError::StaticDataProjection(
+                    "Tuple construction authority has mismatched expression identity".into(),
+                ));
+            }
+            let Some(expression) = analysis.expressions.get(expression_id) else {
+                return Err(ProjectionError::StaticDataProjection(
+                    "Tuple construction authority references a missing checked expression".into(),
+                ));
+            };
+            if expression.range != construction.source_range {
+                return Err(ProjectionError::StaticDataProjection(
+                    "Tuple construction authority has mismatched source coordinates".into(),
+                ));
+            }
+            let candidate = Arc::new(construction.clone());
+            if let Some(previous) = projected.insert(construction.source_range, candidate.clone())
+                && previous.as_ref() != candidate.as_ref()
+            {
+                return Err(ProjectionError::StaticDataProjection(format!(
+                    "conflicting Tuple construction authority at {:?}",
+                    construction.source_range
+                )));
+            }
+        }
+    }
+    Ok(projected)
+}
+
 fn project_anonymous_products(
     module: &ModuleId,
     snapshot: &SemanticSnapshot,
     program: &telos_ast::ast::Program,
     runtime_type_roots: &BTreeMap<SourceRange, RuntimeTypeRef>,
     module_analyses: &[(&telos_semantic::identity::CallableId, &Arc<telos_semantic::checker::CallableAnalysis>)],
+    tuple_constructions: &BTreeMap<SourceRange, Arc<telos_semantic::checker::TupleConstructionResolution>>,
 ) -> BTreeMap<SourceRange, Arc<AnonymousProductConstructionLoweringSpec>> {
     let mut sources = Vec::new();
     collect_anonymous_product_statements(&program.statements, &mut sources);
@@ -8421,9 +8575,45 @@ fn project_anonymous_products(
             RuntimeTypeRecipe::Closed(runtime_type)
         };
         let spec = if kind == 0 {
-            let AnonymousProductSource::Tuple { positional_len, labels, .. } = source else {
+            let AnonymousProductSource::Tuple { .. } = source else {
                 unreachable!()
             };
+            let Some(construction) = tuple_constructions.get(&range) else {
+                continue;
+            };
+            if construction.result_type != Some(type_id) || construction.contributions.len() != component_ranges.len() {
+                continue;
+            }
+            let mut positional_len = 0u32;
+            let mut labels = Vec::new();
+            let mut statically_layoutable = true;
+            for contribution in construction.contributions.iter() {
+                match contribution {
+                    telos_semantic::checker::TupleConstructionContribution::Positional { .. } => {
+                        let Some(next) = positional_len.checked_add(1) else {
+                            statically_layoutable = false;
+                            break;
+                        };
+                        positional_len = next;
+                    }
+                    telos_semantic::checker::TupleConstructionContribution::Labeled {
+                        label: telos_semantic::checker::TupleConstructionLabelEvidence::Exact {
+                            symbol,
+                            key_expression: None,
+                        },
+                        ..
+                    } => labels.push(symbol.clone()),
+                    _ => {
+                        // Computed labels must still execute their key expression, and
+                        // expansions require the checked builder path.
+                        statically_layoutable = false;
+                        break;
+                    }
+                }
+            }
+            if !statically_layoutable {
+                continue;
+            }
             let telos_semantic::types::store::TypeData::Tuple(tuple) = snapshot.store.get(type_id) else {
                 continue;
             };
@@ -9791,6 +9981,7 @@ fn project_associated_resolution(
     snapshot: &SemanticSnapshot,
     projects: &telos_modules::ProjectUniverse,
     runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+    caller: Option<&telos_semantic::identity::CallableId>,
 ) -> Result<(LoweringSiteKind, AssociatedLoweringSpec), ProjectionError> {
     match &resolution.kind {
         AssociatedResolutionKind::ExactValue { member, value_type } => {
@@ -9854,6 +10045,17 @@ fn project_associated_resolution(
                 AssociatedLoweringSpec::GetVariantSlot { field: field.clone(), slot },
             ))
         }
+        AssociatedResolutionKind::TupleProjection { slot, .. } => Ok((
+            LoweringSiteKind::AssociatedLookup,
+            AssociatedLoweringSpec::GetTupleSlot {
+                owner: Arc::new(telos_semantic::metadata::stable_identity::to_stable_callable_with_context(
+                    caller.ok_or(ProjectionError::StaticAssociatedResultInRuntimeContext)?,
+                    &telos_semantic::metadata::stable_identity::StableIdentityContext::new(projects),
+                )),
+                labeled: matches!(slot.lane, telos_semantic::types::store::TupleLane::Labeled),
+                index: slot.index,
+            },
+        )),
         AssociatedResolutionKind::DataExpansionField { logical_index, .. } => Ok((
             LoweringSiteKind::AssociatedLookup,
             AssociatedLoweringSpec::GetDataProductSlot { logical_index: *logical_index },
@@ -10481,7 +10683,7 @@ fn project_callable_reference_resolution(
             })
         }
         CallableReferenceResolutionKind::Associated(associated) => {
-            let (_, spec) = project_associated_resolution(associated, snapshot, projects, runtime_data_type_roots)?;
+            let (_, spec) = project_associated_resolution(associated, snapshot, projects, runtime_data_type_roots, None)?;
             match spec {
                 AssociatedLoweringSpec::MakeResolvedBoundMethod { target } => Ok(CallableReferenceLoweringSpec::MakeResolvedBoundMethod { target }),
                 AssociatedLoweringSpec::MakeVariantConstructorThunk {
@@ -12682,10 +12884,12 @@ mod tests {
             positional_expansions: Default::default(),
             known_invalid_positional_expansions: Default::default(),
             sequence_literals: Default::default(),
+            tuple_constructions: Default::default(),
             type_tests: Default::default(),
             existential_coercions: Default::default(),
             unreachable_statements: Default::default(),
             proof_predicates: Default::default(),
+            static_applications: Default::default(),
             associated_resolutions: Default::default(),
             callable_reference_resolutions: Default::default(),
             family_applications: Default::default(),
@@ -12806,10 +13010,12 @@ mod tests {
             positional_expansions: Default::default(),
             known_invalid_positional_expansions: Default::default(),
             sequence_literals: Default::default(),
+            tuple_constructions: Default::default(),
             type_tests: Default::default(),
             existential_coercions: Default::default(),
             unreachable_statements: Default::default(),
             proof_predicates: Default::default(),
+            static_applications: Default::default(),
             associated_resolutions: Default::default(),
             callable_reference_resolutions: Default::default(),
             family_applications: Default::default(),
@@ -13173,10 +13379,12 @@ fn mul_boxed(_ a: Boxed, _ b: Boxed) -> Boxed {
                 positional_expansions: Default::default(),
                 known_invalid_positional_expansions: Default::default(),
                 sequence_literals: Default::default(),
+                tuple_constructions: Default::default(),
                 type_tests: Default::default(),
                 existential_coercions: Default::default(),
                 unreachable_statements: Default::default(),
                 proof_predicates: Default::default(),
+                static_applications: Default::default(),
                 associated_resolutions: Default::default(),
                 callable_reference_resolutions: Default::default(),
                 family_applications: Default::default(),
@@ -13392,10 +13600,12 @@ fn mul_boxed(_ a: Boxed, _ b: Boxed) -> Boxed {
                 positional_expansions: Default::default(),
                 known_invalid_positional_expansions: Default::default(),
                 sequence_literals: Default::default(),
+                tuple_constructions: Default::default(),
                 type_tests: Default::default(),
                 existential_coercions: Default::default(),
                 unreachable_statements: Default::default(),
                 proof_predicates: Default::default(),
+                static_applications: Default::default(),
                 associated_resolutions: Default::default(),
                 callable_reference_resolutions: Default::default(),
                 family_applications: Default::default(),

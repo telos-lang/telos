@@ -496,6 +496,11 @@ impl Comparison<'_> {
                             scoped: None,
                         });
                     }
+                    // Match the canonical special forms used by the semantic
+                    // adapter. Other runtime specials remain opaque.
+                    RuntimeOverlayTypeNode::Special(name) if name.as_ref() == "Never" => TypeNode::Never,
+                    RuntimeOverlayTypeNode::Special(name) if name.as_ref() == "Any" => TypeNode::Any,
+                    RuntimeOverlayTypeNode::Special(name) if name.as_ref() == "Unit" => TypeNode::Unit,
                     RuntimeOverlayTypeNode::Special(name) => {
                         return Some(Projection {
                             shape: Shape::RuntimeSpecial(name.clone()),
@@ -757,6 +762,22 @@ fn map_type_children(form: &mut TypeNode, mut map: impl FnMut(&mut TypeNodeId)) 
                 map(node);
             }
         }
+        TypeNode::OpenTypePack { fixed, remainder } => {
+            for node in fixed {
+                map(node);
+            }
+            if let TupleRest::Typed(node) = remainder {
+                map(node);
+            }
+        }
+        TypeNode::OpenLabeledTypePack { fixed, remainder } => {
+            for element in fixed {
+                map(&mut element.element);
+            }
+            if let TupleRest::Typed(node) = remainder {
+                map(node);
+            }
+        }
         TypeNode::Tuple(elements) => {
             for element in elements {
                 map(&mut element.ty);
@@ -958,6 +979,22 @@ fn map_scoped_children(
         | ScopedTypeNode::TypePackConcat(nodes)
         | ScopedTypeNode::LabeledTypePackConcat(nodes) => {
             for node in nodes {
+                map(node);
+            }
+        }
+        ScopedTypeNode::OpenTypePack { fixed, remainder } => {
+            for node in fixed {
+                map(node);
+            }
+            if let TupleRest::Typed(node) = remainder {
+                map(node);
+            }
+        }
+        ScopedTypeNode::OpenLabeledTypePack { fixed, remainder } => {
+            for element in fixed {
+                map(&mut element.element);
+            }
+            if let TupleRest::Typed(node) = remainder {
                 map(node);
             }
         }
@@ -1367,6 +1404,24 @@ mod tests {
                 assert_eq!(equivalent(&context, &registry, overlay, base(pool, (j + 1) as u32)), i == j);
             }
         }
+    }
+
+    #[test]
+    fn canonical_special_identity_crosses_metadata_and_overlay() {
+        let mut registry = RuntimeTypingRegistry::new();
+        let pool = pool(&mut registry, vec![TypeNode::Never, TypeNode::Any, TypeNode::Unit, nominal("scalar", "Int")]);
+        let mut context = TypingContextData::new(Box::new([]));
+        let specials = ["Never", "Any", "Unit", "Other"].map(|name| context.overlay.type_ref(RuntimeOverlayTypeNode::Special(name.into())));
+        for (i, overlay) in specials.into_iter().enumerate() {
+            for j in 0..4 {
+                assert_eq!(equivalent(&context, &registry, overlay, base(pool, j)), i == j as usize && i < 3);
+                assert_eq!(equivalent(&context, &registry, base(pool, j), overlay), i == j as usize && i < 3);
+            }
+        }
+        let union = context.overlay.type_ref(RuntimeOverlayTypeNode::Union(Box::new([base(pool, 3), specials[0]])));
+        let intersection = context.overlay.type_ref(RuntimeOverlayTypeNode::Intersection(Box::new([base(pool, 3), specials[1]])));
+        assert!(equivalent(&context, &registry, union, base(pool, 3)));
+        assert!(equivalent(&context, &registry, intersection, base(pool, 3)));
     }
 
     #[test]

@@ -7826,6 +7826,12 @@ pub(crate) fn abi_erased_native_source_anchor_error(
     {
         return Some("source anchor does not match the unique required owner/side/selector ABI boundary".into());
     }
+    if record.owner() == UniverseKey::Tuple && record.selector() == "at(_)"
+        && (!record.surface.key.arm.is_empty()
+            || crate::core_surface::tuple_calls::tuple_callable_contract(store, &signature.callable, signature).is_none())
+    {
+        return Some("Tuple at native ABI requires the exact source-owned Int -> Option<Element> contract".into());
+    }
     None
 }
 
@@ -7852,6 +7858,40 @@ fn enum_root_bodyless_member_policy(
         // LANG006 retains bodyless Foreign as a semantic callable and makes
         // lowering fail explicitly at the unsupported binding boundary.
         ImplementationKind::Foreign => EnumRootBodylessMemberPolicy::ConcreteImplementation,
+    }
+}
+
+/// Bodyless non-enum inherent members are not requirements. A discovered
+/// source-owned native anchor must reach signature formation and exact ABI
+/// validation, rather than be rejected by the generic bodyless-member gate.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum InherentBodylessMemberPolicy {
+    SourceSignature,
+    CatalogOwnedNative,
+    Unsupported,
+}
+
+fn inherent_bodyless_member_policy(
+    implementation: telos_common::modifier::ImplementationKind,
+    has_native_anchor: bool,
+    has_typed_catalog_anchor: bool,
+    native_catalog_owns: bool,
+    classless_intrinsic_facade: bool,
+) -> InherentBodylessMemberPolicy {
+    use telos_common::modifier::ImplementationKind;
+    use InherentBodylessMemberPolicy::*;
+    if implementation == ImplementationKind::Native {
+        if has_native_anchor || has_typed_catalog_anchor {
+            return SourceSignature;
+        }
+        if native_catalog_owns {
+            return CatalogOwnedNative;
+        }
+    }
+    if classless_intrinsic_facade {
+        SourceSignature
+    } else {
+        Unsupported
     }
 }
 
@@ -8263,28 +8303,27 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                 }
             }
         } else if !is_exact_case {
-            if !syntax.has_body() && catalog_typed_record.is_none() {
-                if syntax.implementation() == telos_common::modifier::ImplementationKind::Native
-                    && (ctx.declarations.intrinsic_runtime_owner(target_owner.declaration()).is_some() || exact_catalog_row_owns)
-                    && native_anchor_record.is_none()
-                {
-                    // The canonical native surface catalog owns the checked
-                    // signature and dispatch descriptor. This impl declaration
-                    // is its source anchor unless the catalog explicitly marks
-                    // the host signature as ABI-erased.
-                    continue;
-                }
-                if !classless_intrinsic_native_facade {
-                    diagnostics.push(SemanticDiagnostic::error_in(
-                        ctx.current_module.clone(),
-                        DiagnosticCode::ImplBodylessMemberUnsupported,
-                        "bodyless member declarations in inherent impl blocks are not supported",
-                        syntax.range(),
-                    ));
-                    continue;
+            if !syntax.has_body() {
+                match inherent_bodyless_member_policy(
+                    syntax.implementation(),
+                    native_anchor_record.is_some(),
+                    catalog_typed_record.is_some(),
+                    ctx.declarations.intrinsic_runtime_owner(target_owner.declaration()).is_some() || exact_catalog_row_owns,
+                    classless_intrinsic_native_facade,
+                ) {
+                    InherentBodylessMemberPolicy::SourceSignature => {}
+                    InherentBodylessMemberPolicy::CatalogOwnedNative => continue,
+                    InherentBodylessMemberPolicy::Unsupported => {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            ctx.current_module.clone(),
+                            DiagnosticCode::ImplBodylessMemberUnsupported,
+                            "bodyless member declarations in inherent impl blocks are not supported",
+                            syntax.range(),
+                        ));
+                        continue;
+                    }
                 }
             }
-            // Otherwise: a typed source member published over an untyped catalog row.
             false
         } else {
             false
@@ -8545,6 +8584,24 @@ mod completeness_tests {
             assert!(super::unify_conformance_head(&mut store, right, three, &mut overlap));
             assert!(!super::unify_conformance_head(&mut store, left, four, &mut overlap));
         }
+    }
+
+    #[test]
+    fn inherent_native_anchor_reaches_source_signature_validation() {
+        use super::{InherentBodylessMemberPolicy as P, inherent_bodyless_member_policy as policy};
+        use telos_common::modifier::ImplementationKind as I;
+        // Tuple and ordinary non-intrinsic owners both need the exact
+        // source-owned anchor to survive the bodyless-member gate.
+        for catalog_owned in [false, true] {
+            assert_eq!(policy(I::Native, true, false, catalog_owned, false), P::SourceSignature);
+            assert_eq!(policy(I::Native, false, true, catalog_owned, false), P::SourceSignature);
+        }
+        assert_eq!(policy(I::Native, false, false, true, false), P::CatalogOwnedNative);
+        assert_eq!(policy(I::Native, false, false, false, false), P::Unsupported);
+        assert_eq!(policy(I::Telos, false, false, false, false), P::Unsupported);
+        assert_eq!(policy(I::Foreign, false, false, false, false), P::Unsupported);
+        assert_eq!(policy(I::Intrinsic, false, false, false, false), P::Unsupported);
+        assert_eq!(policy(I::Native, false, false, false, true), P::SourceSignature);
     }
 
     #[test]

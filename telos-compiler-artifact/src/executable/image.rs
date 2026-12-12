@@ -244,6 +244,20 @@ impl ExecutableImageV1 {
         })
     }
 
+    pub fn requires_executable_schema_v41(&self) -> bool {
+        self.prototypes.iter().any(|prototype| prototype.code.iter()
+            .any(|op| matches!(op, super::instruction::PortableInstructionV1::GetTupleSlot { .. })))
+    }
+
+    pub fn requires_executable_schema_v40(&self) -> bool {
+        self.prototypes.iter().any(|prototype| prototype.send_sites.iter().any(|site| site.tuple_at.is_some()))
+    }
+
+    /// Open Tuple recipe rows require schema 39 (portable bytecode ABI remains 19).
+    pub fn requires_executable_schema_v39(&self) -> bool {
+        self.semantic_pools.iter().any(|pool| pool.type_recipes.iter().any(|recipe| matches!(recipe, PortableTypeRecipeV1::OpenTuple { .. })))
+    }
+
     /// Runtime-intrinsic wrapper certificates and `CertifiedWrapper` authority
     /// require schema 38 (portable bytecode ABI remains 19).
     pub fn requires_executable_schema_v38(&self) -> bool {
@@ -646,9 +660,10 @@ impl ExecutableImageV1 {
             | super::EXECUTABLE_SCHEMA_V34
             | super::EXECUTABLE_SCHEMA_V35
             | super::EXECUTABLE_SCHEMA_V36 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V18,
-            super::EXECUTABLE_SCHEMA_V37 | super::EXECUTABLE_SCHEMA_V38 => {
+            super::EXECUTABLE_SCHEMA_V37 | super::EXECUTABLE_SCHEMA_V38 | super::EXECUTABLE_SCHEMA_V39 | super::EXECUTABLE_SCHEMA_V40 => {
                 self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V19
             }
+            super::EXECUTABLE_SCHEMA_V41 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V20,
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -702,6 +717,15 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V41 && self.requires_executable_schema_v41() {
+            return Err(invalid("Tuple slot reads require executable schema 41"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V40 && self.requires_executable_schema_v40() {
+            return Err(invalid("checked Tuple at sites require executable schema 40"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V39 && self.requires_executable_schema_v39() {
+            return Err(invalid("open Tuple recipes require executable schema 39"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V38 && self.requires_executable_schema_v38() {
             return Err(invalid(
@@ -988,6 +1012,13 @@ impl ExecutableImageV1 {
                     }
                 }
             }
+            for site in prototype.send_sites.iter().filter_map(|site| site.tuple_at) {
+                for root in [site.receiver, site.key, site.payload, site.result] {
+                    if semantic_pool.exact_value_types.get(root as usize).is_none() {
+                        return Err(invalid(format!("prototype row {index} Tuple at site references absent recipe {root}")));
+                    }
+                }
+            }
             for surface in prototype.send_sites.iter().filter_map(|site| site.caller_surface) {
                 if semantic_pool.exact_value_types.get(surface as usize).is_none() {
                     return Err(invalid(format!("prototype row {index} references absent caller surface {surface}")));
@@ -1126,8 +1157,9 @@ impl ExecutableImageV1 {
             self.validate_constant(index as u32, constant)?;
         }
         reject_constant_cycles(&self.constants, allocations.as_deref_mut())?;
-        validate_data_construction_shapes(&self.semantic_pools, allocations)?;
+        validate_data_construction_shapes(&self.semantic_pools, allocations.as_deref_mut())?;
         for pool in &self.semantic_pools {
+            validate_tuple_type_recipes(&pool.type_recipes, allocations.as_deref_mut())?;
             pool.validate_references(self.constants.len())?;
         }
         let local_projects = self
@@ -1535,6 +1567,9 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V36
             | super::EXECUTABLE_SCHEMA_V37
             | super::EXECUTABLE_SCHEMA_V38
+            | super::EXECUTABLE_SCHEMA_V39
+            | super::EXECUTABLE_SCHEMA_V40
+            | super::EXECUTABLE_SCHEMA_V41
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
@@ -1691,6 +1726,57 @@ fn decode_inner(
     };
     image.validate_structure_inner(caps, Some(input.allocations))?;
     Ok(image)
+}
+
+/// Shared Tuple recipe validation for executable and ATTRIBUTES pools.
+/// Decode scratch is charged to the caller's allocation transaction.
+pub fn validate_tuple_type_recipes(
+    recipes: &[PortableTypeRecipeV1],
+    mut allocations: Option<&mut AllocationBudget>,
+) -> Result<(), ArtifactError> {
+    use crate::executable::semantic::PortableTupleRemainderV1 as R;
+    for recipe in recipes {
+        let elements = match recipe {
+            PortableTypeRecipeV1::TupleLabeled { elements } => elements,
+            PortableTypeRecipeV1::OpenTuple { elements, positional_remainder, labeled_remainder } => {
+                if matches!(positional_remainder, R::Closed) && matches!(labeled_remainder, R::Closed) {
+                    return Err(invalid("noncanonical closed OpenTuple recipe"));
+                }
+                for tail in [positional_remainder, labeled_remainder] {
+                    if let R::Typed { ty } = tail {
+                        check_type_ref(ty, recipes.len())?;
+                        if matches!(&recipes[ty.0 as usize], PortableTypeRecipeV1::Special { name } if name == "Never") {
+                            return Err(invalid("noncanonical literal Never Tuple recipe tail"));
+                        }
+                    }
+                }
+                elements
+            }
+            _ => continue,
+        };
+        u32::try_from(elements.len()).map_err(|_| invalid("Tuple recipe exceeds coordinate capacity"))?;
+        let count = elements.iter().filter(|e| e.label.is_some()).count();
+        let mut labels = if let Some(budget) = allocations.as_deref_mut() {
+            budget.vector::<&str>(count)?
+        } else {
+            let mut labels = Vec::new();
+            labels.try_reserve_exact(count).map_err(|_| invalid("Tuple recipe label validation allocation failed"))?;
+            labels
+        };
+        for element in elements {
+            check_type_ref(&element.ty, recipes.len())?;
+            match element.label.as_deref() {
+                Some(label) => labels.push(label),
+                None if labels.is_empty() => {}
+                None => return Err(invalid("positional Tuple recipe element after labeled element")),
+            }
+        }
+        labels.sort_unstable();
+        if labels.windows(2).any(|pair| pair[0] == pair[1]) {
+            return Err(invalid("duplicate Tuple recipe label"));
+        }
+    }
+    Ok(())
 }
 
 fn read_vec_with_cap<T: Wire>(input: &mut Decode<'_>, limit: usize, item: &'static str) -> Result<Vec<T>, ArtifactError> {
@@ -2033,6 +2119,10 @@ impl PortableSemanticPoolV1 {
                     add(labeled.len())?;
                 }
                 PortableTypeRecipeV1::TupleLabeled { elements } => add(elements.len())?,
+                PortableTypeRecipeV1::OpenTuple { elements, .. } => {
+                    add(elements.len())?;
+                    add(2)?;
+                }
                 PortableTypeRecipeV1::RecordKeys { fields } => add(fields.len())?,
                 PortableTypeRecipeV1::Callable { parameters, .. } => add(parameters.len())?,
                 PortableTypeRecipeV1::CallableExact { parameters, .. } => add(parameters.len())?,
@@ -2192,11 +2282,8 @@ impl PortableSemanticPoolV1 {
                         check_type_ref(value, type_len)?;
                     }
                 }
-                PortableTypeRecipeV1::TupleLabeled { elements } => {
-                    for element in elements {
-                        check_type_ref(&element.ty, type_len)?;
-                    }
-                }
+                // Checked by validate_tuple_type_recipes before this walk.
+                PortableTypeRecipeV1::TupleLabeled { .. } | PortableTypeRecipeV1::OpenTuple { .. } => {}
                 PortableTypeRecipeV1::RecordKeys { fields } => {
                     for field in fields {
                         check_type_ref(&field.ty, type_len)?;

@@ -599,7 +599,7 @@ impl VM {
         })
     }
 
-    /// Single-pass lookup + load (or represented-read descriptor) for exact product slots (Data or Pack).
+    /// Single-pass lookup + load (or represented-read descriptor) for exact product slots (Data, Pack, or structural Record).
     pub(crate) fn read_data_product_slot_or_represented(
         &self,
         receiver: Value,
@@ -619,6 +619,13 @@ impl VM {
                 view.get_labeled_value(index - positional_len)
                     .ok_or_else(|| RuntimeError::Internal("unknown exact Pack labeled product slot".into()))?
             };
+            return Ok(DataSlotAccess::Value(val));
+        }
+
+        if let Some(view) = self.record_view_value(receiver) {
+            let val = view
+                .logical_value_at(logical_index as usize)
+                .ok_or_else(|| RuntimeError::Internal("unknown exact Record product slot".into()))?;
             return Ok(DataSlotAccess::Value(val));
         }
 
@@ -659,7 +666,7 @@ impl VM {
         }
 
         Err(RuntimeError::Type {
-            expected: "data object or Pack",
+            expected: "data object, Pack, or Record",
             found: receiver.type_name(),
         })
     }

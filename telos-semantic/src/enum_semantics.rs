@@ -348,6 +348,14 @@ impl EnumSemanticTable {
         Arc::make_mut(&mut self.variants).retain(|variant, _| &variant.owner.module != module);
     }
 
+    pub fn remove_declaration(&mut self, owner: &DeclarationId) {
+        if let Some(ids) = self.module_enums.get_mut(&owner.module) {
+            ids.retain(|id| id != owner);
+        }
+        Arc::make_mut(&mut self.enums).remove(owner);
+        Arc::make_mut(&mut self.variants).retain(|variant, _| &variant.owner != owner);
+    }
+
     pub fn enum_info(&self, owner: &DeclarationId) -> Option<&EnumInfo> {
         self.enums.get(owner).map(|a| a.as_ref())
     }

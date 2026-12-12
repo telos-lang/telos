@@ -204,7 +204,7 @@ impl<'a> TeloscContainerView<'a> {
                 SectionKind::QueryImage => schema_version == crate::query::QUERY_IMAGE_SCHEMA_V4 || schema_version == crate::query::QUERY_IMAGE_SCHEMA_V5,
                 SectionKind::Metadata => schema_version == crate::metadata::METADATA_SECTION_SCHEMA_V1,
                 SectionKind::Presentation => schema_version == crate::presentation::PRESENTATION_SCHEMA_V2,
-                SectionKind::Attributes => schema_version == crate::attribute::ATTRIBUTE_SECTION_SCHEMA_V1,
+                SectionKind::Attributes => matches!(schema_version, crate::attribute::ATTRIBUTE_SECTION_SCHEMA_V1 | crate::attribute::ATTRIBUTE_SECTION_SCHEMA_V2),
                 SectionKind::TestCatalogV2 => {
                     schema_version == crate::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V1
                         || schema_version == crate::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V2
@@ -251,6 +251,9 @@ impl<'a> TeloscContainerView<'a> {
                         || schema_version == crate::executable::EXECUTABLE_SCHEMA_V36
                         || schema_version == crate::executable::EXECUTABLE_SCHEMA_V37
                         || schema_version == crate::executable::EXECUTABLE_SCHEMA_V38
+                        || schema_version == crate::executable::EXECUTABLE_SCHEMA_V39
+                        || schema_version == crate::executable::EXECUTABLE_SCHEMA_V40
+                        || schema_version == crate::executable::EXECUTABLE_SCHEMA_V41
                 }
                 SectionKind::Unknown(_) => true,
                 _ => schema_version == 1,
@@ -345,6 +348,9 @@ impl<'a> TeloscContainerView<'a> {
         // Section payload digest verification
         for entry in &directory {
             let sec_bytes = &data[entry.offset as usize..(entry.offset + entry.encoded_len) as usize];
+            if entry.kind == SectionKind::Attributes && crate::attribute::attribute_section_schema(sec_bytes)? != entry.schema_version {
+                return Err(CodecError::CorruptedData("ATTRIBUTES directory and payload schema disagree".into()).into());
+            }
             let actual_digest = ArtifactDigest::digest_domain(DOMAIN_SECTION, sec_bytes);
             if actual_digest != entry.digest {
                 return Err(ContainerError::SectionDigestMismatch {

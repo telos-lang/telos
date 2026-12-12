@@ -238,7 +238,7 @@ fn data_and_associated_data_publish_distinct_variant_and_static_case_targets() {
 fn intrinsic_type_member_source_site_targets_canonical_owner_and_selector() {
     let module = ModuleId::universe_root();
     let parsed = parse(
-        "intrinsic type data CompleteTypePack\nintrinsic data Tuple<***Es>(***Es)\nimpl<***Es> Tuple<***Es> { intrinsic type Entries: CompleteTypePack }\n",
+        "intrinsic type data CompleteTypePack\nintrinsic data Tuple<***Es>(***Es)\nimpl<***Es> Tuple<***Es> { intrinsic type Entries: Type }\n",
         0,
     );
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
@@ -256,7 +256,7 @@ fn intrinsic_type_member_source_site_targets_canonical_owner_and_selector() {
 #[test]
 fn intrinsic_impl_type_member_source_site_keeps_owner_and_selector_identity() {
     let module = ModuleId::universe_root();
-    let parsed = parse("class Tuple {}\nimpl Tuple { intrinsic type Entries: CompleteTypePack }\n", 0);
+    let parsed = parse("class Tuple {}\nimpl Tuple { intrinsic type Entries: Type }\n", 0);
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
     let id = telos_semantic::types::type_member::TypeMemberDeclarationId::new(
         DeclarationId::new(module.clone(), "Tuple".into()),
@@ -279,7 +279,7 @@ intrinsic type data CompleteTypePack
 intrinsic type data RecordFields
 intrinsic data Tuple<***Es>(***Es)
 intrinsic data Record<**Fs> where Fs: RecordFields { **Fs }
-impl<***Es> Tuple<***Es> { intrinsic type Entries: CompleteTypePack }
+impl<***Es> Tuple<***Es> { intrinsic type Entries: Type }
 impl<**Fs> Record<**Fs> where Fs: RecordFields {
   intrinsic type Fields: RecordFields
   intrinsic type Value: Type
@@ -311,7 +311,7 @@ type OrdinaryEnumCase = UnresolvedEnum::Some
         type_member_product(
             entries.clone(),
             telos_semantic::types::type_member::IntrinsicTypeOperation::TupleEntries,
-            telos_semantic::types::id::KindId::COMPLETE_TYPE_PACK,
+            telos_semantic::types::id::KindId::TYPE,
         ),
         type_member_product(
             fields.clone(),
@@ -395,7 +395,7 @@ fn type_member_product(
 fn canonical_tuple_intrinsic_impl_member_publishes_through_associated_surface() {
     let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("tuple").unwrap()]));
     let source: Arc<str> = Arc::from(
-        "intrinsic type data TypePack\nintrinsic type data LabeledTypePack\nintrinsic type data CompleteTypePack\nintrinsic data Tuple<***Es>(***Es)\nimpl<***Es> Tuple<***Es> { intrinsic type Entries: CompleteTypePack\n intrinsic type At<I: Int>: Type\n [_ index: Int] -> Dynamic { Dynamic } }\n",
+        "intrinsic type data TypePack\nintrinsic type data LabeledTypePack\nintrinsic type data CompleteTypePack\nintrinsic data Tuple<***Es>(***Es)\nimpl<***Es> Tuple<***Es> { intrinsic type Entries: Type\n intrinsic type At<I: Int>: Type\n [_ index: Int] -> Dynamic { Dynamic } }\n",
     );
     let parsed = parse(&source, 0);
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
@@ -1424,6 +1424,7 @@ fn formal_products_attach_by_callable_and_checker_ids() {
                 bottom_intrinsic: None,
                 bilateral_dispatch: None,
                 caller_surface: None,
+                tuple_at_source_observation: None,
                 knowledge: TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence),
                 callable: None,
                 call_specialization: None,
@@ -1466,12 +1467,14 @@ fn formal_products_attach_by_callable_and_checker_ids() {
         positional_expansions: Arc::new(BTreeMap::new().into()),
         known_invalid_positional_expansions: Arc::new(BTreeMap::new().into()),
         sequence_literals: Arc::new(BTreeMap::new().into()),
+        tuple_constructions: Arc::new(BTreeMap::new().into()),
         associated_resolutions: Arc::new(BTreeMap::new().into()),
         callable_reference_resolutions: Arc::new(BTreeMap::new().into()),
         family_applications: Arc::new(BTreeMap::new().into()),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
-        proof_predicates: Arc::new(Default::default()),
+        proof_predicates: Default::default(),
+        static_applications: Default::default(),
         local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(FlowGraph::default()),
         entry_flow: FlowStateSummary::default(),
@@ -1581,6 +1584,7 @@ fn module_body_closure_parameters_attach_to_exact_module_sites_by_analysis_owner
                     bottom_intrinsic: None,
                     bilateral_dispatch: None,
                     caller_surface: None,
+                    tuple_at_source_observation: None,
                     knowledge: TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence),
                     callable: None,
                     call_specialization: None,
@@ -1621,12 +1625,14 @@ fn module_body_closure_parameters_attach_to_exact_module_sites_by_analysis_owner
         positional_expansions: Arc::new(BTreeMap::new().into()),
         known_invalid_positional_expansions: Arc::new(BTreeMap::new().into()),
         sequence_literals: Arc::new(BTreeMap::new().into()),
+        tuple_constructions: Arc::new(BTreeMap::new().into()),
         associated_resolutions: Arc::new(BTreeMap::new().into()),
         callable_reference_resolutions: Arc::new(BTreeMap::new().into()),
         family_applications: Arc::new(BTreeMap::new().into()),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
-        proof_predicates: Arc::new(Default::default()),
+        proof_predicates: Default::default(),
+        static_applications: Default::default(),
         local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(FlowGraph::default()),
         entry_flow: FlowStateSummary::default(),

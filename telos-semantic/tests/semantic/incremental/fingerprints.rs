@@ -138,12 +138,14 @@ fn callable_analysis() -> CallableAnalysis {
         positional_expansions: Arc::new(BTreeMap::new().into()),
         known_invalid_positional_expansions: Arc::new(BTreeMap::new().into()),
         sequence_literals: Arc::new(BTreeMap::new().into()),
+        tuple_constructions: Arc::new(BTreeMap::new().into()),
         associated_resolutions: Arc::new(BTreeMap::new().into()),
         callable_reference_resolutions: Arc::new(BTreeMap::new().into()),
         family_applications: Arc::new(BTreeMap::new().into()),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
-        proof_predicates: Arc::new(Default::default()),
+        proof_predicates: Default::default(),
+        static_applications: Default::default(),
         local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(FlowGraph::default()),
         entry_flow: FlowStateSummary::default(),
@@ -2171,6 +2173,7 @@ fn typed_static_body(types: &ShiftedTypes, flip: Option<usize>) -> telos_semanti
         callable_reference_resolutions: Arc::new(BTreeMap::new().into()),
         family_applications: Arc::new(BTreeMap::new().into()),
         sequence_literals: Arc::new(BTreeMap::new().into()),
+        tuple_constructions: Arc::new(BTreeMap::new().into()),
         type_tests: Arc::new(
             [(
                 expression_id,

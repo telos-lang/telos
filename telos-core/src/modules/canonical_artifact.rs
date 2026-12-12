@@ -18,7 +18,7 @@ use std::sync::Arc;
 #[cfg(feature = "allocation-diagnostics")]
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
-use telos_compiler_artifact::attribute::{ATTRIBUTE_SECTION_SCHEMA_V1, AttributeArtifactSectionV1, AttributeSectionLimitsV1};
+use telos_compiler_artifact::attribute::{attribute_section_schema, AttributeArtifactSectionV1, AttributeSectionLimitsV1};
 use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
 use telos_compiler_artifact::digest::{
     ArtifactDigest, ArtifactHasher, DOMAIN_METADATA, DOMAIN_MODULE_WORLD, DOMAIN_QUERY_IMAGE, DOMAIN_SEMANTIC_WORLD, DOMAIN_SOURCE,
@@ -330,6 +330,9 @@ impl LoadedUniverseArtifact {
     }
 
     pub fn compile_user_entry_with_options(&self, entry: EntrySelection, options: &ProgramCompilationOptions) -> Result<CompiledProgram, ProgramCompileError> {
+        let _intrinsic_scope = telos_semantic::runtime_intrinsic::VerifiedArtifactIntrinsicAuthority::scope(
+            telos_semantic::RuntimeIntrinsicRegistry::verified_artifact_authority(&self.formal_image),
+        );
         let populated;
         let effective_options = if options.enable_certified_wrapper_intrinsics
             && options.certified_wrappers.is_empty()
@@ -546,7 +549,7 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
     );
     let attributes_len = attributes_bytes.as_ref().map_or(0, Vec::len);
     if let Some(bytes) = attributes_bytes {
-        builder.add_section(SectionKind::Attributes, ATTRIBUTE_SECTION_SCHEMA_V1, SectionFlags::REQUIRED, bytes);
+        builder.add_section(SectionKind::Attributes, attribute_section_schema(&bytes)?, SectionFlags::REQUIRED, bytes);
     }
     builder.add_section(SectionKind::Presentation, PRESENTATION_SCHEMA_V2, SectionFlags::empty(), presentation_bytes);
 
@@ -859,7 +862,7 @@ fn relower_full_universe_telosc_with_capture_policy(
         metadata_bytes.clone(),
     );
     if let Some(bytes) = merged_attributes_bytes {
-        builder.add_section(SectionKind::Attributes, ATTRIBUTE_SECTION_SCHEMA_V1, SectionFlags::REQUIRED, bytes);
+        builder.add_section(SectionKind::Attributes, attribute_section_schema(&bytes)?, SectionFlags::REQUIRED, bytes);
     }
     builder.add_section(
         SectionKind::Executable,
@@ -1247,6 +1250,9 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
     #[cfg(feature = "perf-observability")]
     perf_relocation.finish(telos_observability::PerfOutcome::Success);
 
+    let _intrinsic_scope = telos_semantic::runtime_intrinsic::VerifiedArtifactIntrinsicAuthority::scope(
+        telos_semantic::RuntimeIntrinsicRegistry::verified_artifact_authority(&formal_image),
+    );
     let metadata_bundle = allocations.arc(metadata_bundle).map_err(|error| allocation_error(error, transaction_limit))?;
     let executable_attributes = attributes_section.as_ref().and_then(|section| section.executable.clone());
     let executable = if let Some(bytes) = executable_sec {

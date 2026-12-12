@@ -344,6 +344,11 @@ impl<'store> PortableIdentity<'store> {
                 10u8.hash(&mut hasher);
                 sequence(elements.iter().map(|element| self.ty(*element))).hash(&mut hasher);
             }
+            TypeData::OpenTypePack { fixed, remainder } => {
+                47u8.hash(&mut hasher);
+                sequence(fixed.iter().map(|element| self.ty(*element))).hash(&mut hasher);
+                self.anonymous_tuple_remainder(remainder).hash(&mut hasher);
+            }
             TypeData::LabeledTypePack(elements) => {
                 11u8.hash(&mut hasher);
                 sequence(elements.iter().map(|element| {
@@ -353,6 +358,17 @@ impl<'store> PortableIdentity<'store> {
                     entry.finish()
                 }))
                 .hash(&mut hasher);
+            }
+            TypeData::OpenLabeledTypePack { fixed, remainder } => {
+                48u8.hash(&mut hasher);
+                sequence(fixed.iter().map(|element| {
+                    let mut entry = StableHasher::new();
+                    element.label.hash(&mut entry);
+                    self.ty(element.element).hash(&mut entry);
+                    entry.finish()
+                }))
+                .hash(&mut hasher);
+                self.anonymous_tuple_remainder(remainder).hash(&mut hasher);
             }
             TypeData::CompleteTypePack { positionals, labeled } => {
                 12u8.hash(&mut hasher);
@@ -971,6 +987,10 @@ impl<'store> PortableIdentity<'store> {
                 8u8.hash(&mut hasher);
                 self.scoped_callable(callable).hash(&mut hasher);
             }
+            ScopedTypeData::OpenTuple(tuple) => {
+                25u8.hash(&mut hasher);
+                self.scoped_pack(tuple).hash(&mut hasher);
+            }
             ScopedTypeData::Pack(pack) => {
                 9u8.hash(&mut hasher);
                 self.scoped_pack(pack).hash(&mut hasher);
@@ -979,9 +999,19 @@ impl<'store> PortableIdentity<'store> {
                 10u8.hash(&mut hasher);
                 sequence(elements.iter().map(|element| self.scoped(*element))).hash(&mut hasher);
             }
+            ScopedTypeData::OpenTypePack { fixed, remainder } => {
+                26u8.hash(&mut hasher);
+                sequence(fixed.iter().map(|element| self.scoped(*element))).hash(&mut hasher);
+                scoped_pack_remainder(remainder, |ty| self.scoped(ty)).hash(&mut hasher);
+            }
             ScopedTypeData::LabeledTypePack(elements) => {
                 11u8.hash(&mut hasher);
                 sequence(elements.iter().map(|element| self.scoped_labeled_pack_element(element))).hash(&mut hasher);
+            }
+            ScopedTypeData::OpenLabeledTypePack { fixed, remainder } => {
+                27u8.hash(&mut hasher);
+                sequence(fixed.iter().map(|element| self.scoped_labeled_pack_element(element))).hash(&mut hasher);
+                scoped_pack_remainder(remainder, |ty| self.scoped(ty)).hash(&mut hasher);
             }
             ScopedTypeData::CompleteTypePack { positionals, labeled } => {
                 12u8.hash(&mut hasher);

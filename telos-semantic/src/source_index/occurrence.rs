@@ -678,13 +678,13 @@ impl OccurrenceBuilder<'_> {
                 self.pack(&call.args);
             }
             Expr::GetProperty(property) => {
-                if let Some(range) = property.property_range {
-                    let target = self.member_target(&property.object, &property.property, &[]);
+                if let Some(range) = property.property_range && let Some(name) = property.property.name() {
+                    let target = self.member_target(&property.object, name, &[]);
                     self.record_targeted(
                         range,
                         OccurrenceKind::Field,
                         OccurrenceRole::Read,
-                        Some(OccurrenceHint::Name(property.property.clone().into())),
+                        Some(OccurrenceHint::Name(name.into())),
                         target,
                     );
                 }
@@ -961,7 +961,7 @@ impl OccurrenceBuilder<'_> {
                 SourceNameResolution::ImplicitSelf | SourceNameResolution::Unresolved => None,
             },
             Expr::CurrentModule { .. } => Some(SemanticTargetId::Module(self.scopes.module.clone())),
-            Expr::GetProperty(property) => self.member_target(&property.object, &property.property, &[]),
+            Expr::GetProperty(property) => self.member_target(&property.object, property.property.name()?, &[]),
             _ => None,
         }
     }

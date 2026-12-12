@@ -696,6 +696,13 @@ impl<'a> TrackingTypeResolver<'a> {
         self.query_demands.borrow().clone()
     }
 
+    /// Records an exact static-constant owner selected from checked lexical
+    /// binding identity. The body owner can suspend and let the query driver
+    /// acquire this product before retrying analysis.
+    pub(crate) fn demand_static_constant(&self, id: crate::static_constant::StaticConstantId) {
+        self.query_demands.borrow_mut().insert(QueryKey::StaticConstant(id));
+    }
+
     pub(crate) fn inner(&self) -> &'a dyn TypeResolver {
         self.inner
     }
@@ -1056,6 +1063,15 @@ impl TypeResolver for TrackingTypeResolver<'_> {
         resolved
     }
 
+    fn observe_inhabitance_owner(&self, owner: &DeclarationId, is_enum: bool) {
+        self.record(if is_enum { SemanticDependency::EnumDeclaration(owner.clone()) } else { SemanticDependency::DataDeclaration(owner.clone()) });
+        self.inner.observe_inhabitance_owner(owner, is_enum);
+    }
+
+    fn observe_missing_inhabitance_owner(&self, owner: &DeclarationId) {
+        self.inner.observe_missing_inhabitance_owner(owner);
+    }
+
     fn data_semantics_table(&self) -> Option<Arc<crate::data_semantics::DataSemanticTable>> {
         self.inner.data_semantics_table()
     }
@@ -1240,6 +1256,15 @@ impl TypeResolver for StaticCaseTrackingResolver<'_> {
             self.record(SemanticDependency::StaticConstant(id.clone()));
         }
         resolved
+    }
+
+    fn observe_inhabitance_owner(&self, owner: &DeclarationId, is_enum: bool) {
+        self.record(if is_enum { SemanticDependency::EnumDeclaration(owner.clone()) } else { SemanticDependency::DataDeclaration(owner.clone()) });
+        self.inner.observe_inhabitance_owner(owner, is_enum);
+    }
+
+    fn observe_missing_inhabitance_owner(&self, owner: &DeclarationId) {
+        self.inner.observe_missing_inhabitance_owner(owner);
     }
 
     fn data_semantics_table(&self) -> Option<Arc<crate::data_semantics::DataSemanticTable>> {
@@ -1731,6 +1756,8 @@ pub struct CheckingContext<'a> {
     pub current_class: Option<DeclarationId>,
     pub current_side: DispatchSide,
     pub current_callable: Option<CallableId>,
+    /// Direct lookup initializers and tail eligible for mandatory Tuple results.
+    pub(crate) tuple_at_precise_sites: BTreeSet<SourceRange>,
     pub(crate) imported_source_bindings: BTreeMap<BindingId, telos_modules::identity::SourceImportBindingId>,
     pub(crate) observed_import_phases: BTreeMap<telos_modules::identity::SourceImportBindingId, telos_modules::graph::DependencyPhase>,
     /// Owner whose canonical instance constructor body is currently checked.
@@ -1774,6 +1801,7 @@ pub struct CheckingContext<'a> {
     /// body. They remain provisional until executable authority is finalized.
     unresolved_lexical_names: BTreeMap<ExpressionId, (Box<str>, SourceRange)>,
     pub(crate) checked_static_applications: Vec<crate::static_definition::CheckedStaticApplication>,
+    pub(crate) checked_callable_static_applications: BTreeMap<ExpressionId, crate::static_definition::CheckedCallableStaticApplication>,
     pub(crate) checked_static_constructions: BTreeMap<ExpressionId, crate::static_definition::CheckedStaticConstruction>,
     pub(crate) checked_static_type_member_projections: BTreeMap<ExpressionId, crate::static_definition::OperationalNode>,
     pub for_iteration_lanes: crate::checker::analysis::ForIterationLaneResolutionIndex,
@@ -1789,14 +1817,15 @@ pub struct CheckingContext<'a> {
     /// Statement ranges the checker skipped because control flow cannot reach them.
     pub(crate) skipped_unreachable_statements: std::collections::BTreeSet<SourceRange>,
     pub sequence_literals: crate::checker::analysis::SequenceLiteralResolutionIndex,
+    pub tuple_constructions: crate::checker::analysis::TupleConstructionResolutionIndex,
     pub(crate) sequence_publication: super::sequence_publication::SequencePublication,
     pub(crate) deferred_applications: BTreeMap<super::sequence_publication::PublicationOwner, super::sequence_publication::DeferredApplicationRequirements>,
     pub(crate) call_publication_owners: BTreeMap<ExpressionId, Vec<(super::sequence_publication::PublicationOwner, bool)>>,
-    /// Resolved explicit method type arguments (`value.method<T>(...)`) keyed by
-    /// call-site range. Application fixes the callee's own generic parameters to
-    /// these types instead of inferring them. Each argument keeps its source
-    /// range so a kind mismatch against the callee binder points at it.
-    pub(crate) explicit_method_type_arguments: BTreeMap<SourceRange, Vec<(TypeId, SourceRange)>>,
+    /// Lossless explicit method generic syntax (`value.method<...>(...)`)
+    /// keyed by call-site range. Presence of a key distinguishes an explicit
+    /// empty `<>` from omission; heterogeneous arguments and `_` are
+    /// interpreted only after the selected callable's binder signature is known.
+    pub(crate) explicit_method_type_arguments: BTreeMap<SourceRange, Vec<telos_ast::ast::GenericArgumentSyntax>>,
     pub associated_resolutions: crate::checker::associated::AssociatedResolutionIndex,
     pub callable_reference_resolutions: crate::checker::associated::CallableReferenceResolutionIndex,
     pub family_applications: crate::checker::associated::FamilyApplicationResolutionIndex,
@@ -2081,6 +2110,7 @@ impl<'a> CheckingContext<'a> {
             current_class: None,
             current_side: DispatchSide::Instance,
             current_callable: None,
+            tuple_at_precise_sites: BTreeSet::new(),
             imported_source_bindings: BTreeMap::new(),
             observed_import_phases: BTreeMap::new(),
             current_constructor_owner: None,
@@ -2109,6 +2139,7 @@ impl<'a> CheckingContext<'a> {
             expressions: ExpressionAnalysisIndex::new(),
             unresolved_lexical_names: BTreeMap::new(),
             checked_static_applications: Vec::new(),
+            checked_callable_static_applications: BTreeMap::new(),
             checked_static_constructions: BTreeMap::new(),
             checked_static_type_member_projections: BTreeMap::new(),
             for_iteration_lanes: Default::default(),
@@ -2120,6 +2151,7 @@ impl<'a> CheckingContext<'a> {
             reached_statements: Default::default(),
             skipped_unreachable_statements: Default::default(),
             sequence_literals: Default::default(),
+            tuple_constructions: Default::default(),
             sequence_publication: Default::default(),
             call_publication_owners: BTreeMap::new(),
             explicit_method_type_arguments: BTreeMap::new(),
@@ -2235,6 +2267,7 @@ impl<'a> CheckingContext<'a> {
             current_class: None,
             current_side: DispatchSide::Instance,
             current_callable: None,
+            tuple_at_precise_sites: BTreeSet::new(),
             imported_source_bindings: BTreeMap::new(),
             observed_import_phases: BTreeMap::new(),
             current_constructor_owner: None,
@@ -2263,6 +2296,7 @@ impl<'a> CheckingContext<'a> {
             expressions: ExpressionAnalysisIndex::new(),
             unresolved_lexical_names: BTreeMap::new(),
             checked_static_applications: Vec::new(),
+            checked_callable_static_applications: BTreeMap::new(),
             checked_static_constructions: BTreeMap::new(),
             checked_static_type_member_projections: BTreeMap::new(),
             for_iteration_lanes: Default::default(),
@@ -2274,6 +2308,7 @@ impl<'a> CheckingContext<'a> {
             reached_statements: Default::default(),
             skipped_unreachable_statements: Default::default(),
             sequence_literals: Default::default(),
+            tuple_constructions: Default::default(),
             sequence_publication: Default::default(),
             call_publication_owners: BTreeMap::new(),
             explicit_method_type_arguments: BTreeMap::new(),
@@ -2369,6 +2404,7 @@ impl<'a> CheckingContext<'a> {
             current_class: self.current_class.clone(),
             current_side: self.current_side,
             current_callable: self.current_callable.clone(),
+            tuple_at_precise_sites: self.tuple_at_precise_sites.clone(),
             imported_source_bindings: self.imported_source_bindings.clone(),
             observed_import_phases: self.observed_import_phases.clone(),
             current_constructor_owner: self.current_constructor_owner.clone(),
@@ -2397,6 +2433,7 @@ impl<'a> CheckingContext<'a> {
             expressions: self.expressions.clone(),
             unresolved_lexical_names: self.unresolved_lexical_names.clone(),
             checked_static_applications: self.checked_static_applications.clone(),
+            checked_callable_static_applications: self.checked_callable_static_applications.clone(),
             checked_static_constructions: self.checked_static_constructions.clone(),
             checked_static_type_member_projections: self.checked_static_type_member_projections.clone(),
             for_iteration_lanes: self.for_iteration_lanes.clone(),
@@ -2408,6 +2445,7 @@ impl<'a> CheckingContext<'a> {
             reached_statements: self.reached_statements.clone(),
             skipped_unreachable_statements: self.skipped_unreachable_statements.clone(),
             sequence_literals: self.sequence_literals.clone(),
+            tuple_constructions: self.tuple_constructions.clone(),
             sequence_publication: self.sequence_publication.clone(),
             call_publication_owners: self.call_publication_owners.clone(),
             explicit_method_type_arguments: self.explicit_method_type_arguments.clone(),
@@ -3158,6 +3196,7 @@ impl<'a> CheckingContext<'a> {
     /// this boundary into snapshots or other durable semantic products.
     pub(crate) fn finish_inference_context(&mut self, context: crate::checker::inference::InferenceContextId) {
         self.sequence_publication.dispose(context, &mut self.sequence_literals);
+        self.sequence_publication.flush_tuples(&mut self.tuple_constructions);
         self.deferred_applications.retain(|owner, _| owner.0 != context);
         self.inference_contexts.remove(&context);
     }
@@ -3178,21 +3217,54 @@ impl<'a> CheckingContext<'a> {
         self.sequence_publication.stage(resolution, dependencies, &mut self.sequence_literals);
     }
 
+    pub(crate) fn stage_tuple_construction(
+        &mut self,
+        resolution: super::analysis::TupleConstructionResolution,
+        mut dependencies: super::sequence_publication::PublicationDependencies,
+    ) {
+        dependencies.extend(self.sequence_dependencies());
+        self.sequence_publication
+            .stage_tuple(resolution, dependencies, &mut self.tuple_constructions);
+    }
+
     pub(crate) fn sequence_local_resolution(&self, expression: ExpressionId) -> Option<&super::analysis::SequenceLiteralResolution> {
         self.sequence_literals
             .get(&expression)
             .or_else(|| self.sequence_publication.local_resolution(expression))
     }
 
-    pub(crate) fn reject_sequence_expression(&mut self, expression: ExpressionId) {
-        self.sequence_publication.discard_expression(expression);
+    pub(crate) fn reject_sequence_literal_expression(&mut self, expression: ExpressionId) {
+        self.sequence_publication.discard_sequence_literal(expression);
         self.sequence_literals
             .remove_source(&expression)
             .expect("checking context sequence products are source mutable");
     }
 
+    pub(crate) fn reject_sequence_expression(&mut self, expression: ExpressionId) {
+        self.sequence_publication.discard_expression(expression);
+        if let Some(analysis) = self.expressions.get_source_mut(&expression)
+            .expect("checking context expression products are source mutable") {
+            analysis.tuple_at_source_observation = None;
+        }
+        self.sequence_literals
+            .remove_source(&expression)
+            .expect("checking context sequence products are source mutable");
+        // Tuple construction evidence is another successful checked-expression
+        // product. If the owning expression is later invalidated by contextual
+        // checking, it must not survive as detached portable/lowering authority.
+        self.tuple_constructions
+            .remove_source(&expression)
+            .expect("checking context Tuple construction products are source mutable");
+    }
+
     pub(crate) fn reject_all_sequence_products(&mut self) {
-        let expressions = self.sequence_literals.keys().copied().collect::<Vec<_>>();
+        let expressions = self
+            .sequence_literals
+            .keys()
+            .chain(self.tuple_constructions.keys())
+            .chain(self.expressions.iter().filter_map(|(id, analysis)| analysis.tuple_at_source_observation.is_some().then_some(id)))
+            .copied()
+            .collect::<std::collections::BTreeSet<_>>();
         for expression in expressions {
             self.reject_sequence_expression(expression);
         }
@@ -3227,6 +3299,9 @@ impl<'a> CheckingContext<'a> {
                 {
                     expression.status = status.clone();
                 }
+                if !status.allows_sequence_publication() {
+                    self.reject_sequence_expression(requirements.expression);
+                }
                 self.record_terminal_status(status.clone());
                 return Err(status);
             }
@@ -3235,13 +3310,16 @@ impl<'a> CheckingContext<'a> {
         // terminal owner receipt can flush a product into the committed map.
         for requirements in requirements {
             self.sequence_publication.locally_ready(requirements.owner, &mut self.sequence_literals);
+            self.sequence_publication.flush_tuples(&mut self.tuple_constructions);
         }
         self.sequence_publication.locally_ready(owner, &mut self.sequence_literals);
+        self.sequence_publication.flush_tuples(&mut self.tuple_constructions);
         Ok(())
     }
 
     pub(crate) fn reject_sequence_owner(&mut self, owner: super::sequence_publication::PublicationOwner) {
         self.sequence_publication.reject(owner, &mut self.sequence_literals);
+        self.sequence_publication.flush_tuples(&mut self.tuple_constructions);
         self.deferred_applications.remove(&owner);
     }
 
@@ -3478,7 +3556,14 @@ impl<'a> CheckingContext<'a> {
         arguments: Box<[crate::static_definition::CheckedStaticApplicationArgument]>,
     ) -> Option<crate::static_definition::StaticApplicationId> {
         let expression = self.current_expression_id()?;
-        let body = self.current_static_body_owner.clone()?;
+        let Some(body) = self.current_static_body_owner.clone() else {
+            if self.current_callable.is_some() && matches!(signature.result_domain, crate::static_domain::StaticValueDomain::ValueType(_)) {
+                self.checked_callable_static_applications.insert(expression, crate::static_definition::CheckedCallableStaticApplication {
+                    source_range, target, signature, arguments,
+                });
+            }
+            return None;
+        };
         let ordinal = u32::try_from(self.checked_static_applications.len()).ok()?;
         let id = crate::static_definition::StaticApplicationId { body, ordinal };
         self.checked_static_applications.push(crate::static_definition::CheckedStaticApplication {
@@ -4185,25 +4270,22 @@ impl<'a> CheckingContext<'a> {
                 }
             }
             TypeData::Tuple(mut tuple) => {
+                use crate::types::store::AnonymousTupleRemainder as R;
                 let mut changed = false;
-                let normalized_elements: Vec<crate::types::store::TupleTypeElement> = tuple
-                    .elements
-                    .iter()
-                    .map(|elem| {
-                        let norm = self.normalize_static_type_applications_deep(elem.ty);
-                        if norm != elem.ty {
-                            changed = true;
-                        }
-                        crate::types::store::TupleTypeElement {
-                            label: elem.label.clone(),
-                            ty: norm,
-                        }
-                    })
-                    .collect();
-                if changed {
-                    let kind = self.store.kind_of(ty);
-                    tuple.elements = normalized_elements.into_boxed_slice();
-                    self.store.intern_with_kind(TypeData::Tuple(tuple), kind)
+                for elem in &mut tuple.elements {
+                    let normalized = self.normalize_static_type_applications_deep(elem.ty);
+                    changed |= normalized != elem.ty;
+                    elem.ty = normalized;
+                }
+                for remainder in [&mut tuple.positional_remainder, &mut tuple.labeled_remainder] {
+                    if let R::Typed(payload) = *remainder {
+                        let normalized = self.normalize_static_type_applications_deep(payload);
+                        changed |= normalized != payload || normalized == self.store.never();
+                        *remainder = R::Typed(normalized);
+                    }
+                }
+                if changed || (tuple.elements.is_empty() && tuple.is_closed()) {
+                    self.store.open_tuple(tuple.elements, tuple.positional_remainder, tuple.labeled_remainder)
                 } else {
                     ty
                 }
@@ -4329,6 +4411,13 @@ impl<'a> CheckingContext<'a> {
 
         if let Some(owner) = owner {
             if let Some(status) = status.clone() {
+                // Contextual relation checking can change a previously
+                // published expression to Blocked/Invalid after construction
+                // evidence has committed. Revoke the executable facts at
+                // that transition, not in the portable writer.
+                if !status.allows_sequence_publication() {
+                    self.reject_sequence_expression(owner);
+                }
                 if let Some(analysis) = self
                     .expressions
                     .get_source_mut(&owner)
@@ -4602,6 +4691,10 @@ impl<'a> CheckingContext<'a> {
         analysis.denotation = typed.denotation.clone();
         analysis.status = typed.status.clone();
         analysis.causal_invalidity = typed.causal_invalidity;
+        if analysis.status.is_ready() && analysis.causal_invalidity == crate::checker::causal::CausalInvalidity::Clean {
+            analysis.tuple_at_source_observation = typed.tuple_at_source_observation.as_ref()
+                .filter(|observation| observation.belongs_to(id, analysis.callable.as_ref())).cloned();
+        }
         if !analysis.status.is_ready() || analysis.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean {
             analysis.checked_case_call_transfer = None;
             analysis.checked_case_operator = None;
@@ -4611,6 +4704,13 @@ impl<'a> CheckingContext<'a> {
         analysis.binding_read = typed.binding_read;
         analysis.binding_write = typed.binding_write;
 
+        if !analysis.status.allows_sequence_publication()
+            || analysis.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean
+        {
+            self.reject_sequence_expression(id);
+        } else if analysis.knowledge.ty().is_none() {
+            self.reject_sequence_literal_expression(id);
+        }
         self.expressions
             .insert_source(id, analysis.clone())
             .expect("checking context expression products are source mutable");
@@ -4625,6 +4725,13 @@ impl<'a> CheckingContext<'a> {
             return;
         };
         let invalidated = !typed.status.is_ready() || typed.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean;
+        if !typed.status.allows_sequence_publication()
+            || typed.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean
+        {
+            self.reject_sequence_expression(id);
+        } else if typed.knowledge.ty().is_none() {
+            self.reject_sequence_literal_expression(id);
+        }
         if invalidated {
             self.checked_case_call_transfers.remove(&id);
             self.staged_case_call_arguments.remove(&id);
@@ -4662,6 +4769,7 @@ impl<'a> CheckingContext<'a> {
             analysis.status = typed.status.clone();
             analysis.causal_invalidity = typed.causal_invalidity;
             if invalidated {
+                analysis.tuple_at_source_observation = None;
                 analysis.checked_case_call_transfer = None;
                 analysis.checked_case_operator = None;
             }
@@ -5491,6 +5599,10 @@ impl<'a> CheckingContext<'a> {
     /// current. Callers must discard this attempt's diagnostics and products.
     pub(crate) fn semantic_query_demands_snapshot(&self) -> BTreeSet<QueryKey> {
         self.resolver.semantic_query_demands_snapshot()
+    }
+
+    pub(crate) fn demand_static_constant(&self, id: crate::static_constant::StaticConstantId) {
+        self.resolver.demand_static_constant(id);
     }
 
     /// Records a dispatch lookup's structural and callable-type dependencies.
@@ -6369,7 +6481,7 @@ impl<'a> CheckingContext<'a> {
                 },
                 &mut budget,
                 &self.control.cancellation,
-            );
+            ).with_inhabitance_resolver(&self.resolver);
             crate::types::normalize_type(self.store, receiver, &mut context).type_id()
         }?;
         matches!(self.store.get(grounded), TypeData::Surface(_) | TypeData::RecursiveSurface(_)).then_some(grounded)
@@ -7803,7 +7915,9 @@ impl<'a> CheckingContext<'a> {
             existential_coercions: std::sync::Arc::new(self.existential_coercions),
             unreachable_statements: std::sync::Arc::new(self.skipped_unreachable_statements.difference(&self.reached_statements).copied().collect()),
             proof_predicates: std::sync::Arc::new(self.proof_predicates),
+            static_applications: std::sync::Arc::new(self.checked_callable_static_applications.into()),
             sequence_literals: std::sync::Arc::new(self.sequence_literals),
+            tuple_constructions: std::sync::Arc::new(self.tuple_constructions),
             bindings,
             checked_case_result_bindings: std::sync::Arc::new(crate::checker::analysis::CheckedCaseResultBindingIndex::from_source(
                 self.checked_case_result_bindings,
@@ -8534,6 +8648,46 @@ mod tests {
         assert_eq!(ctx.current_expression_id(), Some(outer));
         ctx.pop_expression_owner(outer);
         assert_eq!(ctx.current_expression_id(), None);
+    }
+
+    #[test]
+    fn late_blocked_relation_revokes_committed_tuple_construction() {
+        use crate::checker::analysis::{AnalysisStatus, ExpressionAnalysis, TupleConstructionResolution};
+        use crate::types::evidence::{EvidenceOrigin, TypeKnowledge};
+        use crate::types::outcome::{BlockReason, RelationOutcome};
+        let module = ModuleId::universe_root();
+        let mut store = TypeStore::new();
+        let declarations = bootstrap_universe_declarations(&mut store, &crate::core_surface::universe_declaration);
+        let resolver = SimpleTypeResolver::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, module);
+        let unit = ctx.store.unit();
+        let range = SourceRange { start: 1, end: 3 };
+        let blocked = ctx.alloc_expression_id();
+        let independent = ctx.alloc_expression_id();
+        for id in [blocked, independent] {
+            ctx.expressions.insert_source(id, ExpressionAnalysis::ready(
+                id, range, TypeKnowledge::established(unit, EvidenceOrigin::Syntax),
+            )).unwrap();
+            ctx.stage_tuple_construction(TupleConstructionResolution {
+                source_expression: id,
+                source_range: range,
+                result_type: Some(unit),
+                contributions: Box::new([]),
+            }, Default::default());
+        }
+        assert_eq!(ctx.tuple_constructions.len(), 2);
+        ctx.apply_relation_outcome(
+            RelationOutcome::Blocked(BlockReason::RecursiveFixpoint),
+            DiagnosticCode::TypeMismatch,
+            "blocked contextual check",
+            range,
+            Some(blocked),
+            None,
+        );
+        assert!(matches!(ctx.expressions.get(&blocked).unwrap().status, AnalysisStatus::Blocked(BlockReason::RecursiveFixpoint)));
+        assert!(!ctx.tuple_constructions.contains_key(&blocked));
+        assert!(ctx.tuple_constructions.contains_key(&independent));
     }
 
     #[test]

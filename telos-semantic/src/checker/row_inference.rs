@@ -10,7 +10,7 @@ use crate::types::row::RecordRowTail;
 use crate::types::row_solver::{
     RecordRowFailure, RecordRowSolution, RecordRowSolveResult, RecordRowSolver, RecordRowTerm, RecordRowTermTail, RecordRowVarId, RecordRowZonkError,
 };
-use crate::types::store::{TypeData, TypeStore};
+use crate::types::store::{StaticArgument, TypeData, TypeStore};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -49,7 +49,7 @@ pub(crate) struct StableRecordRowLack {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GenericInferenceBinding {
     Type(InferVarId),
-    FixedType(TypeId),
+    FixedArgument(StaticArgument),
     UntrackedType,
     RecordRow(RecordRowVarId),
 }
@@ -268,9 +268,25 @@ impl<'a> StableRowLackCollector<'a> {
                     self.visit_type(element);
                 }
             }
+            TypeData::OpenTypePack { fixed, remainder } => {
+                for element in fixed.iter().copied() {
+                    self.visit_type(element);
+                }
+                if let crate::types::store::AnonymousTupleRemainder::Typed(ty) = remainder {
+                    self.visit_type(ty);
+                }
+            }
             TypeData::LabeledTypePack(elements) => {
                 for element in elements.iter() {
                     self.visit_type(element.element);
+                }
+            }
+            TypeData::OpenLabeledTypePack { fixed, remainder } => {
+                for element in fixed.iter() {
+                    self.visit_type(element.element);
+                }
+                if let crate::types::store::AnonymousTupleRemainder::Typed(ty) = remainder {
+                    self.visit_type(ty);
                 }
             }
             TypeData::TupleFromPacks { positionals, labeled }
@@ -436,7 +452,7 @@ impl<'a> StableRowLackCollector<'a> {
                 }
                 self.visit_scoped_type(callable.return_type);
             }
-            ScopedTypeData::Pack(pack) => {
+            ScopedTypeData::Pack(pack) | ScopedTypeData::OpenTuple(pack) => {
                 for element in pack.elements.iter() {
                     self.visit_scoped_type(element.ty);
                 }
@@ -447,9 +463,25 @@ impl<'a> StableRowLackCollector<'a> {
                     self.visit_scoped_type(ty);
                 }
             }
+            ScopedTypeData::OpenTypePack { fixed, remainder } => {
+                for element in fixed.iter().copied() {
+                    self.visit_scoped_type(element);
+                }
+                if let ScopedPackRemainder::Typed(ty) = remainder {
+                    self.visit_scoped_type(ty);
+                }
+            }
             ScopedTypeData::LabeledTypePack(elements) => {
                 for element in elements.iter() {
                     self.visit_scoped_type(element.element);
+                }
+            }
+            ScopedTypeData::OpenLabeledTypePack { fixed, remainder } => {
+                for element in fixed.iter() {
+                    self.visit_scoped_type(element.element);
+                }
+                if let ScopedPackRemainder::Typed(ty) = remainder {
+                    self.visit_scoped_type(ty);
                 }
             }
             ScopedTypeData::CompleteTypePack { positionals, labeled }
@@ -585,7 +617,7 @@ pub fn term_has_row_variables(term: &InferenceTerm) -> bool {
         InferenceTerm::Applied { origin, arguments } => term_has_row_variables(origin) || arguments.iter().any(static_argument_has_row_variables),
         InferenceTerm::ExactCase { enum_type, .. } => term_has_row_variables(enum_type),
         InferenceTerm::Union(members) | InferenceTerm::Intersection(members) => members.iter().any(term_has_row_variables),
-        InferenceTerm::Tuple(elements) => elements.iter().any(|element| term_has_row_variables(&element.term)),
+        InferenceTerm::Tuple(shape) => shape.terms().any(term_has_row_variables),
         InferenceTerm::Callable(callable) => {
             callable.parameters.iter().any(|parameter| term_has_row_variables(&parameter.term)) || term_has_row_variables(&callable.return_type)
         }
@@ -607,7 +639,15 @@ pub fn term_has_row_variables(term: &InferenceTerm) -> bool {
                 })
         }
         InferenceTerm::TypePack(elements) => elements.iter().any(term_has_row_variables),
+        InferenceTerm::OpenTypePack { fixed, remainder } => {
+            fixed.iter().any(term_has_row_variables)
+                || remainder.term().is_some_and(term_has_row_variables)
+        }
         InferenceTerm::LabeledTypePack(elements) => elements.iter().any(|elem| term_has_row_variables(&elem.term)),
+        InferenceTerm::OpenLabeledTypePack { fixed, remainder } => {
+            fixed.iter().any(|elem| term_has_row_variables(&elem.term))
+                || remainder.term().is_some_and(term_has_row_variables)
+        }
         InferenceTerm::CompleteTypePack { positionals, labeled } => term_has_row_variables(positionals) || term_has_row_variables(labeled),
         InferenceTerm::TypePackConcat(segments) | InferenceTerm::LabeledTypePackConcat(segments) => segments.iter().any(term_has_row_variables),
         InferenceTerm::TupleFromPacks { positionals, labeled } | InferenceTerm::PackFromPacks { positionals, labeled } => {
@@ -646,7 +686,7 @@ fn row_variables_in_term(term: &InferenceTerm, variables: &mut HashSet<RecordRow
         }
         InferenceTerm::ExactCase { enum_type, .. } => row_variables_in_term(enum_type, variables),
         InferenceTerm::Union(members) | InferenceTerm::Intersection(members) => members.iter().for_each(|member| row_variables_in_term(member, variables)),
-        InferenceTerm::Tuple(elements) => elements.iter().for_each(|element| row_variables_in_term(&element.term, variables)),
+        InferenceTerm::Tuple(shape) => shape.terms().for_each(|term| row_variables_in_term(term, variables)),
         InferenceTerm::Callable(callable) => {
             callable
                 .parameters
@@ -674,7 +714,19 @@ fn row_variables_in_term(term: &InferenceTerm, variables: &mut HashSet<RecordRow
             }
         }
         InferenceTerm::TypePack(elements) => elements.iter().for_each(|element| row_variables_in_term(element, variables)),
+        InferenceTerm::OpenTypePack { fixed, remainder } => {
+            fixed.iter().for_each(|element| row_variables_in_term(element, variables));
+            if let Some(term) = remainder.term() {
+                row_variables_in_term(term, variables);
+            }
+        }
         InferenceTerm::LabeledTypePack(elements) => elements.iter().for_each(|element| row_variables_in_term(&element.term, variables)),
+        InferenceTerm::OpenLabeledTypePack { fixed, remainder } => {
+            fixed.iter().for_each(|element| row_variables_in_term(&element.term, variables));
+            if let Some(term) = remainder.term() {
+                row_variables_in_term(term, variables);
+            }
+        }
         InferenceTerm::CompleteTypePack { positionals, labeled }
         | InferenceTerm::TupleFromPacks { positionals, labeled }
         | InferenceTerm::PackFromPacks { positionals, labeled } => {
@@ -788,6 +840,16 @@ fn row_proof_state(
     proof
 }
 
+
+fn bind_fixed_argument(instantiation: &mut GenericInstantiation, parameter: TypeParameterId, argument: StaticArgument) {
+    match argument {
+        StaticArgument::Term(ty) => instantiation.bind_type(parameter, ty),
+        StaticArgument::RecordRow(row) => instantiation.bind_row(parameter, row),
+        StaticArgument::DynamicType => instantiation.bind_dynamic(parameter),
+        StaticArgument::Value(value) => instantiation.bind_value(parameter, value),
+    }
+}
+
 fn query_instantiation(
     bindings: &std::collections::HashMap<TypeParameterId, GenericInferenceBinding>,
     session: &super::inference::InferenceSession,
@@ -798,7 +860,7 @@ fn query_instantiation(
     let mut result = GenericInstantiation::default();
     for (&parameter, binding) in bindings {
         match binding {
-            GenericInferenceBinding::Type(_) | GenericInferenceBinding::FixedType(_) | GenericInferenceBinding::UntrackedType => {
+            GenericInferenceBinding::Type(_) | GenericInferenceBinding::UntrackedType => {
                 let Some(term) = type_terms.get(&parameter) else {
                     return Err(CombinedInferenceFailure::UnderconstrainedType(parameter));
                 };
@@ -813,6 +875,7 @@ fn query_instantiation(
                     result.bind_type(parameter, ty);
                 }
             }
+            GenericInferenceBinding::FixedArgument(argument) => bind_fixed_argument(&mut result, parameter, *argument),
             GenericInferenceBinding::RecordRow(variable) => {
                 let Some(term) = row_solution.term_for(*variable) else {
                     return Err(CombinedInferenceFailure::UnderconstrainedRow(parameter));
@@ -915,21 +978,20 @@ impl GenericApplicationSession {
         session: Rc<RefCell<super::inference::InferenceCoordinator>>,
         frame: super::inference::InferenceFrameId,
         type_terms: &std::collections::HashMap<TypeParameterId, InferenceTerm>,
-        fixed_generics: &[(TypeParameterId, TypeId)],
+        fixed_arguments: &std::collections::BTreeMap<TypeParameterId, StaticArgument>,
     ) -> Self {
         let mut parameter_bindings = std::collections::HashMap::new();
-        let fixed_generics = fixed_generics.iter().copied().collect::<std::collections::HashMap<_, _>>();
         for generic_signature in generic_signatures {
             for &parameter in generic_signature.parameters.iter() {
                 let kind = store.type_parameter(parameter).kind;
-                let binding = if kind == KindId::RECORD_ROW {
+                let binding = if let Some(&argument) = fixed_arguments.get(&parameter) {
+                    GenericInferenceBinding::FixedArgument(argument)
+                } else if kind == KindId::RECORD_ROW {
                     let variable = session.borrow_mut().fresh_record_row_variable_in_frame(frame);
                     session.borrow_mut().bind_record_row_parameter(frame, parameter, variable);
                     GenericInferenceBinding::RecordRow(variable)
                 } else if let Some(InferenceTerm::Var(variable)) = type_terms.get(&parameter) {
                     GenericInferenceBinding::Type(*variable)
-                } else if let Some(&ty) = fixed_generics.get(&parameter) {
-                    GenericInferenceBinding::FixedType(ty)
                 } else {
                     // Every non-row declaration parameter is normally
                     // instantiated in `type_terms`; this fallback preserves
@@ -958,8 +1020,10 @@ impl GenericApplicationSession {
             .iter()
             .filter_map(|(&parameter, binding)| match binding {
                 GenericInferenceBinding::Type(variable) => Some((parameter, InferenceTerm::Var(*variable))),
-                GenericInferenceBinding::FixedType(ty) => Some((parameter, InferenceTerm::Canonical(*ty))),
-                GenericInferenceBinding::RecordRow(_) | GenericInferenceBinding::UntrackedType => None,
+                GenericInferenceBinding::FixedArgument(StaticArgument::Term(ty)) => Some((parameter, InferenceTerm::Canonical(*ty))),
+                GenericInferenceBinding::FixedArgument(_)
+                | GenericInferenceBinding::RecordRow(_)
+                | GenericInferenceBinding::UntrackedType => None,
             })
             .collect()
     }
@@ -973,7 +1037,7 @@ impl GenericApplicationSession {
             .unwrap_or_default();
         terms.extend(self.parameter_bindings.iter().filter_map(|(&parameter, binding)| match binding {
             GenericInferenceBinding::RecordRow(variable) => Some((parameter, *variable)),
-            GenericInferenceBinding::Type(_) | GenericInferenceBinding::FixedType(_) | GenericInferenceBinding::UntrackedType => None,
+            GenericInferenceBinding::Type(_) | GenericInferenceBinding::FixedArgument(_) | GenericInferenceBinding::UntrackedType => None,
         }));
         terms
     }
@@ -1237,7 +1301,7 @@ impl GenericApplicationSession {
             .values()
             .filter_map(|binding| match binding {
                 GenericInferenceBinding::RecordRow(variable) => Some(*variable),
-                GenericInferenceBinding::Type(_) | GenericInferenceBinding::FixedType(_) | GenericInferenceBinding::UntrackedType => None,
+                GenericInferenceBinding::Type(_) | GenericInferenceBinding::FixedArgument(_) | GenericInferenceBinding::UntrackedType => None,
             })
             .collect::<Vec<_>>();
         let Some(frame) = self.query_frame else {
@@ -1272,7 +1336,7 @@ impl GenericApplicationSession {
         let mut result = GenericInstantiation::default();
         for (&parameter, binding) in &self.parameter_bindings {
             match binding {
-                GenericInferenceBinding::Type(_) | GenericInferenceBinding::FixedType(_) | GenericInferenceBinding::UntrackedType => {
+                GenericInferenceBinding::Type(_) | GenericInferenceBinding::UntrackedType => {
                     let Some(term) = type_terms.get(&parameter) else {
                         return Err(CombinedInferenceFailure::UnderconstrainedType(parameter));
                     };
@@ -1287,6 +1351,7 @@ impl GenericApplicationSession {
                         result.bind_type(parameter, ty);
                     }
                 }
+                GenericInferenceBinding::FixedArgument(argument) => bind_fixed_argument(&mut result, parameter, *argument),
                 GenericInferenceBinding::RecordRow(variable) => {
                     let Some(_) = row_solution.term_for(*variable) else {
                         return Err(CombinedInferenceFailure::UnderconstrainedRow(parameter));
@@ -1330,7 +1395,7 @@ impl GenericApplicationSession {
                         return Err(CombinedInferenceFailure::UnderconstrainedType(parameter));
                     }
                 }
-                GenericInferenceBinding::FixedType(ty) => result.bind_type(parameter, *ty),
+                GenericInferenceBinding::FixedArgument(argument) => bind_fixed_argument(&mut result, parameter, *argument),
                 GenericInferenceBinding::UntrackedType => return Err(CombinedInferenceFailure::UnderconstrainedType(parameter)),
                 GenericInferenceBinding::RecordRow(variable) => {
                     let Some(_) = row_solution.term_for(*variable) else {

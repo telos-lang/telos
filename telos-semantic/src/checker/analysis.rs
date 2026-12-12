@@ -149,6 +149,9 @@ pub struct ExpressionAnalysis {
     pub call_boundary: Option<crate::caller_contract::CallBoundaryAnalysis>,
     /// The receiver surface proved at the source send, before runtime dispatch.
     pub caller_surface: Option<TypeId>,
+    /// Checked semantic lookup evidence, not an executable result contract.
+    /// The ordinary result remains broad until native authority is admitted.
+    pub tuple_at_source_observation: Option<Arc<crate::core_surface::tuple_calls::TupleAtSourceObservation>>,
 }
 
 impl ExpressionAnalysis {
@@ -181,6 +184,7 @@ impl ExpressionAnalysis {
             binding_write: None,
             call_boundary: None,
             caller_surface: None,
+            tuple_at_source_observation: None,
         }
     }
 
@@ -213,6 +217,7 @@ impl ExpressionAnalysis {
             binding_write: None,
             call_boundary: None,
             caller_surface: None,
+            tuple_at_source_observation: None,
         }
     }
 
@@ -961,6 +966,58 @@ pub enum SequenceExpansionResolution {
 
 pub type SequenceLiteralResolutionIndex = AnalysisMap<ExpressionId, SequenceLiteralResolution>;
 
+/// Durable checker-issued authority for one successful Tuple construction.
+/// Contributions remain in source evaluation order; canonical Tuple lane order
+/// is represented separately by result_type.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TupleConstructionResolution {
+    pub source_expression: ExpressionId,
+    pub source_range: SourceRange,
+    pub result_type: Option<TypeId>,
+    pub contributions: Box<[TupleConstructionContribution]>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum TupleConstructionContribution {
+    Positional {
+        source_range: SourceRange,
+        value_expression: ExpressionId,
+        value_type: Option<TypeId>,
+    },
+    Labeled {
+        source_range: SourceRange,
+        label: TupleConstructionLabelEvidence,
+        value_expression: ExpressionId,
+        value_type: Option<TypeId>,
+    },
+    Expand {
+        source_range: SourceRange,
+        mode: telos_ast::ast::ExpansionMode,
+        value_expression: ExpressionId,
+        source_type: TypeId,
+        admission: TupleExpansionAdmission,
+    },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum TupleConstructionLabelEvidence {
+    /// Exact Symbol identity. Computed exact labels retain their key site.
+    Exact { symbol: Box<str>, key_expression: Option<ExpressionId> },
+    /// Runtime Symbol identity; reservation must occur before payload evaluation.
+    Runtime { key_expression: ExpressionId },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum TupleExpansionAdmission {
+    Tuple,
+    LegacyPack,
+    Record,
+    Map,
+    Iteration { item_type: TypeId },
+}
+
+pub type TupleConstructionResolutionIndex = AnalysisMap<ExpressionId, TupleConstructionResolution>;
+
 #[derive(Clone, Debug)]
 pub struct CallableAnalysis {
     pub callable: CallableId,
@@ -986,6 +1043,8 @@ pub struct CallableAnalysis {
     pub known_invalid_positional_expansions: Arc<KnownInvalidPositionalExpansionIndex>,
     /// Checked sequence literal resolution facts consumed by core lowering.
     pub sequence_literals: Arc<SequenceLiteralResolutionIndex>,
+    /// Checker-issued source-ordered Tuple construction authority.
+    pub tuple_constructions: Arc<TupleConstructionResolutionIndex>,
     /// Certified type-test membership products consumed by core lowering.
     pub type_tests: Arc<crate::checker::type_test::TypeTestAnalysisIndex>,
     /// Checked conversions into `any Tr`, keyed by the converted value's range.
@@ -998,6 +1057,9 @@ pub struct CallableAnalysis {
     /// This source-only index is not serialized as proof authority; portable
     /// bodies carry the symbolic goal in their operational program instead.
     pub proof_predicates: Arc<crate::checker::proof_predicate::ProofPredicateResolutionIndex>,
+    /// Source-owned value-domain static applications, indexed by the exact
+    /// enclosing expression. The callable itself is the owner.
+    pub static_applications: Arc<AnalysisMap<ExpressionId, crate::static_definition::CheckedCallableStaticApplication>>,
     pub associated_resolutions: Arc<crate::checker::associated::AssociatedResolutionIndex>,
     pub callable_reference_resolutions: Arc<crate::checker::associated::CallableReferenceResolutionIndex>,
     pub family_applications: Arc<crate::checker::associated::FamilyApplicationResolutionIndex>,
@@ -1331,7 +1393,7 @@ impl From<HashMap<CallableId, Arc<CallableAnalysis>>> for CallableAnalysisTable 
 mod callable_analysis_table_tests {
     use super::{
         BodyExitFacts, CallableAnalysis, CallableAnalysisStatus, CallableAnalysisTable, CallableBindingOriginIndex, ExpressionAnalysisIndex, FlowStateSummary,
-        SequenceLiteralResolutionIndex,
+        SequenceLiteralResolutionIndex, TupleConstructionResolutionIndex,
     };
     use crate::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide, ModuleId, ModulePath, ResolvedProjectId};
     use crate::signature::ReturnContractValidation;
@@ -1368,8 +1430,10 @@ mod callable_analysis_table_tests {
             type_tests: Arc::new(crate::checker::type_test::TypeTestAnalysisIndex::new()),
             existential_coercions: Arc::new(crate::checker::existential_coercion::ExistentialCoercionIndex::new()),
             unreachable_statements: Arc::new(Default::default()),
-            proof_predicates: Arc::new(crate::checker::proof_predicate::ProofPredicateResolutionIndex::new()),
+            proof_predicates: Default::default(),
+            static_applications: Default::default(),
             sequence_literals: Arc::new(SequenceLiteralResolutionIndex::new()),
+            tuple_constructions: Arc::new(TupleConstructionResolutionIndex::new()),
             associated_resolutions: Arc::new(crate::checker::associated::AssociatedResolutionIndex::new()),
             callable_reference_resolutions: Arc::new(crate::checker::associated::CallableReferenceResolutionIndex::new()),
             family_applications: Arc::new(crate::checker::associated::FamilyApplicationResolutionIndex::new()),

@@ -231,18 +231,18 @@ impl<'a> StructuralClassifier<'a> {
         let mut structure = match classification {
             StructuralClassification::Unsupported | StructuralClassification::Sum { .. } | StructuralClassification::UnorderedProduct(_) => return Ok(None),
             StructuralClassification::OrderedProduct(OrderedProductForm::Unit) => OrderedProductStructureBuilder::new(ty, OrderedProductOrigin::Unit),
-            StructuralClassification::OrderedProduct(OrderedProductForm::Tuple) => match types.get(ty).clone() {
-                TypeData::Tuple(tuple) => {
-                    let mut structure = OrderedProductStructureBuilder::new(ty, OrderedProductOrigin::Tuple);
-                    structure.structure.positional_remainder = tuple.positional_remainder;
-                    structure.structure.labeled_remainder = tuple.labeled_remainder;
-                    for element in tuple.elements.iter() {
-                        structure.push(None, element.label.clone(), Some(element.ty));
-                    }
-                    structure
+            StructuralClassification::OrderedProduct(OrderedProductForm::Tuple) => {
+                let Some(shape) = types.tuple_shape(ty) else {
+                    return Ok(None);
+                };
+                let mut structure = OrderedProductStructureBuilder::new(ty, OrderedProductOrigin::Tuple);
+                structure.structure.positional_remainder = shape.positional_tail;
+                structure.structure.labeled_remainder = shape.labeled_tail;
+                for element in shape.positional_fixed.iter().chain(shape.labeled_fixed) {
+                    structure.push(None, element.label.clone(), Some(element.ty));
                 }
-                _ => return Ok(None),
-            },
+                structure
+            }
             StructuralClassification::OrderedProduct(OrderedProductForm::TupleFromPacks) => match types.get(ty).clone() {
                 TypeData::TupleFromPacks { positionals, labeled } => {
                     let mut structure = OrderedProductStructureBuilder::new(ty, OrderedProductOrigin::TupleFromPacks);

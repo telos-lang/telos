@@ -899,6 +899,181 @@ class Probe {
 }
 
 #[test]
+fn record_row_constructor_distinguishes_omitted_empty_hole_and_explicit_generic_heads() {
+    use telos_semantic::types::store::{StaticArgument, TypeData};
+
+    let fixture = Fixture::new(
+        r#"
+data Row<**Fs> where Fs: RecordFields {
+    **Fs
+}
+
+class Probe {
+    Self.exercise() -> Unit {
+        let bare = Row { value: 1 }
+        let empty = Row<> {}
+        let hole = Row<_> { value: 1 }
+        let explicit = Row<**{ value: Int }> { value: 1 }
+        let contextual: Row<> = Row {}
+    }
+}
+"#,
+    );
+    fixture.assert_no_error_diagnostics();
+
+    let exercise = fixture.callable("Probe", "exercise", DispatchSide::Class);
+    let declaration = fixture.decl("Row");
+    let summarize = |source: &str| {
+        let expression = fixture.expression(&exercise, source);
+        let result = expression.knowledge.ty().unwrap_or_else(|| panic!("missing inferred result for {source}: {expression:#?}"));
+        assert_eq!(fixture.analysis.snapshot.store.nominal_origin_declaration(result), Some(&declaration));
+        let TypeData::Applied { arguments, .. } = fixture.analysis.snapshot.store.get(result) else {
+            panic!("{source} must produce an applied Row specialization");
+        };
+        let [StaticArgument::RecordRow(row)] = arguments.as_ref() else {
+            panic!("{source} must carry one RecordFields argument: {arguments:#?}");
+        };
+        fixture
+            .analysis
+            .snapshot
+            .store
+            .record_row(*row)
+            .fields
+            .iter()
+            .map(|field| (field.key.clone(), field.ty))
+            .collect::<Vec<_>>()
+    };
+
+    let inferred = summarize("Row { value: 1 }");
+    assert_eq!(summarize("Row<_> { value: 1 }"), inferred);
+    assert_eq!(summarize("Row<**{ value: Int }> { value: 1 }"), inferred);
+    assert!(summarize("Row<> {}").is_empty());
+    assert!(summarize("Row {}").is_empty());
+}
+
+#[test]
+fn explicit_fixed_generic_arguments_allow_an_empty_trailing_record_row() {
+    use telos_semantic::types::store::{StaticArgument, TypeData};
+
+    let fixture = Fixture::new(
+        r#"
+data Mixed<T, **Fs> where Fs: RecordFields {
+    tag: T,
+    **Fs
+}
+
+class Probe {
+    Self.exercise() -> Unit {
+        let explicit = Mixed<Int> { tag: 1 }
+        let inferred = Mixed<_> { tag: 1 }
+        let mixed = Mixed<_, **{ a: Int }> { tag: 1, a: 2 }
+    }
+}
+"#,
+    );
+    fixture.assert_no_error_diagnostics();
+
+    let exercise = fixture.callable("Probe", "exercise", DispatchSide::Class);
+    for source in ["Mixed<Int> { tag: 1 }", "Mixed<_> { tag: 1 }"] {
+        let expression = fixture.expression(&exercise, source);
+        let result = expression.knowledge.ty().unwrap_or_else(|| panic!("missing result for {source}: {expression:#?}"));
+        let TypeData::Applied { arguments, .. } = fixture.analysis.snapshot.store.get(result) else {
+            panic!("{source} must produce an applied Mixed specialization");
+        };
+        let [StaticArgument::Term(_), StaticArgument::RecordRow(row)] = arguments.as_ref() else {
+            panic!("{source} must carry T plus an empty RecordFields argument: {arguments:#?}");
+        };
+        let row = fixture.analysis.snapshot.store.record_row(*row);
+        assert!(row.fields.is_empty(), "{source} must use a zero-contribution trailing RecordFields row");
+    }
+
+    let mixed = fixture.expression(&exercise, "Mixed<_, **{ a: Int }> { tag: 1, a: 2 }");
+    let mixed_ty = mixed.knowledge.ty().expect("mixed explicit/inferred constructor result");
+    let TypeData::Applied { arguments, .. } = fixture.analysis.snapshot.store.get(mixed_ty) else {
+        panic!("mixed constructor must produce an applied specialization");
+    };
+    let [StaticArgument::Term(_), StaticArgument::RecordRow(row)] = arguments.as_ref() else {
+        panic!("mixed constructor must preserve its explicit row");
+    };
+    let row = fixture.analysis.snapshot.store.record_row(*row);
+    assert_eq!(row.fields.len(), 1);
+    assert_eq!(row.fields[0].key.as_symbol(), Some("a"));
+    assert_eq!(row.fields[0].ty, fixture.ty("Int"));
+}
+
+#[test]
+fn intrinsic_structural_data_explicit_empty_specializations_reject_nonempty_values() {
+    let fixture = Fixture::new(
+        r#"
+let badTuple = Tuple<>(1)
+let badPack = Pack<>(1)
+let badRecord = Record<> { a: 1 }
+"#,
+    );
+    let diagnostics = fixture.diagnostics(DiagnosticCode::CallShapeMismatch);
+    assert!(diagnostics.len() >= 3, "explicit empty structural specializations must constrain construction: {diagnostics:#?}");
+}
+
+#[test]
+fn intrinsic_structural_data_explicit_pack_specializations_constrain_value_types_and_arity() {
+    let fixture = Fixture::new(
+        r#"
+let badTupleArity = Tuple<***(Int, String)>(1)
+let badTupleType = Tuple<***(Int, String)>(1, 2)
+let badPackType = Pack<***(Int, String)>(1, 2)
+"#,
+    );
+    assert!(
+        !fixture.diagnostics(DiagnosticCode::CallShapeMismatch).is_empty(),
+        "explicit tuple pack arity must be enforced"
+    );
+    assert!(
+        !fixture.diagnostics(DiagnosticCode::ArgumentMismatch).is_empty(),
+        "explicit Tuple/Pack element types must be enforced"
+    );
+}
+
+#[test]
+fn explicit_empty_record_row_constructor_rejects_expansion_fields() {
+    let fixture = Fixture::new(
+        r#"
+data Row<**Fs> where Fs: RecordFields {
+    **Fs
+}
+
+let bad = Row<> { value: 1 }
+"#,
+    );
+
+    let diagnostics = fixture.diagnostics(DiagnosticCode::CallShapeMismatch);
+    assert!(
+        diagnostics.iter().any(|diagnostic| diagnostic.message.contains("unknown argument label `value:`")),
+        "Row<> must be the exact empty-row specialization, not an inference request: {diagnostics:#?}"
+    );
+}
+
+#[test]
+fn explicit_empty_fixed_generic_application_does_not_trigger_constructor_inference() {
+    let fixture = Fixture::new(
+        r#"
+data Box<T> {
+    value: T
+}
+
+let bad = Box<> { value: 1 }
+"#,
+    );
+
+    let diagnostics = fixture.diagnostics(DiagnosticCode::ApplicationTooManyArguments);
+    assert!(
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("requires 1 fixed generic argument")),
+        "Box<> must not collapse into the omitted-generic Box constructor form: {diagnostics:#?}"
+    );
+}
+
+#[test]
 fn record_row_constructor_infers_fixed_and_residual_fields_without_expected_result() {
     use telos_semantic::data_semantics::{DataProductShapeState, materialize_data_product_shape};
     use telos_semantic::types::row::RecordRowTail;

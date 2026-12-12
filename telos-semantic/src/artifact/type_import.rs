@@ -112,6 +112,8 @@ pub(crate) fn reconstruct_type_graph(
     allocations: &mut AllocationBudget,
 ) -> Result<ReconstructedTypeGraph, ArtifactError> {
     graph.validate(limits)?;
+    graph.validate_scoped_tuple_topology(allocations)?;
+    graph.validate_scoped_binders(limits, allocations)?;
     let mut importer = TypeGraphImporter::new(graph, owners, limits, allocations)?;
 
     // Resolving each table through the same memoized relocation path accepts
@@ -444,6 +446,16 @@ impl<'a> TypeGraphImporter<'a> {
                     }
                     TypeData::TypePack(converted.into_boxed_slice())
                 }
+                TypeV1::OpenTypePack { fixed, remainder } => {
+                    let mut converted = self.allocations.vector::<TypeId>(fixed.len()).map_err(ArtifactError::Allocation)?;
+                    for member in fixed {
+                        converted.push(self.type_id(*member)?);
+                    }
+                    TypeData::OpenTypePack {
+                        fixed: converted.into_boxed_slice(),
+                        remainder: self.type_remainder(remainder)?,
+                    }
+                }
                 TypeV1::LabeledTypePack { members } => {
                     let mut converted = self
                         .allocations
@@ -456,6 +468,22 @@ impl<'a> TypeGraphImporter<'a> {
                         });
                     }
                     TypeData::LabeledTypePack(converted.into_boxed_slice())
+                }
+                TypeV1::OpenLabeledTypePack { fixed, remainder } => {
+                    let mut converted = self
+                        .allocations
+                        .vector::<LabeledTypePackElement>(fixed.len())
+                        .map_err(ArtifactError::Allocation)?;
+                    for member in fixed {
+                        converted.push(LabeledTypePackElement {
+                            label: member.label.as_str().into(),
+                            element: self.type_id(member.ty)?,
+                        });
+                    }
+                    TypeData::OpenLabeledTypePack {
+                        fixed: converted.into_boxed_slice(),
+                        remainder: self.type_remainder(remainder)?,
+                    }
                 }
                 TypeV1::CompleteTypePack { positionals, labeled } => TypeData::CompleteTypePack {
                     positionals: self.type_id(*positionals)?,
@@ -797,8 +825,14 @@ impl<'a> TypeGraphImporter<'a> {
                 if declared_kind != KindId::TYPE {
                     return Err(referential("tuple type has a non-Type kind"));
                 }
-                self.validate_tuple(&tuple)?;
-                self.store.open_tuple(tuple.elements, tuple.positional_remainder, tuple.labeled_remainder)
+                // Do not repair a noncanonical wire identity during relocation.
+                if (tuple.elements.is_empty() && tuple.is_closed())
+                    || [tuple.positional_remainder, tuple.labeled_remainder].contains(&AnonymousTupleRemainder::Typed(self.store.never()))
+                {
+                    return Err(referential("noncanonical Tuple shape; rebuild the artifact"));
+                }
+                self.store.try_open_tuple(tuple.elements, tuple.positional_remainder, tuple.labeled_remainder)
+                    .map_err(|error| referential(error.to_string()))?
             }
             TypeData::Record(row) => {
                 if declared_kind != KindId::TYPE {
@@ -831,7 +865,15 @@ impl<'a> TypeGraphImporter<'a> {
                 self.store.surface_self(binder)
             }
             TypeData::TypePack(elements) => self.store.type_pack(elements).map_err(|error| referential(error.to_string()))?,
+            TypeData::OpenTypePack { fixed, remainder } => self
+                .store
+                .open_type_pack(fixed, remainder)
+                .map_err(|error| referential(error.to_string()))?,
             TypeData::LabeledTypePack(elements) => self.store.labeled_type_pack(elements).map_err(|error| referential(error.to_string()))?,
+            TypeData::OpenLabeledTypePack { fixed, remainder } => self
+                .store
+                .open_labeled_type_pack(fixed, remainder)
+                .map_err(|error| referential(error.to_string()))?,
             TypeData::CompleteTypePack { positionals, labeled } => self
                 .store
                 .complete_type_pack(positionals, labeled)
@@ -1011,32 +1053,6 @@ impl<'a> TypeGraphImporter<'a> {
         let id = result?;
         self.kinds[index] = Some(id);
         Ok(id)
-    }
-
-    fn validate_tuple(&self, tuple: &TupleType) -> Result<(), ArtifactError> {
-        let mut labels = HashSet::new();
-        let mut saw_labeled = false;
-        for element in tuple.elements.iter() {
-            if !self.store.is_proper_type(element.ty) {
-                return Err(referential("tuple element is not a proper type"));
-            }
-            if let Some(label) = &element.label {
-                saw_labeled = true;
-                if !labels.insert(label) {
-                    return Err(referential("tuple contains a duplicate label"));
-                }
-            } else if saw_labeled {
-                return Err(referential("unlabeled tuple element follows a labeled element"));
-            }
-        }
-        for remainder in [tuple.positional_remainder, tuple.labeled_remainder] {
-            if let AnonymousTupleRemainder::Typed(ty) = remainder
-                && !self.store.is_proper_type(ty)
-            {
-                return Err(referential("tuple remainder is not a proper type"));
-            }
-        }
-        Ok(())
     }
 
     fn resolve_kinds(&mut self, ids: &[ArtifactKindId]) -> Result<Vec<KindId>, ArtifactError> {
@@ -1407,12 +1423,21 @@ impl<'a> TypeGraphImporter<'a> {
                         return_type: self.scoped_id(callable.result)?,
                     })
                 }
+                ScopedTypeV1::OpenTuple { tuple: pack } => ScopedTypeData::OpenTuple(crate::types::type_lambda::ScopedTupleType {
+                    elements: self.scoped_elements(&pack.elements)?.into_boxed_slice(),
+                    positional_remainder: self.scoped_remainder(pack.positionals.clone())?,
+                    labeled_remainder: self.scoped_remainder(pack.labeled.clone())?,
+                }),
                 ScopedTypeV1::Pack { pack } => ScopedTypeData::Pack(ScopedPackType {
                     elements: self.scoped_elements(&pack.elements)?.into_boxed_slice(),
                     positional_remainder: self.scoped_remainder(pack.positionals.clone())?,
                     labeled_remainder: self.scoped_remainder(pack.labeled.clone())?,
                 }),
                 ScopedTypeV1::TypePack { members } => ScopedTypeData::TypePack(self.resolve_scoped_ids(members)?.into_boxed_slice()),
+                ScopedTypeV1::OpenTypePack { fixed, remainder } => ScopedTypeData::OpenTypePack {
+                    fixed: self.resolve_scoped_ids(fixed)?.into_boxed_slice(),
+                    remainder: self.scoped_remainder(remainder.clone())?,
+                },
                 ScopedTypeV1::LabeledTypePack { members } => {
                     let mut converted = self
                         .allocations
@@ -1425,6 +1450,22 @@ impl<'a> TypeGraphImporter<'a> {
                         });
                     }
                     ScopedTypeData::LabeledTypePack(converted.into_boxed_slice())
+                }
+                ScopedTypeV1::OpenLabeledTypePack { fixed, remainder } => {
+                    let mut converted = self
+                        .allocations
+                        .vector::<ScopedLabeledTypePackElement>(fixed.len())
+                        .map_err(ArtifactError::Allocation)?;
+                    for member in fixed {
+                        converted.push(ScopedLabeledTypePackElement {
+                            label: member.label.as_str().into(),
+                            element: self.scoped_id(member.ty)?,
+                        });
+                    }
+                    ScopedTypeData::OpenLabeledTypePack {
+                        fixed: converted.into_boxed_slice(),
+                        remainder: self.scoped_remainder(remainder.clone())?,
+                    }
                 }
                 ScopedTypeV1::CompleteTypePack { positionals, labeled } => ScopedTypeData::CompleteTypePack {
                     positionals: self.scoped_id(*positionals)?,
@@ -2443,7 +2484,7 @@ mod tests {
         let (world, projects) = super::super::identity::empty_owner_inputs();
         let owners = StableOwnerCatalog::new(&world, &projects).unwrap();
         let error = reconstruct_type_graph(&graph, &Default::default(), &owners, &mut budget).unwrap_err();
-        assert!(matches!(error, ArtifactError::Validation(ValidationError::ReferentialIntegrity(message)) if message.contains("duplicate label")));
+        assert!(matches!(error, ArtifactError::Validation(ValidationError::ReferentialIntegrity(message)) if message.contains("duplicate tuple label")));
     }
 
     #[test]

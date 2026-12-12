@@ -93,6 +93,16 @@ impl ModuleMetadata {
 
         let mut attributes = Vec::new();
         for attr in ast_attrs {
+            // A source construction cannot be downgraded to inert metadata
+            // or serialized through LiteralV1. Until a validated policy
+            // consumer admits it, reject rather than compile with defaults.
+            if attr.construction.is_some() {
+                return Err(InterfaceError::InvalidModuleMetadata {
+                    name: attr.name.clone(),
+                    reason: "header construction requires an admitted policy context".into(),
+                    range: attr.range,
+                });
+            }
             // Unknown metadata is data, not semantics. Standardized semantic
             // attributes must be registered explicitly rather than inferred from spelling.
             attributes.push(ModuleMetadataAttribute {

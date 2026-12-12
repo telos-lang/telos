@@ -2498,9 +2498,13 @@ fn typing_context_tuple_of(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhR
             .as_typing_object_mut(context)
             .ok_or_else(|| RuntimeError::Internal("typing context disappeared".to_string()))?;
         let TypingPayload::Context(data) = &mut object.payload else { unreachable!() };
-        data.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(elements))
+        use crate::typing::overlay::RuntimePackRemainder as R;
+        data.try_tuple_ref(&vm.typing_registry, elements, R::None, R::None)
     };
-    context_known(vm, context, handle)
+    match handle {
+        Some(handle) => context_known(vm, context, handle),
+        None => alloc_invalid(vm, "invalid_tuple_type"),
+    }
 }
 
 fn typing_context_record_of(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {

@@ -1510,7 +1510,8 @@ impl VM {
                     caller_contract: Some(crate::chunk::ProvenCallSiteSpec {
                         arguments: RuntimeTypeRecipe::Closed(site_pack),
                         result: RuntimeTypeRecipe::Closed(site_result),
-                    }),
+                        tuple_at: None,
+                }),
                 }),
                 Some(super::send::SelectedSend {
                     binding: &resolved.binding,

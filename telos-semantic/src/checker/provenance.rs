@@ -174,6 +174,7 @@ impl<'a> Relocation<'a> {
             binding_write: _,
             call_boundary: _,
             caller_surface: _,
+            tuple_at_source_observation: _, // Body-local expression IDs; no embedded ranges.
             checked_case_operator: _, // Operator identity has no embedded source ranges.
         } = expression;
         if interpolation_site.is_some()
@@ -441,10 +442,12 @@ fn relocate_with_mapping(analysis: &CallableAnalysis, relocation: Relocation<'_>
         positional_expansions,
         known_invalid_positional_expansions,
         sequence_literals,
+        tuple_constructions,
         type_tests,
         existential_coercions,
         unreachable_statements,
         proof_predicates,
+        static_applications,
         associated_resolutions: _,
         callable_reference_resolutions,
         family_applications: _,
@@ -468,6 +471,7 @@ fn relocate_with_mapping(analysis: &CallableAnalysis, relocation: Relocation<'_>
     } = &mut refreshed;
     if body_source_owner.is_some()
         || !status.is_complete()
+        || !static_applications.is_empty()
         || !internal_incidents.is_empty()
         || !for_iteration_lanes.is_empty()
         || !positional_expansions.is_empty()
@@ -539,6 +543,19 @@ fn relocate_with_mapping(analysis: &CallableAnalysis, relocation: Relocation<'_>
         }
         literal.exact_expansions = map_index(&literal.exact_expansions, |range, expansion| Some((relocation.range(range)?, expansion)))?;
         Some((id, literal))
+    })?);
+    *tuple_constructions = Arc::new(map_index(tuple_constructions, |id, mut construction| {
+        construction.source_range = relocation.range(construction.source_range)?;
+        for contribution in construction.contributions.iter_mut() {
+            match contribution {
+                crate::checker::analysis::TupleConstructionContribution::Positional { source_range, .. }
+                | crate::checker::analysis::TupleConstructionContribution::Labeled { source_range, .. }
+                | crate::checker::analysis::TupleConstructionContribution::Expand { source_range, .. } => {
+                    *source_range = relocation.range(*source_range)?;
+                }
+            }
+        }
+        Some((id, construction))
     })?);
     let mut predicates = proof_predicates.as_ref().clone();
     for predicate in predicates.values_mut() {

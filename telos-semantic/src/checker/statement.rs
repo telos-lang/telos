@@ -201,8 +201,37 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
             let mut lane_facts = Vec::new();
             let mut static_exact_items: Option<Box<[TypeKnowledge]>> = None;
             for lane in &for_stmt.lanes {
+                let static_record_row_source = match &lane.iter {
+                    Expr::Var { value, .. } => {
+                        let site = crate::types::annotation::TypeFormationSite::module(ctx.current_module.clone());
+                        matches!(
+                            ctx.resolve_type_level_binding(ctx.resolver.inner(), &site, value),
+                            Some(TypeLevelBinding::RecordRow(_))
+                        )
+                    }
+                    _ => false,
+                };
                 let iter_typed = analyze_expression(ctx, &lane.iter, &ExpectedType::None);
                 let (elem_knowledge, iteration_causal_invalidity, lane_type_forms) = match ctx.phase {
+                    crate::checker::context::EvaluationPhase::Runtime if static_record_row_source => {
+                        let cause = ctx.emit_diagnostic(
+                            SemanticDiagnostic::error_in(
+                                ctx.current_module.clone(),
+                                DiagnosticCode::AnnotationUnsupported,
+                                "static iteration over a RecordFields generic has no canonical runtime lowering yet",
+                                lane.iter.range(),
+                            )
+                            .with_help("specialize the operation without a runtime for loop, or wait for canonical static-row iteration lowering"),
+                        );
+                        let invalidity = cause
+                            .map(CausalInvalidity::One)
+                            .unwrap_or(CausalInvalidity::Clean);
+                        (
+                            TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause),
+                            invalidity,
+                            None,
+                        )
+                    }
                     crate::checker::context::EvaluationPhase::Runtime => match &iter_typed.knowledge {
                         TypeKnowledge::Known(evidence) => {
                             let premise = CallPremise::from_typed(ctx, &iter_typed);

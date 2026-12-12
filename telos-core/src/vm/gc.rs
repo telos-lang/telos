@@ -68,6 +68,7 @@ impl VM {
             privileged_modules,
             semantic_roots,
 
+            artifact_intrinsic_authority: _, // host-only receipt; no guest roots
             // Named class handles.
             classes,
             // Duplicate handles also retained by `classes`; this table is

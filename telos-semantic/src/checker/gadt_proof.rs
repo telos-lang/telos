@@ -838,6 +838,19 @@ fn apply_substitution_to_fixpoint(store: &mut TypeStore, substitution: &TypeSubs
                     .collect::<Vec<_>>();
                 store.type_pack(elements.into_boxed_slice()).unwrap_or(ty)
             }
+            TypeData::OpenTypePack { fixed, remainder } => {
+                let fixed = fixed
+                    .iter()
+                    .map(|&element| normalize(store, substitution, element, states))
+                    .collect::<Vec<_>>();
+                let remainder = match remainder {
+                    AnonymousTupleRemainder::Typed(rem_ty) => {
+                        AnonymousTupleRemainder::Typed(normalize(store, substitution, rem_ty, states))
+                    }
+                    other => other,
+                };
+                store.open_type_pack(fixed.into_boxed_slice(), remainder).unwrap_or(ty)
+            }
             TypeData::LabeledTypePack(elements) => {
                 let elements = elements
                     .iter()
@@ -847,6 +860,22 @@ fn apply_substitution_to_fixpoint(store: &mut TypeStore, substitution: &TypeSubs
                     })
                     .collect::<Vec<_>>();
                 store.labeled_type_pack(elements.into_boxed_slice()).unwrap_or(ty)
+            }
+            TypeData::OpenLabeledTypePack { fixed, remainder } => {
+                let fixed = fixed
+                    .iter()
+                    .map(|element| crate::types::store::LabeledTypePackElement {
+                        label: element.label.clone(),
+                        element: normalize(store, substitution, element.element, states),
+                    })
+                    .collect::<Vec<_>>();
+                let remainder = match remainder {
+                    AnonymousTupleRemainder::Typed(rem_ty) => {
+                        AnonymousTupleRemainder::Typed(normalize(store, substitution, rem_ty, states))
+                    }
+                    other => other,
+                };
+                store.open_labeled_type_pack(fixed.into_boxed_slice(), remainder).unwrap_or(ty)
             }
             TypeData::Pack(pack) => {
                 let elements = pack
@@ -1018,9 +1047,25 @@ fn collect_type_parameters(store: &TypeStore, ty: TypeId, output: &mut Vec<TypeP
                 collect_type_parameters(store, element, output);
             }
         }
+        TypeData::OpenTypePack { fixed, remainder } => {
+            for &element in fixed.iter() {
+                collect_type_parameters(store, element, output);
+            }
+            if let AnonymousTupleRemainder::Typed(ty) = remainder {
+                collect_type_parameters(store, *ty, output);
+            }
+        }
         TypeData::LabeledTypePack(elements) => {
             for element in elements.iter() {
                 collect_type_parameters(store, element.element, output);
+            }
+        }
+        TypeData::OpenLabeledTypePack { fixed, remainder } => {
+            for element in fixed.iter() {
+                collect_type_parameters(store, element.element, output);
+            }
+            if let AnonymousTupleRemainder::Typed(ty) = remainder {
+                collect_type_parameters(store, *ty, output);
             }
         }
         TypeData::TupleFromPacks { positionals, labeled } => {

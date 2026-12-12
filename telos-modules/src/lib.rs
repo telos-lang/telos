@@ -29,6 +29,7 @@ pub mod session;
 pub mod source;
 pub mod stabilization;
 pub mod testing;
+pub mod testing_header;
 pub mod topology;
 
 // Re-export common types

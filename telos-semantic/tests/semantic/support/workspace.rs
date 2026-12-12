@@ -13,6 +13,7 @@ use telos_semantic::{SemanticAnalysis, SemanticWorkspaceInput, analyze_workspace
 pub struct WorkspaceFixture {
     modules: BTreeMap<String, Arc<str>>,
     entry: Option<String>,
+    projects: Arc<ProjectUniverse>,
 }
 
 /// Analyzed workspace plus stable names for its module identities.
@@ -26,6 +27,7 @@ impl WorkspaceFixture {
         Self {
             modules: BTreeMap::new(),
             entry: None,
+            projects: Arc::new(ProjectUniverse::new()),
         }
     }
 
@@ -39,7 +41,13 @@ impl WorkspaceFixture {
         self
     }
 
-    pub fn analyze(self) -> WorkspaceAnalysisFixture {
+    /// Explicit project authority for fixtures that publish portable owners.
+    pub fn with_projects(mut self, projects: Arc<ProjectUniverse>) -> Self {
+        self.projects = projects;
+        self
+    }
+
+    pub fn input(self, generation: u64) -> (SemanticWorkspaceInput, BTreeMap<String, ModuleId>) {
         assert!(!self.modules.is_empty(), "workspace fixture needs at least one module");
         let project = ResolvedProjectId::from_raw(1);
         let module_ids = self
@@ -80,11 +88,16 @@ impl WorkspaceFixture {
 
         let entry_name = self.entry.or_else(|| self.modules.keys().next().cloned()).expect("non-empty modules");
         let entry = module_ids.get(&entry_name).expect("entry module exists").clone();
-        let linker = telos_modules::linker::ModuleLinker::new(Arc::new(ProjectUniverse::new()), unlinked_interfaces);
+        let linker = telos_modules::linker::ModuleLinker::new(self.projects, unlinked_interfaces);
         let linked_res = linker.link_component_interfaces_tolerant(entry, &resolved);
         let linked = Arc::new(linked_res.program);
 
-        let analysis = analyze_workspace(SemanticWorkspaceInput::new(linked, sources, 1)).expect("semantic test analysis should succeed");
+        (SemanticWorkspaceInput::new(linked, sources, generation), module_ids)
+    }
+
+    pub fn analyze(self) -> WorkspaceAnalysisFixture {
+        let (input, module_ids) = self.input(1);
+        let analysis = analyze_workspace(input).expect("semantic test analysis should succeed");
         assert!(
             analysis.snapshot.internal_incidents.is_empty(),
             "semantic analyzer produced internal incidents: {:#?}",

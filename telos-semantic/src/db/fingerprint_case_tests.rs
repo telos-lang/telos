@@ -294,6 +294,7 @@ fn record_key_checked(value: bool, at: usize) -> Arc<crate::static_constant::Che
         callable_reference_resolutions: Default::default(),
         family_applications: Default::default(),
         sequence_literals: Default::default(),
+        tuple_constructions: Default::default(),
         type_tests: Default::default(),
         match_resolutions: Default::default(),
         pattern_site_resolutions: Default::default(),

@@ -23,7 +23,7 @@ use crate::checker::flow::FlowState;
 use crate::data_semantics::{DataInfo, DataShape};
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
 use crate::dispatch::{CallableParameter, CallableSemanticKind, CallableSignature, ResolvedDispatch, ResolvedDispatchResult};
-use crate::identity::{DeclarationId, DispatchSide, InvocationTargetId, ModuleId};
+use crate::identity::{DeclarationId, DispatchSide, ExpressionId, InvocationTargetId, ModuleId};
 use crate::types::annotation::{ModuleRouteResolution, TypeResolver};
 use crate::types::denotation::{AssociatedValueDenotation, BehavioralFamilyDenotation, CapturedBehavioralMember, SemanticDenotation};
 use crate::types::environment::TypeView;
@@ -37,9 +37,9 @@ use crate::types::store::{CallableParameterType, CallableType, RecordTypeField, 
 use std::collections::HashMap;
 use telos_ast::ast::{
     AssociatedInvokeExpr, AssociatedLookupExpr, AssociatedMemberSyntax, AssociatedNamedMode, BinaryExpr, BinaryOp, CallableReferenceExpr,
-    CallableReferenceTarget, ComparisonChainExpr, Expr, GetPropertyExpr, IndexExpr, IsMembershipExpr, MapLiteralEntry, MapLiteralKey, MembershipExpr,
-    MethodCallExpr, PackItem, PackLabel, ProductLabel, RecordLiteralEntry, RelationOp, SetIndexExpr, SetLiteralEntry, SetPropertyExpr, Statement, SymbolExpr,
-    SymbolLiteralKind, TupleLiteralEntry, UnaryExpr, UnaryOp, UnqualifiedCallExpr,
+    CallableReferenceTarget, ComparisonChainExpr, Expr, GenericArgumentSyntax, GetPropertyExpr, IndexExpr, IsMembershipExpr, MapLiteralEntry,
+    MapLiteralKey, MembershipExpr, MethodCallExpr, PackItem, PackLabel, ProductLabel, RecordLiteralEntry, RelationOp, SetIndexExpr, SetLiteralEntry,
+    SetPropertyExpr, Statement, SymbolExpr, SymbolLiteralKind, TupleLiteralEntry, TypeAnnotation, TypeAnnotationExpr, UnaryExpr, UnaryOp, UnqualifiedCallExpr,
 };
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorSlot};
@@ -135,8 +135,14 @@ fn finish_expression_analysis(
     if let Some(cause_id) = ctx.pop_expression_owner(expr_id) {
         typed.invalidate(cause_id);
     }
-    if !typed.status.allows_sequence_publication() || !matches!(typed.causal_invalidity, CausalInvalidity::Clean) || typed.knowledge.ty().is_none() {
+    if !typed.status.allows_sequence_publication() || !matches!(typed.causal_invalidity, CausalInvalidity::Clean) {
         ctx.reject_sequence_expression(expr_id);
+    } else if typed.knowledge.ty().is_none() {
+        // Collection literal plans require an exact result type, but Tuple
+        // execution authority can remain valid at a Dynamic boundary: scalar
+        // payload types are optional and lowering still needs source-order,
+        // label-reservation and expansion admission authority.
+        ctx.reject_sequence_literal_expression(expr_id);
     }
 
     super::algebraic_realization::apply_contextual_realization(ctx, expr_id, expr, effective_expected, typed);
@@ -1950,7 +1956,7 @@ fn compute_shape_aware_data_argument_mapping(
 ) -> Option<Box<[u32]>> {
     let adapter = target.data_constructor_shape.as_ref()?;
     let shape = crate::data_semantics::materialize_data_product_shape(store, data_info, specialized_type).ok()?;
-    adapter.argument_to_components(arguments, &target.signature.parameters, store, &shape)
+    adapter.argument_to_components(arguments, store, &shape)
 }
 
 fn checked_variant_construction_arguments(
@@ -2012,16 +2018,17 @@ fn checked_variant_construction_arguments(
     Some(checked)
 }
 
-fn specialize_data_constructor_target(
+fn specialize_data_constructor_target_with_bindings(
     ctx: &mut CheckingContext<'_>,
     data_info: &DataInfo,
-    supplied_arguments: &[crate::types::store::StaticArgument],
+    supplied_arguments: &[(usize, crate::types::store::StaticArgument)],
+    fully_bound: bool,
 ) -> Option<CallableApplicationTarget> {
     let mut environment = crate::types::environment::TypeEnvironment::new();
     let mut fixed_generics = Vec::new();
     if let Some(generics) = &data_info.generic_signature {
-        for (index, argument) in supplied_arguments.iter().enumerate() {
-            let Some(&parameter) = generics.parameters.get(index) else {
+        for (index, argument) in supplied_arguments {
+            let Some(&parameter) = generics.parameters.get(*index) else {
                 continue;
             };
             match argument {
@@ -2045,23 +2052,52 @@ fn specialize_data_constructor_target(
     }
 
     let mut target = callable_target_for_data_info(data_info);
-    let parameters = data_info
-        .constructor
-        .parameters
-        .iter()
-        .map(|parameter| {
-            let ty = TypeView::new(parameter.declared_type.canonical_type()?, environment.clone()).materialize(ctx.store);
-            let mut callable_parameter = CallableParameter::new(
-                parameter.local_name.to_string(),
-                TypeKnowledge::established(ty, EvidenceOrigin::ConstructorSemantics),
-            );
-            if let Some(label) = &parameter.external_label {
-                callable_parameter = callable_parameter.with_label(label.to_string());
-            }
-            Some(callable_parameter)
-        })
-        .collect::<Option<Vec<_>>>()?;
-    let result_type = TypeView::new(data_info.constructor.result_type_template, environment).materialize(ctx.store);
+    let result_type = TypeView::new(data_info.constructor.result_type_template, environment.clone()).materialize(ctx.store);
+    let parameters = if fully_bound {
+        let shape = crate::data_semantics::materialize_data_product_shape(ctx.store, data_info, result_type).ok()?;
+        if shape.state != crate::data_semantics::DataProductShapeState::Concrete {
+            return None;
+        }
+        shape
+            .components
+            .iter()
+            .enumerate()
+            .map(|(index, component)| {
+                let knowledge = component
+                    .ty
+                    .map(|ty| TypeKnowledge::established(ty, EvidenceOrigin::ConstructorSemantics))
+                    .unwrap_or_else(|| TypeKnowledge::Dynamic(DynamicReason::ExplicitEscape));
+                let local_name = component
+                    .local_name
+                    .as_deref()
+                    .or(component.label.as_deref())
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| format!("_{index}"));
+                let mut parameter = CallableParameter::new(local_name, knowledge);
+                if let Some(label) = &component.label {
+                    parameter = parameter.with_label(label.to_string());
+                }
+                Some(parameter)
+            })
+            .collect::<Option<Vec<_>>>()?
+    } else {
+        data_info
+            .constructor
+            .parameters
+            .iter()
+            .map(|parameter| {
+                let ty = TypeView::new(parameter.declared_type.canonical_type()?, environment.clone()).materialize(ctx.store);
+                let mut callable_parameter = CallableParameter::new(
+                    parameter.local_name.to_string(),
+                    TypeKnowledge::established(ty, EvidenceOrigin::ConstructorSemantics),
+                );
+                if let Some(label) = &parameter.external_label {
+                    callable_parameter = callable_parameter.with_label(label.to_string());
+                }
+                Some(callable_parameter)
+            })
+            .collect::<Option<Vec<_>>>()?
+    };
     let signature = CallableSignature::new(
         target.signature.selector.clone(),
         parameters,
@@ -2069,15 +2105,11 @@ fn specialize_data_constructor_target(
     )
     .with_kind(CallableSemanticKind::Constructor);
     target.signature = if let Some(generics) = &data_info.generic_signature {
-        // An explicitly applied data owner has already validated and fixed its
-        // declaration arguments, including non-Type static values and pack/row
-        // arguments. Reintroducing the declaration telescope at the constructor
-        // call site makes the ordinary callable solver try to infer those
-        // parameters a second time; value-classified parameters cannot be
-        // represented by the type-only fixed generic table and become
-        // spuriously underconstrained. Keep the telescope only when the owner
-        // is genuinely still open.
-        if supplied_arguments.len() >= generics.parameters.len() {
+        // A fully applied data owner has already fixed every declaration
+        // argument, including heterogeneous pack/row/value domains. Partial
+        // Type bindings keep the declaration telescope so the shared call
+        // solver can infer only the remaining parameters.
+        if fully_bound {
             signature
         } else {
             signature.with_generics(generics.clone())
@@ -2086,6 +2118,293 @@ fn specialize_data_constructor_target(
         signature
     };
     Some(target.with_fixed_generics(fixed_generics))
+}
+
+fn specialize_data_constructor_target(
+    ctx: &mut CheckingContext<'_>,
+    data_info: &DataInfo,
+    supplied_arguments: &[crate::types::store::StaticArgument],
+) -> Option<CallableApplicationTarget> {
+    let indexed = supplied_arguments.iter().copied().enumerate().collect::<Vec<_>>();
+    let fully_bound = data_info
+        .generic_signature
+        .as_ref()
+        .is_none_or(|generics| supplied_arguments.len() >= generics.parameters.len());
+    specialize_data_constructor_target_with_bindings(ctx, data_info, &indexed, fully_bound)
+}
+
+fn specialize_record_constructor_from_syntax(
+    ctx: &mut CheckingContext<'_>,
+    data_info: &DataInfo,
+    record: &telos_ast::ast::RecordConstructionExpr,
+) -> Result<Option<CallableApplicationTarget>, ()> {
+    let Some(arguments) = record.generic_arguments.as_ref() else {
+        return Ok(None);
+    };
+    let Some(generics) = data_info.generic_signature.as_ref() else {
+        ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::ApplicationTooManyArguments,
+            format!("type `{}` is not generic", record.target.leaf_name()),
+            record.target.range,
+        ));
+        return Err(());
+    };
+
+    let contains_hole = arguments
+        .iter()
+        .any(|argument| matches!(argument, GenericArgumentSyntax::InferenceHole { .. }));
+
+    if !contains_hole {
+        // Fully explicit constructor applications use the canonical type-form
+        // resolver. That path already validates binder modes/kinds and produces
+        // heterogeneous StaticArgument values for rows, packs, Types, and
+        // compile-time values.
+        let origin = TypeAnnotation {
+            expr: TypeAnnotationExpr::Reference(record.target.clone()),
+            range: record.target.range,
+        };
+        let application = TypeAnnotation {
+            expr: TypeAnnotationExpr::Application {
+                origin: Box::new(origin),
+                arguments: arguments.clone(),
+                range: record.range,
+            },
+            range: record.range,
+        };
+        let formation_site = crate::types::annotation::TypeFormationSite::module(ctx.current_module.clone());
+        let resolver = ctx.resolver.clone();
+        let (resolution, _) = ctx.resolve_type_form(resolver.inner(), &formation_site, &application);
+        let crate::types::annotation::TypeFormResolution::Ready(owner_form) = resolution else {
+            return Err(());
+        };
+        let supplied_arguments = if let Some((owner, supplied_arguments)) = ctx.store.applied_nominal_static_parts(owner_form) {
+            if owner != data_info.owner {
+                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::AnnotationUnsupported,
+                    "explicit data-constructor generic application resolved to a different nominal owner",
+                    record.range,
+                ));
+                return Err(());
+            }
+            supplied_arguments
+        } else if data_info.owner == crate::core_surface::identity::StructuralDomainUniverseIds::canonical().record {
+            let TypeData::Record(row) = ctx.store.get(owner_form) else {
+                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::AnnotationUnsupported,
+                    "explicit Record constructor application did not resolve to a structural record row",
+                    record.range,
+                ));
+                return Err(());
+            };
+            vec![crate::types::store::StaticArgument::RecordRow(*row)]
+        } else if data_info.owner == ctx.core_ids.tuple || data_info.owner == ctx.core_ids.pack {
+            let complete = ctx.store.project_complete(owner_form).map_err(|_| ())?;
+            vec![crate::types::store::StaticArgument::Term(complete)]
+        } else {
+            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::AnnotationUnsupported,
+                "explicit data-constructor generic application did not preserve recoverable generic arguments",
+                record.range,
+            ));
+            return Err(());
+        };
+        let required_fixed = generics
+            .parameter_modes
+            .iter()
+            .take_while(|mode| **mode == crate::types::parameter::GenericParameterMode::Single)
+            .count();
+        if supplied_arguments.len() < required_fixed {
+            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::ApplicationTooManyArguments,
+                format!(
+                    "generic constructor `{}` requires {} fixed generic argument(s), but {} were supplied",
+                    record.target.leaf_name(),
+                    required_fixed,
+                    supplied_arguments.len()
+                ),
+                record.range,
+            ));
+            return Err(());
+        }
+        return specialize_data_constructor_target(ctx, data_info, &supplied_arguments)
+            .map(Some)
+            .ok_or(());
+    }
+
+    // Explicit holes occupy real generic slots. Required fixed parameters must
+    // still be present, while a trailing variadic binder may consume zero
+    // contributions. Thus `Pair<_>` is incomplete, but `Mixed<_>` for
+    // `Mixed<T, **Fs>` means "infer T, Fs = empty".
+    let fixed_count = generics
+        .parameter_modes
+        .iter()
+        .take_while(|mode| **mode == crate::types::parameter::GenericParameterMode::Single)
+        .count();
+    let has_trailing_variadic = fixed_count < generics.parameters.len();
+    let max_slots = fixed_count + usize::from(has_trailing_variadic);
+    if arguments.len() < fixed_count || arguments.len() > max_slots {
+        ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::ApplicationTooManyArguments,
+            format!(
+                "generic constructor `{}` requires {} fixed generic slot(s) before its optional trailing variadic contribution",
+                record.target.leaf_name(),
+                fixed_count
+            ),
+            record.range,
+        ));
+        return Err(());
+    }
+
+    let formation_site = crate::types::annotation::TypeFormationSite::module(ctx.current_module.clone());
+    let resolver = ctx.resolver.clone();
+    let mut bindings = Vec::new();
+    for (index, argument) in arguments.iter().enumerate() {
+        if matches!(argument, GenericArgumentSyntax::InferenceHole { .. }) {
+            continue;
+        }
+        let kind = generics.parameter_kinds.get(index).copied().unwrap_or(KindId::TYPE);
+        let mode = generics
+            .parameter_modes
+            .get(index)
+            .copied()
+            .unwrap_or(crate::types::parameter::GenericParameterMode::Single);
+        match (mode, kind, argument) {
+            (crate::types::parameter::GenericParameterMode::Single, _, GenericArgumentSyntax::Single(annotation)) => {
+                let (resolution, _) = ctx.resolve_type_form(resolver.inner(), &formation_site, annotation);
+                let crate::types::annotation::TypeFormResolution::Ready(ty) = resolution else {
+                    return Err(());
+                };
+                if ctx.store.kind_of(ty) != kind {
+                    ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        DiagnosticCode::ApplicationArgumentKindMismatch,
+                        format!(
+                            "generic constructor argument has kind `{}`, but this slot expects `{}`",
+                            ctx.store.format_kind(ctx.store.kind_of(ty)),
+                            ctx.store.format_kind(kind)
+                        ),
+                        argument.range(),
+                    ));
+                    return Err(());
+                }
+                bindings.push((index, crate::types::store::StaticArgument::Term(ty)));
+            }
+            (
+                crate::types::parameter::GenericParameterMode::LabeledPack,
+                KindId::RECORD_ROW,
+                GenericArgumentSyntax::Expansion(expansion),
+            ) if expansion.mode == telos_ast::ast::ExpansionMode::Labeled => {
+                let (resolution, _) = ctx.resolve_type_form(resolver.inner(), &formation_site, &expansion.operand);
+                let crate::types::annotation::TypeFormResolution::Ready(ty) = resolution else {
+                    return Err(());
+                };
+                let TypeData::Record(row) = ctx.store.get(ty) else {
+                    ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        DiagnosticCode::ApplicationArgumentKindMismatch,
+                        "RecordFields constructor arguments require a labeled record-row expansion",
+                        expansion.range,
+                    ));
+                    return Err(());
+                };
+                bindings.push((index, crate::types::store::StaticArgument::RecordRow(*row)));
+            }
+            (
+                crate::types::parameter::GenericParameterMode::PositionalPack,
+                KindId::POSITIONAL_TYPE_PACK,
+                GenericArgumentSyntax::Expansion(expansion),
+            ) if expansion.mode == telos_ast::ast::ExpansionMode::Positional => {
+                let (resolution, _) = ctx.resolve_type_form(resolver.inner(), &formation_site, &expansion.operand);
+                let crate::types::annotation::TypeFormResolution::Ready(ty) = resolution else {
+                    return Err(());
+                };
+                let pack = ctx.store.project_positionals(ty).map_err(|_| ())?;
+                bindings.push((index, crate::types::store::StaticArgument::Term(pack)));
+            }
+            (
+                crate::types::parameter::GenericParameterMode::LabeledPack,
+                KindId::LABELED_TYPE_PACK,
+                GenericArgumentSyntax::Expansion(expansion),
+            ) if expansion.mode == telos_ast::ast::ExpansionMode::Labeled => {
+                let (resolution, _) = ctx.resolve_type_form(resolver.inner(), &formation_site, &expansion.operand);
+                let crate::types::annotation::TypeFormResolution::Ready(ty) = resolution else {
+                    return Err(());
+                };
+                let pack = ctx.store.project_labeled(ty).map_err(|_| ())?;
+                bindings.push((index, crate::types::store::StaticArgument::Term(pack)));
+            }
+            (
+                crate::types::parameter::GenericParameterMode::CompletePack,
+                KindId::COMPLETE_TYPE_PACK,
+                GenericArgumentSyntax::Expansion(expansion),
+            ) if expansion.mode == telos_ast::ast::ExpansionMode::Complete => {
+                let (resolution, _) = ctx.resolve_type_form(resolver.inner(), &formation_site, &expansion.operand);
+                let crate::types::annotation::TypeFormResolution::Ready(ty) = resolution else {
+                    return Err(());
+                };
+                let pack = ctx.store.project_complete(ty).map_err(|_| ())?;
+                bindings.push((index, crate::types::store::StaticArgument::Term(pack)));
+            }
+            _ => {
+                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::AnnotationUnsupported,
+                    "explicit constructor generic argument is incompatible with this binder; use the matching value, pack expansion, or `_`",
+                    argument.range(),
+                ));
+                return Err(());
+            }
+        }
+    }
+
+    if has_trailing_variadic && arguments.len() == fixed_count {
+        let variadic_index = fixed_count;
+        let mode = generics.parameter_modes[variadic_index];
+        let kind = generics.parameter_kinds[variadic_index];
+        let empty = match (mode, kind) {
+            (crate::types::parameter::GenericParameterMode::LabeledPack, KindId::RECORD_ROW) => {
+                let row = ctx
+                    .store
+                    .record_row_checked(Vec::new(), RecordRowTail::Closed)
+                    .map_err(|_| ())?;
+                crate::types::store::StaticArgument::RecordRow(row)
+            }
+            (crate::types::parameter::GenericParameterMode::PositionalPack, KindId::POSITIONAL_TYPE_PACK) => {
+                let pack = ctx.store.type_pack(Box::new([])).map_err(|_| ())?;
+                crate::types::store::StaticArgument::Term(pack)
+            }
+            (crate::types::parameter::GenericParameterMode::LabeledPack, KindId::LABELED_TYPE_PACK) => {
+                let pack = ctx.store.labeled_type_pack(Box::new([])).map_err(|_| ())?;
+                crate::types::store::StaticArgument::Term(pack)
+            }
+            (crate::types::parameter::GenericParameterMode::CompletePack, KindId::COMPLETE_TYPE_PACK) => {
+                let positionals = ctx.store.type_pack(Box::new([])).map_err(|_| ())?;
+                let labeled = ctx.store.labeled_type_pack(Box::new([])).map_err(|_| ())?;
+                let pack = ctx.store.complete_type_pack(positionals, labeled).map_err(|_| ())?;
+                crate::types::store::StaticArgument::Term(pack)
+            }
+            _ => {
+                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::AnnotationUnsupported,
+                    "the trailing variadic generic binder has an unsupported zero-contribution domain",
+                    record.range,
+                ));
+                return Err(());
+            }
+        };
+        bindings.push((variadic_index, empty));
+    }
+
+    specialize_data_constructor_target_with_bindings(ctx, data_info, &bindings, false)
+        .map(Some)
+        .ok_or(())
 }
 
 fn synthesize_record_construction(ctx: &mut CheckingContext<'_>, record: &telos_ast::ast::RecordConstructionExpr, expected: &ExpectedType) -> TypedExpression {
@@ -2128,25 +2447,13 @@ fn synthesize_record_construction(ctx: &mut CheckingContext<'_>, record: &telos_
 
     let mut target = callable_target_for_data_info(&data_info);
     target.access_denied = !ctx.data_constructor_is_accessible(&data_info);
-    if !record.type_arguments.is_empty() {
-        let formation_site = crate::types::annotation::TypeFormationSite::module(ctx.current_module.clone());
-        let mut supplied_arguments = Vec::new();
-        if let Some(sig) = &data_info.generic_signature {
-            for (idx, type_annot) in record.type_arguments.iter().enumerate() {
-                if sig.parameters.get(idx).is_some() {
-                    let (resolution, _) = ctx.resolve_type_form(ctx.resolver.inner(), &formation_site, type_annot);
-                    if let crate::types::annotation::TypeFormResolution::Ready(ty) = resolution {
-                        supplied_arguments.push(crate::types::store::StaticArgument::Term(ty));
-                    }
-                }
-            }
-        }
-        if supplied_arguments.len() == record.type_arguments.len()
-            && let Some(specialized) = specialize_data_constructor_target(ctx, &data_info, &supplied_arguments)
-        {
+    match specialize_record_constructor_from_syntax(ctx, &data_info, record) {
+        Ok(Some(mut specialized)) => {
+            specialized.access_denied = !ctx.data_constructor_is_accessible(&data_info);
             target = specialized;
-            target.access_denied = !ctx.data_constructor_is_accessible(&data_info);
         }
+        Ok(None) => {}
+        Err(()) => return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause),
     }
     let result = apply_resolved_callable(ctx, &target, &premise, &args, expected, record.range);
     let result_type = result.knowledge.ty().or_else(|| target.signature.return_type.ty());
@@ -3962,134 +4269,448 @@ pub(crate) fn localize_composite_result(
     (!replacements.is_empty()).then(|| crate::types::rigid::LocalType::from_canonical_types(ctx.store, result_ty, &replacements))
 }
 
-fn synthesize_tuple_literal(ctx: &mut CheckingContext<'_>, tup: &telos_ast::ast::TupleLiteralExpr, expected: &ExpectedType) -> TypedExpression {
-    let mut labels = Vec::new();
-    let mut knowledge = Vec::new();
-    let mut operands = Vec::new();
-    let mut expected_index = 0;
+/// Fixed Symbol identity is separate from a runtime-computed label and
+/// from failed key analysis. Only a positional contribution has no label.
+#[derive(Clone, Debug)]
+enum TupleLabelClassification {
+    Exact { symbol: Box<str>, key_expression: Option<ExpressionId> },
+    Runtime { key_expression: ExpressionId },
+    Bottom,
+    Unavailable,
+}
 
+fn classify_tuple_label(
+    ctx: &mut CheckingContext<'_>, label: &ProductLabel, operands: &mut Vec<TypedExpression>,
+    owned_cause: &mut Option<crate::identity::DiagnosticCauseId>,
+) -> TupleLabelClassification {
+    use TupleLabelClassification as L;
+    match label {
+        ProductLabel::Static { symbol, range, .. } => match telos_ast::selector::exact_symbol_spelling(symbol) {
+            Ok(label) => L::Exact { symbol: label.into_boxed_str(), key_expression: None },
+            Err(error) => {
+                *owned_cause = owned_cause.or(ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(), DiagnosticCode::TupleInvalidLabel, error.to_string(), *range)));
+                L::Unavailable
+            }
+        },
+        ProductLabel::Computed { expr, range } => {
+            let mut typed = analyze_expression(ctx, expr, &ExpectedType::None);
+            let key_expression = typed.expression_id.expect("checked computed Tuple key has expression identity");
+            let symbol_decl = ctx.core_ids.symbol.clone();
+            let Some(symbol_type) = ctx.core_type(&symbol_decl) else {
+                operands.push(typed);
+                return L::Unavailable;
+            };
+            let application = ctx.apply_knowledge_against_type(&typed.knowledge, symbol_type,
+                DiagnosticCode::TupleInvalidLabel, "computed Tuple label must be a Symbol", *range);
+            *owned_cause = owned_cause.or(application.cause);
+            apply_relation_application_to_typed(&mut typed, &application);
+            let proven = application.outcome.is_proven() && matches!(typed.causal_invalidity, CausalInvalidity::Clean);
+            let result = if !proven {
+                L::Unavailable
+            } else if typed.knowledge.ty() == Some(ctx.store.never()) {
+                L::Bottom
+            } else if let Expr::Symbol(symbol) = expr.as_ref() {
+                match telos_ast::selector::exact_symbol_spelling(&symbol.kind) {
+                    Ok(label) => L::Exact { symbol: label.into_boxed_str(), key_expression: Some(key_expression) },
+                    Err(error) => {
+                        *owned_cause = owned_cause.or(ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(), DiagnosticCode::TupleInvalidLabel, error.to_string(), *range)));
+                        L::Unavailable
+                    }
+                }
+            } else {
+                use super::static_key_read::{ModuleStaticKeyRead, acquire_module_static_key};
+                match acquire_module_static_key(ctx, &typed, |values, value| match value {
+                    crate::static_value::StaticValueData::Symbol(symbol) => {
+                        values.get_symbol(*symbol).map(str::to_owned)
+                    }
+                    _ => None,
+                }) {
+                    ModuleStaticKeyRead::Exact { value: symbol, .. } => L::Exact {
+                        symbol: symbol.into_boxed_str(),
+                        key_expression: Some(key_expression),
+                    },
+                    ModuleStaticKeyRead::Awaiting(_) | ModuleStaticKeyRead::InvalidReducedValue(_) => L::Unavailable,
+                    ModuleStaticKeyRead::NotModuleStatic => L::Runtime { key_expression },
+                }
+            };
+            operands.push(typed);
+            result
+        }
+    }
+}
+
+#[derive(Default)]
+struct TupleConstructionLane {
+    fixed: Vec<TupleTypeElement>,
+    // Cardinality evidence does not depend on knowing the payload type.
+    // A fixed scalar with unknown knowledge still occupies one coordinate.
+    prefix_count: usize,
+    tail: Vec<TypeId>,
+    unconstrained: bool,
+}
+
+impl TupleConstructionLane {
+    fn open(&self) -> bool { self.unconstrained || !self.tail.is_empty() }
+    fn fixed(&mut self, entry: TupleTypeElement) {
+        if self.open() { self.tail.push(entry.ty); }
+        else {
+            self.prefix_count += 1;
+            self.fixed.push(entry);
+        }
+    }
+    fn unknown_fixed_payload(&mut self) {
+        if !self.open() { self.prefix_count += 1; }
+    }
+    fn remainder(&mut self, remainder: crate::types::store::AnonymousTupleRemainder, never: TypeId) {
+        use crate::types::store::AnonymousTupleRemainder as R;
+        match remainder {
+            R::None => {}
+            R::Unconstrained => self.unconstrained = true,
+            R::Typed(ty) if ty != never => self.tail.push(ty),
+            R::Typed(_) => {},
+        }
+    }
+    fn finish(&self, store: &mut TypeStore) -> crate::types::store::AnonymousTupleRemainder {
+        use crate::types::store::AnonymousTupleRemainder as R;
+        if self.unconstrained { R::Unconstrained }
+        else if self.tail.is_empty() { R::None }
+        else { R::Typed(store.union(&self.tail)) }
+    }
+}
+
+fn synthesize_tuple_literal(ctx: &mut CheckingContext<'_>, tup: &telos_ast::ast::TupleLiteralExpr, expected: &ExpectedType) -> TypedExpression {
+    use crate::types::store::AnonymousTupleRemainder as R;
+    use telos_ast::ast::ExpansionMode as M;
+    let construction_expression = ctx.current_expression_id().expect("Tuple literal checked inside expression owner");
+    let mut pos = TupleConstructionLane::default();
+    let mut named = TupleConstructionLane::default();
+    let mut seen = std::collections::HashSet::<Box<str>>::new();
+    let mut operands = Vec::new();
+    let mut contributions = Vec::<crate::checker::analysis::TupleConstructionContribution>::with_capacity(tup.entries.len());
+    let mut failed = false;
+    let mut bottom = false;
+    let mut pos_context_unknown = false;
+    let mut named_context_unknown = false;
+    let mut unresolved_shape = false;
+    let mut owned_cause = None;
+    // Duplicates among fixed entries remain certain even after an open
+    // contribution widens the later entry into the inferred remainder.
+    let mut reserve = |ctx: &mut CheckingContext<'_>, label: &str, range, owned_cause: &mut Option<crate::identity::DiagnosticCauseId>| {
+        if seen.insert(label.into()) { true }
+        else {
+            let cause = ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(), DiagnosticCode::TupleDuplicateLabel,
+                format!("duplicate Tuple label `{label}`"), range));
+            *owned_cause = owned_cause.or(cause);
+            false
+        }
+    };
     for entry in &tup.entries {
         match entry {
             TupleLiteralEntry::Positional { expr, .. } => {
-                let element_expected = expected_tuple_component(expected, ctx.store, expected_index, None);
-                let typed = analyze_contextual_expression(ctx, expr, &element_expected);
-                labels.push(None);
-                knowledge.push(typed.knowledge.clone());
+                let expectation = if pos_context_unknown { ExpectedType::None }
+                    else { expected_tuple_component(expected, ctx.store, pos.prefix_count, None, pos.open()) };
+                let typed = analyze_contextual_expression(ctx, expr, &expectation);
+                let value_type = typed.knowledge.ty();
+                if let Some(ty) = value_type {
+                    bottom |= pos.open() && ty == ctx.store.never();
+                    pos.fixed(TupleTypeElement { label: None, ty });
+                } else {
+                    pos.unknown_fixed_payload();
+                }
+                contributions.push(crate::checker::analysis::TupleConstructionContribution::Positional {
+                    source_range: expr.range(),
+                    value_expression: typed.expression_id.expect("checked Tuple payload has expression identity"),
+                    value_type,
+                });
                 operands.push(typed);
-                expected_index += 1;
             }
-            TupleLiteralEntry::Labeled { label, value, .. } => {
-                let label_name = product_label_name(label);
-                let element_expected = expected_tuple_component(expected, ctx.store, expected_index, label_name.as_deref());
-                let typed = analyze_contextual_expression(ctx, value, &element_expected);
-                labels.push(label_name);
-                knowledge.push(typed.knowledge.clone());
+            TupleLiteralEntry::Labeled { label, value, range } => {
+                let classification = classify_tuple_label(ctx, label, &mut operands, &mut owned_cause);
+                let expectation = match &classification {
+                    TupleLabelClassification::Exact { symbol, .. } => {
+                        failed |= !reserve(ctx, symbol, *range, &mut owned_cause);
+                        if named_context_unknown { ExpectedType::None }
+                        else { expected_tuple_component(expected, ctx.store, named.prefix_count, Some(symbol), named.open()) }
+                    }
+                    TupleLabelClassification::Runtime { .. } if !named_context_unknown =>
+                        expected_tuple_tail_component(expected, ctx.store, named.prefix_count, true),
+                    _ => ExpectedType::None,
+                };
+                let typed = analyze_contextual_expression(ctx, value, &expectation);
+                let value_expression = typed.expression_id.expect("checked Tuple payload has expression identity");
+                let value_type = typed.knowledge.ty();
+                match classification {
+                    TupleLabelClassification::Exact { symbol, key_expression } => {
+                        if let Some(ty) = value_type {
+                            bottom |= named.open() && ty == ctx.store.never();
+                            named.fixed(TupleTypeElement { label: Some(symbol.clone()), ty });
+                        } else {
+                            named.unknown_fixed_payload();
+                        }
+                        contributions.push(crate::checker::analysis::TupleConstructionContribution::Labeled {
+                            source_range: *range,
+                            label: crate::checker::analysis::TupleConstructionLabelEvidence::Exact {
+                                symbol,
+                                key_expression,
+                            },
+                            value_expression,
+                            value_type,
+                        });
+                    }
+                    TupleLabelClassification::Runtime { key_expression } => {
+                        if let Some(ty) = value_type {
+                            if ty == ctx.store.never() { bottom = true; }
+                            else { named.remainder(R::Typed(ty), ctx.store.never()); }
+                        } else {
+                            named_context_unknown = true;
+                        }
+                        contributions.push(crate::checker::analysis::TupleConstructionContribution::Labeled {
+                            source_range: *range,
+                            label: crate::checker::analysis::TupleConstructionLabelEvidence::Runtime { key_expression },
+                            value_expression,
+                            value_type,
+                        });
+                    }
+                    TupleLabelClassification::Bottom => bottom = true,
+                    TupleLabelClassification::Unavailable => { failed = true; named_context_unknown = true; }
+                }
                 operands.push(typed);
-                expected_index += 1;
             }
             TupleLiteralEntry::Expand { mode, expr, range } => {
                 let typed = analyze_expression(ctx, expr, &ExpectedType::None);
-                if matches!(mode, telos_ast::ast::ExpansionMode::Labeled | telos_ast::ast::ExpansionMode::Complete)
+                let mut admission = None;
+                if matches!(mode, M::Labeled)
                     && let Some(key) = crate::checker::composition::known_non_symbol_record_key(ctx.store, &typed.knowledge)
                 {
-                    let diagnostic = SemanticDiagnostic::error_in(
-                        ctx.current_module.clone(),
-                        DiagnosticCode::RecordSpreadNonSymbolCallKey,
-                        format!("Record key `{key}` cannot enter a Symbol-only ordered labeled lane"),
-                        *range,
-                    );
-                    ctx.emit_diagnostic(diagnostic);
+                    let diagnostic = SemanticDiagnostic::error_in(ctx.current_module.clone(), DiagnosticCode::RecordSpreadNonSymbolCallKey,
+                        format!("Record key `{key}` cannot enter a Symbol-only ordered labeled lane"), *range);
+                    owned_cause = owned_cause.or(ctx.emit_diagnostic(diagnostic));
+                    failed = true;
                 }
-                if matches!(mode, telos_ast::ast::ExpansionMode::Positional) {
-                    if let TypeKnowledge::Known(evidence) = &typed.knowledge {
-                        let (resolution, _) = crate::checker::iteration::resolve_positional_expansion(ctx, typed.expression_id, evidence.ty(), *range);
+                if let Some(ty) = typed.knowledge.ty() {
+                    if ty == ctx.store.never() {
+                        bottom = true;
+                    } else if let Some(shape) = ctx.store.tuple_shape(ty) {
+                        admission = Some(crate::checker::analysis::TupleExpansionAdmission::Tuple);
+                        let positionals = shape.positional_fixed.to_vec();
+                        let labeled = shape.labeled_fixed.to_vec();
+                        let pt = shape.positional_tail;
+                        let lt = shape.labeled_tail;
+                        if matches!(mode, M::Positional | M::Complete) {
+                            for entry in positionals { bottom |= pos.open() && entry.ty == ctx.store.never(); pos.fixed(entry); }
+                            pos.remainder(pt, ctx.store.never());
+                        }
+                        if matches!(mode, M::Labeled | M::Complete) {
+                            for entry in labeled {
+                                if let Some(label) = &entry.label { failed |= !reserve(ctx, label, *range, &mut owned_cause); }
+                                bottom |= named.open() && entry.ty == ctx.store.never();
+                                named.fixed(entry);
+                            }
+                            named.remainder(lt, ctx.store.never());
+                        }
+                    } else if let TypeData::Pack(pack) = ctx.store.get(ty) {
+                        admission = Some(crate::checker::analysis::TupleExpansionAdmission::LegacyPack);
+                        let pack = pack.clone();
+                        for entry in pack.elements {
+                            if entry.label.is_none() && matches!(mode, M::Positional | M::Complete) {
+                                pos.fixed(entry);
+                            } else if let Some(label) = &entry.label
+                                && matches!(mode, M::Labeled | M::Complete)
+                            {
+                                failed |= !reserve(ctx, label, *range, &mut owned_cause);
+                                named.fixed(entry);
+                            }
+                        }
+                        if matches!(mode, M::Positional | M::Complete) { pos.remainder(pack.positional_remainder, ctx.store.never()); }
+                        if matches!(mode, M::Labeled | M::Complete) { named.remainder(pack.labeled_remainder, ctx.store.never()); }
+                    } else if matches!(mode, M::Labeled) && matches!(ctx.store.get(ty), TypeData::Record(_)) {
+                        admission = Some(crate::checker::analysis::TupleExpansionAdmission::Record);
+                        let TypeData::Record(row) = ctx.store.get(ty) else { unreachable!() };
+                        let row = ctx.store.record_row(*row).clone();
+                        // A Record is unordered at the type level. Its sorted
+                        // canonical row is NOT evidence of presentation order.
+                        for field in row.fields.iter() {
+                            if let Some(label) = field.key.as_symbol() {
+                                if field.presence.is_required() {
+                                    failed |= !reserve(ctx, label, *range, &mut owned_cause);
+                                }
+                                named.remainder(R::Typed(field.ty), ctx.store.never());
+                            }
+                        }
+                        match row.tail {
+                            RecordRowTail::Closed => {}
+                            RecordRowTail::Anonymous(tail) => {
+                                if tail.key_type() != ctx.store.never() {
+                                    // Runtime checks every emitted key. Retain
+                                    // a bound on successful Symbol-only expansion.
+                                    named.remainder(R::Typed(tail.value_type().unwrap_or(ctx.store.any())), ctx.store.never());
+                                }
+                            }
+                            RecordRowTail::Parameter(_) | RecordRowTail::Projection(_) => {
+                                unresolved_shape = true;
+                                named_context_unknown = true;
+                            }
+                        }
+                    } else if matches!(mode, M::Labeled)
+                        && let Some((declaration, arguments)) = ctx.store.applied_nominal_parts(ty)
+                        && (declaration == ctx.core_ids.map
+                            || declaration == crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::MutMap))
+                        && let [key, value] = arguments.as_slice()
+                    {
+                        admission = Some(crate::checker::analysis::TupleExpansionAdmission::Map);
+                        // Map iteration order is not a fixed Tuple prefix.
+                        // Existing runtime admission rejects non-Symbol keys;
+                        // the successful result can only contain value payloads.
+                        if *key != ctx.store.never() {
+                            named.remainder(R::Typed(*value), ctx.store.never());
+                        }
+                    } else if matches!(mode, M::Positional) {
+                        let (resolution, _) = crate::checker::iteration::resolve_positional_expansion(ctx, typed.expression_id, ty, *range);
                         if let Some(resolution) = resolution {
-                            ctx.positional_expansions
-                                .insert_source(resolution.source_expression, resolution)
+                            admission = Some(crate::checker::analysis::TupleExpansionAdmission::Iteration { item_type: resolution.item_type });
+                            if resolution.item_type != ctx.store.never() { pos.remainder(R::Typed(resolution.item_type), ctx.store.never()); }
+                            ctx.positional_expansions.insert_source(resolution.source_expression, resolution)
                                 .expect("checking context positional expansions are source mutable");
                         } else {
-                            crate::checker::iteration::record_known_invalid_positional_expansion(ctx, typed.expression_id, evidence.ty(), *range);
+                            crate::checker::iteration::record_known_invalid_positional_expansion(ctx, typed.expression_id, ty, *range);
+                            // The iteration resolver also returns missing
+                            // authority and deferred proof outcomes. Do not
+                            // turn those into a definite type rejection.
+                            unresolved_shape = true;
+                            pos_context_unknown = true;
                         }
+                    } else {
+                        owned_cause = owned_cause.or(ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                            ctx.current_module.clone(), DiagnosticCode::TupleInvalidConstruction,
+                            if matches!(mode, M::Complete) {
+                                "complete Tuple expansion requires Tuple, Unit or Pack"
+                            } else {
+                                "labeled Tuple expansion requires Tuple, Unit, Pack, Record or Map"
+                            }, *range)));
+                        failed = true;
                     }
+                } else {
+                    pos_context_unknown |= matches!(mode, M::Positional | M::Complete);
+                    named_context_unknown |= matches!(mode, M::Labeled | M::Complete);
                 }
-                match crate::checker::composition::project_tuple_elements(ctx.store, &typed.knowledge) {
-                    Ok(projected) => {
-                        let source_labels = typed.knowledge.ty().and_then(|ty| match ctx.store.get(ty) {
-                            TypeData::Tuple(elements) => Some(elements.elements.iter().map(|element| element.label.clone()).collect::<Vec<_>>()),
-                            _ => None,
-                        });
-                        for (index, component) in projected.into_iter().enumerate() {
-                            labels.push(source_labels.as_ref().and_then(|labels| labels.get(index).cloned()).flatten());
-                            knowledge.push(component);
-                            expected_index += 1;
-                        }
-                    }
-                    Err(blocker) => {
-                        labels.push(None);
-                        knowledge.push(blocker);
-                    }
+                if let (Some(source_type), Some(admission)) = (typed.knowledge.ty(), admission) {
+                    contributions.push(crate::checker::analysis::TupleConstructionContribution::Expand {
+                        source_range: *range,
+                        mode: *mode,
+                        value_expression: typed.expression_id.expect("checked Tuple expansion has expression identity"),
+                        source_type,
+                        admission,
+                    });
                 }
                 operands.push(typed);
             }
         }
     }
-
-    let knowledge = crate::types::evidence::compose_required_knowledge(knowledge, EvidenceOrigin::Syntax, |types| {
-        if types.len() != labels.len() {
-            return Err(UnknownReason::UncheckedExpression);
-        }
-        let elements = labels
-            .iter()
-            .cloned()
-            .zip(types.iter().copied())
-            .map(|(label, ty)| TupleTypeElement { label, ty })
-            .collect::<Vec<_>>();
-        Ok(ctx.store.tuple(elements.into_boxed_slice()))
-    });
+    let knowledge = crate::types::evidence::compose_required_knowledge(
+        operands.iter().map(|operand| operand.knowledge.clone()), EvidenceOrigin::Syntax, |_| {
+            if failed { return Err(UnknownReason::SuppressedByInvalidCause); }
+            if unresolved_shape { return Err(UnknownReason::InferenceBlocked); }
+            if bottom { return Ok(ctx.store.never()); }
+            if pos.tail.iter().chain(&named.tail).any(|&ty| !ctx.store.is_proper_type(ty)) {
+                owned_cause = owned_cause.or(ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(), DiagnosticCode::TupleInvalidConstruction,
+                    "Tuple remainder payload must have kind Type", tup.range)));
+                return Err(UnknownReason::SuppressedByInvalidCause);
+            }
+            let pt = pos.finish(ctx.store);
+            let lt = named.finish(ctx.store);
+            pos.fixed.extend(named.fixed);
+            match ctx.store.try_open_tuple(pos.fixed.into_boxed_slice(), pt, lt) {
+                Ok(ty) => Ok(ty),
+                Err(error) => {
+                    owned_cause = owned_cause.or(ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(), DiagnosticCode::TupleInvalidConstruction, error.to_string(), tup.range)));
+                    Err(UnknownReason::SuppressedByInvalidCause)
+                }
+            }
+        },
+    );
     let mut result = TypedExpression::new(match knowledge {
         TypeKnowledge::Known(_) => knowledge.with_range(tup.range),
         other => other,
     });
     crate::checker::composition::propagate_required_dependencies(&mut result, &operands);
+    if let Some(cause) = owned_cause { result.invalidate(cause); }
     result.local_type = localize_composite_result(ctx, &result.knowledge, &operands);
+    if !failed
+        && !unresolved_shape
+        && !bottom
+        && matches!(result.causal_invalidity, CausalInvalidity::Clean)
+        && contributions.len() == tup.entries.len()
+    {
+        ctx.stage_tuple_construction(
+            crate::checker::analysis::TupleConstructionResolution {
+                source_expression: construction_expression,
+                source_range: tup.range,
+                result_type: result.knowledge.ty(),
+                contributions: contributions.into_boxed_slice(),
+            },
+            result.publication_dependencies.clone(),
+        );
+    }
     result
 }
 
 fn product_label_name(label: &ProductLabel) -> Option<Box<str>> {
     match label {
-        ProductLabel::Static {
-            symbol: SymbolLiteralKind::Name(name) | SymbolLiteralKind::Selector { name, .. },
-            ..
-        } => Some(name.clone().into_boxed_str()),
-        ProductLabel::Static { .. } => None,
+        ProductLabel::Static { symbol, .. } => telos_ast::selector::exact_symbol_spelling(symbol).ok().map(String::into_boxed_str),
         _ => None,
     }
 }
 
-fn expected_tuple_component(expected: &ExpectedType, store: &crate::types::store::TypeStore, index: usize, label: Option<&str>) -> ExpectedType {
+fn expected_tuple_tail_component(expected: &ExpectedType, store: &TypeStore, prefix: usize, labeled: bool) -> ExpectedType {
+    if let ExpectedType::Inference { context, term: crate::checker::inference::InferenceTerm::Tuple(shape), origin } = expected {
+        let fixed_count = shape.iter().filter(|element| element.label.is_some() == labeled).count();
+        let tail = if labeled { &shape.labeled_remainder } else { &shape.positional_remainder };
+        return if prefix >= fixed_count {
+            tail.term().map(|term| ExpectedType::inference_from(*context, term.clone(), *origin)).unwrap_or(ExpectedType::None)
+        } else { ExpectedType::None };
+    }
+    let ExpectedType::Proper { ty, origin } = expected else { return ExpectedType::None };
+    let Some(shape) = store.tuple_shape(*ty) else { return ExpectedType::None };
+    let (fixed, tail) = if labeled { (shape.labeled_fixed, shape.labeled_tail) }
+        else { (shape.positional_fixed, shape.positional_tail) };
+    if prefix >= fixed.len()
+        && let crate::types::store::AnonymousTupleRemainder::Typed(ty) = tail
+    {
+        return ExpectedType::proper_from(ty, *origin);
+    }
+    ExpectedType::None
+}
+
+fn expected_tuple_component(expected: &ExpectedType, store: &TypeStore, index: usize, label: Option<&str>, open: bool) -> ExpectedType {
+    // A fixed expectation is safe only at its lane-relative coordinate.
+    // Once the source prefix is open, never guess a subsequent coordinate.
+    if open { return expected_tuple_tail_component(expected, store, index, label.is_some()); }
     match expected {
         ExpectedType::Proper { ty, origin } => {
-            let TypeData::Tuple(elements) = store.get(*ty) else {
+            let Some(shape) = store.tuple_shape(*ty) else { return ExpectedType::None };
+            let (lane, tail) = if label.is_some() { (shape.labeled_fixed, shape.labeled_tail) }
+                else { (shape.positional_fixed, shape.positional_tail) };
+            if let Some(element) = lane.get(index) {
+                if element.label.as_deref() == label { return ExpectedType::proper_from(element.ty, *origin); }
                 return ExpectedType::None;
-            };
-            let element = label
-                .and_then(|name| elements.elements.iter().find(|element| element.label.as_deref() == Some(name)))
-                .or_else(|| elements.elements.get(index));
-            element
-                .map(|element| ExpectedType::proper_from(element.ty, *origin))
-                .unwrap_or(ExpectedType::None)
+            }
+            match tail {
+                crate::types::store::AnonymousTupleRemainder::Typed(ty) => ExpectedType::proper_from(ty, *origin),
+                _ => ExpectedType::None,
+            }
         }
-        ExpectedType::Inference {
-            context,
-            term: crate::checker::inference::InferenceTerm::Tuple(elements),
-            origin,
-        } => {
-            let element = label
-                .and_then(|name| elements.iter().find(|element| element.label.as_deref() == Some(name)))
-                .or_else(|| elements.get(index));
-            element
-                .map(|element| ExpectedType::inference_from(*context, element.term.clone(), *origin))
-                .unwrap_or(ExpectedType::None)
+        ExpectedType::Inference { context, term: crate::checker::inference::InferenceTerm::Tuple(elements), origin } => {
+            if let Some(element) = elements.iter().filter(|element| element.label.is_some() == label.is_some()).nth(index) {
+                return if element.label.as_deref() == label {
+                    ExpectedType::inference_from(*context, element.term.clone(), *origin)
+                } else { ExpectedType::None };
+            }
+            expected_tuple_tail_component(expected, store, index, label.is_some())
         }
         _ => ExpectedType::None,
     }
@@ -5287,37 +5908,23 @@ fn emit_missing_module_route(ctx: &mut CheckingContext<'_>, module: &ModuleId, s
     ));
 }
 
-/// Resolves the explicit type arguments of `value.method<T, ...>(...)` and
-/// publishes them under the call range for generic application to fix.
+/// Preserves the exact explicit generic syntax of `value.method<...>(...)`.
 ///
-/// Only plain type arguments are supported; pack expansions, static values and
-/// inference holes leave the corresponding callee parameters to inference. An
-/// argument that fails to resolve has already been reported by annotation
-/// resolution, and aborts fixing for this call. Arguments may have any kind;
-/// generic application checks each against its binder's kind.
+/// The selected callable owns interpretation because only its generic signature
+/// determines whether a slot is a proper Type, a pack/row domain, a static
+/// value, or an inference hole. The map key itself distinguishes explicit
+/// `<>` from an omitted generic application.
 fn record_explicit_method_type_arguments(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr) {
-    if call.type_arguments.is_empty() {
+    let Some(arguments) = call.type_arguments.as_ref() else {
         return;
-    }
-    let resolver = ctx.resolver.clone();
-    let mut resolved = Vec::with_capacity(call.type_arguments.len());
-    for argument in &call.type_arguments {
-        let telos_ast::ast::GenericArgumentSyntax::Single(annotation) = argument else {
-            return;
-        };
-        let (knowledge, _) = ctx.resolve_type_argument_annotation(&resolver, annotation);
-        let Some(ty) = knowledge.ty() else {
-            return;
-        };
-        resolved.push((ty, annotation.range));
-    }
-    ctx.explicit_method_type_arguments.insert(call.range, resolved);
+    };
+    ctx.explicit_method_type_arguments.insert(call.range, arguments.clone());
 }
 
 fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, expected: &ExpectedType) -> TypedExpression {
     if call.method == "call"
         && call.method_range.is_none()
-        && call.type_arguments.is_empty()
+        && call.type_arguments.is_none()
         && let Expr::TypeForm(ann) = &call.object
         && let telos_ast::ast::TypeAnnotationExpr::Application { origin, arguments, .. } = &ann.expr
         && !arguments.is_empty()
@@ -5334,12 +5941,15 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
                 method: call.method.clone(),
                 method_range: call.method_range,
                 args: call.args.clone(),
-                type_arguments: arguments.clone(),
+                type_arguments: Some(arguments.clone()),
                 invocation_authority: call.invocation_authority,
                 range: call.range,
             };
             return synthesize_method_call(ctx, &rewritten, expected);
         }
+    }
+    if let Some(typed) = synthesize_syntax_applied_data_constructor_call(ctx, call, expected) {
+        return typed;
     }
     let recv_typed = analyze_expression(ctx, &call.object, &ExpectedType::None);
     ctx.stage_caller_surface(recv_typed.knowledge.ty());
@@ -5401,7 +6011,7 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
         if ctx.declaration_info(&nominal_decl).is_some() {
             let receiver = Expr::GetProperty(Box::new(GetPropertyExpr {
                 object: call.object.clone(),
-                property: call.method.clone(),
+                property: call.method.clone().into(),
                 property_range: call.method_range,
                 interpolation_site: None,
                 range: SourceRange {
@@ -5414,7 +6024,7 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
                 method: "call".to_string(),
                 method_range: None,
                 args: call.args.clone(),
-                type_arguments: Vec::new(),
+                type_arguments: None,
                 invocation_authority: call.invocation_authority,
                 range: call.range,
             };
@@ -5525,14 +6135,14 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
         return analyze_unresolved_application(ctx, &premise, &arguments, reason).into();
     };
     if call.method == "get"
-        && call.type_arguments.is_empty()
+        && call.type_arguments.is_none()
         && arguments.is_empty()
         && is_family_activation_type(ctx.store, receiver_ty)
         && let Some(result) = synthesize_family_getter_activation(ctx, receiver_ty, recv_typed.denotation.as_ref(), &premise, expected, call.range)
     {
         return result;
     }
-    if call.method == "set" && call.type_arguments.is_empty() && arguments.len() == 1 && is_nominal_bound_family(ctx.store, receiver_ty) {
+    if call.method == "set" && call.type_arguments.is_none() && arguments.len() == 1 && is_nominal_bound_family(ctx.store, receiver_ty) {
         return synthesize_nominal_family_activation(
             ctx,
             receiver_ty,
@@ -5624,6 +6234,84 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
         )
         .into(),
     }
+}
+
+
+fn synthesize_syntax_applied_data_constructor_call(
+    ctx: &mut CheckingContext<'_>,
+    call: &MethodCallExpr,
+    expected: &ExpectedType,
+) -> Option<TypedExpression> {
+    if call.method != "call" || call.method_range.is_some() || call.type_arguments.is_some() {
+        return None;
+    }
+    let Expr::TypeForm(annotation) = &call.object else {
+        return None;
+    };
+    let TypeAnnotationExpr::Application { origin, arguments: generic_arguments, .. } = &annotation.expr else {
+        return None;
+    };
+    let TypeAnnotationExpr::Reference(target) = &origin.expr else {
+        return None;
+    };
+    let members = target.members.iter().map(|member| member.name.clone()).collect::<Vec<_>>();
+    let declaration = ctx.resolver.resolve_type_name(&ctx.current_module, &target.root, &members)?;
+    let data_info = ctx.data_info(&declaration)?.clone();
+    let contains_hole = generic_arguments
+        .iter()
+        .any(|argument| matches!(argument, GenericArgumentSyntax::InferenceHole { .. }));
+    let intrinsic_structural = declaration == ctx.core_ids.tuple || declaration == ctx.core_ids.pack || declaration == crate::core_surface::identity::StructuralDomainUniverseIds::canonical().record;
+    if !contains_hole && !intrinsic_structural {
+        return None;
+    }
+
+    let syntax = telos_ast::ast::RecordConstructionExpr {
+        target: target.clone(),
+        generic_arguments: Some(generic_arguments.clone()),
+        entries: Vec::new(),
+        range: call.range,
+    };
+    let mut target_callable = callable_target_for_data_info(&data_info);
+    target_callable.access_denied = !ctx.data_constructor_is_accessible(&data_info);
+    match specialize_record_constructor_from_syntax(ctx, &data_info, &syntax) {
+        Ok(Some(mut specialized)) => {
+            specialized.access_denied = !ctx.data_constructor_is_accessible(&data_info);
+            target_callable = specialized;
+        }
+        Ok(None) => {}
+        Err(()) => return Some(TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause)),
+    }
+
+    let arguments = application_arguments(&call.args);
+    let premise = CallPremise::established(TypeKnowledge::established(data_info.root_form, EvidenceOrigin::DeclarationSemantics));
+    let result = apply_resolved_callable(ctx, &target_callable, &premise, &arguments, expected, call.range);
+    let result_type = result
+        .knowledge
+        .ty()
+        .or_else(|| target_callable.signature.return_type.ty());
+    let argument_mapping = result_type
+        .and_then(|result_type| compute_shape_aware_data_argument_mapping(&data_info, &target_callable, &arguments, result_type, ctx.store))
+        .or_else(|| compute_data_argument_mapping_from_pack(&data_info, &call.args));
+    let typed: TypedExpression = result.into();
+
+    if let (Some(result_type), Some(expression)) = (result_type, ctx.current_expression_id()) {
+        ctx.record_associated_resolution(
+            expression,
+            AssociatedResolution {
+                owner_form: data_info.root_form,
+                lookup_owner: data_info.owner.clone(),
+                family: None,
+                kind: AssociatedResolutionKind::StaticInvoke {
+                    member: AssociatedMemberId::DataConstructor(data_info.constructor.constructor.clone()),
+                    target: InvocationTargetId::DataConstructor(data_info.constructor.constructor.clone()),
+                    result_type,
+                    argument_mapping,
+                },
+            },
+        );
+    }
+
+    Some(typed)
 }
 
 fn synthesize_applied_data_constructor_call(
@@ -6864,7 +7552,7 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
                 method: "call".to_string(),
                 method_range: None,
                 args: call.args.clone(),
-                type_arguments: Vec::new(),
+                type_arguments: None,
                 invocation_authority: Default::default(),
                 range: call.range,
             };
@@ -7468,6 +8156,7 @@ fn select_binary_operation(
         let arguments = vec![super::call::ApplicationArgument::PreAnalyzed {
             label: None,
             typed: right_typed,
+            source_expression: Some(right_expr),
             range: right_expr.range(),
         }];
         let typed = analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DispatchMissing).into();
@@ -7530,6 +8219,7 @@ fn select_binary_operation(
         let arguments = vec![super::call::ApplicationArgument::PreAnalyzed {
             label: spec.reflected_argument_label(),
             typed: left_typed,
+            source_expression: Some(left_expr),
             range: left_expr.range(),
         }];
         let typed = apply_resolved_callable(ctx, &target, &premise, &arguments, expected, range).into();
@@ -7557,6 +8247,7 @@ fn select_binary_operation(
     let arguments = vec![super::call::ApplicationArgument::PreAnalyzed {
         label: None,
         typed: right_typed,
+        source_expression: Some(right_expr),
         range: right_expr.range(),
     }];
     let Some(direct) = direct else {
@@ -7704,6 +8395,7 @@ fn apply_generic_parameter_not_equal_dynamic_send(
         let checked_arguments = [ApplicationArgument::PreAnalyzed {
             label: *label,
             typed: &rhs,
+            source_expression: None,
             range: *argument_range,
         }];
         apply_resolved_callable(ctx, &target, premise, &checked_arguments, expected, range)
@@ -8143,6 +8835,7 @@ fn synthesize_membership_expr(ctx: &mut CheckingContext<'_>, m: &MembershipExpr)
     let arguments = [super::call::ApplicationArgument::PreAnalyzed {
         label: None,
         typed: &left,
+        source_expression: Some(&m.left),
         range: m.left.range(),
     }];
     let bool_expected = boolean_result_expectation(ctx);
@@ -8385,11 +9078,83 @@ fn synthesize_unary_expr(ctx: &mut CheckingContext<'_>, unary: &UnaryExpr, expec
     }
 }
 
+fn project_tuple_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr, recv: &TypedExpression) -> TypedExpression {
+    use crate::types::projection::ProjectionNormalizationResult as P;
+    use crate::types::tuple_calculus::{CalculusControl, InhabitanceAuthority, LookupFacts, LookupKey, Observation, Presence, lookup};
+    use telos_ast::ast::PropertyKey;
+
+    let reject = |ctx: &mut CheckingContext<'_>, message: &str| {
+        let mut result = TypedExpression::unknown(UnknownReason::UncheckedExpression);
+        if let Some(cause) = ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+            ctx.current_module.clone(), DiagnosticCode::TupleInvalidProjection, message, get.property_range.unwrap_or(get.range),
+        )) {
+            result.invalidate(cause);
+        }
+        result
+    };
+    let Some(owner_form) = recv.knowledge.ty() else {
+        return reject(ctx, "ordinal access requires a statically known Tuple");
+    };
+    let integer;
+    let key = match &get.property {
+        PropertyKey::Named(name) => LookupKey::Symbol(name),
+        PropertyKey::Ordinal(digits) => {
+            let Ok(index) = digits.parse::<u32>() else {
+                return reject(ctx, "Tuple ordinal exceeds the supported coordinate range");
+            };
+            integer = num_bigint::BigInt::from(index);
+            LookupKey::Integer(&integer)
+        }
+    };
+    let control = ctx.control.clone();
+    let resolver = &ctx.resolver;
+    let enums = resolver.enum_semantics_table();
+    let data = resolver.data_semantics_table();
+    let observe = |owner: &crate::identity::DeclarationId, is_enum| resolver.observe_inhabitance_owner(owner, is_enum);
+    let observe_missing = |owner: &crate::identity::DeclarationId| resolver.observe_missing_inhabitance_owner(owner);
+    let authority = InhabitanceAuthority {
+        declarations: ctx.declarations,
+        hierarchy: &ctx.hierarchy,
+        enums: enums.as_deref(),
+        data: data.as_deref(),
+        observe: &observe,
+        observe_missing: Some(&observe_missing),
+    };
+    let facts = control.relation(|budget, cancel| lookup(ctx.store, owner_form, key, &mut CalculusControl {
+        budget, cancel, authority: Some(authority),
+    }));
+    let unavailable = |status| TypedExpression::unknown(UnknownReason::UncheckedExpression).with_status(status);
+    let (value_type, slot) = match facts {
+        Ok(Observation::Resolved(LookupFacts { payload, slot: Some(slot), presence: Presence::Guaranteed })) => (payload, slot),
+        Err(P::Cancelled) => return unavailable(AnalysisStatus::Cancelled),
+        Err(P::BudgetExceeded(report)) => return unavailable(AnalysisStatus::BudgetExceeded(report)),
+        Err(P::Blocked(reason)) => return unavailable(AnalysisStatus::Blocked(reason)),
+        _ => return reject(ctx, "Tuple projection requires a guaranteed component at one fixed lane and index"),
+    };
+    let knowledge = recv.knowledge.derive_known_type(value_type, EvidenceOrigin::ContextualDerivation).with_range(get.range);
+    let mut result = TypedExpression::new(knowledge);
+    super::composition::propagate_required_dependencies(&mut result, std::slice::from_ref(recv));
+    if matches!(result.status, AnalysisStatus::Ready)
+        && let (Some(expression), Some(receiver)) = (ctx.current_expression_id(), recv.expression_id)
+    {
+        ctx.record_associated_resolution(expression, AssociatedResolution {
+            owner_form,
+            lookup_owner: ctx.core_ids.tuple.clone(),
+            family: None,
+            kind: AssociatedResolutionKind::TupleProjection { receiver, key: get.property.clone(), slot, value_type },
+        });
+    }
+    result
+}
+
 fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr, expected: &ExpectedType) -> TypedExpression {
     let recv_typed = analyze_expression(ctx, &get.object, &ExpectedType::None);
     ctx.stage_caller_surface(recv_typed.knowledge.ty());
+    let Some(name) = get.property.name() else {
+        return project_tuple_property(ctx, get, &recv_typed);
+    };
     if let Some(SemanticDenotation::ModuleDescriptor(target_module)) = recv_typed.denotation.clone() {
-        let selector = Selector::getter(&get.property).ok();
+        let selector = Selector::getter(name).ok();
         let Some(selector) = selector else {
             return TypedExpression::unknown(UnknownReason::UncheckedExpression);
         };
@@ -8413,7 +9178,7 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
                 let premise = CallPremise::from_typed(ctx, &recv_typed);
                 return apply_resolved_callable(ctx, &target, &premise, &[], expected, get.range).into();
             }
-            let declaration = DeclarationId::new(ctx.current_module.clone(), get.property.clone().into());
+            let declaration = DeclarationId::new(ctx.current_module.clone(), name.into());
             if let Some(info) = ctx.declaration_info(&declaration) {
                 if let Some(class_object_type) = info.class_object_type {
                     return TypedExpression::established(class_object_type, EvidenceOrigin::DeclarationSemantics, get.range)
@@ -8425,7 +9190,7 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
                         .with_denotation(SemanticDenotation::TypeForm(form));
                 }
             }
-            if let Some(fact) = ctx.lookup_local(&get.property) {
+            if let Some(fact) = ctx.lookup_local(name) {
                 let mut typed = TypedExpression::new(fact.knowledge.clone().with_range(get.range));
                 typed.denotation = fact.denotation.clone();
                 return typed;
@@ -8517,6 +9282,44 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
     }
     let receiver_form = receiver_type_form(&recv_typed);
 
+
+    // A closed structural Record exposes symbol-keyed fields as exact
+    // structural properties. As with Pack labels, this bypasses selector
+    // dispatch and lowers through the exact logical product slot.
+    if let TypeData::Record(row_id) = ctx.store.get(recv_ty).clone() {
+        let row = ctx.store.record_row(row_id);
+        if matches!(row.tail, RecordRowTail::Closed)
+            && let Some((logical_index, field)) = row
+                .fields
+                .iter()
+                .enumerate()
+                .find(|(_, field)| field.key.as_symbol() == Some(name))
+        {
+            let value_type = field.ty;
+            let knowledge = recv_typed
+                .knowledge
+                .derive_known_type(value_type, EvidenceOrigin::ContextualDerivation)
+                .with_range(get.range);
+            let mut typed = TypedExpression::new(knowledge);
+            typed.causal_invalidity = recv_typed.causal_invalidity;
+            if let Some(expression) = ctx.current_expression_id() {
+                ctx.record_associated_resolution(
+                    expression,
+                    AssociatedResolution {
+                        owner_form: recv_ty,
+                        lookup_owner: crate::core_surface::identity::StructuralDomainUniverseIds::canonical().record.clone(),
+                        family: None,
+                        kind: AssociatedResolutionKind::DataExpansionField {
+                            logical_index: logical_index as u32,
+                            value_type,
+                        },
+                    },
+                );
+            }
+            return typed;
+        }
+    }
+
     // A closed first-class Pack exposes its statically known labeled lane as
     // structural properties. This is not ordinary selector dispatch: the label
     // is part of the Pack type and lowering projects the exact logical product
@@ -8527,7 +9330,7 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
             .elements
             .iter()
             .enumerate()
-            .find(|(_, element)| element.label.as_deref() == Some(get.property.as_str()))
+            .find(|(_, element)| element.label.as_deref() == Some(name))
     {
         let value_type = element.ty;
         let knowledge = recv_typed
@@ -8566,7 +9369,7 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
                 && shape.state == crate::data_semantics::DataProductShapeState::Concrete
                 && let Some((logical_index, component)) = shape.components.iter().enumerate().find(|(_, component)| {
                     component.component.is_none()
-                        && (component.local_name.as_deref() == Some(get.property.as_str()) || component.label.as_deref() == Some(get.property.as_str()))
+                        && (component.local_name.as_deref() == Some(name) || component.label.as_deref() == Some(name))
                         && component.ty.is_some()
                 })
                 && let Some(value_type) = component.ty
@@ -8601,11 +9404,11 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
         ctx.store
             .nominal_origin_declaration(form)
             .cloned()
-            .and_then(|declaration| ctx.resolve_field_read(&declaration, crate::identity::DispatchSide::Class, &get.property))
+            .and_then(|declaration| ctx.resolve_field_read(&declaration, crate::identity::DispatchSide::Class, name))
     } else {
         match ctx.store.get(recv_ty).clone() {
-            TypeData::ClassObject { declaration } => ctx.resolve_field_read(&declaration, crate::identity::DispatchSide::Class, &get.property),
-            TypeData::Nominal { declaration } => ctx.resolve_field_read(&declaration, crate::identity::DispatchSide::Instance, &get.property),
+            TypeData::ClassObject { declaration } => ctx.resolve_field_read(&declaration, crate::identity::DispatchSide::Class, name),
+            TypeData::Nominal { declaration } => ctx.resolve_field_read(&declaration, crate::identity::DispatchSide::Instance, name),
             _ => None,
         }
     };
@@ -8617,7 +9420,7 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
     }
 
     // 2. Check Getter selector
-    if let Ok(sel) = Selector::getter(&get.property) {
+    if let Ok(sel) = Selector::getter(name) {
         match ctx.resolve_dispatch_target_with_specialization(
             recv_ty,
             receiver_form,
@@ -8630,7 +9433,30 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
                 let result = apply_resolved_callable(ctx, &target, &premise, &[], expected, get.range);
                 return result.into();
             }
-            ResolvedDispatchResult::Missing { .. } => {}
+            ResolvedDispatchResult::Missing { visited_owners } => {
+                let complete = |ctx: &CheckingContext<'_>, owners: &[DeclarationId]| {
+                    owners.first() == Some(&ctx.core_ids.tuple)
+                        && owners.iter().all(|owner| ctx.dispatch.get().get_surface(owner).is_some())
+                };
+                if ctx.store.tuple_shape(recv_ty).is_some() && complete(ctx, &visited_owners) {
+                    return project_tuple_property(ctx, get, &recv_typed);
+                }
+                if let TypeData::Union(arms) = ctx.store.get(recv_ty).clone()
+                    && arms.iter().all(|&arm| ctx.store.tuple_shape(arm).is_some())
+                {
+                    for &arm in arms.iter() {
+                        let ResolvedDispatchResult::Missing { visited_owners } =
+                            ctx.resolve_dispatch_target(arm, &sel, recv_typed.dispatch_lookup.clone())
+                        else {
+                            return analyze_unresolved_application(ctx, &premise, &[], UnresolvedApplicationReason::DispatchMissing).into();
+                        };
+                        if !complete(ctx, &visited_owners) {
+                            return analyze_unresolved_application(ctx, &premise, &[], UnresolvedApplicationReason::DispatchMissing).into();
+                        }
+                    }
+                    return project_tuple_property(ctx, get, &recv_typed);
+                }
+            }
             ResolvedDispatchResult::Ambiguous(_) => {
                 return analyze_unresolved_application(ctx, &premise, &[], UnresolvedApplicationReason::DispatchAmbiguous(get.range)).into();
             }
@@ -9159,7 +9985,7 @@ fn synthesize_static_tuple_type_index(
             declarations,
             hierarchy: &hierarchy,
         };
-        let mut context = crate::types::projection::ProjectionNormalizationContext::new(mode, budget, cancel);
+        let mut context = crate::types::projection::ProjectionNormalizationContext::new(mode, budget, cancel).with_inhabitance_resolver(&ctx.resolver);
         crate::types::projection::normalize_type(store, projection, &mut context)
     });
     match normalization {
@@ -9574,6 +10400,7 @@ pub(crate) fn coverage_subject_for_expression(
             &mut budget,
             &ctx.control.cancellation,
         )
+        .with_inhabitance_resolver(&ctx.resolver)
         .with_used_proof_goals(&mut used_goals);
         let res = evidence.refine_type(ctx.store, original_ty, &mut context);
         for key in used_goals {

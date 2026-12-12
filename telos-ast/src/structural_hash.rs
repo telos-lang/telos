@@ -256,7 +256,45 @@ structure!(ExportDecl { items ; range });
 structure!(ExportAlias { name ; range });
 structure!(ExportItem { local_or_remote_name, selector, alias ; name_range, range });
 structure!(ExposeDecl { child ; range });
-structure!(ModuleMetadataAttribute { name, arguments ; range });
+impl StructuralHash for ModuleMetadataAttribute {
+    fn hash_structure(&self, state: &mut impl Hasher) {
+        // Preserve the exact legacy hash stream for inert metadata.
+        let Self { name, arguments, construction, range: _ } = self;
+        "ModuleMetadataAttribute".hash_structure(state);
+        name.hash_structure(state);
+        arguments.hash_structure(state);
+        if let Some(construction) = construction {
+            "header-construction:v1".hash_structure(state);
+            construction.hash_structure(state);
+        }
+    }
+}
+structure!(ModuleHeaderConstruction { root, members, arguments ; });
+impl StructuralHash for ModuleHeaderArgument {
+    fn hash_structure(&self, state: &mut impl Hasher) {
+        "ModuleHeaderArgument".hash_structure(state);
+        match self {
+            Self::Literal { value, range: _ } => {
+                0u16.hash_structure(state);
+                value.hash_structure(state);
+            }
+            Self::Integer { digits, radix, range: _ } => {
+                3u16.hash_structure(state);
+                digits.hash_structure(state);
+                radix.hash_structure(state);
+            }
+            Self::NumericSuffix { coefficient, coefficient_range: _, suffix, range: _ } => {
+                1u16.hash_structure(state);
+                coefficient.hash_structure(state);
+                suffix.hash_structure(state);
+            }
+            Self::Call { construction, range: _ } => {
+                2u16.hash_structure(state);
+                construction.hash_structure(state);
+            }
+        }
+    }
+}
 #[allow(deprecated)]
 impl StructuralHash for MetadataLiteral {
     fn hash_structure(&self, state: &mut impl Hasher) {
@@ -655,6 +693,13 @@ impl StructuralHash for AttrKind {
             Self::User(value0) => {
                 1u16.hash_structure(state);
                 value0.hash_structure(state);
+            }
+            Self::UserMember { name, root, members, call } => {
+                2u16.hash_structure(state);
+                name.hash_structure(state);
+                root.hash_structure(state);
+                members.hash_structure(state);
+                call.hash_structure(state);
             }
         }
     }
@@ -1898,6 +1943,18 @@ impl StructuralHash for InvocationAuthority {
 }
 
 structure!(MethodCallExpr { object, method, args, type_arguments, invocation_authority ; method_range, range });
+impl StructuralHash for PropertyKey {
+    fn hash_structure(&self, state: &mut impl Hasher) {
+        match self {
+            Self::Named(name) => name.hash_structure(state),
+            Self::Ordinal(digits) => {
+                "TupleOrdinal".hash_structure(state);
+                digits.hash_structure(state);
+            }
+        }
+    }
+}
+
 structure!(GetPropertyExpr { object, property, interpolation_site ; property_range, range });
 impl StructuralHash for InterpolationSiteId {
     fn hash_structure(&self, state: &mut impl Hasher) {
@@ -2153,7 +2210,7 @@ impl StructuralHash for RecordLiteralEntry {
 }
 
 structure!(RecordLiteralField { label, value ; range });
-structure!(RecordConstructionExpr { target, type_arguments, entries ; range });
+structure!(RecordConstructionExpr { target, generic_arguments, entries ; range });
 structure!(RecordConstructionEntry { label, value ; label_range, range });
 structure!(MapLiteralExpr { head, type_arguments, entries ; range });
 #[allow(deprecated)]

@@ -4,7 +4,7 @@ use crate::identity::{DeclarationId, ModuleId};
 use crate::prelude::PreludeTypeMap;
 use crate::types::annotation::{ModuleRouteResolution, TypeResolver};
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::{Arc, RwLock};
 use telos_modules::linker::{LinkedProgram, LinkedReadSpec, SemanticLinkedProgram, SymbolicImportTarget};
 
@@ -39,6 +39,9 @@ pub struct LinkedTypeResolver {
     data_semantics: Arc<RwLock<Arc<crate::data_semantics::DataSemanticTable>>>,
     hierarchy: Arc<RwLock<Option<Arc<crate::types::relation::MapTypeHierarchy>>>>,
     callable_programs: Arc<RwLock<Option<Arc<crate::static_callable::StaticCallableProgramTable>>>>,
+    pending_algebraic_owners: Arc<RwLock<BTreeSet<DeclarationId>>>,
+    pending_owner_guard_hits: Arc<RwLock<Vec<DeclarationId>>>,
+    observed_inhabitance_owners: Arc<RwLock<Option<Vec<(DeclarationId, bool)>>>>,
 }
 
 impl LinkedTypeResolver {
@@ -77,6 +80,9 @@ impl LinkedTypeResolver {
             data_semantics: Arc::new(RwLock::new(Arc::new(crate::data_semantics::DataSemanticTable::new()))),
             hierarchy: Arc::new(RwLock::new(None)),
             callable_programs: Arc::new(RwLock::new(None)),
+            pending_algebraic_owners: Arc::new(RwLock::new(BTreeSet::new())),
+            pending_owner_guard_hits: Arc::new(RwLock::new(Vec::new())),
+            observed_inhabitance_owners: Arc::new(RwLock::new(None)),
         }
     }
 
@@ -112,6 +118,9 @@ impl LinkedTypeResolver {
             data_semantics: Arc::new(RwLock::new(Arc::new(crate::data_semantics::DataSemanticTable::new()))),
             hierarchy: Arc::new(RwLock::new(None)),
             callable_programs: Arc::new(RwLock::new(None)),
+            pending_algebraic_owners: Arc::new(RwLock::new(BTreeSet::new())),
+            pending_owner_guard_hits: Arc::new(RwLock::new(Vec::new())),
+            observed_inhabitance_owners: Arc::new(RwLock::new(None)),
         }
     }
 
@@ -150,6 +159,9 @@ impl LinkedTypeResolver {
             data_semantics: Arc::new(RwLock::new(Arc::new(crate::data_semantics::DataSemanticTable::new()))),
             hierarchy: Arc::new(RwLock::new(None)),
             callable_programs: Arc::new(RwLock::new(None)),
+            pending_algebraic_owners: Arc::new(RwLock::new(BTreeSet::new())),
+            pending_owner_guard_hits: Arc::new(RwLock::new(Vec::new())),
+            observed_inhabitance_owners: Arc::new(RwLock::new(None)),
         }
     }
 
@@ -285,6 +297,33 @@ impl LinkedTypeResolver {
         }
     }
 
+    pub fn set_pending_algebraic_owners(&self, pending: &BTreeSet<DeclarationId>) {
+        if let Ok(mut guard) = self.pending_algebraic_owners.write() {
+            *guard = pending.clone();
+        }
+    }
+
+    pub fn take_pending_owner_guard_hits(&self) -> Vec<DeclarationId> {
+        self.pending_owner_guard_hits
+            .write()
+            .map(|mut hits| std::mem::take(&mut *hits))
+            .unwrap_or_default()
+    }
+
+    pub fn begin_inhabitance_observation(&self) {
+        if let Ok(mut guard) = self.observed_inhabitance_owners.write() {
+            *guard = Some(Vec::new());
+        }
+    }
+
+    pub fn take_inhabitance_observations(&self) -> Vec<(DeclarationId, bool)> {
+        self.observed_inhabitance_owners
+            .write()
+            .ok()
+            .and_then(|mut guard| guard.take())
+            .unwrap_or_default()
+    }
+
     /// Publishes the class hierarchy for static-definition evaluation during type formation.
     pub fn update_hierarchy(&self, hierarchy: &crate::types::relation::MapTypeHierarchy) {
         if let Ok(mut current) = self.hierarchy.write() {
@@ -408,6 +447,25 @@ impl TypeResolver for LinkedTypeResolver {
 
     fn enum_semantics_table(&self) -> Option<Arc<crate::enum_semantics::EnumSemanticTable>> {
         self.enum_semantics.read().ok().map(|e| Arc::clone(&*e))
+    }
+
+    fn observe_inhabitance_owner(&self, owner: &DeclarationId, is_enum: bool) {
+        if let Ok(mut guard) = self.observed_inhabitance_owners.write()
+            && let Some(recorded) = guard.as_mut()
+            && !recorded.iter().any(|(d, e)| d == owner && *e == is_enum)
+        {
+            recorded.push((owner.clone(), is_enum));
+        }
+    }
+
+    fn observe_missing_inhabitance_owner(&self, owner: &DeclarationId) {
+        if let Ok(pending) = self.pending_algebraic_owners.read()
+            && pending.contains(owner)
+            && let Ok(mut hits) = self.pending_owner_guard_hits.write()
+            && !hits.contains(owner)
+        {
+            hits.push(owner.clone());
+        }
     }
 
     fn class_hierarchy(&self) -> Option<Arc<crate::types::relation::MapTypeHierarchy>> {

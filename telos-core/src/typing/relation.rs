@@ -1916,6 +1916,17 @@ impl<'a> RuntimeTypes<'a> {
                     let children = elements.iter().map(|&id| self.static_value(pool, id)).collect::<Option<Vec<_>>>()?;
                     self.value_store.intern_tuple(children).ok()?
                 }
+                StaticValueNode::LabeledTuple { positionals, labeled } => {
+                    let positionals = positionals.iter().map(|&id| self.static_value(pool, id)).collect::<Option<Vec<_>>>()?;
+                    let labeled = labeled
+                        .iter()
+                        .map(|(label, id)| {
+                            let value = self.static_value(pool, *id)?;
+                            Some((self.value_store.intern_symbol_id(label), value))
+                        })
+                        .collect::<Option<Vec<_>>>()?;
+                    self.value_store.intern_tuple_lanes(positionals, labeled).ok()?
+                }
                 StaticValueNode::Sequence {
                     family: _,
                     result_type,
@@ -2164,6 +2175,28 @@ impl<'a> RuntimeTypes<'a> {
         self.store.static_data(domain, constructor, arguments).ok()
     }
 
+    /// Authenticate an overlay application's result kind at Tuple
+    /// publication. The compatibility relation adapter's general Applied
+    /// branch assumes a ground application; that assumption is not a proof
+    /// for externally supplied descriptors or recipes.
+    pub(crate) fn checked_tuple_application_term(&mut self, ty: RuntimeTypeRef, depth: usize) -> Option<TypeId> {
+        if depth >= 64 {
+            return None;
+        }
+        let RuntimeTypeRef::Overlay(id) = ty else { return self.ty(ty) };
+        let RuntimeOverlayTypeNode::Applied { origin, arguments } = self.context.overlay.type_node(id)?.clone() else {
+            return self.ty(ty);
+        };
+        let origin = self.checked_tuple_application_term(origin, depth + 1)?;
+        let arguments = arguments.iter().map(|argument| {
+            match argument {
+                RuntimeStaticArgument::Term(term) => self.checked_tuple_application_term(*term, depth + 1).map(StaticArgument::Term),
+                _ => self.overlay_static_arg(argument),
+            }
+        }).collect::<Option<Vec<_>>>()?;
+        self.store.apply_static_form(origin, &arguments).ok()
+    }
+
     pub(crate) fn ty(&mut self, ty: RuntimeTypeRef) -> Option<TypeId> {
         if let Some(known) = self.memo.get(&ty).or_else(|| self.baseline.and_then(|b| b.memo.get(&ty))) {
             return Some(*known);
@@ -2222,7 +2255,7 @@ impl<'a> RuntimeTypes<'a> {
                                 })
                             })
                             .collect::<Option<Box<[_]>>>()?;
-                        self.store.tuple(elements)
+                        self.store.try_tuple(elements).ok()?
                     }
                     TypeNode::OpenTuple(open) => {
                         let elements = open
@@ -2237,7 +2270,7 @@ impl<'a> RuntimeTypes<'a> {
                             .collect::<Option<Box<[_]>>>()?;
                         let pos = self.tuple_remainder(pool, open.positional_remainder)?;
                         let lab = self.tuple_remainder(pool, open.labeled_remainder)?;
-                        self.store.open_tuple(elements, pos, lab)
+                        self.store.try_open_tuple(elements, pos, lab).ok()?
                     }
                     TypeNode::Pack(pack) => {
                         let elements = pack
@@ -2360,6 +2393,24 @@ impl<'a> RuntimeTypes<'a> {
                             })
                             .collect::<Option<Box<[_]>>>()?;
                         self.store.labeled_type_pack(elements).ok()?
+                    }
+                    TypeNode::OpenTypePack { fixed, remainder } => {
+                        let fixed = fixed.iter().map(|&el| self.ty(child(el))).collect::<Option<Box<[_]>>>()?;
+                        let remainder = self.tuple_remainder(pool, remainder)?;
+                        self.store.open_type_pack(fixed, remainder).ok()?
+                    }
+                    TypeNode::OpenLabeledTypePack { fixed, remainder } => {
+                        let fixed = fixed
+                            .iter()
+                            .map(|el| {
+                                Some(LabeledTypePackElement {
+                                    label: el.label.clone(),
+                                    element: self.ty(child(el.element))?,
+                                })
+                            })
+                            .collect::<Option<Box<[_]>>>()?;
+                        let remainder = self.tuple_remainder(pool, remainder)?;
+                        self.store.open_labeled_type_pack(fixed, remainder).ok()?
                     }
                     TypeNode::CompleteTypePack { positionals, labeled } => {
                         let pos = self.ty(child(positionals))?;
@@ -2560,7 +2611,7 @@ impl<'a> RuntimeTypes<'a> {
                             })
                         })
                         .collect::<Option<Box<[_]>>>()?;
-                    Some(self.store.tuple(elements))
+                    self.store.try_tuple(elements).ok()
                 }
                 RuntimeOverlayTypeNode::OpenTuple {
                     elements,
@@ -2586,7 +2637,7 @@ impl<'a> RuntimeTypes<'a> {
                         crate::typing::overlay::RuntimePackRemainder::Unconstrained => AnonymousTupleRemainder::Unconstrained,
                         crate::typing::overlay::RuntimePackRemainder::Typed(ty) => AnonymousTupleRemainder::Typed(self.ty(ty)?),
                     };
-                    Some(self.store.open_tuple(elements, positional_remainder, labeled_remainder))
+                    self.store.try_open_tuple(elements, positional_remainder, labeled_remainder).ok()
                 }
                 RuntimeOverlayTypeNode::Pack(elements) => {
                     let elements = elements
@@ -2916,9 +2967,6 @@ impl<'a> RuntimeTypes<'a> {
                 Some(overlay.type_ref(RuntimeOverlayTypeNode::Intersection(members)))
             }
             TypeData::Tuple(tuple) => {
-                if !tuple.is_closed() {
-                    return None;
-                }
                 let elements = tuple
                     .elements
                     .iter()
@@ -2929,7 +2977,21 @@ impl<'a> RuntimeTypes<'a> {
                         })
                     })
                     .collect::<Option<Box<[_]>>>()?;
-                Some(overlay.type_ref(RuntimeOverlayTypeNode::Tuple(elements)))
+                if tuple.is_closed() {
+                    if elements.is_empty() {
+                        return Some(overlay.type_ref(RuntimeOverlayTypeNode::Special("Unit".into())));
+                    }
+                    return Some(overlay.type_ref(RuntimeOverlayTypeNode::Tuple(elements)));
+                }
+                use crate::typing::overlay::RuntimePackRemainder as R;
+                let mut remainder = |tail| match tail {
+                    AnonymousTupleRemainder::None => Some(R::None),
+                    AnonymousTupleRemainder::Unconstrained => Some(R::Unconstrained),
+                    AnonymousTupleRemainder::Typed(ty) => Some(R::Typed(self.to_runtime_type_ref_depth(overlay, ty, depth + 1)?)),
+                };
+                let positional_remainder = remainder(tuple.positional_remainder)?;
+                let labeled_remainder = remainder(tuple.labeled_remainder)?;
+                Some(overlay.type_ref(RuntimeOverlayTypeNode::OpenTuple { elements, positional_remainder, labeled_remainder }))
             }
             TypeData::TypePack(elements) => {
                 let elements = elements
@@ -3250,7 +3312,7 @@ impl<'a> RuntimeTypes<'a> {
                     .collect::<Option<Box<[_]>>>()?;
                 let pos = self.surface_tuple_remainder(positional_remainder)?;
                 let lab = self.surface_tuple_remainder(labeled_remainder)?;
-                Some(self.store.open_tuple(elements, pos, lab))
+                self.store.try_open_tuple(elements, pos, lab).ok()
             }
             SurfaceTypeTerm::Pack {
                 elements,
@@ -3315,6 +3377,51 @@ mod tests {
         AnonymousRecordTypeRef, LabeledTypePackElementRef, OpenTupleTypeRef, PackTypeRef, RecordFieldRef, StaticConstructorRef, TupleElementRef, TypeNodeEntry,
         TypeNodeId,
     };
+
+    #[test]
+    fn stable_tuple_runtime_conversion_preserves_open_lanes_and_admission() {
+        use crate::typing::overlay::{RuntimePackRemainder as R, RuntimeTypingOverlay};
+        let registry = RuntimeTypingRegistry::new();
+        let context = TypingContextData::new(Box::new([]));
+        let mut adapter = RuntimeTypes::new(&context, &registry);
+        let any = adapter.store.any();
+        let unit = adapter.store.unit();
+        let open = adapter.store.open_tuple(
+            Box::new([TupleTypeElement::labeled("z".into(), unit), TupleTypeElement::labeled("a".into(), any)]),
+            AnonymousTupleRemainder::Typed(any),
+            AnonymousTupleRemainder::Unconstrained,
+        );
+        let empty_open = adapter.store.open_tuple(Box::new([]), AnonymousTupleRemainder::Typed(any), AnonymousTupleRemainder::None);
+        let unconstrained = adapter.store.open_tuple(Box::new([]), AnonymousTupleRemainder::Unconstrained, AnonymousTupleRemainder::None);
+        let mut sink = RuntimeTypingOverlay::new();
+        let open_ref = adapter.to_runtime_type_ref(&mut sink, open).expect("open Tuple reverse conversion");
+        let empty_ref = adapter.to_runtime_type_ref(&mut sink, empty_open).unwrap();
+        let unconstrained_ref = adapter.to_runtime_type_ref(&mut sink, unconstrained).unwrap();
+        let unit_ref = adapter.to_runtime_type_ref(&mut sink, unit).unwrap();
+        let RuntimeTypeRef::Overlay(id) = open_ref else { panic!("expected overlay") };
+        let Some(RuntimeOverlayTypeNode::OpenTuple { elements, positional_remainder, labeled_remainder }) = sink.type_node(id) else {
+            panic!("expected open Tuple")
+        };
+        assert_eq!(elements[0].label.as_deref(), Some("z"));
+        assert_eq!(elements[1].label.as_deref(), Some("a"));
+        assert!(matches!(positional_remainder, R::Typed(_)));
+        assert_eq!(*labeled_remainder, R::Unconstrained);
+        assert_ne!(empty_ref, unconstrained_ref);
+        let mut context = TypingContextData::new(Box::new([]));
+        context.overlay = sink;
+        let heap = Heap::new();
+        assert_eq!(subtype(&context, &registry, &heap, unit_ref, empty_ref), Some(true));
+        assert_eq!(subtype(&context, &registry, &heap, empty_ref, unit_ref), Some(false));
+        assert_eq!(subtype(&context, &registry, &heap, empty_ref, unconstrained_ref), Some(true));
+        assert_eq!(subtype(&context, &registry, &heap, unconstrained_ref, empty_ref), Some(true));
+        let mut reverse = RuntimeTypes::new(&context, &registry);
+        let imported = reverse.ty(open_ref).unwrap();
+        let TypeData::Tuple(tuple) = reverse.store.get(imported) else { panic!("expected Tuple") };
+        assert_eq!(tuple.elements[0].label.as_deref(), Some("z"));
+        assert_eq!(tuple.elements[1].label.as_deref(), Some("a"));
+        assert_eq!(tuple.positional_remainder, AnonymousTupleRemainder::Typed(reverse.store.any()));
+        assert_eq!(tuple.labeled_remainder, AnonymousTupleRemainder::Unconstrained);
+    }
 
     fn test_header() -> SemanticMetadataHeader {
         SemanticMetadataHeader {
@@ -3681,6 +3788,33 @@ mod tests {
         let rebuilt = RuntimeMetadataHierarchy::get(&context, &registry);
         assert!(rebuilt.declarations.contains(&parent_id));
         assert!(rebuilt.declarations.contains(&child_id));
+    }
+
+    #[test]
+    fn labeled_tuple_static_value_reconstruction_preserves_lanes() {
+        use telos_semantic::static_value::StaticValueData;
+        let mut builder = BundleBuilder::new();
+        let one = builder.val(StaticValueNode::Int(StaticInt::Small(1)));
+        let two = builder.val(StaticValueNode::Int(StaticInt::Small(2)));
+        let three = builder.val(StaticValueNode::Int(StaticInt::Small(3)));
+        let four = builder.val(StaticValueNode::Int(StaticInt::Small(4)));
+        let value = builder.val(StaticValueNode::LabeledTuple {
+            positionals: Box::new([one, two]),
+            labeled: Box::new([("x".into(), three), ("y".into(), four)]),
+        });
+        let mut registry = RuntimeTypingRegistry::new();
+        let pool = registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), builder.build()));
+        let context = TypingContextData::new(Box::new([]));
+        let mut adapter = RuntimeTypes::new(&context, &registry);
+        let imported = adapter.static_value(pool, value).unwrap();
+        let StaticValueData::Tuple(tuple) = adapter.value_store.get(imported).unwrap() else { panic!("expected Tuple"); };
+        let tuple = adapter.value_store.get_tuple_data(*tuple).unwrap();
+        assert_eq!(tuple.positionals.len(), 2);
+        assert_eq!(tuple.labeled_values.len(), 2);
+        assert_eq!(tuple.labels.iter().map(|label| adapter.value_store.get_symbol(*label).unwrap()).collect::<Vec<_>>(), vec!["x", "y"]);
+        for (value, expected) in tuple.positionals.iter().chain(tuple.labeled_values.iter()).zip(1..=4) {
+            assert_eq!(adapter.value_store.get(*value).unwrap(), &StaticValueData::Int(StaticInt::Small(expected)));
+        }
     }
 
     #[test]

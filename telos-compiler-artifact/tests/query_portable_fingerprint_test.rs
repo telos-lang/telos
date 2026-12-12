@@ -56,6 +56,7 @@ fn world_with_data(owner: StableDeclarationRef) -> SemanticWorldV3 {
             variant_values: vec![],
             pack_backings: vec![],
             packs: vec![],
+            tuple_lanes: Default::default(),
         },
         static_definitions: vec![],
         static_constants: vec![],

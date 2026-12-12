@@ -1008,6 +1008,26 @@ impl TypeSubstitution {
                     store.type_pack(subst_elements.into_boxed_slice()).unwrap_or(ty)
                 }
             }
+            TypeData::OpenTypePack { fixed, remainder } => {
+                let mut changed = false;
+                let fixed = fixed
+                    .iter()
+                    .map(|&elem| {
+                        let next = self.apply_with_arena_memo(store, arena, elem, memo);
+                        changed |= next != elem;
+                        next
+                    })
+                    .collect::<Vec<_>>();
+                let remainder = match remainder {
+                    AnonymousTupleRemainder::Typed(inner) => {
+                        let next = self.apply_with_arena_memo(store, arena, inner, memo);
+                        changed |= next != inner;
+                        AnonymousTupleRemainder::Typed(next)
+                    }
+                    remainder => remainder,
+                };
+                if !changed { ty } else { store.open_type_pack(fixed.into_boxed_slice(), remainder).unwrap_or(ty) }
+            }
             TypeData::LabeledTypePack(elements) => {
                 let mut changed = false;
                 let subst_elements: Vec<crate::types::store::LabeledTypePackElement> = elements
@@ -1028,6 +1048,26 @@ impl TypeSubstitution {
                     telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
                     store.labeled_type_pack(subst_elements.into_boxed_slice()).unwrap_or(ty)
                 }
+            }
+            TypeData::OpenLabeledTypePack { fixed, remainder } => {
+                let mut changed = false;
+                let fixed = fixed
+                    .iter()
+                    .map(|elem| {
+                        let next = self.apply_with_arena_memo(store, arena, elem.element, memo);
+                        changed |= next != elem.element;
+                        crate::types::store::LabeledTypePackElement { label: elem.label.clone(), element: next }
+                    })
+                    .collect::<Vec<_>>();
+                let remainder = match remainder {
+                    AnonymousTupleRemainder::Typed(inner) => {
+                        let next = self.apply_with_arena_memo(store, arena, inner, memo);
+                        changed |= next != inner;
+                        AnonymousTupleRemainder::Typed(next)
+                    }
+                    remainder => remainder,
+                };
+                if !changed { ty } else { store.open_labeled_type_pack(fixed.into_boxed_slice(), remainder).unwrap_or(ty) }
             }
             TypeData::Pack(pack) => {
                 let mut changed = false;
@@ -1459,6 +1499,14 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
             let subst_elements: Vec<TypeId> = elements.iter().map(|&elem| specialize_self_type(store, declarations, receiver, elem)).collect();
             store.type_pack(subst_elements.into_boxed_slice()).unwrap_or(ty)
         }
+        TypeData::OpenTypePack { fixed, remainder } => {
+            let fixed = fixed.iter().map(|&elem| specialize_self_type(store, declarations, receiver, elem)).collect::<Vec<_>>();
+            let remainder = match remainder {
+                AnonymousTupleRemainder::Typed(inner) => AnonymousTupleRemainder::Typed(specialize_self_type(store, declarations, receiver, inner)),
+                remainder => remainder,
+            };
+            store.open_type_pack(fixed.into_boxed_slice(), remainder).unwrap_or(ty)
+        }
         TypeData::LabeledTypePack(elements) => {
             let subst_elements: Vec<crate::types::store::LabeledTypePackElement> = elements
                 .iter()
@@ -1468,6 +1516,20 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
                 })
                 .collect();
             store.labeled_type_pack(subst_elements.into_boxed_slice()).unwrap_or(ty)
+        }
+        TypeData::OpenLabeledTypePack { fixed, remainder } => {
+            let fixed = fixed
+                .iter()
+                .map(|elem| crate::types::store::LabeledTypePackElement {
+                    label: elem.label.clone(),
+                    element: specialize_self_type(store, declarations, receiver, elem.element),
+                })
+                .collect::<Vec<_>>();
+            let remainder = match remainder {
+                AnonymousTupleRemainder::Typed(inner) => AnonymousTupleRemainder::Typed(specialize_self_type(store, declarations, receiver, inner)),
+                remainder => remainder,
+            };
+            store.open_labeled_type_pack(fixed.into_boxed_slice(), remainder).unwrap_or(ty)
         }
         TypeData::Pack(pack) => {
             let subst_elements: Vec<super::store::PackTypeElement> = pack

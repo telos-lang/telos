@@ -1,0 +1,587 @@
+[
+  {
+    "id": "closed-cross-lane",
+    "shape": {
+      "p": [
+        "Int",
+        "String"
+      ],
+      "l": [
+        [
+          "#name",
+          "Symbol"
+        ],
+        [
+          "#ready",
+          "Bool"
+        ]
+      ]
+    },
+    "range": [
+      1,
+      3,
+      false
+    ],
+    "expected": {
+      "p": [
+        "String"
+      ],
+      "l": [
+        [
+          "#name",
+          "Symbol"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "closed-singleton",
+    "shape": {
+      "p": [
+        "Int",
+        "String"
+      ]
+    },
+    "range": [
+      0,
+      1,
+      false
+    ],
+    "expected": {
+      "p": [
+        "Int"
+      ]
+    }
+  },
+  {
+    "id": "closed-last",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ]
+    },
+    "range": [
+      -1,
+      null,
+      false
+    ],
+    "expected": {
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "closed-descending",
+    "shape": {
+      "p": [
+        "Int",
+        "String"
+      ]
+    },
+    "range": [
+      2,
+      0,
+      false
+    ],
+    "expected": {}
+  },
+  {
+    "id": "inclusive-far-negative",
+    "shape": {
+      "p": [
+        "Int",
+        "String"
+      ]
+    },
+    "range": [
+      null,
+      -3,
+      true
+    ],
+    "expected": {},
+    "bounds": [
+      2,
+      0,
+      0
+    ]
+  },
+  {
+    "id": "inclusive-negative-at-start",
+    "shape": {
+      "p": [
+        "Int",
+        "String"
+      ]
+    },
+    "range": [
+      null,
+      -2,
+      true
+    ],
+    "expected": {
+      "p": [
+        "Int"
+      ]
+    },
+    "bounds": [
+      2,
+      0,
+      1
+    ]
+  },
+  {
+    "id": "inclusive-positive-clamp",
+    "shape": {
+      "p": [
+        "Int",
+        "String"
+      ]
+    },
+    "range": [
+      0,
+      999,
+      true
+    ],
+    "expected": {
+      "p": [
+        "Int",
+        "String"
+      ]
+    },
+    "bounds": [
+      2,
+      0,
+      2
+    ]
+  },
+  {
+    "id": "whole-open",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String",
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ]
+    },
+    "range": [
+      0,
+      null,
+      false
+    ],
+    "expected": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String",
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "open-prefix-removal",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String",
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ]
+    },
+    "range": [
+      1,
+      null,
+      false
+    ],
+    "expected": {
+      "pt": "String",
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "open-fixed-prefix",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String",
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ]
+    },
+    "range": [
+      0,
+      1,
+      false
+    ],
+    "expected": {
+      "p": [
+        "Int"
+      ]
+    }
+  },
+  {
+    "id": "open-fixed-suffix",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String",
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ]
+    },
+    "range": [
+      -1,
+      null,
+      false
+    ],
+    "expected": {
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "open-complex-envelope",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String",
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ]
+    },
+    "range": [
+      0,
+      2,
+      false
+    ],
+    "expected": {
+      "pt": "Int|String",
+      "lt": "Bool"
+    }
+  },
+  {
+    "id": "both-open-envelope",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String",
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ],
+      "lt": "Symbol"
+    },
+    "range": [
+      1,
+      3,
+      false
+    ],
+    "expected": {
+      "pt": "Int|String",
+      "lt": "Bool|Symbol"
+    }
+  },
+  {
+    "id": "open-provably-empty",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String",
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ],
+      "lt": "Symbol"
+    },
+    "range": [
+      3,
+      1,
+      false
+    ],
+    "expected": {}
+  },
+  {
+    "id": "unit",
+    "shape": {},
+    "range": [
+      null,
+      null,
+      false
+    ],
+    "expected": {}
+  },
+  {
+    "id": "huge-closed-endpoints",
+    "shape": {
+      "p": [
+        "Int"
+      ]
+    },
+    "range": [
+      -9223372036854775808,
+      9223372036854775807,
+      true
+    ],
+    "expected": {
+      "p": [
+        "Int"
+      ]
+    }
+  },
+  {
+    "id": "huge-open-prefix",
+    "shape": {
+      "pt": "Int"
+    },
+    "range": [
+      0,
+      1000000,
+      false
+    ],
+    "expected": {
+      "pt": "Int"
+    }
+  },
+  {
+    "id": "dynamic-mixed-envelope",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String",
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ],
+      "lt": "Symbol"
+    },
+    "dynamic": true,
+    "expected": {
+      "pt": "Int|String",
+      "lt": "Bool|Symbol"
+    }
+  },
+  {
+    "id": "dynamic-positional-envelope",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String"
+    },
+    "dynamic": true,
+    "expected": {
+      "pt": "Int|String"
+    }
+  },
+  {
+    "id": "dynamic-labeled-envelope",
+    "shape": {
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ],
+      "lt": "Symbol"
+    },
+    "dynamic": true,
+    "expected": {
+      "lt": "Bool|Symbol"
+    }
+  },
+  {
+    "id": "dynamic-unit",
+    "shape": {},
+    "dynamic": true,
+    "expected": {}
+  },
+  {
+    "id": "late-crossing-10-minus-10",
+    "shape": {
+      "pt": "Int"
+    },
+    "range": [
+      10,
+      -10,
+      false
+    ],
+    "expected": {
+      "pt": "Int"
+    },
+    "bounds": [
+      21,
+      10,
+      11
+    ],
+    "witness_size": 21,
+    "witness_nonempty": true
+  },
+  {
+    "id": "late-crossing-5-minus-5",
+    "shape": {
+      "pt": "Int"
+    },
+    "range": [
+      5,
+      -5,
+      false
+    ],
+    "expected": {
+      "pt": "Int"
+    },
+    "witness_size": 11,
+    "witness_nonempty": true
+  },
+  {
+    "id": "late-crossing-inclusive",
+    "shape": {
+      "pt": "Int"
+    },
+    "range": [
+      10,
+      -10,
+      true
+    ],
+    "expected": {
+      "pt": "Int"
+    },
+    "witness_size": 20,
+    "witness_nonempty": true
+  },
+  {
+    "id": "huge-late-crossing",
+    "shape": {
+      "pt": "Int"
+    },
+    "range": [
+      10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+      -10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+      false
+    ],
+    "expected": {
+      "pt": "Int"
+    },
+    "bounds": [
+      20000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001,
+      10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+      10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+    ]
+  },
+  {
+    "id": "huge-descending",
+    "shape": {
+      "pt": "Int"
+    },
+    "range": [
+      10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000,
+      9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999,
+      false
+    ],
+    "expected": {}
+  },
+  {
+    "id": "inclusive-last-prefix-removal",
+    "shape": {
+      "p": [
+        "Int"
+      ],
+      "pt": "String",
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ]
+    },
+    "range": [
+      1,
+      -1,
+      true
+    ],
+    "expected": {
+      "pt": "String",
+      "l": [
+        [
+          "#ready",
+          "Bool"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "zero-equal-bounds",
+    "shape": {
+      "pt": "Int"
+    },
+    "range": [
+      0,
+      0,
+      false
+    ],
+    "expected": {}
+  },
+  {
+    "id": "descending-positive-bounds",
+    "shape": {
+      "pt": "Int"
+    },
+    "range": [
+      10,
+      5,
+      false
+    ],
+    "expected": {}
+  }
+]

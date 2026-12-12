@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::bytecode::Bytecode;
 use crate::chunk::{ConditionalFamilyDescriptor, ConditionalFamilyEntry};
-use crate::compiler::lib::error::CompilerError;
+use crate::compiler::lib::error::{CompilerError, checked_product_slot};
 use crate::compiler::lib::{Compiler, checked_send_arity};
 use crate::modules::semantic_lowering::{
     AssociatedLoweringSpec, CallableReferenceLoweringSpec, DataConstructionLoweringSpec, ExecutableConditionalFamilyEntry, ExecutableFamilyCandidateSet,
@@ -131,7 +131,7 @@ impl<'vm> Compiler<'vm> {
                     .executable_semantics
                     .add_family_candidate_set(ExecutableFamilyCandidateSet { candidates }, range)?;
                 self.emit(Bytecode::InvokeAssociatedFamilyPack { candidates: candidates_idx }, range);
-                self.attach_send_site_at_range(range);
+                self.attach_send_site_at_range(range)?;
                 self.release_pack_scratch_from(builder_slot, 1, range);
             }
         }
@@ -459,13 +459,15 @@ impl<'vm> Compiler<'vm> {
                     return Ok(());
                 }
                 AssociatedLoweringSpec::GetDataComponent { logical_index, .. } => {
+                    let index = checked_product_slot(logical_index, range)?;
                     self.emit_self(range);
-                    self.emit(Bytecode::GetDataComponent(logical_index as u16), range);
+                    self.emit(Bytecode::GetDataComponent(index), range);
                     return Ok(());
                 }
                 AssociatedLoweringSpec::GetDataProductSlot { logical_index } => {
+                    let index = checked_product_slot(logical_index, range)?;
                     self.emit_self(range);
-                    self.emit(Bytecode::GetDataProductSlot(logical_index as u16), range);
+                    self.emit(Bytecode::GetDataProductSlot(index), range);
                     return Ok(());
                 }
                 AssociatedLoweringSpec::MakeVariantConstructorThunk { variant, construction, .. } => {
@@ -733,6 +735,7 @@ impl<'vm> Compiler<'vm> {
         logical_index: u32,
         range: SourceRange,
     ) -> Result<(), CompilerError> {
+        let index = checked_product_slot(logical_index, range)?;
         let name_sym = self.vm.interner.intern(&format!("thunk::{}#{}", component.owner.name, component.index));
         let closure = self.compile_block(
             Vec::new(),
@@ -747,7 +750,7 @@ impl<'vm> Compiler<'vm> {
         let mut callable = (*cls.callable).clone();
         callable.chunk.clear_code();
         callable.chunk.add_instruction(Bytecode::GetLocal(1), range);
-        callable.chunk.add_instruction(Bytecode::GetDataComponent(logical_index as u16), range);
+        callable.chunk.add_instruction(Bytecode::GetDataComponent(index), range);
         callable.chunk.add_instruction(Bytecode::Return, range);
         callable.max_slots = 3;
         cls.callable = std::rc::Rc::new(callable);

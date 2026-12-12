@@ -369,6 +369,146 @@ pub fn instantiate_static_value_recipe(
     }
 }
 
+/// Resolve the exact integer of a type-member argument from the same durable
+/// value bindings used by generic invocation. No runtime value or erased
+/// type argument is evidence for a static key.
+fn tuple_projection_integer(
+    pool: MetadataPoolId,
+    argument: &telos_type_meta::type_node::TypeMemberArgumentRef,
+    env: &RuntimeTypeEnvironment,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+) -> Option<num_bigint::BigInt> {
+    use telos_type_meta::static_value::StaticValueNode;
+    use telos_type_meta::type_node::{TypeMemberArgumentRef, TypeNode};
+
+    let value = match argument {
+        TypeMemberArgumentRef::ConstInt(value) => return Some(value.to_bigint()),
+        TypeMemberArgumentRef::Type(node) => {
+            let loaded = registry.get_pool(pool)?;
+            match &loaded.bundle.types.get(node.0 as usize)?.form {
+                TypeNode::ConstInt(value) => return Some(value.to_bigint()),
+                TypeNode::Parameter(parameter) => env.get_value(parameter)?,
+                TypeNode::Exact(value) => match static_value_parameter_ref(pool, *value, registry) {
+                    Some(parameter) => env.get_value(&parameter)?,
+                    None => RuntimeStaticValueRef { pool, node: *value },
+                },
+                _ => return None,
+            }
+        }
+        TypeMemberArgumentRef::SelectorPattern(_) => return None,
+    };
+    match &registry.get_pool(value.pool)?.bundle.static_values.get(value.node.0 as usize)?.node {
+        StaticValueNode::Int(integer) => Some(integer.to_bigint()),
+        _ => None,
+    }
+}
+
+fn is_canonical_tuple_at(
+    selector: &telos_type_meta::type_node::TypeMemberSelectorRef,
+    source: Option<&telos_type_meta::identity::StableTypeMemberRef>,
+) -> bool {
+    use telos_type_meta::type_node::TypeMemberSelectorRef;
+    let expected = match selector {
+        TypeMemberSelectorRef::Subscript => "[]",
+        TypeMemberSelectorRef::Named(name) if name.as_ref() == "At" => "At",
+        _ => return false,
+    };
+    source.is_some_and(|source| {
+            source.selector.as_ref() == expected
+                && source.owner == telos_semantic::metadata::stable_identity::to_stable_declaration(
+                    &telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple),
+                )
+        })
+}
+
+fn is_canonical_tuple_element(
+    selector: &telos_type_meta::type_node::TypeMemberSelectorRef,
+    source: Option<&telos_type_meta::identity::StableTypeMemberRef>,
+) -> bool {
+    matches!(selector, telos_type_meta::type_node::TypeMemberSelectorRef::Named(name) if name.as_ref() == "Element")
+        && source.is_some_and(|source| source.selector.as_ref() == "Element"
+            && source.owner == telos_semantic::metadata::stable_identity::to_stable_declaration(
+                &telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple)))
+}
+
+/// Reduce canonical Tuple At or Element using the shared semantic calculus. The overlay
+/// is committed only after a complete observation and successful conversion.
+fn instantiate_tuple_observation(
+    subject: RuntimeTypeRef,
+    key: Option<&num_bigint::BigInt>,
+    context: &mut crate::typing::context::TypingContextData,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+) -> Option<RuntimeTypeRef> {
+    instantiate_tuple_observation_with_presence(subject, key, context, registry).map(|(payload, _)| payload)
+}
+
+/// Reify a static key term from durable value bindings. The actual runtime
+/// operand is deliberately not an input to this operation.
+pub(crate) fn instantiate_tuple_key_recipe(
+    term: RuntimeTypeRef,
+    env: &RuntimeTypeEnvironment,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+) -> Option<num_bigint::BigInt> {
+    let RuntimeTypeRef::Base { pool, node } = term else { return None; };
+    tuple_projection_integer(pool, &telos_type_meta::type_node::TypeMemberArgumentRef::Type(node), env, registry)
+}
+
+/// Recompute the exact payload and presence together from a semantic receiver
+/// recipe. Unlike the type projection API, executable validation can reject
+/// an uninhabited receiver (no presence evidence).
+pub(crate) fn instantiate_tuple_observation_with_presence(
+    subject: RuntimeTypeRef,
+    key: Option<&num_bigint::BigInt>,
+    context: &mut crate::typing::context::TypingContextData,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+) -> Option<(RuntimeTypeRef, Option<telos_semantic::types::tuple_calculus::Presence>)> {
+    use telos_semantic::types::outcome::{CancellationToken, QueryBudget};
+    use telos_semantic::types::tuple_calculus::{CalculusControl, InhabitanceAuthority, LookupKey, Observation, lookup, element};
+
+    let snapshot = registry
+        .artifact_receiver_authority()
+        .map(|authority| authority.composed_snapshot())
+        .cloned();
+    let mut overlay = context.overlay.type_transaction();
+    let result = {
+        let mut adapter = crate::typing::relation::RuntimeTypes::from_snapshot(context, registry, snapshot.as_deref());
+        let receiver = adapter.ty(subject)?;
+        let mut budget = QueryBudget::default();
+        let cancel = CancellationToken::new();
+        let observe = |_: &telos_semantic::identity::DeclarationId, _: bool| {};
+        let authority = snapshot.as_ref().map(|snapshot| InhabitanceAuthority {
+            declarations: &snapshot.declarations,
+            hierarchy: snapshot.hierarchy.as_ref(),
+            enums: Some(&snapshot.enum_semantics),
+            data: Some(&snapshot.data_semantics),
+            observe: &observe,
+            observe_missing: None,
+        });
+        let mut control = CalculusControl { budget: &mut budget, cancel: &cancel, authority };
+        let observation = match key {
+            Some(key) => match lookup(&mut adapter.store, receiver, LookupKey::Integer(key), &mut control).ok()? {
+                Observation::Resolved(facts) => Observation::Resolved((facts.payload, Some(facts.presence))),
+                Observation::Uninhabited => Observation::Uninhabited,
+                Observation::Symbolic => Observation::Symbolic,
+            },
+            None => match element(&mut adapter.store, receiver, &mut control).ok()? {
+                Observation::Resolved(payload) => Observation::Resolved((payload, None)),
+                Observation::Uninhabited => Observation::Uninhabited,
+                Observation::Symbolic => Observation::Symbolic,
+            },
+        };
+        let (result, presence) = match observation {
+            Observation::Resolved(payload) => payload,
+            Observation::Uninhabited => (adapter.store.never(), None),
+            Observation::Symbolic => return None,
+        };
+        (adapter.to_runtime_type_ref(&mut overlay, result)?, presence)
+    };
+    let delta = overlay.finish();
+    context.overlay.commit_type_delta(delta);
+    Some(result)
+}
+
 /// Instantiates a certified membership target without erasing missing evidence.
 ///
 /// Both recipe variants are checked. Missing parameters, unresolved projections,
@@ -575,12 +715,24 @@ fn reduce_lambda_application(
     Some(reduced)
 }
 
+/// Publish a normalized Tuple recipe result. Only literal Never closes a
+/// typed remainder; a required Never component and a typed Any tail retain
+/// their declaration identity. This is not a subtype or inhabitance query.
+fn finish_tuple_recipe(
+    context: &mut crate::typing::context::TypingContextData,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+    elements: Box<[crate::typing::overlay::RuntimeTupleElement]>,
+    positional_remainder: crate::typing::overlay::RuntimePackRemainder,
+    labeled_remainder: crate::typing::overlay::RuntimePackRemainder,
+) -> Option<RuntimeTypeRef> {
+    context.try_tuple_ref(registry, elements, positional_remainder, labeled_remainder)
+}
+
 /// Instantiates the scoped body of a portable type lambda with `arguments`
 /// bound to its own (innermost) binder.
 ///
 /// Free subterms are ordinary global type nodes and instantiate against
-/// `env`. Nested lambdas, packs, rows and projections have no runtime term
-/// here and fail closed.
+/// `env`. Unsupported nested lambdas, packs, rows and projections fail closed.
 #[allow(clippy::too_many_arguments)]
 fn instantiate_scoped_type(
     pool: crate::typing::handle::MetadataPoolId,
@@ -599,12 +751,48 @@ fn instantiate_scoped_type(
     if depth > 64 {
         return None;
     }
-    let form = registry.get_pool(pool)?.bundle.scoped_types.get(node.0 as usize)?.form.clone();
+    let loaded = registry.get_pool(pool)?;
+    let entry = loaded.bundle.scoped_types.get(node.0 as usize)?;
+    let proper_kind = matches!(
+        loaded.bundle.kinds.get(entry.kind.0 as usize).map(|kind| &kind.node),
+        Some(telos_type_meta::kind::KindNode::Type)
+    );
+    let form = entry.form.clone();
     let recurse =
         |node, context: &mut crate::typing::context::TypingContextData| instantiate_scoped_type(pool, node, arguments, env, context, registry, mode, depth + 1);
     match form {
         ScopedTypeNode::Bound { depth: 0, index } => arguments.get(index as usize).copied(),
         ScopedTypeNode::Free(free) => instantiate_type_ref(RuntimeTypeRef::Base { pool, node: free }, env, context, registry, mode, depth + 1),
+        ScopedTypeNode::TypeMemberProjection(projection)
+            if proper_kind && is_canonical_tuple_element(&projection.selector, projection.source_declaration.as_ref()) && projection.arguments.is_empty() =>
+        {
+            let subject = recurse(projection.subject, context)?;
+            instantiate_tuple_observation(subject, None, context, registry)
+        }
+        ScopedTypeNode::TypeMemberProjection(projection)
+            if proper_kind && is_canonical_tuple_at(&projection.selector, projection.source_declaration.as_ref()) && projection.arguments.len() == 1 =>
+        {
+            use telos_type_meta::scoped_type::ScopedTypeMemberArgumentRef;
+            use telos_type_meta::type_node::TypeMemberArgumentRef;
+            let key = match &projection.arguments[0] {
+                ScopedTypeMemberArgumentRef::ConstInt(value) => value.to_bigint(),
+                ScopedTypeMemberArgumentRef::Type(node) => {
+                    let argument = &registry.get_pool(pool)?.bundle.scoped_types.get(node.0 as usize)?.form;
+                    let (arg_pool, arg_node) = match argument {
+                        ScopedTypeNode::Free(node) => (pool, *node),
+                        ScopedTypeNode::Bound { depth: 0, index } => match arguments.get(*index as usize)? {
+                            RuntimeTypeRef::Base { pool, node } => (*pool, *node),
+                            RuntimeTypeRef::Overlay(_) => return None,
+                        },
+                        _ => return None,
+                    };
+                    tuple_projection_integer(arg_pool, &TypeMemberArgumentRef::Type(arg_node), env, registry)?
+                }
+                ScopedTypeMemberArgumentRef::SelectorPattern(_) => return None,
+            };
+            let subject = recurse(projection.subject, context)?;
+            instantiate_tuple_observation(subject, Some(&key), context, registry)
+        }
         ScopedTypeNode::Applied { origin, arguments: applied } => {
             let origin = recurse(origin, context)?;
             let mut terms = Vec::with_capacity(applied.len());
@@ -637,7 +825,27 @@ fn instantiate_scoped_type(
                     ty: recurse(element.ty, context)?,
                 });
             }
-            Some(context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(instantiated.into_boxed_slice())))
+            use crate::typing::overlay::RuntimePackRemainder as R;
+            finish_tuple_recipe(context, registry, instantiated.into_boxed_slice(), R::None, R::None)
+        }
+        ScopedTypeNode::OpenTuple(open) => {
+            use crate::typing::overlay::RuntimePackRemainder as R;
+            use telos_type_meta::scoped_type::ScopedAnonymousTupleRemainderRef as S;
+            let mut elements = Vec::with_capacity(open.elements.len());
+            for element in open.elements.iter() {
+                if element.presence != StructuralMemberPresenceRef::Required {
+                    return None;
+                }
+                elements.push(RuntimeTupleElement { label: element.label.clone(), ty: recurse(element.ty, context)? });
+            }
+            let mut remainder = |tail| match tail {
+                S::None => Some(R::None),
+                S::Unconstrained => Some(R::Unconstrained),
+                S::Typed(ty) => Some(R::Typed(recurse(ty, context)?)),
+            };
+            let pos = remainder(open.positional_remainder)?;
+            let lab = remainder(open.labeled_remainder)?;
+            finish_tuple_recipe(context, registry, elements.into_boxed_slice(), pos, lab)
         }
         ScopedTypeNode::Record(fields) => {
             let mut instantiated = Vec::with_capacity(fields.len());
@@ -691,13 +899,15 @@ fn scoped_type_is_closed(
     if depth > 64 {
         return false;
     }
-    let Some(form) = registry
+    let Some(entry) = registry
         .get_pool(pool)
         .and_then(|loaded| loaded.bundle.scoped_types.get(node.0 as usize))
-        .map(|entry| entry.form.clone())
     else {
         return false;
     };
+    let proper_kind = registry.get_pool(pool).and_then(|loaded| loaded.bundle.kinds.get(entry.kind.0 as usize))
+        .is_some_and(|kind| matches!(kind.node, telos_type_meta::kind::KindNode::Type));
+    let form = entry.form.clone();
     let closed = |node, context: &mut crate::typing::context::TypingContextData| scoped_type_is_closed(pool, node, env, context, registry, depth + 1);
     match form {
         ScopedTypeNode::Bound { .. } => true,
@@ -708,6 +918,45 @@ fn scoped_type_is_closed(
         ScopedTypeNode::Applied { origin, arguments } => closed(origin, context) && arguments.iter().all(|argument| closed(*argument, context)),
         ScopedTypeNode::Union(members) => members.iter().all(|member| closed(*member, context)),
         ScopedTypeNode::Tuple(elements) => elements.iter().all(|element| closed(element.ty, context)),
+        ScopedTypeNode::OpenTuple(open) => {
+            use telos_type_meta::scoped_type::ScopedAnonymousTupleRemainderRef as R;
+            open.elements.iter().all(|element| closed(element.ty, context))
+                && [open.positional_remainder, open.labeled_remainder].into_iter().all(|tail| match tail {
+                    R::Typed(ty) => closed(ty, context),
+                    _ => true,
+                })
+        }
+        ScopedTypeNode::TypeMemberProjection(projection)
+            if proper_kind && is_canonical_tuple_element(&projection.selector, projection.source_declaration.as_ref()) && projection.arguments.is_empty() =>
+        {
+            closed(projection.subject, context)
+        }
+        ScopedTypeNode::TypeMemberProjection(projection)
+            if proper_kind && is_canonical_tuple_at(&projection.selector, projection.source_declaration.as_ref()) && projection.arguments.len() == 1 =>
+        {
+            use telos_type_meta::scoped_type::ScopedTypeMemberArgumentRef;
+            closed(projection.subject, context)
+                && match projection.arguments[0] {
+                    ScopedTypeMemberArgumentRef::Type(ty) => {
+                        use telos_type_meta::type_node::TypeMemberArgumentRef;
+                        match registry.get_pool(pool).and_then(|loaded| loaded.bundle.scoped_types.get(ty.0 as usize)).map(|entry| &entry.form) {
+                            Some(ScopedTypeNode::Bound { depth: 0, .. }) => true,
+                            // A lambda has no captured value environment. A free
+                            // literal is closed, but a value parameter remains
+                            // free even when this activation happens to bind it.
+                            Some(ScopedTypeNode::Free(node)) => tuple_projection_integer(
+                                pool,
+                                &TypeMemberArgumentRef::Type(*node),
+                                &RuntimeTypeEnvironment::new(Vec::new()),
+                                registry,
+                            ).is_some(),
+                            _ => false,
+                        }
+                    }
+                    ScopedTypeMemberArgumentRef::ConstInt(_) => true,
+                    ScopedTypeMemberArgumentRef::SelectorPattern(_) => false,
+                }
+        }
         ScopedTypeNode::Record(fields) => fields.iter().all(|field| closed(field.ty, context)),
         ScopedTypeNode::Callable(callable) => {
             callable.parameters.iter().all(|parameter| {
@@ -1077,11 +1326,8 @@ fn instantiate_type_ref(
                             ty: new_ty,
                         });
                     }
-                    Some(
-                        context
-                            .overlay
-                            .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(new_elements.into_boxed_slice())),
-                    )
+                    use crate::typing::overlay::RuntimePackRemainder as R;
+                    finish_tuple_recipe(context, registry, new_elements.into_boxed_slice(), R::None, R::None)
                 }
                 crate::typing::overlay::RuntimeOverlayTypeNode::OpenTuple {
                     elements,
@@ -1106,11 +1352,7 @@ fn instantiate_type_ref(
                         RuntimePackRemainder::Unconstrained => RuntimePackRemainder::Unconstrained,
                         RuntimePackRemainder::Typed(ty) => RuntimePackRemainder::Typed(instantiate_type_ref(ty, env, context, registry, mode, depth + 1)?),
                     };
-                    Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::OpenTuple {
-                        elements: instantiated.into_boxed_slice(),
-                        positional_remainder,
-                        labeled_remainder,
-                    }))
+                    finish_tuple_recipe(context, registry, instantiated.into_boxed_slice(), positional_remainder, labeled_remainder)
                 }
                 crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements) => {
                     let mut instantiated = Vec::with_capacity(elements.len());
@@ -1574,11 +1816,8 @@ fn instantiate_type_ref(
                             ty: new_ty,
                         });
                     }
-                    Some(
-                        context
-                            .overlay
-                            .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(new_elements.into_boxed_slice())),
-                    )
+                    use crate::typing::overlay::RuntimePackRemainder as R;
+                    finish_tuple_recipe(context, registry, new_elements.into_boxed_slice(), R::None, R::None)
                 }
                 telos_type_meta::type_node::TypeNode::OpenTuple(open) => {
                     use crate::typing::overlay::RuntimePackRemainder;
@@ -1630,11 +1869,7 @@ fn instantiate_type_ref(
                             depth + 1,
                         )?),
                     };
-                    Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::OpenTuple {
-                        elements: elements.into_boxed_slice(),
-                        positional_remainder,
-                        labeled_remainder,
-                    }))
+                    finish_tuple_recipe(context, registry, elements.into_boxed_slice(), positional_remainder, labeled_remainder)
                 }
                 telos_type_meta::type_node::TypeNode::Pack(pack) => {
                     use crate::typing::overlay::RuntimePackRemainder;
@@ -1971,11 +2206,15 @@ fn instantiate_type_ref(
                         for (label, elem) in lab {
                             elements.push(crate::typing::overlay::RuntimeTupleElement { label: Some(label), ty: elem });
                         }
-                        return Some(
-                            context
-                                .overlay
-                                .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(elements.into_boxed_slice())),
-                        );
+                        use crate::typing::overlay::RuntimePackRemainder as R;
+                        return finish_tuple_recipe(context, registry, elements.into_boxed_slice(), R::None, R::None);
+                    }
+                    if let (Some((mut pos, positional_remainder)), Some((lab, labeled_remainder))) = (
+                        instantiate_tuple_lane(pos_ref, false, env, context, registry, mode, depth + 1),
+                        instantiate_tuple_lane(lab_ref, true, env, context, registry, mode, depth + 1),
+                    ) {
+                        pos.extend(lab);
+                        return finish_tuple_recipe(context, registry, pos.into_boxed_slice(), positional_remainder, labeled_remainder);
                     }
                     if mode.requires_ground() { None } else { Some(ty) }
                 }
@@ -2038,6 +2277,43 @@ fn instantiate_type_ref(
                         }));
                     }
                     if mode.requires_ground() { None } else { Some(ty) }
+                }
+                telos_type_meta::type_node::TypeNode::TypeMemberProjection(proj)
+                    if matches!(&proj.selector, telos_type_meta::type_node::TypeMemberSelectorRef::Named(name) if name.as_ref() == "Element") =>
+                {
+                    let canonical = proj.arguments.is_empty()
+                        && matches!(loaded.bundle.kinds.get(entry.kind.0 as usize).map(|kind| &kind.node), Some(telos_type_meta::kind::KindNode::Type))
+                        && is_canonical_tuple_element(&proj.selector, proj.source_declaration.as_ref());
+                    let reduced = canonical.then(|| {
+                        let subject = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: proj.subject }, env, context, registry, mode, depth + 1)?;
+                        instantiate_tuple_observation(subject, None, context, registry)
+                    }).flatten();
+                    match reduced {
+                        Some(result) => Some(result),
+                        None if mode.requires_ground() => None,
+                        None => Some(ty),
+                    }
+                }
+                telos_type_meta::type_node::TypeNode::TypeMemberProjection(proj)
+                    if matches!(&proj.selector, telos_type_meta::type_node::TypeMemberSelectorRef::Subscript)
+                        || matches!(&proj.selector, telos_type_meta::type_node::TypeMemberSelectorRef::Named(name) if name.as_ref() == "At") =>
+                {
+                    let canonical = proj.arguments.len() == 1
+                        && matches!(
+                            loaded.bundle.kinds.get(entry.kind.0 as usize).map(|kind| &kind.node),
+                            Some(telos_type_meta::kind::KindNode::Type)
+                        )
+                        && is_canonical_tuple_at(&proj.selector, proj.source_declaration.as_ref());
+                    let reduced = canonical.then(|| {
+                        let key = tuple_projection_integer(pool, &proj.arguments[0], env, registry)?;
+                        let subject = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: proj.subject }, env, context, registry, mode, depth + 1)?;
+                        instantiate_tuple_observation(subject, Some(&key), context, registry)
+                    }).flatten();
+                    match reduced {
+                        Some(result) => Some(result),
+                        None if mode.requires_ground() => None,
+                        None => Some(ty),
+                    }
                 }
                 telos_type_meta::type_node::TypeNode::TypeMemberProjection(proj)
                     if proj.arguments.is_empty()
@@ -2184,6 +2460,75 @@ fn check_base_children_unchanged(
         }
     }
     Some(all_unchanged)
+}
+
+/// Reconstruct a Tuple lane from a checked complete-pack binding, including
+/// its typed/unconstrained tail. Closed-only consumers retain their old API.
+fn instantiate_tuple_lane(
+    ty: RuntimeTypeRef,
+    labeled: bool,
+    env: &RuntimeTypeEnvironment,
+    context: &mut crate::typing::context::TypingContextData,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+    mode: RecipeInstantiationMode,
+    depth: usize,
+) -> Option<(Vec<crate::typing::overlay::RuntimeTupleElement>, crate::typing::overlay::RuntimePackRemainder)> {
+    use crate::typing::overlay::{RuntimeOverlayTypeNode as O, RuntimePackRemainder as R, RuntimeTupleElement as E};
+    use telos_type_meta::type_node::{AnonymousTupleRemainderRef as A, TypeMemberSelectorRef, TypeNode};
+    if depth > 64 { return None; }
+    match ty {
+        RuntimeTypeRef::Base { pool, node } => {
+            let form = registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form.clone();
+            let base = |node| RuntimeTypeRef::Base { pool, node };
+            let (fixed, tail) = match form {
+                TypeNode::Parameter(param) =>
+                    return instantiate_tuple_lane(env.get(&param)?, labeled, env, context, registry, mode, depth + 1),
+                TypeNode::TypeMemberProjection(proj)
+                    if proj.arguments.is_empty() && matches!(&proj.selector, TypeMemberSelectorRef::Named(s)
+                        if s.as_ref() == if labeled { "Labeled" } else { "Positionals" }) =>
+                {
+                    if let Some(source) = &proj.source_declaration {
+                        let owner = &telos_semantic::core_surface::StructuralDomainUniverseIds::canonical().complete_type_pack;
+                        if source.owner != telos_semantic::metadata::stable_identity::to_stable_declaration(owner)
+                            || source.selector.as_ref() != if labeled { "Labeled" } else { "Positionals" } {
+                            return None;
+                        }
+                    }
+                    return instantiate_tuple_lane(base(proj.subject), labeled, env, context, registry, mode, depth + 1);
+                }
+                TypeNode::CompleteTypePack { positionals, labeled: lab } =>
+                    return instantiate_tuple_lane(base(if labeled { lab } else { positionals }), labeled, env, context, registry, mode, depth + 1),
+                TypeNode::OpenTypePack { fixed, remainder } if !labeled =>
+                    (fixed.iter().map(|&node| E { label: None, ty: base(node) }).collect::<Vec<_>>(), remainder),
+                TypeNode::OpenLabeledTypePack { fixed, remainder } if labeled =>
+                    (fixed.iter().map(|el| E { label: Some(el.label.clone()), ty: base(el.element) }).collect(), remainder),
+                TypeNode::TypePack(fixed) if !labeled =>
+                    (fixed.iter().map(|&node| E { label: None, ty: base(node) }).collect(), A::None),
+                TypeNode::LabeledTypePack(fixed) if labeled =>
+                    (fixed.iter().map(|el| E { label: Some(el.label.clone()), ty: base(el.element) }).collect(), A::None),
+                _ => return None,
+            };
+            let elements = fixed.into_iter().map(|el| Some(E {
+                label: el.label,
+                ty: instantiate_type_ref(el.ty, env, context, registry, mode, depth + 1)?,
+            })).collect::<Option<Vec<_>>>()?;
+            let tail = match tail {
+                A::None => R::None,
+                A::Unconstrained => R::Unconstrained,
+                A::Typed(node) => R::Typed(instantiate_type_ref(base(node), env, context, registry, mode, depth + 1)?),
+            };
+            Some((elements, tail))
+        }
+        RuntimeTypeRef::Overlay(id) => match context.overlay.type_node(id)?.clone() {
+            O::CompleteTypePack { positionals, labeled: lab } =>
+                instantiate_tuple_lane(if labeled { lab } else { positionals }, labeled, env, context, registry, mode, depth + 1),
+            O::TypePack(fixed) if !labeled =>
+                Some((fixed.iter().map(|&ty| Some(E { label: None, ty: instantiate_type_ref(ty, env, context, registry, mode, depth + 1)? })).collect::<Option<Vec<_>>>()?, R::None)),
+            O::LabeledTypePack(fixed) if labeled =>
+                Some((fixed.iter().map(|el| Some(E { label: Some(el.label.clone()), ty: instantiate_type_ref(el.element, env, context, registry, mode, depth + 1)? })).collect::<Option<Vec<_>>>()?, R::None)),
+            _ => None,
+        },
+    }
 }
 
 fn instantiate_positional_pack(
@@ -2546,6 +2891,10 @@ fn require_ground_static_value(
     match value {
         StaticValueNode::Type(ty) | StaticValueNode::StaticTerm(ty) => types.push(*ty),
         StaticValueNode::Tuple(elements) => children.extend(elements.iter().copied()),
+        StaticValueNode::LabeledTuple { positionals, labeled } => {
+            children.extend(positionals.iter().copied());
+            children.extend(labeled.iter().map(|(_, child)| *child));
+        }
         StaticValueNode::Sequence { result_type, elements, .. } => {
             types.push(*result_type);
             children.extend(elements.iter().copied());
@@ -2636,6 +2985,218 @@ mod tests {
     use telos_type_meta::type_node::{
         AnonymousTupleRemainderRef, PackTypeRef, RecordFieldRef, StaticArgumentRef, StructuralMemberPresenceRef, TypeNode, TypeNodeEntry, TypeNodeId,
     };
+
+    #[test]
+    fn tuple_at_recipe_uses_exact_source_and_static_bindings() {
+        use telos_type_meta::identity::StableTypeMemberRef;
+        use telos_type_meta::static_value::{StaticValueNode, StaticValueNodeEntry};
+        use telos_type_meta::type_node::{TupleElementRef, TypeMemberArgumentRef, TypeMemberProjectionRef, TypeMemberSelectorRef};
+
+        let (mut bundle, receiver_parameter, key_parameter) = row_test_bundle();
+        let mut types = bundle.types.to_vec();
+        let mut add = |form| {
+            let id = TypeNodeId(types.len() as u32);
+            types.push(TypeNodeEntry { kind: KindNodeId(0), form, structural_fingerprint: Fingerprint128::ZERO });
+            id
+        };
+        let any = add(TypeNode::Any);
+        let unit = add(TypeNode::Unit);
+        let tuple = add(TypeNode::Tuple(Box::new([
+            TupleElementRef { label: None, ty: any, presence: StructuralMemberPresenceRef::Required },
+            TupleElementRef { label: None, ty: unit, presence: StructuralMemberPresenceRef::Required },
+        ])));
+        let key = add(TypeNode::Parameter(key_parameter.clone()));
+        let owner = telos_semantic::metadata::stable_identity::to_stable_declaration(
+            &telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple),
+        );
+        let projection = |source_owner, argument| TypeNode::TypeMemberProjection(TypeMemberProjectionRef {
+            subject: TypeNodeId(2),
+            selector: TypeMemberSelectorRef::Subscript,
+            arguments: Box::new([argument]),
+            source_declaration: Some(StableTypeMemberRef { owner: source_owner, selector: "[]".into() }),
+        });
+        let generic = add(projection(owner.clone(), TypeMemberArgumentRef::Type(key)));
+        let named = add(TypeNode::TypeMemberProjection(TypeMemberProjectionRef {
+            subject: TypeNodeId(2),
+            selector: TypeMemberSelectorRef::Named("At".into()),
+            arguments: Box::new([TypeMemberArgumentRef::ConstInt((-1i64).into())]),
+            source_declaration: Some(StableTypeMemberRef { owner: owner.clone(), selector: "At".into() }),
+        }));
+        let element = add(TypeNode::TypeMemberProjection(TypeMemberProjectionRef {
+            subject: TypeNodeId(2),
+            selector: TypeMemberSelectorRef::Named("Element".into()),
+            arguments: Box::new([]),
+            source_declaration: Some(StableTypeMemberRef { owner: owner.clone(), selector: "Element".into() }),
+        }));
+        let wrong_selector = add(TypeNode::TypeMemberProjection(TypeMemberProjectionRef {
+            subject: TypeNodeId(2),
+            selector: TypeMemberSelectorRef::Subscript,
+            arguments: Box::new([TypeMemberArgumentRef::ConstInt(0i64.into())]),
+            source_declaration: Some(StableTypeMemberRef { owner: owner.clone(), selector: "At".into() }),
+        }));
+        let absent = add(projection(owner.clone(), TypeMemberArgumentRef::ConstInt(99i64.into())));
+        let option = add(TypeNode::Nominal {
+            declaration: telos_semantic::metadata::stable_identity::to_stable_declaration(
+                &telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Option),
+            ),
+        });
+        let option_result = add(TypeNode::Applied {
+            origin: option,
+            arguments: Box::new([StaticArgumentRef::Term(generic)]),
+        });
+        let mut forged_owner = owner.clone();
+        forged_owner.path = Box::new(["Other".into()]);
+        let forged = add(projection(forged_owner, TypeMemberArgumentRef::ConstInt(0i64.into())));
+        bundle.types = types.into_boxed_slice();
+        bundle.static_values = Box::new([StaticValueNodeEntry {
+            node: StaticValueNode::Int((-1i64).into()),
+            structural_fingerprint: Fingerprint128::ZERO,
+        }]);
+        let registry = row_test_registry(bundle);
+        let mut context = TypingContextData::new(Box::new([]));
+        let base = |node| RuntimeTypeRef::Base { pool: MetadataPoolId(0), node };
+        let env = RuntimeTypeEnvironment::new_with_values(
+            vec![(receiver_parameter, base(tuple))],
+            vec![(key_parameter, RuntimeStaticValueRef { pool: MetadataPoolId(0), node: StaticValueNodeId(0) })],
+        ).unwrap();
+
+        assert_eq!(instantiate_ground_type_recipe(RuntimeTypeRecipe::Template(base(generic)), &env, &mut context, &registry), Some(base(unit)));
+        assert_eq!(instantiate_ground_type_recipe(RuntimeTypeRecipe::Template(base(named)), &env, &mut context, &registry), Some(base(unit)));
+        assert_eq!(instantiate_ground_type_recipe(RuntimeTypeRecipe::Template(base(element)), &env, &mut context, &registry), Some(base(any)));
+        assert_eq!(instantiate_ground_type_recipe(RuntimeTypeRecipe::Template(base(wrong_selector)), &env, &mut context, &registry), None);
+        let wrapped = instantiate_ground_type_recipe(RuntimeTypeRecipe::Template(base(option_result)), &env, &mut context, &registry).unwrap();
+        assert!(matches!(wrapped, RuntimeTypeRef::Overlay(id) if matches!(
+            context.overlay.type_node(id),
+            Some(RuntimeOverlayTypeNode::Applied { origin, arguments })
+                if *origin == base(option) && &**arguments == [RuntimeStaticArgument::Term(base(unit))]
+        )));
+        let missing = instantiate_ground_type_recipe(RuntimeTypeRecipe::Template(base(absent)), &env, &mut context, &registry).unwrap();
+        assert!(matches!(missing, RuntimeTypeRef::Overlay(id) if matches!(context.overlay.type_node(id), Some(RuntimeOverlayTypeNode::Special(name)) if &**name == "Never")));
+        assert_eq!(instantiate_ground_type_recipe(RuntimeTypeRecipe::Template(base(forged)), &env, &mut context, &registry), None);
+        let unbound = RuntimeTypeEnvironment::new(Vec::new());
+        assert_eq!(instantiate_ground_type_recipe(RuntimeTypeRecipe::Template(base(generic)), &unbound, &mut context, &registry), None);
+    }
+
+    #[test]
+    fn scoped_tuple_at_uses_lambda_receiver_and_static_key() {
+        use telos_type_meta::identity::StableTypeMemberRef;
+        use telos_type_meta::scoped_type::{ScopedTypeMemberArgumentRef, ScopedTypeMemberProjectionRef, ScopedTypeNode, ScopedTypeNodeEntry, ScopedTypeNodeId, TypeLambdaRef};
+        use telos_type_meta::type_node::{TupleElementRef, TypeMemberSelectorRef};
+
+        let (mut bundle, _, key_parameter) = row_test_bundle();
+        let mut types = bundle.types.to_vec();
+        let mut add_type = |form| {
+            let id = TypeNodeId(types.len() as u32);
+            types.push(TypeNodeEntry { kind: KindNodeId(0), form, structural_fingerprint: Fingerprint128::ZERO });
+            id
+        };
+        let any = add_type(TypeNode::Any);
+        let unit = add_type(TypeNode::Unit);
+        let tuple = add_type(TypeNode::Tuple(Box::new([
+            TupleElementRef { label: None, ty: any, presence: StructuralMemberPresenceRef::Required },
+            TupleElementRef { label: None, ty: unit, presence: StructuralMemberPresenceRef::Required },
+        ])));
+        let negative = add_type(TypeNode::ConstInt((-1i64).into()));
+        let free_key = add_type(TypeNode::Parameter(key_parameter.clone()));
+        let lambda = add_type(TypeNode::TypeLambda(TypeLambdaRef {
+            parameter_kinds: Box::new([KindNodeId(0)]),
+            parameter_modes: None,
+            body: ScopedTypeNodeId(4),
+        }));
+        let application = add_type(TypeNode::Applied {
+            origin: lambda,
+            arguments: Box::new([StaticArgumentRef::Term(tuple)]),
+        });
+        let free_key_lambda = add_type(TypeNode::TypeLambda(TypeLambdaRef {
+            parameter_kinds: Box::new([KindNodeId(0)]),
+            parameter_modes: None,
+            body: ScopedTypeNodeId(6),
+        }));
+        let free_key_application = add_type(TypeNode::Applied {
+            origin: free_key_lambda,
+            arguments: Box::new([StaticArgumentRef::Term(tuple)]),
+        });
+        let element_lambda = add_type(TypeNode::TypeLambda(TypeLambdaRef {
+            parameter_kinds: Box::new([KindNodeId(0)]),
+            parameter_modes: None,
+            body: ScopedTypeNodeId(7),
+        }));
+        let element_application = add_type(TypeNode::Applied {
+            origin: element_lambda,
+            arguments: Box::new([StaticArgumentRef::Term(tuple)]),
+        });
+        bundle.types = types.into_boxed_slice();
+        bundle.static_values = Box::new([telos_type_meta::static_value::StaticValueNodeEntry {
+            node: telos_type_meta::static_value::StaticValueNode::Int((-1i64).into()),
+            structural_fingerprint: Fingerprint128::ZERO,
+        }]);
+        let owner = telos_semantic::metadata::stable_identity::to_stable_declaration(
+            &telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple),
+        );
+        let entry = |form| ScopedTypeNodeEntry { kind: KindNodeId(0), form, structural_fingerprint: Fingerprint128::ZERO };
+        let projection = |source_owner| ScopedTypeNode::TypeMemberProjection(ScopedTypeMemberProjectionRef {
+            subject: ScopedTypeNodeId(0),
+            selector: TypeMemberSelectorRef::Subscript,
+            arguments: Box::new([ScopedTypeMemberArgumentRef::Type(ScopedTypeNodeId(1))]),
+            source_declaration: Some(StableTypeMemberRef { owner: source_owner, selector: "[]".into() }),
+        });
+        let mut forged = owner.clone();
+        forged.path = Box::new(["Other".into()]);
+        let literal_projection = ScopedTypeNode::TypeMemberProjection(ScopedTypeMemberProjectionRef {
+            subject: ScopedTypeNodeId(0),
+            selector: TypeMemberSelectorRef::Subscript,
+            arguments: Box::new([ScopedTypeMemberArgumentRef::ConstInt((-1i64).into())]),
+            source_declaration: Some(StableTypeMemberRef { owner: owner.clone(), selector: "[]".into() }),
+        });
+        let free_key_projection = ScopedTypeNode::TypeMemberProjection(ScopedTypeMemberProjectionRef {
+            subject: ScopedTypeNodeId(0),
+            selector: TypeMemberSelectorRef::Subscript,
+            arguments: Box::new([ScopedTypeMemberArgumentRef::Type(ScopedTypeNodeId(5))]),
+            source_declaration: Some(StableTypeMemberRef { owner: owner.clone(), selector: "[]".into() }),
+        });
+        let element_projection = |source_owner| ScopedTypeNode::TypeMemberProjection(ScopedTypeMemberProjectionRef {
+            subject: ScopedTypeNodeId(0),
+            selector: TypeMemberSelectorRef::Named("Element".into()),
+            arguments: Box::new([]),
+            source_declaration: Some(StableTypeMemberRef { owner: source_owner, selector: "Element".into() }),
+        });
+        bundle.scoped_types = Box::new([
+            entry(ScopedTypeNode::Bound { depth: 0, index: 0 }),
+            entry(ScopedTypeNode::Bound { depth: 0, index: 1 }),
+            entry(projection(owner.clone())),
+            entry(projection(forged.clone())),
+            entry(literal_projection),
+            entry(ScopedTypeNode::Free(free_key)),
+            entry(free_key_projection),
+            entry(element_projection(owner)),
+            entry(element_projection(forged)),
+        ]);
+        let registry = row_test_registry(bundle);
+        let mut context = TypingContextData::new(Box::new([]));
+        let base = |node| RuntimeTypeRef::Base { pool: MetadataPoolId(0), node };
+        let env = RuntimeTypeEnvironment::new(Vec::new());
+        let args = [base(tuple), base(negative)];
+        let instantiate = |node, context: &mut TypingContextData, args: &[RuntimeTypeRef]| {
+            instantiate_scoped_type(MetadataPoolId(0), ScopedTypeNodeId(node), args, &env, context, &registry, RecipeInstantiationMode::Ground, 0)
+        };
+        assert_eq!(instantiate(2, &mut context, &args), Some(base(unit)));
+        assert_eq!(instantiate_ground_type_recipe(RuntimeTypeRecipe::Template(base(application)), &env, &mut context, &registry), Some(base(unit)));
+        let value_env = RuntimeTypeEnvironment::new_with_values(
+            Vec::new(),
+            vec![(key_parameter, RuntimeStaticValueRef { pool: MetadataPoolId(0), node: StaticValueNodeId(0) })],
+        ).unwrap();
+        assert_eq!(
+            instantiate_scoped_type(MetadataPoolId(0), ScopedTypeNodeId(6), &args[..1], &value_env, &mut context, &registry, RecipeInstantiationMode::Ground, 0),
+            Some(base(unit))
+        );
+        assert_eq!(instantiate_ground_type_recipe(RuntimeTypeRecipe::Template(base(free_key_application)), &value_env, &mut context, &registry), None);
+        assert_eq!(instantiate_ground_type_recipe(RuntimeTypeRecipe::Template(base(free_key_application)), &env, &mut context, &registry), None);
+        assert_eq!(instantiate(7, &mut context, &args[..1]), Some(base(any)));
+        assert_eq!(instantiate_ground_type_recipe(RuntimeTypeRecipe::Template(base(element_application)), &env, &mut context, &registry), Some(base(any)));
+        assert_eq!(instantiate(8, &mut context, &args[..1]), None);
+        assert_eq!(instantiate(3, &mut context, &args), None);
+        assert_eq!(instantiate(2, &mut context, &args[..1]), None);
+    }
 
     fn row_test_bundle() -> (SemanticMetadataBundle, StableTypeParameterRef, StableTypeParameterRef) {
         let module = StableModuleRef {
@@ -2904,6 +3465,128 @@ mod tests {
         let template_recipe = RuntimeTypeRecipe::Template(tuple_ty);
 
         assert_eq!(instantiate_type_recipe(template_recipe, &empty_env, &mut context, &registry), Some(tuple_ty));
+    }
+
+    #[test]
+    fn stable_tuple_source_free_metadata_load_and_instantiation() {
+        use crate::typing::overlay::RuntimePackRemainder as R;
+        use telos_semantic::metadata::export::MetadataExporter;
+        use telos_semantic::types::id::KindId;
+        use telos_semantic::types::store::{AnonymousTupleRemainder, TupleTypeElement, TypeStore};
+        use telos_semantic::types::type_lambda::{ScopedPackRemainder as S, ScopedTupleElement, ScopedTupleType, ScopedTypeData};
+        use telos_type_meta::encode::{decode_metadata_json, encode_metadata_json};
+        use telos_type_meta::validate::ValidationLimits;
+
+        // Export in an isolated semantic store; the receiver sees only bytes.
+        let (bytes, lambda, any, never, unit, typed, unconstrained, closed_bottom) = {
+            let mut store = TypeStore::new();
+            let any = store.any();
+            let never = store.never();
+            let unit = store.unit();
+            let bound = store.arena_mut().intern_scoped(ScopedTypeData::Bound { depth: 0, index: 0 });
+            let body = store.arena_mut().intern_tuple_shape(ScopedTupleType {
+                elements: Box::new([
+                    ScopedTupleElement { label: Some("z".into()), ty: bound },
+                    ScopedTupleElement { label: Some("a".into()), ty: bound },
+                ]),
+                positional_remainder: S::Typed(bound),
+                labeled_remainder: S::Unconstrained,
+            }, unit, never);
+            let lambda = store.lambda(Box::new([KindId::TYPE]), body, KindId::TYPE);
+            let fixed = |ty| vec![TupleTypeElement { label: Some("z".into()), ty }, TupleTypeElement { label: Some("a".into()), ty }];
+            let typed = store.open_tuple(fixed(any).into_boxed_slice(), AnonymousTupleRemainder::Typed(any), AnonymousTupleRemainder::Unconstrained);
+            let unconstrained = store.open_tuple(fixed(any).into_boxed_slice(), AnonymousTupleRemainder::Unconstrained, AnonymousTupleRemainder::Unconstrained);
+            let closed_bottom = store.open_tuple(fixed(never).into_boxed_slice(), AnonymousTupleRemainder::None, AnonymousTupleRemainder::Unconstrained);
+            let mut exporter = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic);
+            let mut export = |ty| exporter.export_type_form(ty).unwrap();
+            let (lambda, any, never, unit, typed, unconstrained, closed_bottom) =
+                (export(lambda), export(any), export(never), export(unit), export(typed), export(unconstrained), export(closed_bottom));
+            let bytes = encode_metadata_json(&exporter.build_bundle(&[]).unwrap()).unwrap();
+            (bytes, lambda, any, never, unit, typed, unconstrained, closed_bottom)
+        };
+
+        let limits = ValidationLimits::default();
+        let decoded = decode_metadata_json(&bytes, &limits).unwrap();
+        let mut registry = RuntimeTypingRegistry::new();
+        let pool = registry.register_pool(crate::typing::loader::load_metadata_bundle(MetadataPoolId(0), Arc::new(decoded), &limits).unwrap());
+        let mut context = TypingContextData::new(Box::new([pool]));
+        let base = |node| RuntimeTypeRef::Base { pool, node };
+        let env = RuntimeTypeEnvironment::new(Vec::new());
+        for (argument, expected) in [(any, typed), (never, closed_bottom)] {
+            let applied = context.overlay.type_ref(RuntimeOverlayTypeNode::Applied {
+                origin: base(lambda),
+                arguments: Box::new([RuntimeStaticArgument::Term(base(argument))]),
+            });
+            let result = instantiate_ground_type_recipe(RuntimeTypeRecipe::Template(applied), &env, &mut context, &registry).unwrap();
+            assert_eq!(crate::typing::relation::canonical_type_eq(&context, &registry, result, base(expected)), Some(true));
+            let RuntimeTypeRef::Overlay(id) = result else { panic!("expected instantiated overlay shape") };
+            assert!(matches!(context.overlay.type_node(id), Some(RuntimeOverlayTypeNode::OpenTuple {
+                elements, positional_remainder, labeled_remainder: R::Unconstrained,
+            }) if elements[0].label.as_deref() == Some("z") && elements[1].label.as_deref() == Some("a")
+                && elements.iter().all(|e| e.ty == base(argument))
+                && *positional_remainder == if argument == never { R::None } else { R::Typed(base(any)) }));
+        }
+        assert_eq!(crate::typing::relation::canonical_type_eq(&context, &registry, base(typed), base(unconstrained)), Some(false));
+        let before = context.overlay.types.len();
+        assert!(context.try_tuple_ref(&registry, Box::new([RuntimeTupleElement { label: None, ty: base(lambda) }]), R::None, R::None).is_none());
+        assert!(context.try_tuple_ref(&registry, Box::new([]), R::Typed(base(TypeNodeId(u32::MAX))), R::None).is_none());
+        assert_eq!(context.overlay.types.len(), before);
+        let empty = context.try_tuple_ref(&registry, Box::new([]), R::Typed(base(never)), R::None).unwrap();
+        assert_eq!(crate::typing::relation::canonical_type_eq(&context, &registry, empty, base(unit)), Some(true));
+    }
+
+    #[test]
+    fn stable_tuple_recipe_normalizes_bottom_tails_across_base_overlay_scoped() {
+        use crate::typing::overlay::RuntimePackRemainder as R;
+        use telos_type_meta::scoped_type::{ScopedAnonymousTupleRemainderRef as S, ScopedOpenTupleTypeRef, ScopedTypeNode, ScopedTypeNodeEntry, ScopedTypeNodeId};
+        let (mut bundle, parameter, _) = row_test_bundle();
+        let entry = |form| TypeNodeEntry { kind: KindNodeId(0), form, structural_fingerprint: Fingerprint128::ZERO };
+        let mut types = bundle.types.into_vec();
+        let bottom = TypeNodeId(types.len() as u32);
+        types.push(entry(TypeNode::Never));
+        let open = TypeNodeId(types.len() as u32);
+        types.push(entry(TypeNode::OpenTuple(telos_type_meta::type_node::OpenTupleTypeRef {
+            elements: Box::new([]),
+            positional_remainder: AnonymousTupleRemainderRef::Typed(TypeNodeId(2)),
+            labeled_remainder: AnonymousTupleRemainderRef::Typed(TypeNodeId(2)),
+        })));
+        bundle.types = types.into_boxed_slice();
+        let scoped_entry = |form| ScopedTypeNodeEntry { kind: KindNodeId(0), form, structural_fingerprint: Fingerprint128::ZERO };
+        bundle.scoped_types = Box::new([
+            scoped_entry(ScopedTypeNode::Bound { depth: 0, index: 0 }),
+            scoped_entry(ScopedTypeNode::OpenTuple(ScopedOpenTupleTypeRef {
+                elements: Box::new([]),
+                positional_remainder: S::Typed(ScopedTypeNodeId(0)),
+                labeled_remainder: S::Typed(ScopedTypeNodeId(0)),
+            })),
+        ]);
+        let registry = row_test_registry(bundle);
+        let mut context = TypingContextData::new(Box::new([]));
+        let base = |node| RuntimeTypeRef::Base { pool: MetadataPoolId(0), node };
+        let overlay_bottom = context.overlay.type_ref(RuntimeOverlayTypeNode::Special("Never".into()));
+        let expected = context.overlay.type_ref(RuntimeOverlayTypeNode::Special("Unit".into()));
+        let overlay_open = context.overlay.type_ref(RuntimeOverlayTypeNode::OpenTuple {
+            elements: Box::new([]),
+            positional_remainder: R::Typed(base(TypeNodeId(2))),
+            labeled_remainder: R::Typed(base(TypeNodeId(2))),
+        });
+        let fixed = context.overlay.type_ref(RuntimeOverlayTypeNode::OpenTuple {
+            elements: Box::new([RuntimeTupleElement { label: Some("required".into()), ty: base(TypeNodeId(2)) }]),
+            positional_remainder: R::Typed(base(TypeNodeId(2))),
+            labeled_remainder: R::Unconstrained,
+        });
+        for never in [base(bottom), overlay_bottom] {
+            let env = RuntimeTypeEnvironment::new(vec![(parameter.clone(), never)]);
+            for template in [base(open), overlay_open] {
+                assert_eq!(instantiate_ground_type_recipe(RuntimeTypeRecipe::Template(template), &env, &mut context, &registry), Some(expected));
+            }
+            assert_eq!(instantiate_scoped_type(MetadataPoolId(0), ScopedTypeNodeId(1), &[never], &env, &mut context, &registry, RecipeInstantiationMode::Ground, 0), Some(expected));
+            let result = instantiate_ground_type_recipe(RuntimeTypeRecipe::Template(fixed), &env, &mut context, &registry).unwrap();
+            let RuntimeTypeRef::Overlay(id) = result else { panic!("expected overlay") };
+            assert!(matches!(context.overlay.type_node(id), Some(RuntimeOverlayTypeNode::OpenTuple {
+                elements, positional_remainder: R::None, labeled_remainder: R::Unconstrained,
+            }) if elements.len() == 1 && elements[0].ty == never));
+        }
     }
 
     #[test]

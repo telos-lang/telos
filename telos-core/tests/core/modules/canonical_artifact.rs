@@ -578,6 +578,7 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
                 telos_semantic::checker::associated::AssociatedResolutionKind::StaticTerm { .. } => "static_term",
                 telos_semantic::checker::associated::AssociatedResolutionKind::DynamicInvoke { .. } => "dynamic_invoke",
                 telos_semantic::checker::associated::AssociatedResolutionKind::CallKeySelector { .. } => "call_key_selector",
+                telos_semantic::checker::associated::AssociatedResolutionKind::TupleProjection { .. } => "tuple_projection",
             };
             *associated_kinds.entry(kind).or_default() += 1;
         }

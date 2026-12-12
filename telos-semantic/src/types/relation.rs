@@ -788,6 +788,20 @@ struct OrderedProduct<'a> {
 }
 
 impl<'a> OrderedProduct<'a> {
+    /// Tuple admission treats an explicitly typed Any tail like an
+    /// unconstrained tail without changing canonical declaration identity.
+    fn tuple(elements: &'a [TupleTypeElement], positional_remainder: AnonymousTupleRemainder, labeled_remainder: AnonymousTupleRemainder, any: TypeId) -> Self {
+        let bound = |remainder| match remainder {
+            AnonymousTupleRemainder::Typed(ty) if ty == any => AnonymousTupleRemainder::Unconstrained,
+            remainder => remainder,
+        };
+        Self::of(elements, bound(positional_remainder), bound(labeled_remainder))
+    }
+
+    fn empty() -> Self {
+        Self::of(&[], AnonymousTupleRemainder::None, AnonymousTupleRemainder::None)
+    }
+
     fn of(elements: &'a [TupleTypeElement], positional_remainder: AnonymousTupleRemainder, labeled_remainder: AnonymousTupleRemainder) -> Self {
         Self {
             positional: OrderedLane {
@@ -1045,7 +1059,12 @@ fn check_subtype_impl(
         return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
     }
 
-    if sub == store.never() {
+    // A required literal Never component gives a Tuple an empty domain,
+    // without erasing the canonical shape or proving any slot is readable.
+    if sub == store.never()
+        || matches!(store.get(sub), TypeData::Tuple(tuple)
+            if tuple.elements.iter().any(|element| element.ty == store.never()))
+    {
         return RelationOutcome::proven(());
     }
 
@@ -1120,6 +1139,7 @@ fn check_subtype_impl(
 
         let sub_data = store.get(sub).clone();
         let sup_data = store.get(sup).clone();
+        let any = store.any();
 
         match (sub_data, sup_data) {
             (TypeData::Union(members), _) => {
@@ -1352,8 +1372,30 @@ fn check_subtype_impl(
             (TypeData::Tuple(sub_tuple), TypeData::Tuple(sup_tuple)) => check_ordered_product_subtype(
                 store,
                 hierarchy,
-                OrderedProduct::of(&sub_tuple.elements, sub_tuple.positional_remainder, sub_tuple.labeled_remainder),
-                OrderedProduct::of(&sup_tuple.elements, sup_tuple.positional_remainder, sup_tuple.labeled_remainder),
+                OrderedProduct::tuple(&sub_tuple.elements, sub_tuple.positional_remainder, sub_tuple.labeled_remainder, any),
+                OrderedProduct::tuple(&sup_tuple.elements, sup_tuple.positional_remainder, sup_tuple.labeled_remainder, any),
+                RelationFailure::TypeMismatch { actual: sub, expected: sup },
+                budget,
+                cancellation,
+                visited,
+                depth,
+            ),
+            (TypeData::Unit, TypeData::Tuple(sup_tuple)) => check_ordered_product_subtype(
+                store,
+                hierarchy,
+                OrderedProduct::empty(),
+                OrderedProduct::tuple(&sup_tuple.elements, sup_tuple.positional_remainder, sup_tuple.labeled_remainder, any),
+                RelationFailure::TypeMismatch { actual: sub, expected: sup },
+                budget,
+                cancellation,
+                visited,
+                depth,
+            ),
+            (TypeData::Tuple(sub_tuple), TypeData::Unit) => check_ordered_product_subtype(
+                store,
+                hierarchy,
+                OrderedProduct::tuple(&sub_tuple.elements, sub_tuple.positional_remainder, sub_tuple.labeled_remainder, any),
+                OrderedProduct::empty(),
                 RelationFailure::TypeMismatch { actual: sub, expected: sup },
                 budget,
                 cancellation,

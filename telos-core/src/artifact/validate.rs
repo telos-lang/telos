@@ -622,7 +622,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
         EXECUTABLE_SCHEMA_V17, EXECUTABLE_SCHEMA_V18, EXECUTABLE_SCHEMA_V19, EXECUTABLE_SCHEMA_V20, EXECUTABLE_SCHEMA_V21, EXECUTABLE_SCHEMA_V22,
         EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28,
         EXECUTABLE_SCHEMA_V29, EXECUTABLE_SCHEMA_V30, EXECUTABLE_SCHEMA_V31, EXECUTABLE_SCHEMA_V32, EXECUTABLE_SCHEMA_V33, EXECUTABLE_SCHEMA_V34,
-        EXECUTABLE_SCHEMA_V35, EXECUTABLE_SCHEMA_V36, EXECUTABLE_SCHEMA_V37, EXECUTABLE_SCHEMA_V38,
+        EXECUTABLE_SCHEMA_V35, EXECUTABLE_SCHEMA_V36, EXECUTABLE_SCHEMA_V37, EXECUTABLE_SCHEMA_V38, EXECUTABLE_SCHEMA_V39, EXECUTABLE_SCHEMA_V40, EXECUTABLE_SCHEMA_V41,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -660,10 +660,17 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V36
             | EXECUTABLE_SCHEMA_V37
             | EXECUTABLE_SCHEMA_V38
+            | EXECUTABLE_SCHEMA_V39
+            | EXECUTABLE_SCHEMA_V40
+            | EXECUTABLE_SCHEMA_V41
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
-    if (image.requires_executable_schema_v38() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V38)
+    if (image.requires_executable_schema_v41() && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V41
+        || image.compatibility.portable_bytecode_abi != telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V20))
+        || (image.requires_executable_schema_v40() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V40)
+        || (image.requires_executable_schema_v39() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V39)
+        || (image.requires_executable_schema_v38() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V38)
         || (image.requires_executable_schema_v37() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V37)
         || (image.requires_portable_bytecode_abi_v19()
             && image.compatibility.portable_bytecode_abi < telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V19)
@@ -772,8 +779,12 @@ pub(crate) fn validate_package_executable_image_with_proof_snapshot(
     validate_package_trait_invocations(&image)?;
     validate_proxy_handler_coordinates(&image, proof_snapshot)?;
     validate_case_trait_sites(&image, snapshot)?;
+    validate_tuple_at_semantic_prefix(snapshot, proof_snapshot)?;
+    validate_tuple_projection_sites(&image, snapshot, proof_snapshot)?;
+    validate_tuple_at_literal_sites(&image, snapshot)?;
     validate_package_runtime_intrinsics(&image, prefixes, proof_snapshot, wrapper_authority)?;
-    if image.requires_executable_schema_v16() || image.requires_executable_schema_v18() || image.requires_executable_schema_v33() {
+    if image.requires_executable_schema_v16() || image.requires_executable_schema_v18() || image.requires_executable_schema_v33()
+        || image.requires_executable_schema_v40() || image.requires_executable_schema_v41() {
         let mut context = ExecutableValidationContext {
             snapshot: Some(snapshot),
             ..Default::default()
@@ -796,6 +807,7 @@ pub(crate) fn validate_package_executable_image_with_proof_snapshot(
             }
         }
         let activations = collect_executable_provenance(&image, &context, false)?;
+        validate_tuple_at_installations(&image, &activations)?;
         validate_proxy_handler_sites(&image, snapshot, proof_snapshot, &activations)?;
         validate_acquired_family_sites(&image, snapshot, &activations)?;
     }
@@ -973,6 +985,10 @@ pub(crate) fn validate_executable_image(
     validate_proxy_handler_coordinates(&image, formal_image.snapshot())?;
     validate_proxy_handler_sites(&image, formal_image.snapshot(), formal_image.snapshot(), &activations)?;
     validate_case_trait_sites(&image, formal_image.snapshot())?;
+    validate_tuple_at_semantic_prefix(formal_image.snapshot(), formal_image.snapshot())?;
+    validate_tuple_projection_sites(&image, formal_image.snapshot(), formal_image.snapshot())?;
+    validate_tuple_at_literal_sites(&image, formal_image.snapshot())?;
+    validate_tuple_at_installations(&image, &activations)?;
     validate_acquired_family_sites(&image, formal_image.snapshot(), &activations)?;
     validation_stage!(ExecutableRoutes);
     let route_arms = validate_typed_routes(&image, context.snapshot)?;
@@ -992,6 +1008,390 @@ pub(crate) fn validate_executable_image(
         attributes: None,
         wrapper_evidence,
     })
+}
+
+/// First executable result profile: exact callable-owned entry parameter
+/// load, literal producer and canonical send in the entry basic block.
+/// Semantic prefix validation must precede this check.
+/// Authenticate immutable entry parameters, stack aliases and nested
+/// structural projections over a straight-line producer region.
+fn validate_tuple_projection_sites(
+    image: &ExecutableImageV1,
+    snapshot: &telos_semantic::SemanticSnapshot,
+    prefix: &telos_semantic::SemanticSnapshot,
+) -> Result<(), ExecutableValidationError> {
+    use telos_semantic::checker::AssociatedResolutionKind;
+    use telos_semantic::metadata::stable_identity::from_stable_callable;
+    use telos_semantic::types::store::TupleLane;
+    use PortableInstructionV1 as Op;
+
+    telos_semantic::core_surface::tuple_projection::validate_projection_prefix(
+        snapshot, prefix,
+        &mut telos_semantic::types::outcome::QueryBudget::new(1_000_000),
+        &telos_semantic::types::outcome::CancellationToken::new(),
+    ).map_err(ExecutableValidationError::PackageAuthority)?;
+
+    let mut required = BTreeSet::new();
+    for (owner, analysis) in snapshot.executable_analyses() {
+        for (id, resolution) in analysis.associated_resolutions.iter() {
+            if !matches!(resolution.kind, AssociatedResolutionKind::TupleProjection { .. }) { continue; }
+            let read = analysis.expressions.get(id).ok_or_else(||
+                ExecutableValidationError::PackageAuthority("missing Tuple projection expression".into()))?;
+            if !required.insert((to_stable_callable(owner), read.range.start, read.range.end)) {
+                return Err(ExecutableValidationError::PackageAuthority("duplicate Tuple projection authority".into()));
+            }
+        }
+    }
+    if !image.requires_executable_schema_v41() {
+        if required.is_empty() { return Ok(()); }
+        return Err(ExecutableValidationError::PackageAuthority("Tuple projection instruction missing".into()));
+    }
+    let roles = classify_prototype_activation_roles(image)?;
+    for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
+        let Some(last) = prototype.code.iter().rposition(|op| matches!(op, Op::GetTupleSlot { .. })) else { continue; };
+        let issue = |instruction, detail: &str| ExecutableValidationError::InvalidInstruction {
+            prototype: prototype_index, instruction, operand: "Tuple projection authority", detail: detail.into(),
+        };
+        let PrototypeOwnerV1::Callable { callable } = &prototype.owner else {
+            return Err(issue(last, "projection is not callable-owned"));
+        };
+        if !prototype.upvalues.is_empty() || roles[prototype_index].block_template
+            || !roles[prototype_index].non_block || prototype.parameters.rest.is_some()
+            || !prototype.parameters.fixed_labels.is_empty()
+            || prototype.code.iter().enumerate().any(|(ip, op)| relative_jump_offset(op)
+                .and_then(|offset| branch_target(ip, offset)).is_some_and(|target| target <= last))
+        {
+            return Err(issue(last, "projection requires a straight-line callable entry region"));
+        }
+        let caller = from_stable_callable(callable).map_err(|error| issue(last, &error))?;
+        let signature = snapshot.callable_signatures.get(&caller).ok_or_else(|| issue(last, "missing signature"))?;
+        let analysis = snapshot.callable_analyses.get(&caller).ok_or_else(|| issue(last, "missing analysis"))?;
+        if signature.parameters.len() != prototype.arity as usize
+            || signature.parameters.len() != prototype.parameters.fixed_positionals as usize
+            || signature.generics.as_ref().is_some_and(|g| !g.parameters.is_empty())
+        {
+            return Err(issue(last, "unsupported Tuple projection activation"));
+        }
+
+        // A load starts one initializer or the final projection chain.
+        // Only a fresh reserve/store/pop may commit a completed initializer.
+        // Track source order too, so exchanging same-typed loads together
+        // with their spans cannot redirect an alias to another parameter.
+        let base = signature.parameters.len() + 1;
+        let mut values = Vec::new();
+        let mut local_slots = BTreeMap::new();
+        let mut by_span = BTreeMap::new();
+        let projections: BTreeMap<_, _> = analysis.associated_resolutions.iter().map(|(site, row)| (*site, row)).collect();
+        for (id, expression) in analysis.expressions.iter() {
+            if expression.binding_read.is_none() && !projections.contains_key(id) {
+                continue;
+            }
+            let key = (expression.range.start as u64, expression.range.end as u64);
+            if by_span.insert(key, Some((*id, expression))).is_some() {
+                by_span.insert(key, None);
+            }
+        }
+        let mut next = 0;
+        let mut previous_end = 0;
+        for (instruction, op) in prototype.code[..=last].iter().enumerate() {
+            if instruction < next { continue; }
+            let fail = |detail: &str| issue(instruction, detail);
+            let span = prototype.spans.get(instruction).ok_or_else(|| fail("missing producer span"))?;
+            if let Op::ReserveScratchLocal { operand0 } = op {
+                let slot = usize::from(*operand0);
+                let Some(&(producer, ty)) = values.last() else { return Err(fail("alias lacks initializer")); };
+                let mut bindings = analysis.bindings.values().filter(|b| b.range.start as u64 == span.start
+                    && b.range.end as u64 == span.end && b.parameter.is_none() && !b.mutable && b.version == 0);
+                let Some(binding) = bindings.next() else { return Err(fail("alias lacks immutable declaration")); };
+                if bindings.next().is_some() || slot != base + local_slots.len() || values.len() != local_slots.len() + 1
+                    || binding.range.start < previous_end
+                    || binding.range.end > analysis.expressions.get(&producer).ok_or_else(|| fail("missing initializer"))?.range.start
+                    || binding.declared_type().is_some_and(|bound| bound != ty)
+                    || !matches!(prototype.code.get(instruction + 1), Some(Op::SetLocal { operand0: actual }) if actual == operand0)
+                    || prototype.spans.get(instruction + 1) != Some(span)
+                    || !matches!(prototype.code.get(instruction + 2), Some(Op::Pop {}))
+                    || local_slots.insert(binding.binding, slot).is_some()
+                { return Err(fail("alias initializer or store disagrees with binding")); }
+                previous_end = analysis.expressions.get(&producer).ok_or_else(|| fail("missing initializer"))?.range.end;
+                next = instruction + 3;
+                continue;
+            }
+            let (id, expression) = by_span.get(&(span.start, span.end)).copied().flatten()
+                .ok_or_else(|| fail("missing or ambiguous checked producer"))?;
+            let ty = expression.knowledge.ty().ok_or_else(|| fail("untyped Tuple projection producer"))?;
+            if !expression.status.is_ready() || expression.causal_invalidity != telos_semantic::checker::causal::CausalInvalidity::Clean {
+                return Err(fail("invalid Tuple projection producer"));
+            }
+            match op {
+                Op::GetLocal { operand0 } => {
+                    let slot = usize::from(*operand0);
+                    if values.len() != local_slots.len() || expression.range.start < previous_end {
+                        return Err(fail("unexpected or reordered projection producer"));
+                    }
+                    let binding_id = expression.binding_read.ok_or_else(|| fail("missing source binding"))?;
+                    let binding = analysis.bindings.get(&binding_id).ok_or_else(|| fail("missing binding authority"))?;
+                    if binding.mutable || binding.declared_type().is_some_and(|declared| declared != ty) {
+                        return Err(fail("mutable or narrowed Tuple projection producer"));
+                    }
+                    if let Some(parameter) = &binding.parameter {
+                        if parameter.callable != caller || binding.declared_type() != Some(ty)
+                            || parameter.index.checked_add(1) != Some(u32::from(*operand0))
+                            || signature.parameters.get(parameter.index as usize).and_then(|p| p.declared_type.canonical_type()) != Some(ty)
+                        {
+                            return Err(fail("projection operand does not match the exact receiver parameter"));
+                        }
+                    } else {
+                        let local = slot.checked_sub(base).ok_or_else(|| fail("alias cannot name an entry parameter"))?;
+                        if local_slots.get(&binding_id) != Some(&slot)
+                            || !values.get(local).is_some_and(|&(_, actual)| actual == ty)
+                        {
+                            return Err(fail("alias lacks a stable initialized stack producer"));
+                        }
+                    }
+                    values.push((id, ty));
+                }
+                Op::GetTupleSlot { labeled, index } => {
+                    let resolution = projections.get(&id).copied()
+                        .ok_or_else(|| fail("missing checked projection"))?;
+                    let AssociatedResolutionKind::TupleProjection { receiver, slot, value_type, .. } = &resolution.kind else {
+                        return Err(fail("projection evidence missing"));
+                    };
+                    let top = values.last_mut().ok_or_else(|| fail("projection lacks a checked receiver"))?;
+                    if *top != (*receiver, resolution.owner_form) || ty != *value_type
+                        || !required.remove(&(callable.clone(), expression.range.start, expression.range.end))
+                        || slot.index != *index || (slot.lane == TupleLane::Labeled) != *labeled
+                    {
+                        return Err(fail("duplicate projection or incorrect producer, lane, coordinate or payload"));
+                    }
+                    *top = (id, ty);
+                }
+                _ => return Err(fail("unsupported operation in Tuple projection producer region")),
+            }
+        }
+    }
+    if !required.is_empty() {
+        return Err(ExecutableValidationError::PackageAuthority("missing checked Tuple projection instruction".into()));
+    }
+    Ok(())
+}
+
+fn validate_tuple_at_literal_sites(
+    image: &ExecutableImageV1,
+    snapshot: &telos_semantic::SemanticSnapshot,
+) -> Result<(), ExecutableValidationError> {
+    use telos_compiler_artifact::executable::semantic::{PortableRuntimeTypeRecipeV1, PortableTypeRecipeV1};
+    use telos_semantic::core_surface::tuple_calls::tuple_at_literal_parameter_profile;
+    use telos_semantic::metadata::stable_identity::from_stable_callable;
+    let mut required = BTreeSet::new();
+    for (owner, analysis) in snapshot.executable_analyses() {
+        if !analysis.expressions.values().any(|e| e.tuple_at_source_observation.as_ref().is_some_and(|row| row.requires_executable_result())) { continue; }
+        let ordinals = telos_semantic::artifact::export::callable_analysis_identity_ordinals(owner, analysis)
+            .map_err(|_| ExecutableValidationError::PackageAuthority("mandatory Tuple at result lacks canonical expression ordinals".into()))?;
+        for expression in analysis.expressions.values() {
+            if expression.tuple_at_source_observation.as_ref().is_some_and(|row| row.requires_executable_result()) {
+                let ordinal = ordinals.expression(expression.id).ok_or_else(|| ExecutableValidationError::PackageAuthority("mandatory Tuple at result lacks canonical expression ordinal".into()))?;
+                required.insert((to_stable_callable(owner), ordinal));
+            }
+        }
+    }
+    if !image.requires_executable_schema_v40() {
+        if required.is_empty() { return Ok(()); }
+        return Err(ExecutableValidationError::PackageAuthority("mandatory Tuple at result requires executable descriptor".into()));
+    }
+    let roles = classify_prototype_activation_roles(image)?;
+    // The restricted profile contains only canonical Universe scalar lanes
+    // and an exact integer value, so no package identity lookup is needed.
+    let scalar_projects = telos_modules::ProjectUniverse::new();
+    let mut exporter = telos_semantic::metadata::export::MetadataExporter::new(
+        &snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic,
+    ).with_project_universe(&scalar_projects);
+    let mut seen = BTreeSet::new();
+    for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
+        let mut sequence_checked = false;
+        let index = std::cell::OnceCell::new();
+        for site in &prototype.send_sites {
+            let Some(at) = site.tuple_at else { continue; };
+            let instruction = site.instruction as usize;
+            let fail = |detail: &str| ExecutableValidationError::InvalidInstruction {
+                prototype: prototype_index, instruction, operand: "Tuple at native result authority", detail: detail.into(),
+            };
+            let PrototypeOwnerV1::Callable { callable } = &prototype.owner else {
+                return Err(fail("site is not callable-owned"));
+            };
+            if !seen.insert((callable.clone(), at.expression)) {
+                return Err(fail("duplicate executable result observation"));
+            }
+            if instruction < 2 || instruction >= prototype.code.len() || !prototype.upvalues.is_empty() || roles[prototype_index].block_template || !roles[prototype_index].non_block {
+                return Err(fail("literal producer profile requires an ordinary callable entry"));
+            }
+            let caller = from_stable_callable(callable).map_err(|error| fail(&error))?;
+            let analysis = snapshot.callable_analyses.get(&caller).ok_or_else(|| fail("callable analysis is absent"))?;
+            let signature = snapshot.callable_signatures.get(&caller).ok_or_else(|| fail("caller signature is absent"))?;
+            if prototype.parameters.rest.is_some()
+                || !prototype.parameters.fixed_labels.is_empty()
+                || prototype.parameters.fixed_positionals as usize != signature.parameters.len()
+                || prototype.arity as usize != signature.parameters.len()
+            { return Err(fail("caller is outside entry parameter profile")); }
+            let (ordinals, by_ordinal) = index.get_or_init(|| {
+                let ordinals = telos_semantic::artifact::export::callable_analysis_identity_ordinals(&caller, analysis).ok()?;
+                let by_ordinal = ordinals.expressions().map(|(id, ordinal)| (ordinal, id)).collect::<BTreeMap<_, _>>();
+                Some((ordinals, by_ordinal))
+            }).as_ref().ok_or_else(|| fail("canonical expression ordinals unavailable"))?;
+            let expression = by_ordinal.get(&at.expression).and_then(|id| analysis.expressions.get(id))
+                .ok_or_else(|| fail("call expression ordinal is absent"))?;
+            let observation = expression.tuple_at_source_observation.as_ref().ok_or_else(|| fail("V61 lookup evidence is absent"))?;
+            let receiver = analysis.expressions.get(&observation.receiver_expression()).ok_or_else(|| fail("receiver expression is absent"))?;
+            let key = analysis.expressions.get(&observation.key_expression()).ok_or_else(|| fail("key expression is absent"))?;
+            let binding = receiver.binding_read.and_then(|id| analysis.bindings.get(&id)).ok_or_else(|| fail("receiver parameter binding is absent"))?;
+            let (receiver_slot, literal, result) = tuple_at_literal_parameter_profile(&snapshot.store, observation, receiver, key, binding, signature)
+                .ok_or_else(|| fail("semantic lookup is outside literal parameter profile"))?;
+            if observation.requires_executable_result() {
+                if !required.remove(&(callable.clone(), at.expression)) {
+                    return Err(fail("mandatory Tuple at descriptor has no unique obligation"));
+                }
+                if !sequence_checked {
+                    sequence_checked = true;
+                    let mut calls: Vec<_> = analysis.expressions.values()
+                        .filter(|expr| expr.tuple_at_source_observation.is_some()).collect();
+                    calls.sort_unstable_by_key(|expr| expr.range.start);
+                    let reads = crate::chunk::tuple_sequence::local_reads(analysis, signature.parameters.len())
+                        .ok_or_else(|| fail("mandatory Tuple at result sequence lacks exact local bindings"))?;
+                    if calls.windows(2).any(|pair| pair[0].range.end > pair[1].range.start)
+                        || !crate::chunk::tuple_sequence::proves(&prototype.code, signature.parameters.len(), calls.len(), &reads,
+                            |ip, expected| prototype.spans.get(ip).is_some_and(|span|
+                                span.start == expected.start as u64 && span.end == expected.end as u64),
+                            |index, ip| {
+                            let call = calls[index];
+                            if !call.tuple_at_source_observation.as_ref().unwrap().requires_executable_result() { return true; }
+                            let Ok(i) = prototype.send_sites.binary_search_by_key(&ip, |s| s.instruction as usize) else { return false };
+                            prototype.send_sites[i].tuple_at.is_some_and(|site| Some(site.expression) == ordinals.expression(call.id))
+                        })
+                    { return Err(fail("mandatory Tuple at result sequence disagrees with checked producers")); }
+                }
+            } else if instruction != 2 || analysis.expressions.len() != 3 {
+                return Err(fail("optional Tuple at descriptor outside entry profile"));
+            }
+            if expression.knowledge.ty() != Some(result.result())
+                || at.receiver_slot != receiver_slot || at.literal_bits != literal as u64
+            { return Err(fail("published result, parameter slot or key disagrees")); }
+            let constant = |index: u16| prototype.constants.get(index as usize).and_then(|id| image.constants.get(id.0 as usize));
+            use crate::chunk::tuple_sequence::KeyProducer;
+            use PortableInstructionV1 as Op;
+            let producer = KeyProducer::checked(observation).ok_or_else(|| fail("unsupported Tuple key producer"))?;
+            let key_ip = instruction - 1;
+            let value_ip = if let KeyProducer::Signed(sign) = &producer {
+                if !matches!(prototype.code[key_ip], Op::Invoke { operand0: 0, operand1: idx }
+                    | Op::InvokeSpecialized { operand0: 0, operand1: idx, .. }
+                    if matches!(constant(idx), Some(ConstantRecipeV1::Symbol { text }) if text == sign))
+                { return Err(fail("signed Tuple key getter disagrees")); }
+                // Bind the magnitude to the checked operand of this unary
+                // operation. The outer key span belongs to the getter send.
+                let magnitude = prototype.spans.get(key_ip - 1)
+                    .ok_or_else(|| fail("signed Tuple key magnitude span absent"))?;
+                if magnitude.start <= key.range.start as u64 || magnitude.end > key.range.end as u64
+                    || magnitude.start >= magnitude.end
+                { return Err(fail("signed Tuple magnitude lies outside its unary operand")); }
+                key_ip - 1
+            } else { key_ip };
+            let receiver_ip = value_ip.checked_sub(1).ok_or_else(|| fail("Tuple key has no receiver producer"))?;
+            let exact_key = match (&producer, &prototype.code[value_ip]) {
+                (KeyProducer::Module(name), Op::LoadStaticConstant { operand0 }) =>
+                    matches!(constant(*operand0), Some(ConstantRecipeV1::Symbol { text }) if text == name),
+                (_, Op::Constant { operand0 }) =>
+                    matches!(constant(*operand0), Some(ConstantRecipeV1::Integer { bits }) if Some(*bits as i64) == producer.magnitude(literal)),
+                _ => false,
+            };
+            let selector = match prototype.code[instruction] {
+                Op::Invoke { operand0: 1, operand1 } | Op::InvokeSpecialized { operand0: 1, operand1, .. } => operand1,
+                _ => return Err(fail("site is not an ordinary one-argument send")),
+            };
+            if !matches!(prototype.code[receiver_ip], Op::GetLocal { operand0 } if u32::from(operand0) == receiver_slot)
+                || !exact_key || !matches!(constant(selector), Some(ConstantRecipeV1::Symbol { text }) if text == "at(_)")
+            { return Err(fail("actual bytecode receiver, key or selector disagrees")); }
+            // Mandatory sequences already exclude every branch in the whole body.
+            if !sequence_checked && prototype.code.iter().enumerate().any(|(ip, op)| {
+                relative_jump_offset(op).and_then(|offset| branch_target(ip, offset)).is_some_and(|target| target <= instruction)
+            }) {
+                return Err(fail("branch enters authenticated operand region"));
+            }
+            for (ip, fact) in [(receiver_ip, receiver), (key_ip, key), (instruction, expression)] {
+                let span = &prototype.spans[ip];
+                if span.start != fact.range.start as u64 || span.end != fact.range.end as u64 {
+                    return Err(fail("operand or call source span disagrees"));
+                }
+            }
+            let pool = image.semantic_pools.get(prototype.semantics.0 as usize).ok_or_else(|| fail("semantic pool is absent"))?;
+            let mut check_recipe = |root: u32, ty| -> Result<(), ExecutableValidationError> {
+                let fingerprint = exporter.type_fingerprint(ty).map_err(|error| fail(&format!("canonical type identity unavailable: {error}")))?;
+                let expected = super::semantic::stable_type_digest(fingerprint);
+                // The checked type determines whether instantiation is required.
+                // A matching digest cannot turn a template into a closed value.
+                let dependent = telos_semantic::checker::associated::contains_type_parameter_through_projections(&snapshot.store, ty);
+                let ty = match (dependent, pool.exact_value_types.get(root as usize)) {
+                    (false, Some(PortableRuntimeTypeRecipeV1::Closed { ty }))
+                    | (true, Some(PortableRuntimeTypeRecipeV1::Template { ty })) => ty,
+                    _ => return Err(fail("Tuple result recipe has the wrong substitution mode")),
+                };
+                if !matches!(pool.type_recipes.get(ty.0 as usize), Some(PortableTypeRecipeV1::Canonical { digest }) if *digest == expected) {
+                    return Err(fail(&format!("result recipe differs from checked semantic type: root={root}, expected={expected:?}, actual={:?}", pool.type_recipes.get(ty.0 as usize))));
+                }
+                Ok(())
+            };
+            check_recipe(at.receiver, observation.receiver())?;
+            check_recipe(at.key, observation.key_term().ok_or_else(|| fail("static key term absent"))?)?;
+            check_recipe(at.payload, result.payload())?;
+            check_recipe(at.result, result.result())?;
+            check_recipe(site.caller_surface.ok_or_else(|| fail("caller surface absent"))?, observation.receiver())?;
+            check_recipe(site.proven_result.ok_or_else(|| fail("proven result absent"))?, result.result())?;
+        }
+    }
+    if !required.is_empty() {
+        return Err(ExecutableValidationError::PackageAuthority("mandatory Tuple at result has missing executable descriptor".into()));
+    }
+    Ok(())
+}
+
+/// Actual installation identity, reconstructed by the existing executable
+/// provenance dataflow. A prototype owner label is not activation authority.
+fn validate_tuple_at_installations(
+    image: &ExecutableImageV1,
+    activations: &[Option<PrototypeActivationProvenance>],
+) -> Result<(), ExecutableValidationError> {
+    for (index, prototype) in image.prototypes.iter().enumerate() {
+        if !prototype.send_sites.iter().any(|site| site.tuple_at.is_some())
+            && !prototype.code.iter().any(|op| matches!(op, PortableInstructionV1::GetTupleSlot { .. })) { continue; }
+        let PrototypeOwnerV1::Callable { callable } = &prototype.owner else { unreachable!("site shape was validated") };
+        // A detached module function has no class field layout. Its exact
+        // installation is proved by the detached method table and the same
+        // body-to-caller correspondence as ordinary methods.
+        let module_function = telos_semantic::metadata::stable_identity::from_stable_callable(callable)
+            .is_ok_and(|id| id.is_module_function());
+        let installed = if module_function {
+            let mut methods = image.detached_methods.iter().filter(|entry| &entry.callable == callable);
+            if let Some(entry) = methods.next() && methods.next().is_none()
+                && let Some(ConstantRecipeV1::Method { recipe }) = image.constants.get(entry.method_constant.0 as usize)
+            {
+                method_body_prototype(image, entry.method_constant.0 as usize, &recipe.body)?.0 == Some(index)
+            } else { false }
+        } else { false };
+        let exact = activations.get(index).and_then(|row| row.as_ref()).is_some_and(|activation|
+            matches!(&activation.conformance_caller, ProvenanceFact::Exact(Some(actual)) if actual == callable)
+            && if module_function { installed } else { matches!(&activation.receiver, ProvenanceFact::Exact(_)) });
+        if !exact {
+            return Err(ExecutableValidationError::PackageAuthority(format!("Tuple at native result authority: prototype {index} has no exact callable installation")));
+        }
+    }
+    Ok(())
+}
+
+fn validate_tuple_at_semantic_prefix(
+    local: &telos_semantic::SemanticSnapshot,
+    prefix: &telos_semantic::SemanticSnapshot,
+) -> Result<(), ExecutableValidationError> {
+    let mut budget = telos_semantic::types::outcome::QueryBudget::new(1_000_000);
+    let cancel = telos_semantic::types::outcome::CancellationToken::new();
+    telos_semantic::core_surface::tuple_calls::validate_tuple_at_observation_prefix(local, prefix, &mut budget, &cancel)
+        .map_err(|detail| ExecutableValidationError::PackageAuthority(detail))
 }
 
 fn validate_module_coverage(image: &ExecutableImageV1, context: &ExecutableValidationContext<'_>) -> Result<(), ExecutableValidationError> {
@@ -4504,7 +4904,7 @@ fn instruction_stack_transfer(
             require_stack_values(state, prototype, instruction_index, arity)?;
             Ok(linear(arity, 1))
         }
-        I::GetVariantPayload { .. } | I::GetDataComponent { .. } | I::GetDataProductSlot { .. } | I::IsVariant { .. } => {
+        I::GetVariantPayload { .. } | I::GetDataComponent { .. } | I::GetDataProductSlot { .. } | I::GetTupleSlot { .. } | I::IsVariant { .. } => {
             require_stack_values(state, prototype, instruction_index, 1)?;
             Ok(linear(1, 1))
         }
@@ -8336,6 +8736,12 @@ fn validate_executable_attribute_section(
 
     // 1. Validate semantic pool bounds and structural integrity.
     let pool = &attr.semantic_pool;
+    telos_compiler_artifact::executable::image::validate_tuple_type_recipes(&pool.type_recipes, None)
+        .map_err(|error| ExecutableValidationError::InvalidExecutableReference {
+            table: "attribute semantic_pool.type_recipes",
+            index: 0,
+            detail: error.to_string(),
+        })?;
     let type_len = pool.type_recipes.len();
     let kind_len = pool.kind_recipes.len();
     let env_len = pool.call_environments.len();
@@ -8392,11 +8798,7 @@ fn validate_executable_attribute_section(
                     check_type_id(val, "attribute semantic_pool.type_recipes", row)?;
                 }
             }
-            PortableTypeRecipeV1::TupleLabeled { elements } => {
-                for elem in elements {
-                    check_type_id(&elem.ty, "attribute semantic_pool.type_recipes", row)?;
-                }
-            }
+            PortableTypeRecipeV1::TupleLabeled { .. } | PortableTypeRecipeV1::OpenTuple { .. } => {}
             PortableTypeRecipeV1::RecordKeys { fields } => {
                 for field in fields {
                     check_type_id(&field.ty, "attribute semantic_pool.type_recipes", row)?;
@@ -12426,6 +12828,26 @@ class Compare {
 
         validate_executable_attribute_section(&image, Some(&valid_section), None).expect("baseline executable attribute section is valid");
 
+        // Open Tuple rows in an admitted ATTRIBUTES V2 pool use the same
+        // checked topology and reference contract as executable recipes.
+        use telos_compiler_artifact::executable::semantic::PortableTupleRemainderV1 as TupleTail;
+        let mut open = valid_section.clone();
+        let any = PortableTypeRecipeId(open.semantic_pool.type_recipes.len() as u32);
+        open.semantic_pool.type_recipes.push(PortableTypeRecipeV1::Special { name: "Any".into() });
+        let root = open.semantic_pool.type_recipes.len();
+        open.semantic_pool.type_recipes.push(PortableTypeRecipeV1::OpenTuple {
+            elements: vec![],
+            positional_remainder: TupleTail::Typed { ty: any },
+            labeled_remainder: TupleTail::Unconstrained,
+        });
+        validate_executable_attribute_section(&image, Some(&open), None).expect("valid V2 open Tuple recipe");
+        open.semantic_pool.type_recipes[root] = PortableTypeRecipeV1::OpenTuple {
+            elements: vec![],
+            positional_remainder: TupleTail::Closed,
+            labeled_remainder: TupleTail::Typed { ty: PortableTypeRecipeId(u32::MAX) },
+        };
+        assert!(validate_executable_attribute_section(&image, Some(&open), None).is_err());
+
         // 1. Out-of-bounds type recipe in rest_arm_pack
         let mut bad_type = valid_section.clone();
         bad_type.method_chains[0].chain.rest_arm_pack = Some(PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(99) });
@@ -13301,6 +13723,7 @@ class Compare {
             caller_surface: None,
             proven_arguments: None,
             proven_result: None,
+            tuple_at: None,
         });
         assert!(derive(&changed).is_none());
         let mut changed = image.clone();

@@ -72,7 +72,7 @@ Program {
                                                 },
                                             },
                                         ],
-                                        type_arguments: [],
+                                        type_arguments: None,
                                         invocation_authority: Ordinary,
                                         range: CopyRange {
                                             start: 14,

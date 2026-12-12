@@ -494,6 +494,7 @@ impl VM {
                         selector: selector_sym,
                     },
                     type_environment,
+                    tuple_at_result: None,
                     conformance_environment,
                     activation_id,
                 };
@@ -1312,6 +1313,12 @@ impl VM {
         } else {
             method
         };
+        let checked_tuple_at = send_site.as_ref().and_then(|site| site.tuple_at());
+        if checked_tuple_at.is_some() && !crate::primitive::tuple::is_tuple_at_native_method(self, method) {
+            return Err(RuntimeError::Internal("checked Tuple at site selected a different native method".into()).into());
+        }
+        let caller_type_environment = self.frames.last().map(|frame| frame.type_environment)
+            .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
         let checked_return = match checked_return_override {
             Some(boundary) => Some(boundary),
             None => self.prepare_checked_return_boundary(selector, send_site.as_ref())?,
@@ -1334,6 +1341,11 @@ impl VM {
         let receiver_idx = self.stack.len() - arity - 1;
         let receiver = self.stack[receiver_idx];
         let (mut type_environment, mut conformance_environment) = (type_environment, conformance_environment);
+        let native_leaf = self.resolve_inherited_alias_leaf(method, "native dispatch alias has no delegate")?;
+        let requires_tuple_native_environment = crate::primitive::tuple::is_tuple_at_native_method(self, native_leaf);
+        if requires_tuple_native_environment {
+            self.ensure_method_semantics(native_leaf)?;
+        }
         let selected_default = if let Some(spec) = selected_trait {
             crate::typing::runtime_conformance::prepare_selected_monomorphic_trait_default_environment(
                 self, method, receiver, spec, type_environment, conformance_environment,
@@ -1350,7 +1362,7 @@ impl VM {
             let leaf = self.resolve_inherited_alias_leaf(method, "dynamic dispatch alias has no delegate")?;
             let is_checked_site = matches!(send_site, Some(crate::chunk::ExecutableSendSite::Checked { .. }));
             let is_source_closure = matches!(self.heap.method(leaf).kind, crate::method::MethodKind::Closure(_));
-            if (is_checked_site || is_source_closure) && crate::typing::runtime_conformance::method_requires_runtime_environment(self, receiver, leaf) {
+            if (is_checked_site || is_source_closure || requires_tuple_native_environment) && crate::typing::runtime_conformance::method_requires_runtime_environment(self, receiver, leaf) {
                 let receiver_ty = self.receiver_type_for_method_activation(leaf, receiver);
                 let exact_selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
                 let args = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
@@ -1402,7 +1414,7 @@ impl VM {
             let leaf = self.resolve_inherited_alias_leaf(method, "dynamic dispatch alias has no delegate")?;
             let is_checked_site = matches!(send_site, Some(crate::chunk::ExecutableSendSite::Checked { .. }));
             let is_source_closure = matches!(self.heap.method(leaf).kind, crate::method::MethodKind::Closure(_));
-            if (is_checked_site || is_source_closure) && crate::typing::runtime_conformance::method_requires_runtime_environment(self, receiver, leaf) {
+            if (is_checked_site || is_source_closure || requires_tuple_native_environment) && crate::typing::runtime_conformance::method_requires_runtime_environment(self, receiver, leaf) {
                 let receiver_ty = self.receiver_type_for_method_activation(leaf, receiver);
                 let supplement = crate::typing::runtime_conformance::specialize_callable_environment(
                     self, leaf, Some(receiver_ty), &[], false, "method activation",
@@ -1502,6 +1514,9 @@ impl VM {
             self.check_checked_entry_arguments(method, selector, receiver_idx, arity, type_environment, caller_authority.1)?;
         }
         if self.heap.method(method).attribute_chain.is_some() {
+            if checked_tuple_at.is_some() {
+                return Err(RuntimeError::Internal("checked Tuple at site cannot activate an attributed method".into()).into());
+            }
             return self.enter_method_attribute_chain(
                 method,
                 receiver_idx,
@@ -1565,6 +1580,7 @@ impl VM {
                         selector: selector_sym,
                     },
                     type_environment,
+                    tuple_at_result: checked_tuple_at.map(|site| (site.recipes, caller_type_environment)),
                     conformance_environment,
                     activation_id,
                 };
@@ -4731,6 +4747,7 @@ mod tests {
             caller_origin: crate::method::RuntimeAccessOrigin::none(),
             diagnostic: crate::error::NativeFrameIdentity { class: name, selector: name },
             type_environment: crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+            tuple_at_result: None,
             conformance_environment: crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
             activation_id,
         });
@@ -4854,6 +4871,7 @@ mod tests {
                     selector: native_selector,
                 },
                 type_environment: crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+                tuple_at_result: None,
                 conformance_environment: crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
                 activation_id: vm.next_native_context_id(),
             }

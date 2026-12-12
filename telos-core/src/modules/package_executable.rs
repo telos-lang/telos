@@ -33,7 +33,7 @@ use std::io::Write as _;
 use std::path::Path;
 use std::sync::Arc;
 use telos_compiler_artifact::attribute::{
-    ATTRIBUTE_SECTION_SCHEMA_V1, AttributeArtifactSectionV1, AttributeSectionLimitsV1, PortableExecutableAttributeSectionV1,
+    attribute_section_schema, AttributeArtifactSectionV1, AttributeSectionLimitsV1, PortableExecutableAttributeSectionV1,
 };
 use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
 use telos_compiler_artifact::digest::ArtifactDigest;
@@ -454,6 +454,9 @@ fn freeze_full_package(
     options: &PackageBuildOptions,
     target_role: Option<&telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2>,
 ) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
+    let _intrinsic_scope = telos_semantic::runtime_intrinsic::VerifiedArtifactIntrinsicAuthority::scope(
+        telos_semantic::RuntimeIntrinsicRegistry::verified_artifact_authority(&universe.formal_image),
+    );
     if let Some(exec) = universe.executable() {
         image.set_certified_wrappers(exec.wrapper_authority());
     }
@@ -611,7 +614,7 @@ fn freeze_full_package(
     }
     let final_attributes_bytes = if let Some(bytes) = merged_attributes_bytes {
         let len = bytes.len();
-        builder.add_section(SectionKind::Attributes, ATTRIBUTE_SECTION_SCHEMA_V1, SectionFlags::REQUIRED, bytes);
+        builder.add_section(SectionKind::Attributes, attribute_section_schema(&bytes)?, SectionFlags::REQUIRED, bytes);
         len
     } else {
         existing_attributes.map_or(0, <[u8]>::len)
@@ -769,6 +772,7 @@ impl AdmittedPackageSet {
 
     /// Installs and initializes every package in dependency order.
     fn install_into(&self, vm: &mut VM) -> crate::error::VmDriveResult<()> {
+        let _intrinsic_scope = telos_semantic::runtime_intrinsic::VerifiedArtifactIntrinsicAuthority::scope(vm.artifact_intrinsic_authority);
         for package in &self.packages {
             install_package(&self.base, package, vm)?;
         }
@@ -828,6 +832,9 @@ fn admit_package_set_with_target(
     ),
     TeloscArtifactError,
 > {
+    let _intrinsic_scope = telos_semantic::runtime_intrinsic::VerifiedArtifactIntrinsicAuthority::scope(
+        telos_semantic::RuntimeIntrinsicRegistry::verified_artifact_authority(&universe.formal_image),
+    );
     #[cfg(feature = "perf-observability")]
     let mut admission_span = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::ArtifactAdmissionSet);
     #[cfg(feature = "perf-observability")]
@@ -1058,7 +1065,10 @@ fn admit_package_set_with_target(
                 // complete signature/trait layout authority. Compose only the
                 // already authenticated semantic prefix through this package,
                 // never a later dependent or host source snapshot.
-                let proof_snapshot = if image.requires_executable_schema_v33() {
+                let proof_snapshot = if image.requires_executable_schema_v33()
+                    || image.requires_executable_schema_v41()
+                    || telos_semantic::core_surface::tuple_calls::has_tuple_at_observations(snapshot)
+                {
                     let mut proof_generations = Vec::new();
                     for admitted_generation in base.generations() {
                         proof_generations.push(Arc::clone(&admitted_generation.snapshot));

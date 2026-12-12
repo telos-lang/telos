@@ -52,6 +52,14 @@ pub enum AssociatedResolutionKind {
         field: crate::identity::VariantFieldId,
         value_type: TypeId,
     },
+    /// One guaranteed, lane-relative structural Tuple read. The receiver and
+    /// source key are site evidence, separate from the canonical slot.
+    TupleProjection {
+        receiver: crate::identity::ExpressionId,
+        key: telos_ast::ast::PropertyKey,
+        slot: crate::types::tuple_calculus::Slot,
+        value_type: TypeId,
+    },
     /// A value field contributed by an exact nominal data expansion. Unlike a
     /// declared component, this has only specialization-local logical-slot
     /// identity and must not be assigned a `DataComponentId`.
@@ -1335,7 +1343,7 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
                     .any(|parameter| scoped_contains_any_type_parameter(store, projections, parameter.ty))
                     || scoped_contains_any_type_parameter(store, projections, callable.return_type)
             }
-            ScopedTypeData::Pack(pack) => {
+            ScopedTypeData::Pack(pack) | ScopedTypeData::OpenTuple(pack) => {
                 pack.elements
                     .iter()
                     .any(|element| scoped_contains_any_type_parameter(store, projections, element.ty))
@@ -1351,9 +1359,17 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
             ScopedTypeData::TypePack(elements) | ScopedTypeData::TypePackConcat(elements) => {
                 elements.iter().any(|&element| scoped_contains_any_type_parameter(store, projections, element))
             }
+            ScopedTypeData::OpenTypePack { fixed, remainder } => {
+                fixed.iter().any(|&element| scoped_contains_any_type_parameter(store, projections, element))
+                    || matches!(remainder, ScopedPackRemainder::Typed(ty) if scoped_contains_any_type_parameter(store, projections, *ty))
+            }
             ScopedTypeData::LabeledTypePack(elements) => elements
                 .iter()
                 .any(|element| scoped_contains_any_type_parameter(store, projections, element.element)),
+            ScopedTypeData::OpenLabeledTypePack { fixed, remainder } => {
+                fixed.iter().any(|element| scoped_contains_any_type_parameter(store, projections, element.element))
+                    || matches!(remainder, ScopedPackRemainder::Typed(ty) if scoped_contains_any_type_parameter(store, projections, *ty))
+            }
             ScopedTypeData::LabeledTypePackConcat(segments) => segments.iter().any(|&segment| scoped_contains_any_type_parameter(store, projections, segment)),
             ScopedTypeData::CompleteTypePack { positionals, labeled }
             | ScopedTypeData::TupleFromPacks { positionals, labeled }

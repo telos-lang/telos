@@ -722,3 +722,55 @@ fn from_image_zero_canonical_entries_copied_cardinality_guard() {
         );
     }
 }
+
+/// Regression for source-owned ABI-erased native anchors declared in a
+/// non-enum inherent impl. Reuse an existing canonical catalog binding and
+/// a private provider so this tests admission, not a new runtime primitive.
+#[test]
+fn inherent_abi_erased_native_anchor_survives_canonical_publication() {
+    use std::sync::Arc;
+    use telos_common::{modifier::ImplementationKind, selector::{Selector, SelectorSlot}};
+    use telos_modules::builtin::UniverseSourceProvider;
+    use telos_native_meta::{NativeDispatch, UniverseKey};
+    use telos_semantic::{
+        canonical_image::canonical_universe_formal_image_with_provider,
+        core_surface::universe_declaration,
+        db::{QueryKey, fingerprint::callable_declaration_contract_product_fingerprint},
+        identity::{CallableId, DispatchSide},
+        metadata::{MetadataExporter, stable_identity::to_stable_callable},
+    };
+    use telos_type_meta::{declaration::{PublishedTypeAuthority, PublishedTypeSlot}, header::MetadataProfile};
+
+    let owner = universe_declaration(UniverseKey::MethodFamily);
+    let source = UniverseSourceProvider::new().source_text(&owner.module).unwrap();
+    let anchor = "  native methodFor<A, Sel: Selector>(_ selector: Selector) -> Option<DynamicMethod>";
+    assert_eq!(source.matches(anchor).count(), 1);
+    let text = format!("{}\nimpl MethodFamily {{\n{anchor}\n}}\n", source.replacen(anchor, "", 1));
+    let provider = UniverseSourceProvider::with_test_source_override(owner.module.clone(), Arc::from(text)).unwrap();
+    let image = canonical_universe_formal_image_with_provider(&provider).expect("private canonical image");
+    let snapshot = image.snapshot();
+    let callable = CallableId::new(owner.clone(), Selector::method("methodFor", [SelectorSlot::Positional]).unwrap(), DispatchSide::Instance);
+    let signature = snapshot.callable_signatures.get(&callable).unwrap_or_else(|| {
+        panic!("source-owned inherent native signature lost; diagnostics: {:?}", snapshot.diagnostics.get(&owner.module))
+    });
+    let row = telos_native_surface::find_native_surface(UniverseKey::MethodFamily, NativeDispatch::Instance, "methodFor(_)").unwrap();
+    assert_eq!(signature.native_id, Some(row.id()));
+    assert_eq!(signature.implementation, ImplementationKind::Native);
+    assert!(signature.source.is_some(), "native declaration must remain source-owned");
+    assert!(snapshot.callable_definitions.get(&callable).is_none(), "native declaration is not a source body");
+    assert_eq!(
+        image.dependency_fingerprint(&QueryKey::CallableDeclarationContract(callable.clone())),
+        Some(callable_declaration_contract_product_fingerprint(&signature.declaration_contract(), &snapshot.store)),
+    );
+    let bundle = MetadataExporter::new(&snapshot.store, Some(snapshot.declarations()), Some(snapshot.callable_signatures().as_ref()), None, MetadataProfile::RuntimePublic)
+        .with_algebraic_semantics(&snapshot.data_semantics, &snapshot.enum_semantics)
+        .with_associated_static_domains(snapshot.associated_static_domains.as_ref())
+        .with_aliases(snapshot.type_aliases.as_ref())
+        .with_class_instantiation(&snapshot.class_instantiation)
+        .build_bundle(&[]).expect("native signature metadata export");
+    let stable = to_stable_callable(&callable);
+    let record = bundle.callables.iter().find(|record| record.callable == stable).expect("published native metadata");
+    assert!(matches!(record.declared_return_type, Some(PublishedTypeSlot::Known { authority: PublishedTypeAuthority::DeclaredAnnotation, .. })));
+    assert!(record.generic_signature.is_some());
+    assert!(matches!(record.parameters[0].ty, PublishedTypeSlot::Known { authority: PublishedTypeAuthority::DeclaredAnnotation, .. }));
+}

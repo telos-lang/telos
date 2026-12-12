@@ -43,16 +43,32 @@ impl CallableAnalysisCollection for crate::checker::CallableAnalysisTable {
     }
 }
 
+fn collect_generic_argument_roots(argument: &GenericArgumentSyntax, roots: &mut Vec<String>) {
+    match argument {
+        GenericArgumentSyntax::Single(ty) | GenericArgumentSyntax::Labeled { ty, .. } => collect_type_annotation_roots(ty, roots),
+        GenericArgumentSyntax::Expansion(expansion) => collect_type_annotation_roots(&expansion.operand, roots),
+        GenericArgumentSyntax::Remainder(remainder) => {
+            if let telos_ast::ast::AnonymousRemainderSyntax::Typed { constraint, .. } = &remainder.remainder {
+                collect_type_annotation_roots(constraint, roots);
+            }
+        }
+        GenericArgumentSyntax::Value(expr) => {
+            if let Expr::TypeForm(annotation) = expr.as_ref() {
+                collect_type_annotation_roots(annotation, roots);
+            }
+        }
+        GenericArgumentSyntax::InferenceHole { .. } => {}
+    }
+}
+
 /// Collects root symbol names referenced by a [`TypeAnnotation`].
 pub fn collect_type_annotation_roots(annotation: &TypeAnnotation, roots: &mut Vec<String>) {
     match &annotation.expr {
         TypeAnnotationExpr::Reference(sym) => roots.push(sym.root.clone()),
         TypeAnnotationExpr::Application { origin, arguments, .. } => {
             collect_type_annotation_roots(origin, roots);
-            for arg in arguments {
-                if let GenericArgumentSyntax::Single(ty) = arg {
-                    collect_type_annotation_roots(ty, roots);
-                }
+            for argument in arguments {
+                collect_generic_argument_roots(argument, roots);
             }
         }
         TypeAnnotationExpr::ExactEnumCase {
@@ -494,6 +510,7 @@ fn add_associated_resolution_owner_requirements(
             }
         }
         AssociatedResolutionKind::VariantSlotRead { .. }
+        | AssociatedResolutionKind::TupleProjection { .. }
         | AssociatedResolutionKind::DataExpansionField { .. }
         | AssociatedResolutionKind::StaticDomain { .. }
         | AssociatedResolutionKind::StaticTerm { .. }
@@ -780,6 +797,11 @@ fn collect_attribute_expr_roots(expression: &Expr, roots: &mut Vec<String>, comp
         }
         Expr::MethodCall(call) => {
             collect_attribute_expr_roots(&call.object, roots, complete);
+            if let Some(arguments) = &call.type_arguments {
+                for argument in arguments {
+                    collect_generic_argument_roots(argument, roots);
+                }
+            }
             collect_attribute_pack_roots(&call.args, roots, complete);
         }
         Expr::GetProperty(property) => collect_attribute_expr_roots(&property.object, roots, complete),
@@ -846,8 +868,10 @@ fn collect_attribute_expr_roots(expression: &Expr, roots: &mut Vec<String>, comp
         }
         Expr::RecordConstruction(record) => {
             roots.push(record.target.root.clone());
-            for annotation in &record.type_arguments {
-                collect_type_annotation_roots(annotation, roots);
+            if let Some(arguments) = &record.generic_arguments {
+                for argument in arguments {
+                    collect_generic_argument_roots(argument, roots);
+                }
             }
             for entry in &record.entries {
                 collect_attribute_expr_roots(&entry.value, roots, complete);
@@ -1924,19 +1948,29 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
 
             for stmt in &parsed.program.statements {
                 for attribute in statement_attributes(stmt) {
-                    if matches!(&attribute.kind, AttrKind::User(_)) {
-                        if let Some(binding) = sem_mod.imports.get(&attribute.name) {
+                    if attribute.kind.is_user() {
+                        let root = attribute.kind.lexical_root();
+                        if let Some(binding) = sem_mod.imports.get(root) {
                             observed_uses
                                 .entry(binding.id.clone())
                                 .and_modify(|phase| *phase = phase.join(DependencyPhase::Runtime))
                                 .or_insert(DependencyPhase::Runtime);
                             push_import_read_requirement(module_id, &binding.target, attribute.range, source_index, &mut generated_requirements);
-                        } else if let Some(declaration) = prelude.get(&attribute.name) {
+                        } else if let Some(declaration) = prelude.get(root) {
                             push_declaration_read_requirement(module_id, declaration, attribute.range, &mut generated_requirements);
-                        } else if !sem_mod.local_globals.contains_key(attribute.name.as_str()) {
+                        } else if !sem_mod.local_globals.contains_key(root) {
                             // Runtime user attributes are lowered by core today.
                             // An unclassified constructor cannot prove any selected
                             // import interface-only.
+                            module_complete = false;
+                        }
+                    }
+                    if matches!(&attribute.kind, AttrKind::UserMember { .. }) {
+                        let site = supported_attribute_sites.iter().find(|site| {
+                            site.id.is_construction() && site.id.attribute_name.as_ref() == attribute.name
+                                && site.expression.range() == attribute.range
+                        });
+                        if !attribute_argument_has_closed_runtime_dependencies(site.and_then(|site| attribute_analyses.get(&site.id))) {
                             module_complete = false;
                         }
                     }

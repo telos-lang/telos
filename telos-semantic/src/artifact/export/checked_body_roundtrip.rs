@@ -708,7 +708,7 @@ fn source_send_facts_roundtrip_through_fresh_type_store() {
         register_send_roots(&mut types, source).unwrap();
         types.close_graph(&snapshot.store, &limits).unwrap();
         let sidecar = SendFacts::capture(source, &types).unwrap();
-        let record = export_callable_analysis_record(callable, source, &binding_authorities(&snapshot, source), &types, &snapshot.store, &limits).unwrap();
+        let record = export_callable_analysis_record(callable, source, &binding_authorities(&snapshot, source), &types, &snapshot.store, Some(&snapshot.data_semantics), &limits).unwrap();
         let record = telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(record, Vec::new());
         let graph = types.project_graph(&snapshot.store, &limits).unwrap();
         let graph_bytes = graph.encode().unwrap();

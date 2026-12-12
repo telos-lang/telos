@@ -349,6 +349,14 @@ fn parsePostfix<C>(_ session: C, _ base: ExprId) -> ExprId
         grammarState.expect(TokenKind::RParen)
       }
       left = grammarState.arena.add(Expr::OptionalSend(left, name, args), span: grammarState.spanFrom(start))
+    } else if grammarState.at(TokenKind::Dot) and grammarState.peekKind() === TokenKind::Integer {
+      let dot = grammarState.advance()
+      let digits = grammarState.advance()
+      if grammarState.tokens.at(dot).span.end.value != grammarState.tokens.at(digits).span.start.value or
+        grammarState.at(TokenKind::LParen) or typeArgumentsAhead(session) {
+        grammarState.report(DiagnosticCode::UnexpectedToken, "expected a decimal ordinal without arguments")
+      }
+      left = grammarState.arena.add(Expr::Ordinal(left, digits), span: grammarState.spanFrom(start))
     } else if grammarState.at(TokenKind::Dot) or grammarState.at(TokenKind::ColonColon) {
       let op = grammarState.advance()
       let name = session.parseSelectorName()

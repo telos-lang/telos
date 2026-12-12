@@ -81,9 +81,31 @@ pub(super) fn register_callable_analysis_roots(
         Family::CallableAnalysis,
     );
     roots.store = Some(store);
+    for row in analysis.static_applications.values() {
+        roots.static_definition_signature(&row.signature)?;
+        for argument in row.arguments.iter() {
+            if let crate::static_definition::CheckedStaticApplicationArgument::Kinded { term, .. } = argument {
+                roots.ty(*term)?;
+            }
+        }
+    }
     for expression in analysis.expressions.values() {
         roots.knowledge(&expression.knowledge)?;
         roots.analysis_status(&expression.status)?;
+        if let Some(observation) = &expression.tuple_at_source_observation {
+            roots.ty(observation.contract().option_origin())?;
+            roots.ty(observation.receiver())?;
+            if let Some(term) = observation.key_term() { roots.ty(term)?; }
+            if let Some(crate::types::tuple_calculus::Observation::Resolved(result)) = observation.result() {
+                roots.ty(result.payload())?;
+                roots.ty(result.result())?;
+            }
+            if let Some(symbolic) = observation.symbolic_result() {
+                roots.ty(symbolic.key_term())?;
+                roots.ty(symbolic.payload())?;
+                roots.ty(symbolic.result())?;
+            }
+        }
         if let Some(dispatch) = expression.case_trait_dispatch.as_deref() {
             roots.parameter(dispatch.constructor_parameter)?;
         }
@@ -195,6 +217,31 @@ pub(super) fn register_callable_analysis_roots(
             match expansion {
                 crate::checker::analysis::SequenceExpansionResolution::TuplePositionals { extent }
                 | crate::checker::analysis::SequenceExpansionResolution::VectorStorage { extent } => roots.ty(*extent)?,
+            }
+        }
+    }
+    for construction in analysis.tuple_constructions.values() {
+        if let Some(result_type) = construction.result_type {
+            roots.ty(result_type)?;
+        }
+        for contribution in construction.contributions.iter() {
+            match contribution {
+                crate::checker::analysis::TupleConstructionContribution::Positional { value_type, .. }
+                | crate::checker::analysis::TupleConstructionContribution::Labeled { value_type, .. } => {
+                    if let Some(value_type) = value_type {
+                        roots.ty(*value_type)?;
+                    }
+                }
+                crate::checker::analysis::TupleConstructionContribution::Expand {
+                    source_type,
+                    admission,
+                    ..
+                } => {
+                    roots.ty(*source_type)?;
+                    if let crate::checker::analysis::TupleExpansionAdmission::Iteration { item_type } = admission {
+                        roots.ty(*item_type)?;
+                    }
+                }
             }
         }
     }
@@ -1137,6 +1184,7 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
         match &resolution.kind {
             AssociatedResolutionKind::ExactValue { value_type, .. }
             | AssociatedResolutionKind::VariantSlotRead { value_type, .. }
+            | AssociatedResolutionKind::TupleProjection { value_type, .. }
             | AssociatedResolutionKind::DataExpansionField { value_type, .. } => self.ty(*value_type),
             AssociatedResolutionKind::ExactCallable { callable_type, .. } => self.ty(*callable_type),
             AssociatedResolutionKind::Family { family_type, members } => {
@@ -1839,6 +1887,9 @@ pub fn register_semantic_world_roots_scoped(
         let next_ordinal = super::operational::register_static_callable_program_roots(program, statics, types)?;
         let mut roots = Roots::new_with_ordinal(types, owner, Family::StaticDefAndBinding, next_ordinal);
         roots.store = Some(&snapshot.store);
+        for row in program.applications.iter() {
+            roots.static_definition_signature(&row.signature)?;
+        }
         for site in program.calls.iter() {
             if let Some(specialization) = &site.specialization {
                 for (parameter, argument) in specialization.bindings.iter() {
@@ -2187,6 +2238,7 @@ mod tests {
             existential_coercions: Default::default(),
             unreachable_statements: Default::default(),
             proof_predicates: Default::default(),
+            static_applications: Default::default(),
             callable,
             body_range: SourceRange::default(),
             body_source_owner: None,
@@ -2198,6 +2250,7 @@ mod tests {
             positional_expansions: Arc::new(Default::default()),
             known_invalid_positional_expansions: Arc::new(Default::default()),
             sequence_literals: Arc::new(Default::default()),
+            tuple_constructions: Arc::new(Default::default()),
             associated_resolutions: Arc::new(Default::default()),
             callable_reference_resolutions: Arc::new(Default::default()),
             family_applications: Arc::new(Default::default()),

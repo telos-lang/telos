@@ -766,7 +766,9 @@ pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow 
         | QueryKind::ModuleStaticBindingCatalog
         | QueryKind::ModuleStaticBindings
         | QueryKind::AttributePublication => (QueryArtifactDisposition::ReusableRoot, ArtifactAuthorityDisposition::Wire),
-        QueryKind::HierarchyEdge => (QueryArtifactDisposition::AggregateDependencyEvidence, ArtifactAuthorityDisposition::Wire),
+        QueryKind::HierarchyEdge | QueryKind::StaticConstant => {
+            (QueryArtifactDisposition::AggregateDependencyEvidence, ArtifactAuthorityDisposition::Wire)
+        }
         QueryKind::GenericConformance
         | QueryKind::ConformanceDispatch
         | QueryKind::EffectiveWitnessRoute
@@ -799,8 +801,7 @@ pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow 
         | QueryKind::PublicExport
         | QueryKind::ModuleBehaviorCatalog
         | QueryKind::ModuleBehaviorRoute
-        | QueryKind::StaticDefinition
-        | QueryKind::StaticConstant => (QueryArtifactDisposition::Unsupported, ArtifactAuthorityDisposition::IntentionallyOmitted),
+        | QueryKind::StaticDefinition => (QueryArtifactDisposition::Unsupported, ArtifactAuthorityDisposition::IntentionallyOmitted),
     };
     QueryKindDispositionRow {
         kind,
@@ -1096,7 +1097,7 @@ pub fn imported_family_disposition(family: ImportedArtifactFamily) -> &'static I
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::artifact::query_policy::query_root_is_reusable;
+    use crate::artifact::query_policy::{query_dependency_is_admissible, query_root_is_reusable};
 
     #[test]
     fn artifact_manifest_covers_every_snapshot_field() {
@@ -1200,6 +1201,16 @@ mod tests {
                     "query kind {kind:?} marked ReusableRoot in manifest must be accepted by query_root_is_reusable"
                 );
             }
+            if row.artifact_disposition == QueryArtifactDisposition::AggregateDependencyEvidence {
+                assert!(
+                    query_dependency_is_admissible(kind),
+                    "query kind {kind:?} marked AggregateDependencyEvidence must be dependency-admissible"
+                );
+                assert!(
+                    !query_root_is_reusable(kind),
+                    "query kind {kind:?} marked AggregateDependencyEvidence must not become a reusable root"
+                );
+            }
         }
         for kind in [
             QueryKind::ConformanceCandidateCatalog,
@@ -1213,6 +1224,15 @@ mod tests {
             assert_eq!(row.artifact_disposition, QueryArtifactDisposition::Unsupported);
             assert_eq!(row.authority_disposition, ArtifactAuthorityDisposition::IntentionallyOmitted);
         }
+    }
+
+    #[test]
+    fn static_constant_manifest_is_dependency_evidence_only() {
+        let row = query_kind_disposition(QueryKind::StaticConstant);
+        assert_eq!(row.artifact_disposition, QueryArtifactDisposition::AggregateDependencyEvidence);
+        assert_eq!(row.authority_disposition, ArtifactAuthorityDisposition::Wire);
+        assert!(query_dependency_is_admissible(QueryKind::StaticConstant));
+        assert!(!query_root_is_reusable(QueryKind::StaticConstant));
     }
 
     #[test]

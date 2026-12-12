@@ -1,5 +1,6 @@
 mod adts;
 mod advisory;
+mod algebraic_owner_scheduling;
 mod algebraic_realization;
 mod associated_types;
 mod callable_dependencies;

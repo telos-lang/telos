@@ -1720,7 +1720,30 @@ impl CanonicalUniverseFormalImage {
         for (key, fp) in dependency_fingerprints.iter() {
             let kind = key.kind();
             let aggregate_before = telos_type_meta::allocation::current_observed_bytes();
-            if let Some(expected) = aggregate_structural_fingerprint(&snapshot_obj, key) {
+            let expected_aggregate_fingerprint = if let QueryKey::StaticConstant(id) = key {
+                let product = snapshot_obj.static_constants.get(id).ok_or_else(|| {
+                    CanonicalImageError::IncompletePublication(format!(
+                        "loaded StaticConstant dependency has no relocated aggregate authority: {key:?}"
+                    ))
+                })?;
+                if !product.is_authoritative_reduced_leaf(id) {
+                    return Err(CanonicalImageError::IncompletePublication(format!(
+                        "loaded StaticConstant dependency is not an authoritative reduced leaf: {key:?}"
+                    )));
+                }
+                Some(
+                    crate::db::fingerprint::static_constant_product_fingerprint(
+                        product,
+                        &snapshot_obj.static_values,
+                        &snapshot_obj.store,
+                        &modules.linked().universe,
+                    )
+                    .map_err(CanonicalImageError::IncompletePublication)?,
+                )
+            } else {
+                aggregate_structural_fingerprint(&snapshot_obj, key)
+            };
+            if let Some(expected) = expected_aggregate_fingerprint {
                 if expected != *fp {
                     return Err(CanonicalImageError::IncompletePublication(format!(
                         "loaded dependency fingerprint disagrees with relocated aggregate: {key:?}"
@@ -2582,6 +2605,77 @@ mod tests {
             clone_dependency_fingerprints(fingerprints),
             allocations,
         )
+    }
+
+    #[test]
+    fn loaded_static_constant_dependency_uses_relocated_leaf_authority() {
+        let (world, modules, snapshot, queries, fingerprints) = loaded_publication_inputs();
+        let (id, product) = snapshot
+            .static_constants
+            .iter()
+            .find(|(id, product)| product.is_authoritative_reduced_leaf(id))
+            .expect("Universe fixture retains an authoritative reduced static constant");
+        let key = QueryKey::StaticConstant(id.clone());
+        let expected = crate::db::fingerprint::static_constant_product_fingerprint(
+            product,
+            &snapshot.static_values,
+            &snapshot.store,
+            &modules.linked().universe,
+        )
+        .expect("reduced constant fingerprint resolves through the relocated project graph");
+
+        let mut correct_entries = fingerprints
+            .iter()
+            .map(|(key, fingerprint)| (key.clone(), *fingerprint))
+            .collect::<BTreeMap<_, _>>();
+        correct_entries.insert(key.clone(), expected);
+        let mut allocations = AllocationBudget::new(32 * 1024 * 1024);
+        let correct = CanonicalDependencyFingerprints::from_loaded_entries(correct_entries.into_iter().collect(), &mut allocations).unwrap();
+        let image = publish_loaded_parts(&world, &modules, &snapshot, &queries, &correct, &mut allocations)
+            .expect("the exact relocated reduced leaf should authenticate its dependency fingerprint");
+        assert_eq!(image.dependency_fingerprint(&key), Some(expected));
+
+        let mut altered_entries = correct
+            .iter()
+            .map(|(key, fingerprint)| (key.clone(), *fingerprint))
+            .collect::<BTreeMap<_, _>>();
+        altered_entries.insert(key.clone(), ProductFingerprint::new(expected.raw() ^ 1));
+        let altered = CanonicalDependencyFingerprints::from_loaded_entries(altered_entries.into_iter().collect(), &mut allocations).unwrap();
+        assert!(
+            publish_loaded_parts(&world, &modules, &snapshot, &queries, &altered, &mut allocations).is_err(),
+            "an altered dependency fingerprint must be rejected"
+        );
+
+        let missing_id = crate::static_constant::StaticConstantId::new(id.module().clone(), "MissingStaticConstantAuthority");
+        let missing_key = QueryKey::StaticConstant(missing_id);
+        let mut missing_entries = correct
+            .iter()
+            .map(|(key, fingerprint)| (key.clone(), *fingerprint))
+            .collect::<BTreeMap<_, _>>();
+        missing_entries.insert(missing_key, expected);
+        let missing = CanonicalDependencyFingerprints::from_loaded_entries(missing_entries.into_iter().collect(), &mut allocations).unwrap();
+        assert!(
+            publish_loaded_parts(&world, &modules, &snapshot, &queries, &missing, &mut allocations).is_err(),
+            "a missing exact owner product must be rejected"
+        );
+
+        let generation = ExternalSemanticQueryGeneration::from_validated_parts_with_allocation_budget(
+            image.world(),
+            Arc::clone(image.snapshot()),
+            Arc::clone(image.query_image()),
+            Arc::new(clone_dependency_fingerprints(image.dependency_fingerprints())),
+            image.snapshot().store.as_ref(),
+            image.snapshot().static_values.as_ref(),
+            &mut allocations,
+        )
+        .expect("loaded image parts retain a validated static constant leaf");
+        let catalogue = ExternalSemanticQueryCatalogue::from_generations_with_projects_with_allocation_budget(
+            vec![generation],
+            Some(&image.modules.linked().universe),
+            &mut allocations,
+        )
+        .expect("external dependency facts derive from the retained reduced leaf");
+        assert_eq!(catalogue.dependency_fingerprint(&key), Some(expected));
     }
 
     #[test]

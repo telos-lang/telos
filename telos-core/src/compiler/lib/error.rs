@@ -33,6 +33,9 @@ pub enum CompilerError {
         span: SourceRange,
     },
 
+    #[error("mandatory Tuple at result could not attach to its exact operand producers at {0:?}")]
+    MissingMandatoryTupleAtSite(SourceRange),
+
     /// A catch-all for otherwise-unclassified compilation failures.
     #[error("Unknown error during compilation.")]
     Unknown,
@@ -473,9 +476,34 @@ pub(crate) fn checked_product_count(subject: &'static str, found: usize, span: S
     })
 }
 
+/// Encode a logical product coordinate without silently truncating it.
+pub(crate) fn checked_product_slot(index: u32, span: SourceRange) -> Result<u16, CompilerError> {
+    u16::try_from(index).map_err(|_| CompilerError::ExecutableOperandOverflow {
+        kind: "product slot",
+        found: index as usize,
+        limit: u16::MAX as usize,
+        span,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checked_product_slot_rejects_unrepresentable_coordinates() {
+        let span = (0..0).into();
+        assert_eq!(checked_product_slot(u16::MAX as u32, span).unwrap(), u16::MAX);
+        assert!(matches!(
+            checked_product_slot(u16::MAX as u32 + 1, span),
+            Err(CompilerError::ExecutableOperandOverflow {
+                kind: "product slot",
+                found: 65536,
+                limit: 65535,
+                ..
+            })
+        ));
+    }
 
     #[test]
     fn checked_product_count_preserves_the_u16_boundary() {

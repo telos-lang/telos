@@ -626,7 +626,7 @@ fn lower_expr_with_path(
             // Only exact, checked native sends are admitted; do not infer
             // operation identity from the source method name.
             if analysis.trait_dispatch.is_some()
-                || !call.type_arguments.is_empty()
+                || call.type_arguments.is_some()
                 || !matches!(analysis.causal_invalidity, crate::checker::causal::CausalInvalidity::Clean)
             {
                 return Err(referential("static type relation has non-exact call authority"));
@@ -2295,7 +2295,7 @@ fn export_source_range(range: telos_common::range::SourceRange) -> Result<telos_
     })
 }
 
-fn import_source_range(range: &telos_compiler_artifact::module_world::SpanV1) -> Result<telos_common::range::SourceRange, ArtifactError> {
+pub(crate) fn import_source_range(range: &telos_compiler_artifact::module_world::SpanV1) -> Result<telos_common::range::SourceRange, ArtifactError> {
     if range.start > range.end {
         return Err(referential("static definition source range is inverted"));
     }

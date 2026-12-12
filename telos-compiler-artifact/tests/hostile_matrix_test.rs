@@ -188,6 +188,7 @@ fn sample_payload() -> CompilerArtifactPayload {
             variant_values: vec![],
             pack_backings: vec![],
             packs: vec![],
+            tuple_lanes: Default::default(),
         },
         static_definitions: vec![],
         static_constants: vec![],

@@ -213,7 +213,7 @@ pub struct MetadataExporter<'a> {
     query_family_map: HashMap<TypeId, TypeNodeId>,
     query_type_nodes: Vec<QueryTypeNode>,
 
-    scoped_map: HashMap<ScopedTypeNode, ScopedTypeNodeId>,
+    scoped_map: HashMap<(ScopedTypeNode, KindNodeId), ScopedTypeNodeId>,
     scoped_types: Vec<ScopedTypeNodeEntry>,
 
     parameters: Vec<TypeParameterRecord>,
@@ -1537,6 +1537,28 @@ impl<'a> MetadataExporter<'a> {
                     return_type,
                 })
             }
+            ScopedTypeData::OpenTuple(ref pack) => {
+                let mut elements = Vec::with_capacity(pack.elements.len());
+                for element in pack.elements.iter() {
+                    elements.push(ScopedTupleElementRef {
+                        label: element.label.clone(),
+                        ty: self.export_scoped_type_with_binders(element.ty, binder_kinds)?,
+                        presence: StructuralMemberPresenceRef::Required,
+                    });
+                }
+                let export_remainder = |this: &mut Self, remainder| match remainder {
+                    crate::types::type_lambda::ScopedPackRemainder::None => Ok(ScopedAnonymousTupleRemainderRef::None),
+                    crate::types::type_lambda::ScopedPackRemainder::Unconstrained => Ok(ScopedAnonymousTupleRemainderRef::Unconstrained),
+                    crate::types::type_lambda::ScopedPackRemainder::Typed(ty) => {
+                        Ok(ScopedAnonymousTupleRemainderRef::Typed(this.export_scoped_type_with_binders(ty, binder_kinds)?))
+                    }
+                };
+                ScopedTypeNode::OpenTuple(telos_type_meta::scoped_type::ScopedOpenTupleTypeRef {
+                    elements: elements.into_boxed_slice(),
+                    positional_remainder: export_remainder(self, pack.positional_remainder)?,
+                    labeled_remainder: export_remainder(self, pack.labeled_remainder)?,
+                })
+            }
             ScopedTypeData::Pack(ref pack) => {
                 let mut elements = Vec::with_capacity(pack.elements.len());
                 for element in pack.elements.iter() {
@@ -1566,6 +1588,21 @@ impl<'a> MetadataExporter<'a> {
                 }
                 ScopedTypeNode::TypePack(el_nodes.into_boxed_slice())
             }
+            ScopedTypeData::OpenTypePack { ref fixed, remainder } => {
+                let fixed = fixed
+                    .iter()
+                    .map(|&el| self.export_scoped_type_with_binders(el, binder_kinds))
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into_boxed_slice();
+                let remainder = match remainder {
+                    crate::types::type_lambda::ScopedPackRemainder::None => ScopedAnonymousTupleRemainderRef::None,
+                    crate::types::type_lambda::ScopedPackRemainder::Unconstrained => ScopedAnonymousTupleRemainderRef::Unconstrained,
+                    crate::types::type_lambda::ScopedPackRemainder::Typed(ty) => {
+                        ScopedAnonymousTupleRemainderRef::Typed(self.export_scoped_type_with_binders(ty, binder_kinds)?)
+                    }
+                };
+                ScopedTypeNode::OpenTypePack { fixed, remainder }
+            }
             ScopedTypeData::LabeledTypePack(ref elements) => {
                 let mut el_nodes = Vec::new();
                 for el in elements.iter() {
@@ -1576,6 +1613,26 @@ impl<'a> MetadataExporter<'a> {
                     });
                 }
                 ScopedTypeNode::LabeledTypePack(el_nodes.into_boxed_slice())
+            }
+            ScopedTypeData::OpenLabeledTypePack { ref fixed, remainder } => {
+                let fixed = fixed
+                    .iter()
+                    .map(|el| {
+                        Ok(telos_type_meta::scoped_type::ScopedLabeledTypePackElementRef {
+                            label: el.label.clone(),
+                            element: self.export_scoped_type_with_binders(el.element, binder_kinds)?,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, MetadataExportError>>()?
+                    .into_boxed_slice();
+                let remainder = match remainder {
+                    crate::types::type_lambda::ScopedPackRemainder::None => ScopedAnonymousTupleRemainderRef::None,
+                    crate::types::type_lambda::ScopedPackRemainder::Unconstrained => ScopedAnonymousTupleRemainderRef::Unconstrained,
+                    crate::types::type_lambda::ScopedPackRemainder::Typed(ty) => {
+                        ScopedAnonymousTupleRemainderRef::Typed(self.export_scoped_type_with_binders(ty, binder_kinds)?)
+                    }
+                };
+                ScopedTypeNode::OpenLabeledTypePack { fixed, remainder }
             }
             ScopedTypeData::CompleteTypePack { positionals, labeled } => ScopedTypeNode::CompleteTypePack {
                 positionals: self.export_scoped_type_with_binders(positionals, binder_kinds)?,
@@ -1708,7 +1765,32 @@ impl<'a> MetadataExporter<'a> {
             }
         };
 
-        if let Some(&id) = self.scoped_map.get(&scoped_node) {
+        let kind_id = if let Some(kind) = computed_kind {
+            Ok(kind)
+        } else {
+            match &scoped_node {
+                ScopedTypeNode::Bound { depth, index } => {
+                    let inferred = binder_kinds
+                        .iter().rev().nth(*depth as usize)
+                        .and_then(|layer| layer.get(*index as usize))
+                        .copied()
+                        .ok_or_else(|| MetadataExportError::StaticValue("out-of-scope metadata lambda binder".into()))?;
+                    self.export_kind(inferred)
+                }
+                ScopedTypeNode::Free(t) => Ok(self.type_node_kind(*t)),
+                ScopedTypeNode::TypePack(_) | ScopedTypeNode::OpenTypePack { .. } | ScopedTypeNode::TypePackConcat(_) => self.export_kind(KindId::TYPE_PACK),
+                ScopedTypeNode::LabeledTypePack(_) | ScopedTypeNode::OpenLabeledTypePack { .. } | ScopedTypeNode::LabeledTypePackConcat(_) => self.export_kind(KindId::LABELED_TYPE_PACK),
+                ScopedTypeNode::CompleteTypePack { .. } => self.export_kind(KindId::COMPLETE_TYPE_PACK),
+                ScopedTypeNode::RecordRow(_) => self.export_kind(KindId::RECORD_ROW),
+                ScopedTypeNode::PackProjection { lane, .. } => self.export_kind(match lane {
+                    telos_type_meta::scoped_type::ScopedPackProjectionLaneRef::Positionals => KindId::TYPE_PACK,
+                    telos_type_meta::scoped_type::ScopedPackProjectionLaneRef::Labeled => KindId::LABELED_TYPE_PACK,
+                    telos_type_meta::scoped_type::ScopedPackProjectionLaneRef::Complete => KindId::COMPLETE_TYPE_PACK,
+                }),
+                _ => self.export_kind(KindId::TYPE),
+            }
+        }?;
+        if let Some(&id) = self.scoped_map.get(&(scoped_node.clone(), kind_id)) {
             return Ok(id);
         }
 
@@ -1833,12 +1915,43 @@ impl<'a> MetadataExporter<'a> {
                     fp_b.write_fingerprint(self.scoped_types[el.0 as usize].structural_fingerprint);
                 }
             }
+            ScopedTypeNode::OpenTypePack { fixed, remainder } => {
+                fp_b.write_u8(31);
+                fp_b.write_u32(fixed.len() as u32);
+                for el in fixed.iter() {
+                    fp_b.write_fingerprint(self.scoped_types[el.0 as usize].structural_fingerprint);
+                }
+                match remainder {
+                    ScopedAnonymousTupleRemainderRef::None => fp_b.write_u8(0),
+                    ScopedAnonymousTupleRemainderRef::Unconstrained => fp_b.write_u8(1),
+                    ScopedAnonymousTupleRemainderRef::Typed(ty) => {
+                        fp_b.write_u8(2);
+                        fp_b.write_fingerprint(self.scoped_types[ty.0 as usize].structural_fingerprint);
+                    }
+                }
+            }
             ScopedTypeNode::LabeledTypePack(elements) => {
                 fp_b.write_u8(15);
                 fp_b.write_u32(elements.len() as u32);
                 for el in elements.iter() {
                     fp_b.write_str(&el.label);
                     fp_b.write_fingerprint(self.scoped_types[el.element.0 as usize].structural_fingerprint);
+                }
+            }
+            ScopedTypeNode::OpenLabeledTypePack { fixed, remainder } => {
+                fp_b.write_u8(32);
+                fp_b.write_u32(fixed.len() as u32);
+                for el in fixed.iter() {
+                    fp_b.write_str(&el.label);
+                    fp_b.write_fingerprint(self.scoped_types[el.element.0 as usize].structural_fingerprint);
+                }
+                match remainder {
+                    ScopedAnonymousTupleRemainderRef::None => fp_b.write_u8(0),
+                    ScopedAnonymousTupleRemainderRef::Unconstrained => fp_b.write_u8(1),
+                    ScopedAnonymousTupleRemainderRef::Typed(ty) => {
+                        fp_b.write_u8(2);
+                        fp_b.write_fingerprint(self.scoped_types[ty.0 as usize].structural_fingerprint);
+                    }
                 }
             }
             ScopedTypeNode::CompleteTypePack { positionals, labeled } => {
@@ -2117,38 +2230,13 @@ impl<'a> MetadataExporter<'a> {
             }
         }
         let structural_fingerprint = fp_b.finish();
-        let kind_id = if let Some(kind) = computed_kind {
-            Ok(kind)
-        } else {
-            match &scoped_node {
-                ScopedTypeNode::Bound { depth, index } => {
-                    let inferred = binder_kinds
-                        .get(binder_kinds.len().saturating_sub(1).saturating_sub(*depth as usize))
-                        .and_then(|layer| layer.get(*index as usize))
-                        .copied()
-                        .unwrap_or(KindId::TYPE);
-                    self.export_kind(inferred)
-                }
-                ScopedTypeNode::Free(t) => Ok(self.type_node_kind(*t)),
-                ScopedTypeNode::TypePack(_) | ScopedTypeNode::TypePackConcat(_) => self.export_kind(KindId::TYPE_PACK),
-                ScopedTypeNode::LabeledTypePack(_) | ScopedTypeNode::LabeledTypePackConcat(_) => self.export_kind(KindId::LABELED_TYPE_PACK),
-                ScopedTypeNode::CompleteTypePack { .. } => self.export_kind(KindId::COMPLETE_TYPE_PACK),
-                ScopedTypeNode::RecordRow(_) => self.export_kind(KindId::RECORD_ROW),
-                ScopedTypeNode::PackProjection { lane, .. } => self.export_kind(match lane {
-                    telos_type_meta::scoped_type::ScopedPackProjectionLaneRef::Positionals => KindId::TYPE_PACK,
-                    telos_type_meta::scoped_type::ScopedPackProjectionLaneRef::Labeled => KindId::LABELED_TYPE_PACK,
-                    telos_type_meta::scoped_type::ScopedPackProjectionLaneRef::Complete => KindId::COMPLETE_TYPE_PACK,
-                }),
-                _ => self.export_kind(KindId::TYPE),
-            }
-        }?;
         let id = ScopedTypeNodeId(self.scoped_types.len() as u32);
         self.scoped_types.push(ScopedTypeNodeEntry {
             kind: kind_id,
             form: scoped_node.clone(),
             structural_fingerprint,
         });
-        self.scoped_map.insert(scoped_node, id);
+        self.scoped_map.insert((scoped_node, kind_id), id);
         Ok(id)
     }
 
@@ -2366,6 +2454,17 @@ impl<'a> MetadataExporter<'a> {
                 let exported = elements.iter().map(|&el| self.export_type_form(el)).collect::<Result<Vec<_>, _>>()?;
                 TypeNode::TypePack(exported.into_boxed_slice())
             }
+            TypeData::OpenTypePack { fixed, remainder } => {
+                let fixed = fixed.iter().map(|&el| self.export_type_form(el)).collect::<Result<Vec<_>, _>>()?.into_boxed_slice();
+                let remainder = match remainder {
+                    crate::types::store::AnonymousTupleRemainder::None => telos_type_meta::type_node::AnonymousTupleRemainderRef::None,
+                    crate::types::store::AnonymousTupleRemainder::Unconstrained => telos_type_meta::type_node::AnonymousTupleRemainderRef::Unconstrained,
+                    crate::types::store::AnonymousTupleRemainder::Typed(ty) => {
+                        telos_type_meta::type_node::AnonymousTupleRemainderRef::Typed(self.export_type_form(ty)?)
+                    }
+                };
+                TypeNode::OpenTypePack { fixed, remainder }
+            }
             TypeData::LabeledTypePack(elements) => {
                 let exported = elements
                     .iter()
@@ -2377,6 +2476,26 @@ impl<'a> MetadataExporter<'a> {
                     })
                     .collect::<Result<Vec<_>, _>>()?;
                 TypeNode::LabeledTypePack(exported.into_boxed_slice())
+            }
+            TypeData::OpenLabeledTypePack { fixed, remainder } => {
+                let fixed = fixed
+                    .iter()
+                    .map(|el| {
+                        Ok(telos_type_meta::type_node::LabeledTypePackElementRef {
+                            label: el.label.clone(),
+                            element: self.export_type_form(el.element)?,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, MetadataExportError>>()?
+                    .into_boxed_slice();
+                let remainder = match remainder {
+                    crate::types::store::AnonymousTupleRemainder::None => telos_type_meta::type_node::AnonymousTupleRemainderRef::None,
+                    crate::types::store::AnonymousTupleRemainder::Unconstrained => telos_type_meta::type_node::AnonymousTupleRemainderRef::Unconstrained,
+                    crate::types::store::AnonymousTupleRemainder::Typed(ty) => {
+                        telos_type_meta::type_node::AnonymousTupleRemainderRef::Typed(self.export_type_form(ty)?)
+                    }
+                };
+                TypeNode::OpenLabeledTypePack { fixed, remainder }
             }
             TypeData::CompleteTypePack { positionals, labeled } => TypeNode::CompleteTypePack {
                 positionals: self.export_type_form(positionals)?,
@@ -2811,12 +2930,43 @@ impl<'a> MetadataExporter<'a> {
                     fp_b.write_fingerprint(self.type_node_fingerprint(el.to_owned()));
                 }
             }
+            TypeNode::OpenTypePack { fixed, remainder } => {
+                fp_b.write_u8(47);
+                fp_b.write_u32(fixed.len() as u32);
+                for el in fixed.iter() {
+                    fp_b.write_fingerprint(self.type_node_fingerprint(el.to_owned()));
+                }
+                match remainder {
+                    AnonymousTupleRemainderRef::None => fp_b.write_u8(0),
+                    AnonymousTupleRemainderRef::Unconstrained => fp_b.write_u8(1),
+                    AnonymousTupleRemainderRef::Typed(ty) => {
+                        fp_b.write_u8(2);
+                        fp_b.write_fingerprint(self.type_node_fingerprint(ty.to_owned()));
+                    }
+                }
+            }
             TypeNode::LabeledTypePack(elements) => {
                 fp_b.write_u8(15);
                 fp_b.write_u32(elements.len() as u32);
                 for el in elements.iter() {
                     fp_b.write_str(&el.label);
                     fp_b.write_fingerprint(self.type_node_fingerprint(el.element.to_owned()));
+                }
+            }
+            TypeNode::OpenLabeledTypePack { fixed, remainder } => {
+                fp_b.write_u8(48);
+                fp_b.write_u32(fixed.len() as u32);
+                for el in fixed.iter() {
+                    fp_b.write_str(&el.label);
+                    fp_b.write_fingerprint(self.type_node_fingerprint(el.element.to_owned()));
+                }
+                match remainder {
+                    AnonymousTupleRemainderRef::None => fp_b.write_u8(0),
+                    AnonymousTupleRemainderRef::Unconstrained => fp_b.write_u8(1),
+                    AnonymousTupleRemainderRef::Typed(ty) => {
+                        fp_b.write_u8(2);
+                        fp_b.write_fingerprint(self.type_node_fingerprint(ty.to_owned()));
+                    }
                 }
             }
             TypeNode::CompleteTypePack { positionals, labeled } => {
@@ -3915,9 +4065,19 @@ impl<'a> MetadataExporter<'a> {
                         let members = members.clone();
                         members.iter().all(|member| self.check_type(*member))
                     }
+                    TypeData::OpenTypePack { fixed, remainder } => {
+                        let fixed = fixed.clone();
+                        fixed.iter().all(|member| self.check_type(*member))
+                            && self.check_tuple_remainder(*remainder)
+                    }
                     TypeData::LabeledTypePack(elements) => {
                         let elements = elements.clone();
                         elements.iter().all(|element| self.check_type(element.element))
+                    }
+                    TypeData::OpenLabeledTypePack { fixed, remainder } => {
+                        let fixed = fixed.clone();
+                        fixed.iter().all(|element| self.check_type(element.element))
+                            && self.check_tuple_remainder(*remainder)
                     }
                     TypeData::CompleteTypePack { positionals, labeled }
                     | TypeData::TupleFromPacks { positionals, labeled }
@@ -4088,14 +4248,30 @@ impl<'a> MetadataExporter<'a> {
                         tail_ok && row.fields.iter().all(|f| self.check_scoped(f.ty))
                     }
                     ScopedTypeData::Callable(call) => call.parameters.iter().all(|p| self.check_scoped(p.ty)) && self.check_scoped(call.return_type),
-                    ScopedTypeData::Pack(pack) => {
+                    ScopedTypeData::Pack(pack) | ScopedTypeData::OpenTuple(pack) => {
                         let rem_ok = |check: &mut Self, rem: crate::types::type_lambda::ScopedPackRemainder| match rem {
                             crate::types::type_lambda::ScopedPackRemainder::None | crate::types::type_lambda::ScopedPackRemainder::Unconstrained => true,
                             crate::types::type_lambda::ScopedPackRemainder::Typed(s) => check.check_scoped(s),
                         };
                         pack.elements.iter().all(|e| self.check_scoped(e.ty)) && rem_ok(self, pack.positional_remainder) && rem_ok(self, pack.labeled_remainder)
                     }
+                    ScopedTypeData::OpenTypePack { fixed, remainder } => {
+                        fixed.iter().all(|&element| self.check_scoped(element))
+                            && match remainder {
+                                crate::types::type_lambda::ScopedPackRemainder::None
+                                | crate::types::type_lambda::ScopedPackRemainder::Unconstrained => true,
+                                crate::types::type_lambda::ScopedPackRemainder::Typed(ty) => self.check_scoped(ty),
+                            }
+                    }
                     ScopedTypeData::LabeledTypePack(els) => els.iter().all(|e| self.check_scoped(e.element)),
+                    ScopedTypeData::OpenLabeledTypePack { fixed, remainder } => {
+                        fixed.iter().all(|e| self.check_scoped(e.element))
+                            && match remainder {
+                                crate::types::type_lambda::ScopedPackRemainder::None
+                                | crate::types::type_lambda::ScopedPackRemainder::Unconstrained => true,
+                                crate::types::type_lambda::ScopedPackRemainder::Typed(ty) => self.check_scoped(ty),
+                            }
+                    }
                     ScopedTypeData::CompleteTypePack { positionals, labeled }
                     | ScopedTypeData::TupleFromPacks { positionals, labeled }
                     | ScopedTypeData::PackFromPacks { positionals, labeled } => self.check_scoped(positionals) && self.check_scoped(labeled),

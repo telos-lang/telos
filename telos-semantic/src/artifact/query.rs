@@ -947,7 +947,7 @@ fn reconstruct_query_image_v4_with_owner_catalog_and_allocation_budget(
     limits: &telos_compiler_artifact::ValidationLimits,
     transaction: &mut AllocationBudget,
 ) -> Result<(Arc<CanonicalSemanticQueryImage>, CanonicalDependencyFingerprints), CanonicalImageError> {
-    use crate::artifact::query_policy::{CanonicalQueryPersistence, canonical_query_persistence, query_kind_from_portable, query_root_is_reusable};
+    use crate::artifact::query_policy::{query_dependency_is_admissible, query_kind_from_portable, query_root_is_reusable};
 
     image.validate(limits).map_err(CanonicalImageError::Artifact)?;
 
@@ -958,7 +958,7 @@ fn reconstruct_query_image_v4_with_owner_catalog_and_allocation_budget(
     }
     for evidence in &image.dependency_evidence {
         let kind = query_kind_from_portable(evidence.key.kind);
-        if !matches!(canonical_query_persistence(kind), CanonicalQueryPersistence::EligibleStructural) && kind != QueryKind::HierarchyEdge {
+        if !query_dependency_is_admissible(kind) {
             return Err(incomplete("query dependency evidence is outside the current persistence policy"));
         }
         if evidence.key.owner != evidence.stable_aggregate_owner {
@@ -1155,6 +1155,11 @@ fn clone_loaded_query_key_with_allocation_budget(key: &QueryKey, allocations: &m
         Q::CallableSignature(callable) => Q::CallableSignature(callable.clone_with_allocation_budget(allocations).map_err(allocation_error)?),
         Q::FieldSignature(field) => Q::FieldSignature(field.clone_with_allocation_budget(allocations).map_err(allocation_error)?),
         Q::TypeMemberDeclaration(member) => Q::TypeMemberDeclaration(member.clone_with_allocation_budget(allocations).map_err(allocation_error)?),
+        Q::StaticConstant(constant) => {
+            let module = constant.module().clone_with_allocation_budget(allocations).map_err(allocation_error)?;
+            let name = allocations.boxed_str(constant.name()).map_err(allocation_error)?;
+            Q::StaticConstant(crate::static_constant::StaticConstantId::new(module, name))
+        }
         Q::ModuleStaticBindingCatalog(module) => Q::ModuleStaticBindingCatalog(module.clone_with_allocation_budget(allocations).map_err(allocation_error)?),
         Q::ModuleStaticBindings(module) => Q::ModuleStaticBindings(module.clone_with_allocation_budget(allocations).map_err(allocation_error)?),
         _ => return Err(incomplete("loaded query key has no budget-aware clone")),
@@ -1364,6 +1369,18 @@ fn resolve_query_key_v3(
             };
             QueryKey::TypeMemberDeclaration(crate::types::type_member::TypeMemberDeclarationId::new(owner, selector))
         }
+        K::StaticConstant => {
+            let O::StaticConstant(constant) = &key.owner else {
+                return Err(incomplete("portable query owner is not a static constant"));
+            };
+            let module = consume_stable_module_authorized(
+                clone_stable_module_with_budget(&constant.module, allocations)?,
+                allocations,
+                owner_catalog,
+            )?;
+            let name = allocations.boxed_str(&constant.name).map_err(allocation_error)?;
+            QueryKey::StaticConstant(crate::static_constant::StaticConstantId::new(module, name))
+        }
         K::ModuleStaticBindingCatalog | K::ModuleStaticBindings => {
             let module = consume_stable_module_authorized(
                 clone_stable_module_with_budget(stable_module_owner(&key.owner)?, allocations)?,
@@ -1504,7 +1521,7 @@ mod query_owner_catalog_regressions {
     use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
     use telos_compiler_artifact::query::{PortableQueryKindV1 as Kind, PortableQueryOwnerKeyV1 as Owner};
     use telos_modules::{ProjectUniverse, identity::ModulePath};
-    use telos_type_meta::identity::{StableCallableOwnerRef, StableDispatchSide, StableTypeMemberRef};
+    use telos_type_meta::identity::{StableCallableOwnerRef, StableDispatchSide, StableStaticConstantRef, StableTypeMemberRef};
 
     fn module_world(identity: StableModuleRef) -> ModuleWorldV5 {
         let path = identity.path.iter().map(|segment| segment.to_string()).collect();
@@ -1616,6 +1633,53 @@ mod query_owner_catalog_regressions {
             )
             .unwrap(),
             QueryKey::TypeMemberDeclaration(TypeMemberDeclarationId::new(declaration(), TypeMemberSelector::Subscript)),
+        );
+    }
+
+    #[test]
+    fn static_constant_query_key_relocates_exact_stable_module_and_name() {
+        let projects = ProjectUniverse::new();
+        let components = vec![
+            telos_modules::ModuleComponent::from_identifier("tuplekeyprovider").expect("valid component"),
+            telos_modules::ModuleComponent::from_identifier("main").expect("valid component"),
+        ];
+        let module_path = ModulePath::from_components(components.clone());
+        let stable = StableModuleRef {
+            project: StableProjectRef::Builtin {
+                namespace: "universe".into(),
+                version: "0.1.0".into(),
+            },
+            path: vec!["tuplekeyprovider".into(), "main".into()].into_boxed_slice(),
+        };
+        let module_world = module_world(stable.clone());
+        let owners = StableOwnerCatalog::new(&module_world, &projects).unwrap();
+        let key = resolve_owner(
+            Kind::StaticConstant,
+            &Owner::StaticConstant(StableStaticConstantRef {
+                module: stable.clone(),
+                name: "KeyToken".into(),
+            }),
+            &owners,
+        )
+        .expect("exact static-constant owner resolves through the authenticated module catalog");
+
+        assert_eq!(
+            key,
+            QueryKey::StaticConstant(crate::static_constant::StaticConstantId::new(
+                ModuleId::universe(module_path),
+                "KeyToken",
+            )),
+            "stable project/module coordinates and exact constant spelling must survive relocation"
+        );
+        let mut clone_allocations = AllocationBudget::new(64 * 1024);
+        assert_eq!(
+            clone_loaded_query_key_with_allocation_budget(&key, &mut clone_allocations).unwrap(),
+            key,
+            "budgeted loaded-key cloning must preserve the exact relocated constant key"
+        );
+        assert!(
+            resolve_owner(Kind::StaticConstant, &Owner::Module(stable), &owners).is_err(),
+            "a different portable owner kind cannot be reinterpreted as a static constant"
         );
     }
 

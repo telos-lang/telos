@@ -125,6 +125,8 @@ pub(crate) struct NativeMethodContext {
     pub(crate) diagnostic: crate::error::NativeFrameIdentity,
     /// Generic substitutions selected for this exact call edge.
     pub(crate) type_environment: crate::typing::RuntimeTypeEnvironmentId,
+    /// Exact native result site plus the initiating lexical environment.
+    pub(crate) tuple_at_result: Option<(crate::primitive::tuple::TupleAtCheckedResultRecipes, crate::typing::RuntimeTypeEnvironmentId)>,
     /// Conformance evidence selected for this exact call edge.
     pub(crate) conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
     /// Unique identity of this live Rust native activation. VM frame indices
@@ -395,6 +397,8 @@ pub struct VM {
     /// Canonical source-derived semantic values, absent below full Universe
     /// bootstrap.
     pub semantic_roots: Option<SemanticRoots>,
+    /// Exact host intrinsic receipt lease for this loaded Universe, if admitted.
+    pub(crate) artifact_intrinsic_authority: Option<telos_semantic::runtime_intrinsic::VerifiedArtifactIntrinsicAuthority>,
 
     /// Named classes by identity [`ClassKey`], each a [`ClassId`] handle.
     pub classes: HashMap<ClassKey, ClassId>,

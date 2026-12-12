@@ -18,9 +18,31 @@ use telos_semantic::{
     static_value::{StaticValueData, StaticValueStore},
 };
 
+// Retain a registered synthetic project for the entire test thread,
+// including all warm-revision inputs. Portable constant identity may not
+// be manufactured from an unregistered numeric project ID.
+thread_local! {
+    static STATIC_DEFINITION_TEST_PROJECT: (tempfile::TempDir, Arc<ProjectUniverse>) = {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("main.telos"), "").unwrap();
+        let mut projects = ProjectUniverse::new();
+        let project = projects.load_synthetic_root("test", root.path(), "main").unwrap();
+        assert_eq!(project, ResolvedProjectId::from_raw(1));
+        (root, Arc::new(projects))
+    };
+}
+
+fn registered_projects() -> Arc<ProjectUniverse> {
+    STATIC_DEFINITION_TEST_PROJECT.with(|(_, projects)| projects.clone())
+}
+
+fn registered_fixture() -> WorkspaceFixture {
+    WorkspaceFixture::new().with_projects(registered_projects())
+}
+
 #[test]
 fn type_member_projection_accepts_value_domain_static_parameter_and_lowers_parameter_read() {
-    let fixture = WorkspaceFixture::new()
+    let fixture = registered_fixture()
         .module("main", "type PickSurface<T: Type, P: SelectorPattern>: Type = T::Surface::Pick<P>\n")
         .analyze();
     let definition = fixture
@@ -59,7 +81,7 @@ fn type_member_projection_accepts_value_domain_static_parameter_and_lowers_param
 
 #[test]
 fn session_publishes_checked_static_body_with_stable_const_reads() {
-    let fixture = WorkspaceFixture::new()
+    let fixture = registered_fixture()
         .module(
             "main",
             "const data Point { x: Int, y: Int }\nconst data LeftChoice { Same(_ first: Int, _ second: Int) }\nconst data RightChoice { Same(_ first: Int, _ second: Int) }\ndata Boxed<T> { value: T }\nconst base: Int = 2\ntype ReadBase: Int = base\ntype AddBase: Int = base + 0\ntype AddLiteral: Int = 1 + 2\ntype Choose: Int = if true { 7 } else { 9 }\ntype ChooseElse: Int = if false { 7 } else { 9 }\ntype NestedChoose: Int = if false { 0 } else { if true { 5 } else { 6 } }\ntype NestedArithmetic: Int = 1 + (2 + 3)\ntype LazyAnd: Bool = false and (true == true)\ntype EagerAnd: Bool = true and (true == true)\ntype LazyOr: Bool = true or (true == true)\ntype TupleValue: (Int, Int) { (1, 2) }\ntype RecordValue: {left: Int, right: Int} { {left: 1, right: 2} }\ntype MixedRecordValue: { [#same]: Int, [\"same\"]: Int, [42]: Int, [true]: Bool } { { [#same]: 1, [\"same\"]: 2, [42]: 3, [true]: false } }\ntype InvalidRecordKeyOrder: { [#valid]: Int } { { [1.5]: 1 + true } }\ntype SymbolValue: Symbol = #move\ntype MutableLocal: Int { let mut value = 1\n value = 2\n value }\ntype OrderedWrites: Int { let mut value = 0\n value = 1\n value = 2\n value }\ntype UninitializedRead: Int { let value: Int\n value }\ntype ImmutableReassignment: Int { let value = 1\n value = 2\n value }\ntype Literal: Int = 3\ntype Applied: Int = Literal<>\ntype Identity<N: Int>: Int { N }\ntype AppliedValue: Int = Identity<7>\ntype Mixed<T: Type, N: Int>: Int { N }\ntype AppliedMixed: Int = Mixed<Int, 9>\ntype FixedKind<N: Int>: Type = Int\ntype ForwardKind<T: Type, N: Int>: Type = T\ntype CompositeKind<T: Type, N: Int>: Type = Boxed<T>\ntype KindConsumer<T: Type>: Int { 11 }\ntype AppliedFixedKind: Int = KindConsumer<FixedKind<0>>\ntype AppliedForwardKind: Int = KindConsumer<ForwardKind<Int, 0>>\ntype AppliedCompositeKind: Int = KindConsumer<CompositeKind<Int, 0>>\ntype OuterValue: Int { Literal<> }\ntype RecursiveValue: Int { RecursiveValue<> }\ntype RecursiveA: Int { RecursiveB<> }\ntype RecursiveB: Int { RecursiveA<> }\ntype StaticPoint: Point { Point { y: 2, x: 1 } }\ntype StaticLeft: LeftChoice { LeftChoice::Same(3, 4) }\ntype StaticRight: RightChoice { RightChoice::Same(3, 4) }\n",
@@ -640,7 +662,7 @@ fn session_publishes_checked_static_body_with_stable_const_reads() {
 
 #[test]
 fn canonical_static_lowering_uses_checked_number_add_authorization() {
-    let fixture = WorkspaceFixture::new().module("main", "type AddLiteral: Int = 1 + 2").analyze();
+    let fixture = registered_fixture().module("main", "type AddLiteral: Int = 1 + 2").analyze();
     let definition = fixture
         .analysis
         .snapshot
@@ -674,7 +696,7 @@ fn canonical_static_lowering_uses_checked_number_add_authorization() {
 
 #[test]
 fn canonical_static_lowering_rejects_unapproved_unary_operation() {
-    let fixture = WorkspaceFixture::new().module("main", "type Negative: Int = -1").analyze();
+    let fixture = registered_fixture().module("main", "type Negative: Int = -1").analyze();
     let definition = fixture
         .analysis
         .snapshot
@@ -749,7 +771,7 @@ fn symbolic_vector_identity_spread_stays_unreduced_before_reading_its_source() {
 
 #[test]
 fn static_return_control_propagates_to_root_and_stops_at_call_boundaries() {
-    let fixture = WorkspaceFixture::new()
+    let fixture = registered_fixture()
         .module(
             "main",
             r#"
@@ -956,7 +978,7 @@ type WhileNonBool: Int { while 1 { break }
     );
     source.push_str(&boolean_flag_loop("WhileShort", 2));
     source.push_str(&boolean_flag_loop("WhileLong", 64));
-    let fixture = WorkspaceFixture::new().module("main", source.as_str()).analyze();
+    let fixture = registered_fixture().module("main", source.as_str()).analyze();
 
     let evaluate = |name: &str, budget: &mut QueryBudget, cancellation: &CancellationToken, max_fuel: u64| {
         let checked = fixture
@@ -1096,7 +1118,7 @@ fn static_evaluator_resource_work_scales_and_cancellation_is_cooperative() {
     source.push_str(&long_body);
     source.push_str("}\n");
 
-    let fixture = WorkspaceFixture::new().module("main", source.as_str()).analyze();
+    let fixture = registered_fixture().module("main", source.as_str()).analyze();
     let evaluate = |name: &str, budget: &mut QueryBudget, cancellation: &CancellationToken| {
         let checked = fixture
             .analysis
@@ -1157,7 +1179,7 @@ fn static_evaluator_resource_work_scales_and_cancellation_is_cooperative() {
 }
 
 fn imported_const_input(provider_source: &str, generation: u64) -> (SemanticWorkspaceInput, ModuleIdPair) {
-    let project = ResolvedProjectId::from_raw(42);
+    let project = ResolvedProjectId::from_raw(1);
     let module_id =
         |name: &str| telos_modules::identity::ModuleId::resolved(project, ModulePath::from_components(vec![ModuleComponent::from_identifier(name).unwrap()]));
     let provider = module_id("provider");
@@ -1229,7 +1251,7 @@ fn imported_const_input(provider_source: &str, generation: u64) -> (SemanticWork
         runtime_dependencies: vec![provider.clone()],
     };
     let linked = Arc::new(LinkedProgram {
-        universe: Arc::new(ProjectUniverse::new()),
+        universe: registered_projects(),
         modules: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([
             (provider.clone(), provider_linked),
             (consumer.clone(), consumer_linked),
@@ -1273,7 +1295,7 @@ fn imported_static_body_alias_retains_canonical_const_identity() {
 }
 
 fn imported_const_expr_input(provider_source: &str, consumer_source: &str, generation: u64) -> (SemanticWorkspaceInput, ModuleIdPair) {
-    let project = ResolvedProjectId::from_raw(42);
+    let project = ResolvedProjectId::from_raw(1);
     let module_id =
         |name: &str| telos_modules::identity::ModuleId::resolved(project, ModulePath::from_components(vec![ModuleComponent::from_identifier(name).unwrap()]));
     let provider = module_id("provider");
@@ -1345,7 +1367,7 @@ fn imported_const_expr_input(provider_source: &str, consumer_source: &str, gener
         runtime_dependencies: vec![provider.clone()],
     };
     let linked = Arc::new(LinkedProgram {
-        universe: Arc::new(ProjectUniverse::new()),
+        universe: registered_projects(),
         modules: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([
             (provider.clone(), provider_linked),
             (consumer.clone(), consumer_linked),
@@ -1442,7 +1464,7 @@ fn provider_const_type_change_invalidates_importing_checked_body() {
 
 #[test]
 fn static_for_requires_its_checked_iteration_mode() {
-    let fixture = WorkspaceFixture::new()
+    let fixture = registered_fixture()
         .module("main", "type Sum: Int { let mut sum = 0\n for x in (1, 2) { sum = sum + x }\n sum }\n")
         .analyze();
     let mut body = fixture
@@ -1482,7 +1504,7 @@ fn static_for_requires_its_checked_iteration_mode() {
 
 #[test]
 fn static_for_visits_fixed_record_fields_without_enumerating_an_open_tail() {
-    let fixture = WorkspaceFixture::new()
+    let fixture = registered_fixture()
         .module(
             "main",
             "type Open = { first: Int, second: Bool, ... }\n\
@@ -1619,7 +1641,7 @@ type ConformsMarkerTrue: Bool = Conforms<Int, MarkerTrait>
 type ConformsMarkerFalse: Bool = Conforms<String, MarkerTrait>
 "#;
 
-    let fixture = WorkspaceFixture::new().module("main", source).analyze();
+    let fixture = registered_fixture().module("main", source).analyze();
 
     let evaluate_int = |name: &str| -> i64 {
         let checked = fixture
@@ -1713,7 +1735,7 @@ type ConformsMarkerFalse: Bool = Conforms<String, MarkerTrait>
 
 #[test]
 fn static_for_visits_only_projected_data_values_and_types() {
-    let fixture = WorkspaceFixture::new()
+    let fixture = registered_fixture()
         .module(
             "main",
             r#"
@@ -1766,7 +1788,7 @@ type RecordSum: Int {
 
 #[test]
 fn static_kinded_join_requires_every_normal_branch_to_produce_a_term() {
-    let fixture = WorkspaceFixture::new()
+    let fixture = registered_fixture()
         .module(
             "main",
             r#"
@@ -1792,7 +1814,7 @@ type Abrupt<B: Bool>: Type { if B { return Int } else { String } }
 
 #[test]
 fn static_kinded_match_join_requires_every_normal_arm_to_produce_a_term() {
-    let fixture = WorkspaceFixture::new()
+    let fixture = registered_fixture()
         .module(
             "main",
             r#"
@@ -1842,7 +1864,7 @@ type AbruptMatch<F: Flag>: Type {
 
 #[test]
 fn static_value_domain_annotations_and_computed_applications_behave_canonically() {
-    let fixture = WorkspaceFixture::new()
+    let fixture = registered_fixture()
         .module(
             "main",
             r#"
@@ -1912,7 +1934,7 @@ const laneStr: WithValueLaneInKinded<false> = "s"
 
 #[test]
 fn static_value_domain_annotations_reject_mismatched_values_and_types() {
-    let fixture = WorkspaceFixture::new()
+    let fixture = registered_fixture()
         .module(
             "main",
             r#"
@@ -1947,7 +1969,7 @@ const badUnbound: Select<missing_const> = 1
 
 #[test]
 fn static_higher_kinded_joins_and_unreachable_braceless_branches_lower_cleanly() {
-    let fixture = WorkspaceFixture::new()
+    let fixture = registered_fixture()
         .module(
             "main",
             r#"
@@ -2039,7 +2061,7 @@ fn static_value_domain_annotation_invalidates_when_provider_const_changes() {
 
 #[test]
 fn static_native_proper_type_relations_reduce_to_boolean_values() {
-    let fixture = WorkspaceFixture::new()
+    let fixture = registered_fixture()
         .module(
             "main",
             r#"
@@ -2137,7 +2159,7 @@ const unionAbsorbed: Bool = IsEq<Dog | Animal, Animal>
 
 #[test]
 fn static_native_general_type_form_equality_and_hash_are_semantic() {
-    let fixture = WorkspaceFixture::new()
+    let fixture = registered_fixture()
         .module(
             "main",
             r#"
@@ -2203,7 +2225,7 @@ const constructorHash: Bool = List.hash == List.hash
 fn type_form_identity_static_definitions_lower_and_execute_portably() {
     use telos_semantic::static_definition::{OperationalNode, StaticBinaryOp, StaticUnaryOp};
 
-    let fixture = WorkspaceFixture::new()
+    let fixture = registered_fixture()
         .module(
             "main",
             r#"
@@ -2328,7 +2350,7 @@ type FormHash<A: Type>: Int { A.hash }
 
 #[test]
 fn static_type_union_lowers_and_preserves_lub_semantics() {
-    let fixture = WorkspaceFixture::new()
+    let fixture = registered_fixture()
         .module(
             "main",
             r#"
@@ -2428,7 +2450,7 @@ type Join<A: Type, B: Type>: Type { A | B }
 
 #[test]
 fn static_type_intersection_lowers_and_preserves_glb_semantics() {
-    let fixture = WorkspaceFixture::new()
+    let fixture = registered_fixture()
         .module(
             "main",
             r#"
@@ -2527,7 +2549,7 @@ type Meet<A: Type, B: Type>: Type { A & B }
 
 #[test]
 fn static_type_value_local_flows_back_to_kinded_result() {
-    let fixture = WorkspaceFixture::new()
+    let fixture = registered_fixture()
         .module(
             "main",
             r#"
@@ -2596,7 +2618,7 @@ type Select<A: Type, B: Type>: Type {
 
 #[test]
 fn user_defined_equality_is_not_intercepted_as_type_form_identity() {
-    let fixture = WorkspaceFixture::new()
+    let fixture = registered_fixture()
         .module(
             "main",
             r#"
@@ -2684,7 +2706,7 @@ class Kernel {
 
 #[test]
 fn canonical_baseline_publishes_proper_type_native_members() {
-    let fixture = WorkspaceFixture::new()
+    let fixture = registered_fixture()
         .module(
             "main",
             r#"
