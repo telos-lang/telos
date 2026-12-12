@@ -114,13 +114,17 @@ pub(crate) fn local_reads(analysis: &CallableAnalysis, parameters: usize) -> Opt
         if tail.len() != 3 { return None; }
     }
     tail.sort_unstable_by_key(|expr| expr.range.start);
+    // A flow join advances every binding revision, including immutable
+    // parameters and locals. This profile permits exactly one terminal
+    // join and proves both instruction paths contain reads only.
+    let final_version = if conditional { 1 } else { 0 };
     let mut slots = std::collections::BTreeMap::new();
     for binding in analysis.bindings.values().filter(|b| b.parameter.is_none()
         && matches!(analysis.binding_origins.get(&b.binding), Some(telos_semantic::checker::analysis::CallableBindingOrigin::BodyLocal))) {
         if binding.range.start < analysis.body_range.start || binding.range.end > end { continue; }
         let index = calls.partition_point(|call| call.range.end <= binding.range.start);
         if index >= calls.len() || binding.range.end > calls[index].range.start { continue; }
-        if binding.mutable || binding.version != 0 || slots.insert(index, binding.binding).is_some() {
+        if binding.mutable || binding.version != final_version || slots.insert(index, binding.binding).is_some() {
             return None;
         }
     }
@@ -137,7 +141,7 @@ pub(crate) fn local_reads(analysis: &CallableAnalysis, parameters: usize) -> Opt
         let slot = if condition {
             let binding = declared;
             let parameter = binding.parameter.as_ref()?;
-            if parameter.callable != analysis.callable || binding.mutable || binding.version != 0
+            if parameter.callable != analysis.callable || binding.mutable || binding.version != final_version
                 || parameter.index as usize >= parameters { return None; }
             u16::try_from(parameter.index.checked_add(1)?).ok()?
         } else {

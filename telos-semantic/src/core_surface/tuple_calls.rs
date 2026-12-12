@@ -804,7 +804,9 @@ fn validate_tuple_at_publication_obligations(snapshot: &crate::SemanticSnapshot)
             let Some(binding) = expr.binding_read.and_then(|id| analysis.bindings.get(&id)) else { return false };
             let Some(parameter) = &binding.parameter else { return false };
             let Some(bound) = supported.get(parameter.index as usize).copied().flatten() else { return false };
-            parameter.callable == *owner && !binding.mutable && binding.version == 0
+            // A final flow join increments the binding version even for
+            // immutable parameters. It cannot erase a publication obligation.
+            parameter.callable == *owner && !binding.mutable
                 && binding.declared_type() == Some(bound) && expr.knowledge.ty() == Some(bound)
         }).collect();
         reads.sort_unstable_by_key(|expr| expr.range.start);
