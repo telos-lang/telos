@@ -1073,8 +1073,10 @@ fn validate_tuple_projection_sites(
             if !flow.proves(ip, 0, *receiver) {
                 let producer = flow.producer(ip, 0);
                 let actual = producer.and_then(|producer| flow.expression(producer));
+                let start = ip.saturating_sub(8);
                 let detail = format!(
-                    "actual receiver producer does not match the checked projection receiver: producer={producer:?}, actual={actual:?}, expected={receiver:?}"
+                    "actual receiver producer does not match the checked projection receiver: producer={producer:?}, actual={actual:?}, expected={receiver:?}, code={:?}",
+                    &prototype.code[start..=ip]
                 );
                 return Err(issue(ip, &detail));
             }
