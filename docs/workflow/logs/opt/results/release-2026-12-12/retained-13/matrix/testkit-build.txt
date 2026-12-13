@@ -1,0 +1,20 @@
+built testkit 0.1.0 -> /var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-ohw_e7x9/target/testkit-0.1.0.telosc
+
+        1.79 real         1.64 user         0.09 sys
+           781942784  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               50383  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  48  voluntary context switches
+                 193  involuntary context switches
+         19712532424  instructions retired
+          5410442607  cycles elapsed
+           607781872  peak memory footprint

@@ -1,0 +1,212 @@
+   Compiling serde_core v1.0.228
+   Compiling thiserror v2.0.12
+   Compiling num-traits v0.2.19
+   Compiling zmij v1.0.23
+   Compiling memchr v2.7.5
+   Compiling utf8parse v0.2.2
+   Compiling telos-common v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-common)
+   Compiling cfg-if v1.0.4
+   Compiling itoa v1.0.18
+   Compiling anstyle-parse v0.2.7
+   Compiling libc v0.2.174
+   Compiling hashbrown v0.15.4
+   Compiling num-integer v0.1.46
+   Compiling is_terminal_polyfill v1.70.1
+   Compiling anstyle-query v1.1.3
+   Compiling equivalent v1.0.2
+   Compiling colorchoice v1.0.4
+   Compiling anstyle v1.0.11
+   Compiling indexmap v2.10.0
+   Compiling num-bigint v0.4.8
+   Compiling anstream v0.6.19
+   Compiling typenum v1.20.1
+   Compiling strsim v0.11.1
+   Compiling winnow v0.7.15
+   Compiling constant_time_eq v0.4.2
+   Compiling serde v1.0.228
+   Compiling serde_json v1.0.150
+   Compiling clap_lex v0.7.5
+   Compiling arrayvec v0.7.8
+   Compiling bitflags v2.9.1
+   Compiling toml_datetime v0.6.11
+   Compiling serde_spanned v0.6.9
+   Compiling toml_write v0.1.2
+   Compiling telos-type-meta v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-type-meta)
+   Compiling blake3 v1.8.7
+   Compiling clap_builder v4.5.42
+   Compiling toml_edit v0.22.27
+   Compiling bitmaps v2.1.0
+   Compiling telos-modules v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-modules)
+   Compiling errno v0.3.13
+   Compiling telos-native-meta v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-native-meta)
+   Compiling telos-ast v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-ast)
+   Compiling rand_core v0.6.4
+   Compiling rand_xoshiro v0.6.0
+   Compiling toml v0.8.23
+   Compiling rustix v1.0.8
+   Compiling clap v4.5.42
+   Compiling getrandom v0.3.3
+   Compiling sized-chunks v0.6.5
+   Compiling semver v1.0.28
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-compiler-artifact)
+   Compiling fastrand v2.4.1
+   Compiling once_cell v1.21.4
+   Compiling unicode-width v0.2.1
+   Compiling telos-diagnostics v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-diagnostics)
+   Compiling tempfile v3.23.0
+   Compiling im v15.1.0
+   Compiling telos-doc v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-doc)
+   Compiling telos-native-surface v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-native-surface)
+   Compiling telos-observability v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-observability)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-semantic)
+warning: unused import: `SymbolLiteralKind`
+  --> telos-semantic/src/checker/expression.rs:42:45
+   |
+42 |     SetPropertyExpr, Statement, SymbolExpr, SymbolLiteralKind, TupleLiteralEntry, TypeAnnotation, TypeAnnotationExpr, UnaryExpr, Una...
+   |                                             ^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `query_bootstrap_trait_header_with_dependencies`, `query_field_signature_with_inputs`, and `query_static_definition`
+  --> telos-semantic/src/session.rs:21:110
+   |
+21 | ...tstrap_declaration_surface, query_bootstrap_hierarchy_edge, query_bootstrap_trait_header_with_dependencies,
+   |                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+24 | ...ry_enum_requirements, query_field_signature_with_inputs, query_hierarchy_edge, query_linked_interface,
+   |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+25 | ...structure, query_static_case_signature, query_static_definition,
+   |                                            ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused variable: `id`
+    --> telos-semantic/src/artifact/export.rs:2605:14
+     |
+2605 |         for (id, expression) in &analysis.expressions {
+     |              ^^ help: if this is intentional, prefix it with an underscore: `_id`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `member`
+    --> telos-semantic/src/session.rs:7920:18
+     |
+7920 |             for (member, identity) in class_def
+     |                  ^^^^^^ help: if this is intentional, prefix it with an underscore: `_member`
+
+warning: unused variable: `module`
+     --> telos-semantic/src/session.rs:12497:14
+      |
+12497 |         for (module, shard) in &self.semantic_structure_shards {
+      |              ^^^^^^ help: if this is intentional, prefix it with an underscore: `_module`
+
+warning: type `PortableSemanticObservation` is more private than the item `CheckedBodyDependencyFrontier::observations`
+   --> telos-semantic/src/artifact/export/checked_body_frontier.rs:240:5
+    |
+240 |     pub(super) observations: Box<[PortableSemanticObservation]>,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ field `CheckedBodyDependencyFrontier::observations` is reachable at visibility `pub(in crate::artifact::export)`
+    |
+note: but type `PortableSemanticObservation` is only usable at visibility `pub(self)`
+   --> telos-semantic/src/artifact/export/checked_body_frontier.rs:232:1
+    |
+232 | struct PortableSemanticObservation {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: method `contracts` is never used
+  --> telos-semantic/src/artifact/callable_import.rs:53:19
+   |
+39 | impl ImportedCallableAuthority {
+   | ------------------------------ method in this implementation
+...
+53 |     pub(crate) fn contracts(&self) -> impl Iterator<Item = (&CallableId, &CallableDeclarationContract)> {
+   |                   ^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `has_record_row_parameters` is never used
+    --> telos-semantic/src/checker/call.rs:2472:8
+     |
+2463 | impl<'a> GenericApplicationDomains<'a> {
+     | -------------------------------------- method in this implementation
+...
+2472 |     fn has_record_row_parameters(&self, ctx: &CheckingContext<'_>) -> bool {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `project_tuple_elements` is never used
+  --> telos-semantic/src/checker/composition.rs:92:15
+   |
+92 | pub(crate) fn project_tuple_elements(store: &TypeStore, knowledge: &TypeKnowledge) -> Result<Vec<TypeKnowledge>, TypeKnowledge> {
+   |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax` is never used
+   --> telos-semantic/src/checker/declaration_signature.rs:998:15
+    |
+998 | pub(crate) fn semantic_signature_for_syntax(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax_with_resolver` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1015:15
+     |
+1015 | pub(crate) fn semantic_signature_for_syntax_with_resolver(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax_with_owner` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1067:15
+     |
+1067 | pub(crate) fn semantic_signature_for_syntax_with_owner(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_member` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1731:15
+     |
+1731 | pub(crate) fn semantic_signature_for_member(ctx: &mut CheckingContext<'_>, owner: &DeclarationId, member: &ClassMember) -> Option<...
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `qualify_detached_callable_body_in_shadow_receiver` is never used
+    --> telos-semantic/src/db/query.rs:7172:15
+     |
+7172 | pub(crate) fn qualify_detached_callable_body_in_shadow_receiver(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `source_enum_signature_dependencies_ready` is never used
+     --> telos-semantic/src/session.rs:17150:4
+      |
+17150 | fn source_enum_signature_dependencies_ready(
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `owned_len` is never used
+    --> telos-semantic/src/signature.rs:1065:19
+     |
+1023 | impl<T: CallableTableEntry> CallableIndexedTable<T> {
+     | --------------------------------------------------- method in this implementation
+...
+1065 |     pub(crate) fn owned_len(&self) -> usize {
+     |                   ^^^^^^^^^
+
+warning: methods `intern_tuple_residual_node` and `intern_tuple_static_values` are never used
+    --> telos-semantic/src/static_eval/machine.rs:2433:19
+     |
+1162 | impl<'a> StaticEvaluator<'a> {
+     | ---------------------------- methods in this implementation
+...
+2433 |     pub(crate) fn intern_tuple_residual_node(&mut self, elements: Box<[StaticEvalTerm]>, result_type: TypeId) -> Result<StaticResi...
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+2465 |     pub(crate) fn intern_tuple_static_values(&mut self, elements: Vec<StaticValueRef>) -> Result<StaticValueRef, Stop> {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `telos-semantic` (lib test) generated 17 warnings (run `cargo fix --lib -p telos-semantic --tests` to apply 5 suggestions)
+    Finished `test` profile [unoptimized] target(s) in 1m 35s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/telos_semantic-f3a26ca30be210ff)
+
+running 8 tests
+test db::transaction_tests::commit_keeps_candidate_database_roots ... ok
+test db::transaction_tests::detached_observation_validation_distinguishes_current_stale_and_unavailable_authority ... ok
+test db::transaction_tests::recorded_publication_preserves_validation_and_error_precedence ... ok
+test db::transaction_tests::product_owned_diagnostics_retire_with_their_query ... ok
+test db::transaction_tests::publication_changes_distinguish_equal_replacements_and_same_revision_transitions ... ok
+test db::transaction_tests::rollback_restores_query_products_dependencies_indexes_revision_and_scheduler ... ok
+test db::transaction_tests::observed_blocked_state_retains_wakeup_dependencies ... ok
+test db::transaction_tests::same_revision_changes_revoke_transitive_validation_without_eviction ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 840 filtered out; finished in 0.01s
+

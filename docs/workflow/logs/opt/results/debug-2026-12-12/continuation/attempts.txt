@@ -1,0 +1,7 @@
+ecom-cold 0 30571.372 {'package.vm_create': [3, 2395.548], 'callable_body.checker': [1186, 7171.438], 'callable_body.post_checker': [1186, 1533.553], 'artifact.admission.decode': [8, 213.542], 'artifact.admission.semantic_generation': [8, 1402.809]}
+ecom-warm 0 12754.009 {'package.vm_create': [0, 0.0], 'callable_body.checker': [362, 2955.432], 'callable_body.post_checker': [362, 760.107], 'artifact.admission.decode': [7, 217.406], 'artifact.admission.semantic_generation': [7, 1608.201]}
+cli-cold 65 9060.926 {'package.vm_create': [0, 0.0], 'callable_body.checker': [263, 4008.663], 'callable_body.post_checker': [263, 395.001], 'artifact.admission.decode': [0, 0.0], 'artifact.admission.semantic_generation': [0, 0.0]}
+measure-cold 0 6678.05 {'package.vm_create': [0, 0.0], 'callable_body.checker': [358, 605.245], 'callable_body.post_checker': [358, 321.972], 'artifact.admission.decode': [0, 0.0], 'artifact.admission.semantic_generation': [0, 0.0]}
+measure-warm 0 6012.583 {'package.vm_create': [0, 0.0], 'callable_body.checker': [358, 545.461], 'callable_body.post_checker': [358, 286.947], 'artifact.admission.decode': [0, 0.0], 'artifact.admission.semantic_generation': [0, 0.0]}
+weave-composable-api-cold 65 11282.531 {'package.vm_create': [0, 0.0], 'callable_body.checker': [907, 4449.719], 'callable_body.post_checker': [907, 991.366], 'artifact.admission.decode': [0, 0.0], 'artifact.admission.semantic_generation': [0, 0.0]}
+Unexpected status for cli-cold, weave-composable-api-cold

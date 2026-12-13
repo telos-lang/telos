@@ -1,0 +1,20 @@
+checked layer00 0.1.0: no errors
+
+        2.33 real         2.18 user         0.13 sys
+           694321152  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               42872  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                  81  involuntary context switches
+         24099019893  instructions retired
+          7142356549  cycles elapsed
+           518832992  peak memory footprint

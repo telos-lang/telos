@@ -1,0 +1,23 @@
+ecom reference 1 release cold=0/7421.588 warm=0/2914.975 build=0/4741.348 exact=0/2050.919 after-build=0/1989.44 edit=0/2919.366 invalid=65/1699.355 revert=0/1988.826 peak_RSS 1481637888
+control reference 0 release cold=0/6178.485 warm=0/1783.142 build=0/2376.867 exact=0/1710.106 after-build=0/1704.556 edit=0/1791.09 invalid=65/1688.888 revert=0/1716.701 cold-repeat=0/6117.43 peak_RSS 1152729088
+measure reference 0 release cold=0/1731.814 warm=0/1628.726 build=0/2378.132 exact=0/1008.514 after-build=0/992.272 edit=0/1647.88 invalid=65/871.172 revert=0/993.458 peak_RSS 887668736
+cli reference 65 release cold=65/1827.995 warm=65/1758.459 build=65/1848.543 peak_RSS 777256960
+testkit reference 0 release cold=0/1259.825 warm=0/1257.766 build=0/1806.963 exact=0/952.826 after-build=0/936.563 edit=0/1268.652 invalid=65/866.197 revert=0/945.667 peak_RSS 762707968
+hypothesis reference 0 release cold=0/3048.987 warm=0/2152.274 build=0/3377.377 exact=0/1245.218 after-build=0/1214.041 edit=0/2170.397 invalid=65/1034.439 revert=0/1216.172 peak_RSS 1050918912
+state reference 0 release cold=0/1282.191 warm=0/1251.232 build=0/1867.323 exact=0/978.671 after-build=0/960.506 edit=0/1261.841 invalid=65/884.729 revert=0/963.492 peak_RSS 791904256
+weave reference 65 release cold=65/3812.711 warm=65/2937.826 build=65/3130.919 peak_RSS 1014923264
+weave-composable-api reference 65 release cold=65/2744.473 warm=65/2697.171 build=65/3067.947 peak_RSS 1119928320
+telos-parser reference 0 release cold=0/2855.582 warm=0/2807.098 build=0/5814.712 exact=0/1351.49 after-build=0/1283.21 edit=0/2791.93 invalid=65/862.171 revert=0/1261.569 peak_RSS 1534410752
+semver reference 0 release cold=0/1287.075 warm=0/1243.98 build=0/1842.262 exact=0/944.854 after-build=0/932.844 edit=0/1247.794 invalid=65/867.901 revert=0/932.6 peak_RSS 781746176
+slotmap reference 0 release cold=0/1057.188 warm=0/999.561 build=0/1290.297 exact=0/893.062 after-build=0/888.755 edit=0/1014.475 invalid=65/867.061 revert=0/889.45 peak_RSS 703135744
+exit counts {0: 64, 65: 18}
+findings 9
+cli-cold exit 65 matches reference cold diagnostic=True
+cli-warm exit 65 matches reference cold diagnostic=True
+cli-build exit 65 matches reference cold diagnostic=True
+weave-cold exit 65 matches reference cold diagnostic=True
+weave-warm exit 65 matches reference cold diagnostic=True
+weave-build exit 65 matches reference cold diagnostic=True
+weave-composable-api-cold exit 65 matches reference cold diagnostic=True
+weave-composable-api-warm exit 65 matches reference cold diagnostic=True
+weave-composable-api-build exit 65 matches reference cold diagnostic=True

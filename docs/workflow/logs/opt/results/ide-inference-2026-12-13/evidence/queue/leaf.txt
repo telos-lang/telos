@@ -1,0 +1,15 @@
+leaf baseline warm n 30 median/p95 ms
+  wall 305.71/326.12
+  to_start 154.67/155.46
+  start_to_refresh 151.33/170.60
+  refresh_to_response 0.19/0.22
+  session 1 open, first, warm median, burst ms 1106.62 309.23 310.27 353.04 whole process cpu s 3.764 burst started/cancelled/errors 2 1 1 nonempty diagnostic messages 0
+  session 2 open, first, warm median, burst ms 1140.33 298.86 302.5 361.61 whole process cpu s 3.69 burst started/cancelled/errors 2 1 1 nonempty diagnostic messages 0
+leaf candidate warm n 30 median/p95 ms
+  wall 156.64/163.72
+  to_start 14.73/15.37
+  start_to_refresh 141.66/148.81
+  refresh_to_response 0.19/0.24
+  session 1 open, first, warm median, burst ms 968.66 155.32 156.45 225.62 whole process cpu s 3.574 burst started/cancelled/errors 2 1 0 nonempty diagnostic messages 0
+  session 2 open, first, warm median, burst ms 1017.41 159.67 156.83 255.7 whole process cpu s 3.663 burst started/cancelled/errors 2 1 0 nonempty diagnostic messages 0
+median reduction ms 149.07 percent 48.76

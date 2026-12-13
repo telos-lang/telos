@@ -1,0 +1,258 @@
+{
+  "binary": "327bbb54c9b9e28c39932a48814a643b50d77daca61a7d17dbf2fe9a3b8344a9",
+  "universe": "3574271b8ee55421f75dcf127b86f2518b1771c961280ed87fe771ed266c799e",
+  "definition": "ebce004996e74b6f4e180d5a6e68024273a7e5bc59abf13adcb3f059ab47fe05",
+  "compiler_only": false,
+  "samples": [
+    {
+      "name": "ecom-cold",
+      "action": "check",
+      "exit": 1,
+      "wall_ms": 25384.212,
+      "rss_bytes": 1423605760,
+      "artifacts": {
+        "packages/hypothesis/.telos/build/debug/hypothesis-0.1.0.telosc": "292508ba5a5e4d2c0e7ce8dbac4f806b03e968b8c2c82fe55deb334145960681",
+        "packages/measure/.telos/build/debug/measure-0.1.0.telosc": "bd11dc64e71227333e05289090cca254d4ed4d8a559f8297cb6a40752904c26d",
+        "packages/testkit/.telos/build/debug/testkit-0.1.0.telosc": "186664098e1ed9ba55f0d809763df987801a9bb093858555822fec772b7bdbcb"
+      },
+      "decode": [
+        {
+          "artifact_digest": "c38d79ca366e018d30765418066ee23856ab86f6f1a296ee5dfd11421ac10d3b",
+          "bytes": "3978581",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "portable_decode": "miss"
+        },
+        {
+          "artifact_digest": "c38d79ca366e018d30765418066ee23856ab86f6f1a296ee5dfd11421ac10d3b",
+          "bytes": "3978581",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "portable_decode": "hit"
+        },
+        {
+          "artifact_digest": "c38d79ca366e018d30765418066ee23856ab86f6f1a296ee5dfd11421ac10d3b",
+          "bytes": "3978581",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "portable_decode": "hit"
+        },
+        {
+          "artifact_digest": "92a66a457404b1eb05ea14619b180ea325bda46d323224a3152231210bc82ef3",
+          "bytes": "10372582",
+          "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+          "portable_decode": "miss"
+        },
+        {
+          "artifact_digest": "856f7d203ea4b4bc22b84210830bdafaa58dd01e7e12068c12038435028bd302",
+          "bytes": "6513233",
+          "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+          "portable_decode": "miss"
+        },
+        {
+          "artifact_digest": "92a66a457404b1eb05ea14619b180ea325bda46d323224a3152231210bc82ef3",
+          "bytes": "10372582",
+          "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+          "portable_decode": "hit"
+        },
+        {
+          "artifact_digest": "856f7d203ea4b4bc22b84210830bdafaa58dd01e7e12068c12038435028bd302",
+          "bytes": "6513233",
+          "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+          "portable_decode": "hit"
+        },
+        {
+          "artifact_digest": "c38d79ca366e018d30765418066ee23856ab86f6f1a296ee5dfd11421ac10d3b",
+          "bytes": "3978581",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "portable_decode": "hit"
+        }
+      ],
+      "phases": {
+        "package.vm_create": [
+          3,
+          2096.859
+        ],
+        "callable_body.checker": [
+          1186,
+          5864.146
+        ],
+        "callable_body.post_checker": [
+          1186,
+          1221.598
+        ],
+        "artifact.admission.decode": [
+          8,
+          165.246
+        ],
+        "artifact.admission.semantic_generation": [
+          8,
+          1120.508
+        ]
+      }
+    },
+    {
+      "name": "control-cold",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 21509.804,
+      "rss_bytes": 1315880960,
+      "artifacts": {
+        "packages/hypothesis/.telos/build/debug/hypothesis-0.1.0.telosc": "5818ac3beaa9f19d02e1e4767beb68be52196d56b460d6fc68e98bf71cbb1888",
+        "packages/measure/.telos/build/debug/measure-0.1.0.telosc": "bd11dc64e71227333e05289090cca254d4ed4d8a559f8297cb6a40752904c26d",
+        "packages/testkit/.telos/build/debug/testkit-0.1.0.telosc": "a3f02aac12902834b6a3e8760b80640e6ba4c7ef4d249431d62e140bef628a82"
+      },
+      "decode": [
+        {
+          "artifact_digest": "8c3143259dc92f808759323da5be5d1cc2f58843c2fbc27474614e067bde0a76",
+          "bytes": "3978581",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "portable_decode": "miss"
+        },
+        {
+          "artifact_digest": "8c3143259dc92f808759323da5be5d1cc2f58843c2fbc27474614e067bde0a76",
+          "bytes": "3978581",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "portable_decode": "hit"
+        },
+        {
+          "artifact_digest": "8c3143259dc92f808759323da5be5d1cc2f58843c2fbc27474614e067bde0a76",
+          "bytes": "3978581",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "portable_decode": "hit"
+        },
+        {
+          "artifact_digest": "e03d0005ca9bf10dfebbd9285f34dcbe3512671553ab6aabc35d6108c601f7c2",
+          "bytes": "10372582",
+          "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+          "portable_decode": "miss"
+        },
+        {
+          "artifact_digest": "856f7d203ea4b4bc22b84210830bdafaa58dd01e7e12068c12038435028bd302",
+          "bytes": "6513233",
+          "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+          "portable_decode": "miss"
+        },
+        {
+          "artifact_digest": "e03d0005ca9bf10dfebbd9285f34dcbe3512671553ab6aabc35d6108c601f7c2",
+          "bytes": "10372582",
+          "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+          "portable_decode": "hit"
+        },
+        {
+          "artifact_digest": "856f7d203ea4b4bc22b84210830bdafaa58dd01e7e12068c12038435028bd302",
+          "bytes": "6513233",
+          "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+          "portable_decode": "hit"
+        },
+        {
+          "artifact_digest": "8c3143259dc92f808759323da5be5d1cc2f58843c2fbc27474614e067bde0a76",
+          "bytes": "3978581",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "portable_decode": "hit"
+        }
+      ],
+      "phases": {
+        "package.vm_create": [
+          3,
+          2108.293
+        ],
+        "callable_body.checker": [
+          824,
+          3943.968
+        ],
+        "callable_body.post_checker": [
+          824,
+          705.329
+        ],
+        "artifact.admission.decode": [
+          8,
+          164.913
+        ],
+        "artifact.admission.semantic_generation": [
+          8,
+          1115.152
+        ]
+      }
+    },
+    {
+      "name": "control-warm",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 5285.206,
+      "rss_bytes": 996933632,
+      "artifacts": {
+        "packages/hypothesis/.telos/build/debug/hypothesis-0.1.0.telosc": "5818ac3beaa9f19d02e1e4767beb68be52196d56b460d6fc68e98bf71cbb1888",
+        "packages/measure/.telos/build/debug/measure-0.1.0.telosc": "bd11dc64e71227333e05289090cca254d4ed4d8a559f8297cb6a40752904c26d",
+        "packages/testkit/.telos/build/debug/testkit-0.1.0.telosc": "a3f02aac12902834b6a3e8760b80640e6ba4c7ef4d249431d62e140bef628a82"
+      },
+      "decode": [
+        {
+          "artifact_digest": "8c3143259dc92f808759323da5be5d1cc2f58843c2fbc27474614e067bde0a76",
+          "bytes": "3978581",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "portable_decode": "miss"
+        },
+        {
+          "artifact_digest": "8c3143259dc92f808759323da5be5d1cc2f58843c2fbc27474614e067bde0a76",
+          "bytes": "3978581",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "portable_decode": "hit"
+        },
+        {
+          "artifact_digest": "e03d0005ca9bf10dfebbd9285f34dcbe3512671553ab6aabc35d6108c601f7c2",
+          "bytes": "10372582",
+          "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+          "portable_decode": "miss"
+        },
+        {
+          "artifact_digest": "856f7d203ea4b4bc22b84210830bdafaa58dd01e7e12068c12038435028bd302",
+          "bytes": "6513233",
+          "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+          "portable_decode": "miss"
+        },
+        {
+          "artifact_digest": "e03d0005ca9bf10dfebbd9285f34dcbe3512671553ab6aabc35d6108c601f7c2",
+          "bytes": "10372582",
+          "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+          "portable_decode": "hit"
+        },
+        {
+          "artifact_digest": "856f7d203ea4b4bc22b84210830bdafaa58dd01e7e12068c12038435028bd302",
+          "bytes": "6513233",
+          "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+          "portable_decode": "hit"
+        },
+        {
+          "artifact_digest": "8c3143259dc92f808759323da5be5d1cc2f58843c2fbc27474614e067bde0a76",
+          "bytes": "3978581",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "portable_decode": "hit"
+        }
+      ],
+      "phases": {
+        "package.vm_create": [
+          0,
+          0.0
+        ],
+        "callable_body.checker": [
+          0,
+          0.0
+        ],
+        "callable_body.post_checker": [
+          0,
+          0.0
+        ],
+        "artifact.admission.decode": [
+          7,
+          163.322
+        ],
+        "artifact.admission.semantic_generation": [
+          7,
+          1031.241
+        ]
+      }
+    }
+  ],
+  "inputs": {
+    "ecom": "5cfb11aafde1bf880ce0230df52daf7c298de98d2da6a3d410fb1b2a13f8aa2c",
+    "control": "f7f53c0c35af0d470e14784f062bcf2a2043fb0771c173e9f72a1bb2b6981ef6"
+  }
+}

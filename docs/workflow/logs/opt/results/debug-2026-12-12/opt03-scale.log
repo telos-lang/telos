@@ -1,0 +1,9 @@
+
+running 1 test
+contexts=1 fresh/scoped milliseconds: [(8.908583, 7.469417), (8.22875, 7.305916), (8.148292, 7.764917), (8.084459, 7.763209), (8.057500000000001, 7.350083000000001)]
+contexts=32 fresh/scoped milliseconds: [(255.52124999999998, 11.819125), (881.16425, 11.981375), (336.170583, 12.703834), (277.860292, 12.264334), (270.092583, 11.895292)]
+contexts=256 fresh/scoped milliseconds: [(2050.4167500000003, 43.438792), (2574.086792, 44.0725), (2268.984541, 43.587), (2111.348, 44.476541000000005), (2282.3445420000003, 69.220791)]
+test checker::context::tests::scoped_native_dispatch_debug_scale ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 841 filtered out; finished in 14.74s
+

@@ -1,0 +1,35 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 58.33s
+     Running tests/core/mod.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/core-cf7b349081dbe3ff)
+
+running 1 test
+keys loaded
+product=full phase=PackageGraphRealization count=1 elapsed_ms=0.103
+product=full phase=PackageDependencyAdmission count=1 elapsed_ms=48.033
+product=full phase=PackageCapture count=1 elapsed_ms=134.983
+product=full phase=PackageCompilerProjection count=1 elapsed_ms=15.014
+product=full phase=PackageVmCreate count=1 elapsed_ms=1465.046
+product=full phase=PackagePrefixInstall count=1 elapsed_ms=3.290
+product=full phase=PackageExecutableCapture count=1 elapsed_ms=3.872
+product=full phase=PackageExecutableValidate count=1 elapsed_ms=8.694
+product=full phase=PackageExecutableAttach count=1 elapsed_ms=0.138
+product=full phase=PackagePublicationAdmission count=1 elapsed_ms=51.065
+product=full elapsed_ms=1813.260
+product=compiler phase=PackageGraphRealization count=1 elapsed_ms=0.116
+product=compiler phase=PackageDependencyAdmission count=1 elapsed_ms=49.163
+product=compiler phase=PackageCapture count=1 elapsed_ms=131.577
+product=compiler phase=PackageCompilerProjection count=1 elapsed_ms=15.514
+product=compiler phase=PackageVmCreate count=0 elapsed_ms=0.000
+product=compiler phase=PackagePrefixInstall count=0 elapsed_ms=0.000
+product=compiler phase=PackageExecutableCapture count=0 elapsed_ms=0.000
+product=compiler phase=PackageExecutableValidate count=0 elapsed_ms=0.000
+product=compiler phase=PackageExecutableAttach count=0 elapsed_ms=0.000
+product=compiler phase=PackagePublicationAdmission count=1 elapsed_ms=49.741
+product=compiler elapsed_ms=297.238
+full_bytes=18788 compiler_bytes=16552
+test modules_plan_parity::compiler_only_library_product_parity_and_cache_isolation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1496 filtered out; finished in 6.97s
+

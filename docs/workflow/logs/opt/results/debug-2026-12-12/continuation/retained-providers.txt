@@ -1,0 +1,22 @@
+standalone-after.txt
+body 272 unique 250 repeats 22 modules 39 outside manufacturing 262
+  conformance_witness 19 summed checker ms 17.166
+  definition_backed 81 summed checker ms 177.587
+  module_function 172 summed checker ms 1101.954
+  {'accounting': 11, 'auditing': 4, 'authorization': 1, 'capability_workflow': 4, 'catalog': 4, 'cold_chain': 2, 'commands': 2, 'commercial_units': 18, 'dispatch_pricing': 6, 'documents': 7, 'events': 3, 'fiscal': 17, 'fixtures': 4, 'foundation': 16, 'generated_properties': 3, 'historical_pricing': 5, 'inventory': 7, 'literal_resolution': 3, 'logistics_measure': 4, 'manufacturing': 10, 'organization': 3, 'packaging_units': 12, 'parcel': 12, 'policies': 4, 'pricing': 3, 'procurement': 6, 'product_shapes': 5, 'production_measure': 16, 'properties': 2, 'query': 28, 'report_packs': 7, 'reporting': 2, 'repository': 8, 'returns': 1, 'sales': 10, 'schema': 6, 'simulation': 7, 'stress': 3, 'workflows': 6}
+revert 44 unique 22 repeats 22 modules 5 outside manufacturing 34
+  conformance_witness 6 summed checker ms 1.531
+  definition_backed 8 summed checker ms 15.992
+  module_function 30 summed checker ms 250.731
+  {'commercial_units': 2, 'fiscal': 4, 'manufacturing': 10, 'packaging_units': 12, 'production_measure': 16}
+standalone-stability.txt
+body 272 unique 250 repeats 22 modules 39 outside manufacturing 262
+  conformance_witness 19 summed checker ms 26.501
+  definition_backed 81 summed checker ms 242.819
+  module_function 172 summed checker ms 1342.08
+  {'accounting': 11, 'auditing': 4, 'authorization': 1, 'capability_workflow': 4, 'catalog': 4, 'cold_chain': 2, 'commands': 2, 'commercial_units': 18, 'dispatch_pricing': 6, 'documents': 7, 'events': 3, 'fiscal': 17, 'fixtures': 4, 'foundation': 16, 'generated_properties': 3, 'historical_pricing': 5, 'inventory': 7, 'literal_resolution': 3, 'logistics_measure': 4, 'manufacturing': 10, 'organization': 3, 'packaging_units': 12, 'parcel': 12, 'policies': 4, 'pricing': 3, 'procurement': 6, 'product_shapes': 5, 'production_measure': 16, 'properties': 2, 'query': 28, 'report_packs': 7, 'reporting': 2, 'repository': 8, 'returns': 1, 'sales': 10, 'schema': 6, 'simulation': 7, 'stress': 3, 'workflows': 6}
+revert 44 unique 22 repeats 22 modules 5 outside manufacturing 34
+  conformance_witness 6 summed checker ms 2.082
+  definition_backed 8 summed checker ms 19.942
+  module_function 30 summed checker ms 304.051
+  {'commercial_units': 2, 'fiscal': 4, 'manufacturing': 10, 'packaging_units': 12, 'production_measure': 16}

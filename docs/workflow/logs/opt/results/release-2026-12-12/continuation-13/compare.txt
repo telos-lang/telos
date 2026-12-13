@@ -1,0 +1,4 @@
+verified fd5085210de06a60be76cf1de7b70e327b5ff580699fd7c8db551ed9a3f2d17a
+verified 8eb8aa31bdef5d0e0fbbb9b609e7a731f324d3316f7fd5531fd053a4b90cb0f6
+82 matching commands, actions, exits, dependency inventories and root outputs
+All nine source failures match reference diagnostics. Three standalone artifacts match Ecom.

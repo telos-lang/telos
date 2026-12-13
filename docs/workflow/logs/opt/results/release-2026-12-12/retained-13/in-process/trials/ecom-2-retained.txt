@@ -1,0 +1,37 @@
+setup 811546542
+first 7379205417 Some(Initialized)
+exact 120848959 Some(Exact)
+edit 1193825917 Some(Updated)
+edited-exact 113096167 Some(Exact)
+revert 698272000 Some(Updated)
+exact 109853500 Some(Exact)
+edit 743966625 Some(Updated)
+edited-exact 103992125 Some(Exact)
+revert 698264250 Some(Updated)
+exact 109684708 Some(Exact)
+edit 769698167 Some(Updated)
+edited-exact 115596208 Some(Exact)
+revert 788868208 Some(Updated)
+exact 110162792 Some(Exact)
+edit 708552083 Some(Updated)
+edited-exact 106247833 Some(Exact)
+revert 679131958 Some(Updated)
+teardown 106572917
+       15.52 real        12.85 user         1.06 sys
+          1467514880  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               95790  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                1172  voluntary context switches
+               20357  involuntary context switches
+        136617384277  instructions retired
+         43338625503  cycles elapsed
+           841025000  peak memory footprint

@@ -1,0 +1,20 @@
+built telos-parser 0.1.0 -> /var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-0dg6la1y/target/telos_parser-0.1.0.telosc
+
+        1.28 real         1.19 user         0.07 sys
+           830570496  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               51111  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   8  voluntary context switches
+                 145  involuntary context switches
+         14775503357  instructions retired
+          4046113843  cycles elapsed
+           669074440  peak memory footprint

@@ -1,0 +1,26 @@
+
+error[type.tuple.invalid_projection]: Tuple projection requires a guaranteed component at one fixed lane and index
+   +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-yd7j72eg/source/packages/weave/src/support/lru.telos:99:36]
+99 |       _entries.remove(first.unwrap.key)
+   :                                    ---
+   :                                    `-- Tuple projection requires a guaranteed component at one fixed lane and index
+   `----
+  context: while building `weave`; phase: semantic analysis
+       22.62 real        18.53 user         1.36 sys
+           760119296  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              204908  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 342  voluntary context switches
+               53167  involuntary context switches
+        130857536503  instructions retired
+         56371557934  cycles elapsed
+           890078408  peak memory footprint

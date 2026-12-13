@@ -1,0 +1,20 @@
+built measure 0.1.0 -> /var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-xqr0gnwk/target/measure-0.1.0.telosc
+
+        2.37 real         2.18 user         0.12 sys
+           887668736  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               59142  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  54  voluntary context switches
+                 756  involuntary context switches
+         25560548996  instructions retired
+          7373072574  cycles elapsed
+           685999112  peak memory footprint

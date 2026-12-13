@@ -1,0 +1,79 @@
+{
+  "binary": "2f99b3431d62da6da875632b6498fc5472580528c5c48f9067a83c3f1627844c",
+  "package": "ecom",
+  "completed": false,
+  "samples": [
+    {
+      "phase": "open",
+      "index": 0,
+      "version": 1,
+      "expected": ": Int",
+      "text_sha": "9514a7ec2379a0332c2f85d7eb411d51e31afdccd6270480c1c6369996f9f745"
+    }
+  ],
+  "fixture": {
+    "path": "examples/ecom/src/manufacturing.telos",
+    "file_sha": "cc425d5fec6aa8a735e539accd7903d5a9915ea432b385e9a3806fdd4e14f37f",
+    "position": {
+      "line": 22,
+      "character": 15
+    }
+  },
+  "inventory": "5cfb11aafde1bf880ce0230df52daf7c298de98d2da6a3d410fb1b2a13f8aa2c",
+  "last_events": [
+    [
+      "diagnostics",
+      [
+        1,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        1,
+        0
+      ]
+    ],
+    [
+      "workspace.session.started",
+      2
+    ],
+    [
+      "error",
+      "workspace scan semantic publication failed: Semantic(Failed(\"linked module prerequisite is missing for semantic source ModuleId { project: Universe, path: any }\"))"
+    ],
+    [
+      "error",
+      "workspace scan semantic publication failed: Semantic(Failed(\"failed to build unlinked interface: ExposeOutsidePackage(CopyRange { start: 598, end: 611 })\"))"
+    ],
+    [
+      "error",
+      "workspace scan semantic publication failed: Semantic(Failed(\"failed to build unlinked interface: ExposeOutsidePackage(CopyRange { start: 442, end: 454 })\"))"
+    ],
+    [
+      "error",
+      "workspace scan semantic publication failed: Semantic(Failed(\"failed to build unlinked interface: ExposeOutsidePackage(CopyRange { start: 442, end: 454 })\"))"
+    ],
+    [
+      "error",
+      "workspace scan semantic publication failed: Semantic(Failed(\"failed to build unlinked interface: ExposeOutsidePackage(CopyRange { start: 442, end: 454 })\"))"
+    ],
+    [
+      "semantic.batch.started",
+      2
+    ],
+    [
+      "error",
+      "module mutation application failed: Semantic(Failed(\"failed to build unlinked interface: ExposeOutsidePackage(CopyRange { start: 442, end: 454 })\"))"
+    ],
+    [
+      "semantic.batch.error",
+      2
+    ],
+    [
+      "semantic.batch.cancelled",
+      2
+    ]
+  ]
+}

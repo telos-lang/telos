@@ -1,0 +1,1009 @@
+{
+  "binary": "fda914555be2401ad3d55cb3b5a5d709dffda0c6a61fc0510a1bf67248f541d3",
+  "package": "siblings",
+  "completed": true,
+  "samples": [
+    {
+      "phase": "open",
+      "index": 0,
+      "version": 1,
+      "expected": ": Int",
+      "text_sha": "0014a57fbcaaaa96ac645c9840e0cc5d8e4e275728dc39bed8d9cb9d6de979f7",
+      "label": ": Int",
+      "wall_ms": 1041.86625,
+      "refresh_ms": 1041.597875,
+      "after_refresh_ms": 0.268375,
+      "events": [
+        [
+          0.422,
+          "diagnostics",
+          [
+            1,
+            0
+          ]
+        ],
+        [
+          321.012,
+          "workspace.session.started",
+          2
+        ],
+        [
+          826.837,
+          "diagnostics",
+          [
+            1,
+            0
+          ]
+        ],
+        [
+          826.859,
+          "refresh",
+          null
+        ],
+        [
+          843.654,
+          "semantic.batch.started",
+          2
+        ],
+        [
+          1041.537,
+          "diagnostics",
+          [
+            1,
+            0
+          ]
+        ],
+        [
+          1041.578,
+          "snapshot.published",
+          2
+        ],
+        [
+          1041.598,
+          "refresh",
+          null
+        ]
+      ]
+    },
+    {
+      "phase": "edit",
+      "index": 1,
+      "version": 2,
+      "expected": ": Bool",
+      "text_sha": "2f6be0c510e20507ecc308fd96b1655558ac83c88c3fc060b91ea405de2a53d1",
+      "label": ": Bool",
+      "wall_ms": 168.478417,
+      "refresh_ms": 168.156917,
+      "after_refresh_ms": 0.3215,
+      "events": [
+        [
+          0.371,
+          "diagnostics",
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          16.322,
+          "semantic.batch.started",
+          3
+        ],
+        [
+          168.125,
+          "diagnostics",
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          168.157,
+          "refresh",
+          null
+        ],
+        [
+          168.17,
+          "snapshot.published",
+          3
+        ]
+      ]
+    },
+    {
+      "phase": "edit",
+      "index": 2,
+      "version": 3,
+      "expected": ": Int",
+      "text_sha": "d8b88e6748beb0ce21ba947ce48133fb3d3291d0e1c7d7de4fa4105a889a2849",
+      "label": ": Int",
+      "wall_ms": 169.552708,
+      "refresh_ms": 169.247458,
+      "after_refresh_ms": 0.30525,
+      "events": [
+        [
+          0.325,
+          "diagnostics",
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          15.419,
+          "semantic.batch.started",
+          4
+        ],
+        [
+          169.219,
+          "diagnostics",
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          169.247,
+          "refresh",
+          null
+        ],
+        [
+          169.26,
+          "snapshot.published",
+          4
+        ]
+      ]
+    },
+    {
+      "phase": "edit",
+      "index": 3,
+      "version": 4,
+      "expected": ": Bool",
+      "text_sha": "85cc4edfa4739721d8a4031bbc2adef1393f7ae6b5367c94872c449bf4dc1d48",
+      "label": ": Bool",
+      "wall_ms": 167.064167,
+      "refresh_ms": 166.757334,
+      "after_refresh_ms": 0.306833,
+      "events": [
+        [
+          0.298,
+          "diagnostics",
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          15.483,
+          "semantic.batch.started",
+          5
+        ],
+        [
+          166.708,
+          "diagnostics",
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          166.741,
+          "snapshot.published",
+          5
+        ],
+        [
+          166.757,
+          "refresh",
+          null
+        ]
+      ]
+    },
+    {
+      "phase": "edit",
+      "index": 4,
+      "version": 5,
+      "expected": ": Int",
+      "text_sha": "e422bd45525b91df76c35736d59db4533cd94b2490b382fa116372b93ce15e32",
+      "label": ": Int",
+      "wall_ms": 169.442458,
+      "refresh_ms": 169.126083,
+      "after_refresh_ms": 0.316375,
+      "events": [
+        [
+          0.307,
+          "diagnostics",
+          [
+            5,
+            0
+          ]
+        ],
+        [
+          15.539,
+          "semantic.batch.started",
+          6
+        ],
+        [
+          169.044,
+          "diagnostics",
+          [
+            5,
+            0
+          ]
+        ],
+        [
+          169.126,
+          "refresh",
+          null
+        ],
+        [
+          169.147,
+          "snapshot.published",
+          6
+        ]
+      ]
+    },
+    {
+      "phase": "edit",
+      "index": 5,
+      "version": 6,
+      "expected": ": Bool",
+      "text_sha": "1a849dab8a12cf9d0bbb281c183da7c67f99a5f72147cdfab16ea7ed6c0d9f7d",
+      "label": ": Bool",
+      "wall_ms": 161.8155,
+      "refresh_ms": 161.507292,
+      "after_refresh_ms": 0.308208,
+      "events": [
+        [
+          0.332,
+          "diagnostics",
+          [
+            6,
+            0
+          ]
+        ],
+        [
+          12.759,
+          "semantic.batch.started",
+          7
+        ],
+        [
+          161.477,
+          "diagnostics",
+          [
+            6,
+            0
+          ]
+        ],
+        [
+          161.507,
+          "refresh",
+          null
+        ],
+        [
+          161.521,
+          "snapshot.published",
+          7
+        ]
+      ]
+    },
+    {
+      "phase": "edit",
+      "index": 6,
+      "version": 7,
+      "expected": ": Int",
+      "text_sha": "d9c247ae88217791135ee0e8a1a3fd21cb7ca1f7fbeaf9e13920a3885c3e8ee0",
+      "label": ": Int",
+      "wall_ms": 168.736041,
+      "refresh_ms": 168.411291,
+      "after_refresh_ms": 0.32475,
+      "events": [
+        [
+          0.32,
+          "diagnostics",
+          [
+            7,
+            0
+          ]
+        ],
+        [
+          15.488,
+          "semantic.batch.started",
+          8
+        ],
+        [
+          168.383,
+          "diagnostics",
+          [
+            7,
+            0
+          ]
+        ],
+        [
+          168.411,
+          "refresh",
+          null
+        ],
+        [
+          168.424,
+          "snapshot.published",
+          8
+        ]
+      ]
+    },
+    {
+      "phase": "edit",
+      "index": 7,
+      "version": 8,
+      "expected": ": Bool",
+      "text_sha": "8c7ec450bc6c8c9500059062ad8fb20a9c5703cda700826b14435b6b208ee226",
+      "label": ": Bool",
+      "wall_ms": 165.392541,
+      "refresh_ms": 165.100625,
+      "after_refresh_ms": 0.291916,
+      "events": [
+        [
+          0.394,
+          "diagnostics",
+          [
+            8,
+            0
+          ]
+        ],
+        [
+          13.116,
+          "semantic.batch.started",
+          9
+        ],
+        [
+          165.029,
+          "diagnostics",
+          [
+            8,
+            0
+          ]
+        ],
+        [
+          165.101,
+          "refresh",
+          null
+        ],
+        [
+          165.12,
+          "snapshot.published",
+          9
+        ]
+      ]
+    },
+    {
+      "phase": "edit",
+      "index": 8,
+      "version": 9,
+      "expected": ": Int",
+      "text_sha": "dcd8dd0b79a9eb7399155d593e6015365cae668163f93ed23b6da8340cf378ab",
+      "label": ": Int",
+      "wall_ms": 168.229584,
+      "refresh_ms": 167.926459,
+      "after_refresh_ms": 0.303125,
+      "events": [
+        [
+          0.328,
+          "diagnostics",
+          [
+            9,
+            0
+          ]
+        ],
+        [
+          15.518,
+          "semantic.batch.started",
+          10
+        ],
+        [
+          167.896,
+          "diagnostics",
+          [
+            9,
+            0
+          ]
+        ],
+        [
+          167.926,
+          "refresh",
+          null
+        ],
+        [
+          167.94,
+          "snapshot.published",
+          10
+        ]
+      ]
+    },
+    {
+      "phase": "edit",
+      "index": 9,
+      "version": 10,
+      "expected": ": Bool",
+      "text_sha": "72593cddaf282cc1034f1a70b874781ea40e7dd4ffb324654007975d770908ac",
+      "label": ": Bool",
+      "wall_ms": 196.130792,
+      "refresh_ms": 195.784042,
+      "after_refresh_ms": 0.34675,
+      "events": [
+        [
+          0.436,
+          "diagnostics",
+          [
+            10,
+            0
+          ]
+        ],
+        [
+          12.608,
+          "semantic.batch.started",
+          11
+        ],
+        [
+          195.752,
+          "diagnostics",
+          [
+            10,
+            0
+          ]
+        ],
+        [
+          195.784,
+          "refresh",
+          null
+        ],
+        [
+          195.797,
+          "snapshot.published",
+          11
+        ]
+      ]
+    },
+    {
+      "phase": "edit",
+      "index": 10,
+      "version": 11,
+      "expected": ": Int",
+      "text_sha": "3f889d572e80a47b61659c47e99c9889f3e64019c9f6c906d49eb71010537566",
+      "label": ": Int",
+      "wall_ms": 169.336917,
+      "refresh_ms": 169.055708,
+      "after_refresh_ms": 0.281209,
+      "events": [
+        [
+          0.383,
+          "diagnostics",
+          [
+            11,
+            0
+          ]
+        ],
+        [
+          15.431,
+          "semantic.batch.started",
+          12
+        ],
+        [
+          168.949,
+          "diagnostics",
+          [
+            11,
+            0
+          ]
+        ],
+        [
+          169.056,
+          "refresh",
+          null
+        ],
+        [
+          169.077,
+          "snapshot.published",
+          12
+        ]
+      ]
+    },
+    {
+      "phase": "edit",
+      "index": 11,
+      "version": 12,
+      "expected": ": Bool",
+      "text_sha": "1c04976f710fb7da9eb7bcffb27aeb01adb5cddc884881e7b7f120b543c6dff5",
+      "label": ": Bool",
+      "wall_ms": 168.546083,
+      "refresh_ms": 168.1335,
+      "after_refresh_ms": 0.412583,
+      "events": [
+        [
+          0.329,
+          "diagnostics",
+          [
+            12,
+            0
+          ]
+        ],
+        [
+          14.713,
+          "semantic.batch.started",
+          13
+        ],
+        [
+          168.106,
+          "diagnostics",
+          [
+            12,
+            0
+          ]
+        ],
+        [
+          168.133,
+          "refresh",
+          null
+        ],
+        [
+          168.145,
+          "snapshot.published",
+          13
+        ]
+      ]
+    },
+    {
+      "phase": "edit",
+      "index": 12,
+      "version": 13,
+      "expected": ": Int",
+      "text_sha": "7e340db77c9e8f0ada830c472940275d981c110228adff7f17a7b67ed9dd2727",
+      "label": ": Int",
+      "wall_ms": 171.70175,
+      "refresh_ms": 171.408708,
+      "after_refresh_ms": 0.293042,
+      "events": [
+        [
+          0.374,
+          "diagnostics",
+          [
+            13,
+            0
+          ]
+        ],
+        [
+          12.866,
+          "semantic.batch.started",
+          14
+        ],
+        [
+          171.319,
+          "diagnostics",
+          [
+            13,
+            0
+          ]
+        ],
+        [
+          171.409,
+          "refresh",
+          null
+        ],
+        [
+          171.427,
+          "snapshot.published",
+          14
+        ]
+      ]
+    },
+    {
+      "phase": "edit",
+      "index": 13,
+      "version": 14,
+      "expected": ": Bool",
+      "text_sha": "440818d8434cf762c1dee1e0794b09ad128a0fed000b46a510617ce1a9e8d149",
+      "label": ": Bool",
+      "wall_ms": 169.2525,
+      "refresh_ms": 168.955917,
+      "after_refresh_ms": 0.296583,
+      "events": [
+        [
+          0.309,
+          "diagnostics",
+          [
+            14,
+            0
+          ]
+        ],
+        [
+          15.428,
+          "semantic.batch.started",
+          15
+        ],
+        [
+          168.926,
+          "diagnostics",
+          [
+            14,
+            0
+          ]
+        ],
+        [
+          168.956,
+          "refresh",
+          null
+        ],
+        [
+          168.968,
+          "snapshot.published",
+          15
+        ]
+      ]
+    },
+    {
+      "phase": "edit",
+      "index": 14,
+      "version": 15,
+      "expected": ": Int",
+      "text_sha": "e537b27bc23590e93c3938340675ee4a73d8bbd6821939b2def0fa7db8fbbc3b",
+      "label": ": Int",
+      "wall_ms": 169.283917,
+      "refresh_ms": 168.989042,
+      "after_refresh_ms": 0.294875,
+      "events": [
+        [
+          0.362,
+          "diagnostics",
+          [
+            15,
+            0
+          ]
+        ],
+        [
+          15.644,
+          "semantic.batch.started",
+          16
+        ],
+        [
+          168.961,
+          "diagnostics",
+          [
+            15,
+            0
+          ]
+        ],
+        [
+          168.989,
+          "refresh",
+          null
+        ],
+        [
+          169.001,
+          "snapshot.published",
+          16
+        ]
+      ]
+    },
+    {
+      "phase": "edit",
+      "index": 15,
+      "version": 16,
+      "expected": ": Bool",
+      "text_sha": "7dabaa76b8065758a5c405e8b151bee97ee21ab76f78ec839ecaac272f1d488c",
+      "label": ": Bool",
+      "wall_ms": 169.57175,
+      "refresh_ms": 169.201917,
+      "after_refresh_ms": 0.369833,
+      "events": [
+        [
+          0.361,
+          "diagnostics",
+          [
+            16,
+            0
+          ]
+        ],
+        [
+          12.869,
+          "semantic.batch.started",
+          17
+        ],
+        [
+          169.174,
+          "diagnostics",
+          [
+            16,
+            0
+          ]
+        ],
+        [
+          169.202,
+          "refresh",
+          null
+        ],
+        [
+          169.214,
+          "snapshot.published",
+          17
+        ]
+      ]
+    },
+    {
+      "phase": "edit",
+      "index": 16,
+      "version": 17,
+      "expected": ": Int",
+      "text_sha": "9e6813963ba3d96bc0605db31aa0b305578b251503d9e960918e09f4babc26a7",
+      "label": ": Int",
+      "wall_ms": 168.189084,
+      "refresh_ms": 167.86575,
+      "after_refresh_ms": 0.323334,
+      "events": [
+        [
+          0.406,
+          "diagnostics",
+          [
+            17,
+            0
+          ]
+        ],
+        [
+          12.847,
+          "semantic.batch.started",
+          18
+        ],
+        [
+          167.759,
+          "diagnostics",
+          [
+            17,
+            0
+          ]
+        ],
+        [
+          167.866,
+          "refresh",
+          null
+        ],
+        [
+          167.889,
+          "snapshot.published",
+          18
+        ]
+      ]
+    },
+    {
+      "phase": "burst",
+      "index": 17,
+      "version": 27,
+      "expected": ": Bool",
+      "text_sha": "e28a57443415f22365c13de732b4e57f6e4ef9fd3cd2ebb5ef26ac6d9baf3610",
+      "label": ": Bool",
+      "wall_ms": 222.91925,
+      "refresh_ms": 222.623625,
+      "after_refresh_ms": 0.295625,
+      "events": [
+        [
+          -52.434,
+          "diagnostics",
+          [
+            18,
+            0
+          ]
+        ],
+        [
+          -47.343,
+          "diagnostics",
+          [
+            19,
+            0
+          ]
+        ],
+        [
+          -41.473,
+          "diagnostics",
+          [
+            20,
+            0
+          ]
+        ],
+        [
+          -40.126,
+          "semantic.batch.started",
+          21
+        ],
+        [
+          -35.964,
+          "diagnostics",
+          [
+            21,
+            0
+          ]
+        ],
+        [
+          -29.579,
+          "diagnostics",
+          [
+            22,
+            0
+          ]
+        ],
+        [
+          -23.687,
+          "diagnostics",
+          [
+            23,
+            0
+          ]
+        ],
+        [
+          -17.777,
+          "diagnostics",
+          [
+            24,
+            0
+          ]
+        ],
+        [
+          -12.387,
+          "diagnostics",
+          [
+            25,
+            0
+          ]
+        ],
+        [
+          -5.739,
+          "diagnostics",
+          [
+            26,
+            0
+          ]
+        ],
+        [
+          0.385,
+          "diagnostics",
+          [
+            27,
+            0
+          ]
+        ],
+        [
+          54.69,
+          "semantic.batch.cancelled",
+          21
+        ],
+        [
+          68.378,
+          "semantic.batch.started",
+          28
+        ],
+        [
+          222.597,
+          "diagnostics",
+          [
+            27,
+            0
+          ]
+        ],
+        [
+          222.624,
+          "refresh",
+          null
+        ],
+        [
+          222.636,
+          "snapshot.published",
+          28
+        ]
+      ]
+    }
+  ],
+  "fixture": {
+    "path": "leaf.telos",
+    "file_sha": "58707b2ddf74287bc652c744985dc549a0771e7ff295329477f7333a98c5ac89",
+    "position": {
+      "line": 2,
+      "character": 17
+    }
+  },
+  "inventory": "aaabb1475d8dc013bae01a50bb6156caa18d2d353e895763390b6645821a15d0",
+  "last_events": [
+    [
+      "diagnostics",
+      [
+        18,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        19,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        20,
+        0
+      ]
+    ],
+    [
+      "semantic.batch.started",
+      21
+    ],
+    [
+      "diagnostics",
+      [
+        21,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        22,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        23,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        24,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        25,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        26,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        27,
+        0
+      ]
+    ],
+    [
+      "semantic.batch.cancelled",
+      21
+    ],
+    [
+      "semantic.batch.started",
+      28
+    ],
+    [
+      "diagnostics",
+      [
+        27,
+        0
+      ]
+    ],
+    [
+      "refresh",
+      null
+    ],
+    [
+      "snapshot.published",
+      28
+    ]
+  ],
+  "process_cpu_s": 3.838549,
+  "returncode": 0
+}

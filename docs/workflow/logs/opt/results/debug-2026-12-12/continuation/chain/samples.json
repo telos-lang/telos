@@ -1,0 +1,691 @@
+{
+  "binary": "01b106cfce99238a53a6ea78a78df769ef65ba93d15b969466ea9b40bd8897b9",
+  "universe": "3574271b8ee55421f75dcf127b86f2518b1771c961280ed87fe771ed266c799e",
+  "runs": [
+    {
+      "name": "0-cold",
+      "depth": 0,
+      "state": "cold",
+      "decode": [],
+      "counts": {},
+      "native": 0,
+      "artifact_sizes": [],
+      "artifacts": {},
+      "rss": 705691648
+    },
+    {
+      "name": "0-warm",
+      "depth": 0,
+      "state": "warm",
+      "decode": [],
+      "counts": {},
+      "native": 0,
+      "artifact_sizes": [],
+      "artifacts": {},
+      "rss": 706150400
+    },
+    {
+      "name": "1-cold",
+      "depth": 1,
+      "state": "cold",
+      "decode": [
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "20090"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "20090"
+        }
+      ],
+      "counts": {
+        "miss": 1,
+        "hit": 1
+      },
+      "native": 2,
+      "artifact_sizes": [
+        4368
+      ],
+      "artifacts": {
+        "layer00-0.1.0.telosc": "4ea9cc968434350ea33aa18d87105a486d9e92fd0698eb2b1ecad77bebbb9b56"
+      },
+      "rss": 735313920
+    },
+    {
+      "name": "1-warm",
+      "depth": 1,
+      "state": "warm",
+      "decode": [
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "20090"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "20090"
+        }
+      ],
+      "counts": {
+        "miss": 1,
+        "hit": 1
+      },
+      "native": 2,
+      "artifact_sizes": [
+        4368
+      ],
+      "artifacts": {
+        "layer00-0.1.0.telosc": "4ea9cc968434350ea33aa18d87105a486d9e92fd0698eb2b1ecad77bebbb9b56"
+      },
+      "rss": 695615488
+    },
+    {
+      "name": "3-cold",
+      "depth": 3,
+      "state": "cold",
+      "decode": [
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "20090"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "20090"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "20090"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "40180"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "40180"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "40180"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "40180"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "40180"
+        },
+        {
+          "artifact_digest": "034c1a53ab702e56433a697a04cbe9690db19c122c618bd648487fb3b4865e84",
+          "bytes": "4368",
+          "package": "Package { package: \"layer02\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "60270"
+        },
+        {
+          "artifact_digest": "034c1a53ab702e56433a697a04cbe9690db19c122c618bd648487fb3b4865e84",
+          "bytes": "4368",
+          "package": "Package { package: \"layer02\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "60270"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "60270"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "60270"
+        }
+      ],
+      "counts": {
+        "miss": 3,
+        "hit": 9
+      },
+      "native": 12,
+      "artifact_sizes": [
+        4368,
+        4368,
+        4368
+      ],
+      "artifacts": {
+        "layer00-0.1.0.telosc": "4ea9cc968434350ea33aa18d87105a486d9e92fd0698eb2b1ecad77bebbb9b56",
+        "layer01-0.1.0.telosc": "dfe787a65ee18890182dd6366058d3ac9d2f3c2062a44c5b3167128bbd3948b3",
+        "layer02-0.1.0.telosc": "92ef2b0f79478ea852d8c5596c6df3a2f5736104cd3ac31409f49ac1ac7d5fbe"
+      },
+      "rss": 738574336
+    },
+    {
+      "name": "3-warm",
+      "depth": 3,
+      "state": "warm",
+      "decode": [
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "20090"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "20090"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "40180"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "40180"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "40180"
+        },
+        {
+          "artifact_digest": "034c1a53ab702e56433a697a04cbe9690db19c122c618bd648487fb3b4865e84",
+          "bytes": "4368",
+          "package": "Package { package: \"layer02\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "60270"
+        },
+        {
+          "artifact_digest": "034c1a53ab702e56433a697a04cbe9690db19c122c618bd648487fb3b4865e84",
+          "bytes": "4368",
+          "package": "Package { package: \"layer02\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "60270"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "60270"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "60270"
+        }
+      ],
+      "counts": {
+        "miss": 3,
+        "hit": 6
+      },
+      "native": 9,
+      "artifact_sizes": [
+        4368,
+        4368,
+        4368
+      ],
+      "artifacts": {
+        "layer00-0.1.0.telosc": "4ea9cc968434350ea33aa18d87105a486d9e92fd0698eb2b1ecad77bebbb9b56",
+        "layer01-0.1.0.telosc": "dfe787a65ee18890182dd6366058d3ac9d2f3c2062a44c5b3167128bbd3948b3",
+        "layer02-0.1.0.telosc": "92ef2b0f79478ea852d8c5596c6df3a2f5736104cd3ac31409f49ac1ac7d5fbe"
+      },
+      "rss": 703037440
+    },
+    {
+      "name": "5-cold",
+      "depth": 5,
+      "state": "cold",
+      "decode": [
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "20090"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "20090"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "20090"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "40180"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "40180"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "40180"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "40180"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "40180"
+        },
+        {
+          "artifact_digest": "034c1a53ab702e56433a697a04cbe9690db19c122c618bd648487fb3b4865e84",
+          "bytes": "4368",
+          "package": "Package { package: \"layer02\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "60270"
+        },
+        {
+          "artifact_digest": "034c1a53ab702e56433a697a04cbe9690db19c122c618bd648487fb3b4865e84",
+          "bytes": "4368",
+          "package": "Package { package: \"layer02\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "60270"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "60270"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "60270"
+        },
+        {
+          "artifact_digest": "034c1a53ab702e56433a697a04cbe9690db19c122c618bd648487fb3b4865e84",
+          "bytes": "4368",
+          "package": "Package { package: \"layer02\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "60270"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "60270"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "60270"
+        },
+        {
+          "artifact_digest": "eab31c3d366f884785131b8e5b488006cf8213da65c865968bd259cf79c534a0",
+          "bytes": "4368",
+          "package": "Package { package: \"layer03\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "80360"
+        },
+        {
+          "artifact_digest": "eab31c3d366f884785131b8e5b488006cf8213da65c865968bd259cf79c534a0",
+          "bytes": "4368",
+          "package": "Package { package: \"layer03\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "80360"
+        },
+        {
+          "artifact_digest": "034c1a53ab702e56433a697a04cbe9690db19c122c618bd648487fb3b4865e84",
+          "bytes": "4368",
+          "package": "Package { package: \"layer02\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "80360"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "80360"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "80360"
+        },
+        {
+          "artifact_digest": "eab31c3d366f884785131b8e5b488006cf8213da65c865968bd259cf79c534a0",
+          "bytes": "4368",
+          "package": "Package { package: \"layer03\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "80360"
+        },
+        {
+          "artifact_digest": "034c1a53ab702e56433a697a04cbe9690db19c122c618bd648487fb3b4865e84",
+          "bytes": "4368",
+          "package": "Package { package: \"layer02\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "80360"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "80360"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "80360"
+        },
+        {
+          "artifact_digest": "53e73ed89f2929ac07322a4e96a7820934b7c1d64dee85c7781919cd98129905",
+          "bytes": "4368",
+          "package": "Package { package: \"layer04\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "100450"
+        },
+        {
+          "artifact_digest": "53e73ed89f2929ac07322a4e96a7820934b7c1d64dee85c7781919cd98129905",
+          "bytes": "4368",
+          "package": "Package { package: \"layer04\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "100450"
+        },
+        {
+          "artifact_digest": "eab31c3d366f884785131b8e5b488006cf8213da65c865968bd259cf79c534a0",
+          "bytes": "4368",
+          "package": "Package { package: \"layer03\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "100450"
+        },
+        {
+          "artifact_digest": "034c1a53ab702e56433a697a04cbe9690db19c122c618bd648487fb3b4865e84",
+          "bytes": "4368",
+          "package": "Package { package: \"layer02\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "100450"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "100450"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "100450"
+        }
+      ],
+      "counts": {
+        "miss": 5,
+        "hit": 25
+      },
+      "native": 30,
+      "artifact_sizes": [
+        4368,
+        4368,
+        4368,
+        4368,
+        4368
+      ],
+      "artifacts": {
+        "layer00-0.1.0.telosc": "4ea9cc968434350ea33aa18d87105a486d9e92fd0698eb2b1ecad77bebbb9b56",
+        "layer01-0.1.0.telosc": "dfe787a65ee18890182dd6366058d3ac9d2f3c2062a44c5b3167128bbd3948b3",
+        "layer02-0.1.0.telosc": "92ef2b0f79478ea852d8c5596c6df3a2f5736104cd3ac31409f49ac1ac7d5fbe",
+        "layer03-0.1.0.telosc": "d8f8abea19f3bf0cf7702f569a9c010bdf2d6e290cd7c63497f8891fe20006ad",
+        "layer04-0.1.0.telosc": "c57d8b7a1da83b09198e6760647bea49935274d567362b9e35749977bd715ec9"
+      },
+      "rss": 749649920
+    },
+    {
+      "name": "5-warm",
+      "depth": 5,
+      "state": "warm",
+      "decode": [
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "20090"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "20090"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "40180"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "40180"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "40180"
+        },
+        {
+          "artifact_digest": "034c1a53ab702e56433a697a04cbe9690db19c122c618bd648487fb3b4865e84",
+          "bytes": "4368",
+          "package": "Package { package: \"layer02\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "60270"
+        },
+        {
+          "artifact_digest": "034c1a53ab702e56433a697a04cbe9690db19c122c618bd648487fb3b4865e84",
+          "bytes": "4368",
+          "package": "Package { package: \"layer02\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "60270"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "60270"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "60270"
+        },
+        {
+          "artifact_digest": "eab31c3d366f884785131b8e5b488006cf8213da65c865968bd259cf79c534a0",
+          "bytes": "4368",
+          "package": "Package { package: \"layer03\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "80360"
+        },
+        {
+          "artifact_digest": "eab31c3d366f884785131b8e5b488006cf8213da65c865968bd259cf79c534a0",
+          "bytes": "4368",
+          "package": "Package { package: \"layer03\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "80360"
+        },
+        {
+          "artifact_digest": "034c1a53ab702e56433a697a04cbe9690db19c122c618bd648487fb3b4865e84",
+          "bytes": "4368",
+          "package": "Package { package: \"layer02\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "80360"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "80360"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "80360"
+        },
+        {
+          "artifact_digest": "53e73ed89f2929ac07322a4e96a7820934b7c1d64dee85c7781919cd98129905",
+          "bytes": "4368",
+          "package": "Package { package: \"layer04\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "100450"
+        },
+        {
+          "artifact_digest": "53e73ed89f2929ac07322a4e96a7820934b7c1d64dee85c7781919cd98129905",
+          "bytes": "4368",
+          "package": "Package { package: \"layer04\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "100450"
+        },
+        {
+          "artifact_digest": "eab31c3d366f884785131b8e5b488006cf8213da65c865968bd259cf79c534a0",
+          "bytes": "4368",
+          "package": "Package { package: \"layer03\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "100450"
+        },
+        {
+          "artifact_digest": "034c1a53ab702e56433a697a04cbe9690db19c122c618bd648487fb3b4865e84",
+          "bytes": "4368",
+          "package": "Package { package: \"layer02\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "100450"
+        },
+        {
+          "artifact_digest": "79c4e36c1eb4304272c0290a25a75321c82653d1c082e8602bfe2331b9ec0662",
+          "bytes": "4368",
+          "package": "Package { package: \"layer01\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "100450"
+        },
+        {
+          "artifact_digest": "1172c15d1dad9595da52be8ea434576b37ac57e35ffc353b741455a5e4d515f7",
+          "bytes": "4368",
+          "package": "Package { package: \"layer00\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "100450"
+        }
+      ],
+      "counts": {
+        "miss": 5,
+        "hit": 15
+      },
+      "native": 20,
+      "artifact_sizes": [
+        4368,
+        4368,
+        4368,
+        4368,
+        4368
+      ],
+      "artifacts": {
+        "layer00-0.1.0.telosc": "4ea9cc968434350ea33aa18d87105a486d9e92fd0698eb2b1ecad77bebbb9b56",
+        "layer01-0.1.0.telosc": "dfe787a65ee18890182dd6366058d3ac9d2f3c2062a44c5b3167128bbd3948b3",
+        "layer02-0.1.0.telosc": "92ef2b0f79478ea852d8c5596c6df3a2f5736104cd3ac31409f49ac1ac7d5fbe",
+        "layer03-0.1.0.telosc": "d8f8abea19f3bf0cf7702f569a9c010bdf2d6e290cd7c63497f8891fe20006ad",
+        "layer04-0.1.0.telosc": "c57d8b7a1da83b09198e6760647bea49935274d567362b9e35749977bd715ec9"
+      },
+      "rss": 716685312
+    }
+  ]
+}

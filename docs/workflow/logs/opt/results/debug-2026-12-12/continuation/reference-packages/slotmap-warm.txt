@@ -1,0 +1,20 @@
+checked slotmap 0.1.1: no errors
+
+        2.93 real         2.67 user         0.18 sys
+           597344256  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               51193  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                4756  involuntary context switches
+         27152498637  instructions retired
+          8662706897  cycles elapsed
+           533857240  peak memory footprint

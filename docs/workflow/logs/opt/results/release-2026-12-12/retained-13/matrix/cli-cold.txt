@@ -1,0 +1,40 @@
+
+error[type.tuple.invalid_projection]: Tuple projection requires a guaranteed component at one fixed lane and index
+   +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-ut5vsm0v/source/packages/cli/src/catalog.telos:48:28]
+48 |         name: registration.key.name,
+   :                            ---
+   :                            `-- Tuple projection requires a guaranteed component at one fixed lane and index
+   `----
+  context: while building `cli`; phase: semantic analysis
+error[type.tuple.invalid_projection]: Tuple projection requires a guaranteed component at one fixed lane and index
+   +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-ut5vsm0v/source/packages/cli/src/catalog.telos:49:31]
+49 |         summary: registration.metadata.summary,
+   :                               --------
+   :                               `-- Tuple projection requires a guaranteed component at one fixed lane and index
+   `----
+  context: while building `cli`; phase: semantic analysis
+error[type.tuple.invalid_projection]: Tuple projection requires a guaranteed component at one fixed lane and index
+   +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-ut5vsm0v/source/packages/cli/src/catalog.telos:50:30]
+50 |         target: registration.target,
+   :                              ------
+   :                              `-- Tuple projection requires a guaranteed component at one fixed lane and index
+   `----
+  context: while building `cli`; phase: semantic analysis
+        1.89 real         1.69 user         0.08 sys
+           763232256  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               47009  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  21  voluntary context switches
+                 424  involuntary context switches
+         20146954358  instructions retired
+          5514377042  cycles elapsed
+           592610240  peak memory footprint

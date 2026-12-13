@@ -1,0 +1,27 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-semantic)
+   Compiling archon v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/archon)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-core)
+   Compiling telos-interactive v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-interactive)
+   Compiling telos-repl v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-repl)
+   Compiling telos-cli v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-cli)
+    Finished `test` profile [unoptimized] target(s) in 20.40s
+     Running tests/vertical.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/vertical-5a24fb18e003a6dd)
+
+running 1 test
+full-cold-check: 6569.610 ms
+full-cold-check: report 6526.642 ms, VM creates 1
+compiler-cold-check: 3590.806 ms
+compiler-cold-check: report 3565.385 ms, VM creates 0
+compiler-warm-check: 2342.608 ms
+compiler-warm-check: report 2328.742 ms, VM creates 0
+check-then-run: 8515.811 ms
+check-then-run: report 8498.861 ms, VM creates 2
+run-then-check: 2364.077 ms
+run-then-check: report 2347.781 ms, VM creates 0
+run-after-check: 3854.875 ms
+run-after-check: report 3840.296 ms, VM creates 0
+test experimental_compiler_only_check_preserves_full_dependency_generations ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 32 filtered out; finished in 27.26s
+

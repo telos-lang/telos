@@ -1,0 +1,68 @@
+
+error[type.application.too_many_arguments]: too many type arguments
+   +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-l3u0q71o/source/packages/weave-composable-api/src/intercept/gate.telos:75:14]
+75 |       proxy: Proxy<T::Surface>(of: target, via: Gate(revoker)),
+   :              -------------------------------------------------
+   :              `-- method generic application requires 3 fixed slot(s); 1 were supplied
+   `----
+  context: while building `weave-composable-api`; phase: semantic analysis
+error[type.tuple.invalid_projection]: Tuple projection requires a guaranteed component at one fixed lane and index
+    +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-l3u0q71o/source/packages/weave-composable-api/src/intercept/histogram.telos:235:30]
+235 |       out.append(next.unwrap.key)
+    :                              ---
+    :                              `-- Tuple projection requires a guaranteed component at one fixed lane and index
+    `----
+  context: while building `weave-composable-api`; phase: semantic analysis
+error[type.tuple.invalid_projection]: Tuple projection requires a guaranteed component at one fixed lane and index
+    +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-l3u0q71o/source/packages/weave-composable-api/src/intercept/histogram.telos:247:35]
+247 |       total = total + next.unwrap.value.count
+    :                                   -----
+    :                                   `-- Tuple projection requires a guaranteed component at one fixed lane and index
+    `----
+  context: while building `weave-composable-api`; phase: semantic analysis
+error[type.application.too_many_arguments]: too many type arguments
+   +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-l3u0q71o/source/packages/weave-composable-api/src/intercept/weaver.telos:51:7]
+51 |       Proxy<P>(of: _value, via: interceptor),
+   :       --------------------------------------
+   :       `-- method generic application requires 3 fixed slot(s); 1 were supplied
+   `----
+  context: while building `weave-composable-api`; phase: semantic analysis
+error[type.tuple.invalid_projection]: Tuple projection requires a guaranteed component at one fixed lane and index
+   +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-l3u0q71o/source/packages/weave-composable-api/src/support/lru.telos:99:36]
+99 |       _entries.remove(first.unwrap.key)
+   :                                    ---
+   :                                    `-- Tuple projection requires a guaranteed component at one fixed lane and index
+   `----
+  context: while building `weave-composable-api`; phase: semantic analysis
+error[type.tuple.invalid_projection]: Tuple projection requires a guaranteed component at one fixed lane and index
+    +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-l3u0q71o/source/packages/weave-composable-api/src/support/lru.telos:120:31]
+120 |       if predicate.call(entry.key) { keys.append(entry.key) }
+    :                               ---
+    :                               `-- Tuple projection requires a guaranteed component at one fixed lane and index
+    `----
+  context: while building `weave-composable-api`; phase: semantic analysis
+error[type.tuple.invalid_projection]: Tuple projection requires a guaranteed component at one fixed lane and index
+    +-[/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-l3u0q71o/source/packages/weave-composable-api/src/support/lru.telos:120:56]
+120 |       if predicate.call(entry.key) { keys.append(entry.key) }
+    :                                                        ---
+    :                                                        `-- Tuple projection requires a guaranteed component at one fixed lane and index
+    `----
+  context: while building `weave-composable-api`; phase: semantic analysis
+        2.47 real         2.37 user         0.10 sys
+           980582400  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               60287  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                  10  involuntary context switches
+         28694972449  instructions retired
+          7962210556  cycles elapsed
+           810517608  peak memory footprint

@@ -1,0 +1,158 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-semantic)
+warning: unused import: `SymbolLiteralKind`
+  --> telos-semantic/src/checker/expression.rs:42:45
+   |
+42 |     SetPropertyExpr, Statement, SymbolExpr, SymbolLiteralKind, TupleLiteralEntry, TypeAnnotation, TypeAnnotationExpr, UnaryExpr, Una...
+   |                                             ^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `query_bootstrap_trait_header_with_dependencies`, `query_field_signature_with_inputs`, and `query_static_definition`
+  --> telos-semantic/src/session.rs:21:110
+   |
+21 | ...tstrap_declaration_surface, query_bootstrap_hierarchy_edge, query_bootstrap_trait_header_with_dependencies,
+   |                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+24 | ...ry_enum_requirements, query_field_signature_with_inputs, query_hierarchy_edge, query_linked_interface,
+   |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+25 | ...structure, query_static_case_signature, query_static_definition,
+   |                                            ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused variable: `id`
+    --> telos-semantic/src/artifact/export.rs:2605:14
+     |
+2605 |         for (id, expression) in &analysis.expressions {
+     |              ^^ help: if this is intentional, prefix it with an underscore: `_id`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `member`
+    --> telos-semantic/src/session.rs:7920:18
+     |
+7920 |             for (member, identity) in class_def
+     |                  ^^^^^^ help: if this is intentional, prefix it with an underscore: `_member`
+
+warning: unused variable: `module`
+     --> telos-semantic/src/session.rs:12497:14
+      |
+12497 |         for (module, shard) in &self.semantic_structure_shards {
+      |              ^^^^^^ help: if this is intentional, prefix it with an underscore: `_module`
+
+warning: type `PortableSemanticObservation` is more private than the item `CheckedBodyDependencyFrontier::observations`
+   --> telos-semantic/src/artifact/export/checked_body_frontier.rs:240:5
+    |
+240 |     pub(super) observations: Box<[PortableSemanticObservation]>,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ field `CheckedBodyDependencyFrontier::observations` is reachable at visibility `pub(in crate::artifact::export)`
+    |
+note: but type `PortableSemanticObservation` is only usable at visibility `pub(self)`
+   --> telos-semantic/src/artifact/export/checked_body_frontier.rs:232:1
+    |
+232 | struct PortableSemanticObservation {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: method `contracts` is never used
+  --> telos-semantic/src/artifact/callable_import.rs:53:19
+   |
+39 | impl ImportedCallableAuthority {
+   | ------------------------------ method in this implementation
+...
+53 |     pub(crate) fn contracts(&self) -> impl Iterator<Item = (&CallableId, &CallableDeclarationContract)> {
+   |                   ^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `has_record_row_parameters` is never used
+    --> telos-semantic/src/checker/call.rs:2472:8
+     |
+2463 | impl<'a> GenericApplicationDomains<'a> {
+     | -------------------------------------- method in this implementation
+...
+2472 |     fn has_record_row_parameters(&self, ctx: &CheckingContext<'_>) -> bool {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `project_tuple_elements` is never used
+  --> telos-semantic/src/checker/composition.rs:92:15
+   |
+92 | pub(crate) fn project_tuple_elements(store: &TypeStore, knowledge: &TypeKnowledge) -> Result<Vec<TypeKnowledge>, TypeKnowledge> {
+   |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax` is never used
+   --> telos-semantic/src/checker/declaration_signature.rs:998:15
+    |
+998 | pub(crate) fn semantic_signature_for_syntax(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax_with_resolver` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1015:15
+     |
+1015 | pub(crate) fn semantic_signature_for_syntax_with_resolver(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax_with_owner` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1067:15
+     |
+1067 | pub(crate) fn semantic_signature_for_syntax_with_owner(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_member` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1731:15
+     |
+1731 | pub(crate) fn semantic_signature_for_member(ctx: &mut CheckingContext<'_>, owner: &DeclarationId, member: &ClassMember) -> Option<...
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `qualify_detached_callable_body_in_shadow_receiver` is never used
+    --> telos-semantic/src/db/query.rs:7172:15
+     |
+7172 | pub(crate) fn qualify_detached_callable_body_in_shadow_receiver(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `source_enum_signature_dependencies_ready` is never used
+     --> telos-semantic/src/session.rs:17150:4
+      |
+17150 | fn source_enum_signature_dependencies_ready(
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `owned_len` is never used
+    --> telos-semantic/src/signature.rs:1065:19
+     |
+1023 | impl<T: CallableTableEntry> CallableIndexedTable<T> {
+     | --------------------------------------------------- method in this implementation
+...
+1065 |     pub(crate) fn owned_len(&self) -> usize {
+     |                   ^^^^^^^^^
+
+warning: methods `intern_tuple_residual_node` and `intern_tuple_static_values` are never used
+    --> telos-semantic/src/static_eval/machine.rs:2433:19
+     |
+1162 | impl<'a> StaticEvaluator<'a> {
+     | ---------------------------- methods in this implementation
+...
+2433 |     pub(crate) fn intern_tuple_residual_node(&mut self, elements: Box<[StaticEvalTerm]>, result_type: TypeId) -> Result<StaticResi...
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+2465 |     pub(crate) fn intern_tuple_static_values(&mut self, elements: Vec<StaticValueRef>) -> Result<StaticValueRef, Stop> {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `telos-semantic` (lib test) generated 17 warnings (run `cargo fix --lib -p telos-semantic --tests` to apply 5 suggestions)
+    Finished `test` profile [unoptimized] target(s) in 33.70s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/telos_semantic-f3a26ca30be210ff)
+
+running 10 tests
+fan_in=1 saved_members=1 edit_us=1602
+test db::transaction_tests::commit_keeps_candidate_database_roots ... ok
+test db::transaction_tests::detached_observation_validation_distinguishes_current_stale_and_unavailable_authority ... ok
+test db::dependency::tests::journal_restores_empty_absent_and_republished_rows ... ok
+test db::transaction_tests::publication_changes_distinguish_equal_replacements_and_same_revision_transitions ... ok
+test db::transaction_tests::recorded_publication_preserves_validation_and_error_precedence ... ok
+test db::transaction_tests::product_owned_diagnostics_retire_with_their_query ... ok
+test db::transaction_tests::observed_blocked_state_retains_wakeup_dependencies ... ok
+test db::transaction_tests::rollback_restores_query_products_dependencies_indexes_revision_and_scheduler ... ok
+fan_in=64 saved_members=1 edit_us=test db::transaction_tests::same_revision_changes_revoke_transitive_validation_without_eviction ... ok
+8
+fan_in=1024 saved_members=1 edit_us=12
+fan_in=16384 saved_members=1 edit_us=24
+test db::dependency::tests::reverse_journal_fan_in ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 840 filtered out; finished in 0.14s
+

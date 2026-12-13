@@ -1,0 +1,2 @@
+b46e1cd7f4d2b7a75e83eb0fa0bae746e8f9b62e02369e973b506755a89af40f  telos-lsp/src/analysis_service.rs
+e5182c267fea6b4c171b5755f8b45400e34a0ab7e92fa1dd7a911bffde42dbb1  telos-lsp/src/backend.rs

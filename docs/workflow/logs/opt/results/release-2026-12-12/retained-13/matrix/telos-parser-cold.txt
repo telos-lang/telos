@@ -1,0 +1,20 @@
+checked telos-parser 0.1.0: no errors
+
+        2.68 real         2.55 user         0.10 sys
+           995885056  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               61211  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  22  voluntary context switches
+                  69  involuntary context switches
+         32120567427  instructions retired
+          8413943286  cycles elapsed
+           826295448  peak memory footprint

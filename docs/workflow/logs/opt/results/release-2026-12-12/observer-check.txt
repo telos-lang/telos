@@ -1,0 +1,2 @@
+archon: --perf-report requires a binary built with --features perf-observability
+exit=2

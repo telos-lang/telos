@@ -1,0 +1,25 @@
+2419e4ca65bba68a88b657090739bd1ab9ddcf40
+rustc 1.99.0-nightly (af3d95584 2026-07-09)
+binary: rustc
+commit-hash: af3d95584dbddcae597890340995509a7fb47a50
+commit-date: 2026-07-09
+host: aarch64-apple-darwin
+release: 1.99.0-nightly
+LLVM version: 22.1.8
+cargo 1.99.0-nightly (59800466c 2026-07-07)
+3574271b8ee55421f75dcf127b86f2518b1771c961280ed87fe771ed266c799e  artifacts/universe.telosc
+ebce004996e74b6f4e180d5a6e68024273a7e5bc59abf13adcb3f059ab47fe05  toolchain.toml
+e26a6b98cf51e96879a25820cb3c3ee094ae97b5ac14ee8a8e7cb24a7aa1a564  -
+6c553e03292e7e2173b39743e34f80d47067dc27de3d0ae501b281da84984174  telos-core/src/modules/package_executable/portable_decode.rs
+[profile.release]
+opt-level = 3          # Maximum optimizations (Default for release)
+lto = "fat"             # Enable Link-Time Optimization across all crates
+codegen-units = 1      # Reduce parallel code generation units for better optimization
+panic = "abort"
+
+debug = 0
+debug-assertions = false
+overflow-checks = false
+incremental = false
+strip = "symbols"
+9bc9ac0cb91886d95728b532803761443035d34505782e48a1c63efce065ec6d  -

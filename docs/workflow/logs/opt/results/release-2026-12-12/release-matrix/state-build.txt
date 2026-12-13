@@ -1,0 +1,20 @@
+built state 0.1.0 -> /var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-eg03tnlc/target/state-0.1.0.telosc
+
+        1.86 real         1.69 user         0.11 sys
+           791904256  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               51769  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  54  voluntary context switches
+                 579  involuntary context switches
+         20163634273  instructions retired
+          5778316277  cycles elapsed
+           615531480  peak memory footprint

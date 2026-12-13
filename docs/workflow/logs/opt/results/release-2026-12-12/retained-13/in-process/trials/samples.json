@@ -1,0 +1,1251 @@
+{
+  "binary": "856a7e87b38d139351b46e599e7b1a3bd6612d08dc64eca4a5f904e998bbb71d",
+  "inputs": {
+    "toolchain.toml": "ebce004996e74b6f4e180d5a6e68024273a7e5bc59abf13adcb3f059ab47fe05",
+    "artifacts/universe.telosc": "3574271b8ee55421f75dcf127b86f2518b1771c961280ed87fe771ed266c799e",
+    "archon/examples/retained_check.rs": "eebf6ee22615e16e2a538b62043ac01f3610eb1513ffd71b126cc715da8da2b0",
+    "examples/ecom/Archon.toml": "542c65d52f2630a53904706a24e535356fda2e62cdd056b40a755703b45a2ca2",
+    "examples/ecom/src/.telos": "f3b79617f51a5c719b8a2e25c98bc26f8257bfa255f01b78d5891e94dda286a9",
+    "examples/ecom/src/accounting.telos": "c925e10b60736a15c052e201900c1c6cfbf14ba134d5a83676c588835789f0e4",
+    "examples/ecom/src/auditing.telos": "37a31ec653aaaab17e66178ce4cbe4312ea43c8b8ef6e8f9de9755fe560aa122",
+    "examples/ecom/src/authorization.telos": "910c51c67db8aceb440f3479638013b7d18a3cb4ce98efad6ead631d4bcf9799",
+    "examples/ecom/src/capability_workflow.telos": "b8b186e0def92b2af7240c988ef90022d7150f411703a51eb7d0085d2d84ce1d",
+    "examples/ecom/src/catalog.telos": "6c2d70db5d637a8a951440b16330892d5e35899d37e57f0101190f2cdcf59cc4",
+    "examples/ecom/src/cold_chain.telos": "a6a13771e62579141e43836fb535119fbd51256a34842f7a8e43c7d00bb0e6f9",
+    "examples/ecom/src/commands.telos": "565a8da284432f13033bf88ae6835451fefbf21cf19963400418cba0687ec8f3",
+    "examples/ecom/src/commercial_units.telos": "a08e355ec20134e268012e0bc0fa79b574823c63d7b46f97d57707a624a9d98d",
+    "examples/ecom/src/dispatch_pricing.telos": "6d4ed35c4678a0da7c701c8bfb39d5ede678bb77f6f211e6dc7634da8149e51a",
+    "examples/ecom/src/documents.telos": "45775f5104b14fe40cc0c8dbd696693b8803a9db067c912d478ddb5143e0723e",
+    "examples/ecom/src/events.telos": "766f74bb59d42099e49dad0470b04533ed1986cb7e3ef5096900965346226392",
+    "examples/ecom/src/fiscal.telos": "643cbd54bdea64edf4fcfc5e664e65c83386da085dfbea679c0e95bb16b26e9b",
+    "examples/ecom/src/fixtures.telos": "679164e1cae01d59362548d167c77a09ad6607a751135aec2b7b741eefb12528",
+    "examples/ecom/src/foundation.telos": "a9b91df2c34e626b21d517f1be1dc4b134d5fd3e6b0e035a1882e92377f16150",
+    "examples/ecom/src/generated_properties.telos": "a1371936b87ca33dd3e9468bd3c0c14e327daf2e13be1c150afff5410c861277",
+    "examples/ecom/src/historical_pricing.telos": "b1e2b5a547a882173d363d90f663fa7a36b9cf2bf97db9dec19041b3eeba4ca4",
+    "examples/ecom/src/inventory.telos": "07d77a14d53e4ac52d58dafffae5bcdcb1f3e95b48a042be99d6e675e8fda1a6",
+    "examples/ecom/src/literal_resolution.telos": "c2f0afb6591e1dbcb68a883e4dbf0975d7812204e0eae1a527c0b1653a3984c4",
+    "examples/ecom/src/logistics_measure.telos": "46b1666c7ce558e90aea470f172c84257784b5a99d2f522c517671d16ef0cd65",
+    "examples/ecom/src/manufacturing.telos": "cc425d5fec6aa8a735e539accd7903d5a9915ea432b385e9a3806fdd4e14f37f",
+    "examples/ecom/src/organization.telos": "a3f75466ca807c908f3a3568335028a1364f5b6f2f4b24ccbd8b5a3064abf5bf",
+    "examples/ecom/src/packaging_units.telos": "6d6001b115eae799d5490e871e32735ae6a3c98e1032a9bceafbe2a78ea41a18",
+    "examples/ecom/src/parcel.telos": "064710797cdd361eb678733af57ed3744cbf9b10234e20ff553eb507c7e500e7",
+    "examples/ecom/src/policies.telos": "337d6728f68c01ac214e66c1470df0a58a5de26f3a0ee307914c64c552e8319a",
+    "examples/ecom/src/pricing.telos": "bc5d3b4246120e22bbed5c4deaba02b518f54678045190b97bb9010dacc28c75",
+    "examples/ecom/src/procurement.telos": "96c6f1146a54e7376144eecc2e1c0b2e8c7d966dc0bf5888e7ae208f5cd41b4e",
+    "examples/ecom/src/product_shapes.telos": "dbd74872c3880ac270c3d671b7e570829275310cea965ad92b1b378664b68f78",
+    "examples/ecom/src/production_measure.telos": "ed8d00bb35d7091ea1d72eacd44a14544449cfa233300ad59e0da35416b6ecea",
+    "examples/ecom/src/properties.telos": "7317fa30fa0c3b1b1c7291c1a48d9516fb1ec133edc47e8f00be84f35e602005",
+    "examples/ecom/src/query.telos": "4a976ede26ab44f5106c095fa08ed2b552dca83d3128ee53acccc626e2cb1764",
+    "examples/ecom/src/report_packs.telos": "34029c95bb79e19b744b99ae5b7d6e2b1494691d8830112180e93635290014f2",
+    "examples/ecom/src/reporting.telos": "872ff0e8102800a5077d78a50d0569007643a9ad602ebc7ce25dcbf257a47fd9",
+    "examples/ecom/src/repository.telos": "cb3c51cef751d58eb2e514ec96d17ed8346e6e70734c315a723c8eef04eb12b5",
+    "examples/ecom/src/returns.telos": "cb4c04a727a357cebfbe7d7ff60031eba5d23790391fe2e5193d56f71d4a9ca7",
+    "examples/ecom/src/sales.telos": "421e8e910c95db8fb667388e3bfb8296ff9be03d0aa4c6042b220dae44aa8f4d",
+    "examples/ecom/src/schema.telos": "19928be88d13a96e31fad7fc8217f033bfc46692dd7835840fabc07ac88cb58c",
+    "examples/ecom/src/simulation.telos": "4c410b165413c37002feb242ae97324a61389ef88b7e0a41c77c72c8f6b575c7",
+    "examples/ecom/src/stress.telos": "4206116f2c377281dfb4a66e0f534411b79dae79ad3d15fa033b0a672ebedbd7",
+    "examples/ecom/src/workflows.telos": "bdaa924e2e06a1c8df70a74d42e53a65d164cc5de8273abcb767ae076a433ba0",
+    "packages/measure/Archon.toml": "6cac251b1c5867a87798bba82007f75cf8374c92771b7616662ceafaa12cc0e3",
+    "packages/measure/src/.telos": "a0d0186d7f3216bc2974f54f964cc6ab8366c99073ced8d82e4f3402c4499b26",
+    "packages/measure/src/algebra/.telos": "2536252f1392a76d26f6f35b0ff64747b1db51e19f0b2fbe46a75d86a9284c45",
+    "packages/measure/src/algebra/kind.telos": "51ac8faddff9abc7e4edd7ef6b59758bfa0b1e1ddb53f384746847a5701b4f03",
+    "packages/measure/src/algebra/scalar.telos": "6ddbbccdd0e95e9c495ddf8d29d495d9096686e6e832a570494f3fa5eb9ea370",
+    "packages/measure/src/algebra/unit.telos": "422531763e17021108fb23dc446e142dac49febe57f9a4197765cc43cd69816f",
+    "packages/measure/src/dimension/.telos": "3ea2bba88e8c26c362fe18e41aa8492a1043f532f1bc5af16b968dc18549f757",
+    "packages/measure/src/dimension/dimension.telos": "6faed8412ef056909ac5864ae5b9027321ff6ecdcc1acb3eba13070b3417ea77",
+    "packages/measure/src/errors.telos": "694b184fa2f2349e83b416651c70e145112defc271f4d7f524bfe14edfa7f727",
+    "packages/measure/src/exact/.telos": "19bc92a1a58a7b88a59487276297978d7151659f6d85b31d4216b3fc541d08f6",
+    "packages/measure/src/exact/rational.telos": "677feea9d68661db28fda1b2e27604eaf38832c8aa321591e952523b7f3095cd",
+    "packages/measure/src/main.telos": "2f5a468b1ae05fec08be2861c391b82bf34c3b40913d4f23656a011cb3a96833",
+    "packages/measure/src/quantity/.telos": "6206d8a2bbd28e962af71c687eb311ee46e3057271ac79d749dbd49f3dbf185e",
+    "packages/measure/src/quantity/dimensional.telos": "0c7850ae80fa7a65ec38b070d72f7c3c1cdaa0422cfcad7191d7c42386e82cb1",
+    "packages/measure/src/quantity/measure.telos": "3815e51fd8cf284f505c74eedc39f8be2a6669a8c2a22f0742fc87c3d2e16ac9",
+    "packages/measure/src/quantity/point.telos": "d7208d0a1c481475b5ebf40fc61ae0717f19d86ece75c8307df13df371110cdb",
+    "packages/measure/src/quantity/quantity.telos": "c14874b4e92043620e39518c426a50839e49faa1646fc23d326dc7608450aeeb",
+    "packages/measure/src/standard/.telos": "95d20a3549cb4dd4e5a118e5004fa576ffe7697bca5ac5d546035a9a2c24fe6e",
+    "packages/measure/src/standard/accepted.telos": "52f9febd52c2ee4812d7c06394c3565068c41ff1a38e7ab28df12cd4de94e62f",
+    "packages/measure/src/standard/information.telos": "314e65c066a53be7b9a0a0150f6890370434b1fcfeebae1f00415dad444e8431",
+    "packages/measure/src/standard/kinds.telos": "2342237ca9af4dc5f81f012b51f5ccf18b8b3a9e7ec24433fb2c463d38756804",
+    "packages/measure/src/standard/prefixes.telos": "ec1fff01f5b44ea777bd0001172d62120120ed1b7346a8fc146d2f2ea34ebc2a",
+    "packages/measure/src/standard/si/.telos": "59c0b31d56571dd9bf3a0189183d50ad9a00e0139b8376ad7bd255ecf1f5719e",
+    "packages/measure/src/standard/si/angle.telos": "31a7a7babd9b2b0c0bf04b3bde3efb7688632d83ab5e44a046e45e5f7ff9240f",
+    "packages/measure/src/standard/si/base.telos": "bf5489dad73311845e3a27a4bd57798967c58800f2bc2219358555dbc6cf6333",
+    "packages/measure/src/standard/si/chemistry.telos": "73159bcb5607b4c9f946d6d17aa6de9b144ce6adb8cc2b1e6d911926456f759a",
+    "packages/measure/src/standard/si/electromagnetism.telos": "5e1471c1d6e27673532a625710ff59bd0b4c5537d9b7a3b762081594642d2c5e",
+    "packages/measure/src/standard/si/geometry.telos": "ba63a3cc5b96d6c41f99f7c652475e522bd72f184843d6f3e82af936151f770c",
+    "packages/measure/src/standard/si/mechanics.telos": "47c3c7f3b6f8469a0a5254fb90af1a7fff862382673ea88b4b5a02d186662df9",
+    "packages/measure/src/standard/si/nuclear.telos": "596dca3ddb147054b1a5ecc004bf83700521136ed3d89b3dab2fa3256d3171e1",
+    "packages/measure/src/standard/si/photometry.telos": "34cb1c22d54eaeeb1dce1e34e37fe8817d532fbc70498d985d943b6c1c68ce2c",
+    "packages/measure/src/standard/si/temperature.telos": "e6a8b9e658b43e667f3074516cea1c683880956124e5e71ac285080d9894c1fe",
+    "packages/measure/src/standard/validation.telos": "bd95b4451af63dbab518afd373118a7f9fa7619395438d7a12c734572d85a8c6",
+    "packages/measure/src/unit/.telos": "83cceae9c26d55f909aabaf452a570e315d5a41035b4f154b35b2fa10c566c72",
+    "packages/measure/src/unit/affine.telos": "d70a61d6d7f95d7cf08922e3ccab32884c668a4de89d029a67e3e9a2cfdd199c",
+    "packages/measure/src/unit/approximate.telos": "23628037d0a0149e051d90e83fc368677cbf4a9979aff808eb17ca24a44ab1d3",
+    "packages/measure/src/unit/expression.telos": "651463fad134c12af7c0b344c439e42e8acb5f2a14d170861602570862b72c87",
+    "packages/measure/src/unit/linear.telos": "1395b903556787424a1845d0e06abf4587c29723305003f88a7e02fbe834bd72",
+    "packages/measure/src/unit/prefix.telos": "14ed270be29003081a492352506274c77d0636b0c9d2f80480b98acee431d411",
+    "packages/testkit/Archon.toml": "99107f800b723683f9e971d3b7b6081c8f8960867f82c957af36e28cacafaa9c",
+    "packages/testkit/src/.telos": "88c46b49a9bf5a2df262b3c62a810ca8a6cce639bb9331e27ecd9893ae96441b",
+    "packages/testkit/src/assertion.telos": "53b8bc64181df34881457ab6ac807aed2db7465cc422f59d655a99b52eecc6a0",
+    "packages/testkit/src/assertions.telos": "4f76db189d8b6794c4ef22ff8a5c1525320d7c955ee79e06e5a973cedf151471",
+    "packages/testkit/src/context.telos": "3d1db846499503e433d72d9f96ad2561b34886cf1c746ad7c5026abbb14e5574",
+    "packages/testkit/src/event-stream.telos": "ce432c1c87f39a2198175f945c16ad525e79440fe900b32e75944dc9ca923892",
+    "packages/testkit/src/event.telos": "3973e3b45835cd49dc70ca5673c9e2e63e67a35f701cb4271aa24eb401354db7",
+    "packages/testkit/src/failure.telos": "b208ba63589bc9c8e963522c3e4cf704b60f43d0e8bacad083a9f1f51f1bb2a2",
+    "packages/testkit/src/harness.telos": "8282b531cfb27a50163f36e47e73357972ea660db9ac9d1bb376d4069da42e38",
+    "packages/testkit/src/identity.telos": "2d732d9b43d823ae63a7b0f79cc3f98537e608b03f8b7ca25eb1a107df7227dd",
+    "packages/testkit/src/legacy.telos": "3c2cedbb758f83ffdb7ead35d484abf1e5ec82c40858949dc179762be9e1f716",
+    "packages/testkit/src/origin.telos": "fa4ad8e0daeec59152d421d4cc3b437d699e6390b2fcb5e158272fd764def9b0",
+    "packages/testkit/src/outcome.telos": "f131da53ecfcde6204acbf57d134f4cfae91754cd198c1962aa8e8e09d2e6bc9",
+    "packages/testkit/src/phase.telos": "2d443390824080ec495726ace94bc2efee8f8f9b1902eedee0da16a6ad415c7a",
+    "packages/testkit/src/registration.telos": "6e41855a34f825d17ccdd63b250205fca9562f1b4119e5ce060257e1642ae647",
+    "packages/testkit/src/suite.telos": "7e7df103289e686bc256680fe0749afb77e632f3e1443b0223a3717f9e09884a",
+    "packages/testkit/src/value.telos": "54a3ba001831e8fb8de62687e12ca22817ed03be37efe14a55729402d7af24d7",
+    "packages/testkit/src/wire.telos": "4b22a3ab8d61f37aa763ba1bfa328e2006dfadc2aa52115ebe51a09a297cfbc2",
+    "packages/hypothesis/Archon.toml": "5b933452895269babbc68bb105879fc75e1fa6c45c79e3d803589cf1e632cdda",
+    "packages/hypothesis/src/.telos": "24c6f8843673cf47a295d714ce313116e962df117c1df1db9e313e4ec82fbc8a",
+    "packages/hypothesis/src/choices/.telos": "a1c743e5fa898e9e1da8fb3c657ef0cc48f497b40111230e07755b6423ba7d84",
+    "packages/hypothesis/src/choices/buffer.telos": "e958c0dcf8f7f479fab45c565d85e02174da154230bfe821fa2d45ce7b5a0915",
+    "packages/hypothesis/src/choices/choice.telos": "e7047f541c39677cd975fcbc8d3df8c7f6eeab514817727d7c20830d75854688",
+    "packages/hypothesis/src/choices/data.telos": "577103b0cd678da21fd99b979c30474b11992670c5d2f601b4ca7db9655dccc3",
+    "packages/hypothesis/src/choices/edge.telos": "e0e38c21e7f347a8864e734a20d5457ece7d02b0847105eae33a0b545e7d7f75",
+    "packages/hypothesis/src/choices/example.telos": "f51ade73f41de99b00ed435476725fb0c515df554a3c85009d9633609fa13acb",
+    "packages/hypothesis/src/choices/provider.telos": "1dfa2c516086cd6ff3b811da0c548daefa3bfdbd17650dbd45f45c2c26c03d16",
+    "packages/hypothesis/src/choices/region.telos": "d737b87476c1e2208f4b666b70efcbbcd36596ab0962555f05da2931613e9ebc",
+    "packages/hypothesis/src/choices/request.telos": "8e821977a033cb6b2c275e6f2997fb2559f1a0cda2c03cb97e5e19b6e2662578",
+    "packages/hypothesis/src/choices/span.telos": "a35484c1c0ae5d39f721af79bd5ec80d62b43ee26f1a374a185e83874f07dd00",
+    "packages/hypothesis/src/core/.telos": "489cfc77814cb8f7fd8f4179a4bfb123f2a09be2c89c47e78fb393bf5f3b02a8",
+    "packages/hypothesis/src/core/assume.telos": "8825f480e64ce33b662a9988e1a4ad3b3458187a229e23dd03d19b6e28611533",
+    "packages/hypothesis/src/core/failure.telos": "201c24cecaf0380e67a711648aff5812e878d7c32010bba3d61e261efd937ba3",
+    "packages/hypothesis/src/core/health.telos": "ed9b3502e67c3d8e891099532f69b6042d41680642c83503c90b7664007d926f",
+    "packages/hypothesis/src/core/phase.telos": "4b1da1f57b8df3f559dd5cdd8a69284963858a8a23d5db151c30404df1554e43",
+    "packages/hypothesis/src/core/result.telos": "dd0be6a36fcc0ce6921bd5d01bf2dee4fb13d36ad45e78f26323685fb1407865",
+    "packages/hypothesis/src/core/settings.telos": "bce2db1a38e99d1472d1ac97440c90a031db7588e1f8add8a6ef53689a3ce648",
+    "packages/hypothesis/src/core/statistics.telos": "5dd639df094792f89243b55ec77e26c639e32965c8ab94a539b5df823bd58dfc",
+    "packages/hypothesis/src/core/status.telos": "48964ac9d3812f1002571ed75bcb7ec419f00eea8f171684f715684f61ff5cfd",
+    "packages/hypothesis/src/engine/.telos": "9148861d50d080dab67166fb1dd53756e9deaed120f2cc9f267b486e3fe610fc",
+    "packages/hypothesis/src/engine/complexity.telos": "580aca7797de8ae3199adae0cb4816e36d7ac1f8e0beb82fa3466f57f9af8b78",
+    "packages/hypothesis/src/engine/shrink-pass.telos": "fd18ce4176a22a438aefa381a3a1903f07dcabdb4add5cb42f73f86165210ddb",
+    "packages/hypothesis/src/engine/shrinker.telos": "ffc4588b40ca571c64486c495c236d5cd53f34fb3d45d71846e943a9b79ba9d5",
+    "packages/hypothesis/src/gen.telos": "b50083a0760e28a6bcdb0ed2fad098816a6f46093a964abb434c0ef6027b35a8",
+    "packages/hypothesis/src/integration/.telos": "e542838fac89728f1aa61ccb1479f14399884f02a0ae4f354e351c3f7709f844",
+    "packages/hypothesis/src/integration/outcome.telos": "b642506531de3f9c5026c6988ac111c7f99b729403cb28c360ad72f2b8cc6946",
+    "packages/hypothesis/src/main.telos": "8481bf1cb3c15ffd0b1809361052f0dca63534de9075e3277913492c41886ee1",
+    "packages/hypothesis/src/property/.telos": "46edfccac6fed826551321264d620dfc19b24e19ce3c6ac580ab79bdf53e219d",
+    "packages/hypothesis/src/property/dynamic.telos": "9e33d210d2d3fba9ad3a05ac055f3ec530929dc44f7a6c4ae87074e3ba31845a",
+    "packages/hypothesis/src/property/evaluator.telos": "e445dceff2fceb3a1a211089bf17401b6a91d9c1925e13f8e3bd80022f962e64",
+    "packages/hypothesis/src/property/property.telos": "29463404082a88d3b59dec92794ae5996552c05c56f4065ddd1c51603fb1fe12",
+    "packages/hypothesis/src/property/search.telos": "bc8b44b36a1c00e212ea811925e10145707b657072d93ad8fded36ad494fa0f4",
+    "packages/hypothesis/src/property/specification.telos": "6189b5840c98d731fc266d6e77ef8e910c3beee10c7159daf321cf3ae7e1684e",
+    "packages/hypothesis/src/strategies/.telos": "44d4bae4fe0521e266a0431fc75bcca4091fd9e118100814d609acb37fa69ee5",
+    "packages/hypothesis/src/strategies/arbitrary.telos": "3b8830e5a38662e6e921e6712863e9508566bdf2b9ad411bd9172f6f48f6527d",
+    "packages/hypothesis/src/strategies/collections.telos": "a9baea1622bd41e6c6ebe11b9ac3b516d89a505d95dc08e4bfcba4b4c8d03990",
+    "packages/hypothesis/src/strategies/combinators.telos": "32a39e06ba90553b7fd147109172a2bf6598d0cbae165f91ef16e96b57a46fc0",
+    "packages/hypothesis/src/strategies/filter.telos": "7e8957e8508ca6a8ee7847df127f82f7c0f4137a52bc9f5110b28c9ecaa2c708",
+    "packages/hypothesis/src/strategies/flatmap.telos": "b8ff4f930ee9d8e5da258da760cbb8779da3b169c52b61b8a911a2f7d63a730c",
+    "packages/hypothesis/src/strategies/primitives.telos": "d93d415f060661b10b2122e2644417eab8e3efc2efc0237d11929b97915dabce",
+    "packages/hypothesis/src/strategies/recursive.telos": "7aa66bd80c20bcac072f85cc191469551197aad129e8dfc59c54f94e7775ddd2",
+    "packages/hypothesis/src/strategies/strategy.telos": "f99aee689f12807f8f4bc10658e5d9f0d17fd8ca8e9f68c2388afd25a092f056",
+    "packages/hypothesis/src/strategies/structural.telos": "ed761e08d96530a6f86c1e2980b77355c1770e0854987f4b431261dca604230b"
+  },
+  "runs": [
+    {
+      "package": "ecom",
+      "session": 1,
+      "mode": "retained",
+      "rss_bytes": 1463844864,
+      "samples": [
+        {
+          "step": "setup",
+          "ns": 844007042,
+          "disposition": null
+        },
+        {
+          "step": "first",
+          "ns": 6989027292,
+          "disposition": [
+            "Some(Initialized)"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 115625625,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 1228028167,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 114126083,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 692047125,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 106258583,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 681348625,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 118672333,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 703249958,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 106990541,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 675991834,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 108847458,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 672138625,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 101201792,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 671231542,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 104268250,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 668337375,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "teardown",
+          "ns": 103170375,
+          "disposition": null
+        }
+      ]
+    },
+    {
+      "package": "ecom",
+      "session": 1,
+      "mode": "ordinary",
+      "rss_bytes": 1529413632,
+      "samples": [
+        {
+          "step": "setup",
+          "ns": 125,
+          "disposition": null
+        },
+        {
+          "step": "first",
+          "ns": 7572610750,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 2954449625,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 2924139917,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 2939639250,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 2907687833,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 2881352959,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 2883577584,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 2952316834,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 3074566792,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 3179543542,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 2967806084,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 2999746041,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 2908012625,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 2854574750,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 2838907791,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 2919744375,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 2898548250,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "teardown",
+          "ns": 542,
+          "disposition": null
+        }
+      ]
+    },
+    {
+      "package": "measure",
+      "session": 1,
+      "mode": "retained",
+      "rss_bytes": 1006796800,
+      "samples": [
+        {
+          "step": "setup",
+          "ns": 916582833,
+          "disposition": null
+        },
+        {
+          "step": "first",
+          "ns": 859233459,
+          "disposition": [
+            "Some(Initialized)"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 22056291,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 787361792,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 22385000,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 593452542,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 22425042,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 625157875,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 24739250,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 621664083,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 23440125,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 621939292,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 23505083,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 607437292,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 22939875,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 607374084,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 24087500,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 610854792,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "teardown",
+          "ns": 91588875,
+          "disposition": null
+        }
+      ]
+    },
+    {
+      "package": "measure",
+      "session": 1,
+      "mode": "ordinary",
+      "rss_bytes": 960462848,
+      "samples": [
+        {
+          "step": "setup",
+          "ns": 166,
+          "disposition": null
+        },
+        {
+          "step": "first",
+          "ns": 1691000292,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 1614333792,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 1579618167,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 1559585041,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 1565847083,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 1560146334,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 1565273834,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 1562936791,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 1563158542,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 1585305084,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 1621664875,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 1562829041,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 1569140750,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 1568200625,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 1562860708,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 1567197084,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 1560967250,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "teardown",
+          "ns": 708,
+          "disposition": null
+        }
+      ]
+    },
+    {
+      "package": "ecom",
+      "session": 2,
+      "mode": "ordinary",
+      "rss_bytes": 1523990528,
+      "samples": [
+        {
+          "step": "setup",
+          "ns": 333,
+          "disposition": null
+        },
+        {
+          "step": "first",
+          "ns": 7494485916,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 2897174792,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 2866700500,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 2851626791,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 2828828000,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 2855088916,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 2845523542,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 3021012917,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 2871966459,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 2867462708,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 2921966542,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 2880684125,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 2941325791,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 2845818083,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 2887105583,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 2893504959,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 2899928959,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "teardown",
+          "ns": 500,
+          "disposition": null
+        }
+      ]
+    },
+    {
+      "package": "ecom",
+      "session": 2,
+      "mode": "retained",
+      "rss_bytes": 1467514880,
+      "samples": [
+        {
+          "step": "setup",
+          "ns": 811546542,
+          "disposition": null
+        },
+        {
+          "step": "first",
+          "ns": 7379205417,
+          "disposition": [
+            "Some(Initialized)"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 120848959,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 1193825917,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 113096167,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 698272000,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 109853500,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 743966625,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 103992125,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 698264250,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 109684708,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 769698167,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 115596208,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 788868208,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 110162792,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 708552083,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 106247833,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 679131958,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "teardown",
+          "ns": 106572917,
+          "disposition": null
+        }
+      ]
+    },
+    {
+      "package": "measure",
+      "session": 2,
+      "mode": "ordinary",
+      "rss_bytes": 1042202624,
+      "samples": [
+        {
+          "step": "setup",
+          "ns": 167,
+          "disposition": null
+        },
+        {
+          "step": "first",
+          "ns": 1786336375,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 1701967417,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 1654949250,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 1636677875,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 1559685584,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 1570310833,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 1571702459,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 1639734000,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 1569704750,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 1674438708,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 1720682750,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 1584139209,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 1621974959,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 1574505708,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 1711006125,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 1612892375,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 1592949875,
+          "disposition": [
+            "None"
+          ]
+        },
+        {
+          "step": "teardown",
+          "ns": 625,
+          "disposition": null
+        }
+      ]
+    },
+    {
+      "package": "measure",
+      "session": 2,
+      "mode": "retained",
+      "rss_bytes": 1027981312,
+      "samples": [
+        {
+          "step": "setup",
+          "ns": 892838375,
+          "disposition": null
+        },
+        {
+          "step": "first",
+          "ns": 840506416,
+          "disposition": [
+            "Some(Initialized)"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 22376959,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 787764125,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 22842750,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 600147584,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 22525167,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 628028458,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 23952750,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 610438417,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 22779666,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 670763958,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 22804375,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 619115209,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "exact",
+          "ns": 23518875,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "edit",
+          "ns": 601402500,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "edited-exact",
+          "ns": 22145791,
+          "disposition": [
+            "Some(Exact)"
+          ]
+        },
+        {
+          "step": "revert",
+          "ns": 596196542,
+          "disposition": [
+            "Some(Updated)"
+          ]
+        },
+        {
+          "step": "teardown",
+          "ns": 89457459,
+          "disposition": null
+        }
+      ]
+    }
+  ],
+  "completed": true,
+  "rounds": 4
+}

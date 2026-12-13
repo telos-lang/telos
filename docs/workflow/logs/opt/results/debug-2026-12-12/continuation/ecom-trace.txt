@@ -1,0 +1,43 @@
+
+match coverage blocked: ModuleId { project: Resolved(ResolvedProjectId(2699402376)), path: registration } CopyRange { start: 22357, end: 22486 }: UnknownType(UnresolvedName("describe"))
+match coverage blocked: ModuleId { project: Resolved(ResolvedProjectId(2699402376)), path: registration } CopyRange { start: 22357, end: 22486 }: UnknownType(UnresolvedName("describe"))
+static call authority missing at CopyRange { start: 17571, end: 17590 }; candidates=[(None, Dynamic(RuntimeReflection), DynamicBoundary(RuntimeReflection))]
+static call authority missing at CopyRange { start: 22187, end: 22200 }; candidates=[(None, Dynamic(ExplicitEscape), DynamicBoundary(RuntimeReflection))]
+static call authority missing at CopyRange { start: 4972, end: 5048 }; candidates=[(None, Unknown(DynamicMessageSend), Ready)]
+static call authority missing at CopyRange { start: 549, end: 574 }; candidates=[(None, Known(TypeEvidence { ty: TypeId(65), status: Assumed, origin: Flow, provenance: EvidenceSet { ranges: [CopyRange { start: 549, end: 574 }], descriptions: [] } }), Ready)]
+static call authority missing at CopyRange { start: 1212, end: 1234 }; candidates=[(None, Known(TypeEvidence { ty: TypeId(6325), status: Assumed, origin: Flow, provenance: EvidenceSet { ranges: [CopyRange { start: 1212, end: 1234 }], descriptions: [] } }), Ready)]
+static call authority missing at CopyRange { start: 535, end: 556 }; candidates=[(None, Known(TypeEvidence { ty: TypeId(6983), status: Assumed, origin: Flow, provenance: EvidenceSet { ranges: [CopyRange { start: 535, end: 556 }], descriptions: [] } }), Ready)]
+static call authority missing at CopyRange { start: 1392, end: 1415 }; candidates=[(None, Known(TypeEvidence { ty: TypeId(65), status: Assumed, origin: Flow, provenance: EvidenceSet { ranges: [CopyRange { start: 1392, end: 1415 }], descriptions: [] } }), Ready)]
+static call authority missing at CopyRange { start: 1071, end: 1092 }; candidates=[(None, Known(TypeEvidence { ty: TypeId(6752), status: Assumed, origin: Flow, provenance: EvidenceSet { ranges: [CopyRange { start: 1071, end: 1092 }], descriptions: [] } }), Ready)]
+static call authority missing at CopyRange { start: 1766, end: 1974 }; candidates=[(None, Unknown(DynamicMessageSend), Blocked(UnknownType(DynamicMessageSend)))]
+static call authority missing at CopyRange { start: 477, end: 498 }; candidates=[(None, Known(TypeEvidence { ty: TypeId(6941), status: Assumed, origin: Flow, provenance: EvidenceSet { ranges: [CopyRange { start: 477, end: 498 }], descriptions: [] } }), Ready)]
+static call authority missing at CopyRange { start: 1322, end: 1340 }; candidates=[(None, Known(TypeEvidence { ty: TypeId(950), status: Assumed, origin: Flow, provenance: EvidenceSet { ranges: [CopyRange { start: 1322, end: 1340 }], descriptions: [] } }), Ready)]
+static call authority missing at CopyRange { start: 1267, end: 1284 }; candidates=[(None, Known(TypeEvidence { ty: TypeId(225), status: Assumed, origin: Flow, provenance: EvidenceSet { ranges: [CopyRange { start: 1267, end: 1284 }], descriptions: [] } }), Ready)]
+static call authority missing at CopyRange { start: 2665, end: 2707 }; candidates=[(None, Unknown(DynamicMessageSend), Blocked(UnknownType(DynamicMessageSend)))]
+static call authority missing at CopyRange { start: 5007, end: 5034 }; candidates=[(None, Dynamic(RuntimeReflection), DynamicBoundary(RuntimeReflection))]
+static call authority missing at CopyRange { start: 625, end: 644 }; candidates=[(None, Known(TypeEvidence { ty: TypeId(7513), status: Assumed, origin: Flow, provenance: EvidenceSet { ranges: [CopyRange { start: 625, end: 644 }], descriptions: [] } }), Ready)]
+static call authority missing at CopyRange { start: 2416, end: 2437 }; candidates=[(None, Known(TypeEvidence { ty: TypeId(2), status: Assumed, origin: Flow, provenance: EvidenceSet { ranges: [CopyRange { start: 2416, end: 2437 }], descriptions: [] } }), Ready)]
+static call authority missing at CopyRange { start: 799, end: 836 }; candidates=[(None, Dynamic(RuntimeReflection), DynamicBoundary(RuntimeReflection))]
+static call authority missing at CopyRange { start: 745, end: 772 }; candidates=[(None, Known(TypeEvidence { ty: TypeId(7513), status: Assumed, origin: Flow, provenance: EvidenceSet { ranges: [CopyRange { start: 745, end: 772 }], descriptions: [] } }), Ready)]
+static call authority missing at CopyRange { start: 913, end: 937 }; candidates=[(None, Known(TypeEvidence { ty: TypeId(65), status: Assumed, origin: Flow, provenance: EvidenceSet { ranges: [CopyRange { start: 913, end: 937 }], descriptions: [] } }), Ready)]
+static constant StaticConstant(StaticConstantId(SymbolId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: logistics_measure }, name: "referenceHours" })) blocked on StaticConstant(StaticConstantId(SymbolId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, name: "caseDimension" })): SuppressedDependency
+error[compiler.program_compile.failed]: semantic update blocked: SuppressedDependency
+  context: while building `ecom`; phase: lowering
+       24.98 real        24.00 user         0.60 sys
+          1405550592  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               93553  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 499  voluntary context switches
+               10086  involuntary context switches
+        230591082004  instructions retired
+         78373163982  cycles elapsed
+           881558800  peak memory footprint

@@ -1,0 +1,32 @@
+    Finished `test` profile [unoptimized] target(s) in 0.11s
+     Running tests/core/mod.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/core-cf7b349081dbe3ff)
+
+running 1 test
+keys loaded
+product=full phase=PackageGraphRealization count=1 elapsed_ms=0.101
+product=full phase=PackageDependencyAdmission count=1 elapsed_ms=47.050
+product=full phase=PackageCapture count=1 elapsed_ms=136.657
+product=full phase=PackageCompilerProjection count=1 elapsed_ms=15.183
+product=full phase=PackageVmCreate count=1 elapsed_ms=693.261
+product=full phase=PackagePrefixInstall count=1 elapsed_ms=2.993
+product=full phase=PackageExecutableCapture count=1 elapsed_ms=3.635
+product=full phase=PackageExecutableValidate count=1 elapsed_ms=8.468
+product=full phase=PackageExecutableAttach count=1 elapsed_ms=0.152
+product=full phase=PackagePublicationAdmission count=1 elapsed_ms=49.868
+product=full elapsed_ms=1025.651
+product=compiler phase=PackageGraphRealization count=1 elapsed_ms=0.108
+product=compiler phase=PackageDependencyAdmission count=1 elapsed_ms=47.020
+product=compiler phase=PackageCapture count=1 elapsed_ms=138.003
+product=compiler phase=PackageCompilerProjection count=1 elapsed_ms=14.936
+product=compiler phase=PackageVmCreate count=0 elapsed_ms=0.000
+product=compiler phase=PackagePrefixInstall count=0 elapsed_ms=0.000
+product=compiler phase=PackageExecutableCapture count=0 elapsed_ms=0.000
+product=compiler phase=PackageExecutableValidate count=0 elapsed_ms=0.000
+product=compiler phase=PackageExecutableAttach count=0 elapsed_ms=0.000
+product=compiler phase=PackagePublicationAdmission count=1 elapsed_ms=50.850
+product=compiler elapsed_ms=299.437
+full_bytes=18788 compiler_bytes=16552
+test modules_plan_parity::compiler_only_library_product_parity_and_cache_isolation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1496 filtered out; finished in 5.76s
+

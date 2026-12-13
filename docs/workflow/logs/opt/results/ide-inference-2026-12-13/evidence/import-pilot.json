@@ -1,0 +1,367 @@
+{
+  "binary": "2f99b3431d62da6da875632b6498fc5472580528c5c48f9067a83c3f1627844c",
+  "package": "import",
+  "completed": true,
+  "samples": [
+    {
+      "phase": "open",
+      "index": 0,
+      "version": 1,
+      "expected": ": Int",
+      "text_sha": "d0e1a883bf1db9cee6b62bcfc2102d173d6086c96d1393e9b7e15c33a810967d",
+      "label": ": Int",
+      "wall_ms": 1219.747709,
+      "refresh_ms": 1219.516292,
+      "after_refresh_ms": 0.231417,
+      "events": [
+        [
+          0.751,
+          "diagnostics",
+          [
+            1,
+            0
+          ]
+        ],
+        [
+          341.993,
+          "workspace.session.started",
+          2
+        ],
+        [
+          913.413,
+          "diagnostics",
+          [
+            1,
+            0
+          ]
+        ],
+        [
+          913.458,
+          "refresh",
+          null
+        ],
+        [
+          1065.615,
+          "semantic.batch.started",
+          2
+        ],
+        [
+          1219.473,
+          "diagnostics",
+          [
+            1,
+            0
+          ]
+        ],
+        [
+          1219.516,
+          "refresh",
+          null
+        ],
+        [
+          1219.53,
+          "snapshot.published",
+          2
+        ]
+      ]
+    },
+    {
+      "phase": "edit",
+      "index": 1,
+      "version": 2,
+      "expected": ": Bool",
+      "text_sha": "5c752d60a4ed99e5dadbfa6bb0a185ab06cdeec411f8003696a132df665a324d",
+      "label": ": Bool",
+      "wall_ms": 292.608,
+      "refresh_ms": 292.400084,
+      "after_refresh_ms": 0.207916,
+      "events": [
+        [
+          0.199,
+          "diagnostics",
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          155.347,
+          "semantic.batch.started",
+          3
+        ],
+        [
+          292.36,
+          "diagnostics",
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          292.393,
+          "snapshot.published",
+          3
+        ],
+        [
+          292.4,
+          "refresh",
+          null
+        ]
+      ]
+    },
+    {
+      "phase": "burst",
+      "index": 2,
+      "version": 12,
+      "expected": ": Int",
+      "text_sha": "3f08f3d7255afd5f129efae6fb6a88230b9cf0111b2fc93cd08b9b2467dcda24",
+      "label": ": Int",
+      "wall_ms": 351.464292,
+      "refresh_ms": 351.285125,
+      "after_refresh_ms": 0.179167,
+      "events": [
+        [
+          -54.447,
+          "diagnostics",
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          -49.144,
+          "diagnostics",
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          -49.118,
+          "semantic.batch.started",
+          5
+        ],
+        [
+          -42.925,
+          "diagnostics",
+          [
+            5,
+            0
+          ]
+        ],
+        [
+          -36.561,
+          "diagnostics",
+          [
+            6,
+            0
+          ]
+        ],
+        [
+          -30.312,
+          "diagnostics",
+          [
+            7,
+            0
+          ]
+        ],
+        [
+          -23.975,
+          "diagnostics",
+          [
+            8,
+            0
+          ]
+        ],
+        [
+          -17.736,
+          "diagnostics",
+          [
+            9,
+            0
+          ]
+        ],
+        [
+          -11.649,
+          "diagnostics",
+          [
+            10,
+            0
+          ]
+        ],
+        [
+          -5.798,
+          "diagnostics",
+          [
+            11,
+            0
+          ]
+        ],
+        [
+          0.175,
+          "diagnostics",
+          [
+            12,
+            0
+          ]
+        ],
+        [
+          57.395,
+          "error",
+          "module mutation application failed: Semantic(Cancelled)"
+        ],
+        [
+          57.416,
+          "semantic.batch.error",
+          5
+        ],
+        [
+          57.433,
+          "semantic.batch.cancelled",
+          5
+        ],
+        [
+          212.417,
+          "semantic.batch.started",
+          13
+        ],
+        [
+          351.258,
+          "diagnostics",
+          [
+            12,
+            0
+          ]
+        ],
+        [
+          351.285,
+          "refresh",
+          null
+        ],
+        [
+          351.298,
+          "snapshot.published",
+          13
+        ]
+      ]
+    }
+  ],
+  "fixture": {
+    "path": "leaf.telos",
+    "file_sha": "995b81141a2e0d35a86cdf4be67c331fe17da14f8f3ae52eeb984c7bfd49a6c9",
+    "position": {
+      "line": 3,
+      "character": 17
+    }
+  },
+  "inventory": "a459ab1575f95e73be38803de76308d01d2dcf50744dc7253a8b9726f0f6ee61",
+  "last_events": [
+    [
+      "diagnostics",
+      [
+        3,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        4,
+        0
+      ]
+    ],
+    [
+      "semantic.batch.started",
+      5
+    ],
+    [
+      "diagnostics",
+      [
+        5,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        6,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        7,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        8,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        9,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        10,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        11,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        12,
+        0
+      ]
+    ],
+    [
+      "error",
+      "module mutation application failed: Semantic(Cancelled)"
+    ],
+    [
+      "semantic.batch.error",
+      5
+    ],
+    [
+      "semantic.batch.cancelled",
+      5
+    ],
+    [
+      "semantic.batch.started",
+      13
+    ],
+    [
+      "diagnostics",
+      [
+        12,
+        0
+      ]
+    ],
+    [
+      "refresh",
+      null
+    ],
+    [
+      "snapshot.published",
+      13
+    ]
+  ],
+  "process_cpu_s": 1.50506,
+  "returncode": 0
+}

@@ -1,0 +1,4 @@
+ecom-cold 0 26347.539 {'package.vm_create': [2, 1472.649], 'callable_body.checker': [1186, 6436.693], 'callable_body.post_checker': [1186, 1322.26], 'artifact.admission.decode': [8, 173.465], 'artifact.admission.semantic_generation': [8, 1208.776]}
+ecom-warm 0 9484.243 {'package.vm_create': [0, 0.0], 'callable_body.checker': [362, 2086.239], 'callable_body.post_checker': [362, 541.661], 'artifact.admission.decode': [7, 169.15], 'artifact.admission.semantic_generation': [7, 1072.721]}
+control-cold 0 20774.037 {'package.vm_create': [2, 1448.301], 'callable_body.checker': [824, 4362.315], 'callable_body.post_checker': [824, 780.198], 'artifact.admission.decode': [8, 169.617], 'artifact.admission.semantic_generation': [8, 1157.764]}
+control-warm 0 4386.683 {'package.vm_create': [0, 0.0], 'callable_body.checker': [0, 0.0], 'callable_body.post_checker': [0, 0.0], 'artifact.admission.decode': [7, 165.113], 'artifact.admission.semantic_generation': [7, 1069.37]}

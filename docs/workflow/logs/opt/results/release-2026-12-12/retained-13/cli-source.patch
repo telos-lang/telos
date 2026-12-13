@@ -1,0 +1,27 @@
+--- a/archon/src/build/retained.rs
++++ b/archon/src/build/retained.rs
+@@ -158,7 +158,11 @@
+ 
+     /// Cooperate between package scans and during retained semantic updates.
+     /// A lock acquisition or an ordinary freeze already in progress finishes.
+-    pub fn check_cancellable(&mut self, bin: Option<&str>, cancel: &telos_semantic::db::CancellationToken) -> Result<CheckDisposition, ArchonError> {
++    pub fn check_cancellable(
++        &mut self,
++        bin: Option<&str>,
++        cancel: &telos_semantic::db::CancellationToken,
++    ) -> Result<CheckDisposition, ArchonError> {
+         let checkpoint = || cancel.check().map_err(|_| ArchonError::Run("standalone check cancelled".into()));
+         for attempt in 0..=2 {
+             checkpoint()?;
+--- a/telos-core/src/toolchain/execute/retained.rs
++++ b/telos-core/src/toolchain/execute/retained.rs
+@@ -163,8 +163,6 @@
+         {
+             return None;
+         }
+-        closure
+-            .resume(self.universe, &self.limits, cancel, current)
+-            .map(|result| result.map_err(PlanExecutionError::from))
++        closure.resume(self.universe, &self.limits, cancel, current).map(|result| result.map_err(PlanExecutionError::from))
+     }
+ }

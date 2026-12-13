@@ -1,0 +1,3 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 55.21s
+  Executable tests/semantic_product_request.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/semantic_product_request-a3f21729d9bb763c)

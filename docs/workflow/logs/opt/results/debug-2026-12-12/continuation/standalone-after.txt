@@ -1,0 +1,838 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-semantic)
+warning: unused import: `SymbolLiteralKind`
+  --> telos-semantic/src/checker/expression.rs:42:45
+   |
+42 |     SetPropertyExpr, Statement, SymbolExpr, SymbolLiteralKind, TupleLiteralEntry, TypeAnnotation, TypeAnnotationExpr, UnaryExpr, Una...
+   |                                             ^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `query_bootstrap_trait_header_with_dependencies`, `query_field_signature_with_inputs`, and `query_static_definition`
+  --> telos-semantic/src/session.rs:21:110
+   |
+21 | ...tstrap_declaration_surface, query_bootstrap_hierarchy_edge, query_bootstrap_trait_header_with_dependencies,
+   |                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+24 | ...ry_enum_requirements, query_field_signature_with_inputs, query_hierarchy_edge, query_linked_interface,
+   |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+25 | ...structure, query_static_case_signature, query_static_definition,
+   |                                            ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused variable: `id`
+    --> telos-semantic/src/artifact/export.rs:2605:14
+     |
+2605 |         for (id, expression) in &analysis.expressions {
+     |              ^^ help: if this is intentional, prefix it with an underscore: `_id`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `member`
+    --> telos-semantic/src/session.rs:7920:18
+     |
+7920 |             for (member, identity) in class_def
+     |                  ^^^^^^ help: if this is intentional, prefix it with an underscore: `_member`
+
+warning: unused variable: `module`
+     --> telos-semantic/src/session.rs:12516:14
+      |
+12516 |         for (module, shard) in &self.semantic_structure_shards {
+      |              ^^^^^^ help: if this is intentional, prefix it with an underscore: `_module`
+
+warning: type `PortableSemanticObservation` is more private than the item `CheckedBodyDependencyFrontier::observations`
+   --> telos-semantic/src/artifact/export/checked_body_frontier.rs:240:5
+    |
+240 |     pub(super) observations: Box<[PortableSemanticObservation]>,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ field `CheckedBodyDependencyFrontier::observations` is reachable at visibility `pub(in crate::artifact::export)`
+    |
+note: but type `PortableSemanticObservation` is only usable at visibility `pub(self)`
+   --> telos-semantic/src/artifact/export/checked_body_frontier.rs:232:1
+    |
+232 | struct PortableSemanticObservation {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: function `validate_relocated_conformance_evidence_fingerprint` is never used
+    --> telos-semantic/src/artifact/import.rs:2441:4
+     |
+2441 | fn validate_relocated_conformance_evidence_fingerprint(
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `import_callable_resolution_authority` is never used
+    --> telos-semantic/src/artifact/import.rs:5893:15
+     |
+5893 | pub(super) fn import_callable_resolution_authority(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `has_record_row_parameters` is never used
+    --> telos-semantic/src/checker/call.rs:2472:8
+     |
+2463 | impl<'a> GenericApplicationDomains<'a> {
+     | -------------------------------------- method in this implementation
+...
+2472 |     fn has_record_row_parameters(&self, ctx: &CheckingContext<'_>) -> bool {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `project_tuple_elements` is never used
+  --> telos-semantic/src/checker/composition.rs:92:15
+   |
+92 | pub(crate) fn project_tuple_elements(store: &TypeStore, knowledge: &TypeKnowledge) -> Result<Vec<TypeKnowledge>, TypeKnowledge> {
+   |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax` is never used
+   --> telos-semantic/src/checker/declaration_signature.rs:998:15
+    |
+998 | pub(crate) fn semantic_signature_for_syntax(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax_with_resolver` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1015:15
+     |
+1015 | pub(crate) fn semantic_signature_for_syntax_with_resolver(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax_with_owner` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1067:15
+     |
+1067 | pub(crate) fn semantic_signature_for_syntax_with_owner(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_member` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1731:15
+     |
+1731 | pub(crate) fn semantic_signature_for_member(ctx: &mut CheckingContext<'_>, owner: &DeclarationId, member: &ClassMember) -> Option<...
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: enum `GraphSolveResult` is never used
+  --> telos-semantic/src/checker/flow/worklist.rs:42:17
+   |
+42 | pub(crate) enum GraphSolveResult<'solver> {
+   |                 ^^^^^^^^^^^^^^^^
+
+warning: methods `enqueue`, `pop_dirty`, `update_edge_state`, and `solve_graph_with_transfers` are never used
+   --> telos-semantic/src/checker/flow/worklist.rs:66:19
+    |
+ 61 | impl CfgWorklistSolver {
+    | ---------------------- methods in this implementation
+...
+ 66 |     pub(crate) fn enqueue(&mut self, node: FlowNodeId) {
+    |                   ^^^^^^^
+...
+ 72 |     pub(crate) fn pop_dirty(&mut self) -> Option<FlowNodeId> {
+    |                   ^^^^^^^^^
+...
+ 81 |     pub(crate) fn update_edge_state(
+    |                   ^^^^^^^^^^^^^^^^^
+...
+107 |     pub(crate) fn solve_graph_with_transfers<'ast>(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `conformance_evidence_identity_uncached` is never used
+    --> telos-semantic/src/conformance_identity.rs:2296:15
+     |
+2296 | pub(crate) fn conformance_evidence_identity_uncached(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `qualify_detached_callable_body_in_shadow_receiver` is never used
+    --> telos-semantic/src/db/query.rs:7172:15
+     |
+7172 | pub(crate) fn qualify_detached_callable_body_in_shadow_receiver(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `conformance_evidence_fingerprint_uncached` is never used
+    --> telos-semantic/src/impls.rs:2887:15
+     |
+2887 | pub(crate) fn conformance_evidence_fingerprint_uncached(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `source_enum_signature_dependencies_ready` is never used
+     --> telos-semantic/src/session.rs:17200:4
+      |
+17200 | fn source_enum_signature_dependencies_ready(
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `owned_len` is never used
+    --> telos-semantic/src/signature.rs:1065:19
+     |
+1023 | impl<T: CallableTableEntry> CallableIndexedTable<T> {
+     | --------------------------------------------------- method in this implementation
+...
+1065 |     pub(crate) fn owned_len(&self) -> usize {
+     |                   ^^^^^^^^^
+
+warning: methods `intern_tuple_residual_node` and `intern_tuple_static_values` are never used
+    --> telos-semantic/src/static_eval/machine.rs:2433:19
+     |
+1162 | impl<'a> StaticEvaluator<'a> {
+     | ---------------------------- methods in this implementation
+...
+2433 |     pub(crate) fn intern_tuple_residual_node(&mut self, elements: Box<[StaticEvalTerm]>, result_type: TypeId) -> Result<StaticResi...
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+2465 |     pub(crate) fn intern_tuple_static_values(&mut self, elements: Vec<StaticValueRef>) -> Result<StaticValueRef, Stop> {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated function `from_budgeted_entries` is never used
+  --> telos-semantic/src/types/substitution.rs:54:19
+   |
+40 | impl TypeSubstitution {
+   | --------------------- associated function in this implementation
+...
+54 |     pub(crate) fn from_budgeted_entries(entries: Vec<(TypeParameterId, TypeId)>, allocations: &mut AllocationBudget) -> Result<Self,...
+   |                   ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `scoped_type_known_kind` is never used
+   --> telos-semantic/src/types/type_member.rs:787:4
+    |
+787 | fn scoped_type_known_kind(store: &mut TypeStore, scoped: crate::types::id::ScopedTypeId) -> Option<KindId> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `scoped_subject_intrinsic_owner_and_kind` is never used
+   --> telos-semantic/src/types/type_member.rs:826:4
+    |
+826 | fn scoped_subject_intrinsic_owner_and_kind(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `resolve_scoped_intrinsic_projection_operation` is never used
+   --> telos-semantic/src/types/type_member.rs:882:15
+    |
+882 | pub(crate) fn resolve_scoped_intrinsic_projection_operation(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-core)
+warning: unused import: `DOMAIN_SOURCE`
+  --> telos-core/src/modules/universe_artifact_store.rs:45:55
+   |
+45 | use telos_compiler_artifact::digest::{ArtifactDigest, DOMAIN_SOURCE};
+   |                                                       ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `ModuleComponent`, `ModuleId`, and `ModulePath`
+  --> telos-core/src/modules/universe_artifact_store.rs:48:21
+   |
+48 | use telos_modules::{ModuleComponent, ModuleId, ModulePath, UniverseSourceProvider};
+   |                     ^^^^^^^^^^^^^^^  ^^^^^^^^  ^^^^^^^^^^
+
+warning: unused import: `ResolvedDependencyArtifact`
+  --> telos-core/src/toolchain/execute.rs:84:95
+   |
+84 |     use crate::incremental::{BuildRequest, CompiledArtifact, Disposition, IncrementalBuilder, ResolvedDependencyArtifact};
+   |                                                                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `ArtifactDigest` and `ArtifactHasher`
+  --> telos-core/src/toolchain/execute.rs:85:43
+   |
+85 |     use telos_compiler_artifact::digest::{ArtifactDigest, ArtifactHasher};
+   |                                           ^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^
+
+warning: unreachable pattern
+    --> telos-core/src/compiler/lib/class_decl.rs:1487:17
+     |
+1446 | ...   ClassMember::Initializer(_) => unreachable!("source initializers are expanded into paired method projections before codegen"),
+     |       --------------------------- matches all the relevant values
+...
+1487 | ...   ClassMember::Initializer(_) => unreachable!("source initializers are lowered into ordinary methods"),
+     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^ no value can reach this
+     |
+     = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `native_route_arms` is never read
+   --> telos-core/src/compiler/lib/class_decl.rs:478:58
+    |
+478 |         let mut native_route_arms: Vec<NativeRouteArm> = Vec::new();
+    |                                                          ^^^^^^^^^^ this value is reassigned later and never used
+...
+523 |             native_route_arms = self
+    |             ----------------- `native_route_arms` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: type `WrapperBodyEvidence` is more private than the item `AuthenticatedWrapperAuthority::<'a>::verify`
+   --> telos-core/src/artifact/validate.rs:331:5
+    |
+331 | /     pub(crate) fn verify(
+332 | |         &self,
+333 | |         claim: &telos_compiler_artifact::executable::wrapper::PortableRuntimeIntrinsicWrapperCertificateV1,
+334 | |     ) -> Option<&'a wrapper::WrapperBodyEvidence> {
+    | |_________________________________________________^ method `AuthenticatedWrapperAuthority::<'a>::verify` is reachable at visibility `pub(crate)`
+    |
+note: but type `WrapperBodyEvidence` is only usable at visibility `pub(in crate::artifact::validate)`
+   --> telos-core/src/artifact/validate/wrapper.rs:16:1
+    |
+ 16 | pub(super) struct WrapperBodyEvidence {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: type `AdmittedPackageSet` is more private than the item `LoadedPackageArtifact::reuse_dependency_prefix`
+    --> telos-core/src/modules/package_executable.rs:1795:5
+     |
+1795 | /     pub(crate) fn reuse_dependency_prefix(
+1796 | |         &self,
+1797 | |         universe: &LoadedUniverseArtifact,
+1798 | |         dependencies: &[&[u8]],
+1799 | |         limits: &ValidationLimits,
+1800 | |     ) -> Result<Option<(AdmittedPackageSet, ProjectUniverse)>, TeloscArtifactError> {
+     | |___________________________________________________________________________________^ method `LoadedPackageArtifact::reuse_dependency_prefix` is reachable at visibility `pub(crate)`
+     |
+note: but type `AdmittedPackageSet` is only usable at visibility `pub(self)`
+    --> telos-core/src/modules/package_executable.rs:941:1
+     |
+ 941 | struct AdmittedPackageSet {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `compile_product_label` is never used
+    --> telos-core/src/compiler/lib/expr.rs:4282:8
+     |
+3551 | impl<'vm> Compiler<'vm> {
+     | ----------------------- method in this implementation
+...
+4282 |     fn compile_product_label(
+     |        ^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `captures_source_self` is never read
+  --> telos-core/src/compiler/lib/state.rs:82:16
+   |
+46 | pub(crate) struct FunctionState {
+   |                   ------------- field in this struct
+...
+82 |     pub(super) captures_source_self: bool,
+   |                ^^^^^^^^^^^^^^^^^^^^
+
+warning: fields `positional_len` and `labels` are never read
+    --> telos-core/src/modules/semantic_lowering.rs:7930:9
+     |
+7928 |     Tuple {
+     |     ----- fields in this variant
+7929 |         range: SourceRange,
+7930 |         positional_len: u32,
+     |         ^^^^^^^^^^^^^^
+7931 |         labels: Vec<Box<str>>,
+     |         ^^^^^^
+     |
+     = note: `AnonymousProductSource` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: function `alloc_view` is never used
+   --> telos-core/src/primitive/route_reflection.rs:155:15
+    |
+155 | pub(crate) fn alloc_view(vm: &mut VM, class: ClassId, elements: Vec<Value>) -> Value {
+    |               ^^^^^^^^^^
+
+warning: function `instantiate_route_arm_contract` is never used
+    --> telos-core/src/primitive/route_reflection.rs:3165:15
+     |
+3165 | pub(crate) fn instantiate_route_arm_contract(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tuple_at_with_payload` is never used
+   --> telos-core/src/primitive/tuple.rs:131:15
+    |
+131 | pub(crate) fn tuple_at_with_payload(vm: &mut VM, receiver: Value, key: Value, payload_type: crate::typing::RuntimeTypeRef) -> PhRes...
+    |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `merge_checked` is never used
+   --> telos-core/src/typing/conformance_environment.rs:105:19
+    |
+100 | impl RuntimeConformanceEnvironment {
+    | ---------------------------------- method in this implementation
+...
+105 |     pub(crate) fn merge_checked(&self, supplement: &Self) -> Option<Self> {
+    |                   ^^^^^^^^^^^^^
+
+warning: method `reflected_callable_signature` is never used
+    --> telos-core/src/typing/descriptor_materialize.rs:1720:8
+     |
+1232 | impl Materializer<'_> {
+     | --------------------- method in this implementation
+...
+1720 |     fn reflected_callable_signature(&mut self, callable: &CallableSignaturePlan) -> Outcome<Value> {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `merge_checked`, `merge_checked_with`, and `with_value_binding_checked` are never used
+   --> telos-core/src/typing/environment.rs:123:19
+    |
+ 74 | impl RuntimeTypeEnvironment {
+    | --------------------------- methods in this implementation
+...
+123 |     pub(crate) fn merge_checked(&self, supplement: &Self) -> Option<Self> {
+    |                   ^^^^^^^^^^^^^
+...
+130 |     pub(crate) fn merge_checked_with(
+    |                   ^^^^^^^^^^^^^^^^^^
+...
+232 |     pub(crate) fn with_value_binding_checked(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `callable_specialization` is never used
+   --> telos-core/src/typing/registry.rs:280:19
+    |
+137 | impl RuntimeTypingRegistry {
+    | -------------------------- method in this implementation
+...
+280 |     pub(crate) fn callable_specialization(&self, key: &RuntimeCallableSpecializationKey) -> Option<RuntimeTypeEnvironmentId> {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `module` and `impl_id` are never used
+    --> telos-core/src/typing/relation.rs:1583:19
+     |
+1428 | impl<'a> RuntimeTypes<'a> {
+     | ------------------------- methods in this implementation
+...
+1583 |     pub(crate) fn module(&self, module: &StableModuleRef) -> Option<ModuleId> {
+     |                   ^^^^^^
+...
+1612 |     pub(crate) fn impl_id(&self, implementation: &StableImplRef) -> Option<ImplId> {
+     |                   ^^^^^^^
+
+warning: method `option_case` is never used
+  --> telos-core/src/value/option.rs:86:19
+   |
+21 | impl Value {
+   | ---------- method in this implementation
+...
+86 |     pub(crate) fn option_case(self) -> OptionCase {
+   |                   ^^^^^^^^^^^
+
+warning: methods `activate_rest_method`, `activate_rest_method_with_environment`, `activate_rest_method_as`, `activate_rest_method_as_with_environment`, and `activate_rest_world_binding_as` are never used
+   --> telos-core/src/vm/dispatch.rs:584:19
+    |
+ 51 | impl VM {
+    | ------- methods in this implementation
+...
+584 |     pub(crate) fn activate_rest_method(
+    |                   ^^^^^^^^^^^^^^^^^^^^
+...
+608 |     pub(crate) fn activate_rest_method_with_environment(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+636 |     pub(crate) fn activate_rest_method_as(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^
+...
+662 |     pub(crate) fn activate_rest_method_as_with_environment(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+750 |     pub(crate) fn activate_rest_world_binding_as(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `proxy_creator_authority` is never used
+   --> telos-core/src/vm/proxy.rs:207:19
+    |
+191 | impl VM {
+    | ------- method in this implementation
+...
+207 |     pub(crate) fn proxy_creator_authority(&self) -> (Option<ClassId>, RuntimeAccessOrigin) {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `reconstruct` is never used
+   --> telos-core/src/vm/runtime_intrinsic.rs:261:19
+    |
+225 | impl IntrinsicProducerPlan {
+    | -------------------------- method in this implementation
+...
+261 |     pub(crate) fn reconstruct(self, stack: &mut Vec<Value>, stack_offset: usize, constants: &[Value]) -> Result<(), RuntimeError> {
+    |                   ^^^^^^^^^^^
+
+warning: method `execute_runtime_intrinsic` is never used
+    --> telos-core/src/vm/runtime_intrinsic.rs:1287:19
+     |
+ 908 | impl VM {
+     | ------- method in this implementation
+...
+1287 |     pub(crate) fn execute_runtime_intrinsic(&mut self, chunk: &Chunk, site: u16, operands: u8) -> PhResult<()> {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `selector_declaration_registered` is never used
+  --> telos-core/src/vm/selector.rs:37:19
+   |
+35 | impl VM {
+   | ------- method in this implementation
+36 |     /// Whether the active Universe has registered the `Selector` data declaration.
+37 |     pub(crate) fn selector_declaration_registered(&self) -> bool {
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `activate_family_with_kind_and_recipe` and `invoke_captured_method_with_selector` are never used
+    --> telos-core/src/vm/send.rs:3145:19
+     |
+  57 | impl VM {
+     | ------- methods in this implementation
+...
+3145 |     pub(crate) fn activate_family_with_kind_and_recipe(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+4148 |     pub(crate) fn invoke_captured_method_with_selector(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+   Compiling telos-interactive v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-interactive)
+   Compiling telos-repl v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-repl)
+   Compiling telos-cli v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-cli)
+   Compiling archon v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/archon)
+warning: `telos-core` (lib) generated 26 warnings (run `cargo fix --lib -p telos-core` to apply 4 suggestions)
+warning: `telos-semantic` (lib) generated 26 warnings (run `cargo fix --lib -p telos-semantic` to apply 5 suggestions)
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `archon` (bin "archon") generated 1 warning
+warning: `archon` (test "vertical") generated 1 warning (1 duplicate)
+    Finished `test` profile [unoptimized] target(s) in 30.45s
+     Running tests/vertical.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/vertical-32c4572ea3584c7d)
+
+running 3 tests
+test standalone_check_ecom_retains_the_admitted_prefix_across_body_edits ... Ecom toolchain load 1.917190292s
+Ecom first Initialized wall=21.921280042s graphs=3 admissions=7 decodes=8 generations=8 validations=3 imports=0 updates=4 providers=1186 discovery_ms=124.751 update_ms=13146.625
+Ecom exact Exact wall=165.459583ms graphs=0 admissions=0 decodes=0 generations=0 validations=0 imports=0 updates=0 providers=0 discovery_ms=69.804 update_ms=0.000
+Ecom body Updated wall=3.988511667s graphs=0 admissions=0 decodes=0 generations=0 validations=0 imports=0 updates=1 providers=272 discovery_ms=69.990 update_ms=3538.859
+body checker_ns=3776291 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: accounting }, name: \"Journal\" }), selector: Selector { base: Named(\"balance\"), kind: Method, slots: [Positional] }, side: Class, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3055459 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: accounting }, name: \"Journal\" }), selector: Selector { base: Named(\"valid\"), kind: Method, slots: [Positional] }, side: Class, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=874375 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: accounting }, name: \"Journal\" }), selector: Selector { base: Named(\"post\"), kind: Method, slots: [Positional, Label(\"postings\")] }, side: Class, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2963208 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: accounting }, name: \"Journal\" }), selector: Selector { base: Named(\"debitTotal\"), kind: Method, slots: [Positional] }, side: Class, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5667125 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: accounting }, name: \"Journal\" }), selector: Selector { base: Named(\"postFor\"), kind: Method, slots: [Positional, Label(\"postings\")] }, side: Class, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1412667 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: auditing }, local: ImplLocalId(4) }), selector: Selector { base: Named(\"invoke\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1568208 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: auditing }, local: ImplLocalId(5) }), selector: Selector { base: Named(\"deriveImplementation\"), kind: Method, slots: [Positional, Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1094166 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: auditing }, name: \"PaymentAudit\" }), selector: Selector { base: Named(\"refund\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2715500 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: authorization }, name: \"Permission\" }), selector: Selector { base: Named(\"issue\"), kind: Method, slots: [Positional] }, side: Class, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2443833 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: capability_workflow }, local: ImplLocalId(4) }), selector: Selector { base: Named(\"run\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2785542 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: capability_workflow }, local: ImplLocalId(6) }), selector: Selector { base: Named(\"run\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1536833 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: capability_workflow }, name: \"Pipeline\" }), selector: Selector { base: Named(\"run\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=226291 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: catalog }, name: \"Offering\" }), selector: Selector { base: Named(\"identifier\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=190625 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: catalog }, name: \"Offering\" }), selector: Selector { base: Named(\"listPrice\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5696167 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: catalog }, name: \"Offering\" }), selector: Selector { base: Named(\"requiresStock\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=10654083 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: cold_chain }, name: \"ColdChainPolicy\" }), selector: Selector { base: Named(\"assess\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1172000 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"ExactCharge\" }), selector: Selector { base: Named(\"+\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2941875 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"ExactCharge\" }), selector: Selector { base: Named(\"settled\"), kind: Method, slots: [Label(\"rounding\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2013250 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"MassTariff\" }), selector: Selector { base: Named(\"*\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=655875 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"MassTariff\" }), selector: Selector { base: Named(\"*\"), kind: Method, slots: [Label(\"from\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1918167 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"LaborTariff\" }), selector: Selector { base: Named(\"*\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=639500 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"LaborTariff\" }), selector: Selector { base: Named(\"*\"), kind: Method, slots: [Label(\"from\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2812292 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: dispatch_pricing }, name: \"PricingEngine\" }), selector: Selector { base: Named(\"price\"), kind: Method, slots: [Positional, Label(\"context\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3128500 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: dispatch_pricing }, name: \"PricingEngine\" }), selector: Selector { base: Named(\"price\"), kind: Method, slots: [Positional, Label(\"context\"), Label(\"quantity\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=456125 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: documents }, name: \"Invoice\" }), selector: Selector { base: Named(\"total\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=416750 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: documents }, name: \"CreditNote\" }), selector: Selector { base: Named(\"total\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=439542 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: events }, name: \"EventLog\" }), selector: Selector { base: Named(\"append\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2099250 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: events }, name: \"EventLog\" }), selector: Selector { base: Named(\"size\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1368125 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"Rate\" }), selector: Selector { base: Named(\"gcd\"), kind: Method, slots: [Positional, Positional] }, side: Class, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4161875 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"Rate\" }), selector: Selector { base: Named(\"of\"), kind: Method, slots: [Positional, Label(\"over\")] }, side: Class, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2808791 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"Rate\" }), selector: Selector { base: Named(\"basisPoints\"), kind: Method, slots: [Positional] }, side: Class, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=7461667 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"Rate\" }), selector: Selector { base: Named(\"apply\"), kind: Method, slots: [Positional, Label(\"rounding\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1500667 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"FiscalAmount\" }), selector: Selector { base: Named(\"plus\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=876334 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"FiscalAmount\" }), selector: Selector { base: Named(\"scaled\"), kind: Method, slots: [Positional, Label(\"rounding\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1541500 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"FiscalPolicy\" }), selector: Selector { base: Named(\"rate\"), kind: Method, slots: [Label(\"for\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=669291 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"FiscalPolicy\" }), selector: Selector { base: Named(\"tax\"), kind: Method, slots: [Positional, Label(\"category\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=885958 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, local: ImplLocalId(1) }), selector: Selector { base: Named(\"==\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=843709 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, local: ImplLocalId(3) }), selector: Selector { base: Named(\"==\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=844625 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, local: ImplLocalId(5) }), selector: Selector { base: Named(\"==\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=754916 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, local: ImplLocalId(6) }), selector: Selector { base: Named(\"<=>\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=842125 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, local: ImplLocalId(8) }), selector: Selector { base: Named(\"==\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=747000 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, local: ImplLocalId(9) }), selector: Selector { base: Named(\"<=>\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1455541 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, name: \"Money\" }), selector: Selector { base: Named(\"plus\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1406250 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, name: \"Money\" }), selector: Selector { base: Named(\"minus\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1402833 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, name: \"Money\" }), selector: Selector { base: Named(\"times\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=920291 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, local: ImplLocalId(12) }), selector: Selector { base: Named(\"==\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1477375 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, name: \"Amount\" }), selector: Selector { base: Named(\"plus\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2959958 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, name: \"ExchangeRate\" }), selector: Selector { base: Named(\"of\"), kind: Method, slots: [Positional, Label(\"over\")] }, side: Class, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2001458 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, name: \"ExchangeRate\" }), selector: Selector { base: Named(\"convert\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1436333 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, name: \"Quantity\" }), selector: Selector { base: Named(\"plus\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1561333 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, name: \"UnitPrice\" }), selector: Selector { base: Named(\"total\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=374958 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: historical_pricing }, name: \"HistoricalPrice\" }), selector: Selector { base: Named(\"replay\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3263000 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: inventory }, name: \"StockBalance\" }), selector: Selector { base: Named(\"open\"), kind: Method, slots: [Positional, Label(\"at\"), Label(\"quantity\")] }, side: Class, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1669875 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: inventory }, name: \"StockBalance\" }), selector: Selector { base: Named(\"available\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3835166 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: inventory }, name: \"StockBalance\" }), selector: Selector { base: Named(\"reserve\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4506750 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: inventory }, name: \"StockBalance\" }), selector: Selector { base: Named(\"release\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5365875 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: inventory }, name: \"StockBalance\" }), selector: Selector { base: Named(\"ship\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3144750 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: inventory }, name: \"StockBalance\" }), selector: Selector { base: Named(\"receive\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2379792 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: logistics_measure }, name: \"FreightProfile\" }), selector: Selector { base: Named(\"travelTime\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1742583 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: organization }, name: \"OrganizationScope\" }), selector: Selector { base: Named(\"sameAs\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1716250 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: organization }, name: \"OrganizationScope\" }), selector: Selector { base: Named(\"permits\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=158042 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, local: ImplLocalId(5) }), selector: Selector { base: Named(\"dimension\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=135334 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, local: ImplLocalId(6) }), selector: Selector { base: Named(\"dimension\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=226291 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, local: ImplLocalId(7) }), selector: Selector { base: Named(\"dimension\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=902250 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: parcel }, local: ImplLocalId(17) }), selector: Selector { base: Named(\"validate\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=850708 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: parcel }, local: ImplLocalId(18) }), selector: Selector { base: Named(\"validate\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3766625 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: policies }, name: \"DiscountPolicy\" }), selector: Selector { base: Named(\"apply\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=624500 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: procurement }, name: \"PurchaseTerms\" }), selector: Selector { base: Named(\"total\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=839500 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: product_shapes }, name: \"PaymentTerms\" }), selector: Selector { base: Named(\"standard\"), kind: Getter, slots: [] }, side: Class, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1594875 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: product_shapes }, name: \"PaymentTerms\" }), selector: Selector { base: Named(\"of\"), kind: Method, slots: [Positional, Positional] }, side: Class, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2468416 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"ProductionProfile\" }), selector: Selector { base: Named(\"output\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2379791 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"ProductionProfile\" }), selector: Selector { base: Named(\"energy\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2266833 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"ProductionProfile\" }), selector: Selector { base: Named(\"cost\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=742375 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"ProductionProfile\" }), selector: Selector { base: Named(\"settledCost\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1355834 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"OrderField\" }), selector: Selector { base: Named(\"eq\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1225792 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"OrderField\" }), selector: Selector { base: Named(\"ne\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1130541 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"OrderField\" }), selector: Selector { base: Named(\"lt\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1097833 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"OrderField\" }), selector: Selector { base: Named(\"lte\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1091583 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"OrderField\" }), selector: Selector { base: Named(\"gt\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1084416 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"OrderField\" }), selector: Selector { base: Named(\"gte\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=779500 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"OrderField\" }), selector: Selector { base: Named(\"isNone\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=756083 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"OrderField\" }), selector: Selector { base: Named(\"isSome\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=835125 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"OrderField\" }), selector: Selector { base: Named(\"ascending\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=795167 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"OrderField\" }), selector: Selector { base: Named(\"descending\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1451000 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: repository }, name: \"MemoryRepository\" }), selector: Selector { base: Named(\"empty\"), kind: Getter, slots: [] }, side: Class, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=6251166 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: repository }, name: \"MemoryRepository\" }), selector: Selector { base: Named(\"rows\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=811667 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: repository }, name: \"MemoryRepository\" }), selector: Selector { base: Named(\"find\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4124791 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: repository }, name: \"MemoryRepository\" }), selector: Selector { base: Named(\"create\"), kind: Method, slots: [Positional, Label(\"value\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=6122542 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: repository }, name: \"MemoryRepository\" }), selector: Selector { base: Named(\"update\"), kind: Method, slots: [Positional, Label(\"expectedRevision\"), Label(\"value\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3417166 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: sales }, name: \"SalesLine\" }), selector: Selector { base: Named(\"of\"), kind: Method, slots: [Positional, Label(\"quantity\"), Label(\"unitPrice\")] }, side: Class, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=574292 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: sales }, name: \"SalesLine\" }), selector: Selector { base: Named(\"total\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1958500 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: sales }, name: \"SalesLines\" }), selector: Selector { base: Named(\"total\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1100166 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: schema }, name: \"EntitySchema\" }), selector: Selector { base: Named(\"forType\"), kind: Method, slots: [Label(\"name\")] }, side: Class, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1453291 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"usd\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=660084 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"usdCents\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1332625 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"eur\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1559500 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"usdPerKg\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=845291 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"centsPerKg\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1534375 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"eurPerKg\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1528875 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"usdPerHour\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=730208 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"operationalMoney\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=7874541 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"mixedUnitAndCurrencySuffixesComposeInBothDirections\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3645584 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"exactChargesRoundOnceAfterAggregation\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2570667 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"commercialSuffixCallsRetainValueClassifiers\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=331750 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"bps\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1360542 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"fiscalQuote\"), kind: Method, slots: [Positional, Label(\"category\"), Label(\"policy\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=857917 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"operationalTotal\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3337375 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"compileTimeAndRuntimeFiscalQuotesAgree\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2964042 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"signedRoundingHasSymmetricTies\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2623125 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"exportPolicyAndExemptionAreStaticallyIndexed\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3214916 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"rationalRateIsCanonical\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1720209 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: foundation }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"typedPriceCarriesCurrencyAndUnit\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4776000 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"expandNode\"), kind: Method, slots: [Positional, Label(\"multiplier\"), Label(\"into\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1756250 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"expandChildren\"), kind: Method, slots: [Positional, Label(\"multiplier\"), Label(\"into\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=48374750 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"requirements\"), kind: Method, slots: [Positional, Label(\"quantity\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=6116542 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"recursiveBillOfMaterialsConsolidatesComponents\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4698417 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"precomputedPackagingFeedsOperationalBom\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3563375 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"inventoryPieces\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4405875 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"domainOwnedDimensionsAndAssociatedResults\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4201958 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"packagingConversionToOperationalStockIsChecked\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3004042 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"verifyStandardProfile\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=512875 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"productionCost\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=12955583 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"precomputedProductionProfileMatchesRuntimeEvaluation\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4508084 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"productionProfileRespondsToRuntimeInputs\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4273458 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: accounting }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"admitsBalancedJournal\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1796167 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: accounting }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"invoiceJournal\"), kind: Method, slots: [Positional, Label(\"quote\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1256833 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: accounting }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"paymentJournal\"), kind: Method, slots: [Positional, Label(\"transaction\"), Label(\"amount\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1704000 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: accounting }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"refundJournal\"), kind: Method, slots: [Positional, Label(\"reference\"), Label(\"net\"), Label(\"tax\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3471250 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: accounting }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"rejectsUnbalancedJournal\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2870750 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: accounting }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"supplierJournal\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=6215666 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: auditing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"attributeTransformSurvivesFamilyActivation\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=10244500 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: capability_workflow }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"associatedTypesComposeAValidatedPricingPipeline\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3694166 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: catalog }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"bundleRecursivelyRequiresStock\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=11854834 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: cold_chain }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"affineTemperatureAndDifferenceSuffixesRemainDistinct\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=20444875 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commands }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"interpret\"), kind: Method, slots: [Positional, Label(\"orders\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3529542 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commands }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"typedCommandReturnsExactResponse\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4224083 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: dispatch_pricing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"callableRoutesAgreeWithDirectMultiDispatch\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2655375 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: dispatch_pricing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"dispatchUsesRuntimeVariantThroughRootType\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3301583 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: dispatch_pricing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"patternFamilyPreservesDistinctSelectors\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1065041 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: dispatch_pricing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"physicalFixture\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=6580500 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: documents }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"documentKeyDeterminesLookupResult\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=7704625 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: documents }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"findCustomerCredit\"), kind: Method, slots: [Positional, Label(\"in\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=7547750 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: documents }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"findCustomerInvoice\"), kind: Method, slots: [Positional, Label(\"in\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=7610500 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: documents }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"findSupplierBill\"), kind: Method, slots: [Positional, Label(\"in\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5495542 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: documents }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"issueInvoice\"), kind: Method, slots: [Positional, Label(\"order\"), Label(\"customer\"), Label(\"at\"), Label(\"quote\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=7339542 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: events }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"typedTopicSelectsOnlyItsPayload\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=9106292 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fixtures }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"meridianFixture\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=20418000 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fixtures }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"purchaseToPayRequiresApprovalAndThreeWayMatching\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=6337083 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fixtures }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"reportResultTypeDependsOnMetric\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5020292 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fixtures }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"supplierQuoteUsesDirectionallyTypedExchangeRate\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3787875 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: generated_properties }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"generatedSignedFiscalRounding\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=8900916 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: generated_properties }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"roundTrip\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2584875 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: generated_properties }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"signedFiscalRoundingBoundaries\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2357666 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: historical_pricing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"associatedVariantConstructionPreservesType\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1282458 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: historical_pricing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"capturePrice\"), kind: Method, slots: [Positional, Label(\"policy\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=7127750 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: historical_pricing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"exactLiveUnboundAndFrozenPricingAgreeInOneWorld\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2847084 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: historical_pricing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"historicalPriceDoesNotReadNewPolicyConfiguration\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=6989333 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: inventory }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"reservationPreservesStockInvariant\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=7083375 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: literal_resolution }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"bindingBackedSuffixIsExactlyAnOrdinaryCall\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=7003042 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: logistics_measure }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"crossPackageStaticDimensionalArithmetic\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=964666 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: logistics_measure }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"exactFreight\"), kind: Method, slots: [Positional, Label(\"tariff\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5372375 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: logistics_measure }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"freightCharge\"), kind: Method, slots: [Positional, Label(\"perKilogram\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3954875 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: organization }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"tenantScopeIsNotInferredFromIdentityType\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3790667 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: parcel }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"authenticationSchemeDeterminesCredentialType\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5791292 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: parcel }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"capturedPaymentRetainsOrderAndAmount\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3592291 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: parcel }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"countryCompatibilityStillRequiresRuntimeValidation\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3549500 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: parcel }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"initiate\"), kind: Method, slots: [Positional, Label(\"amount\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3895500 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: parcel }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"shippingFee\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3277250 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: parcel }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"shippingServiceAndDestinationShareRegion\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1776792 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: policies }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"boundFamilyRetainsPolicyReceiver\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3125000 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: policies }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"closuresComposeIndependentPolicies\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5923417 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: pricing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"discount\"), kind: Method, slots: [Positional, Label(\"for\"), Label(\"quantity\"), Label(\"remaining\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=16282167 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: pricing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"quote\"), kind: Method, slots: [Positional, Label(\"for\"), Label(\"quantity\"), Label(\"rules\"), Label(\"taxBasisPoints\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=6633500 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: pricing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"stackedPricingProducesExplainableQuote\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3452041 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: procurement }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"approve\"), kind: Method, slots: [Positional, Label(\"with\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=7244750 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: procurement }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"matchInvoice\"), kind: Method, slots: [Positional, Label(\"invoice\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3659792 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: procurement }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"normalizeUnitPrice\"), kind: Method, slots: [Positional, Label(\"using\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=7448333 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: procurement }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"receive\"), kind: Method, slots: [Positional, Label(\"stock\"), Label(\"receiptId\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5994375 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: procurement }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"requisition\"), kind: Method, slots: [Positional, Label(\"from\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3502125 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: product_shapes }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"hiddenSlotIsStateButNotPublicBehavior\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2273125 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: product_shapes }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"paymentTermFactoriesPreserveDefaults\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3187167 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: product_shapes }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"productCompositionPreservesNamedComponents\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=61040792 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: properties }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"reserveThenReleaseRestoresEverySmallStockState\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=24828167 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: properties }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"roundedRateIsMonotoneAndOddAcrossSignedDomain\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=7939208 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"absentLimitReturnsEveryMatchedRow\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=6108500 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"booleanPredicateCompositionIsStructural\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2361666 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"constrainedFieldMethodDispatch\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2721375 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"equalityPredicateCarriesCaseLocalEqEvidence\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3364125 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"equalityPredicatePreservesFieldValueCorrelation\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=20782709 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"fullQueryFiltersSortsProjectsAndLimits\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1856500 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"makeOrder\"), kind: Method, slots: [Positional, Label(\"customer\"), Label(\"total\"), Label(\"createdAt\"), Label(\"shippedAt\"), Label(\"state\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4322584 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"multiKeySortUsesLaterKeyWhenEarlierKeyIsEqual\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3975625 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"nullableFieldPredicatesPreserveOptionalElementType\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=9667083 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"orderFieldGadtCarriesExactValueType\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5204417 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"orderedPredicateCarriesCaseLocalPartialOrdEvidence\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5721875 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"pairSelectionComputesPairResultType\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=7627459 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"selectionGadtComputesProjectedResultType\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4050084 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"typedSortUsesFieldSpecificOrderingEvidence\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5577292 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"wholeSelectionReturnsTheOriginalOrder\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4498542 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: report_packs }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"completePackExpansionPreservesLabels\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5838167 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: report_packs }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"heterogeneousReportsRetainArityAndTypes\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4709666 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: report_packs }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"typedFieldEvaluatorFeedsHeterogeneousReport\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=14826250 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: reporting }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"report\"), kind: Method, slots: [Positional, Label(\"on\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=15118625 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: reporting }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"summarize\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3803250 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: repository }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"lookup\"), kind: Method, slots: [Positional, Label(\"key\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=8626584 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: repository }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"optimisticWriteRejectsStaleRevision\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4839750 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: repository }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"replace\"), kind: Method, slots: [Positional, Label(\"with\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=13664166 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: returns }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"returnOrder\"), kind: Method, slots: [Positional, Label(\"original\"), Label(\"stock\"), Label(\"scope\"), Label(\"permission\"), Label(\"reference\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5528833 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: sales }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"confirm\"), kind: Method, slots: [Positional, Label(\"at\"), Label(\"total\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4349625 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: sales }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"fulfill\"), kind: Method, slots: [Positional, Label(\"at\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=10661000 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: sales }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"orderLifecycleHasTypedTransitions\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5165125 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: sales }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"submit\"), kind: Method, slots: [Positional, Label(\"at\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=14853416 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: sales }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"toReadModel\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2846792 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: schema }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"appliedEntityTypesDoNotCollapseToRawClass\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5625375 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: schema }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"exactVariantAndSumHaveDifferentStructuralClassification\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=413542 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: schema }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"observe\"), kind: Method, slots: [Positional, Label(\"viewedFrom\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=851708 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: schema }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"schemaOf\"), kind: Method, slots: [Positional, Label(\"name\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2288000 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: schema }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"staticValueArgumentsSurviveRuntimeReification\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=8853500 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: simulation }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"checkoutEvents\"), kind: Method, slots: [Positional, Label(\"receipt\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=18607208 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: simulation }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"fullReturnRestoresStockAndRejectsDuplicateRefund\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1102500 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: simulation }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"openSimulation\"), kind: Method, slots: [Positional, Label(\"stock\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=11750042 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: simulation }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"repeatedCheckoutDoesNotReserveOrChargeAgain\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=6359958 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: simulation }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"sameRequest\"), kind: Method, slots: [Positional, Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=13618416 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: simulation }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"submitCheckout\"), kind: Method, slots: [Positional, Label(\"request\"), Label(\"rules\"), Label(\"taxBasisPoints\"), Label(\"decision\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=21258667 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: simulation }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"submitReturn\"), kind: Method, slots: [Positional, Label(\"request\"), Label(\"permission\"), Label(\"reference\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=966375 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: stress }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"batchTotalsAgreeAcrossScale\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=8909584 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: stress }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"priceBatch\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4776208 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: stress }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"signedFiscalRoundingBatch\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=12550958 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: workflows }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"checkout\"), kind: Method, slots: [Positional, Label(\"stock\"), Label(\"rules\"), Label(\"taxBasisPoints\"), Label(\"decision\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=10916125 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: workflows }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"checkoutProducesQueryableOrderAndBalancedJournal\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=12260250 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: workflows }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"completedOrder\"), kind: Method, slots: [Positional, Label(\"priced\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5622292 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: workflows }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"declinedPaymentLeavesOriginalStockUnchanged\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=8624417 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: workflows }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"finishCheckout\"), kind: Method, slots: [Positional, Label(\"priced\"), Label(\"stock\"), Label(\"payment\"), Label(\"transaction\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=7861209 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: workflows }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"scannerFixture\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3415750 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: parcel }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"authorize\"), kind: Method, slots: [Positional, Label(\"decision\"), Label(\"reference\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1302000 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: parcel }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"capture\"), kind: Method, slots: [Positional, Label(\"reference\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1245292 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: parcel }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"refund\"), kind: Method, slots: [Positional, Label(\"reference\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5374084 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: parcel }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"validateShipping\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=512875 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: policies }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"eligible\"), kind: Method, slots: [Positional, Label(\"using\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=10650000 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"execute\"), kind: Method, slots: [Positional, Label(\"on\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=8816459 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"read\"), kind: Method, slots: [Positional, Label(\"from\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4512792 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: query }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"zeroLimitProducesNoRows\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=951750 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: report_packs }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"namedReport\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2923583 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: report_packs }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"orderReport\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=676042 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: report_packs }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"replayRow\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=552250 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: report_packs }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"reportRow\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1108209 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: sales }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"cancel\"), kind: Method, slots: [Positional, Label(\"reason\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1490000 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: sales }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"draftOrder\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1380291 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: literal_resolution }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"fractionalLiteralUsesFloatCallableWithoutCoercingMeasure\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=1026917 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: literal_resolution }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"approxKg\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=9080000 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"mixedUnitAndCurrencySuffixesComposeInBothDirections\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=3906708 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"compileTimeAndRuntimeFiscalQuotesAgree\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2999125 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"exportPolicyAndExemptionAreStaticallyIndexed\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2018084 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"expandChildren\"), kind: Method, slots: [Positional, Label(\"multiplier\"), Label(\"into\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4731416 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"expandNode\"), kind: Method, slots: [Positional, Label(\"multiplier\"), Label(\"into\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4851292 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"precomputedPackagingFeedsOperationalBom\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=6041500 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"recursiveBillOfMaterialsConsolidatesComponents\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=49093958 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"requirements\"), kind: Method, slots: [Positional, Label(\"quantity\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=15031791 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"domainOwnedDimensionsAndAssociatedResults\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=4153042 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"inventoryPieces\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5416375 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"packagingConversionToOperationalStockIsChecked\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=16868958 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"precomputedProductionProfileMatchesRuntimeEvaluation\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=555875 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"productionCost\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=5347625 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"productionProfileRespondsToRuntimeInputs\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=6787917 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"verifyStandardProfile\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2288625 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"ProductionProfile\" }), selector: Selector { base: Named(\"cost\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2406167 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"ProductionProfile\" }), selector: Selector { base: Named(\"energy\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=2269958 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"ProductionProfile\" }), selector: Selector { base: Named(\"output\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=744667 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"ProductionProfile\" }), selector: Selector { base: Named(\"settledCost\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=184709 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, local: ImplLocalId(5) }), selector: Selector { base: Named(\"dimension\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=168792 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, local: ImplLocalId(6) }), selector: Selector { base: Named(\"dimension\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+body checker_ns=490500 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, local: ImplLocalId(7) }), selector: Selector { base: Named(\"dimension\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+Ecom edited-exact Exact wall=164.969834ms graphs=0 admissions=0 decodes=0 generations=0 validations=0 imports=0 updates=0 providers=0 discovery_ms=69.413 update_ms=0.000
+Ecom revert Updated wall=2.189104042s graphs=0 admissions=0 decodes=0 generations=0 validations=0 imports=0 updates=1 providers=44 discovery_ms=69.297 update_ms=1736.988
+revert checker_ns=267375 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, local: ImplLocalId(5) }), selector: Selector { base: Named(\"dimension\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=136750 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, local: ImplLocalId(6) }), selector: Selector { base: Named(\"dimension\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=264291 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, local: ImplLocalId(7) }), selector: Selector { base: Named(\"dimension\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=2679958 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"ProductionProfile\" }), selector: Selector { base: Named(\"output\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=2415834 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"ProductionProfile\" }), selector: Selector { base: Named(\"energy\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=2313292 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"ProductionProfile\" }), selector: Selector { base: Named(\"cost\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=753875 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"ProductionProfile\" }), selector: Selector { base: Named(\"settledCost\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=7953750 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"mixedUnitAndCurrencySuffixesComposeInBothDirections\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=3382125 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"compileTimeAndRuntimeFiscalQuotesAgree\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=2656083 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"exportPolicyAndExemptionAreStaticallyIndexed\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=4980334 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"expandNode\"), kind: Method, slots: [Positional, Label(\"multiplier\"), Label(\"into\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=1767833 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"expandChildren\"), kind: Method, slots: [Positional, Label(\"multiplier\"), Label(\"into\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=48457958 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"requirements\"), kind: Method, slots: [Positional, Label(\"quantity\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=6180583 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"recursiveBillOfMaterialsConsolidatesComponents\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=4666958 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"precomputedPackagingFeedsOperationalBom\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=3564917 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"inventoryPieces\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=4402250 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"domainOwnedDimensionsAndAssociatedResults\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=4182416 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"packagingConversionToOperationalStockIsChecked\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=3047333 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"verifyStandardProfile\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=505500 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"productionCost\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=13134000 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"precomputedProductionProfileMatchesRuntimeEvaluation\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=4568958 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"productionProfileRespondsToRuntimeInputs\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=9113458 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: commercial_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"mixedUnitAndCurrencySuffixesComposeInBothDirections\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=3926333 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"compileTimeAndRuntimeFiscalQuotesAgree\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=2999917 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: fiscal }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"exportPolicyAndExemptionAreStaticallyIndexed\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=2012667 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"expandChildren\"), kind: Method, slots: [Positional, Label(\"multiplier\"), Label(\"into\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=4742916 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"expandNode\"), kind: Method, slots: [Positional, Label(\"multiplier\"), Label(\"into\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=4852750 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"precomputedPackagingFeedsOperationalBom\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=6135292 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"recursiveBillOfMaterialsConsolidatesComponents\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=48929000 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: manufacturing }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"requirements\"), kind: Method, slots: [Positional, Label(\"quantity\")] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=15060834 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"domainOwnedDimensionsAndAssociatedResults\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=4121375 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"inventoryPieces\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=5372375 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"packagingConversionToOperationalStockIsChecked\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=16990625 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"precomputedProductionProfileMatchesRuntimeEvaluation\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=553709 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"productionCost\"), kind: Method, slots: [Positional] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=5381458 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"productionProfileRespondsToRuntimeInputs\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=7087042 tags={"body_family": "module_function", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"<module-behavior>\" }), selector: Selector { base: Named(\"verifyStandardProfile\"), kind: Method, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=2328875 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"ProductionProfile\" }), selector: Selector { base: Named(\"cost\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=2426416 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"ProductionProfile\" }), selector: Selector { base: Named(\"energy\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=2323834 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"ProductionProfile\" }), selector: Selector { base: Named(\"output\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=750334 tags={"body_family": "definition_backed", "callable_key": "CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: production_measure }, name: \"ProductionProfile\" }), selector: Selector { base: Named(\"settledCost\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=191542 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, local: ImplLocalId(5) }), selector: Selector { base: Named(\"dimension\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=168625 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, local: ImplLocalId(6) }), selector: Selector { base: Named(\"dimension\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+revert checker_ns=502500 tags={"body_family": "conformance_witness", "callable_key": "CallableId { owner: Conformance(ImplId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: packaging_units }, local: ImplLocalId(7) }), selector: Selector { base: Named(\"dimension\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }", "lifecycle": "recompute"}
+ok
+test standalone_check_rechecks_framework_receipt_presence ... ok
+test standalone_check_revalidates_before_skipping_dependency_freezes ... Ok(Initialized) 2.247488583s freezes=2 admissions=5 decodes=6 generations=6 validations=2 imports=0 updates=3 providers=6
+Ok(Exact) 52.771541ms freezes=0 admissions=0 decodes=0 generations=0 validations=0 imports=0 updates=0 providers=0
+Ok(Updated) 146.277708ms freezes=0 admissions=0 decodes=0 generations=0 validations=0 imports=0 updates=1 providers=1
+Err(Build(Compile { package: "app", error: Build(PackageCompilerImage(Compile(Semantic(ProgramSemanticDiagnostics(
+proj#3153256211:main: Error type.binding.initializer_mismatch: initializer expression is not assignable to declared type at CopyRange { start: 0, end: 25 }
+  --> label: declared type at CopyRange { start: 12, end: 15 }
+  --> label: inferred type at CopyRange { start: 18, end: 25 }
+
+))))) })) 207.795375ms freezes=0 admissions=0 decodes=0 generations=0 validations=0 imports=0 updates=1 providers=1
+Ok(Initialized) 185.251208ms freezes=0 admissions=0 decodes=0 generations=0 validations=0 imports=0 updates=1 providers=2
+Ok(Updated) 144.12325ms freezes=0 admissions=0 decodes=0 generations=0 validations=0 imports=0 updates=1 providers=2
+Ok(Initialized) 371.971667ms freezes=2 admissions=3 decodes=5 generations=5 validations=0 imports=0 updates=1 providers=2
+Ok(Initialized) 369.735375ms freezes=2 admissions=3 decodes=5 generations=5 validations=0 imports=0 updates=1 providers=2
+Ok(Initialized) 1.273239375s freezes=2 admissions=4 decodes=6 generations=6 validations=1 imports=0 updates=2 providers=4
+Ok(Initialized) 1.35331625s freezes=2 admissions=4 decodes=7 generations=7 validations=1 imports=0 updates=2 providers=4
+Ok(Exact) 47.912583ms freezes=0 admissions=0 decodes=0 generations=0 validations=0 imports=0 updates=0 providers=0
+Ok(Initialized) 2.252997958s freezes=2 admissions=5 decodes=7 generations=7 validations=2 imports=0 updates=3 providers=6
+Ok(Initialized) 393.375375ms freezes=2 admissions=3 decodes=5 generations=5 validations=0 imports=0 updates=1 providers=2
+Ok(Exact) 46.775875ms freezes=0 admissions=0 decodes=0 generations=0 validations=0 imports=0 updates=0 providers=0
+Ok(Initialized) 381.122875ms freezes=2 admissions=3 decodes=5 generations=5 validations=0 imports=0 updates=1 providers=2
+Ok(Initialized) 1.294239292s freezes=2 admissions=4 decodes=6 generations=6 validations=1 imports=0 updates=2 providers=4
+Ok(Initialized) 1.29896675s freezes=2 admissions=4 decodes=6 generations=6 validations=1 imports=0 updates=2 providers=4
+Ok(Exact) 47.173958ms freezes=0 admissions=0 decodes=0 generations=0 validations=0 imports=0 updates=0 providers=0
+Ok(Cold) 2.230847708s freezes=3 admissions=3 decodes=5 generations=5 validations=0 imports=1 updates=1 providers=2
+Ok(Cold) 3.160287708s freezes=3 admissions=4 decodes=7 generations=7 validations=1 imports=1 updates=2 providers=4
+Ok(Initialized) 335.854625ms freezes=2 admissions=3 decodes=5 generations=5 validations=0 imports=0 updates=1 providers=2
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 33 filtered out; finished in 59.65s
+

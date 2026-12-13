@@ -1,0 +1,21 @@
+checked ecom 0.1.0: no errors
+
+experimental compiler-only check: compiler-only product unsupported: testing framework requires full executable products; using full freeze for hypothesis
+       26.34 real        25.19 user         0.51 sys
+          1369030656  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               89510  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 210  voluntary context switches
+                9762  involuntary context switches
+        226622265730  instructions retired
+         79811877141  cycles elapsed
+           949241272  peak memory footprint

@@ -1,0 +1,24 @@
+
+error[syntax.unrecognized_token]: expected identifier or "(" or "[" or "_" before the unexpected token
+  context:
+    found: `=`
+    expected: identifier, "(", "[", "_"
+  context: while building `hypothesis`; phase: parse; source: /private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-fc6rmwdd/source/packages/hypothesis/src/.telos
+        0.97 real         0.89 user         0.05 sys
+           632684544  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               39033  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  16  voluntary context switches
+                   3  involuntary context switches
+         11446160661  instructions retired
+          3066335087  cycles elapsed
+           516293400  peak memory footprint

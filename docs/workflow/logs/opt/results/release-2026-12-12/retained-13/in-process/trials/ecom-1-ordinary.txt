@@ -1,0 +1,37 @@
+setup 125
+first 7572610750 None
+exact 2954449625 None
+edit 2924139917 None
+edited-exact 2939639250 None
+revert 2907687833 None
+exact 2881352959 None
+edit 2883577584 None
+edited-exact 2952316834 None
+revert 3074566792 None
+exact 3179543542 None
+edit 2967806084 None
+edited-exact 2999746041 None
+revert 2908012625 None
+exact 2854574750 None
+edit 2838907791 None
+edited-exact 2919744375 None
+revert 2898548250 None
+teardown 542
+       54.71 real        51.50 user         1.45 sys
+          1529413632  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              103916  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 698  voluntary context switches
+               54603  involuntary context switches
+        566578601367  instructions retired
+        168661157337  cycles elapsed
+           817284584  peak memory footprint

@@ -1,0 +1,20 @@
+checked semver 0.1.0: no errors
+
+        1.20 real         1.09 user         0.05 sys
+           689750016  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               42528  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  17  voluntary context switches
+                   4  involuntary context switches
+         13793784744  instructions retired
+          3700202481  cycles elapsed
+           517718928  peak memory footprint

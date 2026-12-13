@@ -1,0 +1,18 @@
+cli-cold 65 6801.028 
+weave-composable-api-cold 65 12290.709 
+state-cold 0 4824.387 
+state-warm 0 4851.833 
+weave-cold 65 22631.749 
+telos-parser-cold 0 11510.878 
+telos-parser-warm 0 10797.283 
+testkit-cold 0 4149.174 
+testkit-warm 0 5974.596 
+hypothesis-cold 0 19769.397 
+hypothesis-warm 0 9299.504 
+semver-cold 0 3838.116 
+semver-warm 0 3765.08 
+slotmap-cold 0 2894.775 
+slotmap-warm 0 2937.895 
+measure-cold 0 6212.975 
+measure-warm 0 5820.388 
+Unexpected status for cli-cold, weave-composable-api-cold, weave-cold

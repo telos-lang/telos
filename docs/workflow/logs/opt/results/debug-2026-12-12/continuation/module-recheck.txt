@@ -1,0 +1,28 @@
+   Compiling telos-modules v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-modules)
+    Finished `test` profile [unoptimized] target(s) in 1.07s
+     Running tests/import_resolution_reuse.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/import_resolution_reuse-2849dfd1d6da817f)
+
+running 5 tests
+test body_only_edit_zero_import_resolutions ... FAILED
+test export_only_edit_zero_import_resolutions ... ok
+test negative_resolution_survives_unrelated_and_invalidates_on_candidate ... ok
+test prefix_provenance_compound_imports ... ok
+test twenty_imports_edit_one_resolves_one_reuses_nineteen ... ok
+
+failures:
+
+---- body_only_edit_zero_import_resolutions stdout ----
+
+thread 'body_only_edit_zero_import_resolutions' (421157) panicked at telos-modules/tests/import_resolution_reuse.rs:166:9:
+assertion `left == right` failed
+  left: {ModuleId { project: Resolved(ResolvedProjectId(1)), path: a }: UnlinkedModuleInterface { id: ModuleId { project: Resolved(ResolvedProjectId(1)), path: a }, kind: Module, declarations: {"A": DeclarationSurface { name: "A", semantics: Declaration, range: CopyRange { start: 15, end: 22 } }}, routes: {Selector { base: Named("A"), kind: Getter, slots: [] }: UnlinkedModuleRoute { public_selector: Selector { base: Named("A"), kind: Getter, slots: [] }, target: LocalBinding { name: "A", semantics: Declaration, access: Get }, range: CopyRange { start: 53, end: 54 } }}, route_patterns: [], imports: [Module(ModuleImportDecl { path: ImportPath { root: Relative { dots: 1, range: CopyRange { start: 7, end: 8 } }, segments: [PathSegment { name: "b", range: CopyRange { start: 8, end: 9 } }], range: CopyRange { start: 7, end: 9 } }, alias: Some(ImportAlias { name: "B", range: CopyRange { start: 13, end: 14 } }), range: CopyRange { start: 0, end: 14 } })], exposed_children: {}, metadata: ModuleMetadata { attributes: [] } }, ModuleId { project: Resolved(ResolvedProjectId(1)), path: b }: UnlinkedModuleInterface { id: ModuleId { project: Resolved(ResolvedProjectId(1)), path: b }, kind: Module, declarations: {"B": DeclarationSurface { name: "B", semantics: Declaration, range: CopyRange { start: 0, end: 7 } }}, routes: {Selector { base: Named("B"), kind: Getter, slots: [] }: UnlinkedModuleRoute { public_selector: Selector { base: Named("B"), kind: Getter, slots: [] }, target: LocalBinding { name: "B", semantics: Declaration, access: Get }, range: CopyRange { start: 38, end: 39 } }}, route_patterns: [], imports: [], exposed_children: {}, metadata: ModuleMetadata { attributes: [] } }}
+ right: {ModuleId { project: Resolved(ResolvedProjectId(1)), path: a }: UnlinkedModuleInterface { id: ModuleId { project: Resolved(ResolvedProjectId(1)), path: a }, kind: Module, declarations: {"A": DeclarationSurface { name: "A", semantics: Declaration, range: CopyRange { start: 16, end: 23 } }}, routes: {Selector { base: Named("A"), kind: Getter, slots: [] }: UnlinkedModuleRoute { public_selector: Selector { base: Named("A"), kind: Getter, slots: [] }, target: LocalBinding { name: "A", semantics: Declaration, access: Get }, range: CopyRange { start: 54, end: 55 } }}, route_patterns: [], imports: [Module(ModuleImportDecl { path: ImportPath { root: Relative { dots: 1, range: CopyRange { start: 8, end: 9 } }, segments: [PathSegment { name: "b", range: CopyRange { start: 9, end: 10 } }], range: CopyRange { start: 8, end: 10 } }, alias: Some(ImportAlias { name: "B", range: CopyRange { start: 14, end: 15 } }), range: CopyRange { start: 1, end: 15 } })], exposed_children: {}, metadata: ModuleMetadata { attributes: [] } }, ModuleId { project: Resolved(ResolvedProjectId(1)), path: b }: UnlinkedModuleInterface { id: ModuleId { project: Resolved(ResolvedProjectId(1)), path: b }, kind: Module, declarations: {"B": DeclarationSurface { name: "B", semantics: Declaration, range: CopyRange { start: 0, end: 7 } }}, routes: {Selector { base: Named("B"), kind: Getter, slots: [] }: UnlinkedModuleRoute { public_selector: Selector { base: Named("B"), kind: Getter, slots: [] }, target: LocalBinding { name: "B", semantics: Declaration, access: Get }, range: CopyRange { start: 38, end: 39 } }}, route_patterns: [], imports: [], exposed_children: {}, metadata: ModuleMetadata { attributes: [] } }}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    body_only_edit_zero_import_resolutions
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `-p telos-modules --test import_resolution_reuse`

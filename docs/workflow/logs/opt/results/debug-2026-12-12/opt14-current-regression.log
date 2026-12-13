@@ -1,0 +1,71 @@
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-compiler-artifact)
+    Finished `test` profile [unoptimized] target(s) in 48.13s
+     Running tests/hostile_matrix_test.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/hostile_matrix_test-1524b9c99d3f7471)
+
+running 11 tests
+test duplicate_query_root_key_rejected ... ok
+test out_of_bounds_query_dependency_rejected ... ok
+test duplicate_required_section_rejected ... ok
+test query_product_reference_rejects_an_incompatible_physical_family ... ok
+test unsupported_schema_version_rejected ... ok
+test query_product_reference_must_target_an_existing_module_row ... ok
+test missing_required_section_rejected ... ok
+test whole_container_digest_mismatch_rejected ... ok
+test truncated_section_rejected_with_codec_error ... ok
+test wrong_project_provenance_rejected ... ok
+test cumulative_budget_exhaustion_and_retry_accounting ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/module_world_allocation_test.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/module_world_allocation_test-2a1632a11d36f1bd)
+
+running 1 test
+test legacy_module_world_validation_scratch_is_charged_transactionally ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/query_allocation_test.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/query_allocation_test-c221bdcdbf81c045)
+
+running 1 test
+test query_decode_enforces_measured_transaction_and_section_allocation_bounds ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/semantic_world_callable_analysis_test.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/semantic_world_callable_analysis_test-1517efd5d740defc)
+
+running 32 tests
+test call_specialization_rejects_unowned_ordinals_duplicate_bindings_and_wrong_dynamic_kind ... ok
+test callable_analysis_owner_local_families_obey_individual_and_cumulative_limits ... ok
+test associated_denotation_rejects_member_from_wrong_declaration_owner ... ok
+test callable_analysis_owner_and_constructor_range_are_validated ... ok
+test behavioral_family_capture_requires_conditional_member_authority ... ok
+test associated_denotation_rejects_member_without_primary_owner_authority ... ok
+test callable_conformance_references_are_kind_checked_and_graph_cycles_fail_closed ... ok
+test callable_explanation_edges_require_closed_acyclic_owners ... ok
+test callable_explanation_suppressed_evidence_requires_a_cause_owner ... ok
+test callable_expression_binding_links_must_close_over_the_owner ... ok
+test callable_local_ordinals_are_scoped_per_owner_and_duplicates_fail ... ok
+test callable_proof_case_terms_obey_scope_visibility_and_distinguish_independent_openings ... ok
+test callable_resolution_family_applications_validate_local_closure_and_nested_limits ... ok
+test callable_explanation_references_close_over_their_owner ... ok
+test callable_flow_graph_round_trips_owner_local_nodes_edges_and_entry_exit ... ok
+test callable_analysis_status_is_preserved_by_semantic_world_codec ... ok
+test associated_family_capture_round_trips_subset_and_optional_targets ... ok
+test declaration_pattern_sites_reject_unknown_subjects_and_refutable_roots ... ok
+test callable_proof_graph_validates_owner_closure_acyclicity_and_limits ... ok
+test explicit_dynamic_call_argument_round_trips_without_a_type_node ... ok
+test external_behavioral_family_targets_are_deferred_but_require_exact_prefix_authority ... ok
+test callable_resolution_positional_expansions_require_owner_local_evidence ... ok
+test callable_resolution_known_invalid_expansions_validate_local_closure ... ok
+test module_static_bindings_accept_exact_module_value_source_authority ... ok
+test module_static_bindings_reject_import_alias_authority ... ok
+test static_family_graph_members_require_exact_callable_authority ... ok
+test typed_native_arm_round_trips_in_v17_semantic_world ... ok
+test upstream_structural_invocations_require_exact_authenticated_prefix ... ok
+test proof_predicate_op_round_trips_in_schema_v10_and_validates_goal_closure ... ok
+test static_budget_kinds_round_trip_in_schema_v9_and_v8_keeps_its_old_tag_set ... ok
+test static_callable_body_codec_requires_exact_owner_lane_and_checked_references ... ok
+test exact_case_slot_read_round_trip_and_authority ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

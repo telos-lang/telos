@@ -1,0 +1,20 @@
+checked ecom 0.1.0: no errors
+
+        2.87 real         2.03 user         0.11 sys
+           806600704  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               49647  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  23  voluntary context switches
+                 483  involuntary context switches
+         18670216633  instructions retired
+          5820958314  cycles elapsed
+           644023280  peak memory footprint

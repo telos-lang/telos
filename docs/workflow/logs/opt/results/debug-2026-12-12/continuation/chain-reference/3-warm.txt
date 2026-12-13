@@ -1,0 +1,20 @@
+checked layer03 0.1.0: no errors
+
+        2.63 real         2.41 user         0.16 sys
+           700514304  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               43247  page reclaims
+                   1  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  31  voluntary context switches
+                 486  involuntary context switches
+         26085639209  instructions retired
+          7875483079  cycles elapsed
+           519652192  peak memory footprint

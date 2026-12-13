@@ -1,0 +1,26 @@
+ecom reference 1 release cold=0/6877.49 warm=0/2760.666 build=0/4449.684 exact=0/1967.53 after-build=0/1912.693 edit=0/2770.215 invalid=65/1634.83 revert=0/1910.524 peak_RSS 1473773568
+control reference 0 release cold=0/5790.439 warm=0/1728.612 build=0/2474.228 exact=0/1761.065 after-build=0/1772.343 edit=0/1814.318 invalid=65/1813.105 revert=0/1713.424 cold-repeat=0/6062.774 peak_RSS 1189527552
+measure reference 0 release cold=0/1775.999 warm=0/1712.955 build=0/2400.886 exact=0/1029.897 after-build=0/1034.025 edit=0/1689.25 invalid=65/898.712 revert=0/1008.141 peak_RSS 922222592
+cli reference 65 release cold=65/1894.683 warm=65/1813.238 build=65/1931.343 peak_RSS 785678336
+testkit reference 0 release cold=0/1234.297 warm=0/1250.202 build=0/1795.04 exact=0/926.581 after-build=0/918.278 edit=0/1220.675 invalid=65/847.99 revert=0/907.036 peak_RSS 781942784
+hypothesis reference 0 release cold=0/2838.837 warm=0/2031.209 build=0/3207.028 exact=0/1205.187 after-build=0/1177.973 edit=0/2048.297 invalid=65/991.85 revert=0/1212.78 peak_RSS 1053425664
+state reference 0 release cold=0/1308.801 warm=0/1237.53 build=0/1861.549 exact=0/980.442 after-build=0/963.367 edit=0/1390.922 invalid=65/920.677 revert=0/985.248 peak_RSS 797114368
+weave reference 65 release cold=65/3888.299 warm=65/2978.38 build=65/3061.221 peak_RSS 1030127616
+weave-composable-api reference 65 release cold=65/2607.733 warm=65/2482.878 build=65/2916.686 peak_RSS 1126481920
+telos-parser reference 0 release cold=0/2692.864 warm=0/2627.135 build=0/5582.71 exact=0/1341.466 after-build=0/1227.973 edit=0/2647.743 invalid=65/845.004 revert=0/1219.515 peak_RSS 1520336896
+semver reference 0 release cold=0/1202.477 warm=0/1176.799 build=0/1748.673 exact=0/905.709 after-build=0/896.452 edit=0/1177.126 invalid=65/831.373 revert=0/900.266 peak_RSS 787316736
+slotmap reference 0 release cold=0/995.874 warm=0/954.138 build=0/1219.022 exact=0/850.041 after-build=0/850.006 edit=0/954.443 invalid=65/832.174 revert=0/857.321 peak_RSS 705904640
+hypothesis f2a843b07d1b07c0e87b87e4bea90714ab520cca9d5abdd75616871ec7741c7b standalone identical True
+measure bd11dc64e71227333e05289090cca254d4ed4d8a559f8297cb6a40752904c26d standalone identical True
+testkit 603a548c3f7cfc559c6bd604e12161e1ab17bf19f2a741ebd4eb9d763d82dfa9 standalone identical True
+exit counts {0: 64, 65: 18}
+findings 9
+cli-cold exit 65 matches reference cold diagnostic=True
+cli-warm exit 65 matches reference cold diagnostic=True
+cli-build exit 65 matches reference cold diagnostic=True
+weave-cold exit 65 matches reference cold diagnostic=True
+weave-warm exit 65 matches reference cold diagnostic=True
+weave-build exit 65 matches reference cold diagnostic=True
+weave-composable-api-cold exit 65 matches reference cold diagnostic=True
+weave-composable-api-warm exit 65 matches reference cold diagnostic=True
+weave-composable-api-build exit 65 matches reference cold diagnostic=True

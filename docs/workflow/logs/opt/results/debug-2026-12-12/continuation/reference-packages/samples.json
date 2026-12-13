@@ -1,0 +1,165 @@
+{
+  "binary": "f4cf36435c61f4236dd9031dbd9eb267b7787598a19207893605d832143c2243",
+  "universe": "3574271b8ee55421f75dcf127b86f2518b1771c961280ed87fe771ed266c799e",
+  "definition": "ebce004996e74b6f4e180d5a6e68024273a7e5bc59abf13adcb3f059ab47fe05",
+  "compiler_only": false,
+  "detailed": false,
+  "exercise": false,
+  "samples": [
+    {
+      "name": "cli-cold",
+      "action": "check",
+      "exit": 65,
+      "wall_ms": 6801.028,
+      "rss_bytes": 647970816,
+      "artifacts": {}
+    },
+    {
+      "name": "weave-composable-api-cold",
+      "action": "check",
+      "exit": 65,
+      "wall_ms": 12290.709,
+      "rss_bytes": 782434304,
+      "artifacts": {}
+    },
+    {
+      "name": "state-cold",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 4824.387,
+      "rss_bytes": 599982080,
+      "artifacts": {}
+    },
+    {
+      "name": "state-warm",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 4851.833,
+      "rss_bytes": 562724864,
+      "artifacts": {}
+    },
+    {
+      "name": "weave-cold",
+      "action": "check",
+      "exit": 65,
+      "wall_ms": 22631.749,
+      "rss_bytes": 760119296,
+      "artifacts": {
+        "packages/testkit/.telos/build/debug/testkit-0.1.0.telosc": "68b8e361e016c449661fb7104babc04683472af3f1234c86b5d81b2e760dbee3"
+      }
+    },
+    {
+      "name": "telos-parser-cold",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 11510.878,
+      "rss_bytes": 872382464,
+      "artifacts": {}
+    },
+    {
+      "name": "telos-parser-warm",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 10797.283,
+      "rss_bytes": 1025949696,
+      "artifacts": {}
+    },
+    {
+      "name": "testkit-cold",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 4149.174,
+      "rss_bytes": 735870976,
+      "artifacts": {}
+    },
+    {
+      "name": "testkit-warm",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 5974.596,
+      "rss_bytes": 587759616,
+      "artifacts": {}
+    },
+    {
+      "name": "hypothesis-cold",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 19769.397,
+      "rss_bytes": 734396416,
+      "artifacts": {
+        "packages/testkit/.telos/build/debug/testkit-0.1.0.telosc": "dfadb85ce2768bcdcf635827e15495fa15fd98cbdf5533923ad8778c97cc8dc3"
+      }
+    },
+    {
+      "name": "hypothesis-warm",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 9299.504,
+      "rss_bytes": 791838720,
+      "artifacts": {
+        "packages/testkit/.telos/build/debug/testkit-0.1.0.telosc": "dfadb85ce2768bcdcf635827e15495fa15fd98cbdf5533923ad8778c97cc8dc3"
+      }
+    },
+    {
+      "name": "semver-cold",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 3838.116,
+      "rss_bytes": 750698496,
+      "artifacts": {}
+    },
+    {
+      "name": "semver-warm",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 3765.08,
+      "rss_bytes": 749682688,
+      "artifacts": {}
+    },
+    {
+      "name": "slotmap-cold",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 2894.775,
+      "rss_bytes": 713179136,
+      "artifacts": {}
+    },
+    {
+      "name": "slotmap-warm",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 2937.895,
+      "rss_bytes": 597344256,
+      "artifacts": {}
+    },
+    {
+      "name": "measure-cold",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 6212.975,
+      "rss_bytes": 705691648,
+      "artifacts": {}
+    },
+    {
+      "name": "measure-warm",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 5820.388,
+      "rss_bytes": 847314944,
+      "artifacts": {}
+    }
+  ],
+  "inputs": {
+    "cli": "ace0058beb3ded0b35a7f9a83a43d1bb215c1c36339da74ed3f7ef19b2e3586f",
+    "weave-composable-api": "bfd365035cade7d696368dc495dd7765927ead4e8add549e4b3582bee973fb19",
+    "state": "690e7ef6cf56c47755ef89e428d18a29e514aff5ce32f7c7251dde3c1c7d5a0e",
+    "weave": "ed2bbe1800119268c95d2433f6307c1dc1e7285f55389d8bfd9a5d3da950d531",
+    "telos-parser": "9733251d85f521a772da131149efd095af82869843f3106c5fafb9aa5bd73f2b",
+    "testkit": "8772968d141ca7df4f029fe0b18e7ccc39262c7127b18ecbe9781cade43c260d",
+    "hypothesis": "ea117dadec943f2a78dc12095064bd8a300237b9b6e710b2fc4d8124602a2525",
+    "semver": "6b49f0d9c3b039f8148fba1d501875559ce26e66fd47e4e6335bc1c758ca1b4a",
+    "slotmap": "254e97dfd4236bb0a2ad0fb9db61c1e558e969c071e1f60d62343fa118aad1cd",
+    "measure": "c8b387e6257942e6d7cf8901fdd36812d3455cca71a582ce0861a5c8ab2ae794"
+  },
+  "completed": true
+}

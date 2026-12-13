@@ -1,0 +1,207 @@
+2072b0487f60b62d677a69ad523cebcc9c736f8002a04ac5f6432b61fcfc8c17  /Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/core-76f35f63eee70b9a
+
+running 6 tests
+test modules_attribute_artifact_equivalence::inherent_data_method_attribute_transform_survives_source_denied_artifact ... ok
+test modules_linking::whole_module_and_reexport_reads_keep_canonical_runtime_targets ... 
+thread 'modules_linking::whole_module_and_reexport_reads_keep_canonical_runtime_targets' (393927) panicked at telos-core/tests/core/modules/linking.rs:22:66:
+canonical numbers source: Resolution(ModuleNotFound("Universe module universe:numbers is not part of the Universe graph"))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test modules_package_chain::canonical_bool_char_intrinsics_survive_source_free_package_loading ... 
+thread 'modules_package_chain::canonical_bool_char_intrinsics_survive_source_free_package_loading' (393941) panicked at telos-core/tests/core/modules/package_chain.rs:1304:99:
+called `Result::unwrap()` on an `Err` value: Semantic(ProgramSemanticDiagnostics(
+universe:collection.indexed_dict: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 3092, end: 3095 }
+
+universe:collection.indexed_dict: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 3103, end: 3108 }
+
+universe:collection.indexed_dict: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 3168, end: 3171 }
+
+universe:collection.indexed_dict: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6817, end: 6820 }
+
+universe:collection.indexed_dict: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6892, end: 6897 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 4186, end: 4189 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 4244, end: 4249 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6526, end: 6529 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6617, end: 6622 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6675, end: 6678 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6757, end: 6762 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6775, end: 6778 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 8186, end: 8189 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 8786, end: 8791 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 10090, end: 10093 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 10154, end: 10159 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 11572, end: 11575 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 11632, end: 11637 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 4786, end: 4789 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 4844, end: 4849 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6710, end: 6713 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6801, end: 6806 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6842, end: 6845 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6894, end: 6899 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6912, end: 6915 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 8704, end: 8707 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 9329, end: 9334 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 11480, end: 11483 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 11544, end: 11549 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 13525, end: 13528 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 13603, end: 13608 }
+
+universe:collection.range_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 19785, end: 19793 }
+
+universe:collection.range_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 19821, end: 19826 }
+
+universe:collection.range_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 20060, end: 20068 }
+
+universe:collection.range_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 20078, end: 20083 }
+
+universe:collection.range_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 20321, end: 20329 }
+
+universe:collection.range_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 20336, end: 20341 }
+
+universe:iteration.iterate: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 9216, end: 9219 }
+
+universe:iteration.iterate: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 9342, end: 9347 }
+
+universe:iteration.iterate: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 9917, end: 9920 }
+
+universe:iteration.iterate: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 9947, end: 9952 }
+
+))
+FAILED
+test modules_package_chain::selected_default_and_family_observe_subclass_override_without_source ... ok
+test modules_parity::exported_static_constants_keep_canonical_identity_across_reexports_and_gc ... 
+thread 'modules_parity::exported_static_constants_keep_canonical_identity_across_reexports_and_gc' (397830) panicked at telos-core/tests/core/modules/parity.rs:294:10:
+re-export package must compile: Semantic(ProgramSemanticDiagnostics(
+universe:collection.indexed_dict: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 3092, end: 3095 }
+
+universe:collection.indexed_dict: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 3103, end: 3108 }
+
+universe:collection.indexed_dict: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 3168, end: 3171 }
+
+universe:collection.indexed_dict: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6817, end: 6820 }
+
+universe:collection.indexed_dict: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6892, end: 6897 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 4186, end: 4189 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 4244, end: 4249 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6526, end: 6529 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6617, end: 6622 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6675, end: 6678 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6757, end: 6762 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6775, end: 6778 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 8186, end: 8189 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 8786, end: 8791 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 10090, end: 10093 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 10154, end: 10159 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 11572, end: 11575 }
+
+universe:collection.map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 11632, end: 11637 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 4786, end: 4789 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 4844, end: 4849 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6710, end: 6713 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6801, end: 6806 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6842, end: 6845 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6894, end: 6899 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 6912, end: 6915 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 8704, end: 8707 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 9329, end: 9334 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 11480, end: 11483 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 11544, end: 11549 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 13525, end: 13528 }
+
+universe:collection.mutable_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 13603, end: 13608 }
+
+universe:collection.range_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 19785, end: 19793 }
+
+universe:collection.range_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 19821, end: 19826 }
+
+universe:collection.range_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 20060, end: 20068 }
+
+universe:collection.range_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 20078, end: 20083 }
+
+universe:collection.range_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 20321, end: 20329 }
+
+universe:collection.range_map: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 20336, end: 20341 }
+
+universe:iteration.iterate: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 9216, end: 9219 }
+
+universe:iteration.iterate: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 9342, end: 9347 }
+
+universe:iteration.iterate: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 9917, end: 9920 }
+
+universe:iteration.iterate: Error type.tuple.invalid_projection: Tuple projection requires a guaranteed component at one fixed lane and index at CopyRange { start: 9947, end: 9952 }
+
+proj#1:main: Error module.export.missing: module `proj#1:facade2` does not export route `__export__(_)` at CopyRange { start: 270, end: 297 }
+
+))
+FAILED
+test modules_plan_parity::package_incremental_reconstruction_matches_cold_across_edits ... keys loaded
+changed-source check: 1 admission sets, tags=[{"admission_order": "c37b9d96a3f242343f169a027e91e99a0e2592e2cbb20878ba7c228af8bbd077,d031ca8b933649039db24dd7f1b246898a13d9f8beb608705454d64b26814f86", "artifact_count": "2", "authenticated_transport_reuses": "2", "input_order": "d031ca8b933649039db24dd7f1b246898a13d9f8beb608705454d64b26814f86,c37b9d96a3f242343f169a027e91e99a0e2592e2cbb20878ba7c228af8bbd077", "limits": "ValidationLimits { max_artifact_bytes: 268435456, max_total_allocation_bytes: 1073741824, max_section_count: 64, max_encoded_section_bytes: 134217728, max_decoded_section_bytes: 536870912, max_string_bytes: 16777216, max_modules: 10000, max_type_nodes: 1000000, max_kind_nodes: 1000000, max_parameters: 1000000, max_static_values: 1000000, max_semantic_entries_per_family: 4000000, max_query_roots: 100000, max_query_dependencies_per_root: 10000, max_metadata_bytes: 67108864, max_presentation_bytes: 67108864, max_documentation_records: 100000, max_presentation_references: 100000, max_elements_per_signature: 10000, max_signature_group_depth: 32, max_presentation_relationships: 100000, max_recursion_depth: 256 }", "project_claims": "[(Package { package: \"app\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(31de206f30cb5ac856d5117d3e7a9fad) }, ArtifactDigest(c37b9d96a3f242343f169a027e91e99a0e2592e2cbb20878ba7c228af8bbd077), ResolvedProjectId(3153256211), None), (Package { package: \"keys\", version: \"0.1.0\", artifact_fingerprint: Fingerprint128(51026ce0552ba807187653bf326e3a82) }, ArtifactDigest(d031ca8b933649039db24dd7f1b246898a13d9f8beb608705454d64b26814f86), ResolvedProjectId(2165233326), None)]", "publishing_digest": "c37b9d96a3f242343f169a027e91e99a0e2592e2cbb20878ba7c228af8bbd077", "universe_digest": "e3289fef1152598ab6fcaf2c6defde70edbb802d4339447e5de50d1ec913bf49"}]
+keys loaded
+keys loaded
+keys loaded
+keys loaded
+keys loaded
+keys loaded
+keys loaded
+updated keys
+ok
+
+failures:
+
+failures:
+    modules_linking::whole_module_and_reexport_reads_keep_canonical_runtime_targets
+    modules_package_chain::canonical_bool_char_intrinsics_survive_source_free_package_loading
+    modules_parity::exported_static_constants_keep_canonical_identity_across_reexports_and_gc
+
+test result: FAILED. 3 passed; 3 failed; 0 ignored; 0 measured; 1494 filtered out; finished in 65.73s
+

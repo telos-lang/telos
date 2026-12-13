@@ -1,0 +1,348 @@
+{
+  "binary": "01b106cfce99238a53a6ea78a78df769ef65ba93d15b969466ea9b40bd8897b9",
+  "universe": "3574271b8ee55421f75dcf127b86f2518b1771c961280ed87fe771ed266c799e",
+  "definition": "ebce004996e74b6f4e180d5a6e68024273a7e5bc59abf13adcb3f059ab47fe05",
+  "compiler_only": false,
+  "detailed": true,
+  "exercise": false,
+  "samples": [
+    {
+      "name": "ecom-cold",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 30571.372,
+      "rss_bytes": 1400635392,
+      "artifacts": {
+        "packages/hypothesis/.telos/build/debug/hypothesis-0.1.0.telosc": "f2a843b07d1b07c0e87b87e4bea90714ab520cca9d5abdd75616871ec7741c7b",
+        "packages/measure/.telos/build/debug/measure-0.1.0.telosc": "bd11dc64e71227333e05289090cca254d4ed4d8a559f8297cb6a40752904c26d",
+        "packages/testkit/.telos/build/debug/testkit-0.1.0.telosc": "603a548c3f7cfc559c6bd604e12161e1ab17bf19f2a741ebd4eb9d763d82dfa9"
+      },
+      "decode": [
+        {
+          "artifact_digest": "adc59af279a7e11402393d1b8e53121be024ede49dd00b368afbde337543bd05",
+          "bytes": "3978581",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "18976721"
+        },
+        {
+          "artifact_digest": "adc59af279a7e11402393d1b8e53121be024ede49dd00b368afbde337543bd05",
+          "bytes": "3978581",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "18976721"
+        },
+        {
+          "artifact_digest": "adc59af279a7e11402393d1b8e53121be024ede49dd00b368afbde337543bd05",
+          "bytes": "3978581",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "18976721"
+        },
+        {
+          "artifact_digest": "22814bc1c780c4a6303dca99f65c2928a71ef61eb63e35471d86a32625b424a4",
+          "bytes": "10372582",
+          "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "66977526"
+        },
+        {
+          "artifact_digest": "856f7d203ea4b4bc22b84210830bdafaa58dd01e7e12068c12038435028bd302",
+          "bytes": "6513233",
+          "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "99590463"
+        },
+        {
+          "artifact_digest": "22814bc1c780c4a6303dca99f65c2928a71ef61eb63e35471d86a32625b424a4",
+          "bytes": "10372582",
+          "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "99590463"
+        },
+        {
+          "artifact_digest": "856f7d203ea4b4bc22b84210830bdafaa58dd01e7e12068c12038435028bd302",
+          "bytes": "6513233",
+          "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "99590463"
+        },
+        {
+          "artifact_digest": "adc59af279a7e11402393d1b8e53121be024ede49dd00b368afbde337543bd05",
+          "bytes": "3978581",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "99590463"
+        }
+      ],
+      "phases": {
+        "package.vm_create": [
+          3,
+          2395.548
+        ],
+        "callable_body.checker": [
+          1186,
+          7171.438
+        ],
+        "callable_body.post_checker": [
+          1186,
+          1533.553
+        ],
+        "artifact.admission.decode": [
+          8,
+          213.542
+        ],
+        "artifact.admission.semantic_generation": [
+          8,
+          1402.809
+        ]
+      },
+      "provider_attempts": 1186,
+      "later_causes": {
+        "DependencyChanged": 217,
+        "Incompatible": 2,
+        "DefinitionChanged": 1,
+        "NoPrior": 3
+      }
+    },
+    {
+      "name": "ecom-warm",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 12754.009,
+      "rss_bytes": 1259798528,
+      "artifacts": {
+        "packages/hypothesis/.telos/build/debug/hypothesis-0.1.0.telosc": "f2a843b07d1b07c0e87b87e4bea90714ab520cca9d5abdd75616871ec7741c7b",
+        "packages/measure/.telos/build/debug/measure-0.1.0.telosc": "bd11dc64e71227333e05289090cca254d4ed4d8a559f8297cb6a40752904c26d",
+        "packages/testkit/.telos/build/debug/testkit-0.1.0.telosc": "603a548c3f7cfc559c6bd604e12161e1ab17bf19f2a741ebd4eb9d763d82dfa9"
+      },
+      "decode": [
+        {
+          "artifact_digest": "adc59af279a7e11402393d1b8e53121be024ede49dd00b368afbde337543bd05",
+          "bytes": "3978581",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "18976721"
+        },
+        {
+          "artifact_digest": "adc59af279a7e11402393d1b8e53121be024ede49dd00b368afbde337543bd05",
+          "bytes": "3978581",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "18976721"
+        },
+        {
+          "artifact_digest": "22814bc1c780c4a6303dca99f65c2928a71ef61eb63e35471d86a32625b424a4",
+          "bytes": "10372582",
+          "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "66977526"
+        },
+        {
+          "artifact_digest": "856f7d203ea4b4bc22b84210830bdafaa58dd01e7e12068c12038435028bd302",
+          "bytes": "6513233",
+          "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+          "portable_decode": "miss",
+          "retained_charge_bytes": "99590463"
+        },
+        {
+          "artifact_digest": "22814bc1c780c4a6303dca99f65c2928a71ef61eb63e35471d86a32625b424a4",
+          "bytes": "10372582",
+          "package": "Package { package: \"hypothesis\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "99590463"
+        },
+        {
+          "artifact_digest": "856f7d203ea4b4bc22b84210830bdafaa58dd01e7e12068c12038435028bd302",
+          "bytes": "6513233",
+          "package": "Package { package: \"measure\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "99590463"
+        },
+        {
+          "artifact_digest": "adc59af279a7e11402393d1b8e53121be024ede49dd00b368afbde337543bd05",
+          "bytes": "3978581",
+          "package": "Package { package: \"testkit\", version: \"0.1.0\" }",
+          "portable_decode": "hit",
+          "retained_charge_bytes": "99590463"
+        }
+      ],
+      "phases": {
+        "package.vm_create": [
+          0,
+          0.0
+        ],
+        "callable_body.checker": [
+          362,
+          2955.432
+        ],
+        "callable_body.post_checker": [
+          362,
+          760.107
+        ],
+        "artifact.admission.decode": [
+          7,
+          217.406
+        ],
+        "artifact.admission.semantic_generation": [
+          7,
+          1608.201
+        ]
+      },
+      "provider_attempts": 362,
+      "later_causes": {
+        "DependencyChanged": 64
+      }
+    },
+    {
+      "name": "cli-cold",
+      "action": "check",
+      "exit": 65,
+      "wall_ms": 9060.926,
+      "rss_bytes": 766541824,
+      "artifacts": {},
+      "decode": [],
+      "phases": {
+        "package.vm_create": [
+          0,
+          0.0
+        ],
+        "callable_body.checker": [
+          263,
+          4008.663
+        ],
+        "callable_body.post_checker": [
+          263,
+          395.001
+        ],
+        "artifact.admission.decode": [
+          0,
+          0.0
+        ],
+        "artifact.admission.semantic_generation": [
+          0,
+          0.0
+        ]
+      },
+      "provider_attempts": 263,
+      "later_causes": {
+        "DependencyChanged": 54,
+        "Incompatible": 8,
+        "NoPrior": 41
+      }
+    },
+    {
+      "name": "measure-cold",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 6678.05,
+      "rss_bytes": 891355136,
+      "artifacts": {},
+      "decode": [],
+      "phases": {
+        "package.vm_create": [
+          0,
+          0.0
+        ],
+        "callable_body.checker": [
+          358,
+          605.245
+        ],
+        "callable_body.post_checker": [
+          358,
+          321.972
+        ],
+        "artifact.admission.decode": [
+          0,
+          0.0
+        ],
+        "artifact.admission.semantic_generation": [
+          0,
+          0.0
+        ]
+      },
+      "provider_attempts": 358,
+      "later_causes": {
+        "DependencyChanged": 69
+      }
+    },
+    {
+      "name": "measure-warm",
+      "action": "check",
+      "exit": 0,
+      "wall_ms": 6012.583,
+      "rss_bytes": 886833152,
+      "artifacts": {},
+      "decode": [],
+      "phases": {
+        "package.vm_create": [
+          0,
+          0.0
+        ],
+        "callable_body.checker": [
+          358,
+          545.461
+        ],
+        "callable_body.post_checker": [
+          358,
+          286.947
+        ],
+        "artifact.admission.decode": [
+          0,
+          0.0
+        ],
+        "artifact.admission.semantic_generation": [
+          0,
+          0.0
+        ]
+      },
+      "provider_attempts": 358,
+      "later_causes": {
+        "DependencyChanged": 69
+      }
+    },
+    {
+      "name": "weave-composable-api-cold",
+      "action": "check",
+      "exit": 65,
+      "wall_ms": 11282.531,
+      "rss_bytes": 1048297472,
+      "artifacts": {},
+      "decode": [],
+      "phases": {
+        "package.vm_create": [
+          0,
+          0.0
+        ],
+        "callable_body.checker": [
+          907,
+          4449.719
+        ],
+        "callable_body.post_checker": [
+          907,
+          991.366
+        ],
+        "artifact.admission.decode": [
+          0,
+          0.0
+        ],
+        "artifact.admission.semantic_generation": [
+          0,
+          0.0
+        ]
+      },
+      "provider_attempts": 907,
+      "later_causes": {
+        "DependencyChanged": 212,
+        "NoPrior": 26
+      }
+    }
+  ],
+  "inputs": {
+    "ecom": "5cfb11aafde1bf880ce0230df52daf7c298de98d2da6a3d410fb1b2a13f8aa2c",
+    "cli": "ace0058beb3ded0b35a7f9a83a43d1bb215c1c36339da74ed3f7ef19b2e3586f",
+    "measure": "c8b387e6257942e6d7cf8901fdd36812d3455cca71a582ce0861a5c8ab2ae794",
+    "weave-composable-api": "bfd365035cade7d696368dc495dd7765927ead4e8add549e4b3582bee973fb19"
+  },
+  "completed": true
+}

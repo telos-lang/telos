@@ -1,0 +1,15 @@
+semver baseline warm n 30 median/p95 ms
+  wall 412.89/465.50
+  to_start 154.54/160.92
+  start_to_refresh 257.60/310.04
+  refresh_to_response 0.29/0.43
+  session 1 open, first, warm median, burst ms 2081.82 410.35 415.82 497.25 whole process cpu s 6.563 burst started/cancelled/errors 2 1 1 nonempty diagnostic messages 0
+  session 2 open, first, warm median, burst ms 2214.23 404.49 409.24 496.97 whole process cpu s 6.624 burst started/cancelled/errors 2 1 1 nonempty diagnostic messages 0
+semver candidate warm n 30 median/p95 ms
+  wall 251.03/345.09
+  to_start 15.49/16.82
+  start_to_refresh 235.53/328.94
+  refresh_to_response 0.28/0.49
+  session 1 open, first, warm median, burst ms 2017.87 258.49 255.46 332.6 whole process cpu s 6.357 burst started/cancelled/errors 2 1 0 nonempty diagnostic messages 0
+  session 2 open, first, warm median, burst ms 1942.3 244.19 247.88 311.92 whole process cpu s 6.085 burst started/cancelled/errors 2 1 0 nonempty diagnostic messages 0
+median reduction ms 161.86 percent 39.2

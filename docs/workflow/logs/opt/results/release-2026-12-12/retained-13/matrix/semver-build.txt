@@ -1,0 +1,20 @@
+built semver 0.1.0 -> /var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-0gl8zqj8/target/semver-0.1.0.telosc
+
+        1.74 real         1.61 user         0.08 sys
+           787316736  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               49435  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  45  voluntary context switches
+                  34  involuntary context switches
+         20192520824  instructions retired
+          5439842530  cycles elapsed
+           611271736  peak memory footprint

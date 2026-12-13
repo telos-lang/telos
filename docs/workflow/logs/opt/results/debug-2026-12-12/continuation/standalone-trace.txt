@@ -1,0 +1,582 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-semantic)
+warning: unused import: `SymbolLiteralKind`
+  --> telos-semantic/src/checker/expression.rs:42:45
+   |
+42 |     SetPropertyExpr, Statement, SymbolExpr, SymbolLiteralKind, TupleLiteralEntry, TypeAnnotation, TypeAnnotationExpr, UnaryExpr, Una...
+   |                                             ^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `query_bootstrap_trait_header_with_dependencies`, `query_field_signature_with_inputs`, and `query_static_definition`
+  --> telos-semantic/src/session.rs:21:110
+   |
+21 | ...tstrap_declaration_surface, query_bootstrap_hierarchy_edge, query_bootstrap_trait_header_with_dependencies,
+   |                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+24 | ...ry_enum_requirements, query_field_signature_with_inputs, query_hierarchy_edge, query_linked_interface,
+   |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+25 | ...structure, query_static_case_signature, query_static_definition,
+   |                                            ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused variable: `id`
+    --> telos-semantic/src/artifact/export.rs:2605:14
+     |
+2605 |         for (id, expression) in &analysis.expressions {
+     |              ^^ help: if this is intentional, prefix it with an underscore: `_id`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `member`
+    --> telos-semantic/src/session.rs:7923:18
+     |
+7923 |             for (member, identity) in class_def
+     |                  ^^^^^^ help: if this is intentional, prefix it with an underscore: `_member`
+
+warning: unused variable: `module`
+     --> telos-semantic/src/session.rs:12500:14
+      |
+12500 |         for (module, shard) in &self.semantic_structure_shards {
+      |              ^^^^^^ help: if this is intentional, prefix it with an underscore: `_module`
+
+warning: type `PortableSemanticObservation` is more private than the item `CheckedBodyDependencyFrontier::observations`
+   --> telos-semantic/src/artifact/export/checked_body_frontier.rs:240:5
+    |
+240 |     pub(super) observations: Box<[PortableSemanticObservation]>,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ field `CheckedBodyDependencyFrontier::observations` is reachable at visibility `pub(in crate::artifact::export)`
+    |
+note: but type `PortableSemanticObservation` is only usable at visibility `pub(self)`
+   --> telos-semantic/src/artifact/export/checked_body_frontier.rs:232:1
+    |
+232 | struct PortableSemanticObservation {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: function `validate_relocated_conformance_evidence_fingerprint` is never used
+    --> telos-semantic/src/artifact/import.rs:2441:4
+     |
+2441 | fn validate_relocated_conformance_evidence_fingerprint(
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `import_callable_resolution_authority` is never used
+    --> telos-semantic/src/artifact/import.rs:5893:15
+     |
+5893 | pub(super) fn import_callable_resolution_authority(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `has_record_row_parameters` is never used
+    --> telos-semantic/src/checker/call.rs:2472:8
+     |
+2463 | impl<'a> GenericApplicationDomains<'a> {
+     | -------------------------------------- method in this implementation
+...
+2472 |     fn has_record_row_parameters(&self, ctx: &CheckingContext<'_>) -> bool {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `project_tuple_elements` is never used
+  --> telos-semantic/src/checker/composition.rs:92:15
+   |
+92 | pub(crate) fn project_tuple_elements(store: &TypeStore, knowledge: &TypeKnowledge) -> Result<Vec<TypeKnowledge>, TypeKnowledge> {
+   |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax` is never used
+   --> telos-semantic/src/checker/declaration_signature.rs:998:15
+    |
+998 | pub(crate) fn semantic_signature_for_syntax(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax_with_resolver` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1015:15
+     |
+1015 | pub(crate) fn semantic_signature_for_syntax_with_resolver(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax_with_owner` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1067:15
+     |
+1067 | pub(crate) fn semantic_signature_for_syntax_with_owner(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_member` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1731:15
+     |
+1731 | pub(crate) fn semantic_signature_for_member(ctx: &mut CheckingContext<'_>, owner: &DeclarationId, member: &ClassMember) -> Option<...
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: enum `GraphSolveResult` is never used
+  --> telos-semantic/src/checker/flow/worklist.rs:42:17
+   |
+42 | pub(crate) enum GraphSolveResult<'solver> {
+   |                 ^^^^^^^^^^^^^^^^
+
+warning: methods `enqueue`, `pop_dirty`, `update_edge_state`, and `solve_graph_with_transfers` are never used
+   --> telos-semantic/src/checker/flow/worklist.rs:66:19
+    |
+ 61 | impl CfgWorklistSolver {
+    | ---------------------- methods in this implementation
+...
+ 66 |     pub(crate) fn enqueue(&mut self, node: FlowNodeId) {
+    |                   ^^^^^^^
+...
+ 72 |     pub(crate) fn pop_dirty(&mut self) -> Option<FlowNodeId> {
+    |                   ^^^^^^^^^
+...
+ 81 |     pub(crate) fn update_edge_state(
+    |                   ^^^^^^^^^^^^^^^^^
+...
+107 |     pub(crate) fn solve_graph_with_transfers<'ast>(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `conformance_evidence_identity_uncached` is never used
+    --> telos-semantic/src/conformance_identity.rs:2296:15
+     |
+2296 | pub(crate) fn conformance_evidence_identity_uncached(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `qualify_detached_callable_body_in_shadow_receiver` is never used
+    --> telos-semantic/src/db/query.rs:7175:15
+     |
+7175 | pub(crate) fn qualify_detached_callable_body_in_shadow_receiver(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `conformance_evidence_fingerprint_uncached` is never used
+    --> telos-semantic/src/impls.rs:2887:15
+     |
+2887 | pub(crate) fn conformance_evidence_fingerprint_uncached(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `source_enum_signature_dependencies_ready` is never used
+     --> telos-semantic/src/session.rs:17184:4
+      |
+17184 | fn source_enum_signature_dependencies_ready(
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `owned_len` is never used
+    --> telos-semantic/src/signature.rs:1065:19
+     |
+1023 | impl<T: CallableTableEntry> CallableIndexedTable<T> {
+     | --------------------------------------------------- method in this implementation
+...
+1065 |     pub(crate) fn owned_len(&self) -> usize {
+     |                   ^^^^^^^^^
+
+warning: methods `intern_tuple_residual_node` and `intern_tuple_static_values` are never used
+    --> telos-semantic/src/static_eval/machine.rs:2433:19
+     |
+1162 | impl<'a> StaticEvaluator<'a> {
+     | ---------------------------- methods in this implementation
+...
+2433 |     pub(crate) fn intern_tuple_residual_node(&mut self, elements: Box<[StaticEvalTerm]>, result_type: TypeId) -> Result<StaticResi...
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+2465 |     pub(crate) fn intern_tuple_static_values(&mut self, elements: Vec<StaticValueRef>) -> Result<StaticValueRef, Stop> {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated function `from_budgeted_entries` is never used
+  --> telos-semantic/src/types/substitution.rs:54:19
+   |
+40 | impl TypeSubstitution {
+   | --------------------- associated function in this implementation
+...
+54 |     pub(crate) fn from_budgeted_entries(entries: Vec<(TypeParameterId, TypeId)>, allocations: &mut AllocationBudget) -> Result<Self,...
+   |                   ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `scoped_type_known_kind` is never used
+   --> telos-semantic/src/types/type_member.rs:787:4
+    |
+787 | fn scoped_type_known_kind(store: &mut TypeStore, scoped: crate::types::id::ScopedTypeId) -> Option<KindId> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `scoped_subject_intrinsic_owner_and_kind` is never used
+   --> telos-semantic/src/types/type_member.rs:826:4
+    |
+826 | fn scoped_subject_intrinsic_owner_and_kind(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `resolve_scoped_intrinsic_projection_operation` is never used
+   --> telos-semantic/src/types/type_member.rs:882:15
+    |
+882 | pub(crate) fn resolve_scoped_intrinsic_projection_operation(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-core)
+warning: unused import: `DOMAIN_SOURCE`
+  --> telos-core/src/modules/universe_artifact_store.rs:45:55
+   |
+45 | use telos_compiler_artifact::digest::{ArtifactDigest, DOMAIN_SOURCE};
+   |                                                       ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `ModuleComponent`, `ModuleId`, and `ModulePath`
+  --> telos-core/src/modules/universe_artifact_store.rs:48:21
+   |
+48 | use telos_modules::{ModuleComponent, ModuleId, ModulePath, UniverseSourceProvider};
+   |                     ^^^^^^^^^^^^^^^  ^^^^^^^^  ^^^^^^^^^^
+
+warning: unused import: `ResolvedDependencyArtifact`
+  --> telos-core/src/toolchain/execute.rs:84:95
+   |
+84 |     use crate::incremental::{BuildRequest, CompiledArtifact, Disposition, IncrementalBuilder, ResolvedDependencyArtifact};
+   |                                                                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `ArtifactDigest` and `ArtifactHasher`
+  --> telos-core/src/toolchain/execute.rs:85:43
+   |
+85 |     use telos_compiler_artifact::digest::{ArtifactDigest, ArtifactHasher};
+   |                                           ^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^
+
+warning: unreachable pattern
+    --> telos-core/src/compiler/lib/class_decl.rs:1487:17
+     |
+1446 | ...   ClassMember::Initializer(_) => unreachable!("source initializers are expanded into paired method projections before codegen"),
+     |       --------------------------- matches all the relevant values
+...
+1487 | ...   ClassMember::Initializer(_) => unreachable!("source initializers are lowered into ordinary methods"),
+     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^ no value can reach this
+     |
+     = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `native_route_arms` is never read
+   --> telos-core/src/compiler/lib/class_decl.rs:478:58
+    |
+478 |         let mut native_route_arms: Vec<NativeRouteArm> = Vec::new();
+    |                                                          ^^^^^^^^^^ this value is reassigned later and never used
+...
+523 |             native_route_arms = self
+    |             ----------------- `native_route_arms` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: type `WrapperBodyEvidence` is more private than the item `AuthenticatedWrapperAuthority::<'a>::verify`
+   --> telos-core/src/artifact/validate.rs:331:5
+    |
+331 | /     pub(crate) fn verify(
+332 | |         &self,
+333 | |         claim: &telos_compiler_artifact::executable::wrapper::PortableRuntimeIntrinsicWrapperCertificateV1,
+334 | |     ) -> Option<&'a wrapper::WrapperBodyEvidence> {
+    | |_________________________________________________^ method `AuthenticatedWrapperAuthority::<'a>::verify` is reachable at visibility `pub(crate)`
+    |
+note: but type `WrapperBodyEvidence` is only usable at visibility `pub(in crate::artifact::validate)`
+   --> telos-core/src/artifact/validate/wrapper.rs:16:1
+    |
+ 16 | pub(super) struct WrapperBodyEvidence {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: type `AdmittedPackageSet` is more private than the item `LoadedPackageArtifact::reuse_dependency_prefix`
+    --> telos-core/src/modules/package_executable.rs:1795:5
+     |
+1795 | /     pub(crate) fn reuse_dependency_prefix(
+1796 | |         &self,
+1797 | |         universe: &LoadedUniverseArtifact,
+1798 | |         dependencies: &[&[u8]],
+1799 | |         limits: &ValidationLimits,
+1800 | |     ) -> Result<Option<(AdmittedPackageSet, ProjectUniverse)>, TeloscArtifactError> {
+     | |___________________________________________________________________________________^ method `LoadedPackageArtifact::reuse_dependency_prefix` is reachable at visibility `pub(crate)`
+     |
+note: but type `AdmittedPackageSet` is only usable at visibility `pub(self)`
+    --> telos-core/src/modules/package_executable.rs:941:1
+     |
+ 941 | struct AdmittedPackageSet {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `compile_product_label` is never used
+    --> telos-core/src/compiler/lib/expr.rs:4282:8
+     |
+3551 | impl<'vm> Compiler<'vm> {
+     | ----------------------- method in this implementation
+...
+4282 |     fn compile_product_label(
+     |        ^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `captures_source_self` is never read
+  --> telos-core/src/compiler/lib/state.rs:82:16
+   |
+46 | pub(crate) struct FunctionState {
+   |                   ------------- field in this struct
+...
+82 |     pub(super) captures_source_self: bool,
+   |                ^^^^^^^^^^^^^^^^^^^^
+
+warning: fields `positional_len` and `labels` are never read
+    --> telos-core/src/modules/semantic_lowering.rs:7930:9
+     |
+7928 |     Tuple {
+     |     ----- fields in this variant
+7929 |         range: SourceRange,
+7930 |         positional_len: u32,
+     |         ^^^^^^^^^^^^^^
+7931 |         labels: Vec<Box<str>>,
+     |         ^^^^^^
+     |
+     = note: `AnonymousProductSource` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: function `alloc_view` is never used
+   --> telos-core/src/primitive/route_reflection.rs:155:15
+    |
+155 | pub(crate) fn alloc_view(vm: &mut VM, class: ClassId, elements: Vec<Value>) -> Value {
+    |               ^^^^^^^^^^
+
+warning: function `instantiate_route_arm_contract` is never used
+    --> telos-core/src/primitive/route_reflection.rs:3165:15
+     |
+3165 | pub(crate) fn instantiate_route_arm_contract(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tuple_at_with_payload` is never used
+   --> telos-core/src/primitive/tuple.rs:131:15
+    |
+131 | pub(crate) fn tuple_at_with_payload(vm: &mut VM, receiver: Value, key: Value, payload_type: crate::typing::RuntimeTypeRef) -> PhRes...
+    |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `merge_checked` is never used
+   --> telos-core/src/typing/conformance_environment.rs:105:19
+    |
+100 | impl RuntimeConformanceEnvironment {
+    | ---------------------------------- method in this implementation
+...
+105 |     pub(crate) fn merge_checked(&self, supplement: &Self) -> Option<Self> {
+    |                   ^^^^^^^^^^^^^
+
+warning: method `reflected_callable_signature` is never used
+    --> telos-core/src/typing/descriptor_materialize.rs:1720:8
+     |
+1232 | impl Materializer<'_> {
+     | --------------------- method in this implementation
+...
+1720 |     fn reflected_callable_signature(&mut self, callable: &CallableSignaturePlan) -> Outcome<Value> {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `merge_checked`, `merge_checked_with`, and `with_value_binding_checked` are never used
+   --> telos-core/src/typing/environment.rs:123:19
+    |
+ 74 | impl RuntimeTypeEnvironment {
+    | --------------------------- methods in this implementation
+...
+123 |     pub(crate) fn merge_checked(&self, supplement: &Self) -> Option<Self> {
+    |                   ^^^^^^^^^^^^^
+...
+130 |     pub(crate) fn merge_checked_with(
+    |                   ^^^^^^^^^^^^^^^^^^
+...
+232 |     pub(crate) fn with_value_binding_checked(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `callable_specialization` is never used
+   --> telos-core/src/typing/registry.rs:280:19
+    |
+137 | impl RuntimeTypingRegistry {
+    | -------------------------- method in this implementation
+...
+280 |     pub(crate) fn callable_specialization(&self, key: &RuntimeCallableSpecializationKey) -> Option<RuntimeTypeEnvironmentId> {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `module` and `impl_id` are never used
+    --> telos-core/src/typing/relation.rs:1583:19
+     |
+1428 | impl<'a> RuntimeTypes<'a> {
+     | ------------------------- methods in this implementation
+...
+1583 |     pub(crate) fn module(&self, module: &StableModuleRef) -> Option<ModuleId> {
+     |                   ^^^^^^
+...
+1612 |     pub(crate) fn impl_id(&self, implementation: &StableImplRef) -> Option<ImplId> {
+     |                   ^^^^^^^
+
+warning: method `option_case` is never used
+  --> telos-core/src/value/option.rs:86:19
+   |
+21 | impl Value {
+   | ---------- method in this implementation
+...
+86 |     pub(crate) fn option_case(self) -> OptionCase {
+   |                   ^^^^^^^^^^^
+
+warning: methods `activate_rest_method`, `activate_rest_method_with_environment`, `activate_rest_method_as`, `activate_rest_method_as_with_environment`, and `activate_rest_world_binding_as` are never used
+   --> telos-core/src/vm/dispatch.rs:584:19
+    |
+ 51 | impl VM {
+    | ------- methods in this implementation
+...
+584 |     pub(crate) fn activate_rest_method(
+    |                   ^^^^^^^^^^^^^^^^^^^^
+...
+608 |     pub(crate) fn activate_rest_method_with_environment(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+636 |     pub(crate) fn activate_rest_method_as(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^
+...
+662 |     pub(crate) fn activate_rest_method_as_with_environment(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+750 |     pub(crate) fn activate_rest_world_binding_as(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `proxy_creator_authority` is never used
+   --> telos-core/src/vm/proxy.rs:207:19
+    |
+191 | impl VM {
+    | ------- method in this implementation
+...
+207 |     pub(crate) fn proxy_creator_authority(&self) -> (Option<ClassId>, RuntimeAccessOrigin) {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `reconstruct` is never used
+   --> telos-core/src/vm/runtime_intrinsic.rs:261:19
+    |
+225 | impl IntrinsicProducerPlan {
+    | -------------------------- method in this implementation
+...
+261 |     pub(crate) fn reconstruct(self, stack: &mut Vec<Value>, stack_offset: usize, constants: &[Value]) -> Result<(), RuntimeError> {
+    |                   ^^^^^^^^^^^
+
+warning: method `execute_runtime_intrinsic` is never used
+    --> telos-core/src/vm/runtime_intrinsic.rs:1287:19
+     |
+ 908 | impl VM {
+     | ------- method in this implementation
+...
+1287 |     pub(crate) fn execute_runtime_intrinsic(&mut self, chunk: &Chunk, site: u16, operands: u8) -> PhResult<()> {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `selector_declaration_registered` is never used
+  --> telos-core/src/vm/selector.rs:37:19
+   |
+35 | impl VM {
+   | ------- method in this implementation
+36 |     /// Whether the active Universe has registered the `Selector` data declaration.
+37 |     pub(crate) fn selector_declaration_registered(&self) -> bool {
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `activate_family_with_kind_and_recipe` and `invoke_captured_method_with_selector` are never used
+    --> telos-core/src/vm/send.rs:3145:19
+     |
+  57 | impl VM {
+     | ------- methods in this implementation
+...
+3145 |     pub(crate) fn activate_family_with_kind_and_recipe(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+4148 |     pub(crate) fn invoke_captured_method_with_selector(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `telos-semantic` (lib) generated 26 warnings (run `cargo fix --lib -p telos-semantic` to apply 5 suggestions)
+   Compiling telos-interactive v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-interactive)
+   Compiling telos-repl v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-repl)
+   Compiling telos-cli v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-cli)
+   Compiling archon v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/archon)
+warning: `telos-core` (lib) generated 26 warnings (run `cargo fix --lib -p telos-core` to apply 4 suggestions)
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `archon` (bin "archon") generated 1 warning
+warning: `archon` (test "vertical") generated 1 warning (1 duplicate)
+    Finished `test` profile [unoptimized] target(s) in 30.33s
+     Running tests/vertical.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/vertical-32c4572ea3584c7d)
+
+running 2 tests
+test standalone_check_ecom_retains_the_admitted_prefix_across_body_edits ... Ecom toolchain load 2.097104042s
+retained diagnostic CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: catalog }, name: "Offering" }), selector: Selector { base: Named("id"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) } retains=false algebraic=false definition=None signature=false contract=false current=false
+retained diagnostic CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: catalog }, name: "Offering" }), selector: Selector { base: Named("identifier"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) } retains=false algebraic=false definition=None signature=false contract=false current=false
+retained diagnostic CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: catalog }, name: "Offering" }), selector: Selector { base: Named("listPrice"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) } retains=false algebraic=false definition=None signature=false contract=false current=false
+retained diagnostic CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: catalog }, name: "Offering" }), selector: Selector { base: Named("name"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) } retains=false algebraic=false definition=None signature=false contract=false current=false
+retained diagnostic CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: catalog }, name: "Offering" }), selector: Selector { base: Named("price"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) } retains=false algebraic=false definition=None signature=false contract=false current=false
+retained diagnostic CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: catalog }, name: "Offering" }), selector: Selector { base: Named("requiresStock"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) } retains=false algebraic=false definition=None signature=false contract=false current=false
+Ecom first Initialized wall=22.229297167s graphs=3 admissions=7 decodes=8 generations=8 validations=3 imports=0 updates=4 providers=1186 discovery_ms=130.722 update_ms=13343.067
+Ecom exact Exact wall=178.172917ms graphs=0 admissions=0 decodes=0 generations=0 validations=0 imports=0 updates=0 providers=0 discovery_ms=73.748 update_ms=0.000
+retained diagnostic CallableDeclarationContract(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: catalog }, name: "Offering" }), selector: Selector { base: Named("id"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) })    0: std::backtrace_rs::backtrace::libunwind::trace
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/../../backtrace/src/backtrace/libunwind.rs:117:9
+   1: std::backtrace_rs::backtrace::trace_unsynchronized::<<std::backtrace::Backtrace>::create::{closure#0}>
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/../../backtrace/src/backtrace/mod.rs:66:14
+   2: <std::backtrace::Backtrace>::create
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/backtrace.rs:331:13
+   3: telos_semantic::db::query::query_failure::<alloc::sync::Arc<telos_semantic::signature::CallableDeclarationContract>, alloc::string::String>
+   4: telos_semantic::db::query::query_callable_declaration_contract_inner
+   5: telos_semantic::db::query::query_callable_declaration_contract_with_inputs_cached
+   6: telos_semantic::db::query::query_callable_signature_with_inputs_cached
+   7: telos_semantic::db::query::query_callable_signature_with_inputs
+   8: telos_semantic::db::query::ensure_formal_semantic_dependency_current_with_policy
+   9: telos_semantic::db::query::try_revalidate_cached_formal_semantic_dependencies
+  10: telos_semantic::session::refresh_cached_body_dependencies
+  11: <telos_semantic::session::SemanticWorkspaceSession>::update_candidate_with_budget_and_cancel_and_delta
+  12: <telos_semantic::session::SemanticWorkspaceSession>::update_with_budget_and_cancel_and_delta
+  13: <telos_semantic::session::SemanticWorkspaceSession>::update_module_workspace_with_link_and_budget
+  14: <telos_semantic::session::SemanticWorkspaceSession>::update_executable_module_workspace
+  15: <telos_core::modules::package_image::PackageCompilerImage>::capture_resolved_root_in_mode::{closure#19}::{closure#0}::{closure#0}::{closure#0}
+  16: <telos_core::modules::package_image::PackageCompilerImage>::capture_resolved_root_in_mode::{closure#19}::{closure#0}::{closure#0}
+  17: <telos_observability::context::PerfContext>::with_span_result::<telos_semantic::session::SemanticWorkspacePublication, telos_semantic::session::SemanticUpdateFailure, <telos_core::modules::package_image::PackageCompilerImage>::capture_resolved_root_in_mode::{closure#19}::{closure#0}::{closure#0}, <telos_core::modules::package_image::PackageCompilerImage>::capture_resolved_root_in_mode::{closure#19}::{closure#0}::{closure#1}>
+  18: <telos_core::modules::package_image::PackageCompilerImage>::capture_resolved_root_in_mode::{closure#19}::{closure#0}
+  19: <telos_core::modules::package_image::PackageCompilerImage>::capture_resolved_root_in_mode::{closure#19}
+  20: <telos_observability::context::PerfContext>::with_span_result::<(alloc::sync::Arc<telos_modules::linker::ExecutableLinkedProgram>, alloc::sync::Arc<telos_semantic::snapshot::SemanticSnapshot>), telos_core::modules::compile::ProgramCompileError, <telos_core::modules::package_image::PackageCompilerImage>::capture_resolved_root_in_mode::{closure#19}, <telos_core::modules::package_image::PackageCompilerImage>::capture_resolved_root_in_mode::{closure#20}>
+  21: <telos_core::modules::package_image::PackageCompilerImage>::capture_resolved_root_in_mode
+  22: <telos_core::modules::package_image::PackageCompilerImage>::check_resolved_root_with_seed
+  23: <telos_core::modules::package_executable::CheckClosure>::check
+  24: <telos_core::toolchain::execute::RetainedPackageCheck>::resume_if_current
+  25: <archon::build::retained::StandaloneCheck>::check
+  26: vertical::standalone_check_ecom_retains_the_admitted_prefix_across_body_edits
+  27: vertical::standalone_check_ecom_retains_the_admitted_prefix_across_body_edits::{closure#0}
+  28: <vertical::standalone_check_ecom_retains_the_admitted_prefix_across_body_edits::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+  29: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/ops/function.rs:250:5
+  30: test::__rust_begin_short_backtrace::<core::result::Result<(), alloc::string::String>, fn() -> core::result::Result<(), alloc::string::String>>
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/test/src/lib.rs:733:18
+  31: test::run_test_in_process::{closure#0}
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/test/src/lib.rs:756:74
+  32: <core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/panic/unwind_safe.rs:275:9
+  33: std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>>
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/panicking.rs:576:43
+  34: std::panicking::catch_unwind::<core::result::Result<(), alloc::string::String>, core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>>
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/panicking.rs:544:19
+  35: std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>>
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/panic.rs:359:14
+  36: test::run_test_in_process
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/test/src/lib.rs:756:27
+  37: test::run_test::{closure#0}
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/test/src/lib.rs:677:43
+  38: test::run_test::{closure#1}
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/test/src/lib.rs:707:41
+  39: std::sys::backtrace::__rust_begin_short_backtrace::<test::run_test::{closure#1}, ()>
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/sys/backtrace.rs:166:18
+  40: std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/thread/lifecycle.rs:70:13
+  41: <core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/panic/unwind_safe.rs:275:9
+  42: std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()>
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/panicking.rs:576:43
+  43: std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>>
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/panicking.rs:544:19
+  44: std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()>
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/panic.rs:359:14
+  45: std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1}
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/thread/lifecycle.rs:68:26
+  46: <std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/ops/function.rs:250:5
+  47: <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/alloc/src/boxed.rs:2321:9
+  48: <std::sys::thread::unix::Thread>::new::thread_start
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/sys/thread/unix.rs:123:17
+  49: __pthread_cond_wait
+ 
+
+thread 'standalone_check_ecom_retains_the_admitted_prefix_across_body_edits' (774305) panicked at archon/tests/vertical.rs:1852:31:
+called `Result::unwrap()` on an `Err` value: Build(Compile { package: "ecom", error: Build(PackageCompilerImage(Compile(SemanticUpdate(Failed("missing effective definition for callable CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Resolved(ResolvedProjectId(3681796766)), path: catalog }, name: \"Offering\" }), selector: Selector { base: Named(\"id\"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }"))))) })
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test standalone_check_rechecks_framework_receipt_presence ... ok
+
+failures:
+
+failures:
+    standalone_check_ecom_retains_the_admitted_prefix_across_body_edits
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 34 filtered out; finished in 29.21s
+
+error: test failed, to rerun pass `-p archon --test vertical`

@@ -1,0 +1,153 @@
+   Compiling proc-macro2 v1.0.95
+   Compiling unicode-ident v1.0.18
+   Compiling serde_core v1.0.228
+   Compiling serde v1.0.228
+   Compiling thiserror v2.0.12
+   Compiling shlex v1.3.0
+   Compiling cc v1.2.32
+   Compiling autocfg v1.5.0
+   Compiling zmij v1.0.23
+   Compiling hashbrown v0.15.4
+   Compiling quote v1.0.40
+   Compiling syn v2.0.104
+   Compiling num-traits v0.2.19
+   Compiling equivalent v1.0.2
+   Compiling serde_json v1.0.150
+   Compiling indexmap v2.10.0
+   Compiling winnow v0.7.15
+   Compiling toml_write v0.1.2
+    Checking utf8parse v0.2.2
+    Checking memchr v2.7.5
+    Checking itoa v1.0.18
+    Checking anstyle-parse v0.2.7
+    Checking num-integer v0.1.46
+   Compiling constant_time_eq v0.4.2
+   Compiling cfg-if v1.0.4
+   Compiling arrayvec v0.7.8
+    Checking is_terminal_polyfill v1.70.1
+    Checking colorchoice v1.0.4
+    Checking anstyle-query v1.1.3
+    Checking anstyle v1.0.11
+    Checking anstream v0.6.19
+    Checking num-bigint v0.4.8
+   Compiling heck v0.5.0
+    Checking strsim v0.11.1
+    Checking clap_lex v0.7.5
+   Compiling version_check v0.9.5
+    Checking typenum v1.20.1
+    Checking clap_builder v4.5.42
+    Checking rand_core v0.6.4
+    Checking rand_xoshiro v0.6.0
+    Checking bitmaps v2.1.0
+    Checking semver v1.0.28
+    Checking unicode-width v0.2.1
+   Compiling im v15.1.0
+    Checking sized-chunks v0.6.5
+   Compiling blake3 v1.8.7
+   Compiling serde_derive v1.0.228
+   Compiling thiserror-impl v2.0.12
+   Compiling telos-type-meta-derive v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-type-meta-derive)
+   Compiling clap_derive v4.5.41
+    Checking telos-common v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-common)
+    Checking telos-ast v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-ast)
+    Checking telos-native-meta v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-native-meta)
+    Checking clap v4.5.42
+    Checking telos-native-surface v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-native-surface)
+    Checking telos-diagnostics v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-diagnostics)
+    Checking telos-doc v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-doc)
+    Checking toml_datetime v0.6.11
+    Checking serde_spanned v0.6.9
+    Checking telos-type-meta v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-type-meta)
+    Checking bitflags v2.9.1
+    Checking telos-observability v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-observability)
+    Checking toml_edit v0.22.27
+    Checking toml v0.8.23
+   Compiling telos-modules v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-modules)
+    Checking telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-compiler-artifact)
+    Checking telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-semantic)
+warning: unused import: `SymbolLiteralKind`
+  --> telos-semantic/src/checker/expression.rs:42:45
+   |
+42 |     SetPropertyExpr, Statement, SymbolExpr, SymbolLiteralKind, TupleLiteralEntry, TypeAnnotation, TypeAnnotationExpr, UnaryExpr, Una...
+   |                                             ^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `query_bootstrap_trait_header_with_dependencies`, `query_field_signature_with_inputs`, and `query_static_definition`
+  --> telos-semantic/src/session.rs:21:110
+   |
+21 | ...tstrap_declaration_surface, query_bootstrap_hierarchy_edge, query_bootstrap_trait_header_with_dependencies,
+   |                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+24 | ...ry_enum_requirements, query_field_signature_with_inputs, query_hierarchy_edge, query_linked_interface,
+   |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+25 | ...structure, query_static_case_signature, query_static_definition,
+   |                                            ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused variable: `id`
+    --> telos-semantic/src/artifact/export.rs:2605:14
+     |
+2605 |         for (id, expression) in &analysis.expressions {
+     |              ^^ help: if this is intentional, prefix it with an underscore: `_id`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+error[E0507]: cannot move out of `world.structural_contracts.declaration_shells` which is behind a shared reference
+    --> telos-semantic/src/artifact/import.rs:9863:25
+     |
+9863 |     declarations.extend(world.structural_contracts.declaration_shells.into_iter().map(|shell| shell.declaration));
+     |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ----------- `world.structural_contracts.declaration_shells` moved due to this method call
+     |                         |
+     |                         move occurs because `world.structural_contracts.declaration_shells` has type `Vec<DeclarationShellV2>`, which does not implement the `Copy` trait
+     |
+note: `into_iter` takes ownership of the receiver `self`, which moves `world.structural_contracts.declaration_shells`
+    --> /Users/altunhasanli/.rustup/toolchains/nightly-2026-07-10-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/iter/traits/collect.rs:312:18
+     |
+ 312 |     fn into_iter(self) -> Self::IntoIter;
+     |                  ^^^^
+help: consider cloning the value if the performance cost is acceptable
+     |
+9863 |     declarations.extend(world.structural_contracts.declaration_shells.clone().into_iter().map(|shell| shell.declaration));
+     |                                                                      ++++++++
+
+error[E0507]: cannot move out of `world.structural_contracts.data_contracts` which is behind a shared reference
+    --> telos-semantic/src/artifact/import.rs:9865:17
+     |
+9865 |     data.extend(world.structural_contracts.data_contracts.into_iter().map(|data| data.owner));
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ----------- `world.structural_contracts.data_contracts` moved due to this method call
+     |                 |
+     |                 move occurs because `world.structural_contracts.data_contracts` has type `Vec<telos_compiler_artifact::semantic::aggregates::DataInfoV1>`, which does not implement the `Copy` trait
+     |
+help: consider cloning the value if the performance cost is acceptable
+     |
+9865 |     data.extend(world.structural_contracts.data_contracts.clone().into_iter().map(|data| data.owner));
+     |                                                          ++++++++
+
+error[E0507]: cannot move out of `world.structural_contracts.enum_contracts` which is behind a shared reference
+    --> telos-semantic/src/artifact/import.rs:9867:18
+     |
+9867 |     enums.extend(world.structural_contracts.enum_contracts.into_iter().map(|enm| enm.owner));
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ----------- `world.structural_contracts.enum_contracts` moved due to this method call
+     |                  |
+     |                  move occurs because `world.structural_contracts.enum_contracts` has type `Vec<telos_compiler_artifact::semantic::aggregates::EnumInfoV1>`, which does not implement the `Copy` trait
+     |
+help: consider cloning the value if the performance cost is acceptable
+     |
+9867 |     enums.extend(world.structural_contracts.enum_contracts.clone().into_iter().map(|enm| enm.owner));
+     |                                                           ++++++++
+
+warning: unused variable: `member`
+    --> telos-semantic/src/session.rs:7920:18
+     |
+7920 |             for (member, identity) in class_def
+     |                  ^^^^^^ help: if this is intentional, prefix it with an underscore: `_member`
+
+warning: unused variable: `module`
+     --> telos-semantic/src/session.rs:12497:14
+      |
+12497 |         for (module, shard) in &self.semantic_structure_shards {
+      |              ^^^^^^ help: if this is intentional, prefix it with an underscore: `_module`
+
+For more information about this error, try `rustc --explain E0507`.
+warning: `telos-semantic` (lib) generated 5 warnings
+error: could not compile `telos-semantic` (lib) due to 3 previous errors; 5 warnings emitted

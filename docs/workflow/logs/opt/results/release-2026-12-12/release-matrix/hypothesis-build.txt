@@ -1,0 +1,20 @@
+built hypothesis 0.1.0 -> /var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-sggbn0kz/target/hypothesis-0.1.0.telosc
+
+        3.37 real         3.13 user         0.16 sys
+          1050918912  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               69749  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  54  voluntary context switches
+                1025  involuntary context switches
+         36992475127  instructions retired
+         10581932352  cycles elapsed
+           793560216  peak memory footprint

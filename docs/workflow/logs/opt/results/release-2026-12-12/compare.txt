@@ -1,0 +1,13 @@
+release-binary.sha256 021a9589d2b1a043883782079aeb47318d20d3527ce60f65bc7af66af6821f5b
+final-binary.sha256 fd5085210de06a60be76cf1de7b70e327b5ff580699fd7c8db551ed9a3f2d17a
+Different executables. No controlled timing comparison.
+Matched command states, exits and dependency artifacts 82
+ecom {'target/ecom-0.1.0.telosc': 'd85c01b2236fdf90dae8231fc0e124aadbde73a3f7b4040c38e2dd3223ac77db'}
+control {'target/ecom-0.1.0.telosc': '4e34858452e5efce73450607693b6c1680b6e42745c6ca2b19f466663c1fbfa7'}
+measure {'target/measure-0.1.0.telosc': 'bd11dc64e71227333e05289090cca254d4ed4d8a559f8297cb6a40752904c26d'}
+testkit {'target/testkit-0.1.0.telosc': '603a548c3f7cfc559c6bd604e12161e1ab17bf19f2a741ebd4eb9d763d82dfa9'}
+hypothesis {'target/hypothesis-0.1.0.telosc': 'f2a843b07d1b07c0e87b87e4bea90714ab520cca9d5abdd75616871ec7741c7b'}
+state {'target/state-0.1.0.telosc': '27ee19cfdbe679d535b05ec3d52e17dbbefe51213e3e64f292bccde22a293c68'}
+telos-parser {'target/telos_parser-0.1.0.telosc': '915a47941a5573808e624ce9384b9bc92dc55d42e1e505aebae13d14883753f1'}
+semver {'target/semver-0.1.0.telosc': 'a036079259c6aa74d57aa105c8b074f249833273e9a1fb4e0f6989556be93cbe'}
+slotmap {'target/slotmap-0.1.1.telosc': '0ead98f9284da3fdd86988e494873f5328065acc1215e3bc8a22f77d0b5a64ff'}

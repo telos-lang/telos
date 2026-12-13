@@ -1,0 +1,8 @@
+image=false files=38
+scan failed Semantic(Failed("linked module prerequisite is missing for semantic source ModuleId { project: Universe, path: any }"))
+image=true files=38
+scan diagnostics=41
+
+thread 'main' (2019941) panicked at telos-semantic/src/traits.rs:1888:9:
+cannot overwrite a canonical trait header
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

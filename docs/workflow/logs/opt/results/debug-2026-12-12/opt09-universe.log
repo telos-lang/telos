@@ -1,0 +1,11 @@
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-compiler-artifact)
+    Finished `test` profile [unoptimized] target(s) in 4.46s
+     Running tests/round_trip_test.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/round_trip_test-e5395b4d756e0999)
+
+running 1 test
+artifact=/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-compiler-artifact/../artifacts/universe.telosc bytes=42979149 roots=8742 evidence=3870 signatures=2953 definitions=965 shells=425 aliases=26 data=131 enums=79 associated=413 members=18 trait_surfaces=89 dispatch_surfaces=417 import_phases=211 static_bindings=211
+Universe fingerprint validation scan/indexed ms: [(111.274209, 32.820542), (111.43608300000001, 33.463), (114.791375, 32.966834), (112.040375, 33.560792), (111.45349999999999, 33.296541999999995)]
+test indexed_structural_evidence_universe_debug ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; finished in 1.21s
+

@@ -1,0 +1,20 @@
+checked testkit 0.1.0: no errors
+
+        1.18 real         1.11 user         0.05 sys
+           706707456  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               43559  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   8  voluntary context switches
+                   5  involuntary context switches
+         14009263906  instructions retired
+          3758194028  cycles elapsed
+           534299560  peak memory footprint

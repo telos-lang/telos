@@ -1,0 +1,20 @@
+built ecom 0.1.0 -> /var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-upughqpg/target/ecom-0.1.0.telosc
+
+        4.41 real         4.13 user         0.19 sys
+          1476509696  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               99450  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  89  voluntary context switches
+                  69  involuntary context switches
+         50707287317  instructions retired
+         13864958986  cycles elapsed
+          1138967920  peak memory footprint

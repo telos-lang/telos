@@ -1,0 +1,21 @@
+
+error[compiler.program_compile.failed]: semantic update blocked: SuppressedDependency
+  context: while building `ecom`; phase: lowering
+       24.56 real        24.00 user         0.35 sys
+          1334411264  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               87463  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 499  voluntary context switches
+                1081  involuntary context switches
+        239825155704  instructions retired
+         76814206785  cycles elapsed
+           926696840  peak memory footprint

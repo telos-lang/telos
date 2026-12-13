@@ -1,0 +1,16 @@
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-compiler-artifact)
+    Finished `test` profile [unoptimized] target(s) in 21.70s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/telos_compiler_artifact-8ae565b1fd835e48)
+
+running 1 test
+attribution [scan, signatures-only, shells-only, both] ms=[[82.75558299999999, 85.194292, 32.862958, 32.344249999999995], [89.10612499999999, 84.382875, 31.715874999999997, 33.371333], [87.106458, 85.158541, 32.274875, 31.859541999999998], [86.2255, 84.801709, 32.605125, 31.634417], [86.661667, 86.34375, 31.315, 31.001541], [85.21125, 82.93625, 30.828208, 30.687416], [84.537125, 86.24654199999999, 32.508333, 32.475834], [84.775, 83.0065, 30.840083, 32.44975]]
+Universe signatures=2953 validation charge=3427124 scan/indexed ms=[(84.815292, 31.123749999999998), (82.956625, 31.896291), (83.045417, 31.466792), (83.87875, 31.234667), (84.713041, 31.092125000000003)]
+shell count=425 scan/indexed ms=[(1.010833, 0.11587499999999999), (1.0018749999999998, 0.109084), (1.076042, 0.110375), (0.882208, 0.107208), (0.866375, 0.1055)]
+signature count=64 scan/indexed ms=[(0.0335, 0.012584), (0.029207999999999998, 0.011417), (0.029, 0.011041), (0.029, 0.011084), (0.028917, 0.010667)]
+signature count=256 scan/indexed ms=[(0.382167, 0.06175), (0.38116700000000003, 0.062917), (0.383209, 0.060791), (0.424292, 0.11925), (0.382792, 0.059958)]
+signature count=1024 scan/indexed ms=[(6.943958, 0.316208), (6.745083, 0.316583), (6.7020420000000005, 0.30325), (6.789792, 0.305375), (6.841209, 0.322917)]
+signature count=2953 scan/indexed ms=[(40.219792, 0.976291), (40.33825, 1.156083), (40.266749999999995, 1.01725), (39.728, 1.046958), (38.716750000000005, 0.9460000000000001)]
+test semantic::world::case_trait_dispatch_wire_tests::invocation_signature_index_universe_debug ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 73 filtered out; finished in 3.25s
+

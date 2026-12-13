@@ -1,0 +1,7 @@
+
+running 1 test
+runtime intrinsic identity receipt requires requalification: source=ce22cd4cd1e31fa7b19fd6a0abf370531accd3dd869261b82449ea0c2be182ea, catalog=NativeCatalogFingerprint([103, 10, 7, 233, 53, 53, 86, 18, 204, 163, 0, 210, 36, 203, 75, 130])
+test runtime_intrinsic::tests::verified_registry_projection_matches_complete_canonical_baseline ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 849 filtered out; finished in 1.21s
+

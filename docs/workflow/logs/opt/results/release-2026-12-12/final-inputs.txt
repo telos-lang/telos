@@ -1,0 +1,14 @@
+2419e4ca65bba68a88b657090739bd1ab9ddcf40
+rustc 1.99.0-nightly (af3d95584 2026-07-09)
+binary: rustc
+commit-hash: af3d95584dbddcae597890340995509a7fb47a50
+commit-date: 2026-07-09
+host: aarch64-apple-darwin
+release: 1.99.0-nightly
+LLVM version: 22.1.8
+cargo 1.99.0-nightly (59800466c 2026-07-07)
+3574271b8ee55421f75dcf127b86f2518b1771c961280ed87fe771ed266c799e  artifacts/universe.telosc
+ebce004996e74b6f4e180d5a6e68024273a7e5bc59abf13adcb3f059ab47fe05  toolchain.toml
+6c553e03292e7e2173b39743e34f80d47067dc27de3d0ae501b281da84984174  telos-core/src/modules/package_executable/portable_decode.rs
+d6f209514042adf0fef4d886cabb4adb933da7a681a0f2985c6cdce3670edb42  -
+2a5a1cd3b46c03701b83692cb33eb3f1bc31f549be7ad05404bd32962737363d  -

@@ -1,0 +1,24 @@
+
+error[syntax.unrecognized_token]: expected identifier or "(" or "[" or "_" before the unexpected token
+  context:
+    found: `=`
+    expected: identifier, "(", "[", "_"
+  context: while building `ecom`; phase: parse; source: /private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-esqpgwmi/source/examples/ecom/src/main.telos
+        1.80 real         1.59 user         0.09 sys
+           808075264  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               49740  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  33  voluntary context switches
+                 539  involuntary context switches
+         18535408313  instructions retired
+          5182912947  cycles elapsed
+           645841928  peak memory footprint

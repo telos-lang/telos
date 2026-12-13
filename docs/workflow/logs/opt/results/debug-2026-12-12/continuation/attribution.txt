@@ -1,0 +1,19 @@
+reference-debug ecom-cold {'unindexed': 8} indexed_bytes 0 equal_bytes 0 retained_charge None native 8 decode_ms 317.873 rss 1334411264
+reference-debug control-cold {'unindexed': 8} indexed_bytes 0 equal_bytes 0 retained_charge None native 8 decode_ms 318.052 rss 1275625472
+reference-debug control-warm {'unindexed': 7} indexed_bytes 0 equal_bytes 0 retained_charge None native 7 decode_ms 294.9 rss 944734208
+candidate-debug ecom-cold {'miss': 3, 'hit': 5} indexed_bytes 49685954 equal_bytes 28821558 retained_charge None native 8 decode_ms 165.246 rss 1423605760
+candidate-debug control-cold {'miss': 3, 'hit': 5} indexed_bytes 49685954 equal_bytes 28821558 retained_charge None native 8 decode_ms 164.913 rss 1315880960
+candidate-debug control-warm {'miss': 3, 'hit': 4} indexed_bytes 45707373 equal_bytes 24842977 retained_charge None native 7 decode_ms 163.322 rss 996933632
+post-fix ecom-cold {'miss': 3, 'hit': 5} indexed_bytes 49685954 equal_bytes 28821558 retained_charge 99590463 native 8 decode_ms 207.104 rss 1278246912
+post-fix ecom-warm {'miss': 3, 'hit': 4} indexed_bytes 45707373 equal_bytes 24842977 retained_charge 99590463 native 7 decode_ms 164.005 rss 1195196416
+post-fix control-cold {'miss': 3, 'hit': 5} indexed_bytes 49685954 equal_bytes 28821558 retained_charge 99590463 native 8 decode_ms 182.298 rss 1208942592
+post-fix control-warm {'miss': 3, 'hit': 4} indexed_bytes 45707373 equal_bytes 24842977 retained_charge 99590463 native 7 decode_ms 164.008 rss 911507456
+attempts ecom-cold {'miss': 3, 'hit': 5} indexed_bytes 49685954 equal_bytes 28821558 retained_charge 99590463 native 8 decode_ms 213.542 rss 1400635392
+ecom-cold checker 1186 later 223 later_ms 2312.862 checker_ms 7171.438 post_ms 1533.553 causes {'DependencyChanged': 217, 'Incompatible': 2, 'DefinitionChanged': 1, 'NoPrior': 3} first_stale {'CallableSignature': 151, 'ModuleStaticBindings': 66}
+attempts ecom-warm {'miss': 3, 'hit': 4} indexed_bytes 45707373 equal_bytes 24842977 retained_charge 99590463 native 7 decode_ms 217.406 rss 1259798528
+ecom-warm checker 362 later 64 later_ms 603.135 checker_ms 2955.432 post_ms 760.107 causes {'DependencyChanged': 64} first_stale {'CallableSignature': 36, 'ModuleStaticBindings': 28}
+cli-cold checker 263 later 103 later_ms 2037.341 checker_ms 4008.663 post_ms 395.001 causes {'DependencyChanged': 54, 'Incompatible': 8, 'NoPrior': 41} first_stale {'CallableSignature': 54}
+measure-cold checker 358 later 69 later_ms 136.076 checker_ms 605.245 post_ms 321.972 causes {'DependencyChanged': 69} first_stale {'CallableSignature': 31, 'ModuleStaticBindings': 38}
+measure-warm checker 358 later 69 later_ms 118.639 checker_ms 545.461 post_ms 286.947 causes {'DependencyChanged': 69} first_stale {'CallableSignature': 31, 'ModuleStaticBindings': 38}
+weave-composable-api-cold checker 907 later 238 later_ms 1669.496 checker_ms 4449.719 post_ms 991.366 causes {'DependencyChanged': 212, 'NoPrior': 26} first_stale {'CallableSignature': 212}
+matched control {'metadata_callable_index_build_rows': 0, 'metadata_callable_bind_requests': 3294, 'metadata_callable_candidate_visits': 9727182, 'lowering_binding_target_lookups': 541502, 'lowering_binding_occurrence_writes': 4447} {'metadata_callable_index_build_rows': 8859, 'metadata_callable_bind_requests': 3294, 'metadata_callable_candidate_visits': 22014, 'lowering_binding_target_lookups': 23878, 'lowering_binding_occurrence_writes': 4447} all three artifacts identical

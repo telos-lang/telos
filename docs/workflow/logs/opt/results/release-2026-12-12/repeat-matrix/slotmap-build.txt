@@ -1,0 +1,20 @@
+built slotmap 0.1.1 -> /var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-opt-_iwrcrbw/target/slotmap-0.1.1.telosc
+
+        1.21 real         1.10 user         0.05 sys
+           697909248  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               43634  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  34  voluntary context switches
+                  16  involuntary context switches
+         14103186448  instructions retired
+          3748126191  cycles elapsed
+           518898552  peak memory footprint

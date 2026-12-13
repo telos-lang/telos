@@ -1,0 +1,61 @@
+ecom retained process peak RSS MiB [1396.0, 1399.5]
+setup          n=2 median=827.777 MAD=16.230 range=811.547..844.007 ms
+first          n=2 median=7184.116 MAD=195.089 range=6989.027..7379.205 ms
+exact          n=8 median=109.769 MAD=3.145 range=101.202..120.849 ms
+first edit     n=2 median=1210.927 MAD=17.101 range=1193.826..1228.028 ms
+later edit     n=6 median=694.950 MAD=21.339 range=671.232..769.698 ms
+edited exact   n=8 median=110.972 MAD=4.674 range=103.992..118.672 ms
+revert         n=8 median=695.156 MAD=12.059 range=668.337..788.868 ms
+teardown       n=2 median=104.872 MAD=1.701 range=103.170..106.573 ms
+ecom ordinary process peak RSS MiB [1458.6, 1453.4]
+setup          n=2 median=0.000 MAD=0.000 range=0.000..0.000 ms
+first          n=2 median=7533.548 MAD=39.062 range=7494.486..7572.611 ms
+exact          n=8 median=2874.408 MAD=21.300 range=2845.818..3179.544 ms
+first edit     n=2 median=2895.420 MAD=28.720 range=2866.700..2924.140 ms
+later edit     n=6 median=2885.342 MAD=38.222 range=2838.908..2967.806 ms
+edited exact   n=8 median=2929.692 MAD=42.597 range=2851.627..3021.013 ms
+revert         n=8 median=2903.808 MAD=18.551 range=2828.828..3074.567 ms
+teardown       n=2 median=0.001 MAD=0.000 range=0.001..0.001 ms
+measure retained process peak RSS MiB [960.2, 980.4]
+setup          n=2 median=904.711 MAD=11.872 range=892.838..916.583 ms
+first          n=2 median=849.870 MAD=9.364 range=840.506..859.233 ms
+exact          n=8 median=22.652 MAD=0.281 range=22.056..23.519 ms
+first edit     n=2 median=787.563 MAD=0.201 range=787.362..787.764 ms
+later edit     n=6 median=623.549 MAD=10.327 range=601.403..670.764 ms
+edited exact   n=8 median=23.174 MAD=0.784 range=22.146..24.739 ms
+revert         n=8 median=608.938 MAD=9.484 range=593.453..621.664 ms
+teardown       n=2 median=90.523 MAD=1.066 range=89.457..91.589 ms
+measure ordinary process peak RSS MiB [916.0, 993.9]
+setup          n=2 median=0.000 MAD=0.000 range=0.000..0.000 ms
+first          n=2 median=1738.668 MAD=47.668 range=1691.000..1786.336 ms
+exact          n=8 median=1579.905 MAD=15.732 range=1560.146..1701.967 ms
+first edit     n=2 median=1617.284 MAD=37.666 range=1579.618..1654.949 ms
+later edit     n=6 median=1596.684 MAD=32.616 range=1562.861..1720.683 ms
+edited exact   n=8 median=1575.668 MAD=14.461 range=1559.585..1639.734 ms
+revert         n=8 median=1567.494 MAD=5.431 range=1559.686..1621.975 ms
+teardown       n=2 median=0.001 MAD=0.000 range=0.001..0.001 ms
+Within-session paired differences, ordinary minus retained, in ms
+ecom 1 setup plus first 7572.611 7833.034
+exact n=4 median=2806.959 MAD=42.726 range=2753.373..3072.553
+first edit 1696.112
+edit n=3 median=2202.229 MAD=34.553 range=2167.676..2291.814
+edited-exact n=4 median=2829.579 MAD=9.084 range=2815.476..2890.899
+revert n=4 median=2233.042 MAD=10.117 range=2215.641..2371.317
+ecom 2 setup plus first 7494.486 8190.752
+exact n=4 median=2751.507 MAD=11.061 range=2735.655..2776.326
+first edit 1672.875
+edit n=3 median=2152.268 MAD=26.285 range=2101.557..2178.553
+edited-exact n=4 median=2776.173 MAD=24.363 range=2738.531..2917.021
+revert n=4 median=2163.080 MAD=21.573 range=2130.556..2220.797
+measure 1 setup plus first 1691.0 1775.816
+exact n=4 median=1553.563 MAD=12.072 range=1537.721..1592.278
+first edit 792.256
+edit n=3 median=955.487 MAD=15.371 range=940.116..999.726
+edited-exact n=4 median=1538.761 MAD=1.062 range=1537.200..1543.110
+revert n=4 median=955.908 MAD=10.104 range=941.494..972.395
+measure 2 setup plus first 1786.337 1733.345
+exact n=4 median=1601.323 MAD=51.937 range=1547.786..1679.590
+first edit 867.185
+edit n=3 median=1049.919 MAD=59.685 range=943.674..1109.604
+edited-exact n=4 median=1602.291 MAD=12.517 range=1561.335..1615.781
+revert n=4 median=978.146 MAD=18.744 range=959.266..1002.860
