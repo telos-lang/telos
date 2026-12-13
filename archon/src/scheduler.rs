@@ -182,49 +182,49 @@ impl<'a> WorkspaceBuildExecutor<'a> {
                     #[cfg(feature = "perf-observability")]
                     let _perf_guard = worker_perf.install_current_thread();
                     loop {
-                    let (node_id, built_snapshot) = {
+                        let (node_id, built_snapshot) = {
+                            let mut guard = state.lock().unwrap();
+                            while guard.failure.is_none() && guard.ready.is_empty() && guard.in_flight > 0 {
+                                guard = condvar.wait(guard).unwrap();
+                            }
+                            if guard.failure.is_some() || (guard.ready.is_empty() && guard.in_flight == 0) {
+                                return;
+                            }
+                            let node_id = guard.ready.pop_front().unwrap();
+                            guard.in_flight += 1;
+                            let snapshot = guard.built.clone();
+                            (node_id, snapshot)
+                        };
+
+                        let mut builder = Builder::new(executor.toolchain, project_graph, executor.output_dir.clone());
+                        for (id, pkg) in &built_snapshot {
+                            builder.inject_built_package(id.index(), pkg.clone());
+                        }
+                        let origin = package_origin(&project_graph.nodes[node_id.index()]);
+                        let result = builder.build_single_library(node_id.index(), origin);
+
                         let mut guard = state.lock().unwrap();
-                        while guard.failure.is_none() && guard.ready.is_empty() && guard.in_flight > 0 {
-                            guard = condvar.wait(guard).unwrap();
-                        }
-                        if guard.failure.is_some() || (guard.ready.is_empty() && guard.in_flight == 0) {
-                            return;
-                        }
-                        let node_id = guard.ready.pop_front().unwrap();
-                        guard.in_flight += 1;
-                        let snapshot = guard.built.clone();
-                        (node_id, snapshot)
-                    };
-
-                    let mut builder = Builder::new(executor.toolchain, project_graph, executor.output_dir.clone());
-                    for (id, pkg) in &built_snapshot {
-                        builder.inject_built_package(id.index(), pkg.clone());
-                    }
-                    let origin = package_origin(&project_graph.nodes[node_id.index()]);
-                    let result = builder.build_single_library(node_id.index(), origin);
-
-                    let mut guard = state.lock().unwrap();
-                    guard.in_flight -= 1;
-                    match result {
-                        Ok(built_pkg) => {
-                            guard.built.insert(node_id, built_pkg);
-                            let waiters = guard.dependents.remove(&node_id).unwrap_or_default();
-                            for dependent in waiters {
-                                if let Some(count) = guard.pending_deps.get_mut(&dependent) {
-                                    *count = count.saturating_sub(1);
-                                    if *count == 0 && guard.failure.is_none() {
-                                        guard.ready.push_back(dependent);
+                        guard.in_flight -= 1;
+                        match result {
+                            Ok(built_pkg) => {
+                                guard.built.insert(node_id, built_pkg);
+                                let waiters = guard.dependents.remove(&node_id).unwrap_or_default();
+                                for dependent in waiters {
+                                    if let Some(count) = guard.pending_deps.get_mut(&dependent) {
+                                        *count = count.saturating_sub(1);
+                                        if *count == 0 && guard.failure.is_none() {
+                                            guard.ready.push_back(dependent);
+                                        }
                                     }
                                 }
                             }
-                        }
-                        Err(err) => {
-                            if guard.failure.is_none() {
-                                guard.failure = Some(crate::cli::ArchonError::Build(err));
+                            Err(err) => {
+                                if guard.failure.is_none() {
+                                    guard.failure = Some(crate::cli::ArchonError::Build(err));
+                                }
                             }
                         }
-                    }
-                    condvar.notify_all();
+                        condvar.notify_all();
                     }
                 });
             }

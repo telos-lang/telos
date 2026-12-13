@@ -34,7 +34,6 @@ pub mod toolchain;
 pub mod tx;
 pub mod workspace;
 
-
 /// Records a synchronous successful Archon phase when performance observability is enabled.
 #[macro_export]
 macro_rules! archon_perf_span {
@@ -57,8 +56,11 @@ macro_rules! archon_perf_span_result {
     ($phase:expr, $operation:expr $(,)?) => {{
         #[cfg(feature = "perf-observability")]
         {
-            ::telos_observability::PerfContext::current_thread()
-                .with_span_result($phase, |_| ($operation)(), |_| ::telos_observability::PerfOutcome::OtherFailure)
+            ::telos_observability::PerfContext::current_thread().with_span_result(
+                $phase,
+                |_| ($operation)(),
+                |_| ::telos_observability::PerfOutcome::OtherFailure,
+            )
         }
         #[cfg(not(feature = "perf-observability"))]
         {

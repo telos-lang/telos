@@ -98,8 +98,12 @@ fn main() {
     let mut program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(SOURCE))).expect("compile benchmark");
     // Retain the forcing-slice workload as the catalog grows.
     Arc::make_mut(&mut program.modules.get_mut(&program.entry).expect("entry").lowering)
-        .runtime_intrinsics.retain(|_, spec| spec.operation == telos_common::runtime_intrinsic::RuntimeIntrinsicOperation::NumberMul);
-    for spec in Arc::make_mut(&mut program.modules.get_mut(&program.entry).expect("entry").lowering).runtime_intrinsics.values_mut() {
+        .runtime_intrinsics
+        .retain(|_, spec| spec.operation == telos_common::runtime_intrinsic::RuntimeIntrinsicOperation::NumberMul);
+    for spec in Arc::make_mut(&mut program.modules.get_mut(&program.entry).expect("entry").lowering)
+        .runtime_intrinsics
+        .values_mut()
+    {
         spec.coverage = telos_common::runtime_intrinsic::RuntimeIntrinsicCoverage::FastShapeOnly;
     }
     let mut control = program.clone();

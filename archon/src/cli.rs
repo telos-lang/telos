@@ -5271,10 +5271,11 @@ fn run_target_supervised(
 
 fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
     let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
-    let context = crate::archon_perf_span_result!(
-        telos_observability::PerfPhase::ArchonProjectDiscovery,
-        || crate::discovery::discover_context(&current_dir, common.manifest_path.as_deref()).map_err(ArchonError::from),
-    )?;
+    let context = crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonProjectDiscovery, || crate::discovery::discover_context(
+        &current_dir,
+        common.manifest_path.as_deref()
+    )
+    .map_err(ArchonError::from),)?;
 
     match context {
         crate::discovery::InvocationContext::Standalone(_) => {
@@ -5305,10 +5306,9 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                 },
             };
             let mut builder = session.builder();
-            let outcome = crate::archon_perf_span_result!(
-                telos_observability::PerfPhase::ArchonRootAction,
-                || builder.run(&RootRequest { action, target }).map_err(ArchonError::Build),
-            )?;
+            let outcome = crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonRootAction, || builder
+                .run(&RootRequest { action, target })
+                .map_err(ArchonError::Build),)?;
             let name = &manifest.package.name;
             match (action, &outcome.artifact) {
                 (BuildAction::Check, _) => println!("checked {name} {}: no errors", manifest.package.version),
@@ -5379,15 +5379,12 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                 registries: &reg_manager,
                 cache: &cache,
             };
-            let res = crate::archon_perf_span_result!(
-                telos_observability::PerfPhase::ArchonDependencyResolution,
-                || {
-                    crate::resolve::resolve_project_graph(&req).map_err(|e| match e {
-                        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
-                        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
-                    })
-                },
-            )?;
+            let res = crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonDependencyResolution, || {
+                crate::resolve::resolve_project_graph(&req).map_err(|e| match e {
+                    crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
+                    other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
+                })
+            },)?;
 
             if !common.locked && res.changes.lockfile_changed {
                 if let Some(candidate_lock) = &res.lockfile {
@@ -5419,10 +5416,14 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                     nodes_to_realize.push(node_id);
                 }
             }
-            let realized = crate::archon_perf_span_result!(
-                telos_observability::PerfPhase::ArchonWorkspaceRealization,
-                || crate::realize::realize_nodes(&res.graph.resolved, &nodes_to_realize, &reg_manager, &cache, common.offline).map_err(ArchonError::from),
-            )?;
+            let realized = crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonWorkspaceRealization, || crate::realize::realize_nodes(
+                &res.graph.resolved,
+                &nodes_to_realize,
+                &reg_manager,
+                &cache,
+                common.offline
+            )
+            .map_err(ArchonError::from),)?;
             // Check needs the same frozen dependencies as build; compiling them
             // here, once, keeps a library shared by several members from being
             // frozen again for each of them.
@@ -5432,10 +5433,8 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                 .clone()
                 .unwrap_or_else(|| workspace.root_dir.join(".telos").join("build").join("debug"));
             let scheduler = crate::scheduler::WorkspaceBuildExecutor::new(&toolchain, res.graph.resolved.clone(), realized, workspace, jobs, output_dir);
-            let built_libs = crate::archon_perf_span_result!(
-                telos_observability::PerfPhase::ArchonDependencyBuild,
-                || scheduler.compile_libraries(&required_libs),
-            )?;
+            let built_libs = crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonDependencyBuild, || scheduler
+                .compile_libraries(&required_libs),)?;
             for (node_id, built_pkg) in &built_libs {
                 let lib = &res.graph.nodes[node_id.index()].manifest.package;
                 println!("compiled {} {} -> {}", lib.name, lib.version, built_pkg.artifact.display());
@@ -5460,10 +5459,9 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                         _ => target::select_build_target(&member.manifest, common.bin.as_deref())?,
                     },
                 };
-                let outcome = crate::archon_perf_span_result!(
-                    telos_observability::PerfPhase::ArchonRootAction,
-                    || builder.run(&RootRequest { action, target }).map_err(ArchonError::Build),
-                )?;
+                let outcome = crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonRootAction, || builder
+                    .run(&RootRequest { action, target })
+                    .map_err(ArchonError::Build),)?;
                 let name = &member.manifest.package.name;
                 match (action, &outcome.artifact) {
                     (BuildAction::Check, _) => println!("checked {name} {}: no errors", member.manifest.package.version),
