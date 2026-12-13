@@ -30,8 +30,7 @@ use crate::primitive::route_reflection::{
 use crate::typing::descriptor_plan::{
     BinderPlan, BoundPlan, CallablePlan, CallableSignaturePlan, ConstructorPlan, DescriptorPlan, FormPlan, GenericParameterPlan, KindPlan, ParameterPlan,
     PresencePlan, RecordFieldPlan, ReifyBlock, RestContractPlan, RestKindPlan, RowTailPlan, SignatureParameterPlan, StaticValuePlan, TypeParameterPlan,
-    UnsupportedForm,
-    VariancePlan, is_full_record_key_domain, plan_callable_signature, plan_constructor, plan_published_slot,
+    UnsupportedForm, VariancePlan, is_full_record_key_domain, plan_callable_signature, plan_constructor, plan_published_slot,
 };
 use crate::typing::handle::{MetadataPoolId, RuntimeCallableParameterRef, RuntimeCallableSignatureRef, RuntimeTypeRef};
 use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimeStaticArgument, RuntimeSurfaceRow};
@@ -69,7 +68,6 @@ pub enum MaterializeError {
     /// A Universe declaration or runtime operation failed.
     Runtime(RuntimeError),
 }
-
 
 impl From<RuntimeError> for MaterializeError {
     fn from(error: RuntimeError) -> Self {
@@ -179,13 +177,8 @@ pub fn reify_callable_signature_with_result_override(
                 "callable signature result specialization",
             )
             .map_err(|err| MaterializeError::Runtime(crate::error::RuntimeError::Message(err.to_string())))?;
-            crate::typing::environment::instantiate_type_preserving_unbound(
-                ret_ref,
-                &spec.type_env,
-                &mut vm.runtime_typing_context,
-                &vm.typing_registry,
-            )
-            .unwrap_or(ret_ref)
+            crate::typing::environment::instantiate_type_preserving_unbound(ret_ref, &spec.type_env, &mut vm.runtime_typing_context, &vm.typing_registry)
+                .unwrap_or(ret_ref)
         } else {
             ret_ref
         };
@@ -442,10 +435,7 @@ fn reify_runtime_plan(vm: &mut VM, plan: &RuntimePlan) -> Outcome<Value> {
 }
 
 /// Materializes one exact durable static value from an installed metadata pool.
-pub(crate) fn materialize_runtime_static_value(
-    vm: &mut VM,
-    value: crate::typing::environment::RuntimeStaticValueRef,
-) -> Outcome<Value> {
+pub(crate) fn materialize_runtime_static_value(vm: &mut VM, value: crate::typing::environment::RuntimeStaticValueRef) -> Outcome<Value> {
     let loaded = vm.typing_registry.get_pool(value.pool).cloned().ok_or(MaterializeError::MissingMetadata)?;
     let plan = crate::typing::descriptor_plan::plan_static_value_node(&loaded.bundle, value.node)?;
     let rooted = vm.stack.len();
@@ -671,10 +661,15 @@ fn runtime_plan_with_binder(
                     let mut planned = Vec::with_capacity(parameters.len());
                     for parameter in parameters {
                         let planned_parameter = if parameter.rest {
-                            super::descriptor_plan::plan_structural_rest(parameter.exact_rest_mode(), parameter.rest_value, parameter.label.as_deref(), || runtime_plan_with_binder(vm, parameter.ty, binder_owner, next))?
+                            super::descriptor_plan::plan_structural_rest(parameter.exact_rest_mode(), parameter.rest_value, parameter.label.as_deref(), || {
+                                runtime_plan_with_binder(vm, parameter.ty, binder_owner, next)
+                            })?
                         } else {
                             let ty = runtime_plan_with_binder(vm, parameter.ty, binder_owner, next)?;
-                            match parameter.label { Some(label) => ParameterPlan::Labeled { label, ty }, None => ParameterPlan::Positional(ty) }
+                            match parameter.label {
+                                Some(label) => ParameterPlan::Labeled { label, ty },
+                                None => ParameterPlan::Positional(ty),
+                            }
                         };
                         planned.push(planned_parameter);
                     }
@@ -683,11 +678,9 @@ fn runtime_plan_with_binder(
                         result: Box::new(runtime_plan_with_binder(vm, return_type, binder_owner, next)?),
                     })
                 }
-                RuntimeOverlayTypeNode::TypePack(_)
-                | RuntimeOverlayTypeNode::LabeledTypePack(_)
-                | RuntimeOverlayTypeNode::CompleteTypePack { .. } => Err(MaterializeError::UnsupportedRuntimeType(
-                    "type-pack terms are higher-kinded and have no proper TypeDescriptor case".into(),
-                )),
+                RuntimeOverlayTypeNode::TypePack(_) | RuntimeOverlayTypeNode::LabeledTypePack(_) | RuntimeOverlayTypeNode::CompleteTypePack { .. } => Err(
+                    MaterializeError::UnsupportedRuntimeType("type-pack terms are higher-kinded and have no proper TypeDescriptor case".into()),
+                ),
                 RuntimeOverlayTypeNode::TypeLambda { .. } => Err(MaterializeError::UnsupportedRuntimeType(
                     "type-level lambdas have no canonical TypeDescriptor case".into(),
                 )),
@@ -919,7 +912,13 @@ fn plan_runtime_base_node_with_binder(
                         parameters.push(if parameter.rest {
                             super::descriptor_plan::plan_structural_rest(parameter.exact_rest_mode(), parameter.rest_value, parameter.label.as_deref(), ty)?
                         } else {
-                            match &parameter.label { Some(label) => ParameterPlan::Labeled { label: label.clone(), ty: ty()? }, None => ParameterPlan::Positional(ty()?) }
+                            match &parameter.label {
+                                Some(label) => ParameterPlan::Labeled {
+                                    label: label.clone(),
+                                    ty: ty()?,
+                                },
+                                None => ParameterPlan::Positional(ty()?),
+                            }
                         });
                     }
                     Ok(RuntimePlan::Callable {
@@ -1191,15 +1190,23 @@ fn runtime_plan_to_descriptor(plan: RuntimePlan) -> Outcome<DescriptorPlan> {
         RuntimePlan::Callable { parameters, result } => Ok(DescriptorPlan::Callable(crate::typing::descriptor_plan::CallablePlan {
             parameters: parameters
                 .into_iter()
-                .map(|parameter| Ok(match parameter {
-                    ParameterPlan::Positional(ty) => ParameterPlan::Positional(runtime_plan_to_descriptor(ty)?),
-                    ParameterPlan::Labeled { label, ty } => ParameterPlan::Labeled { label, ty: runtime_plan_to_descriptor(ty)? },
-                    ParameterPlan::Rest { kind, contract } => ParameterPlan::Rest { kind, contract: match contract {
-                        RestContractPlan::Unconstrained => RestContractPlan::Unconstrained,
-                        RestContractPlan::Element(ty) => RestContractPlan::Element(runtime_plan_to_descriptor(ty)?),
-                        RestContractPlan::Lane(ty) => RestContractPlan::Lane(runtime_plan_to_descriptor(ty)?),
-                    }},
-                }))
+                .map(|parameter| {
+                    Ok(match parameter {
+                        ParameterPlan::Positional(ty) => ParameterPlan::Positional(runtime_plan_to_descriptor(ty)?),
+                        ParameterPlan::Labeled { label, ty } => ParameterPlan::Labeled {
+                            label,
+                            ty: runtime_plan_to_descriptor(ty)?,
+                        },
+                        ParameterPlan::Rest { kind, contract } => ParameterPlan::Rest {
+                            kind,
+                            contract: match contract {
+                                RestContractPlan::Unconstrained => RestContractPlan::Unconstrained,
+                                RestContractPlan::Element(ty) => RestContractPlan::Element(runtime_plan_to_descriptor(ty)?),
+                                RestContractPlan::Lane(ty) => RestContractPlan::Lane(runtime_plan_to_descriptor(ty)?),
+                            },
+                        },
+                    })
+                })
                 .collect::<Outcome<Vec<_>>>()?,
             result: Box::new(runtime_plan_to_descriptor(*result)?),
         })),
@@ -1329,9 +1336,8 @@ impl Materializer<'_> {
             }
             RuntimePlan::Variant { sum, selector } => {
                 let sum = self.runtime_descriptor(sum)?;
-                let selector = Selector::try_decode_exact(selector).map_err(|error| {
-                    MaterializeError::UnsupportedRuntimeType(format!("invalid exact-case selector in runtime metadata: {error}").into())
-                })?;
+                let selector = Selector::try_decode_exact(selector)
+                    .map_err(|error| MaterializeError::UnsupportedRuntimeType(format!("invalid exact-case selector in runtime metadata: {error}").into()))?;
                 let selector = self.vm.selector_data_value(&selector)?;
                 let selector = self.root(selector);
                 self.variant(owner, "Variant", vec![sum, selector])
@@ -1534,12 +1540,7 @@ impl Materializer<'_> {
             StaticValuePlan::Record(fields) => {
                 let values = fields
                     .iter()
-                    .map(|(key, value)| {
-                        Ok((
-                            telos_semantic::metadata::stable_identity::from_field_key_ref(key),
-                            self.static_value(value)?,
-                        ))
-                    })
+                    .map(|(key, value)| Ok((telos_semantic::metadata::stable_identity::from_field_key_ref(key), self.static_value(value)?)))
                     .collect::<Outcome<Vec<_>>>()?;
                 crate::product::finish_record(self.vm, values)
                     .map_err(|error| MaterializeError::Runtime(RuntimeError::Internal(format!("static record materialization failed: {error:?}"))))?
@@ -1565,10 +1566,7 @@ impl Materializer<'_> {
                     .ok_or_else(|| MaterializeError::UnsupportedRuntimeType("static variant is not registered".into()))?;
                 let mut ordered = fields.clone();
                 ordered.sort_by_key(|(index, _)| *index);
-                let payload = ordered
-                    .iter()
-                    .map(|(_, value)| self.static_value(value))
-                    .collect::<Outcome<Vec<_>>>()?;
+                let payload = ordered.iter().map(|(_, value)| self.static_value(value)).collect::<Outcome<Vec<_>>>()?;
                 self.vm.construct_variant_value(runtime, payload)?
             }
             StaticValuePlan::SelectorPattern(encoded) => {
@@ -1597,9 +1595,8 @@ impl Materializer<'_> {
             }
             DescriptorPlan::Variant { sum, selector } => {
                 let sum = self.descriptor(sum)?;
-                let selector = Selector::try_decode_exact(selector).map_err(|error| {
-                    MaterializeError::UnsupportedRuntimeType(format!("invalid exact-case selector in metadata: {error}").into())
-                })?;
+                let selector = Selector::try_decode_exact(selector)
+                    .map_err(|error| MaterializeError::UnsupportedRuntimeType(format!("invalid exact-case selector in metadata: {error}").into()))?;
                 let selector = self.vm.selector_data_value(&selector)?;
                 let selector = self.root(selector);
                 self.variant(owner, "Variant", vec![sum, selector])
@@ -1791,12 +1788,21 @@ impl Materializer<'_> {
         }
     }
 
-    fn rest_parameter<T>(&mut self, kind: RestKindPlan, contract: &RestContractPlan<T>, describe: impl FnOnce(&mut Self, &T) -> Outcome<Value>) -> Outcome<Value> {
-        let rest_kind = self.variant(descriptor_owner("RestKind"), match kind {
-            RestKindPlan::Positional => "Positional",
-            RestKindPlan::Labeled => "Labeled",
-            RestKindPlan::Complete => "Complete",
-        }, vec![])?;
+    fn rest_parameter<T>(
+        &mut self,
+        kind: RestKindPlan,
+        contract: &RestContractPlan<T>,
+        describe: impl FnOnce(&mut Self, &T) -> Outcome<Value>,
+    ) -> Outcome<Value> {
+        let rest_kind = self.variant(
+            descriptor_owner("RestKind"),
+            match kind {
+                RestKindPlan::Positional => "Positional",
+                RestKindPlan::Labeled => "Labeled",
+                RestKindPlan::Complete => "Complete",
+            },
+            vec![],
+        )?;
         let owner = descriptor_owner("RestContractDescriptor");
         let contract = match contract {
             RestContractPlan::Unconstrained => self.variant(owner, "Unconstrained", vec![])?,
@@ -2201,17 +2207,34 @@ mod labeled_tuple_materialization_tests {
     fn static_labeled_tuple_materializes_both_ordered_lanes() {
         let bundle = SemanticMetadataBundle {
             header: SemanticMetadataHeader {
-                schema_version: TYPE_METADATA_SCHEMA_VERSION, semantic_model_version: SEMANTIC_MODEL_VERSION,
-                producer: ProducerIdentity("test".into()), producer_version: "1".into(),
-                native_surface_schema_version: NATIVE_SURFACE_SCHEMA_VERSION, profile: MetadataProfile::RuntimePublic,
-                features: MetadataFeatures::default(), identity_scheme: ArtifactIdentityScheme::V1Standard,
-                source_fingerprint: Fingerprint128::ZERO, interface_fingerprint: Fingerprint128::ZERO,
+                schema_version: TYPE_METADATA_SCHEMA_VERSION,
+                semantic_model_version: SEMANTIC_MODEL_VERSION,
+                producer: ProducerIdentity("test".into()),
+                producer_version: "1".into(),
+                native_surface_schema_version: NATIVE_SURFACE_SCHEMA_VERSION,
+                profile: MetadataProfile::RuntimePublic,
+                features: MetadataFeatures::default(),
+                identity_scheme: ArtifactIdentityScheme::V1Standard,
+                source_fingerprint: Fingerprint128::ZERO,
+                interface_fingerprint: Fingerprint128::ZERO,
             },
-            kinds: Box::new([]), types: Box::new([]), scoped_types: Box::new([]), parameters: Box::new([]),
-            generic_signatures: Box::new([]), declarations: Box::new([]), static_domains: Box::new([]),
-            aliases: Box::new([]), callables: Box::new([]), fields: Box::new([]), module_roots: Box::new([]),
-            runtime_roots: Box::new([]), occurrences: Box::new([]), static_values: Box::new([]),
-            static_constants: Box::new([]), static_definitions: Box::new([]), extensions: Box::new([]),
+            kinds: Box::new([]),
+            types: Box::new([]),
+            scoped_types: Box::new([]),
+            parameters: Box::new([]),
+            generic_signatures: Box::new([]),
+            declarations: Box::new([]),
+            static_domains: Box::new([]),
+            aliases: Box::new([]),
+            callables: Box::new([]),
+            fields: Box::new([]),
+            module_roots: Box::new([]),
+            runtime_roots: Box::new([]),
+            occurrences: Box::new([]),
+            static_values: Box::new([]),
+            static_constants: Box::new([]),
+            static_definitions: Box::new([]),
+            extensions: Box::new([]),
         };
         let mut vm = VM::new_kernel();
         let integer = |n| StaticValuePlan::Int(StaticInt::Small(n));
@@ -2219,13 +2242,21 @@ mod labeled_tuple_materialization_tests {
             positionals: vec![integer(1), integer(2)],
             labeled: vec![("x".into(), integer(3)), ("y".into(), integer(4))],
         };
-        let value = Materializer { vm: &mut vm, bundle: &bundle, constructors: HashMap::new(), in_progress: HashSet::new() }
-            .static_value(&plan).unwrap();
+        let value = Materializer {
+            vm: &mut vm,
+            bundle: &bundle,
+            constructors: HashMap::new(),
+            in_progress: HashSet::new(),
+        }
+        .static_value(&plan)
+        .unwrap();
         let view = vm.tuple_view_value(value).expect("materialized Tuple");
         assert_eq!(view.positionals(), vec![Value::int(1), Value::int(2)]);
         let labeled = view.labeled_entries();
-        assert_eq!(labeled.iter().map(|(key, value)| (vm.interner.lookup(*key), *value)).collect::<Vec<_>>(),
-            vec![("x", Value::int(3)), ("y", Value::int(4))]);
+        assert_eq!(
+            labeled.iter().map(|(key, value)| (vm.interner.lookup(*key), *value)).collect::<Vec<_>>(),
+            vec![("x", Value::int(3)), ("y", Value::int(4))]
+        );
         assert!(vm.pack_view_value(value).is_none());
     }
 }

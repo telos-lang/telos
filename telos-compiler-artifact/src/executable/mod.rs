@@ -108,6 +108,10 @@ pub const EXECUTABLE_SCHEMA_V40: u32 = 40;
 pub const EXECUTABLE_SCHEMA_V41: u32 = 41;
 /// Tuple operands proved across lexical activations, with recipe-owned keys.
 pub const EXECUTABLE_SCHEMA_V42: u32 = 42;
+/// Operation-tagged checked Tuple descriptors with exact Symbol key constants.
+pub const EXECUTABLE_SCHEMA_V43: u32 = 43;
+/// Checked Tuple RangeSlice descriptors carrying exact integral Range bound recipe roots.
+pub const EXECUTABLE_SCHEMA_V44: u32 = 44;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.

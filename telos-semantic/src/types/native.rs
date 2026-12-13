@@ -69,6 +69,17 @@ pub fn resolve_native_type_form(
     universe_resolver: &dyn Fn(UniverseKey) -> DeclarationId,
     spec: &TypeExprSpec,
 ) -> Result<TypeId, NativeTypeResolutionError> {
+    resolve_native_type_form_with_self(store, declarations, parameters, universe_resolver, None, spec)
+}
+
+fn resolve_native_type_form_with_self(
+    store: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    parameters: &HashMap<&str, TypeId>,
+    universe_resolver: &dyn Fn(UniverseKey) -> DeclarationId,
+    self_term: Option<&crate::types::parameter::SelfTypeTerm>,
+    spec: &TypeExprSpec,
+) -> Result<TypeId, NativeTypeResolutionError> {
     match spec {
         TypeExprSpec::Never => Ok(store.never()),
         TypeExprSpec::Universe(key) => {
@@ -111,18 +122,29 @@ pub fn resolve_native_type_form(
                         .runtime_form(store, &decl)
                         .ok_or(NativeTypeResolutionError::MissingDeclaration(decl))?
                 }
-                _ => resolve_native_type_form(store, declarations, parameters, universe_resolver, origin)?,
+                _ => resolve_native_type_form_with_self(store, declarations, parameters, universe_resolver, self_term, origin)?,
             };
             let mut arg_forms = Vec::new();
             for arg in *arguments {
-                arg_forms.push(resolve_native_type_form(store, declarations, parameters, universe_resolver, arg)?);
+                arg_forms.push(resolve_native_type_form_with_self(
+                    store,
+                    declarations,
+                    parameters,
+                    universe_resolver,
+                    self_term,
+                    arg,
+                )?);
             }
             store.apply_type_form(origin_form, &arg_forms).map_err(NativeTypeResolutionError::Application)
+        }
+        TypeExprSpec::Member { subject, name } => {
+            let subject = resolve_native_type_form_with_self(store, declarations, parameters, universe_resolver, self_term, subject)?;
+            resolve_native_member_type(store, declarations, subject, name)
         }
         TypeExprSpec::Union(members) => {
             let mut member_forms = Vec::new();
             for m in *members {
-                let f = resolve_native_type_form(store, declarations, parameters, universe_resolver, m)?;
+                let f = resolve_native_type_form_with_self(store, declarations, parameters, universe_resolver, self_term, m)?;
                 if store.is_proper_type(f) {
                     member_forms.push(f);
                 } else {
@@ -134,14 +156,14 @@ pub fn resolve_native_type_form(
         TypeExprSpec::Tuple(tuple_spec) => {
             let mut elements = Vec::new();
             for pos in tuple_spec.positional {
-                let f = resolve_native_type_form(store, declarations, parameters, universe_resolver, pos)?;
+                let f = resolve_native_type_form_with_self(store, declarations, parameters, universe_resolver, self_term, pos)?;
                 if !store.is_proper_type(f) {
                     return Err(NativeTypeResolutionError::Unsupported);
                 }
                 elements.push(TupleTypeElement::unlabeled(f));
             }
             for labeled in tuple_spec.labeled {
-                let f = resolve_native_type_form(store, declarations, parameters, universe_resolver, labeled.ty)?;
+                let f = resolve_native_type_form_with_self(store, declarations, parameters, universe_resolver, self_term, labeled.ty)?;
                 if !store.is_proper_type(f) {
                     return Err(NativeTypeResolutionError::Unsupported);
                 }
@@ -150,7 +172,7 @@ pub fn resolve_native_type_form(
             Ok(store.tuple(elements.into_boxed_slice()))
         }
         TypeExprSpec::OpenCompletePack(elem) => {
-            let elem_ty = resolve_native_type_form(store, declarations, parameters, universe_resolver, elem)?;
+            let elem_ty = resolve_native_type_form_with_self(store, declarations, parameters, universe_resolver, self_term, elem)?;
             if !store.is_proper_type(elem_ty) {
                 return Err(NativeTypeResolutionError::Unsupported);
             }
@@ -159,8 +181,103 @@ pub fn resolve_native_type_form(
                 .open_pack(Box::new([]), remainder, remainder)
                 .map_err(|_| NativeTypeResolutionError::Unsupported)
         }
-        TypeExprSpec::Unknown | TypeExprSpec::SelfType => Err(NativeTypeResolutionError::Unsupported),
+        TypeExprSpec::OpenTuple { positional_rest, labeled_rest } => {
+            let pos_rem = match positional_rest {
+                Some(ty) => {
+                    let elem = resolve_native_type_form_with_self(store, declarations, parameters, universe_resolver, self_term, ty)?;
+                    if !store.is_proper_type(elem) {
+                        return Err(NativeTypeResolutionError::Unsupported);
+                    }
+                    super::store::AnonymousTupleRemainder::Typed(elem)
+                }
+                None => super::store::AnonymousTupleRemainder::None,
+            };
+            let lab_rem = match labeled_rest {
+                Some(ty) => {
+                    let elem = resolve_native_type_form_with_self(store, declarations, parameters, universe_resolver, self_term, ty)?;
+                    if !store.is_proper_type(elem) {
+                        return Err(NativeTypeResolutionError::Unsupported);
+                    }
+                    super::store::AnonymousTupleRemainder::Typed(elem)
+                }
+                None => super::store::AnonymousTupleRemainder::None,
+            };
+            store
+                .try_open_tuple(Box::new([]), pos_rem, lab_rem)
+                .map_err(|_| NativeTypeResolutionError::Unsupported)
+        }
+        TypeExprSpec::SelfType => self_term
+            .cloned()
+            .map(|term| store.self_type(term))
+            .ok_or(NativeTypeResolutionError::Unsupported),
+        TypeExprSpec::Unknown => Err(NativeTypeResolutionError::Unsupported),
     }
+}
+
+fn resolve_native_member_type(
+    store: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    subject: TypeId,
+    name: &str,
+) -> Result<TypeId, NativeTypeResolutionError> {
+    use crate::types::id::KindId;
+    use crate::types::parameter::GenericParameterMode;
+    use crate::types::store::TypeData;
+    use crate::types::type_member::{
+        ProjectionSubject, TypeLevelProjection, TypeMemberDeclarationId, TypeMemberSelector, canonical_intrinsic_owner_for_declaration,
+        canonical_structural_owner_declaration, intrinsic_owner_for_type, lookup_intrinsic_type_operation,
+    };
+
+    let selector = TypeMemberSelector::named(name);
+    let intrinsic_owner = match store.get(subject) {
+        TypeData::SelfType(term) => canonical_intrinsic_owner_for_declaration(&term.owner).or_else(|| declarations.intrinsic_type_owner(&term.owner)),
+        _ => intrinsic_owner_for_type(store, Some(declarations), subject),
+    }
+    .ok_or(NativeTypeResolutionError::Unsupported)?;
+    let operation = lookup_intrinsic_type_operation(intrinsic_owner, &selector).ok_or(NativeTypeResolutionError::Unsupported)?;
+
+    if matches!(
+        operation,
+        crate::types::type_member::IntrinsicTypeOperation::TuplePositionals | crate::types::type_member::IntrinsicTypeOperation::TupleLabeled
+    ) && let TypeData::SelfType(term) = store.get(subject).clone()
+    {
+        let signature = declarations.generic_signature(&term.owner).ok_or(NativeTypeResolutionError::Unsupported)?;
+        let [parameter] = signature.parameters.as_ref() else {
+            return Err(NativeTypeResolutionError::Unsupported);
+        };
+        let data = store.type_parameter(*parameter);
+        if data.kind != KindId::COMPLETE_TYPE_PACK || data.mode != GenericParameterMode::CompletePack {
+            return Err(NativeTypeResolutionError::Unsupported);
+        }
+        let complete = store.parameter_form(*parameter);
+        let projected = if operation == crate::types::type_member::IntrinsicTypeOperation::TuplePositionals {
+            store.project_positionals(complete)
+        } else {
+            store.project_labeled(complete)
+        }
+        .map_err(|_| NativeTypeResolutionError::Unsupported)?;
+        let empty_positionals = store.type_pack(Box::new([])).map_err(|_| NativeTypeResolutionError::Unsupported)?;
+        let empty_labeled = store.labeled_type_pack(Box::new([])).map_err(|_| NativeTypeResolutionError::Unsupported)?;
+        return if operation == crate::types::type_member::IntrinsicTypeOperation::TuplePositionals {
+            store.tuple_from_packs(projected, empty_labeled)
+        } else {
+            store.tuple_from_packs(empty_positionals, projected)
+        }
+        .map_err(|_| NativeTypeResolutionError::Unsupported);
+    }
+
+    let (_, result_kind) = operation.signature_kinds(store);
+    let source_declaration = canonical_structural_owner_declaration(intrinsic_owner).map(|owner| TypeMemberDeclarationId::new(owner, selector.clone()));
+    Ok(store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(subject),
+            selector,
+            arguments: Box::new([]),
+            source_declaration,
+            viewer: None,
+        },
+        result_kind,
+    ))
 }
 
 /// Normalizes a native [`TypeExprSpec`] into canonical [`TypeKnowledge`].
@@ -187,23 +304,20 @@ fn import_native_type(
     key: PrimitiveKey,
     spec: &TypeExprSpec,
 ) -> Result<TypeKnowledge, NativeSurfaceImportError> {
-    if matches!(spec, TypeExprSpec::SelfType) {
-        let decl = universe_resolver(key.owner);
-        let side = match key.side {
-            NativeDispatch::Instance => crate::identity::DispatchSide::Instance,
-            NativeDispatch::Class => crate::identity::DispatchSide::Class,
-        };
-        let self_ty = store.self_type(crate::types::parameter::SelfTypeTerm {
-            owner: decl,
-            side,
-            role: crate::types::parameter::SelfRole::InstanceType,
-        });
-        return Ok(TypeKnowledge::established(self_ty, EvidenceOrigin::NativeSignature));
-    }
     if matches!(spec, TypeExprSpec::Unknown) {
         return Ok(TypeKnowledge::Unknown(UnknownReason::OpaqueNative));
     }
-    let form = resolve_native_type_form(store, declarations, parameters, universe_resolver, spec)
+    let decl = universe_resolver(key.owner);
+    let side = match key.side {
+        NativeDispatch::Instance => crate::identity::DispatchSide::Instance,
+        NativeDispatch::Class => crate::identity::DispatchSide::Class,
+    };
+    let self_term = crate::types::parameter::SelfTypeTerm {
+        owner: decl,
+        side,
+        role: crate::types::parameter::SelfRole::InstanceType,
+    };
+    let form = resolve_native_type_form_with_self(store, declarations, parameters, universe_resolver, Some(&self_term), spec)
         .map_err(|source| NativeSurfaceImportError::TypeLowering { key, source })?;
     if !store.is_proper_type(form) {
         return Err(NativeSurfaceImportError::TypeLowering {
@@ -767,6 +881,85 @@ mod tests {
         assert_eq!(changed_report.fingerprint, changed_fingerprint);
         assert_ne!(changed_report.fingerprint, report.fingerprint);
         assert_eq!(callable.owner, crate::core_surface::universe_declaration(UniverseKey::Object));
+    }
+
+    #[test]
+    fn tuple_native_member_metadata_lowers_to_canonical_dependent_returns() {
+        use crate::types::store::TypeData;
+        use crate::types::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemberDeclarationId, TypeMemberSelector};
+
+        static SELF: TypeExprSpec = TypeExprSpec::SelfType;
+        static SELF_ELEMENT: TypeExprSpec = TypeExprSpec::Member {
+            subject: &SELF,
+            name: "Element",
+        };
+        static SELF_LABELED: TypeExprSpec = TypeExprSpec::Member {
+            subject: &SELF,
+            name: "Labeled",
+        };
+        static SELF_LABELED_ELEMENT: TypeExprSpec = TypeExprSpec::Member {
+            subject: &SELF_LABELED,
+            name: "Element",
+        };
+
+        let mut store = TypeStore::new();
+        let resolver = crate::core_surface::universe_declaration;
+        let declarations = bootstrap_universe_declarations(&mut store, &resolver);
+        let tuple = resolver(UniverseKey::Tuple);
+        let key = PrimitiveKey {
+            owner: UniverseKey::Tuple,
+            side: NativeDispatch::Instance,
+            selector: "[_]",
+            arm: "test",
+        };
+        let parameters = HashMap::new();
+
+        let element = import_native_type(&mut store, &declarations, &parameters, &resolver, key, &SELF_ELEMENT)
+            .expect("Self::Element metadata")
+            .ty()
+            .expect("canonical Element type");
+        let self_ty = store.self_type(crate::types::parameter::SelfTypeTerm {
+            owner: tuple.clone(),
+            side: crate::identity::DispatchSide::Instance,
+            role: crate::types::parameter::SelfRole::InstanceType,
+        });
+        let element_selector = TypeMemberSelector::named("Element");
+        let expected_element = store.type_member_projection(
+            TypeLevelProjection {
+                subject: ProjectionSubject::Type(self_ty),
+                selector: element_selector.clone(),
+                arguments: Box::new([]),
+                source_declaration: Some(TypeMemberDeclarationId::new(tuple.clone(), element_selector.clone())),
+                viewer: None,
+            },
+            KindId::TYPE,
+        );
+        assert_eq!(element, expected_element);
+
+        let labeled_element = import_native_type(&mut store, &declarations, &parameters, &resolver, key, &SELF_LABELED_ELEMENT)
+            .expect("Self::Labeled::Element metadata")
+            .ty()
+            .expect("canonical labeled Element type");
+        let signature = declarations.generic_signature(&tuple).expect("Tuple generic signature");
+        let [complete_parameter] = signature.parameters.as_ref() else {
+            panic!("Tuple must have one complete-pack parameter")
+        };
+        let complete = store.parameter_form(*complete_parameter);
+        let labeled = store.project_labeled(complete).expect("Tuple labeled lane");
+        let empty_positionals = store.type_pack(Box::new([])).unwrap();
+        let labeled_tuple = store.tuple_from_packs(empty_positionals, labeled).expect("labeled-only Tuple");
+        let expected_labeled_element = store.type_member_projection(
+            TypeLevelProjection {
+                subject: ProjectionSubject::Type(labeled_tuple),
+                selector: element_selector.clone(),
+                arguments: Box::new([]),
+                source_declaration: Some(TypeMemberDeclarationId::new(tuple, element_selector)),
+                viewer: None,
+            },
+            KindId::TYPE,
+        );
+        assert_eq!(labeled_element, expected_labeled_element);
+        assert!(matches!(store.get(labeled_tuple), TypeData::TupleFromPacks { .. }));
     }
 
     #[test]

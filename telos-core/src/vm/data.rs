@@ -545,11 +545,7 @@ pub(crate) enum DataSlotAccess {
 impl VM {
     /// Single-pass lookup + load (or represented-read descriptor) for declaration-ordinal Data components.
     #[inline]
-    pub(crate) fn read_data_component_or_represented(
-        &self,
-        receiver: Value,
-        logical_index: u32,
-    ) -> Result<DataSlotAccess, RuntimeError> {
+    pub(crate) fn read_data_component_or_represented(&self, receiver: Value, logical_index: u32) -> Result<DataSlotAccess, RuntimeError> {
         if receiver.as_data_singleton().is_some() {
             return Err(RuntimeError::Internal("data singleton has no components".into()));
         }
@@ -572,11 +568,7 @@ impl VM {
                 .and_then(|slots| slots.get(logical_index as usize).copied())
                 .or_else(|| desc.component_slots.is_none().then_some(logical_index))
                 .ok_or_else(|| RuntimeError::Internal("unknown fixed data component".into()))?;
-            if let Some(Some((rep_id, exact_physical))) = desc
-                .represented_slots
-                .as_ref()
-                .and_then(|slots| slots.get(component_index as usize).copied())
-            {
+            if let Some(Some((rep_id, exact_physical))) = desc.represented_slots.as_ref().and_then(|slots| slots.get(component_index as usize).copied()) {
                 return Ok(DataSlotAccess::Represented(RepresentedDataRead {
                     data_obj: obj_ref,
                     descriptor: data_obj.descriptor,
@@ -600,11 +592,7 @@ impl VM {
     }
 
     /// Single-pass lookup + load (or represented-read descriptor) for exact product slots (Data, Pack, or structural Record).
-    pub(crate) fn read_data_product_slot_or_represented(
-        &self,
-        receiver: Value,
-        logical_index: u32,
-    ) -> Result<DataSlotAccess, RuntimeError> {
+    pub(crate) fn read_data_product_slot_or_represented(&self, receiver: Value, logical_index: u32) -> Result<DataSlotAccess, RuntimeError> {
         if receiver.as_data_singleton().is_some() {
             return Err(RuntimeError::Internal("data singleton has no components".into()));
         }
@@ -644,11 +632,7 @@ impl VM {
             if layout.component(logical_index).is_none() {
                 return Err(RuntimeError::Internal("unknown exact data product slot".into()));
             }
-            if let Some(Some((rep_id, exact_physical))) = desc
-                .represented_slots
-                .as_ref()
-                .and_then(|slots| slots.get(logical_index as usize).copied())
-            {
+            if let Some(Some((rep_id, exact_physical))) = desc.represented_slots.as_ref().and_then(|slots| slots.get(logical_index as usize).copied()) {
                 return Ok(DataSlotAccess::Represented(RepresentedDataRead {
                     data_obj: obj_ref,
                     descriptor: data_obj.descriptor,

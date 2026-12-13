@@ -1373,11 +1373,7 @@ fn resolve_query_key_v3(
             let O::StaticConstant(constant) = &key.owner else {
                 return Err(incomplete("portable query owner is not a static constant"));
             };
-            let module = consume_stable_module_authorized(
-                clone_stable_module_with_budget(&constant.module, allocations)?,
-                allocations,
-                owner_catalog,
-            )?;
+            let module = consume_stable_module_authorized(clone_stable_module_with_budget(&constant.module, allocations)?, allocations, owner_catalog)?;
             let name = allocations.boxed_str(&constant.name).map_err(allocation_error)?;
             QueryKey::StaticConstant(crate::static_constant::StaticConstantId::new(module, name))
         }
@@ -1665,10 +1661,7 @@ mod query_owner_catalog_regressions {
 
         assert_eq!(
             key,
-            QueryKey::StaticConstant(crate::static_constant::StaticConstantId::new(
-                ModuleId::universe(module_path),
-                "KeyToken",
-            )),
+            QueryKey::StaticConstant(crate::static_constant::StaticConstantId::new(ModuleId::universe(module_path), "KeyToken",)),
             "stable project/module coordinates and exact constant spelling must survive relocation"
         );
         let mut clone_allocations = AllocationBudget::new(64 * 1024);

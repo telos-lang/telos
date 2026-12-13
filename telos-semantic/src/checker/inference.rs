@@ -226,7 +226,10 @@ impl InferenceTupleRemainder {
     }
 
     pub fn term(&self) -> Option<&InferenceTerm> {
-        match self { Self::Typed(term) => Some(term), _ => None }
+        match self {
+            Self::Typed(term) => Some(term),
+            _ => None,
+        }
     }
 
     fn map(&self, mut convert: impl FnMut(&InferenceTerm) -> InferenceTerm) -> Self {
@@ -256,14 +259,23 @@ pub struct InferenceTupleShape {
 
 impl InferenceTupleShape {
     pub fn closed(elements: Box<[InferenceTupleElement]>) -> Self {
-        Self { elements, positional_remainder: InferenceTupleRemainder::Closed, labeled_remainder: InferenceTupleRemainder::Closed }
+        Self {
+            elements,
+            positional_remainder: InferenceTupleRemainder::Closed,
+            labeled_remainder: InferenceTupleRemainder::Closed,
+        }
     }
 
     fn from_canonical(shape: &crate::types::store::TupleType, mut convert: impl FnMut(TypeId) -> InferenceTerm) -> Self {
         Self {
-            elements: shape.elements.iter().map(|element| InferenceTupleElement {
-                label: element.label.clone(), term: convert(element.ty),
-            }).collect(),
+            elements: shape
+                .elements
+                .iter()
+                .map(|element| InferenceTupleElement {
+                    label: element.label.clone(),
+                    term: convert(element.ty),
+                })
+                .collect(),
             positional_remainder: InferenceTupleRemainder::from_canonical(shape.positional_remainder, &mut convert),
             labeled_remainder: InferenceTupleRemainder::from_canonical(shape.labeled_remainder, convert),
         }
@@ -274,20 +286,27 @@ impl InferenceTupleShape {
     }
 
     pub fn terms(&self) -> impl Iterator<Item = &InferenceTerm> {
-        self.elements.iter().map(|element| &element.term)
-            .chain(self.positional_remainder.term()).chain(self.labeled_remainder.term())
+        self.elements
+            .iter()
+            .map(|element| &element.term)
+            .chain(self.positional_remainder.term())
+            .chain(self.labeled_remainder.term())
     }
 
     pub fn is_closed(&self) -> bool {
-        matches!(self.positional_remainder, InferenceTupleRemainder::Closed)
-            && matches!(self.labeled_remainder, InferenceTupleRemainder::Closed)
+        matches!(self.positional_remainder, InferenceTupleRemainder::Closed) && matches!(self.labeled_remainder, InferenceTupleRemainder::Closed)
     }
 
     fn map(&self, mut convert: impl FnMut(&InferenceTerm) -> InferenceTerm) -> Self {
         Self {
-            elements: self.elements.iter().map(|element| InferenceTupleElement {
-                label: element.label.clone(), term: convert(&element.term),
-            }).collect(),
+            elements: self
+                .elements
+                .iter()
+                .map(|element| InferenceTupleElement {
+                    label: element.label.clone(),
+                    term: convert(&element.term),
+                })
+                .collect(),
             positional_remainder: self.positional_remainder.map(&mut convert),
             labeled_remainder: self.labeled_remainder.map(convert),
         }
@@ -569,9 +588,7 @@ fn inference_term_contains_row_variable(
                 })
         }
         InferenceTerm::TypePack(elements) => elements.iter().any(|nested| visit!(nested)),
-        InferenceTerm::OpenTypePack { fixed, remainder } => {
-            fixed.iter().any(|nested| visit!(nested)) || remainder.term().is_some_and(|nested| visit!(nested))
-        }
+        InferenceTerm::OpenTypePack { fixed, remainder } => fixed.iter().any(|nested| visit!(nested)) || remainder.term().is_some_and(|nested| visit!(nested)),
         InferenceTerm::LabeledTypePack(elements) => elements.iter().any(|element| visit!(&element.term)),
         InferenceTerm::OpenLabeledTypePack { fixed, remainder } => {
             fixed.iter().any(|element| visit!(&element.term)) || remainder.term().is_some_and(|nested| visit!(nested))
@@ -1129,12 +1146,10 @@ impl InferenceSession {
     fn enqueue_edge(&mut self, edge_id: EdgeId) {
         if self.dirty_edges.insert(edge_id) {
             #[cfg(feature = "perf-observability")]
-            telos_observability::PerfContext::current_thread()
-                .record_counter(telos_observability::PerfCounter::InferenceEdgeQueuePushes, 1);
+            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::InferenceEdgeQueuePushes, 1);
         } else {
             #[cfg(feature = "perf-observability")]
-            telos_observability::PerfContext::current_thread()
-                .record_counter(telos_observability::PerfCounter::InferenceEdgeDedupSkips, 1);
+            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::InferenceEdgeDedupSkips, 1);
         }
     }
 
@@ -1143,12 +1158,10 @@ impl InferenceSession {
             for &edge_id in list {
                 if self.dirty_edges.insert(edge_id) {
                     #[cfg(feature = "perf-observability")]
-                    telos_observability::PerfContext::current_thread()
-                        .record_counter(telos_observability::PerfCounter::InferenceEdgeQueuePushes, 1);
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::InferenceEdgeQueuePushes, 1);
                 } else {
                     #[cfg(feature = "perf-observability")]
-                    telos_observability::PerfContext::current_thread()
-                        .record_counter(telos_observability::PerfCounter::InferenceEdgeDedupSkips, 1);
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::InferenceEdgeDedupSkips, 1);
                 }
             }
         }
@@ -1159,12 +1172,10 @@ impl InferenceSession {
             for &edge_id in list {
                 if self.dirty_edges.insert(edge_id) {
                     #[cfg(feature = "perf-observability")]
-                    telos_observability::PerfContext::current_thread()
-                        .record_counter(telos_observability::PerfCounter::InferenceEdgeQueuePushes, 1);
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::InferenceEdgeQueuePushes, 1);
                 } else {
                     #[cfg(feature = "perf-observability")]
-                    telos_observability::PerfContext::current_thread()
-                        .record_counter(telos_observability::PerfCounter::InferenceEdgeDedupSkips, 1);
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::InferenceEdgeDedupSkips, 1);
                 }
             }
         }
@@ -1184,8 +1195,7 @@ impl InferenceSession {
                 let was_queued = self.in_dirty_queue.get(idx as usize).copied().unwrap_or(false);
                 if !was_queued {
                     #[cfg(feature = "perf-observability")]
-                    telos_observability::PerfContext::current_thread()
-                        .record_counter(telos_observability::PerfCounter::GenericInferenceConstraintsRequeued, 1);
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::GenericInferenceConstraintsRequeued, 1);
                     self.enqueue_constraint(idx);
                 }
             }
@@ -1711,7 +1721,9 @@ impl InferenceSession {
                     .into_boxed_slice(),
             ),
             TypeData::Unit => InferenceTerm::Tuple(InferenceTupleShape::closed(Box::new([]))),
-            TypeData::Tuple(shape) => InferenceTerm::Tuple(InferenceTupleShape::from_canonical(shape, |ty| self.type_id_to_inference_with_rows(ty, subst, row_subst, store))),
+            TypeData::Tuple(shape) => InferenceTerm::Tuple(InferenceTupleShape::from_canonical(shape, |ty| {
+                self.type_id_to_inference_with_rows(ty, subst, row_subst, store)
+            })),
             TypeData::Callable(callable) => InferenceTerm::Callable(InferenceCallable {
                 parameters: callable
                     .parameters
@@ -1791,9 +1803,7 @@ impl InferenceSession {
                     .map(|&elem| self.type_id_to_inference_with_rows(elem, subst, row_subst, store))
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
-                remainder: InferenceTupleRemainder::from_canonical(*remainder, |ty| {
-                    self.type_id_to_inference_with_rows(ty, subst, row_subst, store)
-                }),
+                remainder: InferenceTupleRemainder::from_canonical(*remainder, |ty| self.type_id_to_inference_with_rows(ty, subst, row_subst, store)),
             },
             TypeData::LabeledTypePack(elements) => InferenceTerm::LabeledTypePack(
                 elements
@@ -1814,9 +1824,7 @@ impl InferenceSession {
                     })
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
-                remainder: InferenceTupleRemainder::from_canonical(*remainder, |ty| {
-                    self.type_id_to_inference_with_rows(ty, subst, row_subst, store)
-                }),
+                remainder: InferenceTupleRemainder::from_canonical(*remainder, |ty| self.type_id_to_inference_with_rows(ty, subst, row_subst, store)),
             },
             TypeData::CompleteTypePack { positionals, labeled } => InferenceTerm::CompleteTypePack {
                 positionals: Box::new(self.type_id_to_inference_with_rows(*positionals, subst, row_subst, store)),
@@ -2063,12 +2071,23 @@ impl InferenceSession {
                 Some(store.intersection(&members))
             }
             InferenceTerm::Tuple(shape) => {
-                let elements = shape.iter().map(|element| Some(TupleTypeElement {
-                    label: element.label.clone(),
-                    ty: self.materialize_for_expected(&element.term, store)?,
-                })).collect::<Option<Vec<_>>>()?;
-                let positional = shape.positional_remainder.materialize(|term| self.materialize_for_expected(term, store).ok_or(())).ok()?;
-                let labeled = shape.labeled_remainder.materialize(|term| self.materialize_for_expected(term, store).ok_or(())).ok()?;
+                let elements = shape
+                    .iter()
+                    .map(|element| {
+                        Some(TupleTypeElement {
+                            label: element.label.clone(),
+                            ty: self.materialize_for_expected(&element.term, store)?,
+                        })
+                    })
+                    .collect::<Option<Vec<_>>>()?;
+                let positional = shape
+                    .positional_remainder
+                    .materialize(|term| self.materialize_for_expected(term, store).ok_or(()))
+                    .ok()?;
+                let labeled = shape
+                    .labeled_remainder
+                    .materialize(|term| self.materialize_for_expected(term, store).ok_or(()))
+                    .ok()?;
                 store.try_open_tuple(elements.into_boxed_slice(), positional, labeled).ok()
             }
             InferenceTerm::Callable(callable) => {
@@ -2163,9 +2182,7 @@ impl InferenceSession {
                     .iter()
                     .map(|elem| self.materialize_for_expected(elem, store))
                     .collect::<Option<Vec<_>>>()?;
-                let remainder = remainder
-                    .materialize(|term| self.materialize_for_expected(term, store).ok_or(()))
-                    .ok()?;
+                let remainder = remainder.materialize(|term| self.materialize_for_expected(term, store).ok_or(())).ok()?;
                 store.open_type_pack(fixed.into_boxed_slice(), remainder).ok()
             }
             InferenceTerm::LabeledTypePack(elements) => {
@@ -2190,9 +2207,7 @@ impl InferenceSession {
                         })
                     })
                     .collect::<Option<Vec<_>>>()?;
-                let remainder = remainder
-                    .materialize(|term| self.materialize_for_expected(term, store).ok_or(()))
-                    .ok()?;
+                let remainder = remainder.materialize(|term| self.materialize_for_expected(term, store).ok_or(())).ok()?;
                 store.open_labeled_type_pack(fixed.into_boxed_slice(), remainder).ok()
             }
             InferenceTerm::CompleteTypePack { positionals, labeled } => {
@@ -2378,23 +2393,38 @@ impl InferenceSession {
                     .into_boxed_slice(),
             )),
             ScopedTypeData::Tuple(elements) => Some(InferenceTerm::Tuple(InferenceTupleShape::closed(
-                elements.iter().map(|element| Some(InferenceTupleElement {
-                    label: element.label.clone(),
-                    term: self.scoped_to_inference(element.ty, depth, arguments, store)?,
-                })).collect::<Option<Vec<_>>>()?.into_boxed_slice(),
+                elements
+                    .iter()
+                    .map(|element| {
+                        Some(InferenceTupleElement {
+                            label: element.label.clone(),
+                            term: self.scoped_to_inference(element.ty, depth, arguments, store)?,
+                        })
+                    })
+                    .collect::<Option<Vec<_>>>()?
+                    .into_boxed_slice(),
             ))),
             ScopedTypeData::OpenTuple(shape) => {
                 use crate::types::type_lambda::ScopedPackRemainder as R;
-                let convert_remainder = |remainder| Some(match remainder {
-                    R::None => InferenceTupleRemainder::Closed,
-                    R::Unconstrained => InferenceTupleRemainder::Unconstrained,
-                    R::Typed(ty) => InferenceTupleRemainder::Typed(Box::new(self.scoped_to_inference(ty, depth, arguments, store)?)),
-                });
+                let convert_remainder = |remainder| {
+                    Some(match remainder {
+                        R::None => InferenceTupleRemainder::Closed,
+                        R::Unconstrained => InferenceTupleRemainder::Unconstrained,
+                        R::Typed(ty) => InferenceTupleRemainder::Typed(Box::new(self.scoped_to_inference(ty, depth, arguments, store)?)),
+                    })
+                };
                 Some(InferenceTerm::Tuple(InferenceTupleShape {
-                    elements: shape.elements.iter().map(|element| Some(InferenceTupleElement {
-                        label: element.label.clone(),
-                        term: self.scoped_to_inference(element.ty, depth, arguments, store)?,
-                    })).collect::<Option<Vec<_>>>()?.into_boxed_slice(),
+                    elements: shape
+                        .elements
+                        .iter()
+                        .map(|element| {
+                            Some(InferenceTupleElement {
+                                label: element.label.clone(),
+                                term: self.scoped_to_inference(element.ty, depth, arguments, store)?,
+                            })
+                        })
+                        .collect::<Option<Vec<_>>>()?
+                        .into_boxed_slice(),
                     positional_remainder: convert_remainder(shape.positional_remainder)?,
                     labeled_remainder: convert_remainder(shape.labeled_remainder)?,
                 }))
@@ -3631,10 +3661,14 @@ impl InferenceSession {
                     .into_boxed_slice(),
             ),
             InferenceTerm::OpenLabeledTypePack { fixed, remainder } => InferenceTerm::OpenLabeledTypePack {
-                fixed: fixed.iter().map(|e| InferenceLabeledTypePackElement {
-                    label: e.label.clone(),
-                    term: self.term_substitute_variables(&e.term),
-                }).collect::<Vec<_>>().into_boxed_slice(),
+                fixed: fixed
+                    .iter()
+                    .map(|e| InferenceLabeledTypePackElement {
+                        label: e.label.clone(),
+                        term: self.term_substitute_variables(&e.term),
+                    })
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
                 remainder: remainder.map(|term| self.term_substitute_variables(term)),
             },
             InferenceTerm::CompleteTypePack { positionals, labeled } => InferenceTerm::CompleteTypePack {
@@ -3705,13 +3739,11 @@ impl InferenceSession {
             InferenceTerm::Family(members) => members.iter().any(|m| self.term_contains_projection(&m.term)),
             InferenceTerm::TypePack(elements) => elements.iter().any(|e| self.term_contains_projection(e)),
             InferenceTerm::OpenTypePack { fixed, remainder } => {
-                fixed.iter().any(|e| self.term_contains_projection(e))
-                    || remainder.term().is_some_and(|term| self.term_contains_projection(term))
+                fixed.iter().any(|e| self.term_contains_projection(e)) || remainder.term().is_some_and(|term| self.term_contains_projection(term))
             }
             InferenceTerm::LabeledTypePack(elements) => elements.iter().any(|e| self.term_contains_projection(&e.term)),
             InferenceTerm::OpenLabeledTypePack { fixed, remainder } => {
-                fixed.iter().any(|e| self.term_contains_projection(&e.term))
-                    || remainder.term().is_some_and(|term| self.term_contains_projection(term))
+                fixed.iter().any(|e| self.term_contains_projection(&e.term)) || remainder.term().is_some_and(|term| self.term_contains_projection(term))
             }
             InferenceTerm::CompleteTypePack { positionals, labeled } => self.term_contains_projection(positionals) || self.term_contains_projection(labeled),
             InferenceTerm::TypePackConcat(segments) => segments.iter().any(|s| self.term_contains_projection(s)),
@@ -3941,8 +3973,7 @@ impl InferenceSession {
                 continue;
             }
             #[cfg(feature = "perf-observability")]
-            telos_observability::PerfContext::current_thread()
-                .record_counter(telos_observability::PerfCounter::InferenceEdgeEvaluations, 1);
+            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::InferenceEdgeEvaluations, 1);
 
             let sub_ty = self.slot(sub).and_then(|slot| slot.substitution);
             let sup_ty = self.slot(sup).and_then(|slot| slot.substitution);
@@ -3973,8 +4004,7 @@ impl InferenceSession {
                             break;
                         };
                         #[cfg(feature = "perf-observability")]
-                        telos_observability::PerfContext::current_thread()
-                            .record_counter(telos_observability::PerfCounter::InferenceBoundElementsCopied, 1);
+                        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::InferenceBoundElementsCopied, 1);
                         let added = self.add_lower_bound(sup, lower);
                         changed |= added;
                         if added {
@@ -3987,8 +4017,7 @@ impl InferenceSession {
                             break;
                         };
                         #[cfg(feature = "perf-observability")]
-                        telos_observability::PerfContext::current_thread()
-                            .record_counter(telos_observability::PerfCounter::InferenceBoundElementsCopied, 1);
+                        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::InferenceBoundElementsCopied, 1);
                         changed |= self.add_upper_bound(sub, upper);
                     }
                 }
@@ -4742,9 +4771,12 @@ impl InferenceSession {
             }
             TypeData::ExactCase { enum_type, .. } => self.occurs_in_type(var, *enum_type, store),
             TypeData::Union(members) | TypeData::Intersection(members) => members.iter().any(|&m| self.occurs_in_type(var, m, store)),
-            TypeData::Tuple(shape) => shape.elements.iter().any(|e| self.occurs_in_type(var, e.ty, store))
-                || [shape.positional_remainder, shape.labeled_remainder].iter().any(|tail|
-                    matches!(tail, AnonymousTupleRemainder::Typed(ty) if self.occurs_in_type(var, *ty, store))),
+            TypeData::Tuple(shape) => {
+                shape.elements.iter().any(|e| self.occurs_in_type(var, e.ty, store))
+                    || [shape.positional_remainder, shape.labeled_remainder]
+                        .iter()
+                        .any(|tail| matches!(tail, AnonymousTupleRemainder::Typed(ty) if self.occurs_in_type(var, *ty, store)))
+            }
             TypeData::Record(row_id) => store.record_row(*row_id).fields.iter().any(|f| self.occurs_in_type(var, f.ty, store)),
             TypeData::Callable(c) => c.parameters.iter().any(|p| self.occurs_in_type(var, p.ty, store)) || self.occurs_in_type(var, c.return_type, store),
             TypeData::Family(fid) => store.get_family(*fid).members.iter().any(|m| self.occurs_in_type(var, m.ty, store)),
@@ -4794,13 +4826,11 @@ impl InferenceSession {
             }
             InferenceTerm::TypePack(elements) => elements.iter().any(|elem| self.occurs_in_term(rep, elem)),
             InferenceTerm::OpenTypePack { fixed, remainder } => {
-                fixed.iter().any(|elem| self.occurs_in_term(rep, elem))
-                    || remainder.term().is_some_and(|term| self.occurs_in_term(rep, term))
+                fixed.iter().any(|elem| self.occurs_in_term(rep, elem)) || remainder.term().is_some_and(|term| self.occurs_in_term(rep, term))
             }
             InferenceTerm::LabeledTypePack(elements) => elements.iter().any(|elem| self.occurs_in_term(rep, &elem.term)),
             InferenceTerm::OpenLabeledTypePack { fixed, remainder } => {
-                fixed.iter().any(|elem| self.occurs_in_term(rep, &elem.term))
-                    || remainder.term().is_some_and(|term| self.occurs_in_term(rep, term))
+                fixed.iter().any(|elem| self.occurs_in_term(rep, &elem.term)) || remainder.term().is_some_and(|term| self.occurs_in_term(rep, term))
             }
             InferenceTerm::CompleteTypePack { positionals, labeled } => self.occurs_in_term(rep, positionals) || self.occurs_in_term(rep, labeled),
             InferenceTerm::TypePackConcat(segments) | InferenceTerm::LabeledTypePackConcat(segments) => {
@@ -4866,8 +4896,7 @@ impl InferenceSession {
             InferenceTerm::Family(family) => family.iter().any(|member| self.term_has_projection(&member.term, store)),
             InferenceTerm::TypePack(elements) => elements.iter().any(|elem| self.term_has_projection(elem, store)),
             InferenceTerm::OpenTypePack { fixed, remainder } => {
-                fixed.iter().any(|elem| self.term_has_projection(elem, store))
-                    || remainder.term().is_some_and(|term| self.term_has_projection(term, store))
+                fixed.iter().any(|elem| self.term_has_projection(elem, store)) || remainder.term().is_some_and(|term| self.term_has_projection(term, store))
             }
             InferenceTerm::LabeledTypePack(elements) => elements.iter().any(|elem| self.term_has_projection(&elem.term, store)),
             InferenceTerm::OpenLabeledTypePack { fixed, remainder } => {
@@ -4909,20 +4938,37 @@ impl InferenceSession {
     /// to PackProjection authenticates the intrinsic lane source.
     fn complete_pack_projection_subject<'a>(positionals: &'a InferenceTerm, labeled: &'a InferenceTerm) -> Option<&'a InferenceTerm> {
         match (positionals, labeled) {
-            (InferenceTerm::PackProjection { subject: pos, lane: InferencePackProjectionLane::Positionals },
-             InferenceTerm::PackProjection { subject: lab, lane: InferencePackProjectionLane::Labeled }) if pos == lab => Some(pos),
+            (
+                InferenceTerm::PackProjection {
+                    subject: pos,
+                    lane: InferencePackProjectionLane::Positionals,
+                },
+                InferenceTerm::PackProjection {
+                    subject: lab,
+                    lane: InferencePackProjectionLane::Labeled,
+                },
+            ) if pos == lab => Some(pos),
             _ => None,
         }
     }
 
     fn unify_tuple_pack_lanes(
-        &mut self, positionals: &InferenceTerm, labeled: &InferenceTerm,
-        tuple_pos: InferenceTerm, tuple_lab: InferenceTerm, store: &mut TypeStore,
+        &mut self,
+        positionals: &InferenceTerm,
+        labeled: &InferenceTerm,
+        tuple_pos: InferenceTerm,
+        tuple_lab: InferenceTerm,
+        store: &mut TypeStore,
     ) -> Result<SolveEffect, InferenceFailureReason> {
         if let Some(subject) = Self::complete_pack_projection_subject(positionals, labeled) {
-            return self.unify_terms(subject, &InferenceTerm::CompleteTypePack {
-                positionals: Box::new(tuple_pos), labeled: Box::new(tuple_lab),
-            }, store);
+            return self.unify_terms(
+                subject,
+                &InferenceTerm::CompleteTypePack {
+                    positionals: Box::new(tuple_pos),
+                    labeled: Box::new(tuple_lab),
+                },
+                store,
+            );
         }
         let mut changed = self.unify_terms(positionals, &tuple_pos, store)?.is_changed();
         changed |= self.unify_terms(labeled, &tuple_lab, store)?.is_changed();
@@ -5133,9 +5179,7 @@ impl InferenceSession {
                     .reduce(InferenceProofState::meet);
 
                 let (val1, term1, lowers1, uppers1, origins1, roles1, indices1, watchers1, term_watchers1) = {
-                    let slot1 = self
-                        .slot_mut(rep1)
-                        .ok_or(InferenceFailureReason::MissingVariableMetadata { var: rep1 })?;
+                    let slot1 = self.slot_mut(rep1).ok_or(InferenceFailureReason::MissingVariableMetadata { var: rep1 })?;
                     slot1.parent = rep2;
                     (
                         slot1.value_substitution.take(),
@@ -5428,24 +5472,35 @@ impl InferenceSession {
                 let canonical = match store.get(*ty) {
                     TypeData::Unit => InferenceTupleShape::closed(Box::new([])),
                     TypeData::Tuple(shape) => InferenceTupleShape::from_canonical(shape, InferenceTerm::Canonical),
-                    _ => return Err(InferenceFailureReason::StructuralMismatch { left: Box::new(left.clone()), right: Box::new(right.clone()) }),
+                    _ => {
+                        return Err(InferenceFailureReason::StructuralMismatch {
+                            left: Box::new(left.clone()),
+                            right: Box::new(right.clone()),
+                        });
+                    }
                 };
                 self.unify_terms(&InferenceTerm::Tuple(canonical), &InferenceTerm::Tuple(tuple.clone()), store)
             }
             (InferenceTerm::Tuple(a), InferenceTerm::Tuple(b)) => {
-                let mismatch = || InferenceFailureReason::StructuralMismatch { left: Box::new(left.clone()), right: Box::new(right.clone()) };
+                let mismatch = || InferenceFailureReason::StructuralMismatch {
+                    left: Box::new(left.clone()),
+                    right: Box::new(right.clone()),
+                };
                 use InferenceTupleRemainder as R;
-                if a.elements.len() != b.elements.len() || a.iter().zip(b.iter()).any(|(a,b)| a.label != b.label) {
+                if a.elements.len() != b.elements.len() || a.iter().zip(b.iter()).any(|(a, b)| a.label != b.label) {
                     return Err(mismatch());
                 }
-                for (a,b) in [(&a.positional_remainder, &b.positional_remainder), (&a.labeled_remainder, &b.labeled_remainder)] {
-                    if !matches!((a,b), (R::Closed,R::Closed) | (R::Unconstrained,R::Unconstrained) | (R::Typed(_),R::Typed(_))) {
+                for (a, b) in [(&a.positional_remainder, &b.positional_remainder), (&a.labeled_remainder, &b.labeled_remainder)] {
+                    if !matches!(
+                        (a, b),
+                        (R::Closed, R::Closed) | (R::Unconstrained, R::Unconstrained) | (R::Typed(_), R::Typed(_))
+                    ) {
                         return Err(mismatch());
                     }
                 }
                 let mut changed = false;
-                for (a,b) in a.terms().zip(b.terms()) {
-                    changed |= self.unify_terms(a,b,store)?.is_changed();
+                for (a, b) in a.terms().zip(b.terms()) {
+                    changed |= self.unify_terms(a, b, store)?.is_changed();
                 }
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
@@ -5589,8 +5644,16 @@ impl InferenceSession {
                 }
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
-            (InferenceTerm::OpenTypePack { fixed: left_fixed, remainder: left_remainder },
-             InferenceTerm::OpenTypePack { fixed: right_fixed, remainder: right_remainder }) => {
+            (
+                InferenceTerm::OpenTypePack {
+                    fixed: left_fixed,
+                    remainder: left_remainder,
+                },
+                InferenceTerm::OpenTypePack {
+                    fixed: right_fixed,
+                    remainder: right_remainder,
+                },
+            ) => {
                 if left_fixed.len() != right_fixed.len()
                     || !matches!(
                         (left_remainder, right_remainder),
@@ -5607,9 +5670,7 @@ impl InferenceSession {
                 for (left_elem, right_elem) in left_fixed.iter().zip(right_fixed.iter()) {
                     changed |= self.unify_terms(left_elem, right_elem, store)?.is_changed();
                 }
-                if let (InferenceTupleRemainder::Typed(left_tail), InferenceTupleRemainder::Typed(right_tail)) =
-                    (left_remainder, right_remainder)
-                {
+                if let (InferenceTupleRemainder::Typed(left_tail), InferenceTupleRemainder::Typed(right_tail)) = (left_remainder, right_remainder) {
                     changed |= self.unify_terms(left_tail, right_tail, store)?.is_changed();
                 }
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
@@ -5633,8 +5694,16 @@ impl InferenceSession {
                 }
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
-            (InferenceTerm::OpenLabeledTypePack { fixed: left_fixed, remainder: left_remainder },
-             InferenceTerm::OpenLabeledTypePack { fixed: right_fixed, remainder: right_remainder }) => {
+            (
+                InferenceTerm::OpenLabeledTypePack {
+                    fixed: left_fixed,
+                    remainder: left_remainder,
+                },
+                InferenceTerm::OpenLabeledTypePack {
+                    fixed: right_fixed,
+                    remainder: right_remainder,
+                },
+            ) => {
                 if left_fixed.len() != right_fixed.len()
                     || left_fixed.iter().zip(right_fixed.iter()).any(|(left, right)| left.label != right.label)
                     || !matches!(
@@ -5652,9 +5721,7 @@ impl InferenceSession {
                 for (left_elem, right_elem) in left_fixed.iter().zip(right_fixed.iter()) {
                     changed |= self.unify_terms(&left_elem.term, &right_elem.term, store)?.is_changed();
                 }
-                if let (InferenceTupleRemainder::Typed(left_tail), InferenceTupleRemainder::Typed(right_tail)) =
-                    (left_remainder, right_remainder)
-                {
+                if let (InferenceTupleRemainder::Typed(left_tail), InferenceTupleRemainder::Typed(right_tail)) = (left_remainder, right_remainder) {
                     changed |= self.unify_terms(left_tail, right_tail, store)?.is_changed();
                 }
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
@@ -5736,7 +5803,10 @@ impl InferenceSession {
             (InferenceTerm::TupleFromPacks { positionals, labeled }, InferenceTerm::Tuple(elements))
             | (InferenceTerm::Tuple(elements), InferenceTerm::TupleFromPacks { positionals, labeled }) => {
                 let Some((tuple_pos, tuple_lab)) = Self::inference_tuple_lanes(elements) else {
-                    return Err(InferenceFailureReason::StructuralMismatch { left: Box::new(left.clone()), right: Box::new(right.clone()) });
+                    return Err(InferenceFailureReason::StructuralMismatch {
+                        left: Box::new(left.clone()),
+                        right: Box::new(right.clone()),
+                    });
                 };
                 self.unify_tuple_pack_lanes(positionals, labeled, tuple_pos, tuple_lab, store)
             }
@@ -5919,9 +5989,9 @@ impl InferenceSession {
             RelationOutcome::Blocked(reason) => Err(Box::new(InferenceOutcome::Blocked(reason))),
             RelationOutcome::Cancelled => Err(Box::new(InferenceOutcome::Cancelled)),
             RelationOutcome::BudgetExceeded(report) => Err(Box::new(InferenceOutcome::BudgetExceeded(report))),
-            RelationOutcome::InternalFailure(message) => Err(Box::new(InferenceOutcome::InternalFailure(
-                InferenceFailureReason::InternalRelationFailure { message },
-            ))),
+            RelationOutcome::InternalFailure(message) => Err(Box::new(InferenceOutcome::InternalFailure(InferenceFailureReason::InternalRelationFailure {
+                message,
+            }))),
         }
     }
 
@@ -5960,13 +6030,11 @@ impl InferenceSession {
         }
 
         match (sub, sup) {
-            (InferenceTerm::Canonical(ty), InferenceTerm::TupleFromPacks { .. })
-                if matches!(store.get(*ty), TypeData::Tuple(_) | TypeData::Unit) => {
+            (InferenceTerm::Canonical(ty), InferenceTerm::TupleFromPacks { .. }) if matches!(store.get(*ty), TypeData::Tuple(_) | TypeData::Unit) => {
                 let term = self.type_id_to_inference(*ty, &HashMap::new(), store);
                 self.subtype_terms(&term, sup, store, hier, control)
             }
-            (InferenceTerm::TupleFromPacks { .. }, InferenceTerm::Canonical(ty))
-                if matches!(store.get(*ty), TypeData::Tuple(_) | TypeData::Unit) => {
+            (InferenceTerm::TupleFromPacks { .. }, InferenceTerm::Canonical(ty)) if matches!(store.get(*ty), TypeData::Tuple(_) | TypeData::Unit) => {
                 let term = self.type_id_to_inference(*ty, &HashMap::new(), store);
                 self.subtype_terms(sub, &term, store, hier, control)
             }
@@ -6166,41 +6234,49 @@ impl InferenceSession {
                             right: Box::new(sup.clone()),
                         }));
                     }
-                    changed |= self.subtype_terms(&right_parameter.term, &left_parameter.term, store, hier, control)?.is_changed();
+                    changed |= self
+                        .subtype_terms(&right_parameter.term, &left_parameter.term, store, hier, control)?
+                        .is_changed();
                 }
                 changed |= self.subtype_terms(&left.return_type, &right.return_type, store, hier, control)?.is_changed();
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
             (InferenceTerm::Tuple(left), InferenceTerm::Tuple(right)) => {
                 use InferenceTupleRemainder as R;
-                let mismatch = || SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch { left: Box::new(sub.clone()), right: Box::new(sup.clone()) });
+                let mismatch = || {
+                    SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
+                        left: Box::new(sub.clone()),
+                        right: Box::new(sup.clone()),
+                    })
+                };
                 let split = |shape: &InferenceTupleShape| shape.elements.iter().position(|e| e.label.is_some()).unwrap_or(shape.elements.len());
-                let (lp,ll) = left.elements.split_at(split(left));
-                let (rp,rl) = right.elements.split_at(split(right));
+                let (lp, ll) = left.elements.split_at(split(left));
+                let (rp, rl) = right.elements.split_at(split(right));
                 let lanes = [
                     (lp, rp, &left.positional_remainder, &right.positional_remainder),
                     (ll, rl, &left.labeled_remainder, &right.labeled_remainder),
                 ];
                 // Shape refutation precedes any payload constraint.
-                for (source,target,st,tt) in lanes {
-                    if source.len() < target.len() || source.iter().zip(target).any(|(a,b)| a.label != b.label)
-                        || (source.len() > target.len() && matches!(tt,R::Closed))
-                        || !matches!((st,tt), (R::Closed,_) | (_,R::Unconstrained) | (R::Typed(_),R::Typed(_)))
+                for (source, target, st, tt) in lanes {
+                    if source.len() < target.len()
+                        || source.iter().zip(target).any(|(a, b)| a.label != b.label)
+                        || (source.len() > target.len() && matches!(tt, R::Closed))
+                        || !matches!((st, tt), (R::Closed, _) | (_, R::Unconstrained) | (R::Typed(_), R::Typed(_)))
                     {
                         return Err(mismatch());
                     }
                 }
                 let mut changed = false;
-                for (source,target,st,tt) in lanes {
-                    for (a,b) in source.iter().zip(target) {
-                        changed |= self.subtype_terms(&a.term,&b.term,store,hier,control)?.is_changed();
+                for (source, target, st, tt) in lanes {
+                    for (a, b) in source.iter().zip(target) {
+                        changed |= self.subtype_terms(&a.term, &b.term, store, hier, control)?.is_changed();
                     }
                     if let R::Typed(bound) = tt {
                         for entry in &source[target.len()..] {
-                            changed |= self.subtype_terms(&entry.term,bound,store,hier,control)?.is_changed();
+                            changed |= self.subtype_terms(&entry.term, bound, store, hier, control)?.is_changed();
                         }
                         if let R::Typed(source_bound) = st {
-                            changed |= self.subtype_terms(source_bound,bound,store,hier,control)?.is_changed();
+                            changed |= self.subtype_terms(source_bound, bound, store, hier, control)?.is_changed();
                         }
                     }
                 }
@@ -6224,9 +6300,7 @@ impl InferenceSession {
                 // checks above, but additionally equate the row hole with the
                 // exact concrete row so the annotation materializes to the
                 // initializer's shape.
-                if right.fields.is_empty()
-                    && matches!(right.tail, crate::checker::row_inference::InferenceRecordTail::Var(_))
-                {
+                if right.fields.is_empty() && matches!(right.tail, crate::checker::row_inference::InferenceRecordTail::Var(_)) {
                     changed |= self.enqueue_record_row_equation(right, left).is_changed();
                 }
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
@@ -6285,7 +6359,10 @@ impl InferenceSession {
                 InferenceTerm::Tuple(elements),
             ) => {
                 let Some((tuple_pos, tuple_lab)) = Self::inference_tuple_lanes(elements) else {
-                    return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch { left: Box::new(sub.clone()), right: Box::new(sup.clone()) }));
+                    return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
+                        left: Box::new(sub.clone()),
+                        right: Box::new(sup.clone()),
+                    }));
                 };
                 Ok(self.unify_tuple_pack_lanes(sub_pos, sub_lab, tuple_pos, tuple_lab, store)?)
             }
@@ -6297,7 +6374,10 @@ impl InferenceSession {
                 },
             ) => {
                 let Some((tuple_pos, tuple_lab)) = Self::inference_tuple_lanes(sub_elements) else {
-                    return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch { left: Box::new(sub.clone()), right: Box::new(sup.clone()) }));
+                    return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
+                        left: Box::new(sub.clone()),
+                        right: Box::new(sup.clone()),
+                    }));
                 };
                 Ok(self.unify_tuple_pack_lanes(sup_pos, sup_lab, tuple_pos, tuple_lab, store)?)
             }
@@ -6482,11 +6562,15 @@ impl InferenceSession {
             InferenceTerm::Tuple(shape) => {
                 let mut elements = Vec::with_capacity(shape.elements.len());
                 for element in shape.iter() {
-                    elements.push(TupleTypeElement { label: element.label.clone(), ty: self.materialize(&element.term, store)? });
+                    elements.push(TupleTypeElement {
+                        label: element.label.clone(),
+                        ty: self.materialize(&element.term, store)?,
+                    });
                 }
                 let positional = shape.positional_remainder.materialize(|term| self.materialize(term, store))?;
                 let labeled = shape.labeled_remainder.materialize(|term| self.materialize(term, store))?;
-                store.try_open_tuple(elements.into_boxed_slice(), positional, labeled)
+                store
+                    .try_open_tuple(elements.into_boxed_slice(), positional, labeled)
                     .map_err(|_| InferenceMaterializationFailure::InternalInvariant)
             }
             InferenceTerm::Callable(c) => {
@@ -6578,7 +6662,9 @@ impl InferenceSession {
                     fixed_tys.push(self.materialize(e, store)?);
                 }
                 let remainder = remainder.materialize(|term| self.materialize(term, store))?;
-                store.open_type_pack(fixed_tys.into_boxed_slice(), remainder).map_err(InferenceMaterializationFailure::Pack)
+                store
+                    .open_type_pack(fixed_tys.into_boxed_slice(), remainder)
+                    .map_err(InferenceMaterializationFailure::Pack)
             }
             InferenceTerm::LabeledTypePack(elements) => {
                 let mut elem_tys = Vec::with_capacity(elements.len());
@@ -6601,7 +6687,9 @@ impl InferenceSession {
                     });
                 }
                 let remainder = remainder.materialize(|term| self.materialize(term, store))?;
-                store.open_labeled_type_pack(fixed_tys.into_boxed_slice(), remainder).map_err(InferenceMaterializationFailure::Pack)
+                store
+                    .open_labeled_type_pack(fixed_tys.into_boxed_slice(), remainder)
+                    .map_err(InferenceMaterializationFailure::Pack)
             }
             InferenceTerm::CompleteTypePack { positionals, labeled } => {
                 let pos = self.materialize(positionals, store)?;
@@ -7344,10 +7432,7 @@ mod tests {
             panic!("open positional Tuple lane must capture as OpenTypePack: {positionals:?}");
         };
         assert_eq!(fixed.as_ref(), &[InferenceTerm::Canonical(positional_head)]);
-        assert_eq!(
-            remainder.term(),
-            Some(&InferenceTerm::Canonical(positional_tail)),
-        );
+        assert_eq!(remainder.term(), Some(&InferenceTerm::Canonical(positional_tail)),);
 
         let InferenceTerm::OpenLabeledTypePack { fixed, remainder } = &labeled else {
             panic!("open labeled Tuple lane must capture as OpenLabeledTypePack: {labeled:?}");
@@ -7355,10 +7440,7 @@ mod tests {
         assert_eq!(fixed.len(), 1);
         assert_eq!(fixed[0].label.as_ref(), "field");
         assert_eq!(fixed[0].term, InferenceTerm::Canonical(labeled_head));
-        assert_eq!(
-            remainder.term(),
-            Some(&InferenceTerm::Canonical(labeled_tail)),
-        );
+        assert_eq!(remainder.term(), Some(&InferenceTerm::Canonical(labeled_tail)),);
 
         let reconstructed = InferenceTerm::TupleFromPacks {
             positionals: Box::new(positionals),
@@ -7852,11 +7934,7 @@ mod tests {
         );
     }
 
-    fn assert_quiescence_against_reference(
-        session: &InferenceSession,
-        store: &mut TypeStore,
-        hierarchy: &dyn crate::types::relation::TypeHierarchy,
-    ) {
+    fn assert_quiescence_against_reference(session: &InferenceSession, store: &mut TypeStore, hierarchy: &dyn crate::types::relation::TypeHierarchy) {
         let mut check = session.clone();
         let token = crate::types::outcome::CancellationToken::new();
         let control = CheckerControl::new(crate::types::outcome::QueryBudget::default(), &token);
@@ -7890,23 +7968,59 @@ mod tests {
         let d = session.fresh_variable_in_frame(frame, KindId::TYPE);
         let e = session.fresh_variable_in_frame(frame, KindId::TYPE);
 
-        session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(a), InferenceTerm::Var(b)), ConstraintOrigin::Explicit, None);
-        session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(a), InferenceTerm::Var(c)), ConstraintOrigin::Explicit, None);
-        session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(b), InferenceTerm::Var(d)), ConstraintOrigin::Explicit, None);
-        session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(c), InferenceTerm::Var(d)), ConstraintOrigin::Explicit, None);
+        session.add_constraint(
+            InferenceRelation::Subtype(InferenceTerm::Var(a), InferenceTerm::Var(b)),
+            ConstraintOrigin::Explicit,
+            None,
+        );
+        session.add_constraint(
+            InferenceRelation::Subtype(InferenceTerm::Var(a), InferenceTerm::Var(c)),
+            ConstraintOrigin::Explicit,
+            None,
+        );
+        session.add_constraint(
+            InferenceRelation::Subtype(InferenceTerm::Var(b), InferenceTerm::Var(d)),
+            ConstraintOrigin::Explicit,
+            None,
+        );
+        session.add_constraint(
+            InferenceRelation::Subtype(InferenceTerm::Var(c), InferenceTerm::Var(d)),
+            ConstraintOrigin::Explicit,
+            None,
+        );
         // Duplicate + cycle
-        session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(a), InferenceTerm::Var(b)), ConstraintOrigin::Explicit, None);
-        session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(d), InferenceTerm::Var(a)), ConstraintOrigin::Explicit, None);
+        session.add_constraint(
+            InferenceRelation::Subtype(InferenceTerm::Var(a), InferenceTerm::Var(b)),
+            ConstraintOrigin::Explicit,
+            None,
+        );
+        session.add_constraint(
+            InferenceRelation::Subtype(InferenceTerm::Var(d), InferenceTerm::Var(a)),
+            ConstraintOrigin::Explicit,
+            None,
+        );
         // Self-edge
-        session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(e), InferenceTerm::Var(e)), ConstraintOrigin::Explicit, None);
+        session.add_constraint(
+            InferenceRelation::Subtype(InferenceTerm::Var(e), InferenceTerm::Var(e)),
+            ConstraintOrigin::Explicit,
+            None,
+        );
 
         let outcome = session.propagate_with_control(&mut store, &hierarchy, &control);
         assert!(outcome.is_ok(), "initial propagate succeeds: {outcome:?}");
         assert_quiescence_against_reference(&session, &mut store, &hierarchy);
 
         // Now merge b and e, and add a lower bound to a.
-        session.add_constraint(InferenceRelation::Equivalent(InferenceTerm::Var(b), InferenceTerm::Var(e)), ConstraintOrigin::Explicit, None);
-        session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Canonical(int), InferenceTerm::Var(a)), ConstraintOrigin::Explicit, None);
+        session.add_constraint(
+            InferenceRelation::Equivalent(InferenceTerm::Var(b), InferenceTerm::Var(e)),
+            ConstraintOrigin::Explicit,
+            None,
+        );
+        session.add_constraint(
+            InferenceRelation::Subtype(InferenceTerm::Canonical(int), InferenceTerm::Var(a)),
+            ConstraintOrigin::Explicit,
+            None,
+        );
         let outcome = session.solve_with_control(&mut store, &hierarchy, &control);
         assert!(matches!(outcome, InferenceOutcome::Solved(_)), "post-merge solve succeeds: {outcome:?}");
         assert_quiescence_against_reference(&session, &mut store, &hierarchy);
@@ -7942,8 +8056,16 @@ mod tests {
                 let v0 = session.fresh_variable_in_frame(frame, KindId::TYPE);
                 let v1 = session.fresh_variable_in_frame(frame, KindId::TYPE);
                 let v2 = session.fresh_variable_in_frame(frame, KindId::TYPE);
-                session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(v0), InferenceTerm::Var(v1)), ConstraintOrigin::Explicit, None);
-                session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(v1), InferenceTerm::Var(v2)), ConstraintOrigin::Explicit, None);
+                session.add_constraint(
+                    InferenceRelation::Subtype(InferenceTerm::Var(v0), InferenceTerm::Var(v1)),
+                    ConstraintOrigin::Explicit,
+                    None,
+                );
+                session.add_constraint(
+                    InferenceRelation::Subtype(InferenceTerm::Var(v1), InferenceTerm::Var(v2)),
+                    ConstraintOrigin::Explicit,
+                    None,
+                );
                 heads.push((v0, v2));
             }
             let init_outcome = session.propagate_with_control(&mut store, &hierarchy, &control);
@@ -7998,7 +8120,11 @@ mod tests {
         let frame = session.root_frame();
         let a = session.fresh_variable_in_frame(frame, KindId::TYPE);
         let b = session.fresh_variable_in_frame(frame, KindId::TYPE);
-        session.add_constraint(InferenceRelation::Subtype(InferenceTerm::Var(a), InferenceTerm::Var(b)), ConstraintOrigin::Explicit, None);
+        session.add_constraint(
+            InferenceRelation::Subtype(InferenceTerm::Var(a), InferenceTerm::Var(b)),
+            ConstraintOrigin::Explicit,
+            None,
+        );
 
         let token = CancellationToken::new();
         token.cancel();

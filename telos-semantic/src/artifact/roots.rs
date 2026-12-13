@@ -93,19 +93,36 @@ pub(super) fn register_callable_analysis_roots(
         roots.knowledge(&expression.knowledge)?;
         roots.analysis_status(&expression.status)?;
         if let Some(observation) = &expression.tuple_at_source_observation {
-            if let Some(origin) = observation.contract().option_origin() { roots.ty(origin)?; }
+            if let Some(origin) = observation.contract().option_origin() {
+                roots.ty(origin)?;
+            }
             roots.ty(observation.receiver())?;
             if observation.requires_executable_result() {
-                let arguments = analysis.expressions.get(&observation.key_expression())
+                let arguments = analysis
+                    .expressions
+                    .get(&observation.key_expression())
                     .and_then(|key| key.knowledge.ty())
                     .and_then(|ty| crate::core_surface::tuple_calls::tuple_at_argument_pack(store, ty))
                     .ok_or_else(|| ArtifactError::LimitExceeded("mandatory Tuple at result lacks canonical argument pack".into()))?;
                 roots.ty(arguments)?;
             }
-            if let Some(term) = observation.key_term() { roots.ty(term)?; }
-            if let Some(crate::types::tuple_calculus::Observation::Resolved(result)) = observation.result() {
-                roots.ty(result.payload())?;
-                roots.ty(result.result())?;
+            if let Some(term) = observation.key_term() {
+                roots.ty(term)?;
+            }
+            if let crate::core_surface::tuple_calls::TupleAtSourceKey::ExactRange { lower, upper, .. } = observation.key() {
+                for endpoint in [lower.as_ref(), upper.as_ref()].into_iter().flatten() {
+                    roots.ty(endpoint.term)?;
+                }
+            }
+            match observation.observed_result() {
+                Some(crate::types::tuple_calculus::Observation::Resolved(crate::core_surface::tuple_calls::TupleObservedResult::Lookup(result))) => {
+                    roots.ty(result.payload())?;
+                    roots.ty(result.result())?;
+                }
+                Some(crate::types::tuple_calculus::Observation::Resolved(crate::core_surface::tuple_calls::TupleObservedResult::Slice(slice))) => {
+                    roots.ty(slice.result())?;
+                }
+                _ => {}
             }
             if let Some(symbolic) = observation.symbolic_result() {
                 roots.ty(symbolic.key_term())?;
@@ -239,11 +256,7 @@ pub(super) fn register_callable_analysis_roots(
                         roots.ty(*value_type)?;
                     }
                 }
-                crate::checker::analysis::TupleConstructionContribution::Expand {
-                    source_type,
-                    admission,
-                    ..
-                } => {
+                crate::checker::analysis::TupleConstructionContribution::Expand { source_type, admission, .. } => {
                     roots.ty(*source_type)?;
                     if let crate::checker::analysis::TupleExpansionAdmission::Iteration { item_type } = admission {
                         roots.ty(*item_type)?;

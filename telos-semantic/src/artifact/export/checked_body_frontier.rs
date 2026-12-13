@@ -10,15 +10,13 @@ use crate::db::dependency::SemanticObservation;
 use crate::db::{ProductFingerprint, QueryFingerprint, QueryKey};
 use crate::identity::CallableId;
 use crate::metadata::stable_identity::{
-    StableIdentityContext, to_stable_callable_with_context, to_stable_declaration_with_context,
-    to_stable_dispatch_side, to_stable_module_with_context, to_stable_variant_with_context,
+    StableIdentityContext, to_stable_callable_with_context, to_stable_declaration_with_context, to_stable_dispatch_side, to_stable_module_with_context,
+    to_stable_variant_with_context,
 };
 use crate::trait_dispatch::{TraitDispatchBucketKey, TraitDispatchTargetFamily};
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_type_meta::allocation::AllocationBudget;
-use telos_type_meta::identity::{
-    StableCallableRef, StableDeclarationRef, StableDispatchSide, StableModuleRef, StableVariantRef,
-};
+use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableDispatchSide, StableModuleRef, StableVariantRef};
 
 /// Byte-exact transport of the provider's observed fingerprint.
 ///
@@ -83,30 +81,14 @@ enum PortableObservedQueryKey {
 impl PortableObservedQueryKey {
     fn capture(key: &QueryKey, identity: &StableIdentityContext<'_>) -> Result<Self, ArtifactError> {
         Ok(match key {
-            QueryKey::DeclarationShell(owner) => {
-                Self::DeclarationShell(to_stable_declaration_with_context(owner, identity))
-            }
-            QueryKey::DeclarationSurface(owner) => {
-                Self::DeclarationSurface(to_stable_declaration_with_context(owner, identity))
-            }
-            QueryKey::HierarchyEdge(owner) => {
-                Self::HierarchyEdge(to_stable_declaration_with_context(owner, identity))
-            }
-            QueryKey::CallableSignature(owner) => {
-                Self::CallableSignature(to_stable_callable_with_context(owner, identity))
-            }
-            QueryKey::CallableDeclarationContract(owner) => {
-                Self::CallableDeclarationContract(to_stable_callable_with_context(owner, identity))
-            }
-            QueryKey::DataDeclaration(owner) => {
-                Self::DataDeclaration(to_stable_declaration_with_context(owner, identity))
-            }
-            QueryKey::EnumDeclaration(owner) => {
-                Self::EnumDeclaration(to_stable_declaration_with_context(owner, identity))
-            }
-            QueryKey::AssociatedSurface(owner) => {
-                Self::AssociatedSurface(to_stable_declaration_with_context(owner, identity))
-            }
+            QueryKey::DeclarationShell(owner) => Self::DeclarationShell(to_stable_declaration_with_context(owner, identity)),
+            QueryKey::DeclarationSurface(owner) => Self::DeclarationSurface(to_stable_declaration_with_context(owner, identity)),
+            QueryKey::HierarchyEdge(owner) => Self::HierarchyEdge(to_stable_declaration_with_context(owner, identity)),
+            QueryKey::CallableSignature(owner) => Self::CallableSignature(to_stable_callable_with_context(owner, identity)),
+            QueryKey::CallableDeclarationContract(owner) => Self::CallableDeclarationContract(to_stable_callable_with_context(owner, identity)),
+            QueryKey::DataDeclaration(owner) => Self::DataDeclaration(to_stable_declaration_with_context(owner, identity)),
+            QueryKey::EnumDeclaration(owner) => Self::EnumDeclaration(to_stable_declaration_with_context(owner, identity)),
+            QueryKey::AssociatedSurface(owner) => Self::AssociatedSurface(to_stable_declaration_with_context(owner, identity)),
             QueryKey::LinkedName(module, name) => Self::LinkedName {
                 module: to_stable_module_with_context(module, identity),
                 name: name.clone().into_boxed_str(),
@@ -119,29 +101,19 @@ impl PortableObservedQueryKey {
                 module: to_stable_module_with_context(module, identity),
                 selector: selector.encode().into_boxed_str(),
             },
-            QueryKey::DerivedDispatchCandidates(selector, side) => {
-                Self::DerivedDispatchCandidates {
-                    selector: selector.encode().into_boxed_str(),
-                    side: to_stable_dispatch_side(*side),
-                }
-            }
-            QueryKey::ModuleStaticBindingCatalog(module) => {
-                Self::ModuleStaticBindingCatalog(to_stable_module_with_context(module, identity))
-            }
-            QueryKey::ModuleStaticBindings(module) => {
-                Self::ModuleStaticBindings(to_stable_module_with_context(module, identity))
-            }
+            QueryKey::DerivedDispatchCandidates(selector, side) => Self::DerivedDispatchCandidates {
+                selector: selector.encode().into_boxed_str(),
+                side: to_stable_dispatch_side(*side),
+            },
+            QueryKey::ModuleStaticBindingCatalog(module) => Self::ModuleStaticBindingCatalog(to_stable_module_with_context(module, identity)),
+            QueryKey::ModuleStaticBindings(module) => Self::ModuleStaticBindings(to_stable_module_with_context(module, identity)),
             QueryKey::TraitDispatchBucket(bucket) => {
                 let target_family = match &bucket.target_family {
                     TraitDispatchTargetFamily::Declaration(owner) => {
-                        PortableTraitDispatchTargetFamily::Declaration(
-                            to_stable_declaration_with_context(owner, identity),
-                        )
+                        PortableTraitDispatchTargetFamily::Declaration(to_stable_declaration_with_context(owner, identity))
                     }
                     TraitDispatchTargetFamily::ExactEnumCase(owner) => {
-                        PortableTraitDispatchTargetFamily::ExactEnumCase(
-                            to_stable_variant_with_context(owner, identity),
-                        )
+                        PortableTraitDispatchTargetFamily::ExactEnumCase(to_stable_variant_with_context(owner, identity))
                     }
                 };
                 Self::TraitDispatchBucket {
@@ -151,72 +123,38 @@ impl PortableObservedQueryKey {
                 }
             }
             _ => {
-                return Err(referential(format!(
-                    "unsupported checked-body observed query family: {:?}",
-                    key.kind()
-                )));
+                return Err(referential(format!("unsupported checked-body observed query family: {:?}", key.kind())));
             }
         })
     }
 
-    fn relocate(
-        &self,
-        owners: &StableOwnerCatalog<'_>,
-        allocations: &mut AllocationBudget,
-    ) -> Result<QueryKey, ArtifactError> {
+    fn relocate(&self, owners: &StableOwnerCatalog<'_>, allocations: &mut AllocationBudget) -> Result<QueryKey, ArtifactError> {
         let selector = |encoded: &str| crate::artifact::identity::canonical_selector(encoded);
         Ok(match self {
             Self::DeclarationShell(owner) => QueryKey::DeclarationShell(owners.declaration(owner)?),
-            Self::DeclarationSurface(owner) => {
-                QueryKey::DeclarationSurface(owners.declaration(owner)?)
-            }
+            Self::DeclarationSurface(owner) => QueryKey::DeclarationSurface(owners.declaration(owner)?),
             Self::HierarchyEdge(owner) => QueryKey::HierarchyEdge(owners.declaration(owner)?),
-            Self::CallableSignature(owner) => QueryKey::CallableSignature(
-                owners.callable_with_allocation_budget(owner, allocations)?,
-            ),
-            Self::CallableDeclarationContract(owner) => QueryKey::CallableDeclarationContract(
-                owners.callable_with_allocation_budget(owner, allocations)?,
-            ),
+            Self::CallableSignature(owner) => QueryKey::CallableSignature(owners.callable_with_allocation_budget(owner, allocations)?),
+            Self::CallableDeclarationContract(owner) => QueryKey::CallableDeclarationContract(owners.callable_with_allocation_budget(owner, allocations)?),
             Self::DataDeclaration(owner) => QueryKey::DataDeclaration(owners.declaration(owner)?),
             Self::EnumDeclaration(owner) => QueryKey::EnumDeclaration(owners.declaration(owner)?),
-            Self::AssociatedSurface(owner) => {
-                QueryKey::AssociatedSurface(owners.declaration(owner)?)
+            Self::AssociatedSurface(owner) => QueryKey::AssociatedSurface(owners.declaration(owner)?),
+            Self::LinkedName { module, name } => QueryKey::LinkedName(owners.module(module)?, name.to_string()),
+            Self::PublicExport { module, name } => QueryKey::PublicExport(owners.module(module)?, name.to_string()),
+            Self::ModuleBehaviorRoute { module, selector: encoded } => QueryKey::ModuleBehaviorRoute(owners.module(module)?, selector(encoded)?),
+            Self::DerivedDispatchCandidates { selector: encoded, side } => {
+                QueryKey::DerivedDispatchCandidates(selector(encoded)?, crate::artifact::identity::dispatch_side(*side))
             }
-            Self::LinkedName { module, name } => {
-                QueryKey::LinkedName(owners.module(module)?, name.to_string())
-            }
-            Self::PublicExport { module, name } => {
-                QueryKey::PublicExport(owners.module(module)?, name.to_string())
-            }
-            Self::ModuleBehaviorRoute {
-                module,
-                selector: encoded,
-            } => QueryKey::ModuleBehaviorRoute(owners.module(module)?, selector(encoded)?),
-            Self::DerivedDispatchCandidates {
-                selector: encoded,
-                side,
-            } => QueryKey::DerivedDispatchCandidates(
-                selector(encoded)?,
-                crate::artifact::identity::dispatch_side(*side),
-            ),
-            Self::ModuleStaticBindingCatalog(module) => {
-                QueryKey::ModuleStaticBindingCatalog(owners.module(module)?)
-            }
-            Self::ModuleStaticBindings(module) => {
-                QueryKey::ModuleStaticBindings(owners.module(module)?)
-            }
+            Self::ModuleStaticBindingCatalog(module) => QueryKey::ModuleStaticBindingCatalog(owners.module(module)?),
+            Self::ModuleStaticBindings(module) => QueryKey::ModuleStaticBindings(owners.module(module)?),
             Self::TraitDispatchBucket {
                 target_family,
                 selector: encoded,
                 side,
             } => {
                 let target_family = match target_family {
-                    PortableTraitDispatchTargetFamily::Declaration(owner) => {
-                        TraitDispatchTargetFamily::Declaration(owners.declaration(owner)?)
-                    }
-                    PortableTraitDispatchTargetFamily::ExactEnumCase(owner) => {
-                        TraitDispatchTargetFamily::ExactEnumCase(owners.variant(owner)?)
-                    }
+                    PortableTraitDispatchTargetFamily::Declaration(owner) => TraitDispatchTargetFamily::Declaration(owners.declaration(owner)?),
+                    PortableTraitDispatchTargetFamily::ExactEnumCase(owner) => TraitDispatchTargetFamily::ExactEnumCase(owners.variant(owner)?),
                 };
                 QueryKey::TraitDispatchBucket(TraitDispatchBucketKey {
                     target_family,
@@ -247,22 +185,13 @@ pub(super) struct RelocatedCheckedBodyDependencyFrontier {
 }
 
 impl CheckedBodyDependencyFrontier {
-    pub(super) fn capture(
-        owner: &CallableId,
-        observations: &[SemanticObservation],
-        identity: &StableIdentityContext<'_>,
-    ) -> Result<Self, ArtifactError> {
+    pub(super) fn capture(owner: &CallableId, observations: &[SemanticObservation], identity: &StableIdentityContext<'_>) -> Result<Self, ArtifactError> {
         let mut portable = observations
             .iter()
             .map(|observation| {
                 Ok(PortableSemanticObservation {
-                    dependency: PortableObservedQueryKey::capture(
-                        &observation.dependency,
-                        identity,
-                    )?,
-                    fingerprint: PortableProductFingerprint::capture(
-                        observation.observed_fingerprint,
-                    ),
+                    dependency: PortableObservedQueryKey::capture(&observation.dependency, identity)?,
+                    fingerprint: PortableProductFingerprint::capture(observation.observed_fingerprint),
                 })
             })
             .collect::<Result<Vec<_>, ArtifactError>>()?;
@@ -273,9 +202,7 @@ impl CheckedBodyDependencyFrontier {
             if let Some(previous) = canonical.last() {
                 if previous.dependency == observation.dependency {
                     if previous.fingerprint != observation.fingerprint {
-                        return Err(referential(
-                            "conflicting checked-body observations for one portable dependency key",
-                        ));
+                        return Err(referential("conflicting checked-body observations for one portable dependency key"));
                     }
                     continue;
                 }
@@ -301,9 +228,7 @@ impl CheckedBodyDependencyFrontier {
     ) -> Result<(), ArtifactError> {
         let expected = Self::capture(owner, trusted, identity)?;
         if &expected != self {
-            return Err(referential(
-                "portable checked-body dependency frontier is incomplete or altered",
-            ));
+            return Err(referential("portable checked-body dependency frontier is incomplete or altered"));
         }
         Ok(())
     }
@@ -325,16 +250,11 @@ impl CheckedBodyDependencyFrontier {
         observations.sort_unstable();
         for rows in observations.windows(2) {
             if rows[0].dependency == rows[1].dependency {
-                return Err(referential(
-                    "portable checked-body frontier relocates duplicate dependency keys",
-                ));
+                return Err(referential("portable checked-body frontier relocates duplicate dependency keys"));
             }
         }
 
-        Ok(RelocatedCheckedBodyDependencyFrontier {
-            owner,
-            observations,
-        })
+        Ok(RelocatedCheckedBodyDependencyFrontier { owner, observations })
     }
 }
 

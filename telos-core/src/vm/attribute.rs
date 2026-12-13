@@ -1511,11 +1511,12 @@ impl VM {
                         arguments: RuntimeTypeRecipe::Closed(site_pack),
                         result: RuntimeTypeRecipe::Closed(site_result),
                         tuple_at: None,
-                }),
+                    }),
                 }),
                 Some(super::send::SelectedSend {
                     binding: &resolved.binding,
                     world: Some(&resolved.world),
+                    specialized_call: None,
                 }),
             )
             .map(|()| CallOutcome::EnteredFrame)

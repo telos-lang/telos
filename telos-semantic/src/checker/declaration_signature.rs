@@ -1037,6 +1037,22 @@ pub(crate) fn semantic_signature_for_impl_member_syntax(
     syntax: CallableSyntaxRef<'_>,
     declared_side: DispatchSide,
 ) -> Option<CallableSemanticSignature> {
+    let callable = callable_id_for_syntax(owner, syntax, declared_side)?;
+    semantic_signature_for_impl_member_syntax_as(ctx, owner, impl_resolver, impl_signature, callable, syntax, declared_side)
+}
+
+/// Builds an inherent-impl signature under an exact source-callable identity.
+/// Repeated members of one dispatch entry use distinct local ordinals so typed
+/// route arms survive signature publication and artifact transport.
+pub(crate) fn semantic_signature_for_impl_member_syntax_as(
+    ctx: &mut CheckingContext<'_>,
+    owner: &CallableOwnerId,
+    impl_resolver: &dyn crate::types::annotation::TypeResolver,
+    impl_signature: Option<&crate::types::parameter::GenericSignature>,
+    callable: CallableId,
+    syntax: CallableSyntaxRef<'_>,
+    declared_side: DispatchSide,
+) -> Option<CallableSemanticSignature> {
     let declaration_owner = owner.declaration().clone();
     let mut formation_site = ctx.site_with_trait_surfaces(TypeFormationSite::member(ctx.current_module.clone(), declaration_owner.clone(), declared_side));
     if let Some(impl_signature) = impl_signature.filter(|signature| !signature.constraints.is_empty()) {
@@ -1055,7 +1071,8 @@ pub(crate) fn semantic_signature_for_impl_member_syntax(
         .ok()?;
         formation_site = formation_site.with_generic_evidence(evidence);
     }
-    semantic_signature_for_syntax_with_owner_and_site(ctx, owner, &declaration_owner, impl_resolver, &formation_site, syntax, declared_side)
+    contract_for_callable_syntax(ctx, callable, &declaration_owner, impl_resolver, &formation_site, syntax)
+        .map(|contract| contract.to_initial_effective_signature())
 }
 
 /// Builds a callable signature with an explicit nominal/presentation owner.

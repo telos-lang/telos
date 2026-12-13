@@ -12,8 +12,11 @@ pub use telos_common::selector::{
 pub fn exact_symbol_spelling(kind: &crate::ast::SymbolLiteralKind) -> Result<String, SelectorError> {
     use crate::ast::SymbolLiteralKind as S;
     let slots = |labels: &[Option<String>]| {
-        labels.iter().map(|label| label.clone().map_or(SelectorSlot::Positional, SelectorSlot::Label))
-            .collect::<Vec<_>>().into_boxed_slice()
+        labels
+            .iter()
+            .map(|label| label.clone().map_or(SelectorSlot::Positional, SelectorSlot::Label))
+            .collect::<Vec<_>>()
+            .into_boxed_slice()
     };
     let selector = match kind {
         S::Name(name) => return Ok(name.clone()),
@@ -291,16 +294,31 @@ mod exact_symbol_tests {
     fn stable_tuple_exact_symbol_spelling_keeps_slot_identity_and_escaping() {
         let slots = vec![None, Some("a,b".to_owned()), Some("_".to_owned())];
         for kind in [
-            S::Selector { name: "move".into(), labels: slots.clone() },
-            S::Subscript { labels: slots.clone(), setter: false },
+            S::Selector {
+                name: "move".into(),
+                labels: slots.clone(),
+            },
+            S::Subscript {
+                labels: slots.clone(),
+                setter: false,
+            },
             S::Subscript { labels: slots, setter: true },
         ] {
             let text = exact_symbol_spelling(&kind).unwrap();
             assert_eq!(Selector::try_decode_exact(&text).unwrap().encode(), text);
         }
         assert_eq!(exact_symbol_spelling(&S::Name("opaque [name]".into())).unwrap(), "opaque [name]");
-        assert!(exact_symbol_spelling(&S::Selector { name: "bad".into(), labels: vec![Some("label".into()), None] }).is_err());
-        let large = S::Selector { name: "large".into(), labels: vec![None; 256] };
+        assert!(
+            exact_symbol_spelling(&S::Selector {
+                name: "bad".into(),
+                labels: vec![Some("label".into()), None]
+            })
+            .is_err()
+        );
+        let large = S::Selector {
+            name: "large".into(),
+            labels: vec![None; 256],
+        };
         assert!(matches!(exact_symbol_spelling(&large), Err(SelectorError::TooManySlots)));
     }
 }

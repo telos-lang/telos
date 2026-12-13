@@ -899,7 +899,13 @@ impl ExecutableImageCapture {
         if callable.chunk.send_sites.values().any(|site| site.tuple_at().is_some()) {
             let (_, body) = super::tuple_body_owner(&self.image, prototype_id.0 as usize)
                 .ok_or_else(|| ExecutableCaptureError::Codec("Tuple operation has no lexical body".into()))?;
-            if callable.chunk.send_sites.values().filter_map(|s| s.tuple_at()).any(|at| at.owner.as_ref() != &body) {
+            if callable
+                .chunk
+                .send_sites
+                .values()
+                .filter_map(|s| s.tuple_at())
+                .any(|at| at.owner.as_ref() != &body)
+            {
                 return Err(ExecutableCaptureError::Codec("Tuple operation disagrees with lexical body".into()));
             }
         }
@@ -1043,7 +1049,13 @@ impl ExecutableImageCapture {
                 // the detached-method sweep. A case-bearing closure must use
                 // the exact callable already registered for that closure,
                 // not the lexical owner of the referring constant.
-                let mut tuple_owners = closure.callable.chunk.send_sites.values().filter_map(|site| site.tuple_at()).map(|site| site.owner)
+                let mut tuple_owners = closure
+                    .callable
+                    .chunk
+                    .send_sites
+                    .values()
+                    .filter_map(|site| site.tuple_at())
+                    .map(|site| site.owner)
                     .chain(closure.callable.chunk.tuple_projection_owner.iter().cloned());
                 let tuple_owner = tuple_owners.next();
                 if let Some(owner) = tuple_owner.as_ref() {
@@ -1056,7 +1068,12 @@ impl ExecutableImageCapture {
                 } else if let Some(owner) = tuple_owner {
                     Some(PrototypeOwnerV1::Callable { callable: (*owner).clone() })
                 } else if !closure.callable.chunk.case_trait_sites.is_empty()
-                    || closure.callable.chunk.code.iter().any(|op| matches!(op, crate::bytecode::Bytecode::GetTupleSlot { .. }))
+                    || closure
+                        .callable
+                        .chunk
+                        .code
+                        .iter()
+                        .any(|op| matches!(op, crate::bytecode::Bytecode::GetTupleSlot { .. }))
                 {
                     let mut owners = vm.detached_method_objects.iter().filter(|(_, method)| {
                         matches!(vm.heap.get(**method), Object::Method(method)
@@ -1552,9 +1569,25 @@ impl ExecutableImageCapture {
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
         // Each format extension selects the schema that carries all emitted products.
-        self.image.compatibility = if self.image.requires_executable_schema_v42() {
+        self.image.compatibility = if self.image.requires_executable_schema_v44() {
             for site in self.image.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
-                if let Some(at) = &mut site.tuple_at { at.literal_bits = 0; }
+                if let Some(at) = &mut site.tuple_at {
+                    at.literal_bits = 0;
+                }
+            }
+            ExecutableCompatibilityV1::current_v44(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v43() {
+            for site in self.image.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
+                if let Some(at) = &mut site.tuple_at {
+                    at.literal_bits = 0;
+                }
+            }
+            ExecutableCompatibilityV1::current_v43(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v42() {
+            for site in self.image.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
+                if let Some(at) = &mut site.tuple_at {
+                    at.literal_bits = 0;
+                }
             }
             ExecutableCompatibilityV1::current_v42(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v41() {
@@ -2634,8 +2667,8 @@ export fn captureCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
         // Ordinary production capture preserves case-trait sites and provenance
         // anchors, and the resulting image must pass full formal executable
         // validation (including fail-closed callable-local provenance proof).
-        let (staged, _) = super::capture_canonical_universe_executable_with_attributes(&canonical)
-            .expect("production capture preserves supported case-bearing callables");
+        let (staged, _) =
+            super::capture_canonical_universe_executable_with_attributes(&canonical).expect("production capture preserves supported case-bearing callables");
         let limits = telos_compiler_artifact::ValidationLimits::default();
         let executable_limits = telos_compiler_artifact::executable::image::ExecutableImageLimitsV1::default();
         let mut budget = AllocationBudget::new(usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX));

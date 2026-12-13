@@ -788,7 +788,10 @@ fn semantic_freshness_probe_respects_producer_families_and_admission() {
     // Exact match -> hit, returning the validator's typed authority.
     assert!(builder.probe_semantic_freshness(&request, |_, _| Ok(())).unwrap());
     use telos_core::incremental::SemanticPrior;
-    assert!(matches!(builder.probe_semantic_prior(&request, |_, _| Ok(42u32)).unwrap(), SemanticPrior::Fresh(42)));
+    assert!(matches!(
+        builder.probe_semantic_prior(&request, |_, _| Ok(42u32)).unwrap(),
+        SemanticPrior::Fresh(42)
+    ));
 
     // Admission failure -> miss (fail closed).
     assert!(!builder.probe_semantic_freshness(&request, |_, _| Err("rejected".into())).unwrap());
@@ -823,12 +826,29 @@ fn semantic_freshness_probe_respects_producer_families_and_admission() {
     )
     .unwrap();
     assert!(!builder.probe_semantic_freshness(&request, |_, _| Ok(())).unwrap());
-    assert!(matches!(builder.probe_semantic_prior(&request, |_, _| Ok(42u32)).unwrap(), SemanticPrior::ChangedSources(42)));
-    assert!(matches!(builder.probe_semantic_prior(&request, |_, _| Err::<u32, _>("rejected".into())).unwrap(), SemanticPrior::Unavailable));
+    assert!(matches!(
+        builder.probe_semantic_prior(&request, |_, _| Ok(42u32)).unwrap(),
+        SemanticPrior::ChangedSources(42)
+    ));
+    assert!(matches!(
+        builder.probe_semantic_prior(&request, |_, _| Err::<u32, _>("rejected".into())).unwrap(),
+        SemanticPrior::Unavailable
+    ));
     let mut different_dependencies = request.clone();
-    let deps = [telos_core::incremental::ResolvedDependencyArtifact { name: "changed".into(), artifact_digest: ArtifactDigest([1; 32]), interface_digest: ArtifactDigest([2; 32]) }];
+    let deps = [telos_core::incremental::ResolvedDependencyArtifact {
+        name: "changed".into(),
+        artifact_digest: ArtifactDigest([1; 32]),
+        interface_digest: ArtifactDigest([2; 32]),
+    }];
     different_dependencies.dependencies = &deps;
-    assert!(matches!(builder.probe_semantic_prior(&different_dependencies, |_, _| -> Result<u32, String> { panic!("changed dependencies must not be admitted as a prior") }).unwrap(), SemanticPrior::Unavailable));
+    assert!(matches!(
+        builder
+            .probe_semantic_prior(&different_dependencies, |_, _| -> Result<u32, String> {
+                panic!("changed dependencies must not be admitted as a prior")
+            })
+            .unwrap(),
+        SemanticPrior::Unavailable
+    ));
     fs::write(pkg_root.join("main.telos"), orig).unwrap();
     assert!(builder.probe_semantic_freshness(&request, |_, _| Ok(())).unwrap());
 
@@ -840,13 +860,28 @@ fn semantic_freshness_probe_respects_producer_families_and_admission() {
 
 #[test]
 fn dependency_change_classification_is_not_semantic_authority() {
-    use telos_core::incremental::{DependencyChange, ResolvedDependencyArtifact, classify_dependency_changes};
     use telos_core::incremental::manifest::DependencyManifestEntry;
+    use telos_core::incremental::{DependencyChange, ResolvedDependencyArtifact, classify_dependency_changes};
     let old = vec![
-        DependencyManifestEntry { name: "dep@1".into(), artifact_digest: ArtifactDigest([1; 32]), interface_digest: ArtifactDigest([2; 32]) },
-        DependencyManifestEntry { name: "@universe".into(), artifact_digest: ArtifactDigest([3; 32]), interface_digest: ArtifactDigest([4; 32]) },
+        DependencyManifestEntry {
+            name: "dep@1".into(),
+            artifact_digest: ArtifactDigest([1; 32]),
+            interface_digest: ArtifactDigest([2; 32]),
+        },
+        DependencyManifestEntry {
+            name: "@universe".into(),
+            artifact_digest: ArtifactDigest([3; 32]),
+            interface_digest: ArtifactDigest([4; 32]),
+        },
     ];
-    let mut new = old.iter().map(|d| ResolvedDependencyArtifact { name: d.name.clone(), artifact_digest: d.artifact_digest, interface_digest: d.interface_digest }).collect::<Vec<_>>();
+    let mut new = old
+        .iter()
+        .map(|d| ResolvedDependencyArtifact {
+            name: d.name.clone(),
+            artifact_digest: d.artifact_digest,
+            interface_digest: d.interface_digest,
+        })
+        .collect::<Vec<_>>();
     new.reverse();
     assert_eq!(classify_dependency_changes(&old, &new), DependencyChange::Exact);
     new[1].artifact_digest = ArtifactDigest([5; 32]);

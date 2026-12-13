@@ -26,9 +26,9 @@ impl<**Fs> Row<**Fs> where Fs: RecordFields {
 
     let diagnostics = fixture.diagnostics(DiagnosticCode::AnnotationUnsupported);
     assert!(
-        diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.message.contains("static iteration over a RecordFields generic has no canonical runtime lowering yet")),
+        diagnostics.iter().any(|diagnostic| diagnostic
+            .message
+            .contains("static iteration over a RecordFields generic has no canonical runtime lowering yet")),
         "static RecordFields iteration must fail at semantic analysis rather than survive to lowering: {diagnostics:#?}"
     );
 }

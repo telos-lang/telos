@@ -831,7 +831,8 @@ impl<'a> TypeGraphImporter<'a> {
                 {
                     return Err(referential("noncanonical Tuple shape; rebuild the artifact"));
                 }
-                self.store.try_open_tuple(tuple.elements, tuple.positional_remainder, tuple.labeled_remainder)
+                self.store
+                    .try_open_tuple(tuple.elements, tuple.positional_remainder, tuple.labeled_remainder)
                     .map_err(|error| referential(error.to_string()))?
             }
             TypeData::Record(row) => {
@@ -865,10 +866,7 @@ impl<'a> TypeGraphImporter<'a> {
                 self.store.surface_self(binder)
             }
             TypeData::TypePack(elements) => self.store.type_pack(elements).map_err(|error| referential(error.to_string()))?,
-            TypeData::OpenTypePack { fixed, remainder } => self
-                .store
-                .open_type_pack(fixed, remainder)
-                .map_err(|error| referential(error.to_string()))?,
+            TypeData::OpenTypePack { fixed, remainder } => self.store.open_type_pack(fixed, remainder).map_err(|error| referential(error.to_string()))?,
             TypeData::LabeledTypePack(elements) => self.store.labeled_type_pack(elements).map_err(|error| referential(error.to_string()))?,
             TypeData::OpenLabeledTypePack { fixed, remainder } => self
                 .store

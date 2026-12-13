@@ -293,7 +293,9 @@ pub(crate) fn specialize_callable_ref_environment(
     crate::perf_counter!(telos_observability::PerfCounter::RuntimeSpecializationRequests, 1);
 
     if let Some(type_environment) = vm.typing_registry.callable_specialization_with_heap(&specialization_key, &vm.heap) {
-        let type_env = vm.runtime_type_environments.get(type_environment)
+        let type_env = vm
+            .runtime_type_environments
+            .get(type_environment)
             .cloned()
             .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: cached type environment is unavailable")))?;
         crate::perf_counter!(telos_observability::PerfCounter::RuntimeSpecializationCacheHits, 1);
@@ -367,10 +369,10 @@ pub(crate) fn specialize_callable_ref_environment(
             Vec<(StableTypeParameterRef, RuntimeStaticValueRef)>,
             Option<RuntimeTypeRef>,
         )> = {
-            let metadata = snapshot_opt.is_none().then(|| RuntimeMetadataHierarchy::get(&vm.runtime_typing_context, &vm.typing_registry));
-            let adapter_snapshot = artifact_authority
-                .map(|authority| authority.anchor.as_ref())
-                .or(snapshot_opt.as_deref());
+            let metadata = snapshot_opt
+                .is_none()
+                .then(|| RuntimeMetadataHierarchy::get(&vm.runtime_typing_context, &vm.typing_registry));
+            let adapter_snapshot = artifact_authority.map(|authority| authority.anchor.as_ref()).or(snapshot_opt.as_deref());
             let mut adapter = match metadata {
                 Some(baseline) => RuntimeTypes::from_metadata_hierarchy(&vm.runtime_typing_context, &vm.typing_registry, baseline),
                 None => RuntimeTypes::from_snapshot_for_specialization(&vm.runtime_typing_context, &vm.typing_registry, adapter_snapshot),
@@ -428,8 +430,8 @@ pub(crate) fn specialize_callable_ref_environment(
                     Some(authority) => authority.snapshot_for_module(&target_decl_id.module),
                     None => snapshot_opt.as_deref(),
                 };
-                let is_trait_owner = owner_snapshot.is_some_and(|s| s.trait_surfaces.contains(&target_decl_id))
-                    && record.callable.side == StableDispatchSide::Instance;
+                let is_trait_owner =
+                    owner_snapshot.is_some_and(|s| s.trait_surfaces.contains(&target_decl_id)) && record.callable.side == StableDispatchSide::Instance;
 
                 let mut specialized_form_for_impl = recv_id;
 
@@ -439,7 +441,11 @@ pub(crate) fn specialize_callable_ref_environment(
                         .or(snapshot_opt.as_deref());
                     if let Some(snapshot) = trait_snapshot {
                         if !snapshot.trait_surfaces.contains(&target_decl_id) {
-                            return Err(RuntimeError::Message(format!("{context_label}: composed trait authority is unavailable for `{}`", target_decl_id.name)).into());
+                            return Err(RuntimeError::Message(format!(
+                                "{context_label}: composed trait authority is unavailable for `{}`",
+                                target_decl_id.name
+                            ))
+                            .into());
                         }
                         specialize_trait_owner_bindings(snapshot, &mut adapter.store, recv_id, &target_decl_id, &mut type_id_bindings, context_label)?;
                     }
@@ -511,14 +517,19 @@ pub(crate) fn specialize_callable_ref_environment(
                         if let Some(covering) = &ctx.covering {
                             for (&impl_param, &decl_param) in &covering.impl_to_decl {
                                 let declaration_parameter = adapter.store.type_parameter(decl_param);
-                                let published = snapshot.declarations.generic_signature(&target_decl_id)
+                                let published = snapshot
+                                    .declarations
+                                    .generic_signature(&target_decl_id)
                                     .and_then(|signature| signature.parameters.get(declaration_parameter.index as usize))
                                     .copied();
                                 if declaration_parameter.owner != TypeParameterOwner::Declaration(target_decl_id.clone())
                                     || published != Some(decl_param)
                                     || adapter.store.find_type_parameter_id(&declaration_parameter.owner, declaration_parameter.index) != Some(decl_param)
                                 {
-                                    return Err(RuntimeError::Internal(format!("{context_label}: covering impl declaration parameter disagrees with snapshot authority")).into());
+                                    return Err(RuntimeError::Internal(format!(
+                                        "{context_label}: covering impl declaration parameter disagrees with snapshot authority"
+                                    ))
+                                    .into());
                                 }
                                 if let Some(&bound) = type_id_bindings.get(&decl_param) {
                                     type_id_bindings.insert(impl_param, bound);
@@ -536,7 +547,13 @@ pub(crate) fn specialize_callable_ref_environment(
                                 );
                             let mut matched = HashMap::new();
                             if !is_bare_class_receiver
-                                && !match_inherent_impl_owner_head(&mut adapter.store, ctx.source_target_head, specialized_form_for_impl, source_impl, &mut matched)
+                                && !match_inherent_impl_owner_head(
+                                    &mut adapter.store,
+                                    ctx.source_target_head,
+                                    specialized_form_for_impl,
+                                    source_impl,
+                                    &mut matched,
+                                )
                             {
                                 return Err(RuntimeError::Message(format!(
                                     "{context_label}: receiver specialization does not satisfy conditional inherent impl head"
@@ -567,11 +584,11 @@ pub(crate) fn specialize_callable_ref_environment(
                     let param_ref = adapter
                         .stable_parameter(param_id)
                         .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: type-bound owner parameter has no stable identity")))?;
-                    let ty_ref = adapter
-                        .to_runtime_type_ref(&mut overlay, ty_id)
-                        .ok_or_else(|| RuntimeError::Internal(format!(
+                    let ty_ref = adapter.to_runtime_type_ref(&mut overlay, ty_id).ok_or_else(|| {
+                        RuntimeError::Internal(format!(
                             "{context_label}: type-bound owner parameter {param_ref:?} cannot be projected to an exact runtime type"
-                        )))?;
+                        ))
+                    })?;
                     extra_bindings.push((param_ref, ty_ref));
                 }
                 for (param_id, value_id) in value_id_bindings {
@@ -640,19 +657,11 @@ pub(crate) fn specialize_callable_ref_environment(
         }
         for (param_ref, value_ref) in extra_value_bindings {
             if stable_bindings.iter().any(|(existing, _)| existing == &param_ref) {
-                return Err(RuntimeError::Internal(format!(
-                    "{context_label}: parameter has conflicting type and static-value runtime bindings"
-                ))
-                .into());
+                return Err(RuntimeError::Internal(format!("{context_label}: parameter has conflicting type and static-value runtime bindings")).into());
             }
             match stable_value_bindings.iter().find(|(existing, _)| existing == &param_ref) {
-                Some((_, existing))
-                    if !crate::typing::identity::equivalent_values(&vm.runtime_typing_context, &vm.typing_registry, *existing, value_ref) =>
-                {
-                    return Err(RuntimeError::Internal(format!(
-                        "{context_label}: parameter has conflicting static-value runtime bindings"
-                    ))
-                    .into());
+                Some((_, existing)) if !crate::typing::identity::equivalent_values(&vm.runtime_typing_context, &vm.typing_registry, *existing, value_ref) => {
+                    return Err(RuntimeError::Internal(format!("{context_label}: parameter has conflicting static-value runtime bindings")).into());
                 }
                 Some(_) => {}
                 None => stable_value_bindings.push((param_ref, value_ref)),
@@ -666,7 +675,8 @@ pub(crate) fn specialize_callable_ref_environment(
         type_env = type_env.with_self_type(Some(self_ty));
     }
     let type_environment = vm.runtime_type_environments.intern(type_env.clone());
-    vm.typing_registry.cache_callable_specialization_with_edges(specialization_key, type_environment, specialization_edges.into_boxed_slice());
+    vm.typing_registry
+        .cache_callable_specialization_with_edges(specialization_key, type_environment, specialization_edges.into_boxed_slice());
     Ok(SpecializedCallableEnvironment { type_environment, type_env })
 }
 
@@ -696,7 +706,9 @@ pub(crate) fn prepare_selected_monomorphic_trait_default_environment(
     let Some(call_ref) = vm.typing_registry.method_semantics.get(leaf) else {
         return Ok(None);
     };
-    let actual = vm.typing_registry.get_pool(call_ref.pool)
+    let actual = vm
+        .typing_registry
+        .get_pool(call_ref.pool)
         .and_then(|pool| pool.bundle.callables.get(call_ref.record.0 as usize))
         .and_then(|record| RuntimeTypes::callable_identity(&vm.typing_registry, &record.callable));
     if actual.as_ref() != Some(selected) || selected.side != DispatchSide::Instance {
@@ -714,9 +726,7 @@ pub(crate) fn prepare_selected_monomorphic_trait_default_environment(
     let Some(signature) = snapshot.callable_signatures.get(selected) else {
         return Ok(None);
     };
-    let nontrivial = |signature: &telos_semantic::types::parameter::GenericSignature| {
-        !signature.parameters.is_empty() || !signature.constraints.is_empty()
-    };
+    let nontrivial = |signature: &telos_semantic::types::parameter::GenericSignature| !signature.parameters.is_empty() || !signature.constraints.is_empty();
     if surface.generic_signature.as_ref().is_some_and(nontrivial)
         || signature.generics.as_ref().is_some_and(nontrivial)
         || !surface.associated_types.is_empty()
@@ -735,15 +745,19 @@ pub(crate) fn prepare_selected_monomorphic_trait_default_environment(
     if !receiver_is_proven_monomorphic_exact(vm, call_ref.pool, receiver_ty) {
         return Ok(None);
     }
-    let projected = vm.runtime_conformance_environments.get(conformance_environment)
+    let projected = vm
+        .runtime_conformance_environments
+        .get(conformance_environment)
         .ok_or_else(|| RuntimeError::Internal("selected default conformance environment is unavailable".into()))?;
     let mut slots = projected.slots.to_vec();
     let prefix = body.layout().len();
     let mut selected_witnesses = BTreeMap::new();
     for (requirement, _) in surface.iter() {
-        let raw = surface.requirement_slot(requirement)
+        let raw = surface
+            .requirement_slot(requirement)
             .ok_or_else(|| RuntimeError::Internal("selected default requirement lacks a canonical slot".into()))?;
-        let expected = prefix.checked_add(raw as usize)
+        let expected = prefix
+            .checked_add(raw as usize)
             .and_then(|index| u16::try_from(index).ok())
             .ok_or_else(|| RuntimeError::Internal("selected default requirement slot overflow".into()))?;
         let Some((_, actual)) = spec.requirement_slots.iter().find(|(candidate, _)| candidate == requirement) else {
@@ -754,19 +768,24 @@ pub(crate) fn prepare_selected_monomorphic_trait_default_environment(
         if *actual != expected {
             return Ok(None);
         }
-        let target = spec.requirement_target(requirement)
+        let target = spec
+            .requirement_target(requirement)
             .ok_or_else(|| RuntimeError::Internal("selected default requirement has no certified target".into()))?;
-        let witness = projected.slot(expected)
+        let witness = projected
+            .slot(expected)
             .ok_or_else(|| RuntimeError::Internal("selected default requirement witness is absent".into()))?;
-        if !witness.selection.as_ref().is_some_and(|selection| {
-            &selection.target == target && selection.selector == requirement.selector
-        }) {
+        if !witness
+            .selection
+            .as_ref()
+            .is_some_and(|selection| &selection.target == target && selection.selector == requirement.selector)
+        {
             return Err(RuntimeError::Internal("selected default requirement witness disagrees with certified target".into()).into());
         }
         selected_witnesses.insert(requirement.clone(), witness);
     }
     for (key, index) in body.layout().slots.iter() {
-        let witness = selected_witnesses.get(&key.requirement)
+        let witness = selected_witnesses
+            .get(&key.requirement)
             .ok_or_else(|| RuntimeError::Internal("selected default lexical witness is absent".into()))?;
         let index = usize::from(*index);
         if slots.len() <= index {
@@ -777,11 +796,15 @@ pub(crate) fn prepare_selected_monomorphic_trait_default_environment(
         }
         slots[index] = Some(witness.clone());
     }
-    let projected_types = vm.runtime_type_environments.get(type_environment).cloned()
+    let projected_types = vm
+        .runtime_type_environments
+        .get(type_environment)
+        .cloned()
         .ok_or_else(|| RuntimeError::Internal("selected default type environment is unavailable".into()))?;
-    if projected_types.self_type.is_some_and(|ty| {
-        !crate::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, ty, receiver_ty)
-    }) {
+    if projected_types
+        .self_type
+        .is_some_and(|ty| !crate::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, ty, receiver_ty))
+    {
         return Err(RuntimeError::Internal("selected default projected Self conflicts with receiver".into()).into());
     }
     let types = vm.runtime_type_environments.intern(projected_types.with_self_type(Some(receiver_ty)));
@@ -1112,9 +1135,7 @@ fn resolve_runtime_conformance_environment_impl(
         }
 
         let mut nested_slots = Vec::new();
-        if populate_trait_default_nested
-            && matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. })
-        {
+        if populate_trait_default_nested && matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. }) {
             let default_evidence = crate::modules::semantic_lowering::trait_default_body_evidence_layout(&callable, snapshot)
                 .map_err(|error| RuntimeError::Internal(format!("{context_label}: trait-default evidence layout failed: {error}")))?;
             let evidence_prefix = u16::try_from(default_evidence.len())
@@ -1170,10 +1191,9 @@ fn resolve_runtime_conformance_environment_impl(
                         ));
                     }
                     crate::modules::semantic_lowering::ProjectedAntecedentSlot::Assumed { .. } => {
-                        return Err(RuntimeError::Internal(format!(
-                            "{context_label}: trait-default antecedent requires an unresolved assumed caller slot"
-                        ))
-                        .into());
+                        return Err(
+                            RuntimeError::Internal(format!("{context_label}: trait-default antecedent requires an unresolved assumed caller slot")).into(),
+                        );
                     }
                 }
             }
@@ -1227,18 +1247,24 @@ fn resolve_runtime_conformance_environment_impl(
     // Evidence environments are immutable while we prepare slot nodes. Borrow
     // their slices; clone only individual slots retained by the resulting plan.
     // The borrows end before executable witness materialization mutates the VM.
-    let projected_slots = vm.runtime_conformance_environments
+    let projected_slots = vm
+        .runtime_conformance_environments
         .get(projected_conformance_env_id)
         .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: missing projected callee conformance environment")))?
-        .slots.as_ref();
-    let caller_slots = vm.runtime_conformance_environments
+        .slots
+        .as_ref();
+    let caller_slots = vm
+        .runtime_conformance_environments
         .get(caller_conformance_env_id)
         .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: missing lexical caller conformance environment")))?
-        .slots.as_ref();
-    let receiver_slots = vm.runtime_conformance_environments
+        .slots
+        .as_ref();
+    let receiver_slots = vm
+        .runtime_conformance_environments
         .get(receiver_evidence_id)
         .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: missing receiver conformance environment")))?
-        .slots.as_ref();
+        .slots
+        .as_ref();
 
     // Only the legacy resolver may use its historical anonymous forwarding
     // fallback. The checked lane needs explicit callee-coordinate authority,
@@ -1259,18 +1285,20 @@ fn resolve_runtime_conformance_environment_impl(
         }
         let mut substitution = TypeSubstitution::from_bindings(subst_entries.into_iter().collect());
         for (param_ref, value_ref) in type_env.value_bindings.iter() {
-            let parameter = adapter.intern_parameter(param_ref).ok_or_else(|| {
-                RuntimeError::Internal(format!("{context_label}: runtime value parameter {param_ref:?} has no semantic identity"))
-            })?;
-            let Some(telos_semantic::types::store::StaticArgument::Value(value)) =
-                adapter.static_value_argument(value_ref.pool, value_ref.node)
-            else {
+            let parameter = adapter
+                .intern_parameter(param_ref)
+                .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: runtime value parameter {param_ref:?} has no semantic identity")))?;
+            let Some(telos_semantic::types::store::StaticArgument::Value(value)) = adapter.static_value_argument(value_ref.pool, value_ref.node) else {
                 return Err(RuntimeError::Internal(format!(
                     "{context_label}: runtime value binding {param_ref:?} cannot be imported into the semantic proof store"
-                )).into());
+                ))
+                .into());
             };
             if substitution.bindings().contains_key(&parameter) {
-                return Err(RuntimeError::Internal(format!("{context_label}: semantic substitution aliases type and value bindings for {param_ref:?}")).into());
+                return Err(RuntimeError::Internal(format!(
+                    "{context_label}: semantic substitution aliases type and value bindings for {param_ref:?}"
+                ))
+                .into());
             }
             substitution.bind_value(parameter, value);
         }
@@ -1306,14 +1334,7 @@ fn resolve_runtime_conformance_environment_impl(
                     // must fall through to prove_constraint below.
                     continue;
                 }
-                if has_runtime_slots
-                    && required_slots.all(|(_, slot)| {
-                        projected_slots
-                            .get(*slot as usize)
-                            .and_then(|entry| entry.as_ref())
-                            .is_some()
-                    })
-                {
+                if has_runtime_slots && required_slots.all(|(_, slot)| projected_slots.get(*slot as usize).and_then(|entry| entry.as_ref()).is_some()) {
                     fallback_slots.insert(key, true);
                     continue;
                 }
@@ -1498,7 +1519,9 @@ fn resolve_runtime_conformance_environment_impl(
                     if !allow_legacy_forwarding {
                         None
                     } else {
-                        receiver_slots.get(idx).and_then(|s| s.clone())
+                        receiver_slots
+                            .get(idx)
+                            .and_then(|s| s.clone())
                             .or_else(|| caller_slots.get(idx).and_then(|s| s.clone()))
                     }
                 });
@@ -1629,12 +1652,16 @@ fn resolve_runtime_conformance_environment_impl(
         });
     }
     let supplemental = RuntimeConformanceEnvironment::new(final_slots);
-    let projected = vm.runtime_conformance_environments.get(projected_conformance_env_id)
+    let projected = vm
+        .runtime_conformance_environments
+        .get(projected_conformance_env_id)
         .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: projected callee conformance environment disappeared")))?;
     let merged = projected.merge_runtime_completion_checked(&supplemental).ok_or_else(|| {
-        let conflict = projected.slots.iter().zip(supplemental.slots.iter()).position(|(left, right)| {
-            matches!((left, right), (Some(left), Some(right)) if left != right)
-        });
+        let conflict = projected
+            .slots
+            .iter()
+            .zip(supplemental.slots.iter())
+            .position(|(left, right)| matches!((left, right), (Some(left), Some(right)) if left != right));
         RuntimeError::Internal(match conflict {
             Some(index) => format!("{context_label}: compiler-projected and runtime-completed conformance evidence conflict at slot {index}"),
             None => format!("{context_label}: compiler-projected and runtime-completed conformance evidence conflict"),
@@ -1653,16 +1680,10 @@ fn stable_callable_id_without_type_adapter(vm: &VM, callable: &telos_type_meta::
     RuntimeTypes::callable_identity(&vm.typing_registry, callable)
 }
 
-fn receiver_is_proven_monomorphic_exact(
-    vm: &VM,
-    pool: crate::typing::handle::MetadataPoolId,
-    recv_ty: RuntimeTypeRef,
-) -> bool {
+fn receiver_is_proven_monomorphic_exact(vm: &VM, pool: crate::typing::handle::MetadataPoolId, recv_ty: RuntimeTypeRef) -> bool {
     let stable_decl = match recv_ty {
         RuntimeTypeRef::Overlay(id) => match vm.runtime_typing_context.overlay.type_node(id) {
-            Some(crate::typing::overlay::RuntimeOverlayTypeNode::Nominal { class }) => {
-                vm.typing_registry.declaration_for_nominal(*class)
-            }
+            Some(crate::typing::overlay::RuntimeOverlayTypeNode::Nominal { class }) => vm.typing_registry.declaration_for_nominal(*class),
             _ => None,
         },
         RuntimeTypeRef::Base { pool: ty_pool, node } => vm
@@ -1809,8 +1830,8 @@ pub(crate) fn method_requires_runtime_environment(vm: &VM, receiver: Value, leaf
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
     use crate::modules::compile::{EntrySelection, ProgramCompiler};
+    use std::sync::Arc;
     use telos_semantic::metadata::stable_identity::to_stable_callable;
 
     /// Marker traits have no executable witness slots. A dynamic activation
@@ -1830,15 +1851,19 @@ let denied = Denied()
 let checker = Checker()
 let checked = checker.check(granted)
 "#;
-        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source)))
-            .expect("marker trait fixture compiles");
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("marker trait fixture compiles");
         let snapshot = program.semantic_snapshot.as_ref().expect("semantic authority");
-        let callable = snapshot.callable_signatures().iter()
+        let callable = snapshot
+            .callable_signatures()
+            .iter()
             .map(|(id, _)| to_stable_callable(id))
             .find(|id| id.selector.as_ref() == "check(_)")
             .expect("marker-bound callable");
         let metadata = program.semantic_metadata.as_ref().expect("runtime metadata").clone();
-        let record = metadata.callables.iter().position(|record| record.callable == callable)
+        let record = metadata
+            .callables
+            .iter()
+            .position(|record| record.callable == callable)
             .expect("marker-bound callable record");
         let signature = metadata.callables[record].generic_signature.expect("generic signature");
         let parameter = metadata.generic_signatures[signature.0 as usize].parameters[0].clone();
@@ -1858,7 +1883,9 @@ let checked = checker.check(granted)
         let denied = get(&vm, "denied");
         let granted_type = value_receiver_runtime_type(&mut vm, granted);
         let denied_type = value_receiver_runtime_type(&mut vm, denied);
-        let granted_env = vm.runtime_type_environments.intern(RuntimeTypeEnvironment::new(vec![(parameter.clone(), granted_type)]));
+        let granted_env = vm
+            .runtime_type_environments
+            .intern(RuntimeTypeEnvironment::new(vec![(parameter.clone(), granted_type)]));
         let denied_env = vm.runtime_type_environments.intern(RuntimeTypeEnvironment::new(vec![(parameter, denied_type)]));
         let empty = RuntimeConformanceEnvironmentId::EMPTY;
         assert_eq!(
@@ -1867,34 +1894,53 @@ let checked = checker.check(granted)
             empty,
         );
         assert!(resolve_runtime_conformance_environment(&mut vm, method, Some(checker), denied_env, empty, "marker negative").is_err());
-        let unrelated = vm.runtime_conformance_environments.intern(RuntimeConformanceEnvironment::new(vec![
-            Some(RuntimeConformanceSlot::direct(method, RuntimeTypeEnvironmentId::EMPTY, empty)),
-        ]));
-        assert!(resolve_runtime_conformance_environment(
-            &mut vm, method, Some(checker), RuntimeTypeEnvironmentId::EMPTY, unrelated, "unresolved marker"
-        ).is_err(), "unrelated caller evidence must not discharge a zero-slot obligation");
+        let unrelated = vm
+            .runtime_conformance_environments
+            .intern(RuntimeConformanceEnvironment::new(vec![Some(RuntimeConformanceSlot::direct(
+                method,
+                RuntimeTypeEnvironmentId::EMPTY,
+                empty,
+            ))]));
+        assert!(
+            resolve_runtime_conformance_environment(&mut vm, method, Some(checker), RuntimeTypeEnvironmentId::EMPTY, unrelated, "unresolved marker").is_err(),
+            "unrelated caller evidence must not discharge a zero-slot obligation"
+        );
 
         // Exercise the metadata-only branch independently. No semantic
         // snapshot is installed; the caller's unrelated slot is not evidence
         // of the bounded callable's marker obligation.
         let mut vm = VM::new_kernel();
         let pool = vm.typing_registry.register_pool(crate::typing::loader::LoadedSemanticMetadata::new(
-            crate::typing::handle::MetadataPoolId(0), metadata,
+            crate::typing::handle::MetadataPoolId(0),
+            metadata,
         ));
         let selector = vm.get_or_intern("check(_)");
-        let method = vm.heap.alloc(crate::heap::Object::Method(Box::new(crate::method::MethodObject::new_single_positional(
-            selector, crate::method::SignatureKind::Method(1), crate::method::MethodKind::RouteHead,
-        ))));
-        vm.typing_registry.method_semantics.insert(method, crate::typing::side_table::RuntimeCallableRef {
-            pool, record: telos_type_meta::declaration::CallableRecordId(record as u32),
-        });
-        let unrelated = vm.runtime_conformance_environments.intern(RuntimeConformanceEnvironment::new(vec![
-            Some(RuntimeConformanceSlot::direct(method, RuntimeTypeEnvironmentId::EMPTY, empty)),
-        ]));
+        let method = vm
+            .heap
+            .alloc(crate::heap::Object::Method(Box::new(crate::method::MethodObject::new_single_positional(
+                selector,
+                crate::method::SignatureKind::Method(1),
+                crate::method::MethodKind::RouteHead,
+            ))));
+        vm.typing_registry.method_semantics.insert(
+            method,
+            crate::typing::side_table::RuntimeCallableRef {
+                pool,
+                record: telos_type_meta::declaration::CallableRecordId(record as u32),
+            },
+        );
+        let unrelated = vm
+            .runtime_conformance_environments
+            .intern(RuntimeConformanceEnvironment::new(vec![Some(RuntimeConformanceSlot::direct(
+                method,
+                RuntimeTypeEnvironmentId::EMPTY,
+                empty,
+            ))]));
         assert!(vm.typing_registry.semantic_snapshots().next().is_none());
-        assert!(resolve_runtime_conformance_environment(
-            &mut vm, method, None, RuntimeTypeEnvironmentId::EMPTY, unrelated, "metadata-only marker"
-        ).is_err(), "metadata-only dynamic activation must not transfer an unrelated environment");
+        assert!(
+            resolve_runtime_conformance_environment(&mut vm, method, None, RuntimeTypeEnvironmentId::EMPTY, unrelated, "metadata-only marker").is_err(),
+            "metadata-only dynamic activation must not transfer an unrelated environment"
+        );
     }
 
     #[test]
@@ -1919,11 +1965,13 @@ let appliedReceiver = ReceiverBox<Int>()
 let plainReceiver = ReceiverPlain()
 let appliedChildReceiver = ReceiverChild<Int>()
 "#;
-        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source)))
-            .expect("receiver Self fixture compiles");
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("receiver Self fixture compiles");
         let snapshot = program.semantic_snapshot.as_ref().expect("fixture retains semantic authority");
         let find_callable = |selector: &str| {
-            snapshot.callable_signatures().iter().map(|(id, _)| to_stable_callable(id))
+            snapshot
+                .callable_signatures()
+                .iter()
+                .map(|(id, _)| to_stable_callable(id))
                 .find(|callable| callable.selector.as_ref().split('\u{1f}').next() == Some(selector))
                 .expect("fixture callable has canonical identity")
         };
@@ -1951,14 +1999,25 @@ let appliedChildReceiver = ReceiverChild<Int>()
         let plain = value_receiver_runtime_type(&mut vm, plain_value);
         let applied_child = value_receiver_runtime_type(&mut vm, applied_child_value);
         let bare_child = inspect::nominal_overlay(&mut vm.runtime_typing_context, child_class);
-        assert!(!crate::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, applied, bare));
+        assert!(!crate::typing::identity::equivalent(
+            &vm.runtime_typing_context,
+            &vm.typing_registry,
+            applied,
+            bare
+        ));
         assert!(
             !crate::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, applied_child, bare_child),
             "generic subclass construction must preserve its applied runtime type"
         );
 
-        let generic = vm.typing_registry.lookup_callable_metadata(&generic_callable).expect("generic callable metadata");
-        let monomorphic = vm.typing_registry.lookup_callable_metadata(&plain_callable).expect("monomorphic callable metadata");
+        let generic = vm
+            .typing_registry
+            .lookup_callable_metadata(&generic_callable)
+            .expect("generic callable metadata");
+        let monomorphic = vm
+            .typing_registry
+            .lookup_callable_metadata(&plain_callable)
+            .expect("monomorphic callable metadata");
         for (metadata, receiver, expected) in [
             (generic, applied, Some(applied)),
             (generic, bare, None),
@@ -1967,16 +2026,22 @@ let appliedChildReceiver = ReceiverChild<Int>()
             (generic, applied, Some(applied)),
             (generic, bare, None),
         ] {
-            let specialized = specialize_callable_ref_environment(
-                &mut vm, metadata.pool, metadata.record, Some(receiver), &[], true, "receiver Self regression",
-            ).expect("receiver owner specialization");
+            let specialized =
+                specialize_callable_ref_environment(&mut vm, metadata.pool, metadata.record, Some(receiver), &[], true, "receiver Self regression")
+                    .expect("receiver owner specialization");
             assert_eq!(specialized.type_env.self_type, expected);
         }
 
         let inherited = vm.typing_registry.lookup_callable_metadata(&base_callable).expect("base callable metadata");
         for (receiver, expected) in [(applied_child, Some(applied_child)), (bare_child, None)] {
             let specialized = specialize_callable_ref_environment(
-                &mut vm, inherited.pool, inherited.record, Some(receiver), &[], true, "inherited receiver Self regression",
+                &mut vm,
+                inherited.pool,
+                inherited.record,
+                Some(receiver),
+                &[],
+                true,
+                "inherited receiver Self regression",
             )
             .expect("inherited owner specialization");
             assert_eq!(

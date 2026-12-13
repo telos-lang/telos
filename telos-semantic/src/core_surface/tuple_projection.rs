@@ -13,8 +13,12 @@ pub fn validate_projection_prefix(
     budget: &mut QueryBudget,
     cancel: &CancellationToken,
 ) -> Result<(), String> {
-    if !local.executable_analyses().any(|(_, analysis)| analysis.associated_resolutions.iter().any(|(_, row)|
-        matches!(row.kind, AssociatedResolutionKind::TupleProjection { .. }))) {
+    if !local.executable_analyses().any(|(_, analysis)| {
+        analysis
+            .associated_resolutions
+            .iter()
+            .any(|(_, row)| matches!(row.kind, AssociatedResolutionKind::TupleProjection { .. }))
+    }) {
         return Ok(());
     }
     if local.store.id() != prefix.store.id() {
@@ -30,11 +34,23 @@ pub fn validate_projection_prefix(
         observe: &observe,
         observe_missing: None,
     };
-    let mut control = CalculusControl { budget, cancel, authority: Some(authority) };
+    let mut control = CalculusControl {
+        budget,
+        cancel,
+        authority: Some(authority),
+    };
     let tuple = super::universe_declaration(telos_native_meta::UniverseKey::Tuple);
     for (_, analysis) in local.executable_analyses() {
         for (id, resolution) in analysis.associated_resolutions.iter() {
-            let AssociatedResolutionKind::TupleProjection { receiver, key, slot, value_type } = &resolution.kind else { continue };
+            let AssociatedResolutionKind::TupleProjection {
+                receiver,
+                key,
+                slot,
+                value_type,
+            } = &resolution.kind
+            else {
+                continue;
+            };
             let read = analysis.expressions.get(id).ok_or("missing Tuple projection site")?;
             let operand = analysis.expressions.get(receiver).ok_or("missing Tuple projection operand")?;
             if id.owner != receiver.owner || resolution.lookup_owner != tuple || resolution.family.is_some()
@@ -54,7 +70,9 @@ pub fn validate_projection_prefix(
             let key = match key {
                 PropertyKey::Ordinal(digits) => {
                     let index = digits.parse::<u32>().map_err(|_| "invalid Tuple ordinal")?;
-                    if index.to_string() != *digits { return Err("noncanonical Tuple ordinal".into()); }
+                    if index.to_string() != *digits {
+                        return Err("noncanonical Tuple ordinal".into());
+                    }
                     integer = num_bigint::BigInt::from(index);
                     LookupKey::Integer(&integer)
                 }
@@ -63,11 +81,15 @@ pub fn validate_projection_prefix(
                     let side = DispatchSide::Instance;
                     let ResolvedDispatchResult::Missing { visited_owners } =
                         prefix.dispatch.resolve_dispatch_with_trace(prefix.hierarchy.as_ref(), &tuple, side, &selector)
-                    else { return Err("Tuple behavior shadows imported projection".into()); };
+                    else {
+                        return Err("Tuple behavior shadows imported projection".into());
+                    };
                     if visited_owners.first() != Some(&tuple)
                         || visited_owners.iter().any(|owner| {
                             prefix.dispatch.get_surface(owner).is_none()
-                                || prefix.dispatch.get_conditional_members(&crate::impls::InherentImplTarget::Declaration(owner.clone()))
+                                || prefix
+                                    .dispatch
+                                    .get_conditional_members(&crate::impls::InherentImplTarget::Declaration(owner.clone()))
                                     .is_some_and(|members| members.get_member(side, &selector).is_some())
                         })
                     {
@@ -76,8 +98,8 @@ pub fn validate_projection_prefix(
                     LookupKey::Symbol(name)
                 }
             };
-            let result = lookup(&mut store, resolution.owner_form, key, &mut control)
-                .map_err(|reason| format!("Tuple projection replay failed: {reason:?}"))?;
+            let result =
+                lookup(&mut store, resolution.owner_form, key, &mut control).map_err(|reason| format!("Tuple projection replay failed: {reason:?}"))?;
             if !matches!(result, Observation::Resolved(facts)
                 if facts.presence == Presence::Guaranteed && facts.slot == Some(*slot) && facts.payload == *value_type)
             {

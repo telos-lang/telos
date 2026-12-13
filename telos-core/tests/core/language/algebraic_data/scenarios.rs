@@ -309,8 +309,7 @@ let caseNotEqualWithEqWitness = match EqualityCase::Equal(left, right) {
         &[],
         &[(".telos", "expose .main\n"), ("main.telos", source)],
     );
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project))
-        .expect("case-local comparison project compiles");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("case-local comparison project compiles");
     let mut vm = crate::vm_support::universe_vm();
     vm.run_compiled(&program).expect("case-local comparisons should execute");
     let module = vm.module_registry.get(&program.entry).expect("entry module materialized").object;

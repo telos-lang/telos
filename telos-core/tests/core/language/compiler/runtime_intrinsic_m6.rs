@@ -21,7 +21,7 @@ fn run_inline(source: &str) -> (VM, CompiledProgram) {
 }
 
 fn pin_m6_mul_coverage(program: &mut CompiledProgram) {
-    use telos_common::runtime_intrinsic::{RuntimeIntrinsicOperation,RuntimeIntrinsicCoverage};
+    use telos_common::runtime_intrinsic::{RuntimeIntrinsicCoverage, RuntimeIntrinsicOperation};
     let lowering = Arc::make_mut(&mut program.modules.get_mut(&program.entry).unwrap().lowering);
     for spec in lowering.runtime_intrinsics.values_mut() {
         if spec.operation == RuntimeIntrinsicOperation::NumberMul {
@@ -35,7 +35,7 @@ fn run_inline_m6_control(source: &str) -> (VM, CompiledProgram) {
     pin_m6_mul_coverage(&mut program);
     let mut vm = VM::new();
     vm.run_compiled(&program).expect("execute M6 control");
-    (vm,program)
+    (vm, program)
 }
 
 fn read_global(vm: &VM, program: &CompiledProgram, name: &str) -> Value {
@@ -225,7 +225,9 @@ fn m6_generic_corpus_fixture_parity() {
         ),
     ] {
         let mut program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile generic arithmetic fixture");
-        Arc::make_mut(&mut program.modules.get_mut(&program.entry).expect("entry").lowering).runtime_intrinsics.clear();
+        Arc::make_mut(&mut program.modules.get_mut(&program.entry).expect("entry").lowering)
+            .runtime_intrinsics
+            .clear();
         let mut vm = VM::new();
         let output = BufferedOutput::new();
         let handle = output.handle();
@@ -296,15 +298,19 @@ fn m6_generic_layout_control_has_no_intrinsic_projections() {
     #[cfg(feature = "runtime-counters")]
     {
         let mut vm = vm;
-        let callable = program.modules[&program.entry].lowering.detached_methods.values()
+        let callable = program.modules[&program.entry]
+            .lowering
+            .detached_methods
+            .values()
             .find(|spec| spec.callable.selector.encode() == "exercise()")
-            .expect("layout control callable").callable.clone();
+            .expect("layout control callable")
+            .callable
+            .clone();
         vm.runtime_counters.reset();
         assert_eq!(vm.invoke_callable(&callable, None, &[]).expect("layout control").as_bool(), Some(true));
         assert_eq!(vm.runtime_counters.runtime_intrinsic.attempts, 0);
         assert!(vm.runtime_counters.send.invoke_total >= 16385, "control must execute the user sends");
     }
-
 }
 
 /// M7: the newly admitted arithmetic arms must preserve the same generic
@@ -336,7 +342,9 @@ System.print(subtract(3, 100000000000000000000))
         assert_eq!(matches[0].native_key.expect("native authority").arm, "Int");
     }
     let mut generic = program.clone();
-    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).expect("entry").lowering).runtime_intrinsics.clear();
+    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).expect("entry").lowering)
+        .runtime_intrinsics
+        .clear();
     let execute = |program: &CompiledProgram, optimized: bool| {
         let mut vm = VM::new();
         let output = BufferedOutput::new();
@@ -364,7 +372,10 @@ System.print(subtract(3, 100000000000000000000))
     };
     let actual = execute(&program, true);
     assert_eq!(actual, execute(&generic, false));
-    assert_eq!(actual, b"-2\n9223372036854775808\n100000000000000000003\n100000000000000000003\n-2\n-9223372036854775809\n99999999999999999997\n-99999999999999999997\n");
+    assert_eq!(
+        actual,
+        b"-2\n9223372036854775808\n100000000000000000003\n100000000000000000003\n-2\n-9223372036854775809\n99999999999999999997\n-99999999999999999997\n"
+    );
 }
 
 #[test]
@@ -387,65 +398,113 @@ let large: Int = 100000000000000000000
     assert_eq!(sites.len(), 6, "only proven Int/Float receiver calls: {sites:?}");
     assert!(sites.values().all(|spec| spec.orientation.is_none() && spec.representation.is_guarded()));
     let mut generic = program.clone();
-    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering).runtime_intrinsics.clear();
+    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering)
+        .runtime_intrinsics
+        .clear();
     let mut generic_vm = VM::new();
     generic_vm.run_compiled(&generic).expect("generic program");
     let big = read_global(&vm, &program, "large");
     let generic_big = read_global(&generic_vm, &generic, "large");
     for (name, operation, answers) in [
-        ("less(_,_)", Op::NumberLess, [true,false,false,true,false]),
-        ("lessEqual(_,_)", Op::NumberLessEqual, [true,true,false,true,false]),
-        ("greater(_,_)", Op::NumberGreater, [false,false,true,false,true]),
-        ("greaterEqual(_,_)", Op::NumberGreaterEqual, [false,true,true,false,true]),
+        ("less(_,_)", Op::NumberLess, [true, false, false, true, false]),
+        ("lessEqual(_,_)", Op::NumberLessEqual, [true, true, false, true, false]),
+        ("greater(_,_)", Op::NumberGreater, [false, false, true, false, true]),
+        ("greaterEqual(_,_)", Op::NumberGreaterEqual, [false, true, true, false, true]),
     ] {
-        let callable = lowering.detached_methods.values().find(|s| s.callable.selector.encode() == name).expect(name).callable.clone();
+        let callable = lowering
+            .detached_methods
+            .values()
+            .find(|s| s.callable.selector.encode() == name)
+            .expect(name)
+            .callable
+            .clone();
         let method = vm.detached_method(&callable).expect("detached callable");
-        let MethodKind::Closure(closure) = &vm.heap.method(method).kind else { panic!("closure expected") };
+        let MethodKind::Closure(closure) = &vm.heap.method(method).kind else {
+            panic!("closure expected")
+        };
         let chunk = &vm.heap.closure(*closure).callable.chunk;
         let code = &chunk.code;
-        let ip = code.iter().position(|op| matches!(op, Bytecode::TryRuntimeIntrinsic { .. })).expect("selected intrinsic");
-        let Bytecode::TryRuntimeIntrinsic { site, operands:2, miss_offset } = code[ip] else { panic!("two operands") };
-        assert_eq!(chunk.resolved_runtime_intrinsics.get(site as usize).expect("resolved").executor.operation(), operation);
+        let ip = code
+            .iter()
+            .position(|op| matches!(op, Bytecode::TryRuntimeIntrinsic { .. }))
+            .expect("selected intrinsic");
+        let Bytecode::TryRuntimeIntrinsic {
+            site,
+            operands: 2,
+            miss_offset,
+        } = code[ip]
+        else {
+            panic!("two operands")
+        };
+        assert_eq!(
+            chunk.resolved_runtime_intrinsics.get(site as usize).expect("resolved").executor.operation(),
+            operation
+        );
         let cold = (ip as i32 + 1 + miss_offset) as usize;
-        assert!(matches!(code[ip+1], Bytecode::Return));
+        assert!(matches!(code[ip + 1], Bytecode::Return));
         assert!(matches!(code[cold], Bytecode::Invoke(1, _)));
         assert!(matches!(code[cold+1], Bytecode::Jump(offset) if cold as i32 + 2 + offset == ip as i32 + 1));
-        assert!(!code.iter().any(|op| matches!(op, Bytecode::ReserveScratchLocal(_) | Bytecode::ReleaseScratchLocal(_))));
+        assert!(
+            !code
+                .iter()
+                .any(|op| matches!(op, Bytecode::ReserveScratchLocal(_) | Bytecode::ReleaseScratchLocal(_)))
+        );
         #[cfg(feature = "runtime-counters")]
         vm.runtime_counters.reset();
-        for (idx,(a,b)) in [(Value::int(-7),Value::int(3)),(Value::int(3),Value::int(3)),(Value::int(9),Value::int(3)),(Value::int(9),big),(big,Value::int(9))].into_iter().enumerate() {
-            let ga = if a == big {generic_big} else {a};
-            let gb = if b == big {generic_big} else {b};
-            let hit = vm.invoke_callable(&callable, None, &[a,b]).expect("selected call");
-            let baseline = generic_vm.invoke_callable(&callable, None, &[ga,gb]).expect("generic call");
+        for (idx, (a, b)) in [
+            (Value::int(-7), Value::int(3)),
+            (Value::int(3), Value::int(3)),
+            (Value::int(9), Value::int(3)),
+            (Value::int(9), big),
+            (big, Value::int(9)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let ga = if a == big { generic_big } else { a };
+            let gb = if b == big { generic_big } else { b };
+            let hit = vm.invoke_callable(&callable, None, &[a, b]).expect("selected call");
+            let baseline = generic_vm.invoke_callable(&callable, None, &[ga, gb]).expect("generic call");
             assert_eq!(hit.as_bool(), Some(answers[idx]));
-            assert_eq!(hit,baseline);
+            assert_eq!(hit, baseline);
         }
         #[cfg(feature = "runtime-counters")]
         {
             let counts = vm.runtime_counters.runtime_intrinsic.operation(operation.name()).expect("predicate count");
-            assert_eq!(counts.attempts,5);
-            assert_eq!(counts.fast_hits,3);
-            assert_eq!(counts.slow_lane_hits,2);
-            assert_eq!(counts.representation_misses,0);
-            assert_eq!(counts.generic_fallbacks,0);
-            assert_eq!(counts.allocations,0);
-            assert_eq!(vm.runtime_counters.runtime_intrinsic.scratch_reserve_ops,0);
-            assert_eq!(vm.runtime_counters.runtime_intrinsic.scratch_release_ops,0);
+            assert_eq!(counts.attempts, 5);
+            assert_eq!(counts.fast_hits, 3);
+            assert_eq!(counts.slow_lane_hits, 2);
+            assert_eq!(counts.representation_misses, 0);
+            assert_eq!(counts.generic_fallbacks, 0);
+            assert_eq!(counts.allocations, 0);
+            assert_eq!(vm.runtime_counters.runtime_intrinsic.scratch_reserve_ops, 0);
+            assert_eq!(vm.runtime_counters.runtime_intrinsic.scratch_release_ops, 0);
         }
     }
-    let mixed = lowering.detached_methods.values().find(|s| s.callable.selector.encode() == "mixed(_,_)").unwrap().callable.clone();
+    let mixed = lowering
+        .detached_methods
+        .values()
+        .find(|s| s.callable.selector.encode() == "mixed(_,_)")
+        .unwrap()
+        .callable
+        .clone();
     #[cfg(feature = "runtime-counters")]
     vm.runtime_counters.reset();
-    assert_eq!(vm.invoke_callable(&mixed,None,&[Value::int(3),Value::float(3.5)]).unwrap().as_bool(),Some(true));
-    assert_eq!(vm.invoke_callable(&mixed,None,&[Value::int(3),Value::float(f64::NAN)]).unwrap().as_bool(),Some(false));
+    assert_eq!(
+        vm.invoke_callable(&mixed, None, &[Value::int(3), Value::float(3.5)]).unwrap().as_bool(),
+        Some(true)
+    );
+    assert_eq!(
+        vm.invoke_callable(&mixed, None, &[Value::int(3), Value::float(f64::NAN)]).unwrap().as_bool(),
+        Some(false)
+    );
     #[cfg(feature = "runtime-counters")]
     {
         let c = vm.runtime_counters.runtime_intrinsic.operation("NumberLess").unwrap();
-        assert_eq!(c.attempts,2);
-        assert_eq!(c.representation_misses,2);
-        assert_eq!(c.generic_fallbacks,2);
-        assert_eq!(c.slow_lane_hits,0);
+        assert_eq!(c.attempts, 2);
+        assert_eq!(c.representation_misses, 2);
+        assert_eq!(c.generic_fallbacks, 2);
+        assert_eq!(c.slow_lane_hits, 0);
     }
 }
 
@@ -463,9 +522,15 @@ System.print(compareInts(3, 100000000000000000000))
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile Ordering fixture");
     let sites = &program.modules[&program.entry].lowering.runtime_intrinsics;
-    assert_eq!(sites.values().filter(|s| s.operation == Op::NumberCompare).count(), 1, "comparison projection: {sites:?}");
+    assert_eq!(
+        sites.values().filter(|s| s.operation == Op::NumberCompare).count(),
+        1,
+        "comparison projection: {sites:?}"
+    );
     let mut generic = program.clone();
-    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering).runtime_intrinsics.clear();
+    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering)
+        .runtime_intrinsics
+        .clear();
     let execute = |program: &CompiledProgram, optimized: bool| {
         let mut vm = VM::new();
         let output = BufferedOutput::new();
@@ -474,7 +539,11 @@ System.print(compareInts(3, 100000000000000000000))
         vm.run_compiled(program).expect("compare");
         #[cfg(feature = "runtime-counters")]
         if optimized {
-            let counts = vm.runtime_counters.runtime_intrinsic.operation("NumberCompare").expect("comparison attribution");
+            let counts = vm
+                .runtime_counters
+                .runtime_intrinsic
+                .operation("NumberCompare")
+                .expect("comparison attribution");
             assert_eq!(counts.attempts, 5);
             assert_eq!(counts.fast_hits, 3);
             assert_eq!(counts.slow_lane_hits, 2);
@@ -505,53 +574,96 @@ fn mixedF(_ a: Float, _ b: Number) -> Bool { a < b }
     let (mut vm, program) = run_inline(source);
     let lowering = &program.modules[&program.entry].lowering;
     assert_eq!(lowering.runtime_intrinsics.len(), 9, "all Float sites: {:?}", lowering.runtime_intrinsics);
-    assert!(lowering.runtime_intrinsics.values().all(|s| s.representation == RuntimeRepresentationProof::Guarded(RuntimeIntrinsicFastShape::FloatFloat)));
+    assert!(
+        lowering
+            .runtime_intrinsics
+            .values()
+            .all(|s| s.representation == RuntimeRepresentationProof::Guarded(RuntimeIntrinsicFastShape::FloatFloat))
+    );
     let mut generic = program.clone();
-    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering).runtime_intrinsics.clear();
+    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering)
+        .runtime_intrinsics
+        .clear();
     let mut baseline = VM::new();
     baseline.run_compiled(&generic).unwrap();
-    let inputs = [0.0, -0.0, 1.0, -2.5, f64::MIN_POSITIVE, f64::from_bits(1), f64::MAX, f64::MIN, f64::INFINITY, f64::NEG_INFINITY, f64::NAN, f64::from_bits(0x7ff8000000000001)];
+    let inputs = [
+        0.0,
+        -0.0,
+        1.0,
+        -2.5,
+        f64::MIN_POSITIVE,
+        f64::from_bits(1),
+        f64::MAX,
+        f64::MIN,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NAN,
+        f64::from_bits(0x7ff8000000000001),
+    ];
     for name in ["addF", "subF", "mulF", "ltF", "leF", "gtF", "geF", "cmpF"] {
-        let callable = lowering.detached_methods.values().find(|s| s.callable.selector.encode() == format!("{name}(_,_)" )).expect(name).callable.clone();
+        let callable = lowering
+            .detached_methods
+            .values()
+            .find(|s| s.callable.selector.encode() == format!("{name}(_,_)"))
+            .expect(name)
+            .callable
+            .clone();
         #[cfg(feature = "runtime-counters")]
         vm.runtime_counters.reset();
-        for a in inputs { for b in inputs {
-            let args = [Value::float(a),Value::float(b)];
-            let actual = vm.invoke_callable(&callable,None,&args).unwrap();
-            let expected = baseline.invoke_callable(&callable,None,&args).unwrap();
-            if let Some(f) = actual.as_float() {
-                let g = expected.as_float().expect("float result");
-                // IEEE arithmetic leaves NaN payload choice implementation-defined;
-                // all non-NaNs, notably signed zero, must match bit-for-bit.
-                assert!(if g.is_nan() { f.is_nan() } else { f.to_bits() == g.to_bits() }, "{name}: {a:?}, {b:?}: {f:?} != {g:?}");
-            } else if let Some(flag) = actual.as_bool() {
-                assert_eq!(Some(flag),expected.as_bool());
-            } else {
-                assert!(actual.is_adt_singleton() && expected.is_adt_singleton());
-                // Compare semantic identities, not rendering: the source-authored
-                // Ordering.toRepr itself executes a match and reserves scratch.
-                assert_eq!(vm.adt_registry.variant_descriptor(actual.as_adt_singleton().unwrap()).unwrap().semantic_id,
-                           baseline.adt_registry.variant_descriptor(expected.as_adt_singleton().unwrap()).unwrap().semantic_id);
+        for a in inputs {
+            for b in inputs {
+                let args = [Value::float(a), Value::float(b)];
+                let actual = vm.invoke_callable(&callable, None, &args).unwrap();
+                let expected = baseline.invoke_callable(&callable, None, &args).unwrap();
+                if let Some(f) = actual.as_float() {
+                    let g = expected.as_float().expect("float result");
+                    // IEEE arithmetic leaves NaN payload choice implementation-defined;
+                    // all non-NaNs, notably signed zero, must match bit-for-bit.
+                    assert!(
+                        if g.is_nan() { f.is_nan() } else { f.to_bits() == g.to_bits() },
+                        "{name}: {a:?}, {b:?}: {f:?} != {g:?}"
+                    );
+                } else if let Some(flag) = actual.as_bool() {
+                    assert_eq!(Some(flag), expected.as_bool());
+                } else {
+                    assert!(actual.is_adt_singleton() && expected.is_adt_singleton());
+                    // Compare semantic identities, not rendering: the source-authored
+                    // Ordering.toRepr itself executes a match and reserves scratch.
+                    assert_eq!(
+                        vm.adt_registry.variant_descriptor(actual.as_adt_singleton().unwrap()).unwrap().semantic_id,
+                        baseline
+                            .adt_registry
+                            .variant_descriptor(expected.as_adt_singleton().unwrap())
+                            .unwrap()
+                            .semantic_id
+                    );
+                }
             }
-        }}
+        }
         #[cfg(feature = "runtime-counters")]
         {
             let counters = &vm.runtime_counters.runtime_intrinsic;
-            assert_eq!(counters.attempts,(inputs.len()*inputs.len()) as u64);
-            assert_eq!(counters.fast_hits,counters.attempts);
-            assert_eq!(counters.representation_misses,0);
-            assert_eq!(counters.generic_fallbacks,0);
-            assert_eq!(counters.allocations,0);
-            assert_eq!(counters.scratch_reserve_ops,0);
+            assert_eq!(counters.attempts, (inputs.len() * inputs.len()) as u64);
+            assert_eq!(counters.fast_hits, counters.attempts);
+            assert_eq!(counters.representation_misses, 0);
+            assert_eq!(counters.generic_fallbacks, 0);
+            assert_eq!(counters.allocations, 0);
+            assert_eq!(counters.scratch_reserve_ops, 0);
         }
     }
-    let mixed = lowering.detached_methods.values().find(|s| s.callable.selector.encode() == "mixedF(_,_)").unwrap().callable.clone();
+    let mixed = lowering
+        .detached_methods
+        .values()
+        .find(|s| s.callable.selector.encode() == "mixedF(_,_)")
+        .unwrap()
+        .callable
+        .clone();
     #[cfg(feature = "runtime-counters")]
     vm.runtime_counters.reset();
-    let args = [Value::float(2.5),Value::int(3)];
-    assert_eq!(vm.invoke_callable(&mixed,None,&args).unwrap().as_bool(),Some(true));
+    let args = [Value::float(2.5), Value::int(3)];
+    assert_eq!(vm.invoke_callable(&mixed, None, &args).unwrap().as_bool(), Some(true));
     #[cfg(feature = "runtime-counters")]
-    assert_eq!(vm.runtime_counters.runtime_intrinsic.representation_misses,1);
+    assert_eq!(vm.runtime_counters.runtime_intrinsic.representation_misses, 1);
 }
 
 #[test]
@@ -565,51 +677,102 @@ fn absF(_ a: Float) -> Float { a.abs }
 "#;
     let (mut vm, program) = run_inline(source);
     let lowering = &program.modules[&program.entry].lowering;
-    assert_eq!(lowering.runtime_intrinsics.len(), 4, "unary Float projections: {:?}",lowering.runtime_intrinsics);
-    assert!(lowering.runtime_intrinsics.values().all(|s| s.representation == RuntimeRepresentationProof::Guaranteed { shape: RuntimeIntrinsicFastShape::Float, basis: telos_common::runtime_intrinsic::RuntimeRepresentationGuaranteeBasis::CanonicalDomain }));
+    assert_eq!(
+        lowering.runtime_intrinsics.len(),
+        4,
+        "unary Float projections: {:?}",
+        lowering.runtime_intrinsics
+    );
+    assert!(lowering.runtime_intrinsics.values().all(|s| s.representation
+        == RuntimeRepresentationProof::Guaranteed {
+            shape: RuntimeIntrinsicFastShape::Float,
+            basis: telos_common::runtime_intrinsic::RuntimeRepresentationGuaranteeBasis::CanonicalDomain
+        }));
     let mut guarded = program.clone();
-    for spec in Arc::make_mut(&mut guarded.modules.get_mut(&guarded.entry).unwrap().lowering).runtime_intrinsics.values_mut() {
+    for spec in Arc::make_mut(&mut guarded.modules.get_mut(&guarded.entry).unwrap().lowering)
+        .runtime_intrinsics
+        .values_mut()
+    {
         spec.representation = telos_common::runtime_intrinsic::RuntimeRepresentationProof::Guarded(spec.representation.shape());
     }
     let mut guarded_vm = VM::new();
     guarded_vm.run_compiled(&guarded).unwrap();
     let mut generic = program.clone();
-    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering).runtime_intrinsics.clear();
+    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering)
+        .runtime_intrinsics
+        .clear();
     let mut baseline = VM::new();
     baseline.run_compiled(&generic).unwrap();
-    let inputs = [0.0, -0.0, -2.5, f64::MIN_POSITIVE, f64::from_bits(1), f64::MAX, f64::MIN, f64::INFINITY, f64::NEG_INFINITY, f64::NAN, f64::from_bits(0xfff8000000000001)];
+    let inputs = [
+        0.0,
+        -0.0,
+        -2.5,
+        f64::MIN_POSITIVE,
+        f64::from_bits(1),
+        f64::MAX,
+        f64::MIN,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NAN,
+        f64::from_bits(0xfff8000000000001),
+    ];
     for name in ["finiteF", "nanF", "infiniteF", "absF"] {
-        let callable = lowering.detached_methods.values().find(|s| s.callable.selector.encode() == format!("{name}(_)" )).expect(name).callable.clone();
+        let callable = lowering
+            .detached_methods
+            .values()
+            .find(|s| s.callable.selector.encode() == format!("{name}(_)"))
+            .expect(name)
+            .callable
+            .clone();
         let method = vm.detached_method(&callable).unwrap();
-        let telos_core::method::MethodKind::Closure(closure) = vm.heap.method(method).kind else { panic!("source closure") };
+        let telos_core::method::MethodKind::Closure(closure) = vm.heap.method(method).kind else {
+            panic!("source closure")
+        };
         let code = &vm.heap.closure(closure).callable.chunk.code;
-        assert_eq!(code.iter().filter(|op| matches!(op, telos_core::bytecode::Bytecode::RuntimeIntrinsic { operands: 1, .. })).count(),1);
-        assert!(!code.iter().any(|op| matches!(op, telos_core::bytecode::Bytecode::TryRuntimeIntrinsic { .. } | telos_core::bytecode::Bytecode::Invoke(..))));
+        assert_eq!(
+            code.iter()
+                .filter(|op| matches!(op, telos_core::bytecode::Bytecode::RuntimeIntrinsic { operands: 1, .. }))
+                .count(),
+            1
+        );
+        assert!(!code.iter().any(|op| matches!(
+            op,
+            telos_core::bytecode::Bytecode::TryRuntimeIntrinsic { .. } | telos_core::bytecode::Bytecode::Invoke(..)
+        )));
         #[cfg(feature = "runtime-counters")]
         vm.runtime_counters.reset();
         for a in inputs {
             let args = [Value::float(a)];
-            let actual = vm.invoke_callable(&callable,None,&args).unwrap();
-            let expected = baseline.invoke_callable(&callable,None,&args).unwrap();
-            let checked = guarded_vm.invoke_callable(&callable,None,&args).unwrap();
+            let actual = vm.invoke_callable(&callable, None, &args).unwrap();
+            let expected = baseline.invoke_callable(&callable, None, &args).unwrap();
+            let checked = guarded_vm.invoke_callable(&callable, None, &args).unwrap();
             if let Some(value) = actual.as_float() {
-                assert_eq!(value.to_bits(),checked.as_float().unwrap().to_bits());
-            } else { assert_eq!(actual,checked); }
-            if let Some(f) = actual.as_float() {
-                assert_eq!(f.to_bits(),expected.as_float().unwrap().to_bits(),"Float.abs canonicalizes NaN and preserves expected bits");
+                assert_eq!(value.to_bits(), checked.as_float().unwrap().to_bits());
             } else {
-                assert_eq!(actual.as_bool(),expected.as_bool());
+                assert_eq!(actual, checked);
+            }
+            if let Some(f) = actual.as_float() {
+                assert_eq!(
+                    f.to_bits(),
+                    expected.as_float().unwrap().to_bits(),
+                    "Float.abs canonicalizes NaN and preserves expected bits"
+                );
+            } else {
+                assert_eq!(actual.as_bool(), expected.as_bool());
             }
         }
         #[cfg(feature = "runtime-counters")]
         {
             let counters = &vm.runtime_counters.runtime_intrinsic;
-            assert_eq!(counters.attempts,inputs.len() as u64);
-            assert_eq!(counters.fast_hits,counters.attempts);
-            assert_eq!(counters.representation_misses,0);
-            assert_eq!(counters.allocations,0);
-            assert_eq!(counters.guaranteed_guard_elisions,counters.attempts,"{name} must execute through opt.proof.guaranteed-representation-proofs checked-entry zero-guard path");
-            assert_eq!(counters.scratch_reserve_ops,0);
+            assert_eq!(counters.attempts, inputs.len() as u64);
+            assert_eq!(counters.fast_hits, counters.attempts);
+            assert_eq!(counters.representation_misses, 0);
+            assert_eq!(counters.allocations, 0);
+            assert_eq!(
+                counters.guaranteed_guard_elisions, counters.attempts,
+                "{name} must execute through opt.proof.guaranteed-representation-proofs checked-entry zero-guard path"
+            );
+            assert_eq!(counters.scratch_reserve_ops, 0);
         }
     }
 }
@@ -634,46 +797,117 @@ fn hashChar(_ a: Char) -> Int { a.hash }
 "#;
     let (mut vm, program) = run_inline(source);
     let lowering = &program.modules[&program.entry].lowering;
-    assert_eq!(lowering.runtime_intrinsics.len(), 13, "immediate projections: {:?}",lowering.runtime_intrinsics);
-    assert!(lowering.runtime_intrinsics.values().all(|s| matches!(s.representation, Proof::Guaranteed { shape: Shape::Bool | Shape::Char, basis: telos_common::runtime_intrinsic::RuntimeRepresentationGuaranteeBasis::CanonicalDomain })));
+    assert_eq!(
+        lowering.runtime_intrinsics.len(),
+        13,
+        "immediate projections: {:?}",
+        lowering.runtime_intrinsics
+    );
+    assert!(lowering.runtime_intrinsics.values().all(|s| matches!(
+        s.representation,
+        Proof::Guaranteed {
+            shape: Shape::Bool | Shape::Char,
+            basis: telos_common::runtime_intrinsic::RuntimeRepresentationGuaranteeBasis::CanonicalDomain
+        }
+    )));
     let mut guarded = program.clone();
-    for spec in Arc::make_mut(&mut guarded.modules.get_mut(&guarded.entry).unwrap().lowering).runtime_intrinsics.values_mut() {
+    for spec in Arc::make_mut(&mut guarded.modules.get_mut(&guarded.entry).unwrap().lowering)
+        .runtime_intrinsics
+        .values_mut()
+    {
         spec.representation = telos_common::runtime_intrinsic::RuntimeRepresentationProof::Guarded(spec.representation.shape());
     }
     let mut guarded_vm = VM::new();
     guarded_vm.run_compiled(&guarded).unwrap();
     let mut generic = program.clone();
-    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering).runtime_intrinsics.clear();
+    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering)
+        .runtime_intrinsics
+        .clear();
     let mut baseline = VM::new();
     baseline.run_compiled(&generic).unwrap();
-    for name in ["negate","point","width","ascii","digit","alphabetic","lower","upper","alphanumeric","hexDigit","whitespace","control","hashChar"] {
-        let callable = lowering.detached_methods.values().find(|s| s.callable.selector.encode() == format!("{name}(_)")).expect(name).callable.clone();
-        let values = if name == "negate" { vec![Value::bool(false),Value::bool(true)] } else {
-            ['\0','\t','\n',' ','0','9','a','F','Z','g','\u{7f}','é','\u{a0}','中','\u{1f600}','\u{10ffff}'].into_iter().map(Value::char).collect()
+    for name in [
+        "negate",
+        "point",
+        "width",
+        "ascii",
+        "digit",
+        "alphabetic",
+        "lower",
+        "upper",
+        "alphanumeric",
+        "hexDigit",
+        "whitespace",
+        "control",
+        "hashChar",
+    ] {
+        let callable = lowering
+            .detached_methods
+            .values()
+            .find(|s| s.callable.selector.encode() == format!("{name}(_)"))
+            .expect(name)
+            .callable
+            .clone();
+        let values = if name == "negate" {
+            vec![Value::bool(false), Value::bool(true)]
+        } else {
+            [
+                '\0',
+                '\t',
+                '\n',
+                ' ',
+                '0',
+                '9',
+                'a',
+                'F',
+                'Z',
+                'g',
+                '\u{7f}',
+                'é',
+                '\u{a0}',
+                '中',
+                '\u{1f600}',
+                '\u{10ffff}',
+            ]
+            .into_iter()
+            .map(Value::char)
+            .collect()
         };
         let method = vm.detached_method(&callable).unwrap();
-        let telos_core::method::MethodKind::Closure(closure) = vm.heap.method(method).kind else { panic!("source closure") };
+        let telos_core::method::MethodKind::Closure(closure) = vm.heap.method(method).kind else {
+            panic!("source closure")
+        };
         let code = &vm.heap.closure(closure).callable.chunk.code;
-        assert_eq!(code.iter().filter(|op| matches!(op, telos_core::bytecode::Bytecode::RuntimeIntrinsic { operands: 1, .. })).count(),1);
-        assert!(!code.iter().any(|op| matches!(op, telos_core::bytecode::Bytecode::TryRuntimeIntrinsic { .. } | telos_core::bytecode::Bytecode::Invoke(..))));
+        assert_eq!(
+            code.iter()
+                .filter(|op| matches!(op, telos_core::bytecode::Bytecode::RuntimeIntrinsic { operands: 1, .. }))
+                .count(),
+            1
+        );
+        assert!(!code.iter().any(|op| matches!(
+            op,
+            telos_core::bytecode::Bytecode::TryRuntimeIntrinsic { .. } | telos_core::bytecode::Bytecode::Invoke(..)
+        )));
         #[cfg(feature = "runtime-counters")]
         vm.runtime_counters.reset();
         for value in &values {
-            let actual = vm.invoke_callable(&callable,None,&[*value]).unwrap();
-            let expected = baseline.invoke_callable(&callable,None,&[*value]).unwrap();
-            assert_eq!(actual,guarded_vm.invoke_callable(&callable,None,&[*value]).unwrap());
-            assert_eq!(actual,expected,"{name} {value:?}");
+            let actual = vm.invoke_callable(&callable, None, &[*value]).unwrap();
+            let expected = baseline.invoke_callable(&callable, None, &[*value]).unwrap();
+            assert_eq!(actual, guarded_vm.invoke_callable(&callable, None, &[*value]).unwrap());
+            assert_eq!(actual, expected, "{name} {value:?}");
         }
         #[cfg(feature = "runtime-counters")]
         {
             let counts = &vm.runtime_counters.runtime_intrinsic;
-            assert_eq!(counts.attempts,values.len() as u64,"{name}");
-            assert_eq!(counts.fast_hits,counts.attempts);
-            assert_eq!(counts.generic_fallbacks,0);
-            assert_eq!(counts.allocations,0);
-            assert_eq!(counts.guaranteed_guard_elisions,counts.attempts,"{name} must execute through opt.proof.guaranteed-representation-proofs checked-entry zero-guard path");
-            assert_eq!(counts.scratch_reserve_ops,0);
-            assert_eq!(vm.runtime_counters.frame.native_activations,0);
+            assert_eq!(counts.attempts, values.len() as u64, "{name}");
+            assert_eq!(counts.fast_hits, counts.attempts);
+            assert_eq!(counts.generic_fallbacks, 0);
+            assert_eq!(counts.allocations, 0);
+            assert_eq!(
+                counts.guaranteed_guard_elisions, counts.attempts,
+                "{name} must execute through opt.proof.guaranteed-representation-proofs checked-entry zero-guard path"
+            );
+            assert_eq!(counts.scratch_reserve_ops, 0);
+            assert_eq!(vm.runtime_counters.frame.native_activations, 0);
         }
     }
 }
@@ -698,11 +932,18 @@ System.print(remainder(100000000000000000000, -3))
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile floor/mod");
     let lowering = &program.modules[&program.entry].lowering;
-    for op in [Op::NumberFloorDiv,Op::NumberMod] {
-        assert_eq!(lowering.runtime_intrinsics.values().filter(|s| s.operation == op).count(),1,"{op:?}: {:?}",lowering.runtime_intrinsics);
+    for op in [Op::NumberFloorDiv, Op::NumberMod] {
+        assert_eq!(
+            lowering.runtime_intrinsics.values().filter(|s| s.operation == op).count(),
+            1,
+            "{op:?}: {:?}",
+            lowering.runtime_intrinsics
+        );
     }
     let mut generic = program.clone();
-    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering).runtime_intrinsics.clear();
+    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering)
+        .runtime_intrinsics
+        .clear();
     let execute = |program: &CompiledProgram, optimized: bool| {
         let mut vm = VM::new();
         let output = BufferedOutput::new();
@@ -711,19 +952,22 @@ System.print(remainder(100000000000000000000, -3))
         vm.run_compiled(program).expect("floor/mod");
         #[cfg(feature = "runtime-counters")]
         if optimized {
-            for op in ["NumberFloorDiv","NumberMod"] {
+            for op in ["NumberFloorDiv", "NumberMod"] {
                 let c = vm.runtime_counters.runtime_intrinsic.operation(op).unwrap();
-                assert_eq!(c.attempts,5);
-                assert_eq!(c.fast_hits,4);
-                assert_eq!(c.generic_fallbacks,1);
-                assert_eq!(c.overflow_promotions,u64::from(op == "NumberFloorDiv"));
+                assert_eq!(c.attempts, 5);
+                assert_eq!(c.fast_hits, 4);
+                assert_eq!(c.generic_fallbacks, 1);
+                assert_eq!(c.overflow_promotions, u64::from(op == "NumberFloorDiv"));
             }
         }
         let _ = optimized;
         handle.bytes()
     };
-    assert_eq!(execute(&program,true),execute(&generic,false));
-    assert_eq!(execute(&program,true),b"-3\n-3\n2\n9223372036854775808\n-33333333333333333334\n2\n-2\n-1\n0\n-2\n");
+    assert_eq!(execute(&program, true), execute(&generic, false));
+    assert_eq!(
+        execute(&program, true),
+        b"-3\n-3\n2\n9223372036854775808\n-33333333333333333334\n2\n-2\n-1\n0\n-2\n"
+    );
 }
 
 #[test]
@@ -740,39 +984,65 @@ fn absent(_ a: Option<Int>) -> Bool { a.isNone }
 "#;
     let (mut vm, program) = run_inline(source);
     let lowering = &program.modules[&program.entry].lowering;
-    for op in [Op::StringByteCount, Op::StringHash, Op::StringByteAt, Op::StringIsCharBoundary, Op::OptionIsSome, Op::OptionIsNone] {
-        assert!(lowering.runtime_intrinsics.values().any(|s| s.operation == op), "missing {op:?}: {:?}", lowering.runtime_intrinsics);
+    for op in [
+        Op::StringByteCount,
+        Op::StringHash,
+        Op::StringByteAt,
+        Op::StringIsCharBoundary,
+        Op::OptionIsSome,
+        Op::OptionIsNone,
+    ] {
+        assert!(
+            lowering.runtime_intrinsics.values().any(|s| s.operation == op),
+            "missing {op:?}: {:?}",
+            lowering.runtime_intrinsics
+        );
     }
     let mut generic = program.clone();
-    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering).runtime_intrinsics.clear();
+    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering)
+        .runtime_intrinsics
+        .clear();
     let mut baseline = VM::new();
     baseline.run_compiled(&generic).unwrap();
     let text = "aé😀";
     let s = Value::obj(vm.heap.alloc_string(text.into()));
     let b = Value::obj(baseline.heap.alloc_string(text.into()));
     for name in ["length", "sizeOf", "hashOf", "byteOf", "boundary", "present", "absent"] {
-        let selector = if matches!(name, "byteOf" | "boundary") { format!("{name}(_,_)") } else { format!("{name}(_)") };
-        let callable = lowering.detached_methods.values().find(|s| s.callable.selector.encode() == selector).expect(name).callable.clone();
+        let selector = if matches!(name, "byteOf" | "boundary") {
+            format!("{name}(_,_)")
+        } else {
+            format!("{name}(_)")
+        };
+        let callable = lowering
+            .detached_methods
+            .values()
+            .find(|s| s.callable.selector.encode() == selector)
+            .expect(name)
+            .callable
+            .clone();
         let cases = match name {
-            "byteOf" | "boundary" => (-1..=8).map(|i| (vec![s,Value::int(i)],vec![b,Value::int(i)])).collect::<Vec<_>>(),
-            "present" | "absent" => [Value::none(), Value::int(7).wrap_some().unwrap()].into_iter().map(|v| (vec![v],vec![v])).collect(),
-            _ => vec![(vec![s],vec![b])],
+            "byteOf" | "boundary" => (-1..=8).map(|i| (vec![s, Value::int(i)], vec![b, Value::int(i)])).collect::<Vec<_>>(),
+            "present" | "absent" => [Value::none(), Value::int(7).wrap_some().unwrap()]
+                .into_iter()
+                .map(|v| (vec![v], vec![v]))
+                .collect(),
+            _ => vec![(vec![s], vec![b])],
         };
         #[cfg(feature = "runtime-counters")]
         vm.runtime_counters.reset();
         for (args, baseline_args) in &cases {
-            let actual = vm.invoke_callable(&callable,None,args).unwrap();
-            let expected = baseline.invoke_callable(&callable,None,baseline_args).unwrap();
-            assert_eq!(actual,expected,"{name} {args:?}");
+            let actual = vm.invoke_callable(&callable, None, args).unwrap();
+            let expected = baseline.invoke_callable(&callable, None, baseline_args).unwrap();
+            assert_eq!(actual, expected, "{name} {args:?}");
         }
         #[cfg(feature = "runtime-counters")]
         {
             let counts = &vm.runtime_counters.runtime_intrinsic;
             let expected_attempts = cases.len() as u64;
-            assert_eq!(counts.attempts,expected_attempts,"{name}");
-            assert_eq!(counts.fast_hits,counts.attempts);
-            assert_eq!(counts.generic_fallbacks,0);
-            assert_eq!(counts.allocations,0);
+            assert_eq!(counts.attempts, expected_attempts, "{name}");
+            assert_eq!(counts.fast_hits, counts.attempts);
+            assert_eq!(counts.generic_fallbacks, 0);
+            assert_eq!(counts.allocations, 0);
         }
     }
 }

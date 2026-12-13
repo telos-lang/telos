@@ -1722,9 +1722,7 @@ impl CanonicalUniverseFormalImage {
             let aggregate_before = telos_type_meta::allocation::current_observed_bytes();
             let expected_aggregate_fingerprint = if let QueryKey::StaticConstant(id) = key {
                 let product = snapshot_obj.static_constants.get(id).ok_or_else(|| {
-                    CanonicalImageError::IncompletePublication(format!(
-                        "loaded StaticConstant dependency has no relocated aggregate authority: {key:?}"
-                    ))
+                    CanonicalImageError::IncompletePublication(format!("loaded StaticConstant dependency has no relocated aggregate authority: {key:?}"))
                 })?;
                 if !product.is_authoritative_reduced_leaf(id) {
                     return Err(CanonicalImageError::IncompletePublication(format!(
@@ -2616,13 +2614,9 @@ mod tests {
             .find(|(id, product)| product.is_authoritative_reduced_leaf(id))
             .expect("Universe fixture retains an authoritative reduced static constant");
         let key = QueryKey::StaticConstant(id.clone());
-        let expected = crate::db::fingerprint::static_constant_product_fingerprint(
-            product,
-            &snapshot.static_values,
-            &snapshot.store,
-            &modules.linked().universe,
-        )
-        .expect("reduced constant fingerprint resolves through the relocated project graph");
+        let expected =
+            crate::db::fingerprint::static_constant_product_fingerprint(product, &snapshot.static_values, &snapshot.store, &modules.linked().universe)
+                .expect("reduced constant fingerprint resolves through the relocated project graph");
 
         let mut correct_entries = fingerprints
             .iter()
@@ -2635,10 +2629,7 @@ mod tests {
             .expect("the exact relocated reduced leaf should authenticate its dependency fingerprint");
         assert_eq!(image.dependency_fingerprint(&key), Some(expected));
 
-        let mut altered_entries = correct
-            .iter()
-            .map(|(key, fingerprint)| (key.clone(), *fingerprint))
-            .collect::<BTreeMap<_, _>>();
+        let mut altered_entries = correct.iter().map(|(key, fingerprint)| (key.clone(), *fingerprint)).collect::<BTreeMap<_, _>>();
         altered_entries.insert(key.clone(), ProductFingerprint::new(expected.raw() ^ 1));
         let altered = CanonicalDependencyFingerprints::from_loaded_entries(altered_entries.into_iter().collect(), &mut allocations).unwrap();
         assert!(
@@ -2648,10 +2639,7 @@ mod tests {
 
         let missing_id = crate::static_constant::StaticConstantId::new(id.module().clone(), "MissingStaticConstantAuthority");
         let missing_key = QueryKey::StaticConstant(missing_id);
-        let mut missing_entries = correct
-            .iter()
-            .map(|(key, fingerprint)| (key.clone(), *fingerprint))
-            .collect::<BTreeMap<_, _>>();
+        let mut missing_entries = correct.iter().map(|(key, fingerprint)| (key.clone(), *fingerprint)).collect::<BTreeMap<_, _>>();
         missing_entries.insert(missing_key, expected);
         let missing = CanonicalDependencyFingerprints::from_loaded_entries(missing_entries.into_iter().collect(), &mut allocations).unwrap();
         assert!(

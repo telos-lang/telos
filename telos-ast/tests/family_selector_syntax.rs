@@ -491,11 +491,20 @@ fn shift_right_with_selector_pattern_remains_an_ordinary_binary_send() {
 #[test]
 fn argument_pack_uses_exact_symbol_label_spelling() {
     use telos_ast::ast::{PackItem, PackLabel};
-    let Expr::MethodCall(call) = parse_expr_stmt("receiver.call(#move(_): 1, #move(_,to): 2, #\"[_]\": 3)") else { panic!() };
-    let labels = call.args.iter().map(|arg| match arg {
-        PackItem::Labeled { label: PackLabel::Static { text, .. }, .. } => text.as_str(),
-        _ => panic!("expected exact label"),
-    }).collect::<Vec<_>>();
+    let Expr::MethodCall(call) = parse_expr_stmt("receiver.call(#move(_): 1, #move(_,to): 2, #\"[_]\": 3)") else {
+        panic!()
+    };
+    let labels = call
+        .args
+        .iter()
+        .map(|arg| match arg {
+            PackItem::Labeled {
+                label: PackLabel::Static { text, .. },
+                ..
+            } => text.as_str(),
+            _ => panic!("expected exact label"),
+        })
+        .collect::<Vec<_>>();
     assert_eq!(labels, vec!["move(_)", "move(_,to)", "[_]"]);
     assert!(parse_source("receiver.call(#move(...): 1)\n", 0).is_err());
 }

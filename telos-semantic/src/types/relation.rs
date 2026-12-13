@@ -614,8 +614,7 @@ pub fn check_subtype_bounded_with_cache<D>(
             DefinitiveRelationValue::Proven { evidence } => {
                 #[cfg(feature = "perf-observability")]
                 if !evidence.notes.is_empty() {
-                    telos_observability::PerfContext::current_thread()
-                        .record_counter(telos_observability::PerfCounter::RelationHitEvidenceClones, 1);
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::RelationHitEvidenceClones, 1);
                 }
                 RelationOutcome::Proven {
                     value: (),
@@ -634,22 +633,13 @@ pub fn check_subtype_bounded_with_cache<D>(
     let outcome = check_subtype_impl(store, hierarchy, sub, sup, budget, cancellation, &mut visited, 0);
     let max_depth_used = (visited.entries.len().min(u16::MAX as usize)) as u16;
     let definitive = match &outcome {
-        RelationOutcome::Proven { evidence, .. } => Some(DefinitiveRelationValue::Proven {
-            evidence: evidence.clone(),
-        }),
+        RelationOutcome::Proven { evidence, .. } => Some(DefinitiveRelationValue::Proven { evidence: evidence.clone() }),
         RelationOutcome::Refuted(failure) if is_definitive_mismatch(failure) => Some(DefinitiveRelationValue::Refuted(failure.clone())),
         _ => None,
     };
     if let Some(value) = definitive {
         let extra = capture_extra();
-        cache.insert(
-            key,
-            DefinitiveRelationEntry {
-                value,
-                max_depth_used,
-                extra,
-            },
-        );
+        cache.insert(key, DefinitiveRelationEntry { value, max_depth_used, extra });
     }
     outcome
 }
@@ -862,9 +852,7 @@ fn check_ordered_product_subtype(
                 );
             }
         }
-        if let (AnonymousTupleRemainder::Typed(source_elem), AnonymousTupleRemainder::Typed(target_elem)) =
-            (source_lane.remainder, target_lane.remainder)
-        {
+        if let (AnonymousTupleRemainder::Typed(source_elem), AnonymousTupleRemainder::Typed(target_elem)) = (source_lane.remainder, target_lane.remainder) {
             observe_branch!(
                 reducer,
                 check_subtype_impl(store, hierarchy, source_elem, target_elem, budget, cancellation, visited, depth + 1)
@@ -3617,11 +3605,19 @@ mod tests {
         {
             let report = recorder.report();
             assert_eq!(
-                report.counters.get(&telos_observability::PerfCounter::RelationScopedCacheHits).copied().unwrap_or(0),
+                report
+                    .counters
+                    .get(&telos_observability::PerfCounter::RelationScopedCacheHits)
+                    .copied()
+                    .unwrap_or(0),
                 5
             );
             assert_eq!(
-                report.counters.get(&telos_observability::PerfCounter::RelationHitEvidenceClones).copied().unwrap_or(0),
+                report
+                    .counters
+                    .get(&telos_observability::PerfCounter::RelationHitEvidenceClones)
+                    .copied()
+                    .unwrap_or(0),
                 0
             );
         }

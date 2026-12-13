@@ -40,15 +40,42 @@ pub(crate) fn candidates_for(signatures: &[&CallableSemanticSignature]) -> Vec<R
         .collect()
 }
 
+fn is_dynamic_primary_fallback(signature: &CallableSemanticSignature) -> bool {
+    signature.callable.local.is_primary()
+        && signature.declared_return.is_dynamic()
+        && !signature.parameters.is_empty()
+        && signature.parameters.iter().all(|parameter| parameter.declared_type.is_dynamic())
+}
+
+/// Applies the same declaration-local route participation rule used during
+/// source checking. A Dynamic primary declaration remains the runtime
+/// fallback entry but is not itself a typed route arm once typed local arms
+/// exist. Artifact recertification must reuse this projection verbatim.
+pub(crate) fn routed_signatures_for<'a>(signatures: &'a [&'a CallableSemanticSignature]) -> Vec<&'a CallableSemanticSignature> {
+    let has_non_primary = signatures.iter().any(|signature| !signature.callable.local.is_primary());
+    signatures
+        .iter()
+        .copied()
+        .filter(|signature| !(has_non_primary && is_dynamic_primary_fallback(signature)))
+        .collect()
+}
+
 /// Certifies one multi-arm entry and reports formation diagnostics.
 ///
+/// An explicitly Dynamic primary declaration is a dispatch fallback, not a
+/// typed route arm, when the same entry has non-primary typed arms. This keeps
+/// legacy/open behavior available without weakening typed-arm coherence.
 /// Returns the certified route set, or `None` after emitting diagnostics.
 pub(crate) fn certify_route_group(
     ctx: &mut CheckingContext<'_>,
     entry: DispatchEntryId,
     signatures: &[&CallableSemanticSignature],
 ) -> Option<Arc<DeclaredRouteSet>> {
-    let candidates = candidates_for(signatures);
+    let routed = routed_signatures_for(signatures);
+    if routed.is_empty() {
+        return None;
+    }
+    let candidates = candidates_for(&routed);
     let formed = {
         let mut env = RouteRelationEnv {
             store: ctx.store,

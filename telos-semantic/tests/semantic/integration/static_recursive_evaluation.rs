@@ -1638,27 +1638,57 @@ fn tuple_without_result_type_reduces_but_cannot_create_residual() {
     let mut body = pair.checked_body.as_ref().expect("checked Tuple body").as_ref().clone();
     let ids: Vec<_> = body.tuple_constructions.keys().copied().collect();
     assert_eq!(ids.len(), 1);
-    Arc::make_mut(&mut body.tuple_constructions).get_source_mut(&ids[0]).unwrap().unwrap().result_type = None;
+    Arc::make_mut(&mut body.tuple_constructions)
+        .get_source_mut(&ids[0])
+        .unwrap()
+        .unwrap()
+        .result_type = None;
     let mut types = Arc::clone(&fixture.analysis.snapshot.store);
     let mut values = StaticValueStore::new();
     let three = values.intern_int(3);
-    let reduced = StaticEvaluator::new(&body, &mut values, &mut QueryBudget::default(), &CancellationToken::new(), &[StaticArgument::Value(three)])
-        .with_semantic_tables_mut(Arc::make_mut(&mut types), &fixture.analysis.snapshot.data_semantics, &fixture.analysis.snapshot.enum_semantics)
-        .evaluate();
-    let StaticEvalOutcome::Reduced(value) = reduced else { panic!("concrete Tuple must reduce: {reduced:?}"); };
+    let reduced = StaticEvaluator::new(
+        &body,
+        &mut values,
+        &mut QueryBudget::default(),
+        &CancellationToken::new(),
+        &[StaticArgument::Value(three)],
+    )
+    .with_semantic_tables_mut(
+        Arc::make_mut(&mut types),
+        &fixture.analysis.snapshot.data_semantics,
+        &fixture.analysis.snapshot.enum_semantics,
+    )
+    .evaluate();
+    let StaticEvalOutcome::Reduced(value) = reduced else {
+        panic!("concrete Tuple must reduce: {reduced:?}");
+    };
     assert!(matches!(values.get(value), Ok(StaticValueData::Tuple(_))));
 
     let mut residuals = StaticResidualStore::new();
     let formal = StaticResidualParameter {
-        owner: fixture.decl("main", "PairValue"), index: 0,
+        owner: fixture.decl("main", "PairValue"),
+        index: 0,
         domain: pair.definition.signature.parameters[0].domain,
     };
     let parameter = residuals.parameter(formal, &mut QueryBudget::default()).unwrap();
-    let symbolic = StaticEvaluator::new(&body, &mut values, &mut QueryBudget::default(), &CancellationToken::new(), &[StaticArgument::Residual(parameter)])
-        .with_semantic_tables_mut(Arc::make_mut(&mut types), &fixture.analysis.snapshot.data_semantics, &fixture.analysis.snapshot.enum_semantics)
-        .with_residuals(&mut residuals)
-        .evaluate();
-    assert_eq!(symbolic, StaticEvalOutcome::Invalid(telos_semantic::static_eval::StaticEvalError::UnsupportedExpression));
+    let symbolic = StaticEvaluator::new(
+        &body,
+        &mut values,
+        &mut QueryBudget::default(),
+        &CancellationToken::new(),
+        &[StaticArgument::Residual(parameter)],
+    )
+    .with_semantic_tables_mut(
+        Arc::make_mut(&mut types),
+        &fixture.analysis.snapshot.data_semantics,
+        &fixture.analysis.snapshot.enum_semantics,
+    )
+    .with_residuals(&mut residuals)
+    .evaluate();
+    assert_eq!(
+        symbolic,
+        StaticEvalOutcome::Invalid(telos_semantic::static_eval::StaticEvalError::UnsupportedExpression)
+    );
 }
 
 #[test]

@@ -259,19 +259,16 @@ fn assert_immutable_case_call_results(body: &str, operation_text: &str, binding_
         .collect::<Vec<_>>();
     if binding_ids.len() == 2 {
         assert_ne!(binding_ids[0], binding_ids[1], "each immutable binding has its own stable identity");
-        let first = compare
-            .checked_case_result_bindings
-            .get(&binding_ids[0])
-            .expect("first result relation");
-        let second = compare
-            .checked_case_result_bindings
-            .get(&binding_ids[1])
-            .expect("second result relation");
+        let first = compare.checked_case_result_bindings.get(&binding_ids[0]).expect("first result relation");
+        let second = compare.checked_case_result_bindings.get(&binding_ids[1]).expect("second result relation");
         assert_ne!(first.producer, second.producer, "distinct bindings retain distinct producer identities");
     }
     let mut producer_texts = binding_producers.iter().map(|(_, producer)| *producer).collect::<Vec<_>>();
     for operand_id in [dispatch.left_expression, dispatch.right_expression] {
-        let operand = compare.expressions.get(&operand_id).expect("case-trait dispatch names its exact operand expression");
+        let operand = compare
+            .expressions
+            .get(&operand_id)
+            .expect("case-trait dispatch names its exact operand expression");
         if let Some(binding) = operand.binding_read {
             assert!(
                 compare.checked_case_result_bindings.get(&binding).is_some(),
@@ -353,7 +350,10 @@ fn mutable_case_call_result_never_receives_binding_provenance() {
         unique_expression(&case, compare, operation_text).case_trait_dispatch.is_none(),
         "a mutable binding cannot use case-result provenance"
     );
-    assert!(compare.checked_case_result_bindings.is_empty(), "mutable bindings publish no case-result relation");
+    assert!(
+        compare.checked_case_result_bindings.is_empty(),
+        "mutable bindings publish no case-result relation"
+    );
 }
 
 #[test]
@@ -375,10 +375,7 @@ fn case_result_binding_provenance_does_not_cross_match_arms() {
         "the binding from another arm is not a live operand in this arm"
     );
     assert!(
-        compare
-            .checked_case_result_bindings
-            .values()
-            .all(|relation| relation.arm_index == 0),
+        compare.checked_case_result_bindings.values().all(|relation| relation.arm_index == 0),
         "retained provenance records only the producer's originating arm"
     );
 }

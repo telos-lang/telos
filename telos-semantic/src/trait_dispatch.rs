@@ -142,7 +142,9 @@ fn derived_candidate_fingerprint_uncached(
     let mut hasher = derived_candidate_hasher(selector, side);
     for (declaration, requirements) in surfaces.requirements_for_selector(selector, side) {
         let bucket = rules.rules_for_trait(&declaration);
-        if bucket.is_empty() { continue; }
+        if bucket.is_empty() {
+            continue;
+        }
         declaration.hash(&mut hasher);
         requirements.hash(&mut hasher);
         if let Some(surface) = surfaces.get(&declaration) {
@@ -180,7 +182,9 @@ impl<'a> DerivedDispatchCandidateAuthority<'a> {
             // Preserve the old canonical-first, then local index ordering.
             for (declaration, requirements) in surfaces.requirements_for_selector(&selector, side) {
                 let bucket = rules.rules_for_trait(&declaration);
-                if bucket.is_empty() { continue; }
+                if bucket.is_empty() {
+                    continue;
+                }
                 declaration.hash(&mut hasher);
                 requirements.hash(&mut hasher);
                 if let Some(fingerprint) = surface_fingerprints.get(&declaration) {
@@ -196,7 +200,10 @@ impl<'a> DerivedDispatchCandidateAuthority<'a> {
         }
         #[cfg(feature = "perf-observability")]
         if let Some(started) = started {
-            perf.record_distribution_sample("derived_dispatch.authority_build_ns", u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX));
+            perf.record_distribution_sample(
+                "derived_dispatch.authority_build_ns",
+                u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX),
+            );
             perf.record_distribution_sample("derived_dispatch.authority_populated_buckets", selector_count as u64);
             perf.record_distribution_sample("derived_dispatch.authority_surface_hashes", surface_fingerprints.len() as u64);
         }
@@ -204,7 +211,10 @@ impl<'a> DerivedDispatchCandidateAuthority<'a> {
     }
 
     fn fingerprint(&self, selector: &Selector, side: DispatchSide) -> ProductFingerprint {
-        self.fingerprints.get(selector).and_then(|sides| sides.get(&side)).copied()
+        self.fingerprints
+            .get(selector)
+            .and_then(|sides| sides.get(&side))
+            .copied()
             .unwrap_or_else(|| finish_derived_candidate(derived_candidate_hasher(selector, side)))
     }
 }
@@ -222,8 +232,10 @@ impl ConformanceSemanticView<'_> {
     /// Session-local guarded discovery; no receiver-specific proof is cached.
     pub(crate) fn derived_candidate_fingerprint(&self, selector: &Selector, side: DispatchSide, store: &TypeStore) -> ProductFingerprint {
         if let Some(authority) = self.derived_candidates {
-            assert!(std::ptr::eq(authority.surfaces, self.trait_surfaces) && std::ptr::eq(authority.rules, self.derived_conformance_rules),
-                "derived discovery authority belongs to different tables");
+            assert!(
+                std::ptr::eq(authority.surfaces, self.trait_surfaces) && std::ptr::eq(authority.rules, self.derived_conformance_rules),
+                "derived discovery authority belongs to different tables"
+            );
             return authority.fingerprint(selector, side);
         }
         derived_candidate_fingerprint_uncached(self.trait_surfaces, self.derived_conformance_rules, selector, side, store)
@@ -625,7 +637,11 @@ impl TraitDispatchTerminal {
 pub fn target_family_for_receiver(store: &TypeStore, receiver: TypeId) -> Option<TraitDispatchTargetFamily> {
     match store.get(receiver) {
         TypeData::ExactCase { variant, .. } => Some(TraitDispatchTargetFamily::ExactEnumCase(store.variant_identity(*variant).clone())),
-        _ => store.nominal_origin_declaration(receiver).cloned().map(TraitDispatchTargetFamily::Declaration),
+        _ => store
+            .nominal_origin_declaration(receiver)
+            .cloned()
+            .or_else(|| crate::impls::structural_behavior_owner(store, receiver))
+            .map(TraitDispatchTargetFamily::Declaration),
     }
 }
 
@@ -646,7 +662,21 @@ pub fn resolve_trait_evidenced_candidates(
     selector: &Selector,
     side: DispatchSide,
 ) -> TraitDispatchResolution {
-    resolve_trait_evidenced_candidates_with_reads(index, conformance_index, plans, trait_surfaces, derived_rules, lexical_evidence, declarations, store, hierarchy, receiver, selector, side, None)
+    resolve_trait_evidenced_candidates_with_reads(
+        index,
+        conformance_index,
+        plans,
+        trait_surfaces,
+        derived_rules,
+        lexical_evidence,
+        declarations,
+        store,
+        hierarchy,
+        receiver,
+        selector,
+        side,
+        None,
+    )
 }
 
 /// Observes attempted contextual proof propositions, including rejected
@@ -674,8 +704,7 @@ pub(crate) fn resolve_trait_evidenced_candidates_with_reads(
     // resolves that goal below.
     for (trait_declaration, requirements) in trait_surfaces.requirements_for_selector(selector, side) {
         #[cfg(feature = "perf-observability")]
-        telos_observability::PerfContext::current_thread()
-            .record_counter(telos_observability::PerfCounter::TraitSurfacesExamined, 1);
+        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TraitSurfacesExamined, 1);
         if let Some(target_family) = target_family.as_ref() {
             for contribution in index.candidates_for(target_family, selector, side) {
                 if contribution.trait_declaration != trait_declaration {
@@ -726,8 +755,15 @@ pub(crate) fn resolve_trait_evidenced_candidates_with_reads(
             #[cfg(feature = "perf-observability")]
             telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::GenericConformanceProofQueries, 1);
             let mut context = crate::generic_evidence::ConformanceProofContext::new(
-                lexical_evidence, Some(conformance_index), Some(plans), Some(trait_surfaces), Some(declarations), Some(hierarchy), Some(&mut *store),
-            ).with_derived_rules(Some(derived_rules));
+                lexical_evidence,
+                Some(conformance_index),
+                Some(plans),
+                Some(trait_surfaces),
+                Some(declarations),
+                Some(hierarchy),
+                Some(&mut *store),
+            )
+            .with_derived_rules(Some(derived_rules));
             // Move the accumulated set through the proof context, rather than
             // allocating a second set and merging for every candidate.
             context.contextual_reads = Some(std::mem::take(reads));
@@ -737,8 +773,16 @@ pub(crate) fn resolve_trait_evidenced_candidates_with_reads(
             proof
         } else {
             crate::generic_evidence::query_generic_conformance_proof(
-                &crate::types::parameter::TypeTerm::Canonical(receiver), &trait_ref, lexical_evidence,
-                Some(conformance_index), Some(plans), Some(trait_surfaces), Some(derived_rules), Some(declarations), Some(hierarchy), Some(&mut *store),
+                &crate::types::parameter::TypeTerm::Canonical(receiver),
+                &trait_ref,
+                lexical_evidence,
+                Some(conformance_index),
+                Some(plans),
+                Some(trait_surfaces),
+                Some(derived_rules),
+                Some(declarations),
+                Some(hierarchy),
+                Some(&mut *store),
             )
         };
         match proof {
@@ -1225,7 +1269,12 @@ mod tests {
         use telos_native_meta::{EffectSpec, NativeLifecycleSpec, RaisesSpec, ReturnFlowSpec};
         let module = ModuleId::resolved(ResolvedProjectId::from_raw(90), ModulePath::root());
         let mut store = TypeStore::new();
-        let int = store.intern_with_kind(TypeData::Nominal { declaration: DeclarationId::new(module.clone(), "Result".into()) }, KindId::TYPE);
+        let int = store.intern_with_kind(
+            TypeData::Nominal {
+                declaration: DeclarationId::new(module.clone(), "Result".into()),
+            },
+            KindId::TYPE,
+        );
         let span = crate::diagnostic::SemanticSourceSpan::new(module.clone(), telos_common::range::SourceRange::new(0, 0));
         let shared = Selector::getter("shared").unwrap();
         let other = Selector::getter("other").unwrap();
@@ -1283,12 +1332,27 @@ mod tests {
         let make_rule = |store: &TypeStore, decl: &DeclarationId, ordinal: u32| {
             let implementation = ImplId::new(module.clone(), ImplLocalId(ordinal));
             DerivedConformanceRule::new(
-                ConformanceHeadId::new(implementation.clone(), 0), implementation.clone(), module.clone(),
-                TypeParameterId(0), store.unit(), TraitRef::new(decl.clone(), Vec::<TypeId>::new()),
-                GenericSignature { owner: TypeParameterOwner::Impl(implementation.clone()), parameters: Box::new([]),
-                    parameter_kinds: Box::new([]), parameter_kind_shapes: Box::new([]), parameter_variances: Box::new([]),
-                    parameter_modes: Box::new([]), constraint_shapes: Box::new([]), constraints: Box::new([]) },
-                ConformanceAssociatedTypePlan::empty(implementation, store), BTreeMap::new(), BTreeMap::new(), span.clone(), store,
+                ConformanceHeadId::new(implementation.clone(), 0),
+                implementation.clone(),
+                module.clone(),
+                TypeParameterId(0),
+                store.unit(),
+                TraitRef::new(decl.clone(), Vec::<TypeId>::new()),
+                GenericSignature {
+                    owner: TypeParameterOwner::Impl(implementation.clone()),
+                    parameters: Box::new([]),
+                    parameter_kinds: Box::new([]),
+                    parameter_kind_shapes: Box::new([]),
+                    parameter_variances: Box::new([]),
+                    parameter_modes: Box::new([]),
+                    constraint_shapes: Box::new([]),
+                    constraints: Box::new([]),
+                },
+                ConformanceAssociatedTypePlan::empty(implementation, store),
+                BTreeMap::new(),
+                BTreeMap::new(),
+                span.clone(),
+                store,
             )
         };
         let mut parent_surfaces = TraitSurfaceTable::new();
@@ -1303,8 +1367,10 @@ mod tests {
         let compare = |authority: &DerivedDispatchCandidateAuthority<'_>, store: &TypeStore| {
             for selector in [&shared, &other, &missing] {
                 for side in [DispatchSide::Instance, DispatchSide::Class] {
-                    assert_eq!(authority.fingerprint(selector, side),
-                        derived_candidate_fingerprint_uncached(authority.surfaces, authority.rules, selector, side, store));
+                    assert_eq!(
+                        authority.fingerprint(selector, side),
+                        derived_candidate_fingerprint_uncached(authority.surfaces, authority.rules, selector, side, store)
+                    );
                 }
             }
         };
@@ -1360,11 +1426,7 @@ mod tests {
             target_family: super::TraitDispatchTargetFamily::Declaration(target),
             selector: sel.clone(),
             side: DispatchSide::Instance,
-            requirement: crate::traits::TraitRequirementId::new(
-                DeclarationId::new(module, "Runnable".into()),
-                sel,
-                DispatchSide::Instance,
-            ),
+            requirement: crate::traits::TraitRequirementId::new(DeclarationId::new(module, "Runnable".into()), sel, DispatchSide::Instance),
         };
         let mut ordered = crate::ordered_map::OrderedMap::default();
         ordered.insert(key_target.clone(), vec![contrib].into_boxed_slice());

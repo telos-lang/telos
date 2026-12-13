@@ -8,17 +8,25 @@ use num_traits::ToPrimitive;
 
 #[inline]
 pub(crate) fn string_byte_count_kernel(vm: &VM, receiver: Value) -> Option<Value> {
-    receiver.as_obj().and_then(|id| vm.heap.as_string(id)).map(|s| Value::int(s.as_str().len() as i64))
+    receiver
+        .as_obj()
+        .and_then(|id| vm.heap.as_string(id))
+        .map(|s| Value::int(s.as_str().len() as i64))
 }
 
 #[inline]
 pub(crate) fn string_hash_kernel(vm: &VM, receiver: Value) -> Option<Value> {
-    receiver.as_obj().and_then(|id| vm.heap.as_string(id)).map(|s| crate::primitive::hash_code(u64::from(s.hash())))
+    receiver
+        .as_obj()
+        .and_then(|id| vm.heap.as_string(id))
+        .map(|s| crate::primitive::hash_code(u64::from(s.hash())))
 }
 
 #[inline]
 pub(crate) fn string_byte_at_index(s: &str, index: Option<usize>) -> Value {
-    index.and_then(|idx| s.as_bytes().get(idx)).map_or_else(Value::none, |byte| Value::int(i64::from(*byte)).wrap_some().expect("octet can be wrapped"))
+    index
+        .and_then(|idx| s.as_bytes().get(idx))
+        .map_or_else(Value::none, |byte| Value::int(i64::from(*byte)).wrap_some().expect("octet can be wrapped"))
 }
 
 #[inline]
@@ -37,7 +45,13 @@ pub(crate) fn string_is_char_boundary_index(s: &str, index: Option<usize>) -> Va
     runtime_intrinsic = StringHash
 )]
 pub fn string_hash(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    string_hash_kernel(vm,*receiver).ok_or_else(|| RuntimeError::Type { expected: "String", found: receiver.type_name() }.into())
+    string_hash_kernel(vm, *receiver).ok_or_else(|| {
+        RuntimeError::Type {
+            expected: "String",
+            found: receiver.type_name(),
+        }
+        .into()
+    })
 }
 
 /// Signature: `String::+(_)` — concatenates two strings.
@@ -98,7 +112,13 @@ pub fn string_class_new_default(vm: &mut VM, receiver: &Value, _args: &[Value]) 
     runtime_intrinsic = StringByteCount
 )]
 pub fn string_raw_byte_count(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    string_byte_count_kernel(vm,*receiver).ok_or_else(|| RuntimeError::Type { expected: "String", found: receiver.type_name() }.into())
+    string_byte_count_kernel(vm, *receiver).ok_or_else(|| {
+        RuntimeError::Type {
+            expected: "String",
+            found: receiver.type_name(),
+        }
+        .into()
+    })
 }
 
 /// Signature: `String::size` — the byte length of the UTF-8 encoding.
@@ -137,7 +157,7 @@ pub fn string_raw_byte_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
     let int_val = expect_int_big(&args[0], vm)?;
     let s = crate::primitive::expect_str(&vm.heap, receiver)?;
     crate::vm_counter!(vm, string.borrowed_reads);
-    Ok(string_byte_at_index(s,int_val.to_usize()))
+    Ok(string_byte_at_index(s, int_val.to_usize()))
 }
 
 /// Signature: `String::byte(at:)` - read a single encoded UTF-8 byte.
@@ -230,7 +250,7 @@ pub fn string_is_char_boundary(vm: &mut VM, receiver: &Value, args: &[Value]) ->
     let int_val = expect_int_big(&args[0], vm)?;
     let s = crate::primitive::expect_str(&vm.heap, receiver)?;
     crate::vm_counter!(vm, string.borrowed_reads);
-    Ok(string_is_char_boundary_index(s,int_val.to_usize()))
+    Ok(string_is_char_boundary_index(s, int_val.to_usize()))
 }
 
 /// Signature: `String::decodeCharAt(_)` — decodes the Unicode scalar at byte offset `byteOffset`.
@@ -387,13 +407,10 @@ pub fn string_raw_find_slice(vm: &mut VM, receiver: &Value, args: &[Value]) -> P
 #[telos_native_macros::primitive(String, "rawJoin(_)", side = class, visibility = internal)]
 pub fn string_class_raw_join(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let res = {
-        let list = args[0]
-            .as_obj()
-            .and_then(|r| vm.heap.as_list(r))
-            .ok_or_else(|| RuntimeError::Type {
-                expected: "List",
-                found: args[0].type_name(),
-            })?;
+        let list = args[0].as_obj().and_then(|r| vm.heap.as_list(r)).ok_or_else(|| RuntimeError::Type {
+            expected: "List",
+            found: args[0].type_name(),
+        })?;
         let elements = list.elements();
         let mut total_len = 0usize;
         for elem in elements {

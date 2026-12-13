@@ -165,7 +165,13 @@ pub struct ModuleHeaderParse {
 /// or lexical failure for another registration.
 pub fn parse_module_header(source: &str, offset: usize) -> ModuleHeaderParse {
     #[derive(Clone, Copy)]
-    enum Envelope { Boundary, Name, AfterName, AfterCall, Arguments(usize) }
+    enum Envelope {
+        Boundary,
+        Name,
+        AfterName,
+        AfterCall,
+        Arguments(usize),
+    }
 
     let mut lexer = Lexer::with_comment_capture(source);
     let mut tokens = Vec::new();
@@ -215,9 +221,11 @@ pub fn parse_module_header(source: &str, offset: usize) -> ModuleHeaderParse {
                     body_start = end;
                     break;
                 }
-                Token::Float(_) if matches!(state, Envelope::AfterName | Envelope::AfterCall)
-                    && tokens.last().is_some_and(|previous: &Lexeme| previous.end == start)
-                    && source[start - offset..end - offset].starts_with('.') => {
+                Token::Float(_)
+                    if matches!(state, Envelope::AfterName | Envelope::AfterCall)
+                        && tokens.last().is_some_and(|previous: &Lexeme| previous.end == start)
+                        && source[start - offset..end - offset].starts_with('.') =>
+                {
                     // The ordinary lexer recognizes .123 as a float. Attached
                     // to a header path it is a malformed member, not a body.
                     tokens.push(Lexeme { token, start, end });
@@ -230,7 +238,10 @@ pub fn parse_module_header(source: &str, offset: usize) -> ModuleHeaderParse {
                     body_start = end;
                     break;
                 }
-                _ => { body_start = start; break; }
+                _ => {
+                    body_start = start;
+                    break;
+                }
             },
             Envelope::Name => {
                 if !matches!(token, Token::Identifier(_)) {
@@ -250,9 +261,16 @@ pub fn parse_module_header(source: &str, offset: usize) -> ModuleHeaderParse {
         };
         tokens.push(Lexeme { token, start, end });
     }
-    tokens.push(Lexeme { token: Token::Eof, start: body_start, end: body_start });
+    tokens.push(Lexeme {
+        token: Token::Eof,
+        start: body_start,
+        end: body_start,
+    });
     let doc_end = first_attribute.unwrap_or(body_start);
-    let documentation = lexer.into_comments().unwrap_or_default().into_iter()
+    let documentation = lexer
+        .into_comments()
+        .unwrap_or_default()
+        .into_iter()
         .filter(|comment| comment.kind.is_inner_doc() && comment.range.end + offset <= doc_end)
         .map(|mut comment| {
             comment.range = (comment.range.start + offset..comment.range.end + offset).into();
@@ -263,12 +281,20 @@ pub fn parse_module_header(source: &str, offset: usize) -> ModuleHeaderParse {
     let mut parser = Parser::from_tokens(source, offset, tokens, errors);
     let metadata = match parser.parse_module_metadata_header() {
         Ok(metadata) => metadata,
-        Err(error) => { parser.errors.push(error); Vec::new() }
+        Err(error) => {
+            parser.errors.push(error);
+            Vec::new()
+        }
     };
     // A header with any lexical or syntactic failure must never publish a
     // partly accepted registration.
     let metadata = if parser.errors.is_empty() { metadata } else { Vec::new() };
-    ModuleHeaderParse { metadata, documentation, body_start, errors: parser.errors }
+    ModuleHeaderParse {
+        metadata,
+        documentation,
+        body_start,
+        errors: parser.errors,
+    }
 }
 
 /// The set of terminals that may begin an expression, in the order LALRPOP
@@ -1112,7 +1138,10 @@ impl<'source> Parser<'source> {
             self.bump(); // consume '@!'
             let root_start = self.cur_start();
             let name = self.expect_identifier(&["attribute name"])?;
-            let root = PathSegment { name: name.clone(), range: (root_start..self.prev_end).into() };
+            let root = PathSegment {
+                name: name.clone(),
+                range: (root_start..self.prev_end).into(),
+            };
             let members = self.parse_header_members()?;
             let (arguments, construction) = if members.is_empty() {
                 if self.eat(&Token::LParen) {
@@ -1127,7 +1156,14 @@ impl<'source> Parser<'source> {
                         Err(_) => {
                             self.restore_parser_checkpoint(checkpoint);
                             let args = self.parse_header_construction_arguments(0)?;
-                            (Vec::new(), Some(ModuleHeaderConstruction { root, members, arguments: Some(args) }))
+                            (
+                                Vec::new(),
+                                Some(ModuleHeaderConstruction {
+                                    root,
+                                    members,
+                                    arguments: Some(args),
+                                }),
+                            )
                         }
                     }
                 } else {
@@ -1139,17 +1175,27 @@ impl<'source> Parser<'source> {
                 } else {
                     None
                 };
-                (Vec::new(), Some(ModuleHeaderConstruction { root, members, arguments: args }))
+                (
+                    Vec::new(),
+                    Some(ModuleHeaderConstruction {
+                        root,
+                        members,
+                        arguments: args,
+                    }),
+                )
             };
             if matches!(self.peek(), Token::Dot | Token::ColonColon | Token::LParen)
-                || (matches!(self.peek(), Token::Float(_))
-                    && self.cur_start() == self.prev_end
-                    && self.cur_text().starts_with('.'))
+                || (matches!(self.peek(), Token::Float(_)) && self.cur_start() == self.prev_end && self.cur_text().starts_with('.'))
             {
                 return Err(self.error_here(strs(&["module header boundary"])));
             }
             let range = (start..self.prev_end).into();
-            metadata.push(ModuleMetadataAttribute { name, arguments, construction, range });
+            metadata.push(ModuleMetadataAttribute {
+                name,
+                arguments,
+                construction,
+                range,
+            });
             self.skip_newlines();
         }
         Ok(metadata)
@@ -1160,7 +1206,10 @@ impl<'source> Parser<'source> {
         while self.eat(&Token::Dot) {
             let start = self.cur_start();
             let name = self.expect_identifier(&["attribute member name"])?;
-            members.push(PathSegment { name, range: (start..self.prev_end).into() });
+            members.push(PathSegment {
+                name,
+                range: (start..self.prev_end).into(),
+            });
         }
         if matches!(self.peek(), Token::ColonColon) {
             return Err(self.error_here(strs(&["header getter or call"])));
@@ -1181,7 +1230,11 @@ impl<'source> Parser<'source> {
             let argument = match self.peek().clone() {
                 Token::Int { digits, radix } => {
                     self.bump();
-                    ModuleHeaderArgument::Integer { digits, radix, range: (start..self.prev_end).into() }
+                    ModuleHeaderArgument::Integer {
+                        digits,
+                        radix,
+                        range: (start..self.prev_end).into(),
+                    }
                 }
                 Token::NumericSuffix { coefficient, suffix } => {
                     self.bump();
@@ -1190,24 +1243,37 @@ impl<'source> Parser<'source> {
                     ModuleHeaderArgument::NumericSuffix {
                         coefficient,
                         coefficient_range: (start..split).into(),
-                        suffix: PathSegment { name: suffix, range: (split..end).into() },
+                        suffix: PathSegment {
+                            name: suffix,
+                            range: (split..end).into(),
+                        },
                         range: (start..end).into(),
                     }
                 }
                 Token::Identifier(_) => {
                     let name = self.expect_identifier(&["header argument factory"])?;
-                    let root = PathSegment { name, range: (start..self.prev_end).into() };
+                    let root = PathSegment {
+                        name,
+                        range: (start..self.prev_end).into(),
+                    };
                     let members = self.parse_header_members()?;
                     self.expect(&Token::LParen, &["\"(\""])?;
                     let args = self.parse_header_construction_arguments(depth + 1)?;
                     ModuleHeaderArgument::Call {
-                        construction: Box::new(ModuleHeaderConstruction { root, members, arguments: Some(args) }),
+                        construction: Box::new(ModuleHeaderConstruction {
+                            root,
+                            members,
+                            arguments: Some(args),
+                        }),
                         range: (start..self.prev_end).into(),
                     }
                 }
                 _ => {
                     let value = self.parse_metadata_literal()?;
-                    ModuleHeaderArgument::Literal { value, range: (start..self.prev_end).into() }
+                    ModuleHeaderArgument::Literal {
+                        value,
+                        range: (start..self.prev_end).into(),
+                    }
                 }
             };
             arguments.push(argument);
@@ -8200,14 +8266,20 @@ impl<'source> Parser<'source> {
         } else {
             self.expect_identifier(&["attribute name"])?
         };
-        let root = PathSegment { name: name.clone(), range: (root_start..self.prev_end).into() };
+        let root = PathSegment {
+            name: name.clone(),
+            range: (root_start..self.prev_end).into(),
+        };
         let mut members = Vec::new();
         while self.eat(&Token::Dot) {
             let member_start = self.cur_start();
             let member = self.expect_identifier(&["attribute member name"])?;
             name.push('.');
             name.push_str(&member);
-            members.push(PathSegment { name: member, range: (member_start..self.prev_end).into() });
+            members.push(PathSegment {
+                name: member,
+                range: (member_start..self.prev_end).into(),
+            });
         }
         let call = self.eat(&Token::LParen);
         let arguments = if call {
@@ -8224,7 +8296,12 @@ impl<'source> Parser<'source> {
                 None => AttrKind::User(name.clone()),
             }
         } else {
-            AttrKind::UserMember { name: name.clone(), root, members, call }
+            AttrKind::UserMember {
+                name: name.clone(),
+                root,
+                members,
+                call,
+            }
         };
         if matches!(kind, AttrKind::Builtin(_))
             && let Some(item) = arguments.iter().find(|item| !matches!(item, PackItem::Positional { .. }))

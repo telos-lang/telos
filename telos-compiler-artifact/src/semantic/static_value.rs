@@ -293,10 +293,7 @@ impl StaticValueGraphV1 {
             previous_tuple_lane = Some(lanes.tuple.0);
             let tuple = &self.tuples[lanes.tuple.0 as usize];
             let positional_len = usize::try_from(lanes.positional_len).map_err(|_| malformed("Tuple positional extent exceeds address space"))?;
-            if positional_len > tuple.len()
-                || lanes.labels.is_empty()
-                || lanes.labels.len() != tuple.len() - positional_len
-            {
+            if positional_len > tuple.len() || lanes.labels.is_empty() || lanes.labels.len() != tuple.len() - positional_len {
                 return Err(malformed("static Tuple lane shape disagrees with its flattened children"));
             }
             budget.collection::<ArtifactStaticSymbolId>(lanes.labels.len(), limits.max_semantic_entries_per_family)?;
@@ -1012,7 +1009,10 @@ impl StaticValueGraphV1 {
             variant_values,
             pack_backings,
             packs,
-            tuple_lanes: StaticTupleLaneRowsV1 { rows: tuple_lanes, present: true },
+            tuple_lanes: StaticTupleLaneRowsV1 {
+                rows: tuple_lanes,
+                present: true,
+            },
         };
         Ok(graph)
     }
@@ -1066,10 +1066,7 @@ impl StaticValueGraphV1 {
                             .into_boxed_slice();
                         let mut labeled = Vec::with_capacity(lanes.labels.len());
                         for (label, child) in lanes.labels.iter().zip(&tuple[positional_len..]) {
-                            let spelling = self
-                                .symbols
-                                .get(label.0 as usize)
-                                .ok_or_else(|| invalid("invalid Tuple label Symbol"))?;
+                            let spelling = self.symbols.get(label.0 as usize).ok_or_else(|| invalid("invalid Tuple label Symbol"))?;
                             labeled.push((spelling.as_str().into(), StaticValueNodeId(child.0)));
                         }
                         StaticValueNode::LabeledTuple {

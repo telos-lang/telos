@@ -87,27 +87,73 @@ impl PortableSendSiteKindV1 {
     }
 }
 
-/// Checked Tuple lookup with four independent recipe roots. A Closed key
-/// carries its signed integer bits. A Template key requires zero literal_bits
-/// and an authenticated static parameter load at the operand site.
-/// Expression is a callable-local semantic ordinal, not a source offset.
-/// Receiver slot zero denotes the hidden instance receiver of a canonical
-/// Tuple body; positive slots denote declared positional parameters. The
-/// full executable validator authenticates the semantic and installation
-/// authority of either producer.
+/// Canonical checked Tuple operation carried by executable schema V43+.
+/// V40-V42 rows are adapted in memory as SafeIntegerLookup.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PortableTupleOperationV1 {
+    SafeIntegerLookup,
+    SafeSymbolLookup,
+    RaisingIntegerLookup,
+    RaisingSymbolLookup,
+    RangeSlice,
+}
+
+impl PortableTupleOperationV1 {
+    fn tag(self) -> u8 {
+        match self {
+            Self::SafeIntegerLookup => 0,
+            Self::SafeSymbolLookup => 1,
+            Self::RaisingIntegerLookup => 2,
+            Self::RaisingSymbolLookup => 3,
+            Self::RangeSlice => 4,
+        }
+    }
+
+    fn from_tag(tag: u8) -> Result<Self, ArtifactError> {
+        match tag {
+            0 => Ok(Self::SafeIntegerLookup),
+            1 => Ok(Self::SafeSymbolLookup),
+            2 => Ok(Self::RaisingIntegerLookup),
+            3 => Ok(Self::RaisingSymbolLookup),
+            4 => Ok(Self::RangeSlice),
+            _ => Err(invalid("invalid checked Tuple operation tag")),
+        }
+    }
+}
+
+/// Exact integral Range key recipe roots for checked `RangeSlice` sites (V44+).
+/// Each present bound indexes `semantic_pool.exact_value_types` (exact `StaticInt`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PortableRangeKeyV1 {
+    pub lower: Option<u32>,
+    pub upper: Option<u32>,
+    pub upper_inclusive: bool,
+}
+
+/// Checked Tuple lookup with independent recipe roots. A legacy safe-Int key
+/// carries its signed integer bits before V42. V43 adds the exact operation
+/// and an optional exact Symbol spelling used by labeled lookup. V44 adds an
+/// optional exact Range key recipe used by `RangeSlice`.
+/// Expression is a callable-local semantic ordinal, not a source offset.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PortableTupleAtSiteV1 {
     pub expression: u32,
     pub receiver_slot: u32,
     pub literal_bits: u64,
     pub receiver: u32,
+    /// Exact Int key recipe root (equals `payload` for Symbol and `result` for RangeSlice).
     pub key: u32,
     pub payload: u32,
     pub result: u32,
+    pub operation: PortableTupleOperationV1,
+    /// Exact static Symbol spelling for labeled lookup.
+    pub key_symbol: Option<String>,
+    /// Exact integral Range bound recipes for `RangeSlice` (V44+).
+    pub key_range: Option<PortableRangeKeyV1>,
 }
 
 /// One send-site boundary row of a prototype.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PortableSendSiteV2 {
     /// Instruction index of the send opcode this row classifies.
     pub instruction: u32,
@@ -235,10 +281,7 @@ impl PortableCaseAnchorKindV1 {
                 out.write_u16(case_local);
                 out.write_u16(variant);
             }
-            Self::BindingInitialization {
-                binding,
-                producer_expression,
-            } => {
+            Self::BindingInitialization { binding, producer_expression } => {
                 out.write_u8(4);
                 out.write_u32(binding);
                 out.write_u32(producer_expression);
@@ -698,14 +741,51 @@ impl PortablePrototypeV1 {
                     }
                 }
                 if schema >= super::EXECUTABLE_SCHEMA_V40 {
-                    match site.tuple_at {
+                    match site.tuple_at.as_ref() {
                         None => out.write_u8(0),
                         Some(row) => {
                             out.write_u8(1);
                             out.write_u32(row.expression);
                             out.write_u32(row.receiver_slot);
-                            if schema < super::EXECUTABLE_SCHEMA_V42 { out.write_u64(row.literal_bits); }
-                            for root in [row.receiver, row.key, row.payload, row.result] { out.write_u32(root); }
+                            if schema < super::EXECUTABLE_SCHEMA_V42 {
+                                out.write_u64(row.literal_bits);
+                            }
+                            for root in [row.receiver, row.key, row.payload, row.result] {
+                                out.write_u32(root);
+                            }
+                            if schema >= super::EXECUTABLE_SCHEMA_V43 {
+                                out.write_u8(row.operation.tag());
+                                match row.key_symbol.as_deref() {
+                                    None => out.write_u8(0),
+                                    Some(symbol) => {
+                                        out.write_u8(1);
+                                        write_string(symbol, &mut out)?;
+                                    }
+                                }
+                            }
+                            if schema >= super::EXECUTABLE_SCHEMA_V44 {
+                                match row.key_range {
+                                    None => out.write_u8(0),
+                                    Some(range) => {
+                                        out.write_u8(1);
+                                        match range.lower {
+                                            None => out.write_u8(0),
+                                            Some(idx) => {
+                                                out.write_u8(1);
+                                                out.write_u32(idx);
+                                            }
+                                        }
+                                        match range.upper {
+                                            None => out.write_u8(0),
+                                            Some(idx) => {
+                                                out.write_u8(1);
+                                                out.write_u32(idx);
+                                            }
+                                        }
+                                        out.write_u8(u8::from(range.upper_inclusive));
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -935,18 +1015,69 @@ fn decode_inner(
             let tuple_at = if schema >= super::EXECUTABLE_SCHEMA_V40 {
                 match input.reader.read_u8()? {
                     0 => None,
-                    1 => Some(PortableTupleAtSiteV1 {
-                        expression: input.reader.read_u32()?,
-                        receiver_slot: input.reader.read_u32()?,
-                        literal_bits: if schema < super::EXECUTABLE_SCHEMA_V42 { input.reader.read_u64()? } else { 0 },
-                        receiver: input.reader.read_u32()?,
-                        key: input.reader.read_u32()?,
-                        payload: input.reader.read_u32()?,
-                        result: input.reader.read_u32()?,
-                    }),
+                    1 => {
+                        let expression = input.reader.read_u32()?;
+                        let receiver_slot = input.reader.read_u32()?;
+                        let literal_bits = if schema < super::EXECUTABLE_SCHEMA_V42 { input.reader.read_u64()? } else { 0 };
+                        let receiver = input.reader.read_u32()?;
+                        let key = input.reader.read_u32()?;
+                        let payload = input.reader.read_u32()?;
+                        let result = input.reader.read_u32()?;
+                        let (operation, key_symbol) = if schema >= super::EXECUTABLE_SCHEMA_V43 {
+                            let operation = PortableTupleOperationV1::from_tag(input.reader.read_u8()?)?;
+                            let key_symbol = match input.reader.read_u8()? {
+                                0 => None,
+                                1 => Some(read_string(&mut input, caps.max_string_bytes)?),
+                                _ => return Err(invalid("invalid checked Tuple Symbol key presence")),
+                            };
+                            (operation, key_symbol)
+                        } else {
+                            (PortableTupleOperationV1::SafeIntegerLookup, None)
+                        };
+                        let key_range = if schema >= super::EXECUTABLE_SCHEMA_V44 {
+                            match input.reader.read_u8()? {
+                                0 => None,
+                                1 => {
+                                    let lower = match input.reader.read_u8()? {
+                                        0 => None,
+                                        1 => Some(input.reader.read_u32()?),
+                                        _ => return Err(invalid("invalid checked Tuple Range lower presence")),
+                                    };
+                                    let upper = match input.reader.read_u8()? {
+                                        0 => None,
+                                        1 => Some(input.reader.read_u32()?),
+                                        _ => return Err(invalid("invalid checked Tuple Range upper presence")),
+                                    };
+                                    let upper_inclusive = match input.reader.read_u8()? {
+                                        0 => false,
+                                        1 => true,
+                                        _ => return Err(invalid("invalid checked Tuple Range inclusive flag")),
+                                    };
+                                    Some(PortableRangeKeyV1 { lower, upper, upper_inclusive })
+                                }
+                                _ => return Err(invalid("invalid checked Tuple Range key presence")),
+                            }
+                        } else {
+                            None
+                        };
+                        Some(PortableTupleAtSiteV1 {
+                            expression,
+                            receiver_slot,
+                            literal_bits,
+                            receiver,
+                            key,
+                            payload,
+                            result,
+                            operation,
+                            key_symbol,
+                            key_range,
+                        })
+                    }
                     _ => return Err(invalid("invalid checked Tuple at site presence")),
                 }
-            } else { None };
+            } else {
+                None
+            };
             sites.push(PortableSendSiteV2 {
                 instruction,
                 kind,
@@ -1138,8 +1269,7 @@ fn instruction_accepts_case_anchor(anchor: &PortableCaseProvenanceAnchorV1, inst
 
 fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1, schema: u32) -> Result<(), ArtifactError> {
     if row.code.iter().any(|op| matches!(op, PortableInstructionV1::GetTupleSlot { .. }))
-        && (schema < super::EXECUTABLE_SCHEMA_V41
-            || schema < super::EXECUTABLE_SCHEMA_V42 && !matches!(row.owner, PrototypeOwnerV1::Callable { .. }))
+        && (schema < super::EXECUTABLE_SCHEMA_V41 || schema < super::EXECUTABLE_SCHEMA_V42 && !matches!(row.owner, PrototypeOwnerV1::Callable { .. }))
     {
         return Err(invalid("Tuple projection requires callable-owned schema 41"));
     }
@@ -1179,7 +1309,7 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1,
         return Err(invalid("prototype send-site contract is attached to a non-send instruction"));
     }
     for site in &row.send_sites {
-        if let Some(at) = site.tuple_at {
+        if let Some(at) = site.tuple_at.as_ref() {
             // This is only a structural admission profile. The semantic
             // validator separately proves the exact receiver expression,
             // covering implementation binder, and callable installation.
@@ -1196,15 +1326,40 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1,
                         && owner.module.path.len() == 1 && owner.module.path[0].as_ref() == "tuple"
                         && owner.path.len() == 1 && owner.path[0].as_ref() == "Tuple"))
                 && matches!(row.code.first(), Some(PortableInstructionV1::GetSelf {}));
+            let operation_shape = match at.operation {
+                PortableTupleOperationV1::SafeIntegerLookup => at.key_symbol.is_none() && at.key_range.is_none(),
+                PortableTupleOperationV1::RaisingIntegerLookup => schema >= super::EXECUTABLE_SCHEMA_V43 && at.key_symbol.is_none() && at.key_range.is_none(),
+                PortableTupleOperationV1::SafeSymbolLookup | PortableTupleOperationV1::RaisingSymbolLookup => {
+                    schema >= super::EXECUTABLE_SCHEMA_V43 && at.key_symbol.is_some() && at.key_range.is_none() && at.key == at.payload && at.literal_bits == 0
+                }
+                PortableTupleOperationV1::RangeSlice => {
+                    schema >= super::EXECUTABLE_SCHEMA_V44
+                        && at.key_symbol.is_none()
+                        && at.key_range.is_some_and(|r| !r.upper_inclusive || r.upper.is_some())
+                        && at.payload == at.result
+                        && at.key == at.result
+                        && at.literal_bits == 0
+                }
+            };
             if schema < super::EXECUTABLE_SCHEMA_V40
                 || schema < super::EXECUTABLE_SCHEMA_V42 && (!matches!(row.owner, PrototypeOwnerV1::Callable { .. }) || at.receiver_slot == u32::MAX)
+                || !operation_shape
                 || site.kind != PortableSendSiteKindV1::Proven
-                || site.proven_arguments.is_none() || site.proven_result.is_none()
+                || site.proven_arguments.is_none()
+                || site.proven_result.is_none()
                 || site.caller_surface.is_none()
                 || (at.receiver_slot == 0 && !instance_receiver)
-                || !matches!(row.code.get(site.instruction as usize),
-                    Some(PortableInstructionV1::Invoke { operand0: 1, .. } | PortableInstructionV1::InvokeSpecialized { operand0: 1, .. }))
-            { return Err(invalid(format!("invalid checked Tuple at site profile: schema={schema} owner={:?} site={site:?} instruction={:?}", row.owner, row.code.get(site.instruction as usize)))); }
+                || !matches!(
+                    row.code.get(site.instruction as usize),
+                    Some(PortableInstructionV1::Invoke { operand0: 1, .. } | PortableInstructionV1::InvokeSpecialized { operand0: 1, .. })
+                )
+            {
+                return Err(invalid(format!(
+                    "invalid checked Tuple at site profile: schema={schema} owner={:?} site={site:?} instruction={:?}",
+                    row.owner,
+                    row.code.get(site.instruction as usize)
+                )));
+            }
         }
     }
     if row.send_sites.windows(2).any(|pair| pair[0].instruction >= pair[1].instruction) {
@@ -1399,7 +1554,10 @@ mod tests {
         let callable = StableCallableRef {
             owner: StableCallableOwnerRef::Declaration(StableDeclarationRef {
                 module: StableModuleRef {
-                    project: StableProjectRef::Builtin { namespace: "universe".into(), version: "0.1.0".into() },
+                    project: StableProjectRef::Builtin {
+                        namespace: "universe".into(),
+                        version: "0.1.0".into(),
+                    },
                     path: Box::new(["tuple".into()]),
                 },
                 path: Box::new(["Tuple".into()]),
@@ -1420,7 +1578,11 @@ mod tests {
             max_slots: 3,
             arity: 0,
             upvalues: vec![],
-            parameters: ParameterShapeV1 { fixed_positionals: 0, fixed_labels: vec![], rest: None },
+            parameters: ParameterShapeV1 {
+                fixed_positionals: 0,
+                fixed_labels: vec![],
+                rest: None,
+            },
             name: "first".into(),
             local_names: vec![],
             source: SourceMapId(0),
@@ -1433,8 +1595,16 @@ mod tests {
                 proven_arguments: Some(1),
                 proven_result: Some(2),
                 tuple_at: Some(PortableTupleAtSiteV1 {
-                    expression: 0, receiver_slot: 0, literal_bits: 0,
-                    receiver: 3, key: 4, payload: 5, result: 6,
+                    expression: 0,
+                    receiver_slot: 0,
+                    literal_bits: 0,
+                    receiver: 3,
+                    key: 4,
+                    payload: 5,
+                    result: 6,
+                    operation: PortableTupleOperationV1::SafeIntegerLookup,
+                    key_symbol: None,
+                    key_range: None,
                 }),
             }],
             proxy_creation_sites: vec![],
@@ -1452,7 +1622,9 @@ mod tests {
             match mutation {
                 0 => {
                     let mut forged = callable.clone();
-                    let StableCallableOwnerRef::Declaration(owner) = &mut forged.owner else { unreachable!() };
+                    let StableCallableOwnerRef::Declaration(owner) = &mut forged.owner else {
+                        unreachable!()
+                    };
                     owner.path = Box::new(["Other".into()]);
                     hostile.owner = PrototypeOwnerV1::Callable { callable: forged };
                 }

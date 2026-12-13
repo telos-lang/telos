@@ -3379,21 +3379,35 @@ fn associated_variant_family_executes_from_source_denied_provider() {
     let scratch = tempfile::tempdir().expect("scratch directory");
     let universe = full_universe(&limits, scratch.path());
     let root = scratch.path().join("packages");
-    let provider = package(&root, "choices", &[], &[
-        (".telos", "expose .main\n"),
-        ("main.telos", r#"
+    let provider = package(
+        &root,
+        "choices",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
 data Choice<T> {
   Some(_ value: T)
   None
 }
 export Choice
-"#),
-    ]);
+"#,
+            ),
+        ],
+    );
     let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("publish exact variant constructor authority");
     std::fs::remove_dir_all(provider.join("src")).expect("deny provider sources");
-    let consumer = package(&root, "consumer", &["choices"], &[
-        (".telos", "expose .main\n"),
-        ("main.telos", r#"
+    let consumer = package(
+        &root,
+        "consumer",
+        &["choices"],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
 from choices.main import Choice
 fn run() -> Int {
   let some = &Choice<Int>::Some(_)
@@ -3407,8 +3421,10 @@ fn run() -> Int {
   }
 }
 System.print(run())
-"#),
-    ]);
+"#,
+            ),
+        ],
+    );
     let artifact = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
         .expect("publish imported variant family capture without provider source");
     // Ensure a legacy executable schema cannot carry the new tagged targets,
@@ -3418,19 +3434,37 @@ System.print(run())
     use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28};
     let caps = ExecutableImageLimitsV1::default();
     let container = TeloscContainerView::parse(&artifact.bytes, &limits).unwrap();
-    let image = ExecutableImageV1::decode(container.require_section(SectionKind::Executable).unwrap(), &limits, &caps,
-        &mut telos_type_meta::allocation::AllocationBudget::new(64 * 1024 * 1024)).unwrap();
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).unwrap(),
+        &limits,
+        &caps,
+        &mut telos_type_meta::allocation::AllocationBudget::new(64 * 1024 * 1024),
+    )
+    .unwrap();
     assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V28);
     assert!(image.requires_executable_schema_v28());
     let mut legacy = image.clone();
     legacy.compatibility.executable_schema = EXECUTABLE_SCHEMA_V27;
     assert!(legacy.validate_structure(&caps).unwrap_err().to_string().contains("schema 28"));
     let mut broken = image.clone();
-    let entry = broken.semantic_pools.iter_mut().flat_map(|pool| &mut pool.family_descriptors).flat_map(|desc| &mut desc.entries)
-        .find(|entry| matches!(&entry.target, PortableFamilyTargetV1::SpecializedSingleton { .. })).expect("specialized singleton target");
-    let PortableFamilyTargetV1::SpecializedSingleton { construction, .. } = &mut entry.target else { unreachable!() };
+    let entry = broken
+        .semantic_pools
+        .iter_mut()
+        .flat_map(|pool| &mut pool.family_descriptors)
+        .flat_map(|desc| &mut desc.entries)
+        .find(|entry| matches!(&entry.target, PortableFamilyTargetV1::SpecializedSingleton { .. }))
+        .expect("specialized singleton target");
+    let PortableFamilyTargetV1::SpecializedSingleton { construction, .. } = &mut entry.target else {
+        unreachable!()
+    };
     *construction = u32::MAX;
-    assert!(broken.validate_structure(&caps).unwrap_err().to_string().contains("family variant construction reference"));
+    assert!(
+        broken
+            .validate_structure(&caps)
+            .unwrap_err()
+            .to_string()
+            .contains("family variant construction reference")
+    );
     std::fs::remove_dir_all(consumer.join("src")).expect("deny consumer sources");
     let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
         .expect("authenticate source-denied variant constructor authority");
@@ -3448,7 +3482,15 @@ fn specialized_static_data_getters_execute_from_source_denied_artifact() {
     let scratch = tempfile::tempdir().unwrap();
     let universe = full_universe(&limits, scratch.path());
     let root = scratch.path().join("packages");
-    let provider = package(&root, "indexedgetter", &[], &[(".telos", "expose .main\n"), ("main.telos", r#"
+    let provider = package(
+        &root,
+        "indexedgetter",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
 const data Currency { USD EUR }
 const data Amount<C: Currency>(_ minorUnits: Int)
 const data Quote<C: Currency>(_ net: Amount<C>, _ tax: Amount<C>)
@@ -3458,7 +3500,10 @@ const alias = getter
 System.print(getter.value.minorUnits)
 System.print(alias.get().minorUnits)
 System.print(alias === getter)
-"#)]);
+"#,
+            ),
+        ],
+    );
     let built = build_full_package_telosc(&provider, &universe, &[], &limits).expect("certify specialized getter artifact");
     std::fs::remove_dir_all(provider.join("src")).unwrap();
     let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).expect("load specialized getter without source");
@@ -3486,7 +3531,9 @@ fn variant_constructor_evidence_survives_source_denied_load() {
         &[],
         &[
             (".telos", "expose .main\n"),
-            ("main.telos", r#"
+            (
+                "main.telos",
+                r#"
 trait Marker { marked -> Int }
 data Marked(_ value: Int)
 impl Marker for Marked { marked -> Int = self.value }
@@ -3504,7 +3551,8 @@ fn immediateMatch() -> Int {
 let first = exact()
 let second = Build.forwarded(Marked(7))
 System.print(immediateMatch())
-"#),
+"#,
+            ),
         ],
     );
     let built = build_full_package_telosc(&provider, &universe, &[], &limits).expect("publish constrained construction");
@@ -3514,23 +3562,40 @@ System.print(immediateMatch())
         &limits,
         &caps,
         &mut telos_type_meta::allocation::AllocationBudget::new(64 * 1024 * 1024),
-    ).unwrap();
+    )
+    .unwrap();
     assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V29);
     assert!(image.requires_executable_schema_v29());
-    let constructor_sites = image.prototypes.iter().flat_map(|prototype| {
-        prototype.resolved_call_environments.iter().filter(|site| {
-            matches!(prototype.code.get(site.instruction as usize), Some(PortableInstructionV1::ConstructVariant { .. }))
+    let constructor_sites = image
+        .prototypes
+        .iter()
+        .flat_map(|prototype| {
+            prototype.resolved_call_environments.iter().filter(|site| {
+                matches!(
+                    prototype.code.get(site.instruction as usize),
+                    Some(PortableInstructionV1::ConstructVariant { .. })
+                )
+            })
         })
-    }).count();
-    assert_eq!(constructor_sites, 3, "the construction immediately consumed by a match must retain its evidence");
+        .count();
+    assert_eq!(
+        constructor_sites, 3,
+        "the construction immediately consumed by a match must retain its evidence"
+    );
     let mut wrong_owner = image.clone();
-    let (pool, recipe) = wrong_owner.prototypes.iter().find_map(|prototype| {
-        prototype.resolved_call_environments.iter().find_map(|site| {
-            matches!(prototype.code.get(site.instruction as usize),
-                Some(PortableInstructionV1::ConstructVariant { .. }))
+    let (pool, recipe) = wrong_owner
+        .prototypes
+        .iter()
+        .find_map(|prototype| {
+            prototype.resolved_call_environments.iter().find_map(|site| {
+                matches!(
+                    prototype.code.get(site.instruction as usize),
+                    Some(PortableInstructionV1::ConstructVariant { .. })
+                )
                 .then_some((prototype.semantics.0 as usize, site.environment as usize))
+            })
         })
-    }).expect("case-construction recipe");
+        .expect("case-construction recipe");
     wrong_owner.semantic_pools[pool].call_environments[recipe].callable.side = telos_type_meta::identity::StableDispatchSide::Instance;
     assert!(wrong_owner.validate_structure(&caps).unwrap_err().to_string().contains("wrong owner"));
 
@@ -3553,9 +3618,15 @@ fn source_case_ordering_cannot_be_exported_as_caller_slot_dispatch() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
     let universe = full_universe(&limits, scratch.path());
-    let provider = package(scratch.path(), "caseorder", &[], &[
-        (".telos", "expose .main\n"),
-        ("main.telos", r#"
+    let provider = package(
+        scratch.path(),
+        "caseorder",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
 trait OrdLike { >(_ other: Self) -> Bool }
 data Price(_ amount: Int)
 impl OrdLike for Price { >(_ other: Price) -> Bool = self.amount > other.amount }
@@ -3568,15 +3639,19 @@ fn greater(_ comparison: Comparison) -> Bool {
     }
 }
 System.print(greater(Comparison::Greater(Price(3), Price(1))))
-"#),
-    ]);
+"#,
+            ),
+        ],
+    );
     let result = build_full_package_telosc(&provider, &universe, &[], &limits);
     let error = match result {
         Ok(_) => panic!("package must not silently export an unauthenticated case witness read"),
         Err(error) => error,
     };
     assert!(
-        error.to_string().contains("portable case-trait site and operand provenance validation is not yet enabled"),
+        error
+            .to_string()
+            .contains("portable case-trait site and operand provenance validation is not yet enabled"),
         "{error}"
     );
 }
@@ -3588,8 +3663,14 @@ fn stable_tuple_ordered_membership_executes_from_source_denied_package_chain() {
     let universe = full_universe(&limits, scratch.path());
     let root = scratch.path().join("packages");
     let provider = package(
-        &root, "stabletupleprovider", &[],
-        &[(".telos", "expose .main\n"), ("main.telos", r#"
+        &root,
+        "stabletupleprovider",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
 export type Row = (Int, *: String, name: Symbol, **: Bool)
 class Kernel {
     Self.admit(_ value: Any) -> Bool { value is Row }
@@ -3597,13 +3678,21 @@ class Kernel {
     Self.empty(_ value: (*: Never, **: Never)) -> () { value }
 }
 export Kernel
-"#)],
+"#,
+            ),
+        ],
     );
     let artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("publish ordered open Tuple contract");
     std::fs::remove_dir_all(provider.join("src")).unwrap();
     let consumer = package(
-        &root, "stabletupleconsumer", &["stabletupleprovider"],
-        &[(".telos", "expose .main\n"), ("main.telos", r#"
+        &root,
+        "stabletupleconsumer",
+        &["stabletupleprovider"],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
 from stabletupleprovider.main import Row, Kernel
 System.print(Kernel.admit((1, name: #n)))
 System.print(Kernel.admit((1, "ok", name: #n, ready: true)))
@@ -3612,10 +3701,12 @@ System.print(Kernel.admit((1, 2, name: #n)))
 System.print(Kernel.admit((1,)))
 System.print(Kernel.admit(Kernel.keep((7, "base", name: #key))))
 System.print(Kernel.empty(()) is ())
-"#)],
+"#,
+            ),
+        ],
     );
-    let built = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&artifact.bytes), &limits)
-        .expect("compile consumer over source-denied provider");
+    let built =
+        build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&artifact.bytes), &limits).expect("compile consumer over source-denied provider");
     std::fs::remove_dir_all(consumer.join("src")).unwrap();
     assert!(!provider.join("src").exists() && !consumer.join("src").exists());
     let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, std::slice::from_ref(&artifact.bytes), &limits)
@@ -3635,23 +3726,39 @@ fn stable_tuple_static_key_demand_reuses_source_denied_constant_owner() {
     let universe = full_universe(&limits, scratch.path());
     let root = scratch.path().join("packages");
     let provider = package(
-        &root, "tuplekeyprovider", &[],
-        &[(".telos", "expose .main\n"), ("main.telos", r#"
+        &root,
+        "tuplekeyprovider",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
 const Key: Symbol = #token
 export Key
-"#)],
+"#,
+            ),
+        ],
     );
     let artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("publish static Symbol key");
     std::fs::remove_dir_all(provider.join("src")).unwrap();
     let consumer = package(
-        &root, "tuplekeyconsumer", &["tuplekeyprovider"],
-        &[(".telos", "expose .main\n"), ("main.telos", r#"
+        &root,
+        "tuplekeyconsumer",
+        &["tuplekeyprovider"],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
 from tuplekeyprovider.main import Key
 class Kernel {
     Self.read(_ row: { [Key]: Int }) -> Int { row.token }
 }
 System.print(Kernel.read({token: 7}))
-"#)],
+"#,
+            ),
+        ],
     );
     let built = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&artifact.bytes), &limits)
         .expect("project exact imported key while forming callable signature");
@@ -3674,34 +3781,51 @@ fn stable_tuple_static_key_demand_executes_source_denied_definition_chain() {
     let universe = full_universe(&limits, scratch.path());
     let root = scratch.path().join("packages");
     let provider = package(
-        &root, "tupledefprovider", &[],
-        &[(".telos", "expose .main\n"), ("main.telos", r#"
+        &root,
+        "tupledefprovider",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
 const Base: Symbol = #token
 type Inner: Symbol = Base
 type Outer: Symbol = Inner<>
 export Base
 export Inner
 export Outer
-"#)],
+"#,
+            ),
+        ],
     );
-    let artifact = build_full_package_telosc(&provider, &universe, &[], &limits)
-        .expect("publish canonical nested static definitions");
+    let artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("publish canonical nested static definitions");
     let world = semantic_world(&artifact.bytes, &limits);
-    assert!(world.static_definitions.iter().any(|definition| {
-        definition.id.path.last().is_some_and(|name| name.as_ref() == "Outer")
-            && !definition.canonical_program.applications.is_empty()
-    }), "provider must carry executable nested application authority");
+    assert!(
+        world.static_definitions.iter().any(|definition| {
+            definition.id.path.last().is_some_and(|name| name.as_ref() == "Outer") && !definition.canonical_program.applications.is_empty()
+        }),
+        "provider must carry executable nested application authority"
+    );
     std::fs::remove_dir_all(provider.join("src")).unwrap();
     let consumer = package(
-        &root, "tupledefconsumer", &["tupledefprovider"],
-        &[(".telos", "expose .main\n"), ("main.telos", r#"
+        &root,
+        "tupledefconsumer",
+        &["tupledefprovider"],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
 from tupledefprovider.main import Outer
 const Key: Symbol = Outer<>
 class Kernel {
     Self.read(_ row: { [Key]: Int }) -> Int { row.token }
 }
 System.print(Kernel.read({token: 7}))
-"#)],
+"#,
+            ),
+        ],
     );
     let built = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&artifact.bytes), &limits)
         .expect("acquire imported definition chain during early static-key demand");

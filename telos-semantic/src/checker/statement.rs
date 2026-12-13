@@ -223,14 +223,8 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                             )
                             .with_help("specialize the operation without a runtime for loop, or wait for canonical static-row iteration lowering"),
                         );
-                        let invalidity = cause
-                            .map(CausalInvalidity::One)
-                            .unwrap_or(CausalInvalidity::Clean);
-                        (
-                            TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause),
-                            invalidity,
-                            None,
-                        )
+                        let invalidity = cause.map(CausalInvalidity::One).unwrap_or(CausalInvalidity::Clean);
+                        (TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause), invalidity, None)
                     }
                     crate::checker::context::EvaluationPhase::Runtime => match &iter_typed.knowledge {
                         TypeKnowledge::Known(evidence) => {
@@ -325,15 +319,12 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                         source_expression,
                         static_iteration_path: step_ctx.static_iteration_path.clone(),
                     };
-                    if let Err(err) = step_ctx.control.grant_finite_iteration_steps(
-                        grant_key,
-                        exact_items.len(),
-                        STATIC_ITERATION_STEPS_PER_ITEM,
-                    ) {
+                    if let Err(err) = step_ctx
+                        .control
+                        .grant_finite_iteration_steps(grant_key, exact_items.len(), STATIC_ITERATION_STEPS_PER_ITEM)
+                    {
                         let status = match err {
-                            crate::checker::context::FiniteGrantError::Cancelled => {
-                                crate::checker::analysis::AnalysisStatus::Cancelled
-                            }
+                            crate::checker::context::FiniteGrantError::Cancelled => crate::checker::analysis::AnalysisStatus::Cancelled,
                             crate::checker::context::FiniteGrantError::BudgetExceeded(report) => {
                                 crate::checker::analysis::AnalysisStatus::BudgetExceeded(report)
                             }
@@ -344,10 +335,8 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                                 let incident = step_ctx.record_internal_incident(
                                     crate::checker::InternalSemanticIncidentKind::RelationInvariantViolation,
                                     crate::checker::InternalSemanticIncidentDetails::Message {
-                                        message: format!(
-                                            "finite iteration grant extent mismatch: recorded {recorded_steps}, requested {requested_steps}"
-                                        )
-                                        .into_boxed_str(),
+                                        message: format!("finite iteration grant extent mismatch: recorded {recorded_steps}, requested {requested_steps}")
+                                            .into_boxed_str(),
                                     },
                                     Some(for_stmt.range),
                                 );
@@ -1025,10 +1014,7 @@ fn checked_case_result_binding(
     }
 
     let producer = initializer.expression_id?;
-    let (match_expression, arm_index, case) = ctx
-        .active_case_witness
-        .as_ref()?
-        .transfer_subject(ctx.closure_capture_depth())?;
+    let (match_expression, arm_index, case) = ctx.active_case_witness.as_ref()?.transfer_subject(ctx.closure_capture_depth())?;
     if match_expression.owner != producer.owner {
         return None;
     }
@@ -1125,10 +1111,7 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
         } else {
             analyze_expression(ctx, expr, &expected_init)
         };
-        (
-            val_typed,
-            crate::checker::flow::InitializationState::DefinitelyInitialized,
-        )
+        (val_typed, crate::checker::flow::InitializationState::DefinitelyInitialized)
     } else {
         if binding.kind.requires_initializer() || !matches!(binding.pattern, Pattern::Name { .. }) {
             let message = if matches!(binding.pattern, Pattern::Name { .. }) {
@@ -1444,15 +1427,7 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
         val_typed.local_type.clone(),
     );
     if let Some(binding_id) = inserted_binding
-        && let Some(relation) = checked_case_result_binding(
-            ctx,
-            binding,
-            binding_id,
-            init_state,
-            &final_bound_knowledge,
-            &val_typed,
-            causal_invalidity,
-        )
+        && let Some(relation) = checked_case_result_binding(ctx, binding, binding_id, init_state, &final_bound_knowledge, &val_typed, causal_invalidity)
     {
         ctx.publish_checked_case_result_binding(relation);
     }

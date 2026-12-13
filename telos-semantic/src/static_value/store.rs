@@ -735,7 +735,10 @@ impl StaticValueStore {
         };
         let shared_value = shared_frozen
             && (self.values.ptr_eq(&source.values)
-                || self.frozen.as_ref().is_some_and(|prefix| (reference.value_id().raw() as usize) < prefix.values.len()));
+                || self
+                    .frozen
+                    .as_ref()
+                    .is_some_and(|prefix| (reference.value_id().raw() as usize) < prefix.values.len()));
         if reference.store == self.id && shared_value {
             self.get(reference)?;
             return Ok(reference);
@@ -793,12 +796,20 @@ impl StaticValueStore {
                 }
                 StaticValueData::Data(id) => {
                     let data = source.get_data(*id)?;
-                    let components = data.components.iter().map(|(id, value)| Ok((id.clone(), child(*value)?))).collect::<Result<Vec<_>, StaticValueStoreError>>()?;
+                    let components = data
+                        .components
+                        .iter()
+                        .map(|(id, value)| Ok((id.clone(), child(*value)?)))
+                        .collect::<Result<Vec<_>, StaticValueStoreError>>()?;
                     staging.intern_data_reconstructed(data.owner.clone(), data.constructor.clone(), data.result_type, components)?
                 }
                 StaticValueData::Variant(id) => {
                     let data = source.get_variant(*id)?;
-                    let fields = data.fields.iter().map(|(id, value)| Ok((id.clone(), child(*value)?))).collect::<Result<Vec<_>, StaticValueStoreError>>()?;
+                    let fields = data
+                        .fields
+                        .iter()
+                        .map(|(id, value)| Ok((id.clone(), child(*value)?)))
+                        .collect::<Result<Vec<_>, StaticValueStoreError>>()?;
                     staging.intern_variant_reconstructed(data.variant.clone(), data.result_type, fields)?
                 }
                 StaticValueData::BoundFamily(family) => {
@@ -809,10 +820,15 @@ impl StaticValueStore {
                 StaticValueData::Pack(id) => {
                     let (slice, backing) = source.get_pack(*id)?;
                     let positionals = backing.positionals.iter().copied().map(child).collect::<Result<Vec<_>, _>>()?;
-                    let labeled = backing.labels.iter().zip(backing.labeled_values.iter()).map(|(label, value)| {
-                        let spelling = source.get_symbol(*label).ok_or(StaticValueStoreError::UnknownValue(label.0))?;
-                        Ok((staging.intern_symbol_id(spelling), child(*value)?))
-                    }).collect::<Result<Vec<_>, StaticValueStoreError>>()?;
+                    let labeled = backing
+                        .labels
+                        .iter()
+                        .zip(backing.labeled_values.iter())
+                        .map(|(label, value)| {
+                            let spelling = source.get_symbol(*label).ok_or(StaticValueStoreError::UnknownValue(label.0))?;
+                            Ok((staging.intern_symbol_id(spelling), child(*value)?))
+                        })
+                        .collect::<Result<Vec<_>, StaticValueStoreError>>()?;
                     let pack = staging.intern_pack(positionals, labeled)?;
                     staging.intern_pack_slice(pack, slice.positional_start, slice.positional_len, slice.labeled_start, slice.labeled_len)?
                 }
@@ -832,7 +848,10 @@ impl StaticValueStore {
             };
             imported.insert(current.value_id(), result);
         }
-        let result = imported.get(&reference.value_id()).copied().ok_or(StaticValueStoreError::UnknownValue(reference.value_id().raw()))?;
+        let result = imported
+            .get(&reference.value_id())
+            .copied()
+            .ok_or(StaticValueStoreError::UnknownValue(reference.value_id().raw()))?;
         check()?;
         *self = staging;
         Ok(result)
@@ -1290,9 +1309,7 @@ impl StaticValueStore {
             if index < frozen.tuples.len() {
                 return Ok(&frozen.tuples[index]);
             }
-            self.tuples
-                .get(index - frozen.tuples.len())
-                .ok_or(StaticValueStoreError::UnknownValue(id.0))
+            self.tuples.get(index - frozen.tuples.len()).ok_or(StaticValueStoreError::UnknownValue(id.0))
         } else {
             self.tuples.get(index).ok_or(StaticValueStoreError::UnknownValue(id.0))
         }
@@ -1792,7 +1809,7 @@ impl StaticValueStore {
             StaticValueData::Tuple(tuple) => {
                 let tuple = self.get_tuple_data(*tuple)?;
                 values(&mut tuple.positionals.iter().copied().chain(tuple.labeled_values.iter().copied()))
-            },
+            }
             StaticValueData::Sequence(sequence) => {
                 let sequence = self.get_sequence(*sequence)?;
                 let mut edges = values(&mut sequence.elements.iter().copied());
@@ -2826,20 +2843,34 @@ mod persistent_root_tests {
         let other = destination.intern_int(12);
         assert_eq!(expected, other);
         let mut charged = 0;
-        let imported = destination.import_value_metered(&source, expected, |_, _| {
-            charged += 1;
-            Ok::<_, StaticValueStoreError>(())
-        }, || Ok(())).unwrap();
+        let imported = destination
+            .import_value_metered(
+                &source,
+                expected,
+                |_, _| {
+                    charged += 1;
+                    Ok::<_, StaticValueStoreError>(())
+                },
+                || Ok(()),
+            )
+            .unwrap();
         assert_eq!(charged, 1);
         assert_ne!(imported, other);
         assert_eq!(destination.get(imported).unwrap(), source.get(expected).unwrap());
 
         let shared = destination.clone();
         charged = 0;
-        let reused = destination.import_value_metered(&shared, imported, |_, _| {
-            charged += 1;
-            Ok::<_, StaticValueStoreError>(())
-        }, || Ok(())).unwrap();
+        let reused = destination
+            .import_value_metered(
+                &shared,
+                imported,
+                |_, _| {
+                    charged += 1;
+                    Ok::<_, StaticValueStoreError>(())
+                },
+                || Ok(()),
+            )
+            .unwrap();
         assert_eq!(reused, imported);
         assert_eq!(charged, 0);
     }
@@ -2857,16 +2888,25 @@ mod persistent_root_tests {
         let second = source.intern_int(8);
         let failure_root = source.intern_tuple(vec![leaf, second]).unwrap();
         let mut visits = 0;
-        let failed = destination.import_value_metered(&source, failure_root, |_, _| {
-            visits += 1;
-            if visits == 3 { Err(StaticValueStoreError::NotATypeArgument) } else { Ok(()) }
-        }, || Ok(()));
+        let failed = destination.import_value_metered(
+            &source,
+            failure_root,
+            |_, _| {
+                visits += 1;
+                if visits == 3 { Err(StaticValueStoreError::NotATypeArgument) } else { Ok(()) }
+            },
+            || Ok(()),
+        );
         assert!(matches!(failed, Err(StaticValueStoreError::NotATypeArgument)));
         assert_eq!(destination.len(), before);
 
-        let mut imported = destination.import_value_metered(&source, root, |_, _| Ok::<_, StaticValueStoreError>(()), || Ok(())).unwrap();
+        let mut imported = destination
+            .import_value_metered(&source, root, |_, _| Ok::<_, StaticValueStoreError>(()), || Ok(()))
+            .unwrap();
         for _ in 0..512 {
-            let StaticValueData::Tuple(id) = destination.get(imported).unwrap() else { panic!("expected tuple") };
+            let StaticValueData::Tuple(id) = destination.get(imported).unwrap() else {
+                panic!("expected tuple")
+            };
             imported = destination.get_tuple(*id).unwrap()[0];
         }
         assert_eq!(destination.get(imported).unwrap(), source.get(leaf).unwrap());
@@ -2885,16 +2925,27 @@ mod persistent_root_tests {
         let selector = telos_common::selector::Selector::try_decode_exact("Box(_)").unwrap();
         let variant = VariantId::new(owner, selector);
         let result_type = crate::types::TypeStore::new().any();
-        let value = source.intern_variant_reconstructed(variant.clone(), result_type, vec![(VariantFieldId::new(variant.clone(), 0), view)]).unwrap();
+        let value = source
+            .intern_variant_reconstructed(variant.clone(), result_type, vec![(VariantFieldId::new(variant.clone(), 0), view)])
+            .unwrap();
         let mut destination = StaticValueStore::new();
-        let imported = destination.import_value_metered(&source, value, |_, _| Ok::<_, StaticValueStoreError>(()), || Ok(())).unwrap();
-        let StaticValueData::Variant(id) = destination.get(imported).unwrap() else { panic!("expected variant") };
+        let imported = destination
+            .import_value_metered(&source, value, |_, _| Ok::<_, StaticValueStoreError>(()), || Ok(()))
+            .unwrap();
+        let StaticValueData::Variant(id) = destination.get(imported).unwrap() else {
+            panic!("expected variant")
+        };
         let data = destination.get_variant(*id).unwrap();
         assert_eq!(data.variant, variant);
         assert_eq!(data.result_type, result_type);
-        let StaticValueData::Pack(id) = destination.get(data.fields[0].1).unwrap() else { panic!("expected pack") };
+        let StaticValueData::Pack(id) = destination.get(data.fields[0].1).unwrap() else {
+            panic!("expected pack")
+        };
         let (slice, backing) = destination.get_pack(*id).unwrap();
-        assert_eq!((slice.positional_start, slice.positional_len, slice.labeled_start, slice.labeled_len), (1, 1, 0, 1));
+        assert_eq!(
+            (slice.positional_start, slice.positional_len, slice.labeled_start, slice.labeled_len),
+            (1, 1, 0, 1)
+        );
         assert_eq!(destination.get(backing.positionals[1]).unwrap(), source.get(second).unwrap());
         assert_eq!(destination.get_symbol(backing.labels[0]), Some("tag"));
         let rejected = destination.import_value_metered(&source, view, |_, _| Ok::<_, StaticValueStoreError>(()), || Ok(()));

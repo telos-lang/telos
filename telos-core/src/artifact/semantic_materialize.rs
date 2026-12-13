@@ -327,9 +327,10 @@ impl<'a> SemanticPoolRelocator<'a> {
             let authority = runtime_intrinsic_authority(&row.authority);
             let (native_key, wrapper_certificate) = match (&row.native_anchor, &row.authority) {
                 (Some(anchor_id), portable::PortableRuntimeIntrinsicAuthorityV1::ExactCallable) => {
-                    let anchor = self.native_anchors.get(anchor_id.0 as usize).ok_or_else(|| {
-                        internal(format!("runtime intrinsic native anchor {} is out of bounds", anchor_id.0))
-                    })?;
+                    let anchor = self
+                        .native_anchors
+                        .get(anchor_id.0 as usize)
+                        .ok_or_else(|| internal(format!("runtime intrinsic native anchor {} is out of bounds", anchor_id.0)))?;
                     let key = telos_native_surface::NATIVE_SURFACE_CATALOG
                         .iter()
                         .map(|record| record.surface.key)
@@ -343,9 +344,7 @@ impl<'a> SemanticPoolRelocator<'a> {
                     (Some(key), None)
                 }
                 (Some(_), portable::PortableRuntimeIntrinsicAuthorityV1::CertifiedWrapper { .. }) => {
-                    return Err(internal(
-                        "runtime intrinsic site with CertifiedWrapper authority must not carry native_anchor",
-                    ));
+                    return Err(internal("runtime intrinsic site with CertifiedWrapper authority must not carry native_anchor"));
                 }
                 (None, portable::PortableRuntimeIntrinsicAuthorityV1::ExactCallable) => {
                     if !self.native_anchors.is_empty() {
@@ -355,12 +354,7 @@ impl<'a> SemanticPoolRelocator<'a> {
                     }
                     let binding = telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry::canonical()
                         .binding_for_callable(&callable)
-                        .ok_or_else(|| {
-                            internal(format!(
-                                "package runtime intrinsic callable {:?} is not in canonical registry",
-                                callable
-                            ))
-                        })?;
+                        .ok_or_else(|| internal(format!("package runtime intrinsic callable {:?} is not in canonical registry", callable)))?;
                     (binding.native_key, None)
                 }
                 (None, portable::PortableRuntimeIntrinsicAuthorityV1::CertifiedWrapper { certificate }) => {
@@ -368,22 +362,12 @@ impl<'a> SemanticPoolRelocator<'a> {
                         .source
                         .runtime_intrinsic_wrapper_certificates
                         .get(certificate.0 as usize)
-                        .ok_or_else(|| {
-                            internal(format!(
-                                "runtime intrinsic wrapper certificate {} is out of bounds",
-                                certificate.0
-                            ))
-                        })?
+                        .ok_or_else(|| internal(format!("runtime intrinsic wrapper certificate {} is out of bounds", certificate.0)))?
                         .clone();
                     let delegated = materialize_runtime_intrinsic_callable(&cert.delegated_callable).map_err(internal)?;
                     let binding = telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry::canonical()
                         .binding_for_callable(&delegated)
-                        .ok_or_else(|| {
-                            internal(format!(
-                                "certified wrapper delegated callable {:?} is not in canonical registry",
-                                delegated
-                            ))
-                        })?;
+                        .ok_or_else(|| internal(format!("certified wrapper delegated callable {:?} is not in canonical registry", delegated)))?;
                     (binding.native_key, Some(cert))
                 }
             };
@@ -658,17 +642,29 @@ impl<'a> SemanticPoolRelocator<'a> {
     }
 
     fn family_variant_construction(&mut self, index: u32) -> PhResult<Arc<VariantConstructionLoweringSpec>> {
-        let row = self.source.variant_constructions.get(index as usize).cloned().ok_or_else(|| internal("family variant construction is absent"))?;
-        Ok(Arc::new(VariantConstructionLoweringSpec { variant: from_stable_variant(&row.variant).map_err(internal)?, arity: row.arity, exact_type: None, type_recipe: self.runtime_type_recipe(&row.type_recipe)? }))
+        let row = self
+            .source
+            .variant_constructions
+            .get(index as usize)
+            .cloned()
+            .ok_or_else(|| internal("family variant construction is absent"))?;
+        Ok(Arc::new(VariantConstructionLoweringSpec {
+            variant: from_stable_variant(&row.variant).map_err(internal)?,
+            arity: row.arity,
+            exact_type: None,
+            type_recipe: self.runtime_type_recipe(&row.type_recipe)?,
+        }))
     }
 
     fn family_target(&mut self, row: &portable::PortableFamilyTargetV1) -> PhResult<ExecutableFamilyTarget> {
         Ok(match row {
             portable::PortableFamilyTargetV1::SpecializedSingleton { variant, construction } => ExecutableFamilyTarget::Singleton {
-                variant: from_stable_variant(variant).map_err(internal)?, construction: Some(self.family_variant_construction(*construction)?),
+                variant: from_stable_variant(variant).map_err(internal)?,
+                construction: Some(self.family_variant_construction(*construction)?),
             },
             portable::PortableFamilyTargetV1::SpecializedVariantConstructor { variant, construction } => ExecutableFamilyTarget::VariantConstructor {
-                variant: from_stable_variant(variant).map_err(internal)?, construction: Some(self.family_variant_construction(*construction)?),
+                variant: from_stable_variant(variant).map_err(internal)?,
+                construction: Some(self.family_variant_construction(*construction)?),
             },
             portable::PortableFamilyTargetV1::Singleton { variant } => ExecutableFamilyTarget::Singleton {
                 variant: from_stable_variant(variant).map_err(internal)?,
@@ -847,7 +843,8 @@ impl<'a> SemanticPoolRelocator<'a> {
                     })
                     .collect::<PhResult<Vec<_>>>()?;
                 use crate::typing::overlay::RuntimePackRemainder as R;
-                self.vm.runtime_typing_context
+                self.vm
+                    .runtime_typing_context
                     .try_tuple_ref(&self.vm.typing_registry, elements.into_boxed_slice(), R::None, R::None)
                     .ok_or_else(|| internal("invalid artifact Tuple recipe"))?
             }
@@ -919,17 +916,27 @@ impl<'a> SemanticPoolRelocator<'a> {
                     })
                     .collect::<PhResult<Vec<_>>>()?;
                 use crate::typing::overlay::RuntimePackRemainder as R;
-                self.vm.runtime_typing_context
+                self.vm
+                    .runtime_typing_context
                     .try_tuple_ref(&self.vm.typing_registry, elements.into_boxed_slice(), R::None, R::None)
                     .ok_or_else(|| internal("invalid artifact Tuple recipe"))?
             }
-            portable::PortableTypeRecipeV1::OpenTuple { elements, positional_remainder, labeled_remainder } => {
+            portable::PortableTypeRecipeV1::OpenTuple {
+                elements,
+                positional_remainder,
+                labeled_remainder,
+            } => {
                 use crate::typing::overlay::RuntimePackRemainder as R;
                 use portable::PortableTupleRemainderV1 as P;
-                let elements = elements.into_iter().map(|element| Ok(RuntimeTupleElement {
-                    label: element.label.map(String::into_boxed_str),
-                    ty: self.type_recipe(element.ty)?,
-                })).collect::<PhResult<Vec<_>>>()?;
+                let elements = elements
+                    .into_iter()
+                    .map(|element| {
+                        Ok(RuntimeTupleElement {
+                            label: element.label.map(String::into_boxed_str),
+                            ty: self.type_recipe(element.ty)?,
+                        })
+                    })
+                    .collect::<PhResult<Vec<_>>>()?;
                 let mut tail = |remainder| -> PhResult<R> {
                     Ok(match remainder {
                         P::Closed => R::None,
@@ -939,7 +946,9 @@ impl<'a> SemanticPoolRelocator<'a> {
                 };
                 let positional = tail(positional_remainder)?;
                 let labeled = tail(labeled_remainder)?;
-                self.vm.runtime_typing_context.try_tuple_ref(&self.vm.typing_registry, elements.into_boxed_slice(), positional, labeled)
+                self.vm
+                    .runtime_typing_context
+                    .try_tuple_ref(&self.vm.typing_registry, elements.into_boxed_slice(), positional, labeled)
                     .ok_or_else(|| internal("invalid artifact open Tuple recipe"))?
             }
             portable::PortableTypeRecipeV1::RecordKeys { fields } => {
@@ -1055,7 +1064,10 @@ impl<'a> SemanticPoolRelocator<'a> {
             }
             portable::PortableTypeRecipeV1::TypePack { elements } => {
                 let elements = elements.into_iter().map(|element| self.type_recipe(element)).collect::<PhResult<Vec<_>>>()?;
-                self.vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::TypePack(elements.into_boxed_slice()))
+                self.vm
+                    .runtime_typing_context
+                    .overlay
+                    .type_ref(RuntimeOverlayTypeNode::TypePack(elements.into_boxed_slice()))
             }
             portable::PortableTypeRecipeV1::LabeledTypePack { labels, elements } => {
                 if labels.len() != elements.len() {
@@ -1071,12 +1083,18 @@ impl<'a> SemanticPoolRelocator<'a> {
                         })
                     })
                     .collect::<PhResult<Vec<_>>>()?;
-                self.vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::LabeledTypePack(elements.into_boxed_slice()))
+                self.vm
+                    .runtime_typing_context
+                    .overlay
+                    .type_ref(RuntimeOverlayTypeNode::LabeledTypePack(elements.into_boxed_slice()))
             }
             portable::PortableTypeRecipeV1::CompleteTypePack { positionals, labeled } => {
                 let positionals = self.type_recipe(positionals)?;
                 let labeled = self.type_recipe(labeled)?;
-                self.vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::CompleteTypePack { positionals, labeled })
+                self.vm
+                    .runtime_typing_context
+                    .overlay
+                    .type_ref(RuntimeOverlayTypeNode::CompleteTypePack { positionals, labeled })
             }
             portable::PortableTypeRecipeV1::AppliedStatic { origin, arguments } => {
                 let origin = self.type_recipe(origin)?;
@@ -1113,13 +1131,17 @@ impl<'a> SemanticPoolRelocator<'a> {
                 tail: tail.as_ref().map(type_parameter).transpose()?,
             }),
             portable::PortableStaticTypeArgumentV1::DynamicType => RuntimeStaticArgument::DynamicType,
-            portable::PortableStaticTypeArgumentV1::ValueParameter { parameter } => {
-                RuntimeStaticArgument::ValueParameter(type_parameter(&parameter)?)
-            }
+            portable::PortableStaticTypeArgumentV1::ValueParameter { parameter } => RuntimeStaticArgument::ValueParameter(type_parameter(&parameter)?),
             portable::PortableStaticTypeArgumentV1::Value { digest } => {
-                let value = self.vm.typing_registry.canonical_value_for_digest(&digest)
+                let value = self
+                    .vm
+                    .typing_registry
+                    .canonical_value_for_digest(&digest)
                     .ok_or_else(|| internal("validated artifact canonical static value digest is absent from the installed typing registry"))?;
-                RuntimeStaticArgument::Value { pool: value.pool, node: value.node }
+                RuntimeStaticArgument::Value {
+                    pool: value.pool,
+                    node: value.node,
+                }
             }
         })
     }
@@ -2195,13 +2217,9 @@ pub(crate) fn materialize_runtime_intrinsic_callable(
     use telos_semantic::identity::{CallableId, CallableOwnerId, split_source_callable_selector};
     use telos_semantic::metadata::stable_identity::{from_stable_declaration, from_stable_dispatch_side, from_stable_impl, from_stable_variant};
     let owner = match &callable.owner {
-        telos_type_meta::identity::StableCallableOwnerRef::Declaration(declaration) => {
-            CallableOwnerId::Declaration(from_stable_declaration(declaration)?)
-        }
+        telos_type_meta::identity::StableCallableOwnerRef::Declaration(declaration) => CallableOwnerId::Declaration(from_stable_declaration(declaration)?),
         telos_type_meta::identity::StableCallableOwnerRef::Variant(variant) => CallableOwnerId::Variant(from_stable_variant(variant)?),
-        telos_type_meta::identity::StableCallableOwnerRef::Conformance(implementation) => {
-            CallableOwnerId::Conformance(from_stable_impl(implementation)?)
-        }
+        telos_type_meta::identity::StableCallableOwnerRef::Conformance(implementation) => CallableOwnerId::Conformance(from_stable_impl(implementation)?),
     };
     let (selector_text, local) =
         split_source_callable_selector(&callable.selector).ok_or_else(|| "stable runtime-intrinsic callable selector has malformed local id".to_owned())?;
@@ -2311,18 +2329,14 @@ pub(super) fn runtime_intrinsic_authority(
     authority: &portable::PortableRuntimeIntrinsicAuthorityV1,
 ) -> telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec {
     match authority {
-        portable::PortableRuntimeIntrinsicAuthorityV1::ExactCallable => {
-            telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec::ExactCallable
-        }
+        portable::PortableRuntimeIntrinsicAuthorityV1::ExactCallable => telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec::ExactCallable,
         portable::PortableRuntimeIntrinsicAuthorityV1::CertifiedWrapper { .. } => {
             telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec::CertifiedWrapper
         }
     }
 }
 
-pub(super) fn runtime_intrinsic_coverage(
-    coverage: &portable::PortableRuntimeIntrinsicCoverageV1,
-) -> telos_common::runtime_intrinsic::RuntimeIntrinsicCoverage {
+pub(super) fn runtime_intrinsic_coverage(coverage: &portable::PortableRuntimeIntrinsicCoverageV1) -> telos_common::runtime_intrinsic::RuntimeIntrinsicCoverage {
     use telos_common::runtime_intrinsic::RuntimeIntrinsicCoverage as Cov;
     match coverage {
         portable::PortableRuntimeIntrinsicCoverageV1::FastShapeOnly => Cov::FastShapeOnly,
@@ -2330,9 +2344,7 @@ pub(super) fn runtime_intrinsic_coverage(
     }
 }
 
-pub(super) fn runtime_bilateral_orientation(
-    orientation: &portable::PortableBilateralOrientationV1,
-) -> crate::modules::semantic_lowering::BilateralOrientation {
+pub(super) fn runtime_bilateral_orientation(orientation: &portable::PortableBilateralOrientationV1) -> crate::modules::semantic_lowering::BilateralOrientation {
     use crate::modules::semantic_lowering::BilateralOrientation as Ori;
     match orientation {
         portable::PortableBilateralOrientationV1::Direct => Ori::Direct,

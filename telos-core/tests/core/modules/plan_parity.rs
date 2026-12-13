@@ -448,7 +448,8 @@ fn package_incremental_reconstruction_matches_cold_across_edits() {
     check_package_with_state(&validated, &fixture.universe, &fixture.limits, &state_path).unwrap();
     #[cfg(feature = "perf-observability")]
     let prior_check_recorder = telos_observability::PerfRecorder::new(telos_observability::PerfRunMetadata::new(
-        "changed-source-prefix-reuse", telos_observability::ObservabilityLevel::Detailed,
+        "changed-source-prefix-reuse",
+        telos_observability::ObservabilityLevel::Detailed,
     ));
     #[cfg(feature = "perf-observability")]
     let prior_check_context = prior_check_recorder.context().install_current_thread();
@@ -457,15 +458,35 @@ fn package_incremental_reconstruction_matches_cold_across_edits() {
     {
         drop(prior_check_context);
         let report = prior_check_recorder.report();
-        let admissions = report.spans.iter().filter(|span| span.phase == telos_observability::PerfPhase::ArtifactAdmissionSet).collect::<Vec<_>>();
-        eprintln!("changed-source check: {} admission sets, tags={:?}", admissions.len(), admissions.iter().map(|span| &span.tags).collect::<Vec<_>>());
+        let admissions = report
+            .spans
+            .iter()
+            .filter(|span| span.phase == telos_observability::PerfPhase::ArtifactAdmissionSet)
+            .collect::<Vec<_>>();
+        eprintln!(
+            "changed-source check: {} admission sets, tags={:?}",
+            admissions.len(),
+            admissions.iter().map(|span| &span.tags).collect::<Vec<_>>()
+        );
         assert_eq!(admissions.len(), 1, "exact admitted prior dependency prefix should not be admitted twice");
-        assert_eq!(admissions[0].tags.get("artifact_count").map(String::as_str), Some("2"), "prior root and dependency must both be admitted");
-        assert!(report.spans.iter().any(|span| span.phase == telos_observability::PerfPhase::PackageCapture), "changed source must execute semantic capture");
+        assert_eq!(
+            admissions[0].tags.get("artifact_count").map(String::as_str),
+            Some("2"),
+            "prior root and dependency must both be admitted"
+        );
+        assert!(
+            report.spans.iter().any(|span| span.phase == telos_observability::PerfPhase::PackageCapture),
+            "changed source must execute semantic capture"
+        );
     }
     assert_eq!(std::fs::read(&destination).unwrap(), initial_bytes, "check must not publish a new executable");
     let body_inc = build_package_artifact_incremental(&validated, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
-    assert_eq!(body_inc.disposition, Disposition::Incremental, "expected incremental disposition, got {:?}", body_inc.disposition);
+    assert_eq!(
+        body_inc.disposition,
+        Disposition::Incremental,
+        "expected incremental disposition, got {:?}",
+        body_inc.disposition
+    );
     assert!(
         !body_inc.stats.queries_revalidated.is_empty() || !body_inc.stats.queries_reused.is_empty(),
         "expected reused or revalidated queries on body edit, got recomputed={:?} revalidated={:?} reused={:?}",

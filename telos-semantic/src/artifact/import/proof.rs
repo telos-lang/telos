@@ -98,9 +98,10 @@ fn import_callable_proofs_parts(
             expression,
             native::MatchResolution {
                 expression,
-                scrutinee_expression: resolution.scrutinee_expression.0.map(|ordinal| {
-                    crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(ordinal))
-                }),
+                scrutinee_expression: resolution
+                    .scrutinee_expression
+                    .0
+                    .map(|ordinal| crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(ordinal))),
                 scrutinee: import.knowledge(&resolution.scrutinee)?,
                 initial_space: import.space(&resolution.initial_space)?,
                 arms: import.map_boxed(&resolution.arms, |import, arm| {
@@ -242,7 +243,12 @@ pub(super) fn import_static_callable_pattern(
     relocation: &TypeRelocation,
     allocations: &mut AllocationBudget,
 ) -> Result<FrozenPatternResolution, ArtifactError> {
-    ProofImport { binding_relocation: CallableBindingRelocation::default(), relocation, allocations }.pattern(pattern)
+    ProofImport {
+        binding_relocation: CallableBindingRelocation::default(),
+        relocation,
+        allocations,
+    }
+    .pattern(pattern)
 }
 
 impl ProofImport<'_> {

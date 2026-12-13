@@ -1844,9 +1844,7 @@ fn reify_type_form_round_trips_and_requires_schema_twenty_three() {
 
 #[test]
 fn schema_34_preserves_exact_callable_rest_modes_and_rejects_older_schema() {
-    use telos_compiler_artifact::executable::semantic::{
-        PortableExactCallableTypeParameterV1, PortableRestModeV1, PortableTypeRecipeId, PortableTypeRecipeV1,
-    };
+    use telos_compiler_artifact::executable::semantic::{PortableExactCallableTypeParameterV1, PortableRestModeV1, PortableTypeRecipeId, PortableTypeRecipeV1};
     let mut image = image();
     image.compatibility = ExecutableCompatibilityV1::current_v34(CompilationProfileV1::Debug, &[], &[]).unwrap();
     let pool = &mut image.semantic_pools[0];
@@ -1854,7 +1852,9 @@ fn schema_34_preserves_exact_callable_rest_modes_and_rejects_older_schema() {
     for rest_mode in [PortableRestModeV1::Positional, PortableRestModeV1::Labeled, PortableRestModeV1::Complete] {
         pool.type_recipes.push(PortableTypeRecipeV1::CallableExact {
             parameters: vec![PortableExactCallableTypeParameterV1 {
-                label: None, ty: PortableTypeRecipeId(0), rest_mode,
+                label: None,
+                ty: PortableTypeRecipeId(0),
+                rest_mode,
             }],
             return_type: PortableTypeRecipeId(0),
         });
@@ -1867,7 +1867,9 @@ fn schema_34_preserves_exact_callable_rest_modes_and_rejects_older_schema() {
     image.compatibility = ExecutableCompatibilityV1::current_v33(CompilationProfileV1::Debug, &[], &[]).unwrap();
     assert!(image.encode().unwrap_err().to_string().contains("schema 34"));
     image.compatibility = ExecutableCompatibilityV1::current_v34(CompilationProfileV1::Debug, &[], &[]).unwrap();
-    let PortableTypeRecipeV1::CallableExact { parameters, .. } = &mut image.semantic_pools[0].type_recipes[1] else { panic!("expected callable"); };
+    let PortableTypeRecipeV1::CallableExact { parameters, .. } = &mut image.semantic_pools[0].type_recipes[1] else {
+        panic!("expected callable");
+    };
     parameters[0].ty = PortableTypeRecipeId(999);
     assert!(image.encode().is_err(), "exact recipe children must be in range");
 }
@@ -1919,11 +1921,15 @@ fn schema_35_nested_surface_callable_rest_role_requires_new_schema() {
     image.compatibility = ExecutableCompatibilityV1::current_v35(CompilationProfileV1::Debug, &[], &[]).unwrap();
     let pool = &mut image.semantic_pools[0];
     pool.type_recipes.push(PortableTypeRecipeV1::Special { name: "Any".into() });
-    let any = PortableSurfaceTermV1::Reified { recipe: PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) } };
+    let any = PortableSurfaceTermV1::Reified {
+        recipe: PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) },
+    };
     let term = PortableSurfaceTermV1::Callable {
         parameters: vec![PortableSurfaceParamV1 {
             label: None,
-            rest: PortableSurfaceRestModeV1::CompleteContract { value: PortableRestValueKindV1::Lane },
+            rest: PortableSurfaceRestModeV1::CompleteContract {
+                value: PortableRestValueKindV1::Lane,
+            },
             ty: any.clone(),
         }],
         return_type: Box::new(any),
@@ -1934,7 +1940,10 @@ fn schema_35_nested_surface_callable_rest_role_requires_new_schema() {
         surfaces: vec![],
         terms: vec![PortableSurfaceTermV1::Union { members: vec![term] }],
         viewer: StableModuleRef {
-            project: StableProjectRef::Builtin { namespace: "test".into(), version: "1".into() },
+            project: StableProjectRef::Builtin {
+                namespace: "test".into(),
+                version: "1".into(),
+            },
             path: Box::new([]),
         },
     });
@@ -2106,9 +2115,8 @@ fn schema_37_runtime_intrinsics_round_trip_and_compatibility_gates() {
 #[test]
 fn runtime_intrinsic_wrapper_certificates_require_v38_and_round_trip() {
     use telos_compiler_artifact::executable::semantic::{
-        PortableRuntimeIntrinsicAuthorityV1, PortableRuntimeIntrinsicCoverageV1, PortableRuntimeIntrinsicFastShapeV1,
-        PortableRuntimeIntrinsicOperationV1, PortableRuntimeIntrinsicSiteV1, PortableRuntimeRepresentationProofV1,
-        RuntimeIntrinsicWrapperCertificateId,
+        PortableRuntimeIntrinsicAuthorityV1, PortableRuntimeIntrinsicCoverageV1, PortableRuntimeIntrinsicFastShapeV1, PortableRuntimeIntrinsicOperationV1,
+        PortableRuntimeIntrinsicSiteV1, PortableRuntimeRepresentationProofV1, RuntimeIntrinsicWrapperCertificateId,
     };
     use telos_compiler_artifact::executable::wrapper::PortableRuntimeIntrinsicWrapperCertificateV1;
 
@@ -2215,7 +2223,9 @@ fn runtime_intrinsic_wrapper_certificates_require_v38_and_round_trip() {
 
 #[test]
 fn stable_tuple_schema_39_preserves_open_recipes_and_rejects_malformed_shapes() {
-    use telos_compiler_artifact::executable::semantic::{PortableTupleRemainderV1 as R, PortableTupleTypeElementV1, PortableTypeRecipeId, PortableTypeRecipeV1 as T};
+    use telos_compiler_artifact::executable::semantic::{
+        PortableTupleRemainderV1 as R, PortableTupleTypeElementV1, PortableTypeRecipeId, PortableTypeRecipeV1 as T,
+    };
     let mut image = image();
     image.compatibility = ExecutableCompatibilityV1::current_v39(CompilationProfileV1::Debug, &[], &[]).unwrap();
     let pool = &mut image.semantic_pools[0];
@@ -2224,7 +2234,10 @@ fn stable_tuple_schema_39_preserves_open_recipes_and_rejects_malformed_shapes() 
     let never = PortableTypeRecipeId(pool.type_recipes.len() as u32);
     pool.type_recipes.push(T::Special { name: "Never".into() });
     let row = pool.type_recipes.len();
-    let element = |label: Option<&str>| PortableTupleTypeElementV1 { label: label.map(str::to_owned), ty: any };
+    let element = |label: Option<&str>| PortableTupleTypeElementV1 {
+        label: label.map(str::to_owned),
+        ty: any,
+    };
     let shape = T::OpenTuple {
         elements: vec![element(None), element(Some("z")), element(Some("a"))],
         positional_remainder: R::Typed { ty: any },
@@ -2241,12 +2254,36 @@ fn stable_tuple_schema_39_preserves_open_recipes_and_rejects_malformed_shapes() 
     downgrade.compatibility = old;
     assert!(downgrade.encode().unwrap_err().to_string().contains("schema 39"));
     for malformed in [
-        T::OpenTuple { elements: vec![element(Some("x")), element(None)], positional_remainder: R::Unconstrained, labeled_remainder: R::Closed },
-        T::OpenTuple { elements: vec![element(Some("x")), element(Some("x"))], positional_remainder: R::Unconstrained, labeled_remainder: R::Closed },
-        T::OpenTuple { elements: vec![], positional_remainder: R::Closed, labeled_remainder: R::Closed },
-        T::OpenTuple { elements: vec![], positional_remainder: R::Typed { ty: never }, labeled_remainder: R::Unconstrained },
-        T::OpenTuple { elements: vec![], positional_remainder: R::Typed { ty: PortableTypeRecipeId(u32::MAX) }, labeled_remainder: R::Closed },
-        T::TupleLabeled { elements: vec![element(Some("x")), element(None)] },
+        T::OpenTuple {
+            elements: vec![element(Some("x")), element(None)],
+            positional_remainder: R::Unconstrained,
+            labeled_remainder: R::Closed,
+        },
+        T::OpenTuple {
+            elements: vec![element(Some("x")), element(Some("x"))],
+            positional_remainder: R::Unconstrained,
+            labeled_remainder: R::Closed,
+        },
+        T::OpenTuple {
+            elements: vec![],
+            positional_remainder: R::Closed,
+            labeled_remainder: R::Closed,
+        },
+        T::OpenTuple {
+            elements: vec![],
+            positional_remainder: R::Typed { ty: never },
+            labeled_remainder: R::Unconstrained,
+        },
+        T::OpenTuple {
+            elements: vec![],
+            positional_remainder: R::Typed {
+                ty: PortableTypeRecipeId(u32::MAX),
+            },
+            labeled_remainder: R::Closed,
+        },
+        T::TupleLabeled {
+            elements: vec![element(Some("x")), element(None)],
+        },
     ] {
         image.semantic_pools[0].type_recipes[row] = malformed;
         assert!(image.encode().is_err());
@@ -2256,15 +2293,17 @@ fn stable_tuple_schema_39_preserves_open_recipes_and_rejects_malformed_shapes() 
 #[test]
 fn stable_tuple_attributes_schema_2_admits_only_checked_open_recipes() {
     use telos_compiler_artifact::attribute::{
-        ATTRIBUTE_SECTION_SCHEMA_V1, ATTRIBUTE_SECTION_SCHEMA_V2, AttributeArtifactSectionV1,
-        AttributeSectionLimitsV1, PortableExecutableAttributeSectionV1,
+        ATTRIBUTE_SECTION_SCHEMA_V1, ATTRIBUTE_SECTION_SCHEMA_V2, AttributeArtifactSectionV1, AttributeSectionLimitsV1, PortableExecutableAttributeSectionV1,
     };
     use telos_compiler_artifact::executable::semantic::{
         PortableTupleRemainderV1 as R, PortableTupleTypeElementV1, PortableTypeRecipeId, PortableTypeRecipeV1 as T,
     };
     let mut pool = empty_semantic_pool();
     pool.type_recipes.push(T::Special { name: "Any".into() });
-    let element = |label: Option<&str>| PortableTupleTypeElementV1 { label: label.map(str::to_owned), ty: PortableTypeRecipeId(0) };
+    let element = |label: Option<&str>| PortableTupleTypeElementV1 {
+        label: label.map(str::to_owned),
+        ty: PortableTypeRecipeId(0),
+    };
     pool.type_recipes.push(T::OpenTuple {
         elements: vec![element(None), element(Some("z")), element(Some("a"))],
         positional_remainder: R::Typed { ty: PortableTypeRecipeId(0) },
@@ -2273,8 +2312,12 @@ fn stable_tuple_attributes_schema_2_admits_only_checked_open_recipes() {
     let mut section = AttributeArtifactSectionV1 {
         semantic_modules: vec![],
         executable: Some(PortableExecutableAttributeSectionV1 {
-            semantic_pool: pool, hidden_layouts: vec![], method_chains: vec![],
-            representations: vec![], registrations: vec![], reflections: vec![],
+            semantic_pool: pool,
+            hidden_layouts: vec![],
+            method_chains: vec![],
+            representations: vec![],
+            registrations: vec![],
+            reflections: vec![],
         }),
     };
     let limits = ValidationLimits::default();
@@ -2287,14 +2330,34 @@ fn stable_tuple_attributes_schema_2_admits_only_checked_open_recipes() {
     downgraded[..4].copy_from_slice(&ATTRIBUTE_SECTION_SCHEMA_V1.to_le_bytes());
     let mut budget = AllocationBudget::new(64 * 1024 * 1024);
     let remaining = budget.remaining();
-    assert!(AttributeArtifactSectionV1::decode_with_allocation_budget(&downgraded, &limits, &caps, &mut budget)
-        .unwrap_err().to_string().contains("schema 2"));
+    assert!(
+        AttributeArtifactSectionV1::decode_with_allocation_budget(&downgraded, &limits, &caps, &mut budget)
+            .unwrap_err()
+            .to_string()
+            .contains("schema 2")
+    );
     assert_eq!(budget.remaining(), remaining, "failed decode is transactional");
     for malformed in [
-        T::OpenTuple { elements: vec![element(Some("x")), element(None)], positional_remainder: R::Unconstrained, labeled_remainder: R::Closed },
-        T::OpenTuple { elements: vec![element(Some("x")), element(Some("x"))], positional_remainder: R::Closed, labeled_remainder: R::Unconstrained },
-        T::OpenTuple { elements: vec![], positional_remainder: R::Closed, labeled_remainder: R::Closed },
-        T::OpenTuple { elements: vec![], positional_remainder: R::Typed { ty: PortableTypeRecipeId(99) }, labeled_remainder: R::Closed },
+        T::OpenTuple {
+            elements: vec![element(Some("x")), element(None)],
+            positional_remainder: R::Unconstrained,
+            labeled_remainder: R::Closed,
+        },
+        T::OpenTuple {
+            elements: vec![element(Some("x")), element(Some("x"))],
+            positional_remainder: R::Closed,
+            labeled_remainder: R::Unconstrained,
+        },
+        T::OpenTuple {
+            elements: vec![],
+            positional_remainder: R::Closed,
+            labeled_remainder: R::Closed,
+        },
+        T::OpenTuple {
+            elements: vec![],
+            positional_remainder: R::Typed { ty: PortableTypeRecipeId(99) },
+            labeled_remainder: R::Closed,
+        },
     ] {
         section.executable.as_mut().unwrap().semantic_pool.type_recipes[1] = malformed;
         assert!(section.encode().is_err());

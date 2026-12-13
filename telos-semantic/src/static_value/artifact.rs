@@ -13,9 +13,10 @@ use crate::metadata::stable_identity::{
     StableIdentityContext, to_stable_callable_with_context, to_stable_declaration_with_context, to_stable_module_with_context, to_stable_variant_with_context,
 };
 use crate::static_value::store::{
-    FrozenStaticValuePrefix, StaticDataValue, StaticDataValueId, StaticFloat, StaticPackBacking, StaticPackBackingId, StaticPackData, StaticPackId, StaticTupleData,
-    StaticRecordField, StaticRecordId, StaticSequenceData, StaticSequenceFamily, StaticSequenceId, StaticStringId, StaticSymbolId, StaticTupleId,
-    StaticValueData, StaticValueId, StaticValueRef, StaticValueStore, StaticValueStoreError, StaticValueStoreId, StaticVariantValue, StaticVariantValueId,
+    FrozenStaticValuePrefix, StaticDataValue, StaticDataValueId, StaticFloat, StaticPackBacking, StaticPackBackingId, StaticPackData, StaticPackId,
+    StaticRecordField, StaticRecordId, StaticSequenceData, StaticSequenceFamily, StaticSequenceId, StaticStringId, StaticSymbolId, StaticTupleData,
+    StaticTupleId, StaticValueData, StaticValueId, StaticValueRef, StaticValueStore, StaticValueStoreError, StaticValueStoreId, StaticVariantValue,
+    StaticVariantValueId,
 };
 use crate::types::id::TypeId;
 use crate::types::store::artifact::{TypeExportContext, TypeRelocation};
@@ -589,13 +590,8 @@ impl StaticExportContext {
             if !tuple.labels.is_empty() {
                 tuple_lanes.push(StaticTupleLaneV1 {
                     tuple: ArtifactStaticTupleId(ordinal as u32),
-                    positional_len: u32::try_from(tuple.positionals.len())
-                        .map_err(|_| referential("static Tuple positional extent exceeds artifact range"))?,
-                    labels: tuple
-                        .labels
-                        .iter()
-                        .map(|label| self.symbol(*label))
-                        .collect::<Result<Vec<_>, _>>()?,
+                    positional_len: u32::try_from(tuple.positionals.len()).map_err(|_| referential("static Tuple positional extent exceeds artifact range"))?,
+                    labels: tuple.labels.iter().map(|label| self.symbol(*label)).collect::<Result<Vec<_>, _>>()?,
                 });
             }
             tuples.push(flattened);
@@ -798,7 +794,10 @@ impl StaticExportContext {
             variant_values,
             pack_backings,
             packs,
-            tuple_lanes: StaticTupleLaneRowsV1 { rows: tuple_lanes, present: true },
+            tuple_lanes: StaticTupleLaneRowsV1 {
+                rows: tuple_lanes,
+                present: true,
+            },
         };
         graph.validate(limits)?;
         Ok(graph)
@@ -989,11 +988,7 @@ pub(crate) fn relocate_static_value_graph_for_semantic_world(
     let mut tuples_buf = allocations.vector(graph.tuples.len()).map_err(ArtifactError::Allocation)?;
     let mut lane_index = 0usize;
     for (tuple_ordinal, tuple) in graph.tuples.iter().enumerate() {
-        let lanes = graph
-            .tuple_lanes
-            .rows
-            .get(lane_index)
-            .filter(|lanes| lanes.tuple.0 as usize == tuple_ordinal);
+        let lanes = graph.tuple_lanes.rows.get(lane_index).filter(|lanes| lanes.tuple.0 as usize == tuple_ordinal);
         let positional_len = lanes.map_or(tuple.len(), |lanes| lanes.positional_len as usize);
         let mut positionals_vec = allocations.vector(positional_len).map_err(ArtifactError::Allocation)?;
         for &child in &tuple[..positional_len] {
@@ -1015,10 +1010,7 @@ pub(crate) fn relocate_static_value_graph_for_semantic_world(
             lane_index += 1;
             (labels, values)
         } else {
-            (
-                Vec::<StaticSymbolId>::new().into_boxed_slice(),
-                Vec::<StaticValueRef>::new().into_boxed_slice(),
-            )
+            (Vec::<StaticSymbolId>::new().into_boxed_slice(), Vec::<StaticValueRef>::new().into_boxed_slice())
         };
         tuples_buf.push(StaticTupleData {
             positionals,

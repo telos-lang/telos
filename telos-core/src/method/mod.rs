@@ -11,8 +11,8 @@ pub(crate) use object::{InheritedMethodAliasRuntime, InheritedMethodAliasTarget}
 
 pub use object::{
     ArgumentView, CallOutcome, FrozenMethodBinding, InvocationLayout, LegacyPrimitiveFn, MethodAttributeChain, MethodKind, MethodObject, MethodRoute,
-    ModuleProjection, PrimitiveFn, ProxyRestStubSpec, ProxyStubDelivery, ProxyStubRuntimeSpec, ResolvedAttributeActivationPlan, RouteArmRuntime, RuntimeAccessOrigin,
-    RuntimeAttributeChain, RuntimeAttributeChainBody, RuntimeAttributeMediator, RoutePlanState, RuntimeRoutePredicate, ValidatedRoutePlan,
+    ModuleProjection, PrimitiveFn, ProxyRestStubSpec, ProxyStubDelivery, ProxyStubRuntimeSpec, ResolvedAttributeActivationPlan, RouteArmRuntime,
+    RoutePlanState, RuntimeAccessOrigin, RuntimeAttributeChain, RuntimeAttributeChainBody, RuntimeAttributeMediator, RuntimeRoutePredicate, ValidatedRoutePlan,
 };
 
 use crate::interner::Symbol;
@@ -234,8 +234,8 @@ pub fn decode_label_component(component: &str) -> String {
 /// subscripts).
 ///
 pub fn decode_selector(selector: &str) -> (String, Vec<Option<String>>, SignatureKind) {
-        #[cfg(test)]
-        crate::vm::intrinsic_test_probe::record(|counts| counts.selector_decode += 1);
+    #[cfg(test)]
+    crate::vm::intrinsic_test_probe::record(|counts| counts.selector_decode += 1);
     let decoded = common_selector::Selector::decode(selector);
     let name = match &decoded.base {
         common_selector::SelectorBase::Named(name) => name.clone(),

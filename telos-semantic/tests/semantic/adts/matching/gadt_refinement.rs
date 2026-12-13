@@ -570,7 +570,8 @@ class Eval {
 #[test]
 fn mixed_or_arm_does_not_inherit_first_variants_conformance() {
     use telos_semantic::types::rigid::LocalConstraint;
-    let case = analyze_adt(r#"
+    let case = analyze_adt(
+        r#"
 trait Marker { marked -> Int }
 data Packed {
     Checked<X>(_ value: X) -> Packed where X |= Marker
@@ -588,11 +589,16 @@ class Inspect {
         }
     }
 }
-"#);
+"#,
+    );
     case.assert_no_diagnostics();
     let resolved = case.only_match();
     let carries_conformance = |arm: usize| {
-        resolved.resolution().arms[arm].proof.local_equalities.iter().any(|constraint| matches!(constraint, LocalConstraint::Conforms { .. }))
+        resolved.resolution().arms[arm]
+            .proof
+            .local_equalities
+            .iter()
+            .any(|constraint| matches!(constraint, LocalConstraint::Conforms { .. }))
     };
     assert!(!carries_conformance(0), "an alternative without a bound cannot authorize the arm");
     assert!(!carries_conformance(1), "the same trait on different case-local rigids is not a common fact");

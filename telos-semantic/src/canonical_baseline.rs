@@ -534,10 +534,15 @@ impl CanonicalUniverseSemanticBaseline {
         // type-member formation, preserving their declaration-owned binders.
         for node in provider.nodes() {
             let path = telos_modules::ModulePath::from_components(
-                node.path.iter().map(|p| telos_modules::ModuleComponent::from_identifier(p).expect("valid component")).collect::<Vec<_>>(),
+                node.path
+                    .iter()
+                    .map(|p| telos_modules::ModuleComponent::from_identifier(p).expect("valid component"))
+                    .collect::<Vec<_>>(),
             );
             let module_id = telos_modules::ModuleId::universe(path);
-            let parsed = provider.load_parsed(&module_id).unwrap_or_else(|e| panic!("failed to load universe module {module_id}: {e}"));
+            let parsed = provider
+                .load_parsed(&module_id)
+                .unwrap_or_else(|e| panic!("failed to load universe module {module_id}: {e}"));
             for stmt in &parsed.program.statements {
                 let Statement::Class(class_def) = stmt else { continue };
                 let declaration = DeclarationId::new(module_id.clone(), class_def.name.clone().into());
@@ -593,11 +598,18 @@ impl CanonicalUniverseSemanticBaseline {
                         // Variant identities must be present before member
                         // shells are admitted, so a colliding type member
                         // cannot temporarily become callable authority.
-                        let variants = data_def.cases().unwrap_or_default().iter().map(|variant| {
-                            crate::identity::VariantId::new(decl_id.clone(), telos_ast::selector::selector_from_variant(variant))
-                        }).collect::<Vec<_>>();
+                        let variants = data_def
+                            .cases()
+                            .unwrap_or_default()
+                            .iter()
+                            .map(|variant| crate::identity::VariantId::new(decl_id.clone(), telos_ast::selector::selector_from_variant(variant)))
+                            .collect::<Vec<_>>();
                         let (assoc_surface, _diags) = build_associated_surface(
-                            &decl_id, Some(&variants), &HashSet::new(), &HashSet::new(), &module_id,
+                            &decl_id,
+                            Some(&variants),
+                            &HashSet::new(),
+                            &HashSet::new(),
+                            &module_id,
                             Some(crate::diagnostic::SemanticSourceSpan::new(module_id.clone(), data_def.range)),
                         );
                         base_associated_surfaces.insert(decl_id.clone(), assoc_surface);
@@ -633,25 +645,38 @@ impl CanonicalUniverseSemanticBaseline {
         let mut base_type_member_shells = BTreeMap::<DeclarationId, Vec<crate::associated::AssociatedMemberShell>>::new();
         for node in provider.nodes() {
             let path = telos_modules::ModulePath::from_components(
-                node.path.iter().map(|p| telos_modules::ModuleComponent::from_identifier(p).expect("valid component")).collect::<Vec<_>>(),
+                node.path
+                    .iter()
+                    .map(|p| telos_modules::ModuleComponent::from_identifier(p).expect("valid component"))
+                    .collect::<Vec<_>>(),
             );
             let module_id = telos_modules::ModuleId::universe(path);
-            let parsed = provider.load_parsed(&module_id).unwrap_or_else(|e| panic!("failed to load universe module {module_id}: {e}"));
+            let parsed = provider
+                .load_parsed(&module_id)
+                .unwrap_or_else(|e| panic!("failed to load universe module {module_id}: {e}"));
             for stmt in &parsed.program.statements {
                 let (owner, definitions) = match stmt {
                     telos_ast::ast::Statement::Class(class_def) => (
                         Some(DeclarationId::new(module_id.clone(), class_def.name.clone().into())),
-                        class_def.members.iter().filter_map(|member| match member {
-                            telos_ast::ast::ClassMember::TypeMember(definition) => Some(definition),
-                            _ => None,
-                        }).collect::<Vec<_>>(),
+                        class_def
+                            .members
+                            .iter()
+                            .filter_map(|member| match member {
+                                telos_ast::ast::ClassMember::TypeMember(definition) => Some(definition),
+                                _ => None,
+                            })
+                            .collect::<Vec<_>>(),
                     ),
                     telos_ast::ast::Statement::Impl(impl_def) if matches!(impl_def.kind, telos_ast::ast::ImplKind::Inherent) => (
                         implementation_owner(&module_id, impl_def, &resolver, &base_declarations, &store),
-                        impl_def.members.iter().filter_map(|member| match member {
-                            telos_ast::ast::ImplMember::TypeMember(definition) => Some(definition),
-                            _ => None,
-                        }).collect::<Vec<_>>(),
+                        impl_def
+                            .members
+                            .iter()
+                            .filter_map(|member| match member {
+                                telos_ast::ast::ImplMember::TypeMember(definition) => Some(definition),
+                                _ => None,
+                            })
+                            .collect::<Vec<_>>(),
                     ),
                     _ => continue,
                 };
@@ -663,27 +688,37 @@ impl CanonicalUniverseSemanticBaseline {
                         crate::types::type_member::TypeMemberSelector::Named(name) => telos_common::selector::SelectorBase::Named(name.to_string()),
                         crate::types::type_member::TypeMemberSelector::Subscript => telos_common::selector::SelectorBase::Subscript,
                     };
-                    let kind = if base_declarations.intrinsic_type_owner(&owner)
-                        .and_then(|owner| crate::types::type_member::lookup_intrinsic_type_operation(owner, &selector)).is_some()
+                    let kind = if base_declarations
+                        .intrinsic_type_owner(&owner)
+                        .and_then(|owner| crate::types::type_member::lookup_intrinsic_type_operation(owner, &selector))
+                        .is_some()
                     {
                         crate::associated::AssociatedFamilyKind::IntrinsicTypeMember
                     } else {
                         crate::associated::AssociatedFamilyKind::TypeMember
                     };
-                    base_type_member_shells.entry(owner.clone()).or_default().push(crate::associated::AssociatedMemberShell {
-                        base, kind, member: crate::associated::AssociatedMemberId::TypeMember(member_id),
-                        module: module_id.clone(), source_range: definition.range,
-                    });
+                    base_type_member_shells
+                        .entry(owner.clone())
+                        .or_default()
+                        .push(crate::associated::AssociatedMemberShell {
+                            base,
+                            kind,
+                            member: crate::associated::AssociatedMemberId::TypeMember(member_id),
+                            module: module_id.clone(),
+                            source_range: definition.range,
+                        });
                     member_inputs.push((owner.clone(), module_id.clone(), definition.clone()));
                 }
             }
         }
         for (owner, shells) in &base_type_member_shells {
-            let base = base_associated_surfaces.surfaces.get(owner).cloned()
+            let base = base_associated_surfaces
+                .surfaces
+                .get(owner)
+                .cloned()
                 .unwrap_or_else(|| Arc::new(crate::associated::AssociatedSurface::new(owner.clone())));
-            let (surface, _diags) = crate::associated::extend_associated_surface_with_shells(
-                owner, base, shells, &HashSet::new(), &HashSet::new(), &owner.module,
-            );
+            let (surface, _diags) =
+                crate::associated::extend_associated_surface_with_shells(owner, base, shells, &HashSet::new(), &HashSet::new(), &owner.module);
             base_associated_surfaces.insert(owner.clone(), surface);
         }
         let mut base_type_member_declarations = BTreeMap::new();
@@ -697,7 +732,12 @@ impl CanonicalUniverseSemanticBaseline {
             let mut ready = Vec::new();
             for (owner, module_id, definition) in pending {
                 let (product, _diags) = crate::checker::type_member_declaration::build_type_member_declaration(
-                    &mut store, &owner, &definition, &base_declarations, &resolver, &module_id,
+                    &mut store,
+                    &owner,
+                    &definition,
+                    &base_declarations,
+                    &resolver,
+                    &module_id,
                 );
                 if let Some(product) = product {
                     ready.push(Arc::new(product));
@@ -708,7 +748,8 @@ impl CanonicalUniverseSemanticBaseline {
             if ready.is_empty() {
                 for (owner, module_id, definition) in waiting {
                     let id = crate::types::type_member::TypeMemberDeclarationId::new(
-                        owner, crate::types::type_member::TypeMemberSelector::from_syntax(&definition.selector),
+                        owner,
+                        crate::types::type_member::TypeMemberSelector::from_syntax(&definition.selector),
                     );
                     canonical_pending_type_members.insert(id, (module_id, definition));
                 }
@@ -718,15 +759,18 @@ impl CanonicalUniverseSemanticBaseline {
                 base_type_member_declarations.insert(product.id.clone(), product.clone());
                 base_type_member_products.push(product);
             }
-            let ready_index = base_type_member_declarations.iter()
-                .map(|(key, value)| (key.clone(), value.clone())).collect::<crate::parent_map::ParentMap<_, _>>();
+            let ready_index = base_type_member_declarations
+                .iter()
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect::<crate::parent_map::ParentMap<_, _>>();
             resolver.update_associated_type_members(&base_associated_surfaces, &ready_index);
             pending = waiting;
         }
-        let base_type_member_declarations_index = base_type_member_declarations.iter()
-            .map(|(key, value)| (key.clone(), value.clone())).collect::<crate::parent_map::ParentMap<_, _>>();
+        let base_type_member_declarations_index = base_type_member_declarations
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect::<crate::parent_map::ParentMap<_, _>>();
         resolver.update_associated_type_members(&base_associated_surfaces, &base_type_member_declarations_index);
-
         // Publish source-authored class members into the reusable baseline.
         // Native metadata remains authoritative for colliding native members;
         // source-only members (including generic iterator constructors) are
@@ -896,8 +940,6 @@ impl CanonicalUniverseSemanticBaseline {
             }
         }
 
-
-
         for node in provider.nodes() {
             let path = telos_modules::ModulePath::from_components(
                 node.path
@@ -932,7 +974,8 @@ impl CanonicalUniverseSemanticBaseline {
                 );
                 impl_ctx.attach_data_semantics(&base_data_semantics);
                 impl_ctx.attach_enum_semantics(&base_enum_semantics);
-                base_inherent_contributions.push(crate::impls::build_inherent_impl_contribution(&mut impl_ctx, &impl_id, impl_def));
+                let contribution = crate::impls::build_inherent_impl_contribution(&mut impl_ctx, &impl_id, impl_def);
+                base_inherent_contributions.push(contribution);
             }
 
             // Canonical data declarations have no source class surface of
@@ -966,14 +1009,46 @@ impl CanonicalUniverseSemanticBaseline {
                     base_data_semantics.data_info(&target).map(AsRef::as_ref),
                     base_associated_surfaces.surfaces.get(&target).map(AsRef::as_ref),
                 );
-                base_dispatch.register_surface(target.clone(), (*effective.surface).clone());
+                let mut effective_surface = (*effective.surface).clone();
+                let mut route_signatures = HashMap::new();
+                let mut route_visibility = HashMap::new();
+                for contribution in contributions.iter().filter(|contribution| contribution.domain.is_none()) {
+                    for member in &contribution.members {
+                        route_signatures.insert(member.callable.clone(), member.signature.clone());
+                        route_visibility.insert(member.callable.clone(), member.visibility);
+                    }
+                }
+                let certified_route_entries = {
+                    let mut route_ctx = crate::checker::CheckingContext::new_with_dispatch_ref(
+                        &mut store,
+                        &base_hierarchy,
+                        &resolver,
+                        &base_declarations,
+                        &base_dispatch,
+                        module_id.clone(),
+                    );
+                    let routes = crate::checker::route_formation::publish_declared_route_rows(
+                        &mut route_ctx,
+                        &mut effective_surface,
+                        &route_signatures,
+                        &route_visibility,
+                    );
+                    if !route_ctx.diagnostics.is_empty() {
+                        canonical_native_diagnostics
+                            .entry(module_id.clone())
+                            .or_default()
+                            .extend(route_ctx.diagnostics.iter().cloned());
+                    }
+                    routes.into_iter().map(|route| route.entry.clone()).collect::<HashSet<_>>()
+                };
+                base_dispatch.register_surface(target.clone(), effective_surface);
                 base_dispatch.register_conditional_members(
                     crate::impls::InherentImplTarget::Declaration(target.clone()),
                     effective.conditional_members.clone(),
                 );
                 for contribution in &contributions {
                     for member in &contribution.members {
-                        if member.signature.native_id.is_none() {
+                        if member.signature.native_id.is_none() || certified_route_entries.contains(&member.callable.entry()) {
                             base_callable_signatures.insert(member.signature.clone());
                         }
                     }
@@ -1054,9 +1129,8 @@ impl CanonicalUniverseSemanticBaseline {
                         Some(crate::diagnostic::SemanticSourceSpan::new(module_id.clone(), enum_def.range)),
                     );
                     let assoc_surface = if let Some(shells) = base_type_member_shells.get(&decl_id) {
-                        crate::associated::extend_associated_surface_with_shells(
-                            &decl_id, assoc_surface, shells, &behavior_bases, &HashSet::new(), &module_id,
-                        ).0
+                        crate::associated::extend_associated_surface_with_shells(&decl_id, assoc_surface, shells, &behavior_bases, &HashSet::new(), &module_id)
+                            .0
                     } else {
                         assoc_surface
                     };

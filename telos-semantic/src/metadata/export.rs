@@ -1771,7 +1771,9 @@ impl<'a> MetadataExporter<'a> {
             match &scoped_node {
                 ScopedTypeNode::Bound { depth, index } => {
                     let inferred = binder_kinds
-                        .iter().rev().nth(*depth as usize)
+                        .iter()
+                        .rev()
+                        .nth(*depth as usize)
                         .and_then(|layer| layer.get(*index as usize))
                         .copied()
                         .ok_or_else(|| MetadataExportError::StaticValue("out-of-scope metadata lambda binder".into()))?;
@@ -1779,7 +1781,9 @@ impl<'a> MetadataExporter<'a> {
                 }
                 ScopedTypeNode::Free(t) => Ok(self.type_node_kind(*t)),
                 ScopedTypeNode::TypePack(_) | ScopedTypeNode::OpenTypePack { .. } | ScopedTypeNode::TypePackConcat(_) => self.export_kind(KindId::TYPE_PACK),
-                ScopedTypeNode::LabeledTypePack(_) | ScopedTypeNode::OpenLabeledTypePack { .. } | ScopedTypeNode::LabeledTypePackConcat(_) => self.export_kind(KindId::LABELED_TYPE_PACK),
+                ScopedTypeNode::LabeledTypePack(_) | ScopedTypeNode::OpenLabeledTypePack { .. } | ScopedTypeNode::LabeledTypePackConcat(_) => {
+                    self.export_kind(KindId::LABELED_TYPE_PACK)
+                }
                 ScopedTypeNode::CompleteTypePack { .. } => self.export_kind(KindId::COMPLETE_TYPE_PACK),
                 ScopedTypeNode::RecordRow(_) => self.export_kind(KindId::RECORD_ROW),
                 ScopedTypeNode::PackProjection { lane, .. } => self.export_kind(match lane {
@@ -2455,7 +2459,11 @@ impl<'a> MetadataExporter<'a> {
                 TypeNode::TypePack(exported.into_boxed_slice())
             }
             TypeData::OpenTypePack { fixed, remainder } => {
-                let fixed = fixed.iter().map(|&el| self.export_type_form(el)).collect::<Result<Vec<_>, _>>()?.into_boxed_slice();
+                let fixed = fixed
+                    .iter()
+                    .map(|&el| self.export_type_form(el))
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into_boxed_slice();
                 let remainder = match remainder {
                     crate::types::store::AnonymousTupleRemainder::None => telos_type_meta::type_node::AnonymousTupleRemainderRef::None,
                     crate::types::store::AnonymousTupleRemainder::Unconstrained => telos_type_meta::type_node::AnonymousTupleRemainderRef::Unconstrained,
@@ -4067,8 +4075,7 @@ impl<'a> MetadataExporter<'a> {
                     }
                     TypeData::OpenTypePack { fixed, remainder } => {
                         let fixed = fixed.clone();
-                        fixed.iter().all(|member| self.check_type(*member))
-                            && self.check_tuple_remainder(*remainder)
+                        fixed.iter().all(|member| self.check_type(*member)) && self.check_tuple_remainder(*remainder)
                     }
                     TypeData::LabeledTypePack(elements) => {
                         let elements = elements.clone();
@@ -4076,8 +4083,7 @@ impl<'a> MetadataExporter<'a> {
                     }
                     TypeData::OpenLabeledTypePack { fixed, remainder } => {
                         let fixed = fixed.clone();
-                        fixed.iter().all(|element| self.check_type(element.element))
-                            && self.check_tuple_remainder(*remainder)
+                        fixed.iter().all(|element| self.check_type(element.element)) && self.check_tuple_remainder(*remainder)
                     }
                     TypeData::CompleteTypePack { positionals, labeled }
                     | TypeData::TupleFromPacks { positionals, labeled }
@@ -4258,8 +4264,7 @@ impl<'a> MetadataExporter<'a> {
                     ScopedTypeData::OpenTypePack { fixed, remainder } => {
                         fixed.iter().all(|&element| self.check_scoped(element))
                             && match remainder {
-                                crate::types::type_lambda::ScopedPackRemainder::None
-                                | crate::types::type_lambda::ScopedPackRemainder::Unconstrained => true,
+                                crate::types::type_lambda::ScopedPackRemainder::None | crate::types::type_lambda::ScopedPackRemainder::Unconstrained => true,
                                 crate::types::type_lambda::ScopedPackRemainder::Typed(ty) => self.check_scoped(ty),
                             }
                     }
@@ -4267,8 +4272,7 @@ impl<'a> MetadataExporter<'a> {
                     ScopedTypeData::OpenLabeledTypePack { fixed, remainder } => {
                         fixed.iter().all(|e| self.check_scoped(e.element))
                             && match remainder {
-                                crate::types::type_lambda::ScopedPackRemainder::None
-                                | crate::types::type_lambda::ScopedPackRemainder::Unconstrained => true,
+                                crate::types::type_lambda::ScopedPackRemainder::None | crate::types::type_lambda::ScopedPackRemainder::Unconstrained => true,
                                 crate::types::type_lambda::ScopedPackRemainder::Typed(ty) => self.check_scoped(ty),
                             }
                     }

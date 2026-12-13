@@ -372,7 +372,10 @@ pub(crate) fn project_semantic_pool(
                 let Some(binding) = intrinsic_registry.binding_for_callable(&delegated) else {
                     return fail(
                         "runtime_intrinsics",
-                        format!("certified-wrapper runtime intrinsic site {index} delegated callable {:?} is unregistered", delegated),
+                        format!(
+                            "certified-wrapper runtime intrinsic site {index} delegated callable {:?} is unregistered",
+                            delegated
+                        ),
                     );
                 };
                 let cert_idx = if let Some(pos) = project
@@ -391,11 +394,7 @@ pub(crate) fn project_semantic_pool(
                     return fail("runtime_intrinsics", "wrapper certificate index exceeds u32".to_owned());
                 };
                 let cert_id = telos_compiler_artifact::executable::semantic::RuntimeIntrinsicWrapperCertificateId(cert_u32);
-                (
-                    binding,
-                    PortableRuntimeIntrinsicAuthorityV1::CertifiedWrapper { certificate: cert_id },
-                    None,
-                )
+                (binding, PortableRuntimeIntrinsicAuthorityV1::CertifiedWrapper { certificate: cert_id }, None)
             }
         };
         if binding.operation != proof.operation {
@@ -443,44 +442,108 @@ pub(crate) fn project_semantic_pool(
         // including dependent templates. Keep those roots canonical rather
         // than decomposing them into a separate structural recipe graph.
         let checked_tuple_at = site.tuple_at().is_some();
-        let mut push_exact_recipe = |recipe: Option<crate::typing::RuntimeTypeRecipe>, canonical: bool, label: &'static str| -> Result<Option<u32>, SemanticProjectionError> {
-            let Some(recipe) = recipe else {
-                return Ok(None);
+        let mut push_exact_recipe =
+            |recipe: Option<crate::typing::RuntimeTypeRecipe>, canonical: bool, label: &'static str| -> Result<Option<u32>, SemanticProjectionError> {
+                let Some(recipe) = recipe else {
+                    return Ok(None);
+                };
+                let portable = if canonical {
+                    project.canonical_runtime_type_recipe(recipe)?
+                } else {
+                    project.runtime_type_recipe(recipe)?
+                };
+                let index = u32::try_from(project.output.exact_value_types.len()).map_err(|_| SemanticProjectionError {
+                    family: "send_sites",
+                    reason: format!("{label} index exceeds u32"),
+                })?;
+                project.output.exact_value_types.push(portable);
+                Ok(Some(index))
             };
-            let portable = if canonical {
-                project.canonical_runtime_type_recipe(recipe)?
-            } else {
-                project.runtime_type_recipe(recipe)?
-            };
-            let index = u32::try_from(project.output.exact_value_types.len()).map_err(|_| SemanticProjectionError {
-                family: "send_sites",
-                reason: format!("{label} index exceeds u32"),
-            })?;
-            project.output.exact_value_types.push(portable);
-            Ok(Some(index))
-        };
         let caller_surface = push_exact_recipe(site.caller_surface(), checked_tuple_at, "caller surface")?;
         let proven_contract = site.proven_contract();
         let proven_arguments = push_exact_recipe(proven_contract.as_ref().map(|c| c.arguments), false, "proven arguments")?;
         let proven_result = push_exact_recipe(proven_contract.as_ref().map(|c| c.result), checked_tuple_at, "proven result")?;
-        let tuple_at = if let Some(at) = site.tuple_at() {
-            use telos_compiler_artifact::executable::prototype::PortableTupleAtSiteV1;
+        let tuple_at = if let Some(at) = site.tuple_at_ref() {
+            use crate::primitive::tuple::TupleCheckedKeyRecipe;
+            use telos_compiler_artifact::executable::prototype::{PortableRangeKeyV1, PortableTupleAtSiteV1, PortableTupleOperationV1};
             if prototype_owner.is_none() || matches!(prototype_owner, Some(PrototypeOwnerV1::Callable { callable }) if callable != at.owner.as_ref()) {
                 return fail("send_sites", "Tuple at site disagrees with canonical callable prototype owner");
             }
+            let receiver = push_exact_recipe(Some(at.recipes.receiver), true, "Tuple operation receiver")?.unwrap();
+            let payload = push_exact_recipe(Some(at.recipes.payload), true, "Tuple operation payload")?.unwrap();
+            let result = push_exact_recipe(Some(at.recipes.result), true, "Tuple operation result")?.unwrap();
+            let (operation, key, key_symbol, key_range) = match (at.operation, &at.recipes.key) {
+                (crate::primitive::tuple::TupleCheckedOperation::SafeInteger, TupleCheckedKeyRecipe::Integer(key_term)) => (
+                    PortableTupleOperationV1::SafeIntegerLookup,
+                    push_exact_recipe(
+                        Some(match at.legacy_literal_bits {
+                            Some(_) => RuntimeTypeRecipe::Closed(*key_term),
+                            None => RuntimeTypeRecipe::Template(*key_term),
+                        }),
+                        true,
+                        "Tuple at key",
+                    )?
+                    .unwrap(),
+                    None,
+                    None,
+                ),
+                (crate::primitive::tuple::TupleCheckedOperation::RaisingInteger, TupleCheckedKeyRecipe::Integer(key_term)) => (
+                    PortableTupleOperationV1::RaisingIntegerLookup,
+                    push_exact_recipe(
+                        Some(match at.legacy_literal_bits {
+                            Some(_) => RuntimeTypeRecipe::Closed(*key_term),
+                            None => RuntimeTypeRecipe::Template(*key_term),
+                        }),
+                        true,
+                        "Tuple subscript key",
+                    )?
+                    .unwrap(),
+                    None,
+                    None,
+                ),
+                (crate::primitive::tuple::TupleCheckedOperation::SafeSymbol, TupleCheckedKeyRecipe::Symbol(symbol)) => {
+                    (PortableTupleOperationV1::SafeSymbolLookup, payload, Some(symbol.to_string()), None)
+                }
+                (crate::primitive::tuple::TupleCheckedOperation::RaisingSymbol, TupleCheckedKeyRecipe::Symbol(symbol)) => {
+                    (PortableTupleOperationV1::RaisingSymbolLookup, payload, Some(symbol.to_string()), None)
+                }
+                (crate::primitive::tuple::TupleCheckedOperation::RangeSlice, TupleCheckedKeyRecipe::Range { lower, upper, upper_inclusive }) => {
+                    let lower = match lower {
+                        Some(term) => push_exact_recipe(Some(RuntimeTypeRecipe::Closed(*term)), true, "Tuple slice lower")?,
+                        None => None,
+                    };
+                    let upper = match upper {
+                        Some(term) => push_exact_recipe(Some(RuntimeTypeRecipe::Closed(*term)), true, "Tuple slice upper")?,
+                        None => None,
+                    };
+                    (
+                        PortableTupleOperationV1::RangeSlice,
+                        result,
+                        None,
+                        Some(PortableRangeKeyV1 {
+                            lower,
+                            upper,
+                            upper_inclusive: *upper_inclusive,
+                        }),
+                    )
+                }
+                _ => return fail("send_sites", "checked Tuple operation disagrees with key recipe"),
+            };
             Some(PortableTupleAtSiteV1 {
                 expression: at.expression,
                 receiver_slot: at.receiver_slot,
                 literal_bits: at.legacy_literal_bits.unwrap_or_default(),
-                receiver: push_exact_recipe(Some(at.recipes.receiver), true, "Tuple at receiver")?.unwrap(),
-                key: push_exact_recipe(Some(match at.legacy_literal_bits {
-                    Some(_) => RuntimeTypeRecipe::Closed(at.recipes.key_term),
-                    None => RuntimeTypeRecipe::Template(at.recipes.key_term),
-                }), true, "Tuple at key")?.unwrap(),
-                payload: push_exact_recipe(Some(at.recipes.payload), true, "Tuple at payload")?.unwrap(),
-                result: push_exact_recipe(Some(at.recipes.result), true, "Tuple at result")?.unwrap(),
+                receiver,
+                key,
+                payload: if operation == PortableTupleOperationV1::RangeSlice { result } else { payload },
+                result,
+                operation,
+                key_symbol,
+                key_range,
             })
-        } else { None };
+        } else {
+            None
+        };
         portable_send_sites.push(PortableSendSiteV2 {
             caller_surface,
             proven_arguments,
@@ -1057,12 +1120,19 @@ fn portable_type_recipe_key(
                 );
             }
         }
-        PortableTypeRecipeV1::OpenTuple { elements, positional_remainder, labeled_remainder } => {
+        PortableTypeRecipeV1::OpenTuple {
+            elements,
+            positional_remainder,
+            labeled_remainder,
+        } => {
             key.push(21);
             key.extend_from_slice(&(elements.len() as u64).to_be_bytes());
             for element in elements {
                 append_recipe_key_debug(&mut key, &element.label);
-                append_recipe_key_part(&mut key, &portable_type_recipe_key(recipes, kind_recipes, element.ty, memo, active, kind_memo, active_kinds, depth + 1)?);
+                append_recipe_key_part(
+                    &mut key,
+                    &portable_type_recipe_key(recipes, kind_recipes, element.ty, memo, active, kind_memo, active_kinds, depth + 1)?,
+                );
             }
             for tail in [positional_remainder, labeled_remainder] {
                 match tail {
@@ -1070,7 +1140,10 @@ fn portable_type_recipe_key(
                     PortableTupleRemainderV1::Unconstrained => key.push(1),
                     PortableTupleRemainderV1::Typed { ty } => {
                         key.push(2);
-                        append_recipe_key_part(&mut key, &portable_type_recipe_key(recipes, kind_recipes, *ty, memo, active, kind_memo, active_kinds, depth + 1)?);
+                        append_recipe_key_part(
+                            &mut key,
+                            &portable_type_recipe_key(recipes, kind_recipes, *ty, memo, active, kind_memo, active_kinds, depth + 1)?,
+                        );
                     }
                 }
             }
@@ -1289,7 +1362,11 @@ fn rewrite_type_recipe_refs(
                 remap_type_recipe_id(&mut element.ty, remap)?;
             }
         }
-        PortableTypeRecipeV1::OpenTuple { elements, positional_remainder, labeled_remainder } => {
+        PortableTypeRecipeV1::OpenTuple {
+            elements,
+            positional_remainder,
+            labeled_remainder,
+        } => {
             for element in elements {
                 remap_type_recipe_id(&mut element.ty, remap)?;
             }
@@ -2115,7 +2192,10 @@ impl SemanticPoolProjector<'_> {
         let RuntimeTypeRef::Base { pool, node } = ty else {
             return fail("send_sites", "checked Tuple result recipe lacks canonical metadata root");
         };
-        let entry = self.vm.typing_registry.get_pool(pool)
+        let entry = self
+            .vm
+            .typing_registry
+            .get_pool(pool)
             .and_then(|loaded| loaded.bundle.types.get(node.0 as usize))
             .ok_or_else(|| SemanticProjectionError {
                 family: "send_sites",
@@ -2124,7 +2204,11 @@ impl SemanticPoolProjector<'_> {
         let ty = self.intern_type_recipe(PortableTypeRecipeV1::Canonical {
             digest: stable_type_digest(entry.structural_fingerprint),
         })?;
-        Ok(if template { PortableRuntimeTypeRecipeV1::Template { ty } } else { PortableRuntimeTypeRecipeV1::Closed { ty } })
+        Ok(if template {
+            PortableRuntimeTypeRecipeV1::Template { ty }
+        } else {
+            PortableRuntimeTypeRecipeV1::Closed { ty }
+        })
     }
 
     pub(crate) fn semantic_type_id(&mut self, ty: telos_semantic::types::id::TypeId) -> ProjectionResult<PortableTypeRecipeId> {
@@ -2236,17 +2320,23 @@ impl SemanticPoolProjector<'_> {
                     },
                     telos_type_meta::type_node::TypeNode::OpenTuple(tuple) if preserve_parameter_identity => {
                         use telos_type_meta::type_node::AnonymousTupleRemainderRef as R;
-                        let elements = tuple.elements.iter().map(|element| {
-                            Ok(PortableTupleTypeElementV1 {
-                                label: element.label.as_ref().map(ToString::to_string),
-                                ty: self.type_recipe(RuntimeTypeRef::Base { pool, node: element.ty }, depth + 1, true)?,
+                        let elements = tuple
+                            .elements
+                            .iter()
+                            .map(|element| {
+                                Ok(PortableTupleTypeElementV1 {
+                                    label: element.label.as_ref().map(ToString::to_string),
+                                    ty: self.type_recipe(RuntimeTypeRef::Base { pool, node: element.ty }, depth + 1, true)?,
+                                })
                             })
-                        }).collect::<ProjectionResult<Vec<_>>>()?;
+                            .collect::<ProjectionResult<Vec<_>>>()?;
                         let mut tail = |remainder| -> ProjectionResult<PortableTupleRemainderV1> {
                             Ok(match remainder {
                                 R::None => PortableTupleRemainderV1::Closed,
                                 R::Unconstrained => PortableTupleRemainderV1::Unconstrained,
-                                R::Typed(node) => PortableTupleRemainderV1::Typed { ty: self.type_recipe(RuntimeTypeRef::Base { pool, node }, depth + 1, true)? },
+                                R::Typed(node) => PortableTupleRemainderV1::Typed {
+                                    ty: self.type_recipe(RuntimeTypeRef::Base { pool, node }, depth + 1, true)?,
+                                },
                             })
                         };
                         PortableTypeRecipeV1::OpenTuple {
@@ -2477,19 +2567,28 @@ impl SemanticPoolProjector<'_> {
                     crate::typing::overlay::RuntimeOverlayTypeNode::OpenPack { .. } => {
                         return fail("type_recipes", "open runtime argument packs are not portable");
                     }
-                    crate::typing::overlay::RuntimeOverlayTypeNode::OpenTuple { elements, positional_remainder, labeled_remainder } => {
+                    crate::typing::overlay::RuntimeOverlayTypeNode::OpenTuple {
+                        elements,
+                        positional_remainder,
+                        labeled_remainder,
+                    } => {
                         use crate::typing::overlay::RuntimePackRemainder as R;
-                        let elements = elements.iter().map(|element| {
-                            Ok(PortableTupleTypeElementV1 {
-                                label: element.label.as_ref().map(ToString::to_string),
-                                ty: self.type_recipe(element.ty, depth + 1, preserve_parameter_identity)?,
+                        let elements = elements
+                            .iter()
+                            .map(|element| {
+                                Ok(PortableTupleTypeElementV1 {
+                                    label: element.label.as_ref().map(ToString::to_string),
+                                    ty: self.type_recipe(element.ty, depth + 1, preserve_parameter_identity)?,
+                                })
                             })
-                        }).collect::<ProjectionResult<Vec<_>>>()?;
+                            .collect::<ProjectionResult<Vec<_>>>()?;
                         let mut tail = |remainder| -> ProjectionResult<PortableTupleRemainderV1> {
                             Ok(match remainder {
                                 R::None => PortableTupleRemainderV1::Closed,
                                 R::Unconstrained => PortableTupleRemainderV1::Unconstrained,
-                                R::Typed(ty) => PortableTupleRemainderV1::Typed { ty: self.type_recipe(ty, depth + 1, preserve_parameter_identity)? },
+                                R::Typed(ty) => PortableTupleRemainderV1::Typed {
+                                    ty: self.type_recipe(ty, depth + 1, preserve_parameter_identity)?,
+                                },
                             })
                         };
                         PortableTypeRecipeV1::OpenTuple {
@@ -2831,9 +2930,7 @@ pub(super) fn portable_runtime_intrinsic_operation(
     }
 }
 
-fn portable_runtime_intrinsic_fast_shape(
-    shape: telos_common::runtime_intrinsic::RuntimeIntrinsicFastShape,
-) -> PortableRuntimeIntrinsicFastShapeV1 {
+fn portable_runtime_intrinsic_fast_shape(shape: telos_common::runtime_intrinsic::RuntimeIntrinsicFastShape) -> PortableRuntimeIntrinsicFastShapeV1 {
     use telos_common::runtime_intrinsic::RuntimeIntrinsicFastShape as Shape;
     match shape {
         Shape::ImmediateInt => PortableRuntimeIntrinsicFastShapeV1::ImmediateInt,
@@ -2860,9 +2957,7 @@ fn portable_runtime_intrinsic_fast_shape(
     }
 }
 
-fn portable_runtime_representation_proof(
-    proof: telos_common::runtime_intrinsic::RuntimeRepresentationProof,
-) -> PortableRuntimeRepresentationProofV1 {
+fn portable_runtime_representation_proof(proof: telos_common::runtime_intrinsic::RuntimeRepresentationProof) -> PortableRuntimeRepresentationProofV1 {
     use telos_common::runtime_intrinsic::{RuntimeRepresentationGuaranteeBasis as Basis, RuntimeRepresentationProof as Proof};
     match proof {
         Proof::Guarded(shape) => PortableRuntimeRepresentationProofV1::Guarded {
@@ -2878,9 +2973,7 @@ fn portable_runtime_representation_proof(
 }
 
 #[allow(dead_code)]
-fn portable_runtime_intrinsic_authority(
-    authority: telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec,
-) -> PortableRuntimeIntrinsicAuthorityV1 {
+fn portable_runtime_intrinsic_authority(authority: telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec) -> PortableRuntimeIntrinsicAuthorityV1 {
     use telos_common::runtime_intrinsic::RuntimeIntrinsicAuthoritySpec as Auth;
     match authority {
         Auth::ExactCallable => PortableRuntimeIntrinsicAuthorityV1::ExactCallable,
@@ -2888,9 +2981,7 @@ fn portable_runtime_intrinsic_authority(
     }
 }
 
-fn portable_runtime_intrinsic_coverage(
-    coverage: telos_common::runtime_intrinsic::RuntimeIntrinsicCoverage,
-) -> PortableRuntimeIntrinsicCoverageV1 {
+fn portable_runtime_intrinsic_coverage(coverage: telos_common::runtime_intrinsic::RuntimeIntrinsicCoverage) -> PortableRuntimeIntrinsicCoverageV1 {
     use telos_common::runtime_intrinsic::RuntimeIntrinsicCoverage as Cov;
     match coverage {
         Cov::FastShapeOnly => PortableRuntimeIntrinsicCoverageV1::FastShapeOnly,
@@ -2898,9 +2989,7 @@ fn portable_runtime_intrinsic_coverage(
     }
 }
 
-fn portable_bilateral_orientation(
-    orientation: crate::modules::semantic_lowering::BilateralOrientation,
-) -> PortableBilateralOrientationV1 {
+fn portable_bilateral_orientation(orientation: crate::modules::semantic_lowering::BilateralOrientation) -> PortableBilateralOrientationV1 {
     use crate::modules::semantic_lowering::BilateralOrientation as Ori;
     match orientation {
         Ori::Direct => PortableBilateralOrientationV1::Direct,
@@ -3427,20 +3516,42 @@ mod type_recipe_canonicalization_tests {
         use crate::typing::overlay::{RuntimeOverlayTypeNode as N, RuntimePackRemainder as R, RuntimeTupleElement};
         use telos_semantic::identity::{SemanticRevision, WorkspaceId};
         let snapshot = SemanticSnapshot::new(
-            WorkspaceId(0), SemanticRevision(0), 0,
-            Default::default(), Default::default(), Default::default(), Default::default(),
-            Default::default(), Default::default(), Default::default(), Default::default(), Default::default(),
+            WorkspaceId(0),
+            SemanticRevision(0),
+            0,
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
         );
         let (pool, root) = {
             let mut vm = crate::vm::VM::new_kernel();
             let context = &mut vm.runtime_typing_context;
             let any = context.overlay.type_ref(N::Special("Any".into()));
             let unit = context.overlay.type_ref(N::Special("Unit".into()));
-            let ty = context.try_tuple_ref(&vm.typing_registry, Box::new([
-                RuntimeTupleElement { label: None, ty: unit },
-                RuntimeTupleElement { label: Some("z".into()), ty: any },
-                RuntimeTupleElement { label: Some("a".into()), ty: unit },
-            ]), R::Typed(any), R::Unconstrained).unwrap();
+            let ty = context
+                .try_tuple_ref(
+                    &vm.typing_registry,
+                    Box::new([
+                        RuntimeTupleElement { label: None, ty: unit },
+                        RuntimeTupleElement {
+                            label: Some("z".into()),
+                            ty: any,
+                        },
+                        RuntimeTupleElement {
+                            label: Some("a".into()),
+                            ty: unit,
+                        },
+                    ]),
+                    R::Typed(any),
+                    R::Unconstrained,
+                )
+                .unwrap();
             let mut projector = SemanticPoolProjector::new(&vm, &snapshot, &[]);
             let root = projector.runtime_type_recipe(RuntimeTypeRecipe::Closed(ty)).unwrap();
             let mut pool = projector.output;
@@ -3451,13 +3562,28 @@ mod type_recipe_canonicalization_tests {
         };
         let mut receiver = crate::vm::VM::new_kernel();
         let RuntimeTypeRecipe::Closed(result) = super::super::semantic_materialize::materialize_runtime_type_recipe(&mut receiver, &pool, &[], &root).unwrap()
-            else { panic!("closed recipe must stay closed"); };
-        let RuntimeTypeRef::Overlay(id) = result else { panic!("expected open overlay"); };
+        else {
+            panic!("closed recipe must stay closed");
+        };
+        let RuntimeTypeRef::Overlay(id) = result else {
+            panic!("expected open overlay");
+        };
         let context = &receiver.runtime_typing_context;
-        let Some(N::OpenTuple { elements, positional_remainder: R::Typed(tail), labeled_remainder: R::Unconstrained }) = context.overlay.type_node(id)
-            else { panic!("both tail states must survive"); };
-        assert_eq!(elements.iter().map(|e| e.label.as_deref()).collect::<Vec<_>>(), vec![None, Some("z"), Some("a")]);
-        let RuntimeTypeRef::Overlay(tail) = tail else { panic!("expected literal Any overlay"); };
+        let Some(N::OpenTuple {
+            elements,
+            positional_remainder: R::Typed(tail),
+            labeled_remainder: R::Unconstrained,
+        }) = context.overlay.type_node(id)
+        else {
+            panic!("both tail states must survive");
+        };
+        assert_eq!(
+            elements.iter().map(|e| e.label.as_deref()).collect::<Vec<_>>(),
+            vec![None, Some("z"), Some("a")]
+        );
+        let RuntimeTypeRef::Overlay(tail) = tail else {
+            panic!("expected literal Any overlay");
+        };
         assert!(matches!(context.overlay.type_node(*tail), Some(N::Special(name)) if name.as_ref() == "Any"));
     }
 
@@ -3465,62 +3591,106 @@ mod type_recipe_canonicalization_tests {
     fn stable_tuple_attributes_v2_reflection_root_survives_source_free_relocation() {
         use crate::typing::overlay::{RuntimeOverlayTypeNode as N, RuntimePackRemainder as R, RuntimeTupleElement};
         use telos_compiler_artifact::attribute::{
-            ATTRIBUTE_SECTION_SCHEMA_V2, AttributeArtifactSectionV1, AttributeSectionLimitsV1,
-            PortableDataComponentReflectionSpecV1, PortableDeclarationReflectionSpecV1, PortableModuleDeclarationReflectionsV1,
+            ATTRIBUTE_SECTION_SCHEMA_V2, AttributeArtifactSectionV1, AttributeSectionLimitsV1, PortableDataComponentReflectionSpecV1,
+            PortableDeclarationReflectionSpecV1, PortableModuleDeclarationReflectionsV1,
         };
         use telos_semantic::identity::{DeclarationId, SemanticRevision, WorkspaceId};
         let module = telos_modules::ModuleId::universe_root();
         let owner = DeclarationId::new(module.clone(), "TupleAttributeProbe".into());
         let bytes = {
             let snapshot = SemanticSnapshot::new(
-                WorkspaceId(0), SemanticRevision(0), 0,
-                Default::default(), Default::default(), Default::default(), Default::default(),
-                Default::default(), Default::default(), Default::default(), Default::default(), Default::default(),
+                WorkspaceId(0),
+                SemanticRevision(0),
+                0,
+                Default::default(),
+                Default::default(),
+                Default::default(),
+                Default::default(),
+                Default::default(),
+                Default::default(),
+                Default::default(),
+                Default::default(),
+                Default::default(),
             );
             let mut vm = crate::vm::VM::new_kernel();
             let context = &mut vm.runtime_typing_context;
             let any = context.overlay.type_ref(N::Special("Any".into()));
             let unit = context.overlay.type_ref(N::Special("Unit".into()));
-            let ty = context.try_tuple_ref(&vm.typing_registry, Box::new([
-                RuntimeTupleElement { label: Some("z".into()), ty: unit },
-                RuntimeTupleElement { label: Some("a".into()), ty: any },
-            ]), R::Typed(any), R::Unconstrained).unwrap();
+            let ty = context
+                .try_tuple_ref(
+                    &vm.typing_registry,
+                    Box::new([
+                        RuntimeTupleElement {
+                            label: Some("z".into()),
+                            ty: unit,
+                        },
+                        RuntimeTupleElement {
+                            label: Some("a".into()),
+                            ty: any,
+                        },
+                    ]),
+                    R::Typed(any),
+                    R::Unconstrained,
+                )
+                .unwrap();
             let mut projector = SemanticPoolProjector::new(&vm, &snapshot, &[]);
             let root = projector.runtime_type_recipe(RuntimeTypeRecipe::Closed(ty)).unwrap();
             let mut executable = PortableExecutableAttributeSectionV1 {
                 semantic_pool: empty_pool(),
-                hidden_layouts: vec![], method_chains: vec![], representations: vec![], registrations: vec![],
+                hidden_layouts: vec![],
+                method_chains: vec![],
+                representations: vec![],
+                registrations: vec![],
                 reflections: vec![PortableModuleDeclarationReflectionsV1 {
                     module: to_stable_module(&module),
                     declarations: vec![PortableDeclarationReflectionSpecV1 {
                         owner: to_stable_declaration(&owner),
-                        applications: vec![], storage_members: vec![], variants: vec![], callable_applications: vec![],
+                        applications: vec![],
+                        storage_members: vec![],
+                        variants: vec![],
+                        callable_applications: vec![],
                         components: vec![PortableDataComponentReflectionSpecV1 {
-                            source_index: 0, name: Some("payload".into()), logical_type: Some(root), applications: vec![],
+                            source_index: 0,
+                            name: Some("payload".into()),
+                            logical_type: Some(root),
+                            applications: vec![],
                         }],
                     }],
                 }],
             };
             projector.finish_attributes(&mut executable).unwrap();
-            AttributeArtifactSectionV1 { semantic_modules: vec![], executable: Some(executable) }.encode().unwrap()
+            AttributeArtifactSectionV1 {
+                semantic_modules: vec![],
+                executable: Some(executable),
+            }
+            .encode()
+            .unwrap()
         };
         assert_eq!(&bytes[..4], &ATTRIBUTE_SECTION_SCHEMA_V2.to_le_bytes());
         let section = AttributeArtifactSectionV1::decode(
-            &bytes, &telos_compiler_artifact::ValidationLimits::default(), &AttributeSectionLimitsV1::default()
-        ).unwrap();
+            &bytes,
+            &telos_compiler_artifact::ValidationLimits::default(),
+            &AttributeSectionLimitsV1::default(),
+        )
+        .unwrap();
         let mut vm = crate::vm::VM::new_kernel();
-        let relocated = super::super::semantic_materialize::materialize_executable_attribute_section(
-            &mut vm, section.executable.as_ref().unwrap(),
-        ).unwrap();
-        let Some(RuntimeTypeRecipe::Closed(RuntimeTypeRef::Overlay(id))) =
-            relocated.reflections[&module][&owner].components[0].logical_type
-            else { panic!("attribute root did not retain its runtime Tuple type"); };
+        let relocated = super::super::semantic_materialize::materialize_executable_attribute_section(&mut vm, section.executable.as_ref().unwrap()).unwrap();
+        let Some(RuntimeTypeRecipe::Closed(RuntimeTypeRef::Overlay(id))) = relocated.reflections[&module][&owner].components[0].logical_type else {
+            panic!("attribute root did not retain its runtime Tuple type");
+        };
         let context = &vm.runtime_typing_context;
-        let Some(N::OpenTuple { elements, positional_remainder: R::Typed(tail), labeled_remainder: R::Unconstrained }) =
-            context.overlay.type_node(id)
-            else { panic!("attribute reflection lost its Tuple shape"); };
+        let Some(N::OpenTuple {
+            elements,
+            positional_remainder: R::Typed(tail),
+            labeled_remainder: R::Unconstrained,
+        }) = context.overlay.type_node(id)
+        else {
+            panic!("attribute reflection lost its Tuple shape");
+        };
         assert_eq!(elements.iter().map(|e| e.label.as_deref()).collect::<Vec<_>>(), vec![Some("z"), Some("a")]);
-        let RuntimeTypeRef::Overlay(tail) = tail else { panic!("expected Any overlay"); };
+        let RuntimeTypeRef::Overlay(tail) = tail else {
+            panic!("expected Any overlay");
+        };
         assert!(matches!(context.overlay.type_node(*tail), Some(N::Special(name)) if name.as_ref() == "Any"));
     }
 

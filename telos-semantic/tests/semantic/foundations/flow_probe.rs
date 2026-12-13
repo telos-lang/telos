@@ -91,7 +91,10 @@ fn flow_graph_attaches_transfer_sources_for_all_node_kinds() {
 
     assert_eq!(graph.transfer_source(entry), Some(&FlowTransferSource::Entry));
     assert_eq!(graph.transfer_source(stmt), Some(&FlowTransferSource::Statement(SourceRange::new(2, 10))));
-    assert_eq!(graph.transfer_source(cond), Some(&FlowTransferSource::BranchCondition(SourceRange::new(11, 20))));
+    assert_eq!(
+        graph.transfer_source(cond),
+        Some(&FlowTransferSource::BranchCondition(SourceRange::new(11, 20)))
+    );
     assert_eq!(graph.transfer_source(header), Some(&FlowTransferSource::LoopHeader(SourceRange::new(21, 30))));
     assert_eq!(graph.transfer_source(exit), Some(&FlowTransferSource::Exit));
 }

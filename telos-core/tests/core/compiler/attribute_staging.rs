@@ -652,7 +652,8 @@ class Service {
 
 #[test]
 fn qualified_attribute_static_getter_publishes_typed_configuration() {
-    let analyzed = analyze(r#"
+    let analyzed = analyze(
+        r#"
 const data Marker(_ amount: Int)
 impl Attribute for Marker {}
 impl Marker {
@@ -665,7 +666,8 @@ class Client {
   @Marker.release
   run() -> Unit {}
 }
-"#);
+"#,
+    );
     assert_entry_clean(&analyzed);
     let application = only(&analyzed);
     assert!(application.is_admitted(), "{:#?}", application.diagnostics);
@@ -675,20 +677,32 @@ class Client {
         panic!("expected typed policy");
     };
     let data = values.get_data(*id).unwrap();
-    let [(_, amount)] = data.components.as_ref() else { panic!("expected one component") };
-    assert_eq!(values.get(*amount).unwrap(), &StaticValueData::Int(telos_semantic::static_value::StaticInt::Small(42)));
+    let [(_, amount)] = data.components.as_ref() else {
+        panic!("expected one component")
+    };
+    assert_eq!(
+        values.get(*amount).unwrap(),
+        &StaticValueData::Int(telos_semantic::static_value::StaticInt::Small(42))
+    );
 }
 
 #[test]
 fn qualified_attribute_canonical_testkit_getter_and_duration_suffix_match_constructors() {
     use telos_semantic::testing_attribute::TestIsolation;
 
-    let testkit = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/testkit").canonicalize().unwrap();
-    let dependencies = format!("
+    let testkit = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../packages/testkit")
+        .canonicalize()
+        .unwrap();
+    let dependencies = format!(
+        "
 [dependencies]
 testkit = {{ path = {:?} }}
-", testkit);
-    let analyzed = analyze_source_with_dependencies(r#"
+",
+        testkit
+    );
+    let analyzed = analyze_source_with_dependencies(
+        r#"
 from testkit import test, isolate, timeout, TestIsolation
 from universe.time import Duration, s(_), ms(_)
 
@@ -706,15 +720,39 @@ fn directCase() -> Unit {}
 @isolate.virtualMachine
 @timeout(500ms)
 fn millisecondsCase() -> Unit {}
-"#, &dependencies);
+"#,
+        &dependencies,
+    );
 
     assert_entry_clean(&analyzed);
-    let entries: Vec<_> = analyzed.semantic.testing_registrations.entries.iter()
-        .filter(|entry| entry.module == analyzed.entry).collect();
+    let entries: Vec<_> = analyzed
+        .semantic
+        .testing_registrations
+        .entries
+        .iter()
+        .filter(|entry| entry.module == analyzed.entry)
+        .collect();
     assert_eq!(entries.len(), 3, "{:#?}", analyzed.semantic.testing_registrations.issues);
-    assert!(analyzed.semantic.testing_registrations.issues.iter().all(|issue| issue.module != analyzed.entry));
-    assert_eq!(entries.iter().filter(|entry| entry.policy.timeout_nanoseconds == Some(900_000_000_000)
-        && entry.policy.isolation == Some(TestIsolation::Subprocess)).count(), 2);
-    assert_eq!(entries.iter().filter(|entry| entry.policy.timeout_nanoseconds == Some(500_000_000)
-        && entry.policy.isolation == Some(TestIsolation::VirtualMachine)).count(), 1);
+    assert!(
+        analyzed
+            .semantic
+            .testing_registrations
+            .issues
+            .iter()
+            .all(|issue| issue.module != analyzed.entry)
+    );
+    assert_eq!(
+        entries
+            .iter()
+            .filter(|entry| entry.policy.timeout_nanoseconds == Some(900_000_000_000) && entry.policy.isolation == Some(TestIsolation::Subprocess))
+            .count(),
+        2
+    );
+    assert_eq!(
+        entries
+            .iter()
+            .filter(|entry| entry.policy.timeout_nanoseconds == Some(500_000_000) && entry.policy.isolation == Some(TestIsolation::VirtualMachine))
+            .count(),
+        1
+    );
 }

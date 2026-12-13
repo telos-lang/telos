@@ -711,21 +711,25 @@ class Probe {
 
 #[test]
 fn stable_tuple_exact_symbol_labels_distinguish_selector_slots() {
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 class Probe {
   Self.run() -> Unit {
     let value = (#move(_): 1, #move(_,to): "two", [#[_]]: true, [#[_]=(_)]: 3)
   }
 }
-"#);
+"#,
+    );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let store = &fixture.analysis.snapshot.store;
     let ty = fixture.binding(run, "value").current.ty().expect("checked Tuple");
     let shape = store.tuple_shape(ty).expect("Tuple shape");
     assert!(shape.is_closed());
     assert!(shape.positional_fixed.is_empty());
-    assert_eq!(shape.labeled_fixed.iter().map(|entry| entry.label.as_deref()).collect::<Vec<_>>(),
-        vec![Some("move(_)"), Some("move(_,to)"), Some("[_]"), Some("[_]=(_)")]);
+    assert_eq!(
+        shape.labeled_fixed.iter().map(|entry| entry.label.as_deref()).collect::<Vec<_>>(),
+        vec![Some("move(_)"), Some("move(_,to)"), Some("[_]"), Some("[_]=(_)")]
+    );
     fixture.assert_no_internal_incidents();
 }
 
@@ -735,7 +739,8 @@ fn stable_tuple_static_symbol_constant_keys_are_exact_and_shadowing_stays_runtim
     use telos_semantic::static_constant::StaticConstantId;
     use telos_semantic::types::store::AnonymousTupleRemainder as R;
 
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 const key: Symbol = #token
 const alias: Symbol = key
 
@@ -749,7 +754,8 @@ class Probe {
     let runtime = ([key]: 3,)
   }
 }
-"#);
+"#,
+    );
     let exact = fixture.callable("Probe", "exact", DispatchSide::Class);
     let direct = fixture
         .analysis
@@ -770,9 +776,10 @@ class Probe {
     let module = exact.callable.module().clone();
     for name in ["key", "alias"] {
         assert!(
-            exact.semantic_dependencies.iter().any(|dependency| {
-                matches!(dependency, SemanticDependency::StaticConstant(id) if id == &StaticConstantId::new(module.clone(), name))
-            }),
+            exact
+                .semantic_dependencies
+                .iter()
+                .any(|dependency| { matches!(dependency, SemanticDependency::StaticConstant(id) if id == &StaticConstantId::new(module.clone(), name)) }),
             "body must retain the exact StaticConstant dependency for `{name}`"
         );
     }
@@ -792,7 +799,8 @@ class Probe {
 #[test]
 fn stable_tuple_runtime_symbol_key_and_expansion_preserve_prefix_bounds() {
     use telos_semantic::types::store::AnonymousTupleRemainder as R;
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 class Probe {
   Self.run(_ key: Symbol, _ xs: (*: String), _ fields: (**: Bool)) -> Unit {
     let before = (1, *xs, name: "s", [key]: true)
@@ -804,19 +812,32 @@ class Probe {
     let labeled = (**both,)
   }
 }
-"#);
+"#,
+    );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let store = &fixture.analysis.snapshot.store;
-    let shape = |name| store.tuple_shape(fixture.binding(run, name).current.ty().expect("checked Tuple")).expect("Tuple shape");
+    let shape = |name| {
+        store
+            .tuple_shape(fixture.binding(run, name).current.ty().expect("checked Tuple"))
+            .expect("Tuple shape")
+    };
     let before = shape("before");
     assert_eq!(before.positional_fixed.len(), 1);
     assert_eq!(before.labeled_fixed[0].label.as_deref(), Some("name"));
-    let R::Typed(string) = before.positional_tail else { panic!("expected String tail") };
-    let R::Typed(boolean) = before.labeled_tail else { panic!("expected Bool tail") };
+    let R::Typed(string) = before.positional_tail else {
+        panic!("expected String tail")
+    };
+    let R::Typed(boolean) = before.labeled_tail else {
+        panic!("expected Bool tail")
+    };
     let after = shape("after");
     assert!(after.positional_fixed.is_empty() && after.labeled_fixed.is_empty());
-    let R::Typed(pos) = after.positional_tail else { panic!("expected positional tail") };
-    let R::Typed(named) = after.labeled_tail else { panic!("expected labeled tail") };
+    let R::Typed(pos) = after.positional_tail else {
+        panic!("expected positional tail")
+    };
+    let R::Typed(named) = after.labeled_tail else {
+        panic!("expected labeled tail")
+    };
     fixture.assert_union_members(pos, &[before.positional_fixed[0].ty, string]);
     fixture.assert_union_members(named, &[before.labeled_fixed[0].ty, boolean]);
     assert_eq!(shape("expanded").labeled_tail, after.labeled_tail);
@@ -831,7 +852,8 @@ class Probe {
 
 #[test]
 fn stable_tuple_invalid_and_duplicate_keys_never_publish_positional_shape() {
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 class Probe {
   Self.run(_ key: Symbol) -> Unit {
     let invalid = ([42]: 1,)
@@ -839,7 +861,8 @@ class Probe {
     let widenedDuplicate = (name: 1, [key]: true, name: 2)
   }
 }
-"#);
+"#,
+    );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     for name in ["invalid", "duplicate", "widenedDuplicate"] {
         assert!(fixture.binding(run, name).current.ty().is_none(), "{name} must have no published Tuple type");
@@ -852,7 +875,8 @@ class Probe {
 #[test]
 fn stable_tuple_unordered_expansions_cannot_forge_ordered_prefixes() {
     use telos_semantic::types::store::AnonymousTupleRemainder as R;
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 class Probe {
   Self.run(_ row: {z: Int, a: Bool}, _ map: Map<Symbol, String>) -> Unit {
     let fromRecord = (**row, later: "s")
@@ -865,7 +889,8 @@ class Probe {
     let wrongKey = ([42]: 1,)
   }
 }
-"#);
+"#,
+    );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let store = &fixture.analysis.snapshot.store;
     let shape = |name| store.tuple_shape(fixture.binding(run, name).current.ty().expect("checked Tuple")).unwrap();
@@ -895,7 +920,8 @@ class Probe {
 
 #[test]
 fn stable_tuple_contextual_tail_expectation_requires_proven_coordinate() {
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 class Probe {
   Self.run(_ key: Symbol, _ fields: (**: List<Int>)) -> Unit {
     let first: (**: List<Int>) = ([key]: [],)
@@ -903,7 +929,8 @@ class Probe {
     let fixed: (name: List<Int>, **: List<Int>) = (name: [], [key]: [])
   }
 }
-"#);
+"#,
+    );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     for name in ["first", "next", "fixed"] {
         assert!(fixture.binding(run, name).current.ty().is_some(), "{name}");
@@ -913,16 +940,22 @@ class Probe {
 
 #[test]
 fn stable_tuple_unknown_fixed_payload_preserves_later_contextual_coordinate() {
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 class Probe {
   Self.run() -> Unit {
     let positional: (Int, Option<Int>) = (missing, Option::None)
     let labeled: (first: Int, next: Option<Int>) = (first: missing, next: Option::None)
   }
 }
-"#);
+"#,
+    );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
-    assert_eq!(run.associated_resolutions.len(), 2, "known scalar extent must preserve contextual singleton resolution");
+    assert_eq!(
+        run.associated_resolutions.len(),
+        2,
+        "known scalar extent must preserve contextual singleton resolution"
+    );
     for name in ["positional", "labeled"] {
         assert!(fixture.binding(run, name).current.ty().is_none(), "unknown payload must not be erased");
     }
@@ -934,7 +967,8 @@ fn stable_tuple_g4_source_lookup_observation() {
     use telos_semantic::core_surface::tuple_calls::{TupleAtKeyOrigin, TupleAtSourceKey};
     use telos_semantic::types::tuple_calculus::{Observation, Presence};
 
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 class Other {
   at(_ i: Int) -> Int { i }
 }
@@ -952,7 +986,8 @@ class Probe {
     let sameSelector = Other().at(0)
   }
 }
-"#);
+"#,
+    );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let store = &fixture.analysis.snapshot.store;
     for (syntax, expected, magnitude, presence, signed) in [
@@ -960,25 +995,43 @@ class Probe {
         ("t.at(-1)", fixture.ty("Bool"), "-1", Presence::Guaranteed, true),
         ("t.at(+1)", fixture.ty("String"), "1", Presence::Guaranteed, true),
         ("t.at(3)", store.never(), "3", Presence::Impossible, false),
-        ("t.at(922337203685477580800)", store.never(), "922337203685477580800", Presence::Impossible, false),
+        (
+            "t.at(922337203685477580800)",
+            store.never(),
+            "922337203685477580800",
+            Presence::Impossible,
+            false,
+        ),
     ] {
         let expression = fixture.expression(run, syntax);
-        let observation = expression.tuple_at_source_observation.as_ref()
+        let observation = expression
+            .tuple_at_source_observation
+            .as_ref()
             .unwrap_or_else(|| panic!("missing checked source observation for {syntax}: {expression:#?}"));
         assert_eq!(observation.call(), expression.id);
         assert_eq!(observation.receiver_expression().owner, expression.id.owner);
         assert_eq!(observation.key_expression().owner, expression.id.owner);
-        assert_eq!(run.expressions.get(&observation.receiver_expression()).unwrap().knowledge.ty(), Some(observation.receiver()));
-        let TupleAtSourceKey::Exact { value, origin } = observation.key() else { panic!("{syntax} key was {:?}", observation.key()) };
+        assert_eq!(
+            run.expressions.get(&observation.receiver_expression()).unwrap().knowledge.ty(),
+            Some(observation.receiver())
+        );
+        let TupleAtSourceKey::Exact { value, origin } = observation.key() else {
+            panic!("{syntax} key was {:?}", observation.key())
+        };
         assert_eq!(value.to_string(), magnitude);
         assert_eq!(matches!(origin, TupleAtKeyOrigin::SignedLiteral(_)), signed);
-        let Some(Observation::Resolved(result)) = observation.result() else { panic!("{syntax} result was {:?}", observation.result()) };
+        let Some(Observation::Resolved(result)) = observation.result() else {
+            panic!("{syntax} result was {:?}", observation.result())
+        };
         assert_eq!(result.payload(), expected, "{syntax}");
         assert_eq!(result.presence(), presence);
         assert_eq!(result.receiver(), observation.receiver());
         assert_eq!(result.key(), &value.to_bigint());
         let (option, arguments) = store.applied_nominal_static_parts(result.result()).unwrap();
-        assert_eq!(option, telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Option));
+        assert_eq!(
+            option,
+            telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Option)
+        );
         assert_eq!(arguments.as_slice(), [telos_semantic::types::store::StaticArgument::Term(expected)]);
     }
     for syntax in ["t.at(index)", "t.at(local)"] {
@@ -1001,7 +1054,8 @@ class Probe {
 
 #[test]
 fn stable_tuple_g4_source_lookup_observation_revoked_on_invalid_context() {
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 class Probe {
   Self.run() -> Unit {
     let t = (10, "text")
@@ -1009,7 +1063,8 @@ class Probe {
     let good = t.at(1)
   }
 }
-"#);
+"#,
+    );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let invalid = fixture.expression(run, "t.at(0)");
     assert!(!invalid.status.is_ready());
@@ -1021,7 +1076,8 @@ class Probe {
 fn stable_tuple_g4_dependent_key_source_observation() {
     use telos_semantic::core_surface::tuple_calls::TupleAtSourceKey;
     use telos_semantic::types::type_member::{ProjectionSubject, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector};
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 class Probe {
   Self.dependent<N: Int>(_ t: (Int, String)) -> Unit {
     let value = t.at(N)
@@ -1030,29 +1086,44 @@ class Probe {
     let value = t.at(0)
   }
 }
-"#);
+"#,
+    );
     let snapshot = &fixture.analysis.snapshot;
     let store = &snapshot.store;
     for (name, syntax) in [("dependent", "t.at(N)"), ("open", "t.at(0)")] {
         let body = fixture.callable("Probe", name, DispatchSide::Class);
         let expression = fixture.expression(body, syntax);
-        let observation = expression.tuple_at_source_observation.as_ref().unwrap_or_else(|| panic!("missing {name}: {expression:#?}"));
+        let observation = expression
+            .tuple_at_source_observation
+            .as_ref()
+            .unwrap_or_else(|| panic!("missing {name}: {expression:#?}"));
         let symbolic = observation.symbolic_result().expect("dependent At projection candidate");
         match (name, observation.key()) {
             ("dependent", TupleAtSourceKey::Dependent(term)) => assert_eq!(*term, symbolic.key_term()),
             ("open", TupleAtSourceKey::Exact { value, .. }) => {
                 assert_eq!(store.exact_int_value(symbolic.key_term()).as_ref(), Some(value));
-                assert!(matches!(observation.result(), Some(telos_semantic::types::tuple_calculus::Observation::Symbolic)));
+                assert!(matches!(
+                    observation.result(),
+                    Some(telos_semantic::types::tuple_calculus::Observation::Symbolic)
+                ));
             }
             _ => panic!("unexpected key {:?}", observation.key()),
         }
-        let TypeData::TypeMemberProjection(projection) = store.get(symbolic.payload()) else { panic!("expected At projection") };
-        let member = TypeMemberDeclarationId::new(telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple), TypeMemberSelector::subscript());
+        let TypeData::TypeMemberProjection(projection) = store.get(symbolic.payload()) else {
+            panic!("expected At projection")
+        };
+        let member = TypeMemberDeclarationId::new(
+            telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple),
+            TypeMemberSelector::subscript(),
+        );
         assert_eq!(projection.source_declaration.as_ref(), Some(&member));
         assert_eq!(projection.subject, ProjectionSubject::Type(observation.receiver()));
         assert_eq!(projection.arguments.as_ref(), [TypeMemberArgument::Type(symbolic.key_term())]);
         let (origin, args) = store.applied_nominal_static_parts(symbolic.result()).unwrap();
-        assert_eq!(origin, telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Option));
+        assert_eq!(
+            origin,
+            telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Option)
+        );
         assert_eq!(args.as_slice(), [telos_semantic::types::store::StaticArgument::Term(symbolic.payload())]);
         assert!(observation.requires_executable_result());
         assert_eq!(expression.knowledge.ty(), Some(symbolic.result()));
@@ -1062,15 +1133,25 @@ class Probe {
 
 #[test]
 fn stable_tuple_g4_generic_literal_publication() {
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 class Probe {
   Self.pick<T>(_ t: (T, String)) -> Option<(T, String)::At<0>> { t.at(0) }
 }
-"#);
+"#,
+    );
     let body = fixture.callable("Probe", "pick", DispatchSide::Class);
     let expression = fixture.expression(body, "t.at(0)");
-    let observation = expression.tuple_at_source_observation.as_ref().unwrap_or_else(|| panic!("missing generic lookup observation: {expression:#?}; diagnostics: {:#?}", fixture.analysis.snapshot.diagnostics));
-    assert!(observation.requires_executable_result(), "generic result was not made mandatory: {expression:#?}");
+    let observation = expression.tuple_at_source_observation.as_ref().unwrap_or_else(|| {
+        panic!(
+            "missing generic lookup observation: {expression:#?}; diagnostics: {:#?}",
+            fixture.analysis.snapshot.diagnostics
+        )
+    });
+    assert!(
+        observation.requires_executable_result(),
+        "generic result was not made mandatory: {expression:#?}"
+    );
     let (_, result) = observation.recipe_types().unwrap();
     assert_eq!(expression.knowledge.ty(), Some(result));
     fixture.assert_no_internal_incidents();
@@ -1078,16 +1159,20 @@ class Probe {
 
 #[test]
 fn stable_tuple_g4_variadic_literal_publication() {
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 class Probe {
   Self.firstOf<***Es>(_ t: Tuple<***Es>) -> Option<Tuple<***Es>::At<0>> { t.at(0) }
   Self.lastOf<***Es>(_ t: Tuple<***Es>) -> Option<Tuple<***Es>::At<-1>> { t.at(-1) }
 }
-"#);
+"#,
+    );
     for (name, syntax) in [("firstOf", "t.at(0)"), ("lastOf", "t.at(-1)")] {
         let body = fixture.callable("Probe", name, DispatchSide::Class);
         let expression = fixture.expression(body, syntax);
-        let observation = expression.tuple_at_source_observation.as_ref()
+        let observation = expression
+            .tuple_at_source_observation
+            .as_ref()
             .unwrap_or_else(|| panic!("missing {name}: {expression:#?}; diagnostics: {:#?}", fixture.analysis.snapshot.diagnostics));
         assert!(observation.symbolic_result().is_some());
         assert!(observation.requires_executable_result());
@@ -1100,14 +1185,16 @@ class Probe {
 fn stable_tuple_g4_open_receiver_owner_specialization() {
     use telos_semantic::types::store::{AnonymousTupleRemainder, StaticArgument};
     use telos_semantic::types::tuple_calculus::{Observation, Presence};
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 class Probe {
   Self.run(_ t: (Int, *: String, ready: Bool, **: Symbol), _ index: Int) -> Unit {
     let exact = t.at(0)
     let broad = t.at(index)
   }
 }
-"#);
+"#,
+    );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let store = &fixture.analysis.snapshot.store;
     for syntax in ["t.at(0)", "t.at(index)"] {
@@ -1115,18 +1202,28 @@ class Probe {
         assert!(expr.status.is_ready(), "{syntax}: {expr:#?}");
         let spec = expr.call_specialization.as_ref().expect("checked Tuple owner binding");
         let tuple = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple);
-        let parameter = store.find_type_parameter_id(&telos_semantic::types::parameter::TypeParameterOwner::Declaration(tuple), 0).unwrap();
+        let parameter = store
+            .find_type_parameter_id(&telos_semantic::types::parameter::TypeParameterOwner::Declaration(tuple), 0)
+            .unwrap();
         let Some((_, StaticArgument::Term(pack))) = spec.bindings.iter().find(|(p, _)| *p == parameter) else {
             panic!("missing complete-pack binding: {spec:?}");
         };
-        let TypeData::CompleteTypePack { positionals, labeled } = store.get(*pack) else { panic!("expected complete pack"); };
-        assert!(matches!(store.get(*positionals), TypeData::OpenTypePack { fixed, remainder: AnonymousTupleRemainder::Typed(t) }
-            if fixed.as_ref() == [fixture.ty("Int")] && *t == fixture.ty("String")));
-        assert!(matches!(store.get(*labeled), TypeData::OpenLabeledTypePack { fixed, remainder: AnonymousTupleRemainder::Typed(t) }
-            if fixed.len() == 1 && fixed[0].label.as_ref() == "ready" && fixed[0].element == fixture.ty("Bool") && *t == fixture.ty("Symbol")));
+        let TypeData::CompleteTypePack { positionals, labeled } = store.get(*pack) else {
+            panic!("expected complete pack");
+        };
+        assert!(
+            matches!(store.get(*positionals), TypeData::OpenTypePack { fixed, remainder: AnonymousTupleRemainder::Typed(t) }
+            if fixed.as_ref() == [fixture.ty("Int")] && *t == fixture.ty("String"))
+        );
+        assert!(
+            matches!(store.get(*labeled), TypeData::OpenLabeledTypePack { fixed, remainder: AnonymousTupleRemainder::Typed(t) }
+            if fixed.len() == 1 && fixed[0].label.as_ref() == "ready" && fixed[0].element == fixture.ty("Bool") && *t == fixture.ty("Symbol"))
+        );
         let observation = expr.tuple_at_source_observation.as_ref().expect("checked at observation");
         if syntax == "t.at(0)" {
-            let Some(Observation::Resolved(result)) = observation.result() else { panic!("expected exact lookup candidate"); };
+            let Some(Observation::Resolved(result)) = observation.result() else {
+                panic!("expected exact lookup candidate");
+            };
             assert_eq!(result.payload(), fixture.ty("Int"));
             assert_eq!(result.presence(), Presence::Guaranteed);
             assert!(observation.requires_executable_result());
@@ -1135,26 +1232,35 @@ class Probe {
         }
         assert!(!observation.requires_executable_result());
         let (origin, args) = store.applied_nominal_static_parts(expr.knowledge.ty().expect("typed broad result")).unwrap();
-        assert_eq!(origin, telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Option));
-        assert!(matches!(args.as_slice(), [StaticArgument::Term(t)] if matches!(store.get(*t), TypeData::Union(members)
-            if members.len() == 4 && [fixture.ty("Int"), fixture.ty("String"), fixture.ty("Bool"), fixture.ty("Symbol")].iter().all(|ty| members.contains(ty)))));
+        assert_eq!(
+            origin,
+            telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Option)
+        );
+        assert!(
+            matches!(args.as_slice(), [StaticArgument::Term(t)] if matches!(store.get(*t), TypeData::Union(members)
+            if members.len() == 4 && [fixture.ty("Int"), fixture.ty("String"), fixture.ty("Bool"), fixture.ty("Symbol")].iter().all(|ty| members.contains(ty))))
+        );
     }
     fixture.assert_no_internal_incidents();
 }
 
 #[test]
 fn stable_tuple_g4_concat_publication() {
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 class Probe {
   Self.prefix<*Ps>(_ t: (Int, *Ps)) -> Option<(Int, *Ps)::At<1>> { t.at(1) }
   Self.suffix<*Ps>(_ t: (*Ps, String)) -> Option<(*Ps, String)::At<-1>> { t.at(-1) }
   Self.mixed<*Ps, **Ls>(_ t: (Int, *Ps, **Ls)) -> Option<(Int, *Ps, **Ls)::At<-1>> { t.at(-1) }
 }
-"#);
+"#,
+    );
     for (name, syntax) in [("prefix", "t.at(1)"), ("suffix", "t.at(-1)"), ("mixed", "t.at(-1)")] {
         let body = fixture.callable("Probe", name, DispatchSide::Class);
         let expression = fixture.expression(body, syntax);
-        let observation = expression.tuple_at_source_observation.as_ref()
+        let observation = expression
+            .tuple_at_source_observation
+            .as_ref()
             .unwrap_or_else(|| panic!("missing {name}: {expression:#?}; diagnostics: {:#?}", fixture.analysis.snapshot.diagnostics));
         assert!(observation.requires_executable_result(), "{name}: {observation:#?}");
         assert_eq!(expression.knowledge.ty(), observation.recipe_types().map(|(_, result)| result));
@@ -1165,20 +1271,80 @@ class Probe {
 #[test]
 fn stable_tuple_g4_static_int_parameter_publication() {
     use telos_semantic::core_surface::tuple_calls::TupleAtSourceKey;
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 class Probe {
   Self.staticAt<I: Int>(_ t: (Int, String, ready: Bool)) -> Option<(Int, String, ready: Bool)::At<I>> {
     let result = t.at(I)
     return result
   }
 }
-"#);
+"#,
+    );
     let body = fixture.callable("Probe", "staticAt", DispatchSide::Class);
     let expr = fixture.expression(body, "t.at(I)");
-    let observation = expr.tuple_at_source_observation.as_ref()
+    let observation = expr
+        .tuple_at_source_observation
+        .as_ref()
         .unwrap_or_else(|| panic!("missing checked call: {expr:#?}, {:#?}", fixture.analysis.snapshot.diagnostics));
     assert!(matches!(observation.key(), TupleAtSourceKey::Dependent(_)));
     assert!(observation.requires_executable_result(), "{:#?}", fixture.expression(body, "I"));
     assert_eq!(expr.knowledge.ty(), observation.recipe_types().map(|(_, result)| result));
+    fixture.assert_no_internal_incidents();
+}
+
+#[test]
+fn stable_tuple_fixed_generic_structural_projections() {
+    let fixture = Fixture::new(
+        r#"
+class Probe {
+  Self.first<K, V>(_ pair: (K, V)) -> K { pair[0] }
+  Self.second<K, V>(_ pair: (K, V)) -> (K, V)::At<1> { pair[1] }
+  Self.entryKey<K, V>(_ entry: (key: K, value: V)) -> K { entry.key }
+  Self.entryValue<K, V>(_ entry: (key: K, value: V)) -> V { entry.value }
+  Self.elementType<K, V>(_ pair: (K, V)) -> (K, V)::Element { pair[0] }
+}
+"#,
+    );
+    let diags: Vec<_> = fixture.analysis.snapshot.diagnostics.values().flat_map(|d| d.iter()).collect();
+    assert!(diags.is_empty(), "unexpected diagnostics: {diags:#?}");
+    for (name, syntax) in [
+        ("first", "pair[0]"),
+        ("second", "pair[1]"),
+        ("entryKey", "entry.key"),
+        ("entryValue", "entry.value"),
+    ] {
+        let body = fixture.callable("Probe", name, DispatchSide::Class);
+        let expr = fixture.expression(body, syntax);
+        assert!(expr.status.is_ready(), "{name} not ready: {expr:#?}");
+    }
+    fixture.assert_no_internal_incidents();
+}
+
+#[test]
+fn stable_tuple_raising_int_refines_concrete_tuple() {
+    use telos_semantic::core_surface::tuple_calls::CanonicalTupleCallOperation;
+    let fixture = Fixture::new(
+        r#"
+class Probe {
+  Self.tupleIndex(_ t: (Int, Int, Int)) -> Int { t[0] }
+  Self.tupleArithmetic(_ t: (Int, Int)) -> Int { t[0] + t[1] }
+}
+"#,
+    );
+    let diags: Vec<_> = fixture.analysis.snapshot.diagnostics.values().flat_map(|d| d.iter()).collect();
+    assert!(diags.is_empty(), "unexpected diagnostics: {diags:#?}");
+    let int_ty = fixture.ty("Int");
+    for (name, syntax) in [("tupleIndex", "t[0]"), ("tupleArithmetic", "t[0]"), ("tupleArithmetic", "t[1]")] {
+        let body = fixture.callable("Probe", name, DispatchSide::Class);
+        let expr = fixture.expression(body, syntax);
+        let observation = expr
+            .tuple_at_source_observation
+            .as_ref()
+            .unwrap_or_else(|| panic!("missing observation for {name}/{syntax}: {expr:#?}"));
+        assert_eq!(observation.contract().operation(), CanonicalTupleCallOperation::RaisingIntegerLookup);
+        assert_eq!(observation.recipe_types().map(|(_, result)| result), Some(int_ty));
+        assert_eq!(expr.knowledge.ty(), Some(int_ty));
+    }
     fixture.assert_no_internal_incidents();
 }

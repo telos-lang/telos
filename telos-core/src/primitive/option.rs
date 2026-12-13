@@ -109,19 +109,25 @@ pub fn option_match(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveRes
 /// Inspect the outer Option case without unwrapping or changing specialization.
 #[inline]
 pub(crate) fn option_presence_kernel(vm: &VM, receiver: Value) -> Option<bool> {
-    if receiver.is_none() { Some(false) }
-    else if vm.is_some_value(receiver) { Some(true) }
-    else { None }
+    if receiver.is_none() {
+        Some(false)
+    } else if vm.is_some_value(receiver) {
+        Some(true)
+    } else {
+        None
+    }
 }
 
 #[telos_native_macros::primitive(Option, "isSome", params = [], returns = Bool, types = "() -> Bool", effects = pure, runtime_intrinsic = OptionIsSome)]
 pub fn option_is_some(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    option_presence_kernel(vm,*receiver).map(Value::bool).ok_or_else(|| type_error(receiver))
+    option_presence_kernel(vm, *receiver).map(Value::bool).ok_or_else(|| type_error(receiver))
 }
 
 #[telos_native_macros::primitive(Option, "isNone", params = [], returns = Bool, types = "() -> Bool", effects = pure, runtime_intrinsic = OptionIsNone)]
 pub fn option_is_none(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    option_presence_kernel(vm,*receiver).map(|some| Value::bool(!some)).ok_or_else(|| type_error(receiver))
+    option_presence_kernel(vm, *receiver)
+        .map(|some| Value::bool(!some))
+        .ok_or_else(|| type_error(receiver))
 }
 
 /// Builds the "not an Option" error for [`option_match`].

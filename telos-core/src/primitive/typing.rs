@@ -330,9 +330,9 @@ fn descriptor_class_for_handle(vm: &VM, context: ObjRef, handle: RuntimeTypeRef)
                     RuntimeOverlayTypeNode::Intersection(_) => "TypeDescriptor",
                     RuntimeOverlayTypeNode::Tuple(_) | RuntimeOverlayTypeNode::OpenTuple { .. } => "TupleType",
                     RuntimeOverlayTypeNode::Pack(_) | RuntimeOverlayTypeNode::OpenPack { .. } => "PackType",
-                    RuntimeOverlayTypeNode::TypePack(_)
-                    | RuntimeOverlayTypeNode::LabeledTypePack(_)
-                    | RuntimeOverlayTypeNode::CompleteTypePack { .. } => "TypeDescriptor",
+                    RuntimeOverlayTypeNode::TypePack(_) | RuntimeOverlayTypeNode::LabeledTypePack(_) | RuntimeOverlayTypeNode::CompleteTypePack { .. } => {
+                        "TypeDescriptor"
+                    }
                     RuntimeOverlayTypeNode::Record(_) | RuntimeOverlayTypeNode::AnonymousRecord { .. } => "RecordType",
                     RuntimeOverlayTypeNode::Callable { .. } => "CallableType",
                     RuntimeOverlayTypeNode::TypeLambda { .. } => "TypeLambda",

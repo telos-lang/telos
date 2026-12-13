@@ -1967,8 +1967,7 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                     }
                     if matches!(&attribute.kind, AttrKind::UserMember { .. }) {
                         let site = supported_attribute_sites.iter().find(|site| {
-                            site.id.is_construction() && site.id.attribute_name.as_ref() == attribute.name
-                                && site.expression.range() == attribute.range
+                            site.id.is_construction() && site.id.attribute_name.as_ref() == attribute.name && site.expression.range() == attribute.range
                         });
                         if !attribute_argument_has_closed_runtime_dependencies(site.and_then(|site| attribute_analyses.get(&site.id))) {
                             module_complete = false;

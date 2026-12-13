@@ -259,7 +259,12 @@ structure!(ExposeDecl { child ; range });
 impl StructuralHash for ModuleMetadataAttribute {
     fn hash_structure(&self, state: &mut impl Hasher) {
         // Preserve the exact legacy hash stream for inert metadata.
-        let Self { name, arguments, construction, range: _ } = self;
+        let Self {
+            name,
+            arguments,
+            construction,
+            range: _,
+        } = self;
         "ModuleMetadataAttribute".hash_structure(state);
         name.hash_structure(state);
         arguments.hash_structure(state);
@@ -283,7 +288,12 @@ impl StructuralHash for ModuleHeaderArgument {
                 digits.hash_structure(state);
                 radix.hash_structure(state);
             }
-            Self::NumericSuffix { coefficient, coefficient_range: _, suffix, range: _ } => {
+            Self::NumericSuffix {
+                coefficient,
+                coefficient_range: _,
+                suffix,
+                range: _,
+            } => {
                 1u16.hash_structure(state);
                 coefficient.hash_structure(state);
                 suffix.hash_structure(state);

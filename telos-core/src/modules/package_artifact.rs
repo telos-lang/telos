@@ -4,7 +4,7 @@ use super::canonical_artifact::{TeloscArtifactError, TeloscBuildSummary, TeloscC
 use super::compile::{AnalyzedProgram, CompiledProgram, ProgramCompilationOptions, ProgramCompiler};
 use super::package_image::PackageCompilerImage;
 use std::collections::{BTreeMap, BTreeSet};
-use telos_compiler_artifact::attribute::{attribute_section_schema, AttributeArtifactSectionV1};
+use telos_compiler_artifact::attribute::{AttributeArtifactSectionV1, attribute_section_schema};
 use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
 use telos_compiler_artifact::digest::{ArtifactDigest, DOMAIN_METADATA, DOMAIN_MODULE_WORLD, DOMAIN_QUERY_IMAGE, DOMAIN_SEMANTIC_WORLD};
 use telos_compiler_artifact::header::{TELOSC_CONTAINER_SCHEMA_V2, TELOSC_MIN_READER_SCHEMA_V2};
@@ -248,14 +248,8 @@ fn project_package_sections(
         certified_wrappers: image.certified_wrappers.clone(),
         ..ProgramCompilationOptions::default()
     };
-    let compiled = ProgramCompiler::project_analyzed_for_package_image(
-        &analyzed,
-        &compile_options,
-        &image.scope,
-        *identity_context,
-        source_fingerprint,
-    )
-    .map_err(|error| incomplete(error.to_string()))?;
+    let compiled = ProgramCompiler::project_analyzed_for_package_image(&analyzed, &compile_options, &image.scope, *identity_context, source_fingerprint)
+        .map_err(|error| incomplete(error.to_string()))?;
     let metadata = compiled
         .semantic_metadata
         .clone()

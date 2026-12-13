@@ -189,10 +189,7 @@ impl<'a> StaticValueImporter<'a> {
                     return Err(referential("invalid static Tuple positional extent"));
                 }
 
-                let mut positionals = self
-                    .allocations
-                    .vector::<StaticValueRef>(positional_len)
-                    .map_err(ArtifactError::Allocation)?;
+                let mut positionals = self.allocations.vector::<StaticValueRef>(positional_len).map_err(ArtifactError::Allocation)?;
                 for child in &row[..positional_len] {
                     positionals.push(self.value_ref(*child)?);
                 }
@@ -464,8 +461,8 @@ fn referential(message: impl Into<String>) -> ArtifactError {
 mod tests {
     use super::*;
     use telos_compiler_artifact::semantic::static_value::{
-        ArtifactStaticSymbolId, ArtifactStaticTupleId, StaticPackBackingV1, StaticPackSliceV1, StaticRecordFieldV1, StaticTupleLaneRowsV1,
-        StaticTupleLaneV1, StaticValueV1,
+        ArtifactStaticSymbolId, ArtifactStaticTupleId, StaticPackBackingV1, StaticPackSliceV1, StaticRecordFieldV1, StaticTupleLaneRowsV1, StaticTupleLaneV1,
+        StaticValueV1,
     };
     use telos_compiler_artifact::semantic::type_store::TypeGraphV1;
 

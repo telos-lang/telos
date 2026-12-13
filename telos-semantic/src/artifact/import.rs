@@ -1790,7 +1790,8 @@ fn ensure_complete_callable_analysis_payload(analyses: &[telos_compiler_artifact
         if analysis.tuple_at.0.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
             || analysis.tuple_at.0.iter().any(|row| {
                 [row.expression, row.receiver_expression, row.key_expression]
-                    .iter().any(|ordinal| *ordinal as usize >= analysis.expressions.len())
+                    .iter()
+                    .any(|ordinal| *ordinal as usize >= analysis.expressions.len())
             })
         {
             return Err(referential("callable Tuple at evidence is not a sorted owner-local row family"));
@@ -3830,6 +3831,13 @@ fn matches_native_type_expr(spec: &telos_native_meta::TypeExprSpec, wire: &telos
                 && arguments.len() == wire_args.len()
                 && arguments.iter().zip(wire_args.iter()).all(|(a, w)| matches_native_type_expr(a, w))
         }
+        (
+            Native::Member { subject, name },
+            TypeExprSpecV1::Member {
+                subject: wire_subject,
+                name: wire_name,
+            },
+        ) => *name == wire_name.as_ref() && matches_native_type_expr(subject, wire_subject),
         (Native::Union(members), TypeExprSpecV1::Union { members: wire_members }) => {
             members.len() == wire_members.len() && members.iter().zip(wire_members.iter()).all(|(m, w)| matches_native_type_expr(m, w))
         }
@@ -3857,6 +3865,20 @@ fn matches_native_type_expr(spec: &telos_native_meta::TypeExprSpec, wire: &telos
                 }
         }
         (Native::OpenCompletePack(elem), TypeExprSpecV1::OpenCompletePack { elem: wire_elem }) => matches_native_type_expr(elem, wire_elem),
+        (
+            Native::OpenTuple { positional_rest, labeled_rest },
+            TypeExprSpecV1::OpenTuple {
+                positional_rest: wire_pos,
+                labeled_rest: wire_lab,
+            },
+        ) => {
+            let opt_match = |a: Option<&Native>, b: Option<&TypeExprSpecV1>| match (a, b) {
+                (None, None) => true,
+                (Some(a), Some(b)) => matches_native_type_expr(a, b),
+                _ => false,
+            };
+            opt_match(*positional_rest, wire_pos.as_deref()) && opt_match(*labeled_rest, wire_lab.as_deref())
+        }
         _ => false,
     }
 }
@@ -5385,7 +5407,10 @@ impl<'a> CallableBindingRelocation<'a> {
     fn binding(self, ordinal: u32) -> Result<BindingId, ArtifactError> {
         match self.0 {
             None => Ok(BindingId(ordinal)),
-            Some(ids) => ids.get(ordinal as usize).copied().ok_or_else(|| referential("source binding ordinal out of range")),
+            Some(ids) => ids
+                .get(ordinal as usize)
+                .copied()
+                .ok_or_else(|| referential("source binding ordinal out of range")),
         }
     }
 }
@@ -5899,7 +5924,16 @@ pub(super) fn import_callable_resolution_authority(
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
 ) -> Result<ImportedCallableResolutionAuthority, ArtifactError> {
-    import_callable_resolution_authority_mapped(record, body, relocation, store, source_plan_fingerprints, limits, CallableBindingRelocation::default(), allocations)
+    import_callable_resolution_authority_mapped(
+        record,
+        body,
+        relocation,
+        store,
+        source_plan_fingerprints,
+        limits,
+        CallableBindingRelocation::default(),
+        allocations,
+    )
 }
 
 fn import_callable_resolution_authority_mapped(
@@ -6187,7 +6221,13 @@ fn import_callable_resolution_authority_mapped(
                 field: crate::identity::VariantFieldId::new(import_stable_variant_with_allocation_budget(variant, importer.allocations)?, *index),
                 value_type: relocation.ty(*value_type)?,
             },
-            wire::CallableAssociatedResolutionKindV1::TupleProjection { receiver, named, key, slot, value_type } => {
+            wire::CallableAssociatedResolutionKindV1::TupleProjection {
+                receiver,
+                named,
+                key,
+                slot,
+                value_type,
+            } => {
                 use crate::types::store::TupleLane;
                 use crate::types::tuple_calculus::Slot;
                 use telos_ast::ast::PropertyKey;
@@ -6196,8 +6236,14 @@ fn import_callable_resolution_authority_mapped(
                     receiver: expression(*receiver)?,
                     key: if *named { PropertyKey::Named(key) } else { PropertyKey::Ordinal(key) },
                     slot: match *slot {
-                        wire::CallableTupleAtSlotV1::Positional { index } => Slot { lane: TupleLane::Positional, index },
-                        wire::CallableTupleAtSlotV1::Labeled { index } => Slot { lane: TupleLane::Labeled, index },
+                        wire::CallableTupleAtSlotV1::Positional { index } => Slot {
+                            lane: TupleLane::Positional,
+                            index,
+                        },
+                        wire::CallableTupleAtSlotV1::Labeled { index } => Slot {
+                            lane: TupleLane::Labeled,
+                            index,
+                        },
                     },
                     value_type: relocation.ty(*value_type)?,
                 }
@@ -6689,7 +6735,18 @@ pub(super) fn import_callable_analysis_records(
     ),
     ArtifactError,
 > {
-    import_callable_analysis_records_mapped(records, relocation, store, source_plan_fingerprints, module_world, import_phase_products, trait_surfaces, limits, CallableBindingRelocation::default(), allocations)
+    import_callable_analysis_records_mapped(
+        records,
+        relocation,
+        store,
+        source_plan_fingerprints,
+        module_world,
+        import_phase_products,
+        trait_surfaces,
+        limits,
+        CallableBindingRelocation::default(),
+        allocations,
+    )
 }
 
 #[cfg(any(test, feature = "perf-observability"))]
@@ -6711,9 +6768,22 @@ pub(super) fn import_checked_body_probe_records(
     ),
     ArtifactError,
 > {
-    let [record] = records else { return Err(referential("source binding relocation requires exactly one body")); };
+    let [record] = records else {
+        return Err(referential("source binding relocation requires exactly one body"));
+    };
     let binding_relocation = CallableBindingRelocation::source(source_bindings, record.bindings.len())?;
-    import_callable_analysis_records_mapped(records, relocation, store, source_plan_fingerprints, module_world, import_phase_products, trait_surfaces, limits, binding_relocation, allocations)
+    import_callable_analysis_records_mapped(
+        records,
+        relocation,
+        store,
+        source_plan_fingerprints,
+        module_world,
+        import_phase_products,
+        trait_surfaces,
+        limits,
+        binding_relocation,
+        allocations,
+    )
 }
 
 fn import_tuple_at_observation(
@@ -6723,45 +6793,136 @@ fn import_tuple_at_observation(
     store: &TypeStore,
     allocations: &mut AllocationBudget,
 ) -> Result<Arc<crate::core_surface::tuple_calls::TupleAtSourceObservation>, ArtifactError> {
-    use crate::core_surface::tuple_calls::{TupleAtSourceObservation, TupleAtKeyOrigin as O, TupleAtSourceKey as K, RelocatedTupleAtResult as R};
+    use crate::core_surface::tuple_calls::{
+        RelocatedTupleAtResult as R, TupleAtKeyOrigin as O, TupleAtSourceKey as K, TupleAtSourceObservation, TupleRangeEndpoint,
+    };
     use crate::types::tuple_calculus::{Presence, Slot};
-    use telos_compiler_artifact::semantic::world::{CallableTupleAtKeyV1 as WK, CallableTupleAtResultV1 as WR,
-        CallableTupleAtPresenceV1 as WP, CallableTupleAtSlotV1 as WS};
+    use telos_compiler_artifact::semantic::world::{
+        CallableTupleAtKeyV1 as WK, CallableTupleAtPresenceV1 as WP, CallableTupleAtResultV1 as WR, CallableTupleAtSlotV1 as WS,
+        CallableTupleOperationV1 as WO, CallableTupleRangeEndpointV1 as WRE,
+    };
     let id = |ordinal| crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(ordinal));
     let exact = |term, origin| -> Result<(K, Option<crate::types::id::TypeId>), ArtifactError> {
         let term = relocation.ty(term)?;
         let value = store.exact_int_value(term).ok_or_else(|| referential("Tuple at key term is not exact Int"))?;
         Ok((K::Exact { value, origin }, Some(term)))
     };
+    let mut import_range_endpoint = |ep: &WRE| -> Result<TupleRangeEndpoint, ArtifactError> {
+        let (term_id, origin) = match ep {
+            WRE::Literal { term } => (*term, O::Literal),
+            WRE::SignedLiteral { term, callable } => (*term, O::SignedLiteral(import_stable_callable_with_allocation_budget(callable, allocations)?)),
+            WRE::ModuleConstant { term, symbol } => (
+                *term,
+                O::ModuleConstant(crate::static_constant::StaticConstantId(import_static_constant_symbol(symbol, allocations)?)),
+            ),
+        };
+        let term = relocation.ty(term_id)?;
+        let value = store
+            .exact_int_value(term)
+            .ok_or_else(|| referential("Tuple RangeSlice endpoint term is not exact Int"))?;
+        Ok(TupleRangeEndpoint { value, origin, term })
+    };
     let (key, key_term) = match &row.key {
         WK::Literal { term } => exact(*term, O::Literal)?,
         WK::SignedLiteral { term, callable } => exact(*term, O::SignedLiteral(import_stable_callable_with_allocation_budget(callable, allocations)?))?,
         WK::StaticTerm { term } => exact(*term, O::StaticTerm(relocation.ty(*term)?))?,
-        WK::ModuleConstant { term, symbol } => exact(*term, O::ModuleConstant(crate::static_constant::StaticConstantId(import_static_constant_symbol(symbol, allocations)?)))?,
-        WK::Dependent { term } => { let term = relocation.ty(*term)?; (K::Dependent(term), Some(term)) },
-        WK::Runtime => (K::Runtime, None),
-        WK::UnavailableStatic => (K::UnavailableStatic, None),
+        WK::ModuleConstant { term, symbol } => exact(
+            *term,
+            O::ModuleConstant(crate::static_constant::StaticConstantId(import_static_constant_symbol(symbol, allocations)?)),
+        )?,
+        WK::Dependent { term } => {
+            let term = relocation.ty(*term)?;
+            (K::Dependent(term), Some(term))
+        }
+        WK::SymbolLiteral { value } => (
+            K::ExactSymbol {
+                value: value.clone().into_boxed_str(),
+                origin: O::Literal,
+            },
+            None,
+        ),
+        WK::SymbolModuleConstant { value, symbol } => (
+            K::ExactSymbol {
+                value: value.clone().into_boxed_str(),
+                origin: O::ModuleConstant(crate::static_constant::StaticConstantId(import_static_constant_symbol(symbol, allocations)?)),
+            },
+            None,
+        ),
+        WK::RangeExact { lower, upper, inclusive } => (
+            K::ExactRange {
+                lower: lower.as_ref().map(&mut import_range_endpoint).transpose()?,
+                upper: upper.as_ref().map(&mut import_range_endpoint).transpose()?,
+                inclusive: *inclusive,
+            },
+            None,
+        ),
+        WK::Runtime | WK::SymbolRuntime | WK::RangeRuntime => (K::Runtime, None),
+        WK::UnavailableStatic | WK::SymbolUnavailableStatic | WK::RangeUnavailableStatic => (K::UnavailableStatic, None),
     };
     let result = match &row.result {
         WR::Absent => R::Absent,
         WR::Uninhabited => R::Uninhabited,
-        WR::Resolved { payload, result, presence, slot } | WR::RequiredResolved { payload, result, presence, slot } => R::Resolved {
-            payload: relocation.ty(*payload)?, result: relocation.ty(*result)?,
-            presence: match presence { WP::Guaranteed => Presence::Guaranteed, WP::Conditional => Presence::Conditional, WP::Impossible => Presence::Impossible },
+        WR::Resolved {
+            payload,
+            result,
+            presence,
+            slot,
+        }
+        | WR::RequiredResolved {
+            payload,
+            result,
+            presence,
+            slot,
+        } => R::Resolved {
+            payload: relocation.ty(*payload)?,
+            result: relocation.ty(*result)?,
+            presence: match presence {
+                WP::Guaranteed => Presence::Guaranteed,
+                WP::Conditional => Presence::Conditional,
+                WP::Impossible => Presence::Impossible,
+            },
             slot: slot.as_ref().map(|slot| match slot {
-                WS::Positional { index } => Slot { lane: crate::types::store::TupleLane::Positional, index: *index },
-                WS::Labeled { index } => Slot { lane: crate::types::store::TupleLane::Labeled, index: *index },
+                WS::Positional { index } => Slot {
+                    lane: crate::types::store::TupleLane::Positional,
+                    index: *index,
+                },
+                WS::Labeled { index } => Slot {
+                    lane: crate::types::store::TupleLane::Labeled,
+                    index: *index,
+                },
             }),
         },
-        WR::Symbolic { payload, result } | WR::RequiredSymbolic { payload, result } => R::Symbolic { payload: relocation.ty(*payload)?, result: relocation.ty(*result)? },
+        WR::Symbolic { payload, result } | WR::RequiredSymbolic { payload, result } => R::Symbolic {
+            payload: relocation.ty(*payload)?,
+            result: relocation.ty(*result)?,
+        },
+        WR::Slice { result } | WR::RequiredSlice { result } => R::Slice {
+            result: relocation.ty(*result)?,
+        },
+    };
+    let operation = match row.operation {
+        WO::SafeIntegerLookup => crate::core_surface::tuple_calls::CanonicalTupleCallOperation::SafeIntegerLookup,
+        WO::SafeSymbolLookup => crate::core_surface::tuple_calls::CanonicalTupleCallOperation::SafeSymbolLookup,
+        WO::RaisingIntegerLookup => crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RaisingIntegerLookup,
+        WO::RaisingSymbolLookup => crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RaisingSymbolLookup,
+        WO::RangeSlice => crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RangeSlice,
     };
     let observation = TupleAtSourceObservation::from_relocated(
-        store, id(row.expression), id(row.receiver_expression), id(row.key_expression),
+        store,
+        id(row.expression),
+        id(row.receiver_expression),
+        id(row.key_expression),
         import_stable_callable_with_allocation_budget(&row.callable, allocations)?,
         crate::db::ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(row.declaration_revision.0)),
-        relocation.ty(row.option_origin)?, relocation.ty(row.receiver)?, key, key_term, result,
-        matches!(row.result, WR::RequiredResolved { .. } | WR::RequiredSymbolic { .. }),
-    ).ok_or_else(|| referential("relocated Tuple at observation has invalid type/key/result structure"))?;
+        operation,
+        row.option_origin.map(|id| relocation.ty(id)).transpose()?,
+        relocation.ty(row.receiver)?,
+        key,
+        key_term,
+        result,
+        matches!(row.result, WR::RequiredResolved { .. } | WR::RequiredSymbolic { .. } | WR::RequiredSlice { .. }),
+    )
+    .ok_or_else(|| referential("relocated Tuple at observation has invalid type/key/result structure"))?;
     allocations.arc(observation).map_err(allocation_error)
 }
 
@@ -6942,8 +7103,13 @@ fn import_callable_analysis_records_mapped(
                     // call boundary is a lowering-only product.
                     call_boundary: None,
                     caller_surface: None,
-                    tuple_at_source_observation: record.tuple_at.0.binary_search_by_key(&wire.ordinal, |row| row.expression)
-                        .ok().map(|index| import_tuple_at_observation(&record.tuple_at.0[index], body, relocation, store, &mut child)).transpose()?,
+                    tuple_at_source_observation: record
+                        .tuple_at
+                        .0
+                        .binary_search_by_key(&wire.ordinal, |row| row.expression)
+                        .ok()
+                        .map(|index| import_tuple_at_observation(&record.tuple_at.0[index], body, relocation, store, &mut child))
+                        .transpose()?,
                 },
             ));
         }
@@ -6958,25 +7124,39 @@ fn import_callable_analysis_records_mapped(
         for row in &record.static_applications.0 {
             let expression_id = |ordinal| -> Result<ExpressionId, ArtifactError> {
                 let id = ExpressionId::new(body, LocalExpressionId(ordinal));
-                if !expressions.contains_key(&id) { return Err(referential("callable application expression is absent")); }
+                if !expressions.contains_key(&id) {
+                    return Err(referential("callable application expression is absent"));
+                }
                 Ok(id)
             };
             let mut arguments = child.vector(row.arguments.len()).map_err(allocation_error)?;
             for argument in &row.arguments {
-                use telos_compiler_artifact::semantic::world::CallableStaticApplicationArgumentV1 as A;
                 use crate::static_definition::CheckedStaticApplicationArgument as B;
+                use telos_compiler_artifact::semantic::world::CallableStaticApplicationArgumentV1 as A;
                 arguments.push(match argument {
-                    A::Value { parameter_index, expression } => B::Value { parameter_index: *parameter_index, expression: expression_id(*expression)? },
-                    A::Kinded { parameter_index, term } => B::Kinded { parameter_index: *parameter_index, term: relocation.ty(*term)? },
-                    A::KindedExpression { parameter_index, expression } => B::KindedExpression { parameter_index: *parameter_index, expression: expression_id(*expression)? },
+                    A::Value { parameter_index, expression } => B::Value {
+                        parameter_index: *parameter_index,
+                        expression: expression_id(*expression)?,
+                    },
+                    A::Kinded { parameter_index, term } => B::Kinded {
+                        parameter_index: *parameter_index,
+                        term: relocation.ty(*term)?,
+                    },
+                    A::KindedExpression { parameter_index, expression } => B::KindedExpression {
+                        parameter_index: *parameter_index,
+                        expression: expression_id(*expression)?,
+                    },
                 });
             }
-            static_application_entries.push((expression_id(row.expression)?, crate::static_definition::CheckedCallableStaticApplication {
-                source_range: crate::artifact::operational::import_source_range(&row.source)?,
-                target: import_stable_declaration_with_allocation_budget(&row.target, &mut child)?,
-                signature: crate::artifact::operational::import_static_definition_signature(&row.signature, relocation, store, &mut child)?,
-                arguments: child.boxed_slice(arguments).map_err(allocation_error)?,
-            }));
+            static_application_entries.push((
+                expression_id(row.expression)?,
+                crate::static_definition::CheckedCallableStaticApplication {
+                    source_range: crate::artifact::operational::import_source_range(&row.source)?,
+                    target: import_stable_declaration_with_allocation_budget(&row.target, &mut child)?,
+                    signature: crate::artifact::operational::import_static_definition_signature(&row.signature, relocation, store, &mut child)?,
+                    arguments: child.boxed_slice(arguments).map_err(allocation_error)?,
+                },
+            ));
         }
         let static_applications = import_analysis_map(static_application_entries, &mut child, "callable static applications are not canonical")?;
 
@@ -6989,12 +7169,10 @@ fn import_callable_analysis_records_mapped(
         };
         let mut tuple_construction_entries = child.vector(record.tuple_constructions.0.len()).map_err(allocation_error)?;
         for row in &record.tuple_constructions.0 {
-            use crate::checker::analysis::{
-                TupleConstructionContribution as C, TupleConstructionLabelEvidence as L, TupleExpansionAdmission as A,
-            };
+            use crate::checker::analysis::{TupleConstructionContribution as C, TupleConstructionLabelEvidence as L, TupleExpansionAdmission as A};
             use telos_compiler_artifact::semantic::world::{
-                CallableTupleConstructionContributionV1 as WC, CallableTupleConstructionLabelV1 as WL,
-                CallableTupleExpansionAdmissionV1 as WA, CallableTupleExpansionModeV1 as WM,
+                CallableTupleConstructionContributionV1 as WC, CallableTupleConstructionLabelV1 as WL, CallableTupleExpansionAdmissionV1 as WA,
+                CallableTupleExpansionModeV1 as WM,
             };
             let mut contributions = child.vector(row.contributions.len()).map_err(allocation_error)?;
             for contribution in &row.contributions {
@@ -7072,8 +7250,7 @@ fn import_callable_analysis_records_mapped(
                 },
             ));
         }
-        let tuple_constructions =
-            import_analysis_map(tuple_construction_entries, &mut child, "callable Tuple construction rows are not canonical")?;
+        let tuple_constructions = import_analysis_map(tuple_construction_entries, &mut child, "callable Tuple construction rows are not canonical")?;
 
         let mut checked_case_result_bindings = child.vector(record.checked_case_result_bindings.0.len()).map_err(allocation_error)?;
         for result in &record.checked_case_result_bindings.0 {
@@ -7084,7 +7261,16 @@ fn import_callable_analysis_records_mapped(
         }
         let checked_case_result_bindings = import_analysis_map(checked_case_result_bindings, &mut child, "checked case result binding rows are not canonical")?;
         record_callable_import_allocation_diagnostic_stage(6, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
-        let resolutions = import_callable_resolution_authority_mapped(record, body, relocation, store, source_plan_fingerprints, limits, binding_relocation, &mut child)?;
+        let resolutions = import_callable_resolution_authority_mapped(
+            record,
+            body,
+            relocation,
+            store,
+            source_plan_fingerprints,
+            limits,
+            binding_relocation,
+            &mut child,
+        )?;
         record_callable_import_allocation_diagnostic_stage(7, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
         let proofs = proof::import_callable_proofs_v2(record, body, relocation, limits, binding_relocation, &mut child)?;
         validate_imported_pattern_runtime_carriers(store, &proofs)?;
@@ -7471,13 +7657,18 @@ fn import_static_callable_body_records(
             return Err(referential("static callable application rows disagree"));
         }
         for (row, ordinal) in record.program.applications.rows.iter().zip(&record.program.applications.expressions) {
-            let (expression, checked) = analysis.static_applications.iter().find(|(id, _)| id.local.0 == *ordinal)
+            let (expression, checked) = analysis
+                .static_applications
+                .iter()
+                .find(|(id, _)| id.local.0 == *ordinal)
                 .ok_or_else(|| referential("static callable application lacks imported checked authority"))?;
             let mut arguments = child.vector(row.arguments.len()).map_err(allocation_error)?;
             for arg in &row.arguments {
                 match arg {
                     telos_compiler_artifact::semantic::world::CanonicalStaticApplicationArgumentV1::Value { parameter_index } => {
-                        arguments.push(crate::static_definition::CanonicalStaticApplicationArgument::Value { parameter_index: *parameter_index });
+                        arguments.push(crate::static_definition::CanonicalStaticApplicationArgument::Value {
+                            parameter_index: *parameter_index,
+                        });
                     }
                     _ => return Err(referential("unsupported portable callable application argument")),
                 }
@@ -7489,7 +7680,10 @@ fn import_static_callable_body_records(
                 return Err(referential("relocated executable callable application disagrees with checked authority"));
             }
             applications.push(crate::static_callable::StaticCallableApplicationSite {
-                expression: *expression, source_range, target, signature,
+                expression: *expression,
+                source_range,
+                target,
+                signature,
                 arguments: child.boxed_slice(arguments).map_err(allocation_error)?,
             });
         }
@@ -9479,7 +9673,10 @@ fn validate_and_import_semantic_world_inner_scoped(
     #[cfg(feature = "perf-observability")]
     if let Some((_, span)) = import_span.as_mut() {
         span.tag("callable_records", world.callable_analyses.len().to_string());
-        span.tag("expression_records", world.callable_analyses.iter().map(|record| record.expressions.len()).sum::<usize>().to_string());
+        span.tag(
+            "expression_records",
+            world.callable_analyses.iter().map(|record| record.expressions.len()).sum::<usize>().to_string(),
+        );
         span.tag("budget_remaining_before", allocations.remaining().to_string());
     }
 
@@ -9633,32 +9830,92 @@ fn validate_and_import_semantic_world_inner_scoped(
         let cancel = CancellationToken::new();
         for analysis in callable_analyses.values() {
             for expression in analysis.expressions.values() {
-                let Some(candidate) = &expression.tuple_at_source_observation else { continue; };
+                let Some(candidate) = &expression.tuple_at_source_observation else {
+                    continue;
+                };
                 let contract = candidate.contract();
-                if let Some(signature) = callable_signatures.get(contract.callable())
+                if let Some(signature) = callable_signatures
+                    .get(contract.callable())
                     .or_else(|| upstream_callable_signatures.iter().rev().find_map(|table| table.get(contract.callable())))
                 {
                     if !contract.matches_current_declaration(&type_store, signature) {
                         return Err(referential("Tuple at candidate disagrees with admitted declaration revision"));
                     }
                 }
-                let TupleAtSourceKey::Exact { value, .. } = candidate.key() else { continue; };
-                let mut control = CalculusControl { budget: &mut budget, cancel: &cancel, authority: None };
-                let facts = contract.observe_integer(&mut type_store, candidate.receiver(), &value.to_bigint(), &mut control)
-                    .map_err(|terminal| referential(format!("Tuple at candidate replay failed: {terminal:?}")))?;
-                match (facts, candidate.result()) {
-                    // An intrinsic-only replay may lack nominal inhabitance
-                    // authority. It cannot promote or disprove such a row.
-                    (Observation::Symbolic, _) => {}
-                    (Observation::Resolved(facts), Some(Observation::Resolved(stored)))
-                        if facts.payload == stored.payload()
-                            && facts.presence == stored.presence()
-                            && facts.slot == stored.slot() => {}
-                    (Observation::Uninhabited, Some(Observation::Uninhabited)) => {}
-                    // A conservative symbolic source result is not a proof
-                    // of an incompatible concrete result.
-                    (_, Some(Observation::Symbolic)) => {}
-                    _ => return Err(referential("Tuple at candidate contradicts intrinsic lookup replay")),
+                match candidate.key() {
+                    TupleAtSourceKey::Exact { value, .. } => {
+                        let mut control = CalculusControl {
+                            budget: &mut budget,
+                            cancel: &cancel,
+                            authority: None,
+                        };
+                        let facts = contract
+                            .observe_integer(&mut type_store, candidate.receiver(), &value.to_bigint(), &mut control)
+                            .map_err(|terminal| referential(format!("Tuple at candidate replay failed: {terminal:?}")))?;
+                        match (facts, candidate.result()) {
+                            (Observation::Symbolic, _) => {}
+                            (Observation::Resolved(facts), Some(Observation::Resolved(stored)))
+                                if facts.payload == stored.payload() && facts.presence == stored.presence() && facts.slot == stored.slot() => {}
+                            (Observation::Uninhabited, Some(Observation::Uninhabited)) => {}
+                            (_, Some(Observation::Symbolic)) => {}
+                            _ => return Err(referential("Tuple at candidate contradicts intrinsic lookup replay")),
+                        }
+                    }
+                    TupleAtSourceKey::ExactSymbol { value, .. } => {
+                        let mut control = CalculusControl {
+                            budget: &mut budget,
+                            cancel: &cancel,
+                            authority: None,
+                        };
+                        let facts = contract
+                            .observe_symbol(&mut type_store, candidate.receiver(), value, &mut control)
+                            .map_err(|terminal| referential(format!("Tuple Symbol candidate replay failed: {terminal:?}")))?;
+                        match (facts, candidate.result()) {
+                            (Observation::Symbolic, _) => {}
+                            (Observation::Resolved(facts), Some(Observation::Resolved(stored)))
+                                if facts.payload == stored.payload() && facts.presence == stored.presence() && facts.slot == stored.slot() => {}
+                            (Observation::Uninhabited, Some(Observation::Uninhabited)) => {}
+                            (_, Some(Observation::Symbolic)) => {}
+                            _ => return Err(referential("Tuple Symbol candidate contradicts intrinsic lookup replay")),
+                        }
+                    }
+                    TupleAtSourceKey::ExactRange { .. } => {
+                        let range = candidate
+                            .key()
+                            .integral_range()
+                            .ok_or_else(|| referential("Tuple RangeSlice candidate has invalid integral range"))?;
+                        let mut control = CalculusControl {
+                            budget: &mut budget,
+                            cancel: &cancel,
+                            authority: None,
+                        };
+                        let replayed = contract
+                            .form_slice_result(&mut type_store, candidate.receiver(), Some(range), &mut control)
+                            .map_err(|terminal| referential(format!("Tuple RangeSlice candidate replay failed: {terminal:?}")))?;
+                        match (replayed, candidate.slice_result()) {
+                            (Observation::Symbolic, _) => {}
+                            (Observation::Resolved(actual), Some(Observation::Resolved(stored))) if actual.result() == stored.result() => {}
+                            (Observation::Uninhabited, Some(Observation::Uninhabited)) => {}
+                            (_, Some(Observation::Symbolic)) => {}
+                            _ => return Err(referential("Tuple RangeSlice candidate contradicts intrinsic slice replay")),
+                        }
+                    }
+                    TupleAtSourceKey::Runtime | TupleAtSourceKey::UnavailableStatic
+                        if contract.operation() == crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RangeSlice && candidate.is_uninhabited() =>
+                    {
+                        let mut control = CalculusControl {
+                            budget: &mut budget,
+                            cancel: &cancel,
+                            authority: None,
+                        };
+                        let replayed = contract
+                            .form_slice_result(&mut type_store, candidate.receiver(), None, &mut control)
+                            .map_err(|terminal| referential(format!("Tuple RangeSlice uninhabited replay failed: {terminal:?}")))?;
+                        if !matches!(replayed, Observation::Uninhabited | Observation::Symbolic) {
+                            return Err(referential("Tuple RangeSlice uninhabited claim contradicts intrinsic replay"));
+                        }
+                    }
+                    _ => {}
                 }
             }
         }
@@ -9980,7 +10237,6 @@ fn recertify_effective_declaration_routes(
         groups.entry(entry.clone()).or_default().push(signature);
         local_entries.entry(owner.clone()).or_default().insert((entry.side, entry.selector.clone()));
     }
-
     let hierarchy_limit = hierarchy.traversal_limit();
     let depth = |declaration: &DeclarationId| -> Result<usize, ArtifactError> {
         let mut current = declaration;
@@ -10049,28 +10305,23 @@ fn recertify_effective_declaration_routes(
             let group = groups.get(&entry);
 
             let local = match group {
-                Some(group) if group.len() >= 2 => {
-                    let candidates = crate::checker::route_formation::candidates_for(group);
+                Some(group) if group.len() >= 2 || parent_route.is_some() => {
+                    let routed = crate::checker::route_formation::routed_signatures_for(group);
+                    if routed.is_empty() {
+                        continue;
+                    }
+                    let candidates = crate::checker::route_formation::candidates_for(&routed);
                     let formed = {
                         let mut env = crate::routes::RouteRelationEnv { store, hierarchy: &hierarchy };
-                        crate::routes::form_declared_route_set(&mut env, entry.clone(), &candidates)
+                        if candidates.len() == 1 {
+                            crate::routes::form_declared_route_contribution(&mut env, entry.clone(), &candidates)
+                        } else {
+                            crate::routes::form_declared_route_set(&mut env, entry.clone(), &candidates)
+                        }
                     };
                     formed.map_err(|errors| {
                         referential(format!(
                             "imported declaration route failed recertification for {}: {errors:?}",
-                            selector.encode()
-                        ))
-                    })?
-                }
-                Some(group) if parent_route.is_some() => {
-                    let candidates = crate::checker::route_formation::candidates_for(group);
-                    let formed = {
-                        let mut env = crate::routes::RouteRelationEnv { store, hierarchy: &hierarchy };
-                        crate::routes::form_declared_route_contribution(&mut env, entry.clone(), &candidates)
-                    };
-                    formed.map_err(|errors| {
-                        referential(format!(
-                            "imported inherited route contribution failed recertification for {}: {errors:?}",
                             selector.encode()
                         ))
                     })?
@@ -10613,7 +10864,10 @@ mod tests {
         let mut expression_budget = AllocationBudget::new(1 << 20);
         let expression_only = import_callable_expression_denotations(&record, &relocation, &mut expression_budget).unwrap();
         assert_eq!(expression_only, imported.expressions);
-        assert!(expression_budget.requested() < required, "the expression-only path does not allocate binding denotations");
+        assert!(
+            expression_budget.requested() < required,
+            "the expression-only path does not allocate binding denotations"
+        );
 
         let mut exact = AllocationBudget::new(required);
         import_callable_denotations(&record, &relocation, &mut exact).unwrap();
@@ -10635,7 +10889,10 @@ mod tests {
         assert!(import_callable_denotations(&record, &relocation, &mut rejected).is_err());
         assert_eq!(rejected.requested(), 0, "a later fail-closed denotation rolls back earlier owner allocations");
         let mut rejected_bindings = AllocationBudget::new(1 << 20);
-        assert!(import_callable_binding_rows(&record, &relocation, &mut rejected_bindings).is_err(), "the earlier binding import still rejects an invalid discarded denotation");
+        assert!(
+            import_callable_binding_rows(&record, &relocation, &mut rejected_bindings).is_err(),
+            "the earlier binding import still rejects an invalid discarded denotation"
+        );
         assert_eq!(rejected_bindings.requested(), 0);
     }
 
@@ -11987,39 +12244,78 @@ mod tests {
         let native = BindingId(42);
         let mut mapped_budget = AllocationBudget::new(1 << 20);
         let (mapped, mapped_ranges) = import_checked_body_probe_records(
-            std::slice::from_ref(&record), &relocation, &store, &[], None,
-            &BTreeMap::new(), None, &limits, &[native], &mut mapped_budget,
-        ).unwrap();
+            std::slice::from_ref(&record),
+            &relocation,
+            &store,
+            &[],
+            None,
+            &BTreeMap::new(),
+            None,
+            &limits,
+            &[native],
+            &mut mapped_budget,
+        )
+        .unwrap();
         let mapped_analysis = mapped.get(&callable).unwrap();
         assert_eq!(mapped_analysis.bindings.keys().copied().collect::<Vec<_>>(), vec![native]);
         assert_eq!(mapped_analysis.bindings.get(&native).unwrap().binding, native);
         assert_eq!(mapped_analysis.binding_origins.keys().copied().collect::<Vec<_>>(), vec![native]);
         assert_eq!(mapped_analysis.expressions.values().next().unwrap().binding_read, Some(native));
         assert_eq!(mapped_analysis.expressions.values().next().unwrap().binding_write, Some(native));
-        assert_eq!(mapped_analysis.dependency_fingerprint,
-            crate::db::fingerprint::callable_body_product_fingerprint(mapped_analysis, &store));
-        let mapped_projection =
-            crate::presentation::FormalSemanticProjection::from_callable_analysis_table_with_binding_ranges_and_allocation_budget(&mapped, &mapped_ranges, &mut mapped_budget).unwrap();
-        assert_eq!(mapped_projection.binding_attachment_range(&callable, native),
-            Some(SourceRange { start: 2, end: 7 }));
+        assert_eq!(
+            mapped_analysis.dependency_fingerprint,
+            crate::db::fingerprint::callable_body_product_fingerprint(mapped_analysis, &store)
+        );
+        let mapped_projection = crate::presentation::FormalSemanticProjection::from_callable_analysis_table_with_binding_ranges_and_allocation_budget(
+            &mapped,
+            &mapped_ranges,
+            &mut mapped_budget,
+        )
+        .unwrap();
+        assert_eq!(
+            mapped_projection.binding_attachment_range(&callable, native),
+            Some(SourceRange { start: 2, end: 7 })
+        );
         assert_eq!(mapped_projection.binding_attachment_range(&callable, BindingId(0)), None);
         assert_eq!(analysis.expressions.values().next().unwrap().binding_read, Some(BindingId(0)));
 
         for invalid in [&[][..], &[BindingId(42), BindingId(42)][..]] {
             let mut rejected = AllocationBudget::new(1 << 20);
-            assert!(import_checked_body_probe_records(
-                std::slice::from_ref(&record), &relocation, &store, &[], None,
-                &BTreeMap::new(), None, &limits, invalid, &mut rejected,
-            ).is_err());
+            assert!(
+                import_checked_body_probe_records(
+                    std::slice::from_ref(&record),
+                    &relocation,
+                    &store,
+                    &[],
+                    None,
+                    &BTreeMap::new(),
+                    None,
+                    &limits,
+                    invalid,
+                    &mut rejected,
+                )
+                .is_err()
+            );
             assert_eq!(rejected.requested(), 0);
         }
 
         record.expressions[0].binding_write = Some(1);
         let mut rejected_mapped = AllocationBudget::new(1 << 20);
-        assert!(import_checked_body_probe_records(
-            std::slice::from_ref(&record), &relocation, &store, &[], None,
-            &BTreeMap::new(), None, &limits, &[native], &mut rejected_mapped,
-        ).is_err());
+        assert!(
+            import_checked_body_probe_records(
+                std::slice::from_ref(&record),
+                &relocation,
+                &store,
+                &[],
+                None,
+                &BTreeMap::new(),
+                None,
+                &limits,
+                &[native],
+                &mut rejected_mapped,
+            )
+            .is_err()
+        );
         assert_eq!(rejected_mapped.requested(), 0);
         let mut rejected = AllocationBudget::new(1 << 20);
         assert!(import_callable_analysis_records(&[record], &relocation, &store, &[], None, &BTreeMap::new(), None, &limits, &mut rejected).is_err());

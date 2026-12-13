@@ -365,7 +365,9 @@ pub const fn runtime_intrinsic_shape_spec(
     match (operation, key.owner, key.side) {
         (Op::OptionIsSome | Op::OptionIsNone, UniverseKey::Option, NativeDispatch::Instance) if key.arm.is_empty() => Some((OPTIONCARRIER, Dom::Variable)),
         (Op::StringByteCount | Op::StringHash, UniverseKey::String, NativeDispatch::Instance) if key.arm.is_empty() => Some((STRINGOBJECT, Dom::Variable)),
-        (Op::StringByteAt | Op::StringIsCharBoundary, UniverseKey::String, NativeDispatch::Instance) if key.arm.is_empty() => Some((STRINGOBJECTIMMEDIATEINT, Dom::Variable)),
+        (Op::StringByteAt | Op::StringIsCharBoundary, UniverseKey::String, NativeDispatch::Instance) if key.arm.is_empty() => {
+            Some((STRINGOBJECTIMMEDIATEINT, Dom::Variable))
+        }
         (Op::StringRawEquals, UniverseKey::String, NativeDispatch::Instance) if key.arm.is_empty() => Some((STRINGOBJECTSTRINGOBJECT, Dom::Variable)),
         (Op::ListLength, UniverseKey::List, NativeDispatch::Instance) if key.arm.is_empty() => Some((LISTOBJECT, Dom::Variable)),
         (Op::ArrayLength, UniverseKey::Array, NativeDispatch::Instance) if key.arm.is_empty() => Some((ARRAYOBJECT, Dom::Variable)),
@@ -380,8 +382,25 @@ pub const fn runtime_intrinsic_shape_spec(
         (Op::SliceRawAt, UniverseKey::Slice, NativeDispatch::Instance) if key.arm.is_empty() => Some((SLICEOBJECTIMMEDIATEINT, Dom::Variable)),
         (Op::NumberFloorDiv | Op::NumberMod, UniverseKey::Number, NativeDispatch::Instance) if str_eq(key.arm, "Int") => Some((INT_INT, Dom::Variable)),
         (Op::BoolNot, UniverseKey::Bool, NativeDispatch::Instance) if key.arm.is_empty() => Some((BOOL, Dom::Canonical(Shape::Bool))),
-        (Op::CharCodePoint | Op::CharUtf8Length | Op::CharIsAscii | Op::CharIsAsciiDigit | Op::CharIsAsciiAlphabetic | Op::CharIsAsciiLowercase | Op::CharIsAsciiUppercase | Op::CharIsAsciiAlphanumeric | Op::CharIsAsciiHexDigit | Op::CharIsWhitespace | Op::CharIsControl | Op::CharHash, UniverseKey::Char, NativeDispatch::Instance) if key.arm.is_empty() => Some((CHAR, Dom::Canonical(Shape::Char))),
-        (Op::FloatIsFinite | Op::FloatIsNaN | Op::FloatIsInfinite | Op::FloatAbs, UniverseKey::Float, NativeDispatch::Instance) if key.arm.is_empty() => Some((FLOAT, Dom::Canonical(Shape::Float))),
+        (
+            Op::CharCodePoint
+            | Op::CharUtf8Length
+            | Op::CharIsAscii
+            | Op::CharIsAsciiDigit
+            | Op::CharIsAsciiAlphabetic
+            | Op::CharIsAsciiLowercase
+            | Op::CharIsAsciiUppercase
+            | Op::CharIsAsciiAlphanumeric
+            | Op::CharIsAsciiHexDigit
+            | Op::CharIsWhitespace
+            | Op::CharIsControl
+            | Op::CharHash,
+            UniverseKey::Char,
+            NativeDispatch::Instance,
+        ) if key.arm.is_empty() => Some((CHAR, Dom::Canonical(Shape::Char))),
+        (Op::FloatIsFinite | Op::FloatIsNaN | Op::FloatIsInfinite | Op::FloatAbs, UniverseKey::Float, NativeDispatch::Instance) if key.arm.is_empty() => {
+            Some((FLOAT, Dom::Canonical(Shape::Float)))
+        }
         (Op::NumberAdd | Op::NumberSub | Op::NumberMul, UniverseKey::Number, NativeDispatch::Instance) => {
             if str_eq(key.arm, "Int") {
                 Some((INT_INT, Dom::Variable))
@@ -451,10 +470,7 @@ pub fn validate_runtime_intrinsic_expectations(records: &[NativeSurfaceRecord]) 
         }
 
         if operation.metadata_ident().is_none() {
-            failures.push(format!(
-                "unsupported or transitional runtime_intrinsic {:?} on {:?}",
-                operation, key
-            ));
+            failures.push(format!("unsupported or transitional runtime_intrinsic {:?} on {:?}", operation, key));
             continue;
         }
 
@@ -467,10 +483,7 @@ pub fn validate_runtime_intrinsic_expectations(records: &[NativeSurfaceRecord]) 
         }
 
         if record.params().rest.is_some() {
-            failures.push(format!(
-                "runtime_intrinsic {:?} on {:?} cannot accept rest parameters",
-                operation, key
-            ));
+            failures.push(format!("runtime_intrinsic {:?} on {:?} cannot accept rest parameters", operation, key));
         }
 
         let param_count = record.params().positional.len() + record.params().labeled.len();
@@ -483,44 +496,73 @@ pub fn validate_runtime_intrinsic_expectations(records: &[NativeSurfaceRecord]) 
         }
 
         let Some((supported_shapes, domain_representation)) = runtime_intrinsic_shape_spec(operation, key) else {
-            failures.push(format!(
-                "runtime_intrinsic {:?} has illegal owner/side/arm key {:?}",
-                operation, key
-            ));
+            failures.push(format!("runtime_intrinsic {:?} has illegal owner/side/arm key {:?}", operation, key));
             continue;
         };
 
         if supported_shapes.is_empty() {
-            failures.push(format!(
-                "runtime_intrinsic {:?} on {:?} has no supported fast shapes",
-                operation, key
-            ));
+            failures.push(format!("runtime_intrinsic {:?} on {:?} has no supported fast shapes", operation, key));
         }
 
         if record.effects() != EffectSpec::Pure {
             failures.push(format!(
                 "runtime_intrinsic {:?} on {:?} requires pure effect contract, found {:?}",
-                operation, key, record.effects()
+                operation,
+                key,
+                record.effects()
             ));
         }
 
         match operation {
-            Op::OptionIsSome | Op::OptionIsNone | Op::StringIsCharBoundary | Op::StringRawEquals | Op::BoolNot | Op::CharIsAscii | Op::CharIsAsciiDigit | Op::CharIsAsciiAlphabetic | Op::CharIsAsciiLowercase | Op::CharIsAsciiUppercase | Op::CharIsAsciiAlphanumeric | Op::CharIsAsciiHexDigit | Op::CharIsWhitespace | Op::CharIsControl | Op::FloatIsFinite | Op::FloatIsNaN | Op::FloatIsInfinite | Op::NumberLess | Op::NumberLessEqual | Op::NumberGreater | Op::NumberGreaterEqual => {
+            Op::OptionIsSome
+            | Op::OptionIsNone
+            | Op::StringIsCharBoundary
+            | Op::StringRawEquals
+            | Op::BoolNot
+            | Op::CharIsAscii
+            | Op::CharIsAsciiDigit
+            | Op::CharIsAsciiAlphabetic
+            | Op::CharIsAsciiLowercase
+            | Op::CharIsAsciiUppercase
+            | Op::CharIsAsciiAlphanumeric
+            | Op::CharIsAsciiHexDigit
+            | Op::CharIsWhitespace
+            | Op::CharIsControl
+            | Op::FloatIsFinite
+            | Op::FloatIsNaN
+            | Op::FloatIsInfinite
+            | Op::NumberLess
+            | Op::NumberLessEqual
+            | Op::NumberGreater
+            | Op::NumberGreaterEqual => {
                 if !matches!(record.returns(), TypeExprSpec::Universe(UniverseKey::Bool)) {
                     failures.push(format!(
                         "runtime_intrinsic {:?} on {:?} requires Bool return type, found {:?}",
-                        operation, key, record.returns()
+                        operation,
+                        key,
+                        record.returns()
                     ));
                 }
             }
-            Op::StringByteCount | Op::StringHash | Op::ListLength | Op::ArrayLength | Op::VectorLength | Op::SliceLength | Op::TupleSize | Op::BytesSize | Op::CharCodePoint | Op::CharUtf8Length | Op::CharHash => {
+            Op::StringByteCount
+            | Op::StringHash
+            | Op::ListLength
+            | Op::ArrayLength
+            | Op::VectorLength
+            | Op::SliceLength
+            | Op::TupleSize
+            | Op::BytesSize
+            | Op::CharCodePoint
+            | Op::CharUtf8Length
+            | Op::CharHash => {
                 if !matches!(record.returns(), TypeExprSpec::Universe(UniverseKey::Int)) {
                     failures.push(format!("runtime_intrinsic {:?} requires Int return type", operation));
                 }
             }
             Op::StringByteAt => {
                 // The rich callable contract is validated against Universe.
-                if !matches!(record.returns(), TypeExprSpec::Applied { origin, arguments } if **origin == TypeExprSpec::Universe(UniverseKey::Option) && *arguments == &[TypeExprSpec::Universe(UniverseKey::Int)]) {
+                if !matches!(record.returns(), TypeExprSpec::Applied { origin, arguments } if **origin == TypeExprSpec::Universe(UniverseKey::Option) && *arguments == &[TypeExprSpec::Universe(UniverseKey::Int)])
+                {
                     failures.push(format!("StringByteAt requires Option<Int> return type: {:?}", key));
                 }
             }
@@ -533,21 +575,32 @@ pub fn validate_runtime_intrinsic_expectations(records: &[NativeSurfaceRecord]) 
                 if !matches!(record.returns(), TypeExprSpec::Universe(UniverseKey::Ordering)) {
                     failures.push(format!(
                         "runtime_intrinsic {:?} on {:?} requires Ordering return type, found {:?}",
-                        operation, key, record.returns()
+                        operation,
+                        key,
+                        record.returns()
                     ));
                 }
             }
             Op::NumberAdd | Op::NumberSub | Op::NumberMul | Op::NumberFloorDiv | Op::NumberMod => {
-                if key.arm == "Int" && !matches!(record.returns(), TypeExprSpec::SelfType | TypeExprSpec::Universe(UniverseKey::Int | UniverseKey::Number)) {
+                if key.arm == "Int"
+                    && !matches!(
+                        record.returns(),
+                        TypeExprSpec::SelfType | TypeExprSpec::Universe(UniverseKey::Int | UniverseKey::Number)
+                    )
+                {
                     failures.push(format!(
                         "runtime_intrinsic {:?} Int arm on {:?} has incompatible return type {:?}",
-                        operation, key, record.returns()
+                        operation,
+                        key,
+                        record.returns()
                     ));
                 }
                 if key.arm == "Float" && !matches!(record.returns(), TypeExprSpec::Universe(UniverseKey::Float)) {
                     failures.push(format!(
                         "runtime_intrinsic {:?} Float arm on {:?} has incompatible return type {:?}",
-                        operation, key, record.returns()
+                        operation,
+                        key,
+                        record.returns()
                     ));
                 }
             }
@@ -569,10 +622,7 @@ pub fn validate_runtime_intrinsic_expectations(records: &[NativeSurfaceRecord]) 
                     descriptor.operands
                 ));
             }
-            if operation
-                .lane_contract(shape, RuntimeIntrinsicCoverage::FastShapeOnly)
-                .is_none()
-            {
+            if operation.lane_contract(shape, RuntimeIntrinsicCoverage::FastShapeOnly).is_none() {
                 failures.push(format!(
                     "runtime_intrinsic {:?} on {:?} shape {:?} has no trusted execution-lane contract",
                     operation, key, shape

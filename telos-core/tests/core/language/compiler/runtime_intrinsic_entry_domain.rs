@@ -11,7 +11,8 @@ use telos_core::modules::{build_full_package_telosc, load_package_telosc_from_by
 use telos_core::vm::{BufferedOutput, VM};
 
 fn run_inline_captured(source: &str) -> Vec<u8> {
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile opt.proof.guaranteed-representation-proofs fixture");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source)))
+        .expect("compile opt.proof.guaranteed-representation-proofs fixture");
     let mut vm = VM::new();
     let output = BufferedOutput::new();
     let captured = output.handle();
@@ -56,10 +57,7 @@ System.print(numericRelationShape(1, 2))
 System.print(numericRelationShape(1.5, 2))
 "#;
     let output = run_inline_captured(source);
-    assert_eq!(
-        String::from_utf8_lossy(&output),
-        "false\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\n#int\n#other\n"
-    );
+    assert_eq!(String::from_utf8_lossy(&output), "false\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\n#int\n#other\n");
 }
 
 #[test]
@@ -138,9 +136,11 @@ class Probe {
   isBoolNot(_ x: Bool) -> Bool { x.not }
 }
 "#;
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile opt.proof.guaranteed-representation-proofs invariant fixture");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source)))
+        .expect("compile opt.proof.guaranteed-representation-proofs invariant fixture");
     let mut vm = VM::new();
-    vm.run_compiled(&program).expect("execute opt.proof.guaranteed-representation-proofs invariant fixture");
+    vm.run_compiled(&program)
+        .expect("execute opt.proof.guaranteed-representation-proofs invariant fixture");
     let module = vm.module_registry.get(&program.entry).expect("entry module info").object;
     let probe_sym = vm.interner.find("Probe").expect("Probe symbol");
     let probe_val = vm.heap.module(module).get(probe_sym).expect("Probe global");
@@ -154,7 +154,11 @@ class Probe {
         {
             let chunk = &vm.heap.closure(closure_ref).callable.chunk;
             assert_eq!(chunk.runtime_intrinsic_entry_guard_count(), 0, "must have no entry guards without evidence");
-            assert_eq!(chunk.runtime_intrinsic_unchecked_site_count(), 0, "must have no unchecked sites without evidence");
+            assert_eq!(
+                chunk.runtime_intrinsic_unchecked_site_count(),
+                0,
+                "must have no unchecked sites without evidence"
+            );
             checked_closures += 1;
         }
     }

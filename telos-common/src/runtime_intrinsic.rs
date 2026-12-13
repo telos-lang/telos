@@ -100,7 +100,18 @@ impl RuntimeIntrinsicFastShape {
     /// Number of runtime operand values consumed by this representation lane.
     pub const fn operand_count(self) -> u8 {
         match self {
-            Self::ImmediateInt | Self::Float | Self::Bool | Self::Char | Self::OptionCarrier | Self::StringObject | Self::ListObject | Self::ArrayObject | Self::VectorObject | Self::SliceObject | Self::TupleValue | Self::BytesObject => 1,
+            Self::ImmediateInt
+            | Self::Float
+            | Self::Bool
+            | Self::Char
+            | Self::OptionCarrier
+            | Self::StringObject
+            | Self::ListObject
+            | Self::ArrayObject
+            | Self::VectorObject
+            | Self::SliceObject
+            | Self::TupleValue
+            | Self::BytesObject => 1,
             Self::ImmediateIntImmediateInt
             | Self::FloatFloat
             | Self::StringObjectImmediateInt
@@ -351,11 +362,34 @@ impl RuntimeIntrinsicOperation {
             | Self::ListRawAt
             | Self::ArrayRawAt
             | Self::VectorRawAt
-            | Self::SliceRawAt => RuntimeIntrinsicOperationDescriptor {
-                operands: 2,
-                result_count: 1,
-            },
-            Self::FloatIsFinite | Self::FloatIsNaN | Self::FloatIsInfinite | Self::FloatAbs | Self::BoolNot | Self::CharCodePoint | Self::CharUtf8Length | Self::CharIsAscii | Self::CharIsAsciiDigit | Self::CharIsAsciiAlphabetic | Self::CharIsAsciiLowercase | Self::CharIsAsciiUppercase | Self::CharIsAsciiAlphanumeric | Self::CharIsAsciiHexDigit | Self::CharIsWhitespace | Self::CharIsControl | Self::CharHash | Self::OptionIsSome | Self::OptionIsNone | Self::StringByteCount | Self::StringHash | Self::ListLength | Self::ArrayLength | Self::VectorLength | Self::SliceLength | Self::TupleSize | Self::BytesSize => RuntimeIntrinsicOperationDescriptor { operands: 1, result_count: 1 },
+            | Self::SliceRawAt => RuntimeIntrinsicOperationDescriptor { operands: 2, result_count: 1 },
+            Self::FloatIsFinite
+            | Self::FloatIsNaN
+            | Self::FloatIsInfinite
+            | Self::FloatAbs
+            | Self::BoolNot
+            | Self::CharCodePoint
+            | Self::CharUtf8Length
+            | Self::CharIsAscii
+            | Self::CharIsAsciiDigit
+            | Self::CharIsAsciiAlphabetic
+            | Self::CharIsAsciiLowercase
+            | Self::CharIsAsciiUppercase
+            | Self::CharIsAsciiAlphanumeric
+            | Self::CharIsAsciiHexDigit
+            | Self::CharIsWhitespace
+            | Self::CharIsControl
+            | Self::CharHash
+            | Self::OptionIsSome
+            | Self::OptionIsNone
+            | Self::StringByteCount
+            | Self::StringHash
+            | Self::ListLength
+            | Self::ArrayLength
+            | Self::VectorLength
+            | Self::SliceLength
+            | Self::TupleSize
+            | Self::BytesSize => RuntimeIntrinsicOperationDescriptor { operands: 1, result_count: 1 },
         }
     }
 
@@ -363,35 +397,48 @@ impl RuntimeIntrinsicOperation {
     ///
     /// Returns `None` if the `(operation, shape, coverage)` triple is not a
     /// supported execution lane.
-    pub const fn lane_contract(
-        self,
-        shape: RuntimeIntrinsicFastShape,
-        coverage: RuntimeIntrinsicCoverage,
-    ) -> Option<RuntimeIntrinsicExecutionLaneContract> {
+    pub const fn lane_contract(self, shape: RuntimeIntrinsicFastShape, coverage: RuntimeIntrinsicCoverage) -> Option<RuntimeIntrinsicExecutionLaneContract> {
         use RuntimeIntrinsicCoverage as Cov;
         use RuntimeIntrinsicFastShape as Shape;
         use RuntimeIntrinsicOperation as Op;
         use RuntimeIntrinsicTotality as Totality;
 
         match (self, shape, coverage) {
-            (Op::NumberAdd | Op::NumberSub | Op::NumberMul, Shape::ImmediateIntImmediateInt, Cov::CompleteSemanticDomain) => Some(RuntimeIntrinsicExecutionLaneContract {
-                totality: Totality::TotalOnSemanticDomain,
-                may_allocate: true, may_raise: true, may_decline: false,
-                requires_call_environment: false, requires_caller_authority: false, requires_native_context: false, may_reenter: false,
-                ignores_owner_specialization: false,
-                supports_branch_fusion: false, supports_input_quickening: true, supports_micro_run: false,
-            }),
+            (Op::NumberAdd | Op::NumberSub | Op::NumberMul, Shape::ImmediateIntImmediateInt, Cov::CompleteSemanticDomain) => {
+                Some(RuntimeIntrinsicExecutionLaneContract {
+                    totality: Totality::TotalOnSemanticDomain,
+                    may_allocate: true,
+                    may_raise: true,
+                    may_decline: false,
+                    requires_call_environment: false,
+                    requires_caller_authority: false,
+                    requires_native_context: false,
+                    may_reenter: false,
+                    ignores_owner_specialization: false,
+                    supports_branch_fusion: false,
+                    supports_input_quickening: true,
+                    supports_micro_run: false,
+                })
+            }
             // Complete coverage of the guarded Int x Int domain, not the
             // wider Number callable surface. Other carriers still miss.
-            (Op::NumberLess | Op::NumberLessEqual | Op::NumberGreater | Op::NumberGreaterEqual | Op::NumberCompare,
-                Shape::ImmediateIntImmediateInt, Cov::CompleteSemanticDomain) => Some(RuntimeIntrinsicExecutionLaneContract {
+            (
+                Op::NumberLess | Op::NumberLessEqual | Op::NumberGreater | Op::NumberGreaterEqual | Op::NumberCompare,
+                Shape::ImmediateIntImmediateInt,
+                Cov::CompleteSemanticDomain,
+            ) => Some(RuntimeIntrinsicExecutionLaneContract {
                 totality: Totality::TotalOnSemanticDomain,
-                may_allocate: false, may_raise: false, may_decline: false,
-                requires_call_environment: false, requires_caller_authority: false,
-                requires_native_context: false, may_reenter: false,
+                may_allocate: false,
+                may_raise: false,
+                may_decline: false,
+                requires_call_environment: false,
+                requires_caller_authority: false,
+                requires_native_context: false,
+                may_reenter: false,
                 ignores_owner_specialization: false,
                 supports_branch_fusion: !matches!(self, Op::NumberCompare),
-                supports_input_quickening: true, supports_micro_run: false,
+                supports_input_quickening: true,
+                supports_micro_run: false,
             }),
             (Op::NumberAdd | Op::NumberSub | Op::NumberMul | Op::NumberFloorDiv | Op::NumberMod, Shape::ImmediateIntImmediateInt, Cov::FastShapeOnly) => {
                 Some(RuntimeIntrinsicExecutionLaneContract {
@@ -409,22 +456,20 @@ impl RuntimeIntrinsicOperation {
                     supports_micro_run: false,
                 })
             }
-            (Op::NumberAdd | Op::NumberSub | Op::NumberMul, Shape::FloatFloat, Cov::FastShapeOnly) => {
-                Some(RuntimeIntrinsicExecutionLaneContract {
-                    totality: Totality::TotalOnFastShape,
-                    may_allocate: false,
-                    may_raise: false,
-                    may_decline: false,
-                    requires_call_environment: false,
-                    requires_caller_authority: false,
-                    requires_native_context: false,
-                    may_reenter: false,
-                    ignores_owner_specialization: false,
-                    supports_branch_fusion: false,
-                    supports_input_quickening: true,
-                    supports_micro_run: true,
-                })
-            }
+            (Op::NumberAdd | Op::NumberSub | Op::NumberMul, Shape::FloatFloat, Cov::FastShapeOnly) => Some(RuntimeIntrinsicExecutionLaneContract {
+                totality: Totality::TotalOnFastShape,
+                may_allocate: false,
+                may_raise: false,
+                may_decline: false,
+                requires_call_environment: false,
+                requires_caller_authority: false,
+                requires_native_context: false,
+                may_reenter: false,
+                ignores_owner_specialization: false,
+                supports_branch_fusion: false,
+                supports_input_quickening: true,
+                supports_micro_run: true,
+            }),
             (
                 Op::NumberLess | Op::NumberLessEqual | Op::NumberGreater | Op::NumberGreaterEqual,
                 Shape::ImmediateIntImmediateInt | Shape::FloatFloat,
@@ -443,7 +488,21 @@ impl RuntimeIntrinsicOperation {
                 supports_input_quickening: true,
                 supports_micro_run: true,
             }),
-            (Op::NumberCompare, Shape::ImmediateIntImmediateInt | Shape::FloatFloat, Cov::FastShapeOnly) => {
+            (Op::NumberCompare, Shape::ImmediateIntImmediateInt | Shape::FloatFloat, Cov::FastShapeOnly) => Some(RuntimeIntrinsicExecutionLaneContract {
+                totality: Totality::TotalOnFastShape,
+                may_allocate: false,
+                may_raise: false,
+                may_decline: false,
+                requires_call_environment: false,
+                requires_caller_authority: false,
+                requires_native_context: false,
+                may_reenter: false,
+                ignores_owner_specialization: false,
+                supports_branch_fusion: false,
+                supports_input_quickening: true,
+                supports_micro_run: false,
+            }),
+            (Op::FloatIsFinite | Op::FloatIsNaN | Op::FloatIsInfinite | Op::FloatAbs, Shape::Float, Cov::FastShapeOnly) => {
                 Some(RuntimeIntrinsicExecutionLaneContract {
                     totality: Totality::TotalOnFastShape,
                     may_allocate: false,
@@ -454,43 +513,62 @@ impl RuntimeIntrinsicOperation {
                     requires_native_context: false,
                     may_reenter: false,
                     ignores_owner_specialization: false,
-                    supports_branch_fusion: false,
+                    supports_branch_fusion: !matches!(self, Op::FloatAbs),
                     supports_input_quickening: true,
-                    supports_micro_run: false,
+                    supports_micro_run: true,
                 })
             }
-            (Op::FloatIsFinite | Op::FloatIsNaN | Op::FloatIsInfinite | Op::FloatAbs, Shape::Float, Cov::FastShapeOnly) => Some(RuntimeIntrinsicExecutionLaneContract {
+            (Op::BoolNot, Shape::Bool, Cov::FastShapeOnly)
+            | (
+                Op::CharCodePoint
+                | Op::CharUtf8Length
+                | Op::CharIsAscii
+                | Op::CharIsAsciiDigit
+                | Op::CharIsAsciiAlphabetic
+                | Op::CharIsAsciiLowercase
+                | Op::CharIsAsciiUppercase
+                | Op::CharIsAsciiAlphanumeric
+                | Op::CharIsAsciiHexDigit
+                | Op::CharIsWhitespace
+                | Op::CharIsControl
+                | Op::CharHash,
+                Shape::Char,
+                Cov::FastShapeOnly,
+            ) => Some(RuntimeIntrinsicExecutionLaneContract {
                 totality: Totality::TotalOnFastShape,
-                may_allocate: false, may_raise: false, may_decline: false,
-                requires_call_environment: false, requires_caller_authority: false, requires_native_context: false, may_reenter: false,
-                ignores_owner_specialization: false,
-                supports_branch_fusion: !matches!(self, Op::FloatAbs), supports_input_quickening: true, supports_micro_run: true,
-            }),
-            (Op::BoolNot, Shape::Bool, Cov::FastShapeOnly) |
-            (Op::CharCodePoint | Op::CharUtf8Length | Op::CharIsAscii | Op::CharIsAsciiDigit | Op::CharIsAsciiAlphabetic | Op::CharIsAsciiLowercase | Op::CharIsAsciiUppercase | Op::CharIsAsciiAlphanumeric | Op::CharIsAsciiHexDigit | Op::CharIsWhitespace | Op::CharIsControl | Op::CharHash, Shape::Char, Cov::FastShapeOnly) => Some(RuntimeIntrinsicExecutionLaneContract {
-                totality: Totality::TotalOnFastShape,
-                may_allocate: false, may_raise: false, may_decline: false,
-                requires_call_environment: false, requires_caller_authority: false, requires_native_context: false, may_reenter: false,
+                may_allocate: false,
+                may_raise: false,
+                may_decline: false,
+                requires_call_environment: false,
+                requires_caller_authority: false,
+                requires_native_context: false,
+                may_reenter: false,
                 ignores_owner_specialization: false,
                 supports_branch_fusion: !matches!(self, Op::CharCodePoint | Op::CharUtf8Length | Op::CharHash),
-                supports_input_quickening: true, supports_micro_run: true,
+                supports_input_quickening: true,
+                supports_micro_run: true,
             }),
-            (Op::OptionIsSome | Op::OptionIsNone, Shape::OptionCarrier, Cov::FastShapeOnly) |
-            (Op::StringByteCount | Op::StringHash, Shape::StringObject, Cov::FastShapeOnly) |
-            (Op::StringByteAt | Op::StringIsCharBoundary, Shape::StringObjectImmediateInt, Cov::FastShapeOnly) |
-            (Op::StringRawEquals, Shape::StringObjectStringObject, Cov::FastShapeOnly) |
-            (Op::ListLength, Shape::ListObject, Cov::FastShapeOnly) |
-            (Op::ArrayLength, Shape::ArrayObject, Cov::FastShapeOnly) |
-            (Op::VectorLength, Shape::VectorObject, Cov::FastShapeOnly) |
-            (Op::SliceLength, Shape::SliceObject, Cov::FastShapeOnly) |
-            (Op::TupleSize, Shape::TupleValue, Cov::FastShapeOnly) |
-            (Op::BytesSize, Shape::BytesObject, Cov::FastShapeOnly) |
-            (Op::BytesRawAt, Shape::BytesObjectImmediateInt, Cov::FastShapeOnly) |
-            (Op::ListRawAt, Shape::ListObjectImmediateInt, Cov::FastShapeOnly) |
-            (Op::ArrayRawAt, Shape::ArrayObjectImmediateInt, Cov::FastShapeOnly) => Some(RuntimeIntrinsicExecutionLaneContract {
+            (Op::OptionIsSome | Op::OptionIsNone, Shape::OptionCarrier, Cov::FastShapeOnly)
+            | (Op::StringByteCount | Op::StringHash, Shape::StringObject, Cov::FastShapeOnly)
+            | (Op::StringByteAt | Op::StringIsCharBoundary, Shape::StringObjectImmediateInt, Cov::FastShapeOnly)
+            | (Op::StringRawEquals, Shape::StringObjectStringObject, Cov::FastShapeOnly)
+            | (Op::ListLength, Shape::ListObject, Cov::FastShapeOnly)
+            | (Op::ArrayLength, Shape::ArrayObject, Cov::FastShapeOnly)
+            | (Op::VectorLength, Shape::VectorObject, Cov::FastShapeOnly)
+            | (Op::SliceLength, Shape::SliceObject, Cov::FastShapeOnly)
+            | (Op::TupleSize, Shape::TupleValue, Cov::FastShapeOnly)
+            | (Op::BytesSize, Shape::BytesObject, Cov::FastShapeOnly)
+            | (Op::BytesRawAt, Shape::BytesObjectImmediateInt, Cov::FastShapeOnly)
+            | (Op::ListRawAt, Shape::ListObjectImmediateInt, Cov::FastShapeOnly)
+            | (Op::ArrayRawAt, Shape::ArrayObjectImmediateInt, Cov::FastShapeOnly) => Some(RuntimeIntrinsicExecutionLaneContract {
                 totality: Totality::TotalOnFastShape,
-                may_allocate: false, may_raise: false, may_decline: false,
-                requires_call_environment: false, requires_caller_authority: false, requires_native_context: false, may_reenter: false,
+                may_allocate: false,
+                may_raise: false,
+                may_decline: false,
+                requires_call_environment: false,
+                requires_caller_authority: false,
+                requires_native_context: false,
+                may_reenter: false,
                 ignores_owner_specialization: matches!(
                     self,
                     Op::OptionIsSome
@@ -504,23 +582,25 @@ impl RuntimeIntrinsicOperation {
                         | Op::ArrayRawAt
                 ),
                 supports_branch_fusion: matches!(self, Op::OptionIsSome | Op::OptionIsNone | Op::StringIsCharBoundary | Op::StringRawEquals),
-                supports_input_quickening: true, supports_micro_run: false,
-            }),
-            (Op::VectorRawAt, Shape::VectorObjectImmediateInt, Cov::FastShapeOnly) |
-            (Op::SliceRawAt, Shape::SliceObjectImmediateInt, Cov::FastShapeOnly) => Some(RuntimeIntrinsicExecutionLaneContract {
-                totality: Totality::TotalOnFastShape,
-                may_allocate: false,
-                may_raise: true,
-                may_decline: false,
-                requires_call_environment: false,
-                requires_caller_authority: false,
-                requires_native_context: false,
-                may_reenter: false,
-                ignores_owner_specialization: true,
-                supports_branch_fusion: false,
                 supports_input_quickening: true,
                 supports_micro_run: false,
             }),
+            (Op::VectorRawAt, Shape::VectorObjectImmediateInt, Cov::FastShapeOnly) | (Op::SliceRawAt, Shape::SliceObjectImmediateInt, Cov::FastShapeOnly) => {
+                Some(RuntimeIntrinsicExecutionLaneContract {
+                    totality: Totality::TotalOnFastShape,
+                    may_allocate: false,
+                    may_raise: true,
+                    may_decline: false,
+                    requires_call_environment: false,
+                    requires_caller_authority: false,
+                    requires_native_context: false,
+                    may_reenter: false,
+                    ignores_owner_specialization: true,
+                    supports_branch_fusion: false,
+                    supports_input_quickening: true,
+                    supports_micro_run: false,
+                })
+            }
             _ => None,
         }
     }
@@ -557,10 +637,7 @@ mod tests {
     #[test]
     fn number_mul_lane_contracts_distinguish_int_and_float_allocation_and_raising() {
         let int_lane = RuntimeIntrinsicOperation::NumberMul
-            .lane_contract(
-                RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
-                RuntimeIntrinsicCoverage::FastShapeOnly,
-            )
+            .lane_contract(RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly)
             .expect("NumberMul immediate Int fast lane must exist");
         assert_eq!(int_lane.totality, RuntimeIntrinsicTotality::TotalOnFastShape);
         assert!(int_lane.may_allocate, "Int overflow promotion may allocate LargeInt");
@@ -575,10 +652,7 @@ mod tests {
         assert!(!int_lane.supports_micro_run);
 
         let float_lane = RuntimeIntrinsicOperation::NumberMul
-            .lane_contract(
-                RuntimeIntrinsicFastShape::FloatFloat,
-                RuntimeIntrinsicCoverage::FastShapeOnly,
-            )
+            .lane_contract(RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly)
             .expect("NumberMul Float fast lane must exist");
         assert_eq!(float_lane.totality, RuntimeIntrinsicTotality::TotalOnFastShape);
         assert!(!float_lane.may_allocate, "Float multiply never allocates");
@@ -587,19 +661,20 @@ mod tests {
         assert!(!float_lane.may_reenter);
         assert!(float_lane.supports_micro_run);
 
-        let complete = RuntimeIntrinsicOperation::NumberMul.lane_contract(
-            RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::CompleteSemanticDomain,
-        ).expect("complete guarded integer domain");
-        assert_eq!(complete.totality,RuntimeIntrinsicTotality::TotalOnSemanticDomain);
+        let complete = RuntimeIntrinsicOperation::NumberMul
+            .lane_contract(
+                RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
+                RuntimeIntrinsicCoverage::CompleteSemanticDomain,
+            )
+            .expect("complete guarded integer domain");
+        assert_eq!(complete.totality, RuntimeIntrinsicTotality::TotalOnSemanticDomain);
         assert!(complete.may_allocate && complete.may_raise && !complete.may_decline);
-        assert_eq!(RuntimeIntrinsicOperation::NumberMul.lane_contract(
-            RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::CompleteSemanticDomain,
-        ), None);
         assert_eq!(
-            RuntimeIntrinsicOperation::NumberMul.lane_contract(
-                RuntimeIntrinsicFastShape::ImmediateInt,
-                RuntimeIntrinsicCoverage::FastShapeOnly,
-            ),
+            RuntimeIntrinsicOperation::NumberMul.lane_contract(RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::CompleteSemanticDomain,),
+            None
+        );
+        assert_eq!(
+            RuntimeIntrinsicOperation::NumberMul.lane_contract(RuntimeIntrinsicFastShape::ImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly,),
             None
         );
     }
@@ -612,10 +687,7 @@ mod tests {
             RuntimeIntrinsicOperation::NumberGreater,
             RuntimeIntrinsicOperation::NumberGreaterEqual,
         ] {
-            for shape in [
-                RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
-                RuntimeIntrinsicFastShape::FloatFloat,
-            ] {
+            for shape in [RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicFastShape::FloatFloat] {
                 let contract = op
                     .lane_contract(shape, RuntimeIntrinsicCoverage::FastShapeOnly)
                     .expect("comparison fast lane must exist");
@@ -627,10 +699,7 @@ mod tests {
         }
 
         let compare = RuntimeIntrinsicOperation::NumberCompare
-            .lane_contract(
-                RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
-                RuntimeIntrinsicCoverage::FastShapeOnly,
-            )
+            .lane_contract(RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly)
             .expect("NumberCompare fast lane must exist");
         assert!(!compare.may_allocate);
         assert!(!compare.supports_branch_fusion);
@@ -651,10 +720,7 @@ mod tests {
         assert_eq!(guaranteed.shape(), RuntimeIntrinsicFastShape::Float);
         assert!(!guaranteed.is_guarded());
         assert!(guaranteed.is_guaranteed());
-        assert_eq!(
-            guaranteed.guarantee_basis(),
-            Some(RuntimeRepresentationGuaranteeBasis::CanonicalDomain)
-        );
+        assert_eq!(guaranteed.guarantee_basis(), Some(RuntimeRepresentationGuaranteeBasis::CanonicalDomain));
     }
 
     #[test]
@@ -678,9 +744,7 @@ mod tests {
             (RuntimeIntrinsicOperation::BytesSize, RuntimeIntrinsicFastShape::BytesObject),
             (RuntimeIntrinsicOperation::StringByteCount, RuntimeIntrinsicFastShape::StringObject),
         ] {
-            let contract = op
-                .lane_contract(shape, RuntimeIntrinsicCoverage::FastShapeOnly)
-                .expect("lane contract");
+            let contract = op.lane_contract(shape, RuntimeIntrinsicCoverage::FastShapeOnly).expect("lane contract");
             assert!(!contract.ignores_owner_specialization, "{op:?} must not ignore owner specialization");
         }
     }

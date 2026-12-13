@@ -607,10 +607,12 @@ System.print(accSurface.resolve(Selector.parse("sum(_,_)").unwrap).isSome)
     assert_eq!(output, "true\ntrue\ntrue\ntrue\ntrue\n");
 }
 
-
 #[test]
 fn declared_rest_surface_reflection_from_artifact() {
-    let main = format!("from universe.selector import Selector\n{}\nSystem.print(res)\n", super::reflection_conformance::DECLARED_REST_REFLECTION_SOURCE);
+    let main = format!(
+        "from universe.selector import Selector\n{}\nSystem.print(res)\n",
+        super::reflection_conformance::DECLARED_REST_REFLECTION_SOURCE
+    );
     let (_, _, output) = run_from_artifact("declared_rest_reflection_pkg", &main);
     assert_eq!(output, "true\n");
 }
@@ -712,7 +714,9 @@ System.print(surf.resolve(Selector.parse("collect(bad:_)").unwrap).isNone)
     let pkg_a = create_temp_package_with_deps(scratch.path(), "pkg_a", &[], src_a);
     let art_a = build_full_package_telosc(&pkg_a, &universe, &[], &limits).expect("build pkg_a").bytes;
     let pkg_b = create_temp_package_with_deps(scratch.path(), "pkg_b", &[("pkg_a", &pkg_a)], src_b);
-    let art_b = build_full_package_telosc(&pkg_b, &universe, &[art_a.clone()], &limits).expect("build pkg_b").bytes;
+    let art_b = build_full_package_telosc(&pkg_b, &universe, &[art_a.clone()], &limits)
+        .expect("build pkg_b")
+        .bytes;
 
     // Delete BOTH source directories before loading artifacts into a fresh VM.
     std::fs::remove_dir_all(pkg_a.join("src")).expect("remove pkg_a src");
@@ -813,8 +817,7 @@ System.print(g)
             max_container_count: 1_000_000,
             max_nesting_depth: 512,
         };
-        let counts = telos_compiler_artifact::metadata::inspect_metadata_json(&section.encoded_bundle, &preflight)
-            .expect("preflight counts");
+        let counts = telos_compiler_artifact::metadata::inspect_metadata_json(&section.encoded_bundle, &preflight).expect("preflight counts");
         section.preflight_tokens = counts.tokens;
         section.preflight_containers = counts.containers;
         section.preflight_nesting = counts.nesting;
@@ -848,146 +851,186 @@ System.print(g)
     };
 
     // 1. Opening a closed positional rest lane to Complete (`openPos()*` -> `openPos()***`).
-    assert_tampered_meta("1_open_rest_lane", Box::new(|bundle| {
-        let mut mutated = false;
-        for ty in &mut bundle.types {
-            if let TypeNode::Surface(row) = &mut ty.form {
-                for rest in &mut row.rest_entries {
-                    if rest.pattern.contains("openPos") {
-                        rest.pattern = "openPos()***".into();
-                        mutated = true;
+    assert_tampered_meta(
+        "1_open_rest_lane",
+        Box::new(|bundle| {
+            let mut mutated = false;
+            for ty in &mut bundle.types {
+                if let TypeNode::Surface(row) = &mut ty.form {
+                    for rest in &mut row.rest_entries {
+                        if rest.pattern.contains("openPos") {
+                            rest.pattern = "openPos()***".into();
+                            mutated = true;
+                        }
                     }
                 }
             }
-        }
-        mutated
-    }));
+            mutated
+        }),
+    );
 
     // 2. Widening finite Pack domain in surface rest entry.
-    assert_tampered_meta("2_widen_finite_pack", Box::new(|bundle| {
-        let mut mutated = false;
-        for ty in &mut bundle.types {
-            if let TypeNode::Surface(row) = &mut ty.form
-                && let Some(open_arm) = row.rest_entries.iter().find(|r| r.pattern.contains("openPos")).and_then(|r| r.arms.first()).copied()
-            {
-                for rest in &mut row.rest_entries {
-                    if rest.pattern.contains("finite") {
-                        rest.arms = Box::new([open_arm]);
-                        mutated = true;
+    assert_tampered_meta(
+        "2_widen_finite_pack",
+        Box::new(|bundle| {
+            let mut mutated = false;
+            for ty in &mut bundle.types {
+                if let TypeNode::Surface(row) = &mut ty.form
+                    && let Some(open_arm) = row
+                        .rest_entries
+                        .iter()
+                        .find(|r| r.pattern.contains("openPos"))
+                        .and_then(|r| r.arms.first())
+                        .copied()
+                {
+                    for rest in &mut row.rest_entries {
+                        if rest.pattern.contains("finite") {
+                            rest.arms = Box::new([open_arm]);
+                            mutated = true;
+                        }
                     }
                 }
             }
-        }
-        mutated
-    }));
+            mutated
+        }),
+    );
 
     // 3. Substituting exact shadow selector with unrelated selector.
-    assert_tampered_meta("3_substitute_exact_shadow", Box::new(|bundle| {
-        let mut mutated = false;
-        for ty in &mut bundle.types {
-            if let TypeNode::Surface(row) = &mut ty.form {
-                for entry in &mut row.entries {
-                    if entry.selector.as_ref() == "exactOne(_)" {
-                        entry.selector = "bogusExact(_)".into();
+    assert_tampered_meta(
+        "3_substitute_exact_shadow",
+        Box::new(|bundle| {
+            let mut mutated = false;
+            for ty in &mut bundle.types {
+                if let TypeNode::Surface(row) = &mut ty.form {
+                    for entry in &mut row.entries {
+                        if entry.selector.as_ref() == "exactOne(_)" {
+                            entry.selector = "bogusExact(_)".into();
+                            mutated = true;
+                        }
+                    }
+                }
+            }
+            mutated
+        }),
+    );
+
+    // 4. Removing required declaration from source surface row.
+    assert_tampered_meta(
+        "4_remove_required_entry",
+        Box::new(|bundle| {
+            let mut mutated = false;
+            for ty in &mut bundle.types {
+                if let TypeNode::Surface(row) = &mut ty.form
+                    && !row.entries.is_empty()
+                {
+                    row.entries = Box::new([]);
+                    mutated = true;
+                }
+            }
+            mutated
+        }),
+    );
+
+    // 5. Introducing a target-only selector into ProxyCreationSpec.selectors.
+    assert_tampered_exec(
+        "5_inject_target_only_selector",
+        Box::new(|image| {
+            let mut mutated = false;
+            for pool in &mut image.semantic_pools {
+                for spec in &mut pool.proxy_creation_specs {
+                    if let Some(selectors) = &mut spec.selectors {
+                        selectors.push("targetOnly()".into());
                         mutated = true;
                     }
                 }
             }
-        }
-        mutated
-    }));
-
-    // 4. Removing required declaration from source surface row.
-    assert_tampered_meta("4_remove_required_entry", Box::new(|bundle| {
-        let mut mutated = false;
-        for ty in &mut bundle.types {
-            if let TypeNode::Surface(row) = &mut ty.form && !row.entries.is_empty() {
-                row.entries = Box::new([]);
-                mutated = true;
-            }
-        }
-        mutated
-    }));
-
-    // 5. Introducing a target-only selector into ProxyCreationSpec.selectors.
-    assert_tampered_exec("5_inject_target_only_selector", Box::new(|image| {
-        let mut mutated = false;
-        for pool in &mut image.semantic_pools {
-            for spec in &mut pool.proxy_creation_specs {
-                if let Some(selectors) = &mut spec.selectors {
-                    selectors.push("targetOnly()".into());
-                    mutated = true;
-                }
-            }
-        }
-        mutated
-    }));
+            mutated
+        }),
+    );
 
     // 6. Substituting callable identity in call environment recipe.
-    assert_tampered_exec("6_substitute_callable_identity", Box::new(|image| {
-        let mut mutated = false;
-        for pool in &mut image.semantic_pools {
-            for recipe in &mut pool.call_environments {
-                recipe.callable.selector = "tamperedCallable(_)".into();
-                mutated = true;
+    assert_tampered_exec(
+        "6_substitute_callable_identity",
+        Box::new(|image| {
+            let mut mutated = false;
+            for pool in &mut image.semantic_pools {
+                for recipe in &mut pool.call_environments {
+                    recipe.callable.selector = "tamperedCallable(_)".into();
+                    mutated = true;
+                }
             }
-        }
-        mutated
-    }));
+            mutated
+        }),
+    );
 
     // 7. Altering fixed generic type arguments in call environment recipe.
-    assert_tampered_exec("7_alter_fixed_generics", Box::new(|image| {
-        let mut mutated = false;
-        for pool in &mut image.semantic_pools {
-            for recipe in &mut pool.call_environments {
-                if !recipe.bindings.is_empty() {
-                    recipe.bindings.clear();
-                    mutated = true;
+    assert_tampered_exec(
+        "7_alter_fixed_generics",
+        Box::new(|image| {
+            let mut mutated = false;
+            for pool in &mut image.semantic_pools {
+                for recipe in &mut pool.call_environments {
+                    if !recipe.bindings.is_empty() {
+                        recipe.bindings.clear();
+                        mutated = true;
+                    }
                 }
             }
-        }
-        mutated
-    }));
+            mutated
+        }),
+    );
 
     // 8. Replacing handler witness slot / invocation index in ProxyCreationSpec.
-    assert_tampered_exec("8_replace_handler_witness", Box::new(|image| {
-        let mut mutated = false;
-        for pool in &mut image.semantic_pools {
-            for spec in &mut pool.proxy_creation_specs {
-                if let Some(PortableProxyCreationHandlerV1::Exact { handler_invocation, .. }
-                | PortableProxyCreationHandlerV1::ExactAt { handler_invocation, .. }) = &mut spec.handler
-                {
-                    *handler_invocation = handler_invocation.saturating_add(999);
-                    mutated = true;
+    assert_tampered_exec(
+        "8_replace_handler_witness",
+        Box::new(|image| {
+            let mut mutated = false;
+            for pool in &mut image.semantic_pools {
+                for spec in &mut pool.proxy_creation_specs {
+                    if let Some(
+                        PortableProxyCreationHandlerV1::Exact { handler_invocation, .. } | PortableProxyCreationHandlerV1::ExactAt { handler_invocation, .. },
+                    ) = &mut spec.handler
+                    {
+                        *handler_invocation = handler_invocation.saturating_add(999);
+                        mutated = true;
+                    }
                 }
             }
-        }
-        mutated
-    }));
+            mutated
+        }),
+    );
 
     // 9. Changing result transform recipe in ProxyCreationSpec.
-    assert_tampered_exec("9_change_result_transform", Box::new(|image| {
-        let mut mutated = false;
-        for pool in &mut image.semantic_pools {
-            for spec in &mut pool.proxy_creation_specs {
-                if spec.transform.is_some() {
-                    spec.transform = Some(PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) });
+    assert_tampered_exec(
+        "9_change_result_transform",
+        Box::new(|image| {
+            let mut mutated = false;
+            for pool in &mut image.semantic_pools {
+                for spec in &mut pool.proxy_creation_specs {
+                    if spec.transform.is_some() {
+                        spec.transform = Some(PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) });
+                        mutated = true;
+                    }
+                }
+            }
+            mutated
+        }),
+    );
+
+    // 10. Closing open surface tail in source metadata.
+    assert_tampered_meta(
+        "10_close_open_surface_tail",
+        Box::new(|bundle| {
+            let mut mutated = false;
+            for ty in &mut bundle.types {
+                if let TypeNode::Surface(row) = &mut ty.form
+                    && row.tail == SurfaceRowTailRef::Open
+                {
+                    row.tail = SurfaceRowTailRef::Closed;
                     mutated = true;
                 }
             }
-        }
-        mutated
-    }));
-
-    // 10. Closing open surface tail in source metadata.
-    assert_tampered_meta("10_close_open_surface_tail", Box::new(|bundle| {
-        let mut mutated = false;
-        for ty in &mut bundle.types {
-            if let TypeNode::Surface(row) = &mut ty.form && row.tail == SurfaceRowTailRef::Open {
-                row.tail = SurfaceRowTailRef::Closed;
-                mutated = true;
-            }
-        }
-        mutated
-    }));
+            mutated
+        }),
+    );
 }

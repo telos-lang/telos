@@ -2,13 +2,13 @@
 //! A slot denotes a lexical binding, a stack operand denotes an instruction.
 //! Neither an equal value type nor a source span alone proves a read.
 use super::*;
+use PortableInstructionV1 as Op;
+use ProvenanceFact::{Exact, Unknown};
 use std::collections::VecDeque;
 use telos_semantic::checker::analysis::{CallableAnalysis, ExpressionAnalysis};
 use telos_semantic::identity::{BindingId, CallableId, ExpressionId};
 use telos_semantic::signature::CallableSemanticSignature;
 use telos_type_meta::identity::StableCallableRef;
-use PortableInstructionV1 as Op;
-use ProvenanceFact::{Exact, Unknown};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Origin {
@@ -32,25 +32,28 @@ pub(super) struct TupleBody<'a> {
 }
 
 impl<'a> TupleBody<'a> {
-    pub(super) fn resolve(
-        image: &ExecutableImageV1,
-        snapshot: &'a telos_semantic::SemanticSnapshot,
-        index: usize,
-    ) -> Result<Self, ExecutableValidationError> {
+    pub(super) fn resolve(image: &ExecutableImageV1, snapshot: &'a telos_semantic::SemanticSnapshot, index: usize) -> Result<Self, ExecutableValidationError> {
         let fail = |detail: String| ExecutableValidationError::InvalidInstruction {
             prototype: index,
             instruction: 0,
             operand: "Tuple lexical body authority",
             detail,
         };
-        let (root, stable) = crate::artifact::tuple_body_owner(image, index)
-            .ok_or_else(|| fail("prototype has no callable or module-initializer lexical root".into()))?;
-        let callable = telos_semantic::metadata::stable_identity::from_stable_callable(&stable)
-            .map_err(fail)?;
-        let analysis = snapshot.callable_analyses.get(&callable)
+        let (root, stable) =
+            crate::artifact::tuple_body_owner(image, index).ok_or_else(|| fail("prototype has no callable or module-initializer lexical root".into()))?;
+        let callable = telos_semantic::metadata::stable_identity::from_stable_callable(&stable).map_err(fail)?;
+        let analysis = snapshot
+            .callable_analyses
+            .get(&callable)
             .ok_or_else(|| fail("checked lexical-body analysis is absent".into()))?;
         let signature = snapshot.callable_signatures.get(&callable);
-        Ok(Self { root, stable, callable, analysis, signature })
+        Ok(Self {
+            root,
+            stable,
+            callable,
+            analysis,
+            signature,
+        })
     }
 }
 
@@ -64,10 +67,7 @@ pub(super) struct TupleFlows {
 }
 
 impl TupleFlows {
-    pub(super) fn collect(
-        image: &ExecutableImageV1,
-        snapshot: &telos_semantic::SemanticSnapshot,
-    ) -> Result<Self, ExecutableValidationError> {
+    pub(super) fn collect(image: &ExecutableImageV1, snapshot: &telos_semantic::SemanticSnapshot) -> Result<Self, ExecutableValidationError> {
         let roles = classify_prototype_activation_roles(image)?;
         let children = NestedPrototypeIndex::new(image);
         let mut activations = vec![None::<TupleActivation>; image.prototypes.len()];
@@ -80,8 +80,8 @@ impl TupleFlows {
         // the same frame.
         let mut needed = vec![false; image.prototypes.len()];
         for (index, prototype) in image.prototypes.iter().enumerate() {
-            let has_tuple_site = prototype.send_sites.iter().any(|site| site.tuple_at.is_some())
-                || prototype.code.iter().any(|op| matches!(op, Op::GetTupleSlot { .. }));
+            let has_tuple_site =
+                prototype.send_sites.iter().any(|site| site.tuple_at.is_some()) || prototype.code.iter().any(|op| matches!(op, Op::GetTupleSlot { .. }));
             if !has_tuple_site {
                 continue;
             }
@@ -129,13 +129,11 @@ impl TupleFlows {
 
         while let Some(index) = pending.pop_front() {
             let body = TupleBody::resolve(image, snapshot, index)?;
-            let activation = activations[index].clone().ok_or_else(|| {
-                ExecutableValidationError::InvalidInstruction {
-                    prototype: index,
-                    instruction: 0,
-                    operand: "Tuple lexical activation authority",
-                    detail: "reachable Tuple prototype has no activation facts".into(),
-                }
+            let activation = activations[index].clone().ok_or_else(|| ExecutableValidationError::InvalidInstruction {
+                prototype: index,
+                instruction: 0,
+                operand: "Tuple lexical activation authority",
+                detail: "reachable Tuple prototype has no activation facts".into(),
             })?;
             let strict_reads = image.prototypes[index].send_sites.iter().any(|site| site.tuple_at.is_some())
                 || image.prototypes[index].code.iter().any(|op| matches!(op, Op::GetTupleSlot { .. }));
@@ -159,8 +157,8 @@ impl TupleFlows {
         }
 
         for (index, prototype) in image.prototypes.iter().enumerate() {
-            let has_tuple_site = prototype.send_sites.iter().any(|site| site.tuple_at.is_some())
-                || prototype.code.iter().any(|op| matches!(op, Op::GetTupleSlot { .. }));
+            let has_tuple_site =
+                prototype.send_sites.iter().any(|site| site.tuple_at.is_some()) || prototype.code.iter().any(|op| matches!(op, Op::GetTupleSlot { .. }));
             if has_tuple_site && flows[index].is_none() {
                 return Err(ExecutableValidationError::InvalidInstruction {
                     prototype: index,
@@ -205,7 +203,10 @@ fn merge_tuple_activation(
                 });
             }
             let merged = TupleActivation {
-                upvalues: existing.upvalues.iter().zip(&incoming.upvalues)
+                upvalues: existing
+                    .upvalues
+                    .iter()
+                    .zip(&incoming.upvalues)
                     .map(|(left, right)| join_provenance(left, right))
                     .collect(),
             };
@@ -251,7 +252,11 @@ impl TupleFlow {
         let fail = |instruction, detail: &str| ExecutableValidationError::InvalidInstruction {
             prototype: index,
             instruction,
-            operand: if projection { "Tuple projection authority" } else { "Tuple at native result authority" },
+            operand: if projection {
+                "Tuple projection authority"
+            } else {
+                "Tuple at native result authority"
+            },
             detail: if projection {
                 detail.into()
             } else {
@@ -295,9 +300,7 @@ impl TupleFlow {
                 }
             }
             PrototypeOwnerV1::Nested { .. } => {
-                if !roles.block_template || roles.non_block
-                    || activation.upvalues.len() != prototype.upvalues.len()
-                {
+                if !roles.block_template || roles.non_block || activation.upvalues.len() != prototype.upvalues.len() {
                     return Err(fail(0, "unproved Tuple block activation"));
                 }
                 // A lexical block retains source-level self. Closure parameters
@@ -308,9 +311,7 @@ impl TupleFlow {
                 }
             }
             PrototypeOwnerV1::ModuleInitializer { .. } => {
-                if roles.block_template || !roles.non_block
-                    || !prototype.upvalues.is_empty() || !entry.is_empty()
-                {
+                if roles.block_template || !roles.non_block || !prototype.upvalues.is_empty() || !entry.is_empty() {
                     return Err(fail(0, "unproved Tuple module activation"));
                 }
             }
@@ -318,7 +319,7 @@ impl TupleFlow {
 
         let mut declarations = BTreeMap::new();
         for binding in analysis.bindings.values() {
-            if binding.mutable || binding.parameter.is_some() {
+            if binding.parameter.is_some() {
                 continue;
             }
             let key = (binding.range.start as u64, binding.range.end as u64);
@@ -329,9 +330,7 @@ impl TupleFlow {
 
         let mut by_span = BTreeMap::new();
         for expr in analysis.expressions.values() {
-            if !expr.status.is_ready()
-                || expr.causal_invalidity != telos_semantic::checker::causal::CausalInvalidity::Clean
-            {
+            if !expr.status.is_ready() || expr.causal_invalidity != telos_semantic::checker::causal::CausalInvalidity::Clean {
                 continue;
             }
             let span = (expr.range.start as u64, expr.range.end as u64);
@@ -342,56 +341,119 @@ impl TupleFlow {
 
         let mut expressions = Vec::with_capacity(prototype.code.len());
         for (ip, op) in prototype.code.iter().enumerate() {
-            let span = prototype.spans.get(ip).ok_or_else(|| fail(ip, "missing producer span"))?;
-            let tuple_expr = if let Op::BuildTuple { positional, labeled } = op {
-                use telos_semantic::checker::analysis::TupleConstructionContribution as Item;
+            let span_ip = if matches!(op, Op::InvokeLocal { .. } | Op::InvokeConst { .. }) {
+                ip + 1
+            } else {
+                ip
+            };
+            let span = prototype.spans.get(span_ip).ok_or_else(|| fail(ip, "missing producer span"))?;
+            let tuple_shape = match op {
+                Op::BuildTuple { positional, labeled } => Some((u32::from(*positional), None::<&[String]>, usize::from(*labeled))),
+                Op::BuildStaticTuple { spec } => {
+                    use telos_compiler_artifact::executable::semantic::PortableAnonymousProductKindV1 as K;
+                    image
+                        .semantic_pools
+                        .get(prototype.semantics.0 as usize)
+                        .and_then(|pool| pool.anonymous_products.get(usize::from(*spec)))
+                        .and_then(|product| match &product.kind {
+                            K::Tuple { positional_len, labels } => Some((*positional_len, Some(labels.as_slice()), labels.len())),
+                            _ => None,
+                        })
+                }
+                _ => None,
+            };
+            let tuple_build = tuple_shape.is_some();
+            let tuple_expr = tuple_shape.and_then(|(positional, static_labels, labeled)| {
+                use telos_semantic::checker::analysis::{TupleConstructionContribution as Item, TupleConstructionLabelEvidence as Label};
                 let mut matches = analysis.tuple_constructions.iter().filter_map(|(id, row)| {
                     let expr = analysis.expressions.get(id)?;
+                    let labels_match = static_labels.is_none_or(|expected| {
+                        let actual = row
+                            .contributions
+                            .iter()
+                            .filter_map(|contribution| match contribution {
+                                Item::Labeled {
+                                    label: Label::Exact { symbol, key_expression: None },
+                                    ..
+                                } => Some(symbol.as_ref()),
+                                _ => None,
+                            })
+                            .collect::<Vec<_>>();
+                        actual.len() == expected.len() && actual.iter().zip(expected).all(|(actual, expected)| *actual == expected)
+                    });
                     (row.source_expression == *id
                         && row.source_range.start as u64 == span.start
                         && row.source_range.end as u64 == span.end
                         && row.result_type == expr.knowledge.ty()
-                        && row.contributions.len() == usize::from(*positional) + usize::from(*labeled)
-                        && row.contributions.iter().filter(|c| matches!(c, Item::Positional { .. })).count() == usize::from(*positional)
-                        && row.contributions.iter().filter(|c| matches!(c, Item::Labeled { .. })).count() == usize::from(*labeled)
+                        && row.contributions.len() == positional as usize + labeled
+                        && row.contributions.iter().filter(|c| matches!(c, Item::Positional { .. })).count() == positional as usize
+                        && row.contributions.iter().filter(|c| matches!(c, Item::Labeled { .. })).count() == labeled
+                        && labels_match
                         && expr.status.is_ready()
                         && expr.causal_invalidity == telos_semantic::checker::causal::CausalInvalidity::Clean)
                         .then_some(expr)
                 });
                 let first = matches.next();
                 if matches.next().is_some() { None } else { first }
-            } else {
-                None
-            };
-            let expr = tuple_expr.or_else(|| {
-                by_span.get(&(span.start, span.end)).copied().flatten()
-                    .and_then(|id| analysis.expressions.get(&id))
             });
+            let expr = if tuple_build {
+                tuple_expr
+            } else {
+                by_span
+                    .get(&(span.start, span.end))
+                    .copied()
+                    .flatten()
+                    .and_then(|id| analysis.expressions.get(&id))
+            };
             let checked = expr.filter(|expr| match op {
-                Op::GetLocal { .. } | Op::GetLocalChecked { .. }
-                | Op::GetUpvalue { .. } | Op::GetUpvalueChecked { .. } => expr.binding_read.is_some(),
+                Op::GetLocal { .. } | Op::GetLocalChecked { .. } | Op::GetUpvalue { .. } | Op::GetUpvalueChecked { .. } => expr.binding_read.is_some(),
                 Op::GetSelf {} => expr.binding_read.is_none() && expr.callable.is_none(),
-                Op::GetTupleSlot { .. } => analysis.associated_resolutions.get(&expr.id).is_some_and(|row|
-                    matches!(row.kind, telos_semantic::checker::AssociatedResolutionKind::TupleProjection { .. })),
-                Op::Invoke { operand1, .. } | Op::InvokeSpecialized { operand1, .. } =>
-                    expr.callable.as_ref().is_some_and(|id|
-                        local_symbol(prototype, image, *operand1) == Some(id.selector.encode().as_str())),
-                Op::BuildTuple { positional, labeled } => analysis.tuple_constructions.get(&expr.id).is_some_and(|row| {
-                    use telos_semantic::checker::analysis::TupleConstructionContribution as Item;
-                    row.result_type == expr.knowledge.ty()
-                        && row.contributions.len() == usize::from(*positional) + usize::from(*labeled)
-                        && row.contributions.iter().filter(|c| matches!(c, Item::Positional { .. })).count() == usize::from(*positional)
-                        && row.contributions.iter().filter(|c| matches!(c, Item::Labeled { .. })).count() == usize::from(*labeled)
-                }),
+                Op::GetTupleSlot { .. } => analysis
+                    .associated_resolutions
+                    .get(&expr.id)
+                    .is_some_and(|row| matches!(row.kind, telos_semantic::checker::AssociatedResolutionKind::TupleProjection { .. })),
+                Op::Invoke { operand1, .. } | Op::InvokeSpecialized { operand1, .. } => expr
+                    .callable
+                    .as_ref()
+                    .is_some_and(|id| local_symbol(prototype, image, *operand1) == Some(id.selector.encode().as_str())),
+                Op::InvokeLocal {
+                    operand1: arity,
+                    operand2: selector,
+                    ..
+                }
+                | Op::InvokeConst {
+                    operand1: arity,
+                    operand2: selector,
+                    ..
+                } => {
+                    matches!(
+                        prototype.code.get(ip + 1),
+                        Some(Op::Invoke { operand0, operand1 }) if *operand0 == *arity && *operand1 == *selector
+                    ) && expr
+                        .callable
+                        .as_ref()
+                        .is_some_and(|id| local_symbol(prototype, image, *selector) == Some(id.selector.encode().as_str()))
+                }
+                Op::InvokeResolvedAssociated { .. } => expr.knowledge.ty().is_some(),
+                Op::BuildTuple { .. } | Op::BuildStaticTuple { .. } => analysis.tuple_constructions.get(&expr.id).is_some(),
+                Op::BuildRange { .. } => {
+                    let range_decl = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Range);
+                    expr.binding_read.is_none()
+                        && expr.callable.is_none()
+                        && expr.knowledge.ty().is_some_and(|ty| {
+                            matches!(
+                                snapshot.store.get(ty),
+                                telos_semantic::types::store::TypeData::Nominal { declaration } if declaration == &range_decl
+                            )
+                        })
+                }
                 Op::Constant { .. } | Op::LoadStaticConstant { .. } | Op::LoadTypeParameterClass { .. } => true,
                 _ => false,
             });
             expressions.push(checked.map(|expr| expr.id));
         }
 
-        let expression = |ip: usize| -> Option<&ExpressionAnalysis> {
-            expressions.get(ip).copied().flatten().and_then(|id| analysis.expressions.get(&id))
-        };
+        let expression = |ip: usize| -> Option<&ExpressionAnalysis> { expressions.get(ip).copied().flatten().and_then(|id| analysis.expressions.get(&id)) };
         let mut effects = Vec::new();
         let states = run_provenance(image, index, prototype, roles, entry, |ip, state| {
             let span = &prototype.spans[ip];
@@ -402,22 +464,48 @@ impl TupleFlow {
                     let slot = usize::from(operand0);
                     let value = state.values.last().cloned();
                     let target = state.values.get_mut(slot).ok_or_else(|| fail(ip, "invalid local"))?;
+                    let pattern_binding = || {
+                        let mut matches = analysis.bindings.values().filter(|binding| {
+                            !binding.mutable
+                                && span.start <= binding.range.start as u64
+                                && span.end >= binding.range.end as u64
+                                && binding
+                                    .contract
+                                    .as_ref()
+                                    .is_some_and(|contract| matches!(contract.origin, telos_semantic::checker::binding::BindingContractOrigin::PatternBinding))
+                        });
+                        let first = matches.next()?;
+                        matches.next().is_none().then_some(first.binding)
+                    };
                     *target = match (&*target, declaration, value) {
-                        (Exact(Origin::Reserved(expected)), Some(actual), Some(Exact(Origin::Produced(producer))))
-                            if *expected == actual =>
-                        {
+                        (Exact(Origin::Reserved(expected)), Some(actual), Some(Exact(Origin::Produced(producer)))) if *expected == actual => {
                             let binding = analysis.bindings.get(&actual).ok_or_else(|| fail(ip, "missing binding"))?;
-                            if expression(producer).is_some_and(|init|
-                                init.range.start >= binding.range.end
-                                    && binding.declared_type().is_none_or(|ty| init.knowledge.ty() == Some(ty)))
-                            {
+                            if expression(producer).is_some_and(|init| {
+                                init.range.start >= binding.range.end && binding.declared_type().is_none_or(|ty| init.knowledge.ty() == Some(ty))
+                            }) {
                                 Exact(Origin::Binding(actual))
                             } else {
                                 Unknown
                             }
                         }
-                        (Exact(Origin::Receiver | Origin::Binding(_)), _, _) if strict_reads =>
-                            return Err(fail(ip, "immutable slot overwritten")),
+                        (Exact(Origin::Reserved(expected)), _, _)
+                            if analysis.bindings.get(expected).is_some_and(|binding| {
+                                !binding.mutable
+                                    && span.start <= binding.range.start as u64
+                                    && span.end >= binding.range.end as u64
+                                    && binding.contract.as_ref().is_some_and(|contract| {
+                                        matches!(contract.origin, telos_semantic::checker::binding::BindingContractOrigin::PatternBinding)
+                                    })
+                            }) =>
+                        {
+                            Exact(Origin::Binding(*expected))
+                        }
+                        (ProvenanceFact::Conflict, _, _) if pattern_binding().is_some() => Exact(Origin::Binding(pattern_binding().unwrap())),
+                        (Exact(Origin::Binding(actual)), _, _) if pattern_binding() == Some(*actual) => Exact(Origin::Binding(*actual)),
+                        (Exact(Origin::Receiver), _, _) if strict_reads => return Err(fail(ip, "immutable slot overwritten")),
+                        (Exact(Origin::Binding(id)), _, _) if strict_reads && analysis.bindings.get(id).is_some_and(|b| !b.mutable) => {
+                            return Err(fail(ip, "immutable slot overwritten"));
+                        }
                         _ => Unknown,
                     };
                     None
@@ -425,37 +513,41 @@ impl TupleFlow {
                 Op::GetLocal { operand0 } | Op::GetLocalChecked { operand0, .. } => {
                     let slot = state.values.get(usize::from(operand0));
                     match (expression(ip).and_then(|e| e.binding_read), slot) {
-                        (Some(id), Some(Exact(Origin::Binding(actual)))) if id == *actual =>
-                            Some(Exact(Origin::Produced(ip))),
-                        (Some(id), _) if strict_reads && analysis.bindings.get(&id).is_some_and(|b| !b.mutable) =>
-                            return Err(fail(ip, "local does not identify the checked immutable binding")),
+                        (Some(id), Some(Exact(Origin::Binding(actual)))) if id == *actual => Some(Exact(Origin::Produced(ip))),
+                        (Some(id), Some(Exact(Origin::Binding(_) | Origin::Receiver)))
+                            if strict_reads && analysis.bindings.get(&id).is_some_and(|b| !b.mutable) =>
+                        {
+                            return Err(fail(ip, "local does not identify the checked immutable binding"));
+                        }
                         _ => None,
                     }
                 }
                 Op::GetUpvalue { operand0 } | Op::GetUpvalueChecked { operand0, .. } => {
                     let captured = activation.upvalues.get(usize::from(operand0));
                     match (expression(ip).and_then(|e| e.binding_read), captured) {
-                        (Some(id), Some(Exact(Origin::Binding(actual)))) if id == *actual =>
-                            Some(Exact(Origin::Produced(ip))),
-                        (Some(id), _) if strict_reads && analysis.bindings.get(&id).is_some_and(|b| !b.mutable) =>
-                            return Err(fail(ip, "upvalue does not identify the checked immutable binding")),
+                        (Some(id), Some(Exact(Origin::Binding(actual)))) if id == *actual => Some(Exact(Origin::Produced(ip))),
+                        (Some(id), Some(Exact(Origin::Binding(_) | Origin::Receiver)))
+                            if strict_reads && analysis.bindings.get(&id).is_some_and(|b| !b.mutable) =>
+                        {
+                            return Err(fail(ip, "upvalue does not identify the checked immutable binding"));
+                        }
                         _ => None,
                     }
                 }
-                Op::GetSelf {} if state.values.first() == Some(&Exact(Origin::Receiver)) =>
-                    Some(Exact(Origin::Produced(ip))),
+                Op::GetSelf {} if state.values.first() == Some(&Exact(Origin::Receiver)) => Some(Exact(Origin::Produced(ip))),
                 Op::Closure { operand0 } => {
                     if let Some(constant) = local_constant_index(prototype, operand0)
                         && let Some(ConstantRecipeV1::ClosureTemplate { prototype: child, .. }) = image.constants.get(constant)
                     {
                         let child = child.0 as usize;
-                        let child_prototype = image.prototypes.get(child).ok_or_else(|| {
-                            ExecutableValidationError::InvalidExecutableReference {
+                        let child_prototype = image
+                            .prototypes
+                            .get(child)
+                            .ok_or_else(|| ExecutableValidationError::InvalidExecutableReference {
                                 table: "Tuple closure creation",
                                 index: constant,
                                 detail: format!("closure template refers to missing prototype {child}"),
-                            }
-                        })?;
+                            })?;
                         if !matches!(child_prototype.owner, PrototypeOwnerV1::Nested { parent, .. }
                             if parent.0 as usize == index)
                         {
@@ -465,30 +557,31 @@ impl TupleFlow {
                                 detail: "Tuple closure template is not nested under its creating frame".into(),
                             });
                         }
-                        let captures = child_prototype.upvalues.iter().map(|descriptor| {
-                            if captured_cell_may_change(image, children, index, ip, *descriptor) {
-                                return Unknown;
-                            }
-                            let value = match descriptor {
-                                UpvalueCaptureV1::Local(slot) =>
-                                    state.values.get(*slot as usize).cloned().unwrap_or(Unknown),
-                                UpvalueCaptureV1::Upvalue(slot) =>
-                                    activation.upvalues.get(*slot as usize).cloned().unwrap_or(Unknown),
-                            };
-                            match value {
-                                Exact(Origin::Binding(id))
-                                    if analysis.bindings.get(&id).is_some_and(|binding| !binding.mutable) =>
-                                        Exact(Origin::Binding(id)),
-                                _ => Unknown,
-                            }
-                        }).collect();
+                        let captures = child_prototype
+                            .upvalues
+                            .iter()
+                            .map(|descriptor| {
+                                if captured_cell_may_change(image, children, index, ip, *descriptor) {
+                                    return Unknown;
+                                }
+                                let value = match descriptor {
+                                    UpvalueCaptureV1::Local(slot) => state.values.get(*slot as usize).cloned().unwrap_or(Unknown),
+                                    UpvalueCaptureV1::Upvalue(slot) => activation.upvalues.get(*slot as usize).cloned().unwrap_or(Unknown),
+                                };
+                                match value {
+                                    Exact(Origin::Binding(id)) if analysis.bindings.get(&id).is_some_and(|binding| !binding.mutable) => {
+                                        Exact(Origin::Binding(id))
+                                    }
+                                    _ => Unknown,
+                                }
+                            })
+                            .collect();
                         effects.push((child, TupleActivation { upvalues: captures }));
                     }
                     Some(Exact(Origin::Produced(ip)))
                 }
                 Op::Dup {} => state.values.last().cloned(),
-                Op::Invoke { .. } | Op::InvokeSpecialized { .. } | Op::Constant { .. } =>
-                    Some(Exact(Origin::Produced(ip))),
+                Op::Invoke { .. } | Op::InvokeSpecialized { .. } | Op::Constant { .. } => Some(Exact(Origin::Produced(ip))),
                 _ if expression(ip).is_some() => Some(Exact(Origin::Produced(ip))),
                 _ => None,
             };
@@ -498,8 +591,10 @@ impl TupleFlow {
         for (ip, op) in prototype.code.iter().enumerate() {
             if states[ip].is_none()
                 && (matches!(op, Op::GetTupleSlot { .. })
-                    || prototype.send_sites.iter().any(|site|
-                        site.instruction as usize == ip && site.tuple_at.is_some()))
+                    || prototype
+                        .send_sites
+                        .iter()
+                        .any(|site| site.instruction as usize == ip && site.tuple_at.is_some()))
             {
                 return Err(fail(ip, "checked instruction is unreachable"));
             }

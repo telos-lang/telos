@@ -925,7 +925,10 @@ class Probe {
     let declaration = fixture.decl("Row");
     let summarize = |source: &str| {
         let expression = fixture.expression(&exercise, source);
-        let result = expression.knowledge.ty().unwrap_or_else(|| panic!("missing inferred result for {source}: {expression:#?}"));
+        let result = expression
+            .knowledge
+            .ty()
+            .unwrap_or_else(|| panic!("missing inferred result for {source}: {expression:#?}"));
         assert_eq!(fixture.analysis.snapshot.store.nominal_origin_declaration(result), Some(&declaration));
         let TypeData::Applied { arguments, .. } = fixture.analysis.snapshot.store.get(result) else {
             panic!("{source} must produce an applied Row specialization");
@@ -976,7 +979,10 @@ class Probe {
     let exercise = fixture.callable("Probe", "exercise", DispatchSide::Class);
     for source in ["Mixed<Int> { tag: 1 }", "Mixed<_> { tag: 1 }"] {
         let expression = fixture.expression(&exercise, source);
-        let result = expression.knowledge.ty().unwrap_or_else(|| panic!("missing result for {source}: {expression:#?}"));
+        let result = expression
+            .knowledge
+            .ty()
+            .unwrap_or_else(|| panic!("missing result for {source}: {expression:#?}"));
         let TypeData::Applied { arguments, .. } = fixture.analysis.snapshot.store.get(result) else {
             panic!("{source} must produce an applied Mixed specialization");
         };
@@ -1011,7 +1017,10 @@ let badRecord = Record<> { a: 1 }
 "#,
     );
     let diagnostics = fixture.diagnostics(DiagnosticCode::CallShapeMismatch);
-    assert!(diagnostics.len() >= 3, "explicit empty structural specializations must constrain construction: {diagnostics:#?}");
+    assert!(
+        diagnostics.len() >= 3,
+        "explicit empty structural specializations must constrain construction: {diagnostics:#?}"
+    );
 }
 
 #[test]
@@ -1047,7 +1056,9 @@ let bad = Row<> { value: 1 }
 
     let diagnostics = fixture.diagnostics(DiagnosticCode::CallShapeMismatch);
     assert!(
-        diagnostics.iter().any(|diagnostic| diagnostic.message.contains("unknown argument label `value:`")),
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("unknown argument label `value:`")),
         "Row<> must be the exact empty-row specialization, not an inference request: {diagnostics:#?}"
     );
 }
@@ -1766,9 +1777,27 @@ fn data_product_materialization_preserves_value_classified_bindings() {
     assert_eq!(store.applied_nominal_static_parts(packet3).unwrap().1, vec![argument]);
     // Bypass checked application formation to exercise the materializer's
     // own defensive category check, not merely the upstream kind checker.
-    let malformed = store.intern_with_kind(TypeData::Applied { origin: plain.root_form, arguments: vec![argument].into_boxed_slice() }, KindId::TYPE);
-    assert_eq!(materialize_data_product_shape(&mut store, plain, malformed), Err(DataProductShapeMaterializationError::GenericArgumentDomain));
+    let malformed = store.intern_with_kind(
+        TypeData::Applied {
+            origin: plain.root_form,
+            arguments: vec![argument].into_boxed_slice(),
+        },
+        KindId::TYPE,
+    );
+    assert_eq!(
+        materialize_data_product_shape(&mut store, plain, malformed),
+        Err(DataProductShapeMaterializationError::GenericArgumentDomain)
+    );
     let wrong = StaticArgument::Term(store.nominal(fixture.decl("Plain")));
-    let malformed = store.intern_with_kind(TypeData::Applied { origin: envelope.root_form, arguments: vec![wrong].into_boxed_slice() }, KindId::TYPE);
-    assert_eq!(materialize_data_product_shape(&mut store, envelope, malformed), Err(DataProductShapeMaterializationError::GenericArgumentDomain));
+    let malformed = store.intern_with_kind(
+        TypeData::Applied {
+            origin: envelope.root_form,
+            arguments: vec![wrong].into_boxed_slice(),
+        },
+        KindId::TYPE,
+    );
+    assert_eq!(
+        materialize_data_product_shape(&mut store, envelope, malformed),
+        Err(DataProductShapeMaterializationError::GenericArgumentDomain)
+    );
 }

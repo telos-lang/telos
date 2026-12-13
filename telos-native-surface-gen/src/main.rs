@@ -473,6 +473,7 @@ fn compute_return_shape(flow: &str, return_type: &TypeExpr) -> TokenStream2 {
                 _ => quote!(NativeReturnShape::Unknown),
             },
             TypeExpr::OpenCompletePack(_) => quote!(NativeReturnShape::Instance("Pack")),
+            TypeExpr::OpenTuple { .. } => quote!(NativeReturnShape::Instance("Tuple")),
             _ => quote!(NativeReturnShape::Unknown),
         }
     }
@@ -516,6 +517,14 @@ fn emit_type_expr_spec(ty: &TypeExpr, binders: &[String]) -> Result<TokenStream2
                 arguments: &[#(#arg_tokens),*],
             }))
         }
+        TypeExpr::Member { subject, name } => {
+            let subject_tokens = emit_type_expr_spec(subject, binders)?;
+            let name = name.as_str();
+            Ok(quote!(::telos_native_meta::TypeExprSpec::Member {
+                subject: &#subject_tokens,
+                name: #name,
+            }))
+        }
         TypeExpr::Union(alts) => {
             let mut alt_tokens = Vec::new();
             for alt in alts {
@@ -530,6 +539,26 @@ fn emit_type_expr_spec(ty: &TypeExpr, binders: &[String]) -> Result<TokenStream2
         TypeExpr::OpenCompletePack(elem) => {
             let elem_tokens = emit_type_expr_spec(elem, binders)?;
             Ok(quote!(::telos_native_meta::TypeExprSpec::OpenCompletePack(&#elem_tokens)))
+        }
+        TypeExpr::OpenTuple { positional_rest, labeled_rest } => {
+            let pos = match positional_rest {
+                Some(ty) => {
+                    let tokens = emit_type_expr_spec(ty, binders)?;
+                    quote!(Some(&#tokens))
+                }
+                None => quote!(None),
+            };
+            let lab = match labeled_rest {
+                Some(ty) => {
+                    let tokens = emit_type_expr_spec(ty, binders)?;
+                    quote!(Some(&#tokens))
+                }
+                None => quote!(None),
+            };
+            Ok(quote!(::telos_native_meta::TypeExprSpec::OpenTuple {
+                positional_rest: #pos,
+                labeled_rest: #lab,
+            }))
         }
     }
 }
@@ -676,7 +705,10 @@ mod tests {
         );
         let decl = parse_primitive_attribute(&valid_attr).expect("valid runtime_intrinsic decl");
         let emitted = emit_surface_record(&decl).expect("must emit surface record").to_string();
-        assert!(emitted.contains("runtime_intrinsic : Some (:: telos_native_meta :: RuntimeIntrinsicOperation :: NumberMul)"), "emitted: {emitted}");
+        assert!(
+            emitted.contains("runtime_intrinsic : Some (:: telos_native_meta :: RuntimeIntrinsicOperation :: NumberMul)"),
+            "emitted: {emitted}"
+        );
         assert!(emitted.contains("intrinsic : None"), "must not populate NativeIntrinsicId: {emitted}");
 
         let invalid_attr: syn::Attribute = syn::parse_quote!(

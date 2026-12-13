@@ -3587,15 +3587,9 @@ impl ConformanceSecondary {
         }
     }
 
-    fn collect_exact_layer<'a>(
-        &'a self,
-        trait_key: &(DeclarationId, usize),
-        targets: Option<&[ConformanceTarget]>,
-        out: &mut Vec<&'a ConformanceHeadId>,
-    ) {
+    fn collect_exact_layer<'a>(&'a self, trait_key: &(DeclarationId, usize), targets: Option<&[ConformanceTarget]>, out: &mut Vec<&'a ConformanceHeadId>) {
         #[cfg(feature = "perf-observability")]
-        telos_observability::PerfContext::current_thread()
-            .record_counter(telos_observability::PerfCounter::ConformanceBucketReads, 1);
+        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::ConformanceBucketReads, 1);
         match targets {
             None => {
                 if let Some(bucket) = self.by_trait.get(trait_key) {
@@ -3621,8 +3615,7 @@ impl ConformanceSecondary {
 
     fn collect_target_layer<'a>(&'a self, targets: &[ConformanceTarget], out: &mut Vec<&'a ConformanceHeadId>) {
         #[cfg(feature = "perf-observability")]
-        telos_observability::PerfContext::current_thread()
-            .record_counter(telos_observability::PerfCounter::ConformanceBucketReads, 1);
+        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::ConformanceBucketReads, 1);
         if let [single] = targets {
             if let Some(bucket) = self.by_target.get(single) {
                 out.extend(bucket.iter());
@@ -3665,8 +3658,13 @@ fn classify_conformance_query_targets(store: &TypeStore, target: TypeId) -> Opti
 /// empty target set. This is session-local membership/header authority only.
 #[derive(Clone, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
 pub enum ConformanceDiscoveryKey {
-    Exact { trait_key: (DeclarationId, usize), targets: Option<Vec<ConformanceTarget>> },
-    Target { targets: Option<Vec<ConformanceTarget>> },
+    Exact {
+        trait_key: (DeclarationId, usize),
+        targets: Option<Vec<ConformanceTarget>>,
+    },
+    Target {
+        targets: Option<Vec<ConformanceTarget>>,
+    },
 }
 
 /// Workspace-level source index for explicit conformance heads.
@@ -3838,18 +3836,26 @@ impl ConformanceIndex {
         self.query_exact_observed(store, target, trait_ref, None)
     }
 
-    pub(crate) fn query_exact_observed(&self, store: &mut TypeStore, target: TypeId, trait_ref: &TraitRef, reads: Option<&mut BTreeSet<ConformanceDiscoveryKey>>) -> Vec<ConformanceHeadMatch> {
+    pub(crate) fn query_exact_observed(
+        &self,
+        store: &mut TypeStore,
+        target: TypeId,
+        trait_ref: &TraitRef,
+        reads: Option<&mut BTreeSet<ConformanceDiscoveryKey>>,
+    ) -> Vec<ConformanceHeadMatch> {
         let trait_key = (trait_ref.declaration.clone(), trait_ref.arguments.len());
         let target_classes = classify_conformance_query_targets(store, target);
         if let Some(reads) = reads {
-            reads.insert(ConformanceDiscoveryKey::Exact { trait_key: trait_key.clone(), targets: target_classes.clone() });
+            reads.insert(ConformanceDiscoveryKey::Exact {
+                trait_key: trait_key.clone(),
+                targets: target_classes.clone(),
+            });
         }
         let candidates = self.collect_exact_candidates(&trait_key, target_classes.as_deref());
         let mut matches = Vec::new();
         for contribution in candidates.into_iter().filter(|contribution| contribution.is_lookup_eligible()) {
             #[cfg(feature = "perf-observability")]
-            telos_observability::PerfContext::current_thread()
-                .record_counter(telos_observability::PerfCounter::ConformanceContributionsExamined, 1);
+            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::ConformanceContributionsExamined, 1);
             if contribution.trait_ref.declaration != trait_ref.declaration || contribution.trait_ref.arguments.len() != trait_ref.arguments.len() {
                 continue;
             }
@@ -3951,10 +3957,17 @@ impl ConformanceIndex {
         self.query_target_observed(store, target, None)
     }
 
-    pub(crate) fn query_target_observed(&self, store: &mut TypeStore, target: TypeId, reads: Option<&mut BTreeSet<ConformanceDiscoveryKey>>) -> Vec<ConformanceHeadMatch> {
+    pub(crate) fn query_target_observed(
+        &self,
+        store: &mut TypeStore,
+        target: TypeId,
+        reads: Option<&mut BTreeSet<ConformanceDiscoveryKey>>,
+    ) -> Vec<ConformanceHeadMatch> {
         let target_classes = classify_conformance_query_targets(store, target);
         if let Some(reads) = reads {
-            reads.insert(ConformanceDiscoveryKey::Target { targets: target_classes.clone() });
+            reads.insert(ConformanceDiscoveryKey::Target {
+                targets: target_classes.clone(),
+            });
         }
         let candidates: Vec<&ConformanceContribution> = match target_classes.as_deref() {
             Some(classes) => self.collect_target_candidates(classes),
@@ -3963,8 +3976,7 @@ impl ConformanceIndex {
         let mut matches = Vec::new();
         for contribution in candidates.into_iter().filter(|contribution| contribution.is_lookup_eligible()) {
             #[cfg(feature = "perf-observability")]
-            telos_observability::PerfContext::current_thread()
-                .record_counter(telos_observability::PerfCounter::ConformanceContributionsExamined, 1);
+            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::ConformanceContributionsExamined, 1);
             let mut bindings = HashMap::new();
             if !match_impl_domain_head(store, contribution.target_head, target, &contribution.impl_id, &mut bindings) {
                 continue;
@@ -5849,8 +5861,15 @@ pub fn build_effective_surface(
                         if primary_signatures.get(primary_id).is_none_or(|sig| sig.implementation == telos_common::modifier::ImplementationKind::Native && sig.source.is_none())
                 );
 
+            let same_impl_route_arm = !callable_id.local.is_primary()
+                && matches!(
+                    reserved_selectors.get(&(side, selector.clone())),
+                    Some(EffectiveMemberOrigin::InherentCallable { impl_id, .. })
+                        if *impl_id == contribution.id
+                );
+
             // Conflict check
-            if let Some(existing) = reserved_selectors.get(&(side, selector.clone())).filter(|_| !replaces_catalog_native) {
+            if !same_impl_route_arm && let Some(existing) = reserved_selectors.get(&(side, selector.clone())).filter(|_| !replaces_catalog_native) {
                 let is_primary_final = matches!(existing, EffectiveMemberOrigin::PrimaryCallable(primary_id)
                     if primary_signatures.get(primary_id).is_some_and(|sig| sig.is_final));
 
@@ -5894,13 +5913,15 @@ pub fn build_effective_surface(
                 continue;
             }
 
-            reserved_selectors.insert(
-                (side, selector.clone()),
-                EffectiveMemberOrigin::InherentCallable {
-                    callable: callable_id.clone(),
-                    impl_id: contribution.id.clone(),
-                },
-            );
+            if !same_impl_route_arm {
+                reserved_selectors.insert(
+                    (side, selector.clone()),
+                    EffectiveMemberOrigin::InherentCallable {
+                        callable: callable_id.clone(),
+                        impl_id: contribution.id.clone(),
+                    },
+                );
+            }
 
             if let Some(domain) = &contribution.domain {
                 conditional_members.add_member(ConditionalInherentMember {
@@ -5913,7 +5934,7 @@ pub fn build_effective_surface(
                     source_member: member.source_member,
                     is_requirement: member.is_requirement,
                 });
-            } else {
+            } else if !same_impl_route_arm {
                 let projection = crate::checker::declaration_signature::project_semantic_signature(&member.signature);
                 effective_surface
                     .surface_mut(side)
@@ -7826,11 +7847,17 @@ pub(crate) fn abi_erased_native_source_anchor_error(
     {
         return Some("source anchor does not match the unique required owner/side/selector ABI boundary".into());
     }
-    if record.owner() == UniverseKey::Tuple && record.selector() == "at(_)"
-        && (!record.surface.key.arm.is_empty()
-            || crate::core_surface::tuple_calls::tuple_callable_contract(store, &signature.callable, signature).is_none())
-    {
-        return Some("Tuple at native ABI requires the exact source-owned Int -> Option<Element> contract".into());
+    if record.owner() == UniverseKey::Tuple && matches!(record.selector(), "at(_)" | "get(_)") {
+        use crate::core_surface::tuple_calls::CanonicalTupleCallOperation as O;
+        let expected = match record.selector() {
+            "at(_)" => O::SafeIntegerLookup,
+            "get(_)" => O::SafeSymbolLookup,
+            _ => unreachable!("guarded Tuple safe lookup selector"),
+        };
+        let contract = crate::core_surface::tuple_calls::tuple_callable_contract(store, &signature.callable, signature);
+        if !record.surface.key.arm.is_empty() || contract.as_ref().map(|contract| contract.operation()) != Some(expected) {
+            return Some("Tuple safe lookup native ABI requires the exact source-owned key and dependent Option result contract".into());
+        }
     }
     None
 }
@@ -7878,8 +7905,8 @@ fn inherent_bodyless_member_policy(
     native_catalog_owns: bool,
     classless_intrinsic_facade: bool,
 ) -> InherentBodylessMemberPolicy {
-    use telos_common::modifier::ImplementationKind;
     use InherentBodylessMemberPolicy::*;
+    use telos_common::modifier::ImplementationKind;
     if implementation == ImplementationKind::Native {
         if has_native_anchor || has_typed_catalog_anchor {
             return SourceSignature;
@@ -7888,11 +7915,7 @@ fn inherent_bodyless_member_policy(
             return CatalogOwnedNative;
         }
     }
-    if classless_intrinsic_facade {
-        SourceSignature
-    } else {
-        Unsupported
-    }
+    if classless_intrinsic_facade { SourceSignature } else { Unsupported }
 }
 
 /// Builds the canonical `InherentImplContribution` from an `ImplDef`.
@@ -8003,6 +8026,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
 
     let mut members = Vec::new();
     let mut stored_properties = Vec::new();
+    let mut source_callable_ordinals = HashMap::<CallableId, u32>::new();
 
     for (source_member_idx, impl_member) in impl_def.members.iter().enumerate() {
         if let ImplMember::AssociatedTypeBinding(binding) = impl_member {
@@ -8165,12 +8189,17 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
         let visibility = behavior_member_visibility(member);
 
         let side = crate::semantic_shard::behavior_side(member);
+        let source_callable = callable_id_for_syntax(&target_owner, syntax, side).map(|base| {
+            let ordinal = source_callable_ordinals.entry(base.clone()).or_default();
+            let callable = base.with_local(crate::identity::CallableLocalId(*ordinal));
+            *ordinal = ordinal.saturating_add(1);
+            callable
+        });
 
         let native_anchor_record = if !syntax.has_body() && syntax.implementation() == telos_common::modifier::ImplementationKind::Native {
             // ABI-erased source anchors are not limited to intrinsic runtime
             // owners. Source-defined roots such as Option can own a native
             // catalog row while retaining their ordinary semantic identity.
-            let source_callable = callable_id_for_syntax(&target_owner, syntax, side);
             let candidates = telos_native_surface::NATIVE_SURFACES
                 .iter()
                 .filter(|record| {
@@ -8223,9 +8252,22 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
         let exact_catalog_row_owns = native_anchor_record.is_none()
             && !syntax.has_body()
             && syntax.implementation() == telos_common::modifier::ImplementationKind::Native
-            && callable_id_for_syntax(&target_owner, syntax, side).is_some_and(|source_callable| {
+            && source_callable.as_ref().is_some_and(|source_callable| {
                 telos_native_surface::NATIVE_SURFACES.iter().any(|record| {
                     record.surface.signature_mode == telos_native_meta::NativeSignatureMode::Exact
+                        && universe_declaration(record.owner()) == *target_owner.declaration()
+                        && match record.side() {
+                            telos_native_meta::NativeDispatch::Instance => side == DispatchSide::Instance,
+                            telos_native_meta::NativeDispatch::Class => side == DispatchSide::Class,
+                        }
+                        && telos_common::selector::Selector::try_decode_exact(record.selector()).is_ok_and(|selector| selector == source_callable.selector)
+                })
+            });
+        let has_typed_arm_candidates = exact_catalog_row_owns
+            && source_callable.as_ref().is_some_and(|source_callable| {
+                telos_native_surface::NATIVE_SURFACES.iter().any(|record| {
+                    record.surface.key.is_typed_arm()
+                        && record.surface.signature_mode == telos_native_meta::NativeSignatureMode::Exact
                         && universe_declaration(record.owner()) == *target_owner.declaration()
                         && match record.side() {
                             telos_native_meta::NativeDispatch::Instance => side == DispatchSide::Instance,
@@ -8242,7 +8284,8 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
         // the typed source declaration is published instead, bound to the
         // row's native identity, effects, raises, flow and lifecycle.
         if !syntax.has_body() && syntax.implementation() == telos_common::modifier::ImplementationKind::Native && native_anchor_record.is_none() {
-            catalog_typed_record = callable_id_for_syntax(&target_owner, syntax, side)
+            catalog_typed_record = source_callable
+                .as_ref()
                 .and_then(|source| untyped_exact_catalog_record(target_owner.declaration(), side, &source.selector));
         }
         if is_exact_case {
@@ -8307,7 +8350,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                 match inherent_bodyless_member_policy(
                     syntax.implementation(),
                     native_anchor_record.is_some(),
-                    catalog_typed_record.is_some(),
+                    catalog_typed_record.is_some() || has_typed_arm_candidates,
                     ctx.declarations.intrinsic_runtime_owner(target_owner.declaration()).is_some() || exact_catalog_row_owns,
                     classless_intrinsic_native_facade,
                 ) {
@@ -8337,11 +8380,15 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                 projections,
             });
         let signature_resolver: &dyn TypeResolver = projected_resolver.as_ref().map_or(&impl_resolver, |resolver| resolver as &dyn TypeResolver);
-        let raw_sig = crate::checker::declaration_signature::semantic_signature_for_impl_member_syntax(
+        let Some(source_callable) = source_callable.clone() else {
+            continue;
+        };
+        let raw_sig = crate::checker::declaration_signature::semantic_signature_for_impl_member_syntax_as(
             ctx,
             &target_owner,
             signature_resolver,
             resolved_target.generic_signature.as_ref(),
+            source_callable,
             syntax,
             side,
         );
@@ -8417,6 +8464,43 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
             final_sig.raises = record.raises();
             final_sig.flow = record.flow();
             final_sig.lifecycle = record.lifecycle();
+        }
+        if has_typed_arm_candidates && native_anchor_record.is_none() && catalog_typed_record.is_none() {
+            match crate::types::native::bind_native_typed_arm(ctx.store, ctx.declarations, &final_sig) {
+                Ok(Some(record)) => {
+                    final_sig.native_id = Some(record.id());
+                    final_sig.effects = record.effects();
+                    final_sig.raises = record.raises();
+                    final_sig.flow = record.flow();
+                    final_sig.lifecycle = record.lifecycle();
+                }
+                Ok(None) => {
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        DiagnosticCode::NativeSignatureMismatch,
+                        format!(
+                            "native.signature_mismatch: {}::{} (typed native arm catalog row is unavailable)",
+                            target_owner.declaration().name,
+                            final_sig.selector.encode()
+                        ),
+                        syntax.range(),
+                    ));
+                    continue;
+                }
+                Err(reason) => {
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        DiagnosticCode::NativeSignatureMismatch,
+                        format!(
+                            "native.signature_mismatch: {}::{} ({reason})",
+                            target_owner.declaration().name,
+                            final_sig.selector.encode()
+                        ),
+                        syntax.range(),
+                    ));
+                    continue;
+                }
+            }
         }
 
         // Invariant assertion: published unconditional surface signatures contain no free target-head TypeParameterOwner::Impl(current_impl)
@@ -8691,18 +8775,16 @@ mod completeness_tests {
         use crate::types::store::{TypeData, TypeStore};
         use telos_modules::identity::{ModuleId, ModulePath, ResolvedProjectId};
 
-        fn make_contrib(
-            store: &mut TypeStore,
-            module: &ModuleId,
-            local: u32,
-            trait_name: &str,
-            target_name: &str,
-            eligible: bool,
-        ) -> ConformanceContribution {
+        fn make_contrib(store: &mut TypeStore, module: &ModuleId, local: u32, trait_name: &str, target_name: &str, eligible: bool) -> ConformanceContribution {
             let impl_id = ImplId::new(module.clone(), ImplLocalId(local));
             let trait_decl = DeclarationId::new(module.clone(), trait_name.into());
             let target_decl = DeclarationId::new(module.clone(), target_name.into());
-            let target_head = store.intern_with_kind(TypeData::Nominal { declaration: target_decl.clone() }, KindId::TYPE);
+            let target_head = store.intern_with_kind(
+                TypeData::Nominal {
+                    declaration: target_decl.clone(),
+                },
+                KindId::TYPE,
+            );
             let trait_ref = TraitRef::new(trait_decl, *Box::new([]));
             let head_id = ConformanceHeadId::new(impl_id.clone(), 0);
             ConformanceContribution {

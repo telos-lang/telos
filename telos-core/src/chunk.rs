@@ -223,10 +223,11 @@ pub struct TupleAtLiteralSiteSpec {
     pub mandatory: bool,
     pub expression: u32,
     pub receiver_slot: u32,
+    pub operation: crate::primitive::tuple::TupleCheckedOperation,
     /// V40/V41 transport compatibility only. The checked key recipe and
     /// the operand origin determine the semantic key, including large Ints.
     pub legacy_literal_bits: Option<u64>,
-    pub recipes: crate::primitive::tuple::TupleAtCheckedResultRecipes,
+    pub recipes: Arc<crate::primitive::tuple::TupleAtCheckedResultRecipes>,
 }
 
 /// Compiler-proven site contract established against the static receiver surface `S`.
@@ -284,8 +285,15 @@ impl ExecutableSendSite {
         }
     }
 
+    pub fn tuple_at_ref(&self) -> Option<&TupleAtLiteralSiteSpec> {
+        match self {
+            Self::Proven { caller_contract, .. } => caller_contract.as_ref().and_then(|contract| contract.tuple_at.as_ref()),
+            Self::Checked { .. } | Self::Unrecorded => None,
+        }
+    }
+
     pub fn tuple_at(&self) -> Option<TupleAtLiteralSiteSpec> {
-        self.proven_contract().and_then(|contract| contract.tuple_at)
+        self.tuple_at_ref().cloned()
     }
 
     /// The checked caller contract, or `None` for a proven or unrecorded site.
@@ -1436,13 +1444,30 @@ impl Chunk {
     /// `Invoke` directly, that entry point must keep finding a real `Invoke` there —
     /// so such a pair is skipped. The fallback is simply the unfused pair, which is
     /// correct, just not fast.
+    fn blocks_fusion_for_tuple_site(&self, p: usize) -> bool {
+        if self.send_sites.get(&(p + 1)).is_some_and(|site| site.tuple_at_ref().is_some())
+            || self
+                .send_sites
+                .get(&(p + 2))
+                .is_some_and(|site| site.tuple_at_ref().is_some_and(|at| at.mandatory))
+        {
+            return true;
+        }
+        ((p + 2)..=(p + 4)).any(|q| {
+            matches!(self.code.get(q), Some(Bytecode::BuildRange { .. }))
+                && self.send_sites.get(&(q + 1)).is_some_and(|site| {
+                    site.tuple_at_ref()
+                        .is_some_and(|at| at.mandatory && at.operation == crate::primitive::tuple::TupleCheckedOperation::RangeSlice)
+                })
+        })
+    }
+
     pub fn fuse_superinstructions(&mut self) -> Result<(), CompilerError> {
         let cfg = self.control_flow_index();
         // Validate metadata before changing code so an invalid side-table row
         // cannot leave a partially fused chunk behind.
         for p in 0..self.code.len().saturating_sub(1) {
-            if cfg.is_independent_entry(p + 1) || self.send_sites.get(&(p + 1)).is_some_and(|site| site.tuple_at().is_some())
-                || self.send_sites.get(&(p + 2)).is_some_and(|site| site.tuple_at().is_some_and(|at| at.mandatory)) {
+            if cfg.is_independent_entry(p + 1) || self.blocks_fusion_for_tuple_site(p) {
                 continue;
             }
             let Bytecode::Invoke(..) = self.code[p + 1] else { continue };
@@ -1465,8 +1490,7 @@ impl Chunk {
         }
 
         for p in 0..self.code.len().saturating_sub(1) {
-            if cfg.is_independent_entry(p + 1) || self.send_sites.get(&(p + 1)).is_some_and(|site| site.tuple_at().is_some())
-                || self.send_sites.get(&(p + 2)).is_some_and(|site| site.tuple_at().is_some_and(|at| at.mandatory)) {
+            if cfg.is_independent_entry(p + 1) || self.blocks_fusion_for_tuple_site(p) {
                 continue;
             }
             let Bytecode::Invoke(arity, selector) = self.code[p + 1] else { continue };

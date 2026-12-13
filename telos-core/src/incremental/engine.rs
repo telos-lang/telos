@@ -220,7 +220,11 @@ pub fn classify_dependency_changes(previous: &[super::manifest::DependencyManife
     if old.len() != new.len() || old.windows(2).any(|w| w[0].0 == w[1].0) || new.windows(2).any(|w| w[0].0 == w[1].0) {
         return DependencyChange::InterfaceOrTopologyChanged;
     }
-    if old.iter().zip(&new).all(|(a, b)| a.0 == b.0 && a.2 == b.2 && (!a.0.starts_with('@') || a.1 == b.1)) {
+    if old
+        .iter()
+        .zip(&new)
+        .all(|(a, b)| a.0 == b.0 && a.2 == b.2 && (!a.0.starts_with('@') || a.1 == b.1))
+    {
         DependencyChange::SameModuleWorld
     } else {
         DependencyChange::InterfaceOrTopologyChanged
@@ -418,7 +422,10 @@ impl IncrementalBuilder {
     where
         V: FnOnce(&GenerationManifest, &[u8]) -> Result<(), String>,
     {
-        Ok(matches!(self.probe_semantic_prior_impl(request, false, validate_cached)?, SemanticPrior::Fresh(())))
+        Ok(matches!(
+            self.probe_semantic_prior_impl(request, false, validate_cached)?,
+            SemanticPrior::Fresh(())
+        ))
     }
 
     /// Acquires an independently validated typed prior for check-only semantic
@@ -431,7 +438,12 @@ impl IncrementalBuilder {
         self.probe_semantic_prior_impl(request, true, validate_cached)
     }
 
-    pub(crate) fn probe_semantic_prior_impl<P, V>(&self, request: &BuildRequest<'_>, allow_changed_sources: bool, validate_cached: V) -> Result<SemanticPrior<P>, BuildError<()>>
+    pub(crate) fn probe_semantic_prior_impl<P, V>(
+        &self,
+        request: &BuildRequest<'_>,
+        allow_changed_sources: bool,
+        validate_cached: V,
+    ) -> Result<SemanticPrior<P>, BuildError<()>>
     where
         V: FnOnce(&GenerationManifest, &[u8]) -> Result<P, String>,
     {

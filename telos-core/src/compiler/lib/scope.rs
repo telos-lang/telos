@@ -332,12 +332,18 @@ impl<'vm> Compiler<'vm> {
         authority: InvocationAuthority,
         site: crate::modules::semantic_lowering::CallEnvironmentSite,
     ) -> Result<(), CompilerError> {
-        let mandatory_tuple_at = self.lowering().and_then(|lowering| lowering.send_sites.get(&site))
-            .and_then(|site| site.tuple_at()).is_some_and(|at| at.mandatory);
+        let mandatory_tuple_at = self
+            .lowering()
+            .and_then(|lowering| lowering.send_sites.get(&site))
+            .and_then(|site| site.tuple_at())
+            .is_some_and(|at| at.mandatory);
         if mandatory_tuple_at && authority != InvocationAuthority::Ordinary {
             return Err(CompilerError::MissingMandatoryTupleAtSite(range));
         }
-        if !mandatory_tuple_at && authority == InvocationAuthority::Ordinary && self.try_emit_runtime_intrinsic_for_selected_call(arity, selector_idx, range, site)? {
+        if !mandatory_tuple_at
+            && authority == InvocationAuthority::Ordinary
+            && self.try_emit_runtime_intrinsic_for_selected_call(arity, selector_idx, range, site)?
+        {
             return Ok(());
         }
         let invoke_ip = self.functions.last().expect("compiler always has an active function").chunk.code.len();
@@ -419,46 +425,149 @@ impl<'vm> Compiler<'vm> {
             return Ok(());
         };
         use crate::chunk::tuple_key::KeyProducer;
-        let (producer, magnitude) = self.lowering().and_then(|l| l.tuple_key_producers.get(&site)).cloned()
-            .unwrap_or_else(|| (KeyProducer::Literal, send_site.tuple_at().and_then(|at| at.legacy_literal_bits)
-                .map(|bits| num_bigint::BigInt::from(bits as i64))));
+        let (producer, magnitude) = self.lowering().and_then(|l| l.tuple_key_producers.get(&site)).cloned().unwrap_or_else(|| {
+            (
+                KeyProducer::Literal,
+                send_site
+                    .tuple_at()
+                    .and_then(|at| at.legacy_literal_bits)
+                    .map(|bits| num_bigint::BigInt::from(bits as i64)),
+            )
+        });
         let state = self.functions.last_mut().expect("compiler always has an active function");
         let chunk = &mut state.chunk;
         let ip = chunk.code.len() - 1;
-        if let crate::chunk::ExecutableSendSite::Proven { caller_contract: Some(contract), .. } = &mut send_site {
+        if let crate::chunk::ExecutableSendSite::Proven {
+            caller_contract: Some(contract),
+            ..
+        } = &mut send_site
+        {
             if let Some(at) = contract.tuple_at.as_ref() {
-                let symbol = |index: u16| chunk.constants.get(index as usize).and_then(|v| v.as_symbol().ok())
-                    .map(|symbol| self.vm.interner.lookup(symbol));
-                let key_ip = ip.checked_sub(if matches!(producer, KeyProducer::Signed(_)) { 2 } else { 1 });
-                let valid = (at.mandatory || ip == 2 && !state.is_block && state.upvalues.is_empty())
+                let symbol = |index: u16| {
+                    chunk
+                        .constants
+                        .get(index as usize)
+                        .and_then(|v| v.as_symbol().ok())
+                        .map(|symbol| self.vm.interner.lookup(symbol))
+                };
+                let int_constant = |index: u16| {
+                    chunk.constants.get(index as usize).and_then(|value| {
+                        value
+                            .as_int()
+                            .map(num_bigint::BigInt::from)
+                            .or_else(|| value.as_obj().and_then(|id| self.vm.heap.as_large_int(id)).cloned())
+                    })
+                };
+                let receiver_ok = |key_start: usize| match key_start.checked_sub(1).and_then(|i| chunk.code.get(i)) {
+                    Some(_) if at.receiver_slot == u32::MAX && at.mandatory => true,
+                    Some(Bytecode::GetUpvalue(_) | Bytecode::GetUpvalueChecked(_, _)) if at.mandatory && state.is_block => true,
+                    Some(Bytecode::GetSelf) if at.receiver_slot == 0 => true,
+                    Some(Bytecode::GetLocal(slot)) if *slot > 0 && u32::from(*slot) == at.receiver_slot => true,
+                    _ => false,
+                };
+                let expected_selector = at.operation.expected_selector();
+                let call_ok = (at.mandatory || ip == 2 && !state.is_block && state.upvalues.is_empty())
                     && matches!(chunk.code[ip], Bytecode::Invoke(1, selector) | Bytecode::InvokeSpecialized(1, selector, _)
-                        if symbol(selector) == Some("at(_)"))
-                    && key_ip.is_some_and(|key| {
-                        match key.checked_sub(1).and_then(|i| chunk.code.get(i)) {
-                            Some(_) if at.receiver_slot == u32::MAX && at.mandatory => {}
-                            Some(Bytecode::GetUpvalue(_) | Bytecode::GetUpvalueChecked(_, _)) if at.mandatory && state.is_block => {}
-                            Some(Bytecode::GetSelf) if at.receiver_slot == 0 => {}
-                            Some(Bytecode::GetLocal(slot)) if *slot > 0 && u32::from(*slot) == at.receiver_slot => {}
-                            _ => return false,
+                        if symbol(selector) == Some(expected_selector));
+                let valid = call_ok
+                    && match &producer {
+                        KeyProducer::Range { lower, upper, inclusive } => ip.checked_sub(1).is_some_and(|build_ip| {
+                            matches!(
+                                chunk.code[build_ip],
+                                Bytecode::BuildRange { has_lower, has_upper, upper_inclusive }
+                                    if has_lower == lower.is_some()
+                                        && has_upper == upper.is_some()
+                                        && upper_inclusive == *inclusive
+                            ) && {
+                                use crate::chunk::tuple_key::RangeEndpointProducer;
+                                let mut cursor = build_ip;
+                                let verify_endpoint = |cursor: &mut usize, endpoint: &RangeEndpointProducer| -> bool {
+                                    match endpoint {
+                                        RangeEndpointProducer::Signed { sign, magnitude } => {
+                                            let Some(val_ip) = cursor.checked_sub(2) else {
+                                                return false;
+                                            };
+                                            let sign_ip = *cursor - 1;
+                                            let ok = matches!(
+                                                chunk.code[sign_ip],
+                                                Bytecode::Invoke(0, idx) | Bytecode::InvokeSpecialized(0, idx, _)
+                                                    if symbol(idx) == Some(*sign)
+                                            ) && matches!(
+                                                chunk.code[val_ip],
+                                                Bytecode::Constant(idx) if int_constant(idx).as_ref() == Some(magnitude)
+                                            );
+                                            if ok {
+                                                *cursor = val_ip;
+                                            }
+                                            ok
+                                        }
+                                        RangeEndpointProducer::Literal(expected) => {
+                                            let Some(val_ip) = cursor.checked_sub(1) else {
+                                                return false;
+                                            };
+                                            let ok = matches!(
+                                                chunk.code[val_ip],
+                                                Bytecode::Constant(idx) if int_constant(idx).as_ref() == Some(expected)
+                                            );
+                                            if ok {
+                                                *cursor = val_ip;
+                                            }
+                                            ok
+                                        }
+                                        RangeEndpointProducer::Module { name, value } => {
+                                            let Some(val_ip) = cursor.checked_sub(1) else {
+                                                return false;
+                                            };
+                                            let ok = match chunk.code[val_ip] {
+                                                Bytecode::LoadStaticConstant(idx) => symbol(idx) == Some(name.as_str()),
+                                                Bytecode::Constant(idx) => int_constant(idx).as_ref() == Some(value),
+                                                _ => false,
+                                            };
+                                            if ok {
+                                                *cursor = val_ip;
+                                            }
+                                            ok
+                                        }
+                                    }
+                                };
+                                let upper_ok = upper.as_ref().is_none_or(|endpoint| verify_endpoint(&mut cursor, endpoint));
+                                let lower_ok = upper_ok && lower.as_ref().is_none_or(|endpoint| verify_endpoint(&mut cursor, endpoint));
+                                lower_ok && receiver_ok(cursor)
+                            }
+                        }),
+                        _ => {
+                            let key_ip = ip.checked_sub(if matches!(producer, KeyProducer::Signed(_)) { 2 } else { 1 });
+                            key_ip.is_some_and(|key| {
+                            if !receiver_ok(key) {
+                                return false;
+                            }
+                            if let KeyProducer::Signed(sign) = &producer
+                                && !matches!(chunk.code[key + 1], Bytecode::Invoke(0, idx) | Bytecode::InvokeSpecialized(0, idx, _) if symbol(idx) == Some(*sign))
+                            { return false; }
+                            match (&producer, &chunk.code[key]) {
+                                (KeyProducer::Module(name), Bytecode::LoadStaticConstant(idx)) => symbol(*idx) == Some(name.as_str()),
+                                (KeyProducer::Parameter(index), Bytecode::LoadTypeParameterClass(idx)) =>
+                                    chunk.executable_semantics.type_parameter_class_receivers.get(*idx as usize)
+                                        == Some(&KeyProducer::parameter(&at.owner, *index)),
+                                (KeyProducer::Literal | KeyProducer::Signed(_) | KeyProducer::Module(_), Bytecode::Constant(idx)) =>
+                                    int_constant(*idx).is_some() && int_constant(*idx) == magnitude,
+                                (KeyProducer::SymbolLiteral(expected), Bytecode::Constant(idx)) =>
+                                    chunk.constants.get(*idx as usize).and_then(|value| value.as_symbol().ok())
+                                        .is_some_and(|actual| self.vm.interner.lookup(actual) == expected),
+                                (KeyProducer::SymbolModule { name, .. }, Bytecode::LoadStaticConstant(idx)) =>
+                                    symbol(*idx) == Some(name.as_str()),
+                                (KeyProducer::SymbolModule { value, .. }, Bytecode::Constant(idx)) =>
+                                    chunk.constants.get(*idx as usize).and_then(|value| value.as_symbol().ok())
+                                        .is_some_and(|actual| self.vm.interner.lookup(actual) == value),
+                                _ => false,
+                            }
+                        })
                         }
-                        if let KeyProducer::Signed(sign) = &producer
-                            && !matches!(chunk.code[key + 1], Bytecode::Invoke(0, idx) | Bytecode::InvokeSpecialized(0, idx, _) if symbol(idx) == Some(*sign))
-                        { return false; }
-                        match (&producer, &chunk.code[key]) {
-                            (KeyProducer::Module(name), Bytecode::LoadStaticConstant(idx)) => symbol(*idx) == Some(name.as_str()),
-                            (KeyProducer::Parameter(index), Bytecode::LoadTypeParameterClass(idx)) =>
-                                chunk.executable_semantics.type_parameter_class_receivers.get(*idx as usize)
-                                    == Some(&KeyProducer::parameter(&at.owner, *index)),
-                            (KeyProducer::Literal | KeyProducer::Signed(_) | KeyProducer::Module(_), Bytecode::Constant(idx)) => chunk.constants.get(*idx as usize).is_some_and(|value| {
-                                    let actual = value.as_int().map(num_bigint::BigInt::from)
-                                        .or_else(|| value.as_obj().and_then(|id| self.vm.heap.as_large_int(id)).cloned());
-                                    actual.is_some() && actual == magnitude
-                                }),
-                            _ => false,
-                        }
-                    });
+                    };
                 if !valid {
-                    if at.mandatory { return Err(CompilerError::MissingMandatoryTupleAtSite(chunk.spans[ip])); }
+                    if at.mandatory {
+                        return Err(CompilerError::MissingMandatoryTupleAtSite(chunk.spans[ip]));
+                    }
                     contract.tuple_at = None;
                 }
             }

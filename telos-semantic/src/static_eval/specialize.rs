@@ -458,26 +458,14 @@ fn specialize_tuple(
     let mut symbolic = false;
     let mut specialized_positionals = Vec::with_capacity(positionals.len());
     for &term in positionals {
-        specialized_positionals.push(specialize_one_term(
-            evaluator,
-            term,
-            &composed,
-            &mut changed,
-            &mut symbolic,
-        )?);
+        specialized_positionals.push(specialize_one_term(evaluator, term, &composed, &mut changed, &mut symbolic)?);
     }
     let mut specialized_labels = Vec::with_capacity(labels.len());
     for label in labels {
         let label = match label {
             StaticResidualTupleLabel::Exact(label) => StaticResidualTupleLabel::Exact(label.clone()),
             StaticResidualTupleLabel::Dynamic(term) => {
-                let specialized = specialize_one_term(
-                    evaluator,
-                    *term,
-                    &composed,
-                    &mut changed,
-                    &mut symbolic,
-                )?;
+                let specialized = specialize_one_term(evaluator, *term, &composed, &mut changed, &mut symbolic)?;
                 match specialized {
                     StaticEvalTerm::Value(value) => {
                         let spelling = evaluator
@@ -494,13 +482,7 @@ fn specialize_tuple(
     }
     let mut specialized_labeled_values = Vec::with_capacity(labeled_values.len());
     for &term in labeled_values {
-        specialized_labeled_values.push(specialize_one_term(
-            evaluator,
-            term,
-            &composed,
-            &mut changed,
-            &mut symbolic,
-        )?);
+        specialized_labeled_values.push(specialize_one_term(evaluator, term, &composed, &mut changed, &mut symbolic)?);
     }
     let mut seen = std::collections::HashSet::new();
     for label in &specialized_labels {

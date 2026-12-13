@@ -385,7 +385,11 @@ impl TypeLambdaArena {
         shape.positional_remainder = normalize(shape.positional_remainder);
         shape.labeled_remainder = normalize(shape.labeled_remainder);
         let data = if shape.positional_remainder == ScopedPackRemainder::None && shape.labeled_remainder == ScopedPackRemainder::None {
-            if shape.elements.is_empty() { ScopedTypeData::Free(unit) } else { ScopedTypeData::Tuple(shape.elements) }
+            if shape.elements.is_empty() {
+                ScopedTypeData::Free(unit)
+            } else {
+                ScopedTypeData::Tuple(shape.elements)
+            }
         } else {
             ScopedTypeData::OpenTuple(shape)
         };
@@ -1003,11 +1007,15 @@ impl TypeLambdaArena {
                 };
                 let positional_remainder = substitute_remainder(self, pack.positional_remainder);
                 let labeled_remainder = substitute_remainder(self, pack.labeled_remainder);
-                self.intern_tuple_shape(ScopedTupleType {
-                    elements,
-                    positional_remainder,
-                    labeled_remainder,
-                }, store.unit(), store.never())
+                self.intern_tuple_shape(
+                    ScopedTupleType {
+                        elements,
+                        positional_remainder,
+                        labeled_remainder,
+                    },
+                    store.unit(),
+                    store.never(),
+                )
             }
             ScopedTypeData::Pack(pack) => {
                 let elements = pack
@@ -1383,11 +1391,11 @@ impl TypeLambdaArena {
                 let remainder = match remainder {
                     ScopedPackRemainder::None => super::store::AnonymousTupleRemainder::None,
                     ScopedPackRemainder::Unconstrained => super::store::AnonymousTupleRemainder::Unconstrained,
-                    ScopedPackRemainder::Typed(ty) => {
-                        super::store::AnonymousTupleRemainder::Typed(self.subst_scoped_to_canonical(ty, depth, args, store)?)
-                    }
+                    ScopedPackRemainder::Typed(ty) => super::store::AnonymousTupleRemainder::Typed(self.subst_scoped_to_canonical(ty, depth, args, store)?),
                 };
-                store.open_type_pack(fixed.into_boxed_slice(), remainder).map_err(BetaReductionError::PackFormation)
+                store
+                    .open_type_pack(fixed.into_boxed_slice(), remainder)
+                    .map_err(BetaReductionError::PackFormation)
             }
             ScopedTypeData::LabeledTypePack(elements) => {
                 let elements = elements
@@ -1414,11 +1422,11 @@ impl TypeLambdaArena {
                 let remainder = match remainder {
                     ScopedPackRemainder::None => super::store::AnonymousTupleRemainder::None,
                     ScopedPackRemainder::Unconstrained => super::store::AnonymousTupleRemainder::Unconstrained,
-                    ScopedPackRemainder::Typed(ty) => {
-                        super::store::AnonymousTupleRemainder::Typed(self.subst_scoped_to_canonical(ty, depth, args, store)?)
-                    }
+                    ScopedPackRemainder::Typed(ty) => super::store::AnonymousTupleRemainder::Typed(self.subst_scoped_to_canonical(ty, depth, args, store)?),
                 };
-                store.open_labeled_type_pack(fixed.into_boxed_slice(), remainder).map_err(BetaReductionError::PackFormation)
+                store
+                    .open_labeled_type_pack(fixed.into_boxed_slice(), remainder)
+                    .map_err(BetaReductionError::PackFormation)
             }
             ScopedTypeData::CompleteTypePack { positionals, labeled } => {
                 let positionals = self.subst_scoped_to_canonical(positionals, depth, args, store)?;
@@ -1764,11 +1772,15 @@ impl TypeLambdaArena {
                     ScopedPackRemainder::Typed(ty) => ScopedPackRemainder::Typed(self.subst_scoped_partial(ty, depth, args, store)),
                     remainder => remainder,
                 };
-                self.intern_tuple_shape(ScopedTupleType {
-                    elements,
-                    positional_remainder,
-                    labeled_remainder,
-                }, store.unit(), store.never())
+                self.intern_tuple_shape(
+                    ScopedTupleType {
+                        elements,
+                        positional_remainder,
+                        labeled_remainder,
+                    },
+                    store.unit(),
+                    store.never(),
+                )
             }
             ScopedTypeData::Pack(pack) => {
                 let elements = pack

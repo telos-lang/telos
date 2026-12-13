@@ -23,12 +23,19 @@ fn tuple_body_owner(
         match &image.prototypes.get(index)?.owner {
             PrototypeOwnerV1::Nested { parent, .. } => index = parent.0 as usize,
             PrototypeOwnerV1::Callable { callable } => return Some((index, callable.clone())),
-            PrototypeOwnerV1::ModuleInitializer { module } => return Some((index, StableCallableRef {
-                owner: StableCallableOwnerRef::Declaration(StableDeclarationRef {
-                    module: module.clone(), path: Box::new(["<main>".into()]),
-                }),
-                selector: "<main>".into(), side: StableDispatchSide::Instance,
-            })),
+            PrototypeOwnerV1::ModuleInitializer { module } => {
+                return Some((
+                    index,
+                    StableCallableRef {
+                        owner: StableCallableOwnerRef::Declaration(StableDeclarationRef {
+                            module: module.clone(),
+                            path: Box::new(["<main>".into()]),
+                        }),
+                        selector: "<main>".into(),
+                        side: StableDispatchSide::Instance,
+                    },
+                ));
+            }
         }
     }
     None

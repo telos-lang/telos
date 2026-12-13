@@ -205,7 +205,10 @@ fn case_checked_call_operands_anchor_their_exact_resolved_invocations() {
         case_spec.left.expression, case_spec.right.expression,
         "the two call operands retain distinct expression identities"
     );
-    assert_ne!(left_call.expression, right_call.expression, "the producer sites have distinct expression identities");
+    assert_ne!(
+        left_call.expression, right_call.expression,
+        "the producer sites have distinct expression identities"
+    );
     assert_eq!(
         module.lowering.checked_case_call_site_ranges.get(&left_call.range),
         Some(&(case_spec.callable.clone(), left_producer)),

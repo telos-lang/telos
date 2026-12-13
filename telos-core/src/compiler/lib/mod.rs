@@ -679,11 +679,17 @@ impl<'vm> Compiler<'vm> {
         // A captured site belongs to its outer semantic body. Keep the
         // template nested so admission can independently replay the capture.
         if func.is_block {
-            let owner = func.chunk.tuple_projection_owner.clone()
+            let owner = func
+                .chunk
+                .tuple_projection_owner
+                .clone()
                 .or_else(|| func.chunk.send_sites.values().find_map(|s| s.tuple_at().map(|at| at.owner)));
             if let Some(owner) = owner {
                 func.chunk.tuple_lexical_block = true;
-                let parent = self.functions.last_mut().ok_or_else(|| CompilerError::Message("Tuple block lacks parent".into()))?;
+                let parent = self
+                    .functions
+                    .last_mut()
+                    .ok_or_else(|| CompilerError::Message("Tuple block lacks parent".into()))?;
                 if parent.chunk.tuple_projection_owner.get_or_insert_with(|| owner.clone()) != &owner {
                     return Err(CompilerError::Message("Tuple block owner disagrees with enclosing callable".into()));
                 }

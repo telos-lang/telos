@@ -339,10 +339,7 @@ pub enum TypeData {
     TypePack(Box<[TypeId]>),
     /// Private open positional type-pack lane. This is kinded inference
     /// machinery, not a proper public Pack identity.
-    OpenTypePack {
-        fixed: Box<[TypeId]>,
-        remainder: AnonymousTupleRemainder,
-    },
+    OpenTypePack { fixed: Box<[TypeId]>, remainder: AnonymousTupleRemainder },
     /// Flat, ordered pack of labeled types (kind LabeledTypePack).
     LabeledTypePack(Box<[LabeledTypePackElement]>),
     /// Private open labeled type-pack lane. Labels on the fixed prefix remain
@@ -674,7 +671,15 @@ impl From<&TypeParameterData> for TypeParameterSemanticKey {
 
 pub(crate) fn parameter_semantic_key_parts(
     data: &TypeParameterData,
-) -> (&TypeParameterOwner, u32, &str, KindId, Option<TypeId>, Variance, crate::types::parameter::GenericParameterMode) {
+) -> (
+    &TypeParameterOwner,
+    u32,
+    &str,
+    KindId,
+    Option<TypeId>,
+    Variance,
+    crate::types::parameter::GenericParameterMode,
+) {
     (
         &data.owner,
         data.index,
@@ -687,11 +692,31 @@ pub(crate) fn parameter_semantic_key_parts(
 }
 
 trait TypeParameterSemanticLookup {
-    fn key_parts(&self) -> (&TypeParameterOwner, u32, &str, KindId, Option<TypeId>, Variance, crate::types::parameter::GenericParameterMode);
+    fn key_parts(
+        &self,
+    ) -> (
+        &TypeParameterOwner,
+        u32,
+        &str,
+        KindId,
+        Option<TypeId>,
+        Variance,
+        crate::types::parameter::GenericParameterMode,
+    );
 }
 
 impl TypeParameterSemanticLookup for TypeParameterSemanticKey {
-    fn key_parts(&self) -> (&TypeParameterOwner, u32, &str, KindId, Option<TypeId>, Variance, crate::types::parameter::GenericParameterMode) {
+    fn key_parts(
+        &self,
+    ) -> (
+        &TypeParameterOwner,
+        u32,
+        &str,
+        KindId,
+        Option<TypeId>,
+        Variance,
+        crate::types::parameter::GenericParameterMode,
+    ) {
         (
             &self.owner,
             self.index,
@@ -707,7 +732,17 @@ impl TypeParameterSemanticLookup for TypeParameterSemanticKey {
 struct TypeParameterSemanticKeyRef<'a>(&'a TypeParameterData);
 
 impl TypeParameterSemanticLookup for TypeParameterSemanticKeyRef<'_> {
-    fn key_parts(&self) -> (&TypeParameterOwner, u32, &str, KindId, Option<TypeId>, Variance, crate::types::parameter::GenericParameterMode) {
+    fn key_parts(
+        &self,
+    ) -> (
+        &TypeParameterOwner,
+        u32,
+        &str,
+        KindId,
+        Option<TypeId>,
+        Variance,
+        crate::types::parameter::GenericParameterMode,
+    ) {
         parameter_semantic_key_parts(self.0)
     }
 }
@@ -1227,9 +1262,7 @@ impl TypeStore {
             .or_else(|| self.frozen.as_ref().and_then(|f| f.find_parameter_by_semantics(&data)))
             .or_else(|| {
                 let lookup = TypeParameterSemanticKeyRef(&data);
-                self.parameter_history_to_id
-                    .get_borrowed(&lookup as &dyn TypeParameterSemanticLookup)
-                    .copied()
+                self.parameter_history_to_id.get_borrowed(&lookup as &dyn TypeParameterSemanticLookup).copied()
             });
         if let Some(id) = selected {
             let frozen_len = self.frozen.as_ref().map_or(0, |f| f.type_parameters.len());
@@ -1678,7 +1711,9 @@ impl TypeStore {
 
     /// Find an already interned form without extending the published store.
     pub fn find_interned_type(&self, data: &TypeData, kind: KindId) -> Option<TypeId> {
-        self.frozen.as_ref().and_then(|frozen| frozen.find_type(data, kind))
+        self.frozen
+            .as_ref()
+            .and_then(|frozen| frozen.find_type(data, kind))
             .or_else(|| self.type_to_id.get_borrowed(&TypeInternKeyRef { data, kind } as &dyn TypeInternLookup).copied())
     }
 
@@ -1700,10 +1735,7 @@ impl TypeStore {
                 return id;
             }
         }
-        if let Some(&id) = self
-            .type_to_id
-            .get_borrowed(&TypeInternKeyRef { data: &data, kind } as &dyn TypeInternLookup)
-        {
+        if let Some(&id) = self.type_to_id.get_borrowed(&TypeInternKeyRef { data: &data, kind } as &dyn TypeInternLookup) {
             #[cfg(feature = "perf-observability")]
             telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeStoreInternHits, 1);
             return id;
@@ -2473,7 +2505,12 @@ impl TypeStore {
                 }
                 Err(BetaReductionError::UnboundVariable { .. }) => return Err(TypeApplicationError::MalformedLambda),
                 Err(BetaReductionError::Application(error)) => return Err(error),
-                Err(BetaReductionError::UnsupportedRecordRowArgument | BetaReductionError::RecordRowFormation(_) | BetaReductionError::PackFormation(_) | BetaReductionError::TupleFormation(_)) => {
+                Err(
+                    BetaReductionError::UnsupportedRecordRowArgument
+                    | BetaReductionError::RecordRowFormation(_)
+                    | BetaReductionError::PackFormation(_)
+                    | BetaReductionError::TupleFormation(_),
+                ) => {
                     return Err(TypeApplicationError::MalformedLambda);
                 }
             }
@@ -2555,7 +2592,11 @@ impl TypeStore {
         match data {
             TypeData::Unit => Some(TupleShapeRef::empty()),
             TypeData::Tuple(tuple) => {
-                let split = tuple.elements.iter().position(|element| element.label.is_some()).unwrap_or(tuple.elements.len());
+                let split = tuple
+                    .elements
+                    .iter()
+                    .position(|element| element.label.is_some())
+                    .unwrap_or(tuple.elements.len());
                 let (positional_fixed, labeled_fixed) = tuple.elements.split_at(split);
                 if labeled_fixed.iter().any(|element| element.label.is_none()) {
                     return None;
@@ -2635,7 +2676,11 @@ impl TypeStore {
 
         let normalize = |lane, remainder| match remainder {
             R::Typed(ty) if ty.index() >= type_count => Err(E::UnknownTailType { lane, ty }),
-            R::Typed(ty) if !self.is_proper_type(ty) => Err(E::InvalidTailKind { lane, ty, kind: self.kind_of(ty) }),
+            R::Typed(ty) if !self.is_proper_type(ty) => Err(E::InvalidTailKind {
+                lane,
+                ty,
+                kind: self.kind_of(ty),
+            }),
             R::Typed(ty) if ty == self.never() => Ok(R::None),
             remainder => Ok(remainder),
         };
@@ -2724,11 +2769,7 @@ impl TypeStore {
     ///
     /// This carrier has kind TypePack but is never itself a proper value type.
     /// A bottom typed remainder normalizes to the ordinary closed pack.
-    pub fn open_type_pack(
-        &mut self,
-        fixed: Box<[TypeId]>,
-        remainder: AnonymousTupleRemainder,
-    ) -> Result<TypeId, PackFormationError> {
+    pub fn open_type_pack(&mut self, fixed: Box<[TypeId]>, remainder: AnonymousTupleRemainder) -> Result<TypeId, PackFormationError> {
         for &elem in fixed.iter() {
             if !self.is_proper_type(elem) {
                 return Err(PackFormationError::ElementNotProperType {
@@ -2768,11 +2809,7 @@ impl TypeStore {
     }
 
     /// Interns a private open labeled type-pack lane.
-    pub fn open_labeled_type_pack(
-        &mut self,
-        fixed: Box<[LabeledTypePackElement]>,
-        remainder: AnonymousTupleRemainder,
-    ) -> Result<TypeId, PackFormationError> {
+    pub fn open_labeled_type_pack(&mut self, fixed: Box<[LabeledTypePackElement]>, remainder: AnonymousTupleRemainder) -> Result<TypeId, PackFormationError> {
         let mut seen = std::collections::HashSet::new();
         for elem in fixed.iter() {
             if !seen.insert(elem.label.clone()) {
@@ -2795,10 +2832,7 @@ impl TypeStore {
         if remainder == AnonymousTupleRemainder::None {
             return self.labeled_type_pack(fixed);
         }
-        Ok(self.intern_with_kind(
-            TypeData::OpenLabeledTypePack { fixed, remainder },
-            KindId::LABELED_TYPE_PACK,
-        ))
+        Ok(self.intern_with_kind(TypeData::OpenLabeledTypePack { fixed, remainder }, KindId::LABELED_TYPE_PACK))
     }
 
     /// Interns the exact two-lane type-level pack product.
@@ -3192,9 +3226,7 @@ impl TypeStore {
             TypeData::OpenLabeledTypePack { fixed, remainder } => Some((fixed, remainder)),
             _ => None,
         };
-        if let (Some((pos_elems, positional_remainder)), Some((lab_elems, labeled_remainder))) =
-            (positional_lane, labeled_lane)
-        {
+        if let (Some((pos_elems, positional_remainder)), Some((lab_elems, labeled_remainder))) = (positional_lane, labeled_lane) {
             let mut elements = Vec::with_capacity(pos_elems.len() + lab_elems.len());
             for &elem in pos_elems.iter() {
                 elements.push(TupleTypeElement::unlabeled(elem));
@@ -4151,8 +4183,7 @@ impl TypeStore {
             return cached.clone();
         }
         #[cfg(feature = "perf-observability")]
-        telos_observability::PerfContext::current_thread()
-            .record_counter(telos_observability::PerfCounter::TypeSubstitutionSummaryComputations, 1);
+        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionSummaryComputations, 1);
 
         let computed = match self.get(ty).clone() {
             TypeData::Parameter(param_id) => FreeTypeDeps::Params(Arc::from([param_id])),
@@ -4506,6 +4537,26 @@ impl TypeStore {
                         .iter()
                         .any(|&argument| self.contains_any_type_parameter(argument))
             }
+            TypeData::TypeMemberProjection(projection) => {
+                let subject_has = match &projection.subject {
+                    super::type_member::ProjectionSubject::Type(ty) => self.contains_any_type_parameter(*ty),
+                    super::type_member::ProjectionSubject::RecordRow(row_id) => {
+                        let row = self.record_row(*row_id);
+                        row.fields.iter().any(|f| self.contains_any_type_parameter(f.ty)) || matches!(row.tail, RecordRowTail::Parameter(_))
+                    }
+                };
+                subject_has
+                    || projection.arguments.iter().any(|arg| match arg {
+                        super::type_member::TypeMemberArgument::Type(ty) => self.contains_any_type_parameter(*ty),
+                        super::type_member::TypeMemberArgument::RecordRow(row_id) => {
+                            let row = self.record_row(*row_id);
+                            row.fields.iter().any(|f| self.contains_any_type_parameter(f.ty)) || matches!(row.tail, RecordRowTail::Parameter(_))
+                        }
+                        super::type_member::TypeMemberArgument::Const(_) => false,
+                    })
+            }
+            TypeData::TypePack(elements) => elements.iter().any(|&element| self.contains_any_type_parameter(element)),
+            TypeData::LabeledTypePack(elements) => elements.iter().any(|element| self.contains_any_type_parameter(element.element)),
             TypeData::OpenTypePack { fixed, remainder } => {
                 fixed.iter().any(|&element| self.contains_any_type_parameter(element))
                     || matches!(remainder, AnonymousTupleRemainder::Typed(ty) if self.contains_any_type_parameter(*ty))
@@ -4514,7 +4565,14 @@ impl TypeStore {
                 fixed.iter().any(|element| self.contains_any_type_parameter(element.element))
                     || matches!(remainder, AnonymousTupleRemainder::Typed(ty) if self.contains_any_type_parameter(*ty))
             }
-            TypeData::CompleteTypePack { positionals, labeled } => self.contains_any_type_parameter(*positionals) || self.contains_any_type_parameter(*labeled),
+            TypeData::CompleteTypePack { positionals, labeled }
+            | TypeData::TupleFromPacks { positionals, labeled }
+            | TypeData::PackFromPacks { positionals, labeled } => self.contains_any_type_parameter(*positionals) || self.contains_any_type_parameter(*labeled),
+            TypeData::CallableFromPacks {
+                positionals,
+                labeled,
+                return_type,
+            } => self.contains_any_type_parameter(*positionals) || self.contains_any_type_parameter(*labeled) || self.contains_any_type_parameter(*return_type),
             TypeData::TypePackConcat(segments) | TypeData::LabeledTypePackConcat(segments) => {
                 segments.iter().any(|&segment| self.contains_any_type_parameter(segment))
             }
@@ -4691,10 +4749,7 @@ mod tests {
         let labeled_tail = store.nominal(test_decl("OpenLaneLabelTail"));
 
         let positionals = store
-            .open_type_pack(
-                vec![positional_head].into_boxed_slice(),
-                AnonymousTupleRemainder::Typed(positional_tail),
-            )
+            .open_type_pack(vec![positional_head].into_boxed_slice(), AnonymousTupleRemainder::Typed(positional_tail))
             .expect("open positional lane");
         let labeled = store
             .open_labeled_type_pack(
@@ -4737,10 +4792,7 @@ mod tests {
         let head = store.nominal(test_decl("OpenLaneClosedHead"));
         let never = store.never();
         let positionals = store
-            .open_type_pack(
-                vec![head].into_boxed_slice(),
-                AnonymousTupleRemainder::Typed(never),
-            )
+            .open_type_pack(vec![head].into_boxed_slice(), AnonymousTupleRemainder::Typed(never))
             .expect("bottom tail normalizes");
         assert!(matches!(store.get(positionals), TypeData::TypePack(elements) if elements.as_ref() == [head]));
     }

@@ -124,10 +124,17 @@ pub fn attribute_trait_declaration() -> DeclarationId {
 /// static attribute checking and lowering.
 pub fn runtime_attribute_construction(attribute: &Attribute) -> Expr {
     if let AttrKind::UserMember { root, members, call, .. } = &attribute.kind {
-        let mut object = Expr::Var { value: root.name.clone(), range: root.range };
+        let mut object = Expr::Var {
+            value: root.name.clone(),
+            range: root.range,
+        };
         for (index, member) in members.iter().enumerate() {
             let terminal = index + 1 == members.len();
-            let range = if terminal { attribute.range } else { (root.range.start..member.range.end).into() };
+            let range = if terminal {
+                attribute.range
+            } else {
+                (root.range.start..member.range.end).into()
+            };
             object = if terminal && *call {
                 Expr::MethodCall(Box::new(MethodCallExpr {
                     object,
@@ -366,15 +373,25 @@ pub(crate) fn collect_supported_attribute_argument_sites_with_inherent(
     program: &Program,
     inherent: &[crate::impls::InherentImplContribution],
 ) -> Vec<AttributeArgumentSite> {
-    let data_owners: std::collections::BTreeSet<_> = program.statements.iter().filter_map(|statement| {
-        let Statement::Data(data) = statement else { return None };
-        data.components().is_some().then(|| DeclarationId::new(module.clone(), data.name.clone().into()))
-    }).collect();
-    let inherent_by_index: BTreeMap<_, _> = inherent.iter().filter(|contribution| {
-        !contribution.is_conditionally_applicable
-            && contribution.id.module == *module
-            && matches!(&contribution.target, crate::impls::InherentImplTarget::Declaration(owner) if data_owners.contains(owner))
-    }).map(|contribution| (contribution.id.local.0 as usize, contribution)).collect();
+    let data_owners: std::collections::BTreeSet<_> = program
+        .statements
+        .iter()
+        .filter_map(|statement| {
+            let Statement::Data(data) = statement else { return None };
+            data.components()
+                .is_some()
+                .then(|| DeclarationId::new(module.clone(), data.name.clone().into()))
+        })
+        .collect();
+    let inherent_by_index: BTreeMap<_, _> = inherent
+        .iter()
+        .filter(|contribution| {
+            !contribution.is_conditionally_applicable
+                && contribution.id.module == *module
+                && matches!(&contribution.target, crate::impls::InherentImplTarget::Declaration(owner) if data_owners.contains(owner))
+        })
+        .map(|contribution| (contribution.id.local.0 as usize, contribution))
+        .collect();
     let mut sites = Vec::new();
     let mut invariant_sites = Vec::new();
     let mut occurrences = BTreeMap::<(AttributeOwnerId, Box<str>, AttributeAnalysisContext), u32>::new();
@@ -422,16 +439,30 @@ pub(crate) fn collect_supported_attribute_argument_sites_with_inherent(
         if let Statement::Impl(implementation) = statement {
             if let Some(contribution) = inherent_by_index.get(&statement_index) {
                 for member in contribution.members.iter() {
-                    if !member.has_executable_body_authority || member.is_requirement { continue; }
-                    let Some(behavior @ telos_ast::ast::BehaviorMember::Method(method)) = implementation.members.get(member.source_member).and_then(|member| member.behavior()) else { continue; };
-                    if !method.body.is_executable() || member.callable.side != crate::identity::DispatchSide::Instance { continue; }
+                    if !member.has_executable_body_authority || member.is_requirement {
+                        continue;
+                    }
+                    let Some(behavior @ telos_ast::ast::BehaviorMember::Method(method)) =
+                        implementation.members.get(member.source_member).and_then(|member| member.behavior())
+                    else {
+                        continue;
+                    };
+                    if !method.body.is_executable() || member.callable.side != crate::identity::DispatchSide::Instance {
+                        continue;
+                    }
                     for attribute in behavior.attributes() {
                         // This checkpoint covers retained ordinary user attributes,
                         // not receiver-shaped contracts, providers or parameter sites.
-                        if !attribute.kind.is_user() || matches!(attribute.name.as_str(), "requires" | "ensures" | "invariant") { continue; }
-                        append(AttributeOwnerId::Callable(member.callable.clone()), attribute,
-                            AttributeAnalysisContext::ModuleInitialization, None,
-                            Some(AttributedMember::of_behavior_member(behavior)));
+                        if !attribute.kind.is_user() || matches!(attribute.name.as_str(), "requires" | "ensures" | "invariant") {
+                            continue;
+                        }
+                        append(
+                            AttributeOwnerId::Callable(member.callable.clone()),
+                            attribute,
+                            AttributeAnalysisContext::ModuleInitialization,
+                            None,
+                            Some(AttributedMember::of_behavior_member(behavior)),
+                        );
                     }
                 }
             }
@@ -702,12 +733,18 @@ mod tests {
         assert_eq!(found.len(), 2);
         assert!(found.iter().all(|site| site.id.is_construction()));
         assert_ne!(found[0].id, found[1].id);
-        let Expr::GetProperty(getter) = &found[0].expression else { panic!("getter expected") };
+        let Expr::GetProperty(getter) = &found[0].expression else {
+            panic!("getter expected")
+        };
         assert_eq!(getter.property, "release");
-        let Expr::GetProperty(receiver) = &getter.object else { panic!("nested getter expected") };
+        let Expr::GetProperty(receiver) = &getter.object else {
+            panic!("nested getter expected")
+        };
         assert_eq!(receiver.property, "mode");
         assert!(matches!(&receiver.object, Expr::Var { value, .. } if value == "policies"));
-        let Expr::MethodCall(factory) = &found[1].expression else { panic!("factory expected") };
+        let Expr::MethodCall(factory) = &found[1].expression else {
+            panic!("factory expected")
+        };
         assert_eq!(factory.method, "release");
         assert!(factory.args.is_empty());
     }
@@ -715,7 +752,9 @@ mod tests {
     #[test]
     fn qualified_attribute_factory_keeps_labeled_arguments() {
         let found = sites("@policies.make(value: 42)\nfn check() -> Unit {}\n");
-        let Expr::MethodCall(factory) = &found[0].expression else { panic!("factory expected") };
+        let Expr::MethodCall(factory) = &found[0].expression else {
+            panic!("factory expected")
+        };
         assert_eq!(factory.args.len(), 1);
         assert!(matches!(&factory.args[0], telos_ast::ast::PackItem::Labeled { .. }));
     }

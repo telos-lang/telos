@@ -82,7 +82,9 @@ pub fn apply_predicate_with_control(
     };
 
     let outcome = match &predicate.predicate {
-        FlowPredicate::IsInstance { target, .. } => positive_type_refinement(state, binding, &prior, *target, predicate.authority, store, hierarchy, budget, cancel),
+        FlowPredicate::IsInstance { target, .. } => {
+            positive_type_refinement(state, binding, &prior, *target, predicate.authority, store, hierarchy, budget, cancel)
+        }
         FlowPredicate::IsNotInstance { target, .. } => negative_type_refinement(state, binding, &prior, *target, store, hierarchy, budget, cancel),
         FlowPredicate::IsNil { .. } => positive_nil_refinement(state, binding, &prior, store, hierarchy, budget, cancel),
         FlowPredicate::NotNil { .. } => negative_nil_refinement(state, binding, &prior, store, hierarchy, budget, cancel),
@@ -406,7 +408,17 @@ fn positive_nil_refinement(
     cancel: &CancellationToken,
 ) -> PredicateTransfer {
     let unit_ty = store.unit();
-    positive_type_refinement(state, binding, prior, unit_ty, PredicateAuthority::AuthoritativeObservation, store, hierarchy, budget, cancel)
+    positive_type_refinement(
+        state,
+        binding,
+        prior,
+        unit_ty,
+        PredicateAuthority::AuthoritativeObservation,
+        store,
+        hierarchy,
+        budget,
+        cancel,
+    )
 }
 
 fn negative_nil_refinement(
@@ -432,7 +444,17 @@ fn positive_equal_refinement(
     budget: &mut QueryBudget,
     cancel: &CancellationToken,
 ) -> PredicateTransfer {
-    positive_type_refinement(state, binding, prior, target, PredicateAuthority::DerivedFilter, store, hierarchy, budget, cancel)
+    positive_type_refinement(
+        state,
+        binding,
+        prior,
+        target,
+        PredicateAuthority::DerivedFilter,
+        store,
+        hierarchy,
+        budget,
+        cancel,
+    )
 }
 
 fn negative_equal_refinement(
@@ -460,14 +482,8 @@ mod transfer_control_tests {
         let hierarchy = MapTypeHierarchy::default();
         let binding = BindingId(0);
         let nom_a = store.tuple(Box::new([
-            crate::types::store::TupleTypeElement {
-                label: None,
-                ty: store.unit(),
-            },
-            crate::types::store::TupleTypeElement {
-                label: None,
-                ty: store.unit(),
-            },
+            crate::types::store::TupleTypeElement { label: None, ty: store.unit() },
+            crate::types::store::TupleTypeElement { label: None, ty: store.unit() },
         ]));
         let nom_b = store.unit();
         let mut state = FlowState::new();

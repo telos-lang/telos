@@ -678,7 +678,9 @@ impl OccurrenceBuilder<'_> {
                 self.pack(&call.args);
             }
             Expr::GetProperty(property) => {
-                if let Some(range) = property.property_range && let Some(name) = property.property.name() {
+                if let Some(range) = property.property_range
+                    && let Some(name) = property.property.name()
+                {
                     let target = self.member_target(&property.object, name, &[]);
                     self.record_targeted(
                         range,

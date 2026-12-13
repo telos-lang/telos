@@ -18,8 +18,8 @@ use crate::match_semantics::{PatternSiteKey, PatternSiteKind};
 use crate::member_projection::{MemberDeclarationIdentity, MemberProjection, MemberProjectionArgument, MemberProjectionSubject};
 use crate::static_constant::{CheckedStaticConstantInitializer, CheckedStaticExpression, StaticConstantTable};
 use crate::static_definition::{
-    CheckedStaticApplication, CheckedStaticBody, CheckedStaticConstruction, OperationalNode, OperationalTarget,
-    StaticApplicationId, StaticBinaryOp, StaticDefinitionTable, StaticUnaryOp,
+    CheckedStaticApplication, CheckedStaticBody, CheckedStaticConstruction, OperationalNode, OperationalTarget, StaticApplicationId, StaticBinaryOp,
+    StaticDefinitionTable, StaticUnaryOp,
 };
 use crate::static_domain::StaticValueDomain;
 use crate::static_eval::application::{
@@ -31,8 +31,7 @@ use crate::static_eval::pattern::{
     StaticPatternMatchOutcome, StaticPatternMembershipContext, match_pattern_against_value, match_pattern_against_value_with_membership,
 };
 use crate::static_eval::residual::{
-    StaticEvalTerm, StaticResidualApplication, StaticResidualData, StaticResidualParameter, StaticResidualRef, StaticResidualStore,
-    StaticResidualTupleLabel,
+    StaticEvalTerm, StaticResidualApplication, StaticResidualData, StaticResidualParameter, StaticResidualRef, StaticResidualStore, StaticResidualTupleLabel,
 };
 use crate::static_intrinsic::{StaticIntrinsicOperation, StaticOperationResolutionIndex};
 use crate::static_value::testability::{StaticTestability, TestabilityError, static_declaration_is_type_only};
@@ -1034,9 +1033,24 @@ enum Work<'a> {
         StaticIterationCursor,
         Vec<(usize, Option<StaticValueRef>)>,
     ),
-    TupleNext(&'a telos_ast::ast::TupleLiteralExpr, &'a TupleConstructionResolution, usize, TupleEvalAccumulator),
-    TuplePositionalReady(&'a telos_ast::ast::TupleLiteralExpr, &'a TupleConstructionResolution, usize, TupleEvalAccumulator),
-    TupleLabelKeyReady(&'a telos_ast::ast::TupleLiteralExpr, &'a TupleConstructionResolution, usize, TupleEvalAccumulator),
+    TupleNext(
+        &'a telos_ast::ast::TupleLiteralExpr,
+        &'a TupleConstructionResolution,
+        usize,
+        TupleEvalAccumulator,
+    ),
+    TuplePositionalReady(
+        &'a telos_ast::ast::TupleLiteralExpr,
+        &'a TupleConstructionResolution,
+        usize,
+        TupleEvalAccumulator,
+    ),
+    TupleLabelKeyReady(
+        &'a telos_ast::ast::TupleLiteralExpr,
+        &'a TupleConstructionResolution,
+        usize,
+        TupleEvalAccumulator,
+    ),
     TupleLabeledValueReady(
         &'a telos_ast::ast::TupleLiteralExpr,
         &'a TupleConstructionResolution,
@@ -1044,7 +1058,12 @@ enum Work<'a> {
         TupleEvalAccumulator,
         StaticResidualTupleLabel,
     ),
-    TupleExpansionReady(&'a telos_ast::ast::TupleLiteralExpr, &'a TupleConstructionResolution, usize, TupleEvalAccumulator),
+    TupleExpansionReady(
+        &'a telos_ast::ast::TupleLiteralExpr,
+        &'a TupleConstructionResolution,
+        usize,
+        TupleEvalAccumulator,
+    ),
     SequenceNext(&'a BracketLiteralExpr, &'a SequenceLiteralResolution, usize, Vec<StaticValueRef>),
     SequenceElementReady(&'a BracketLiteralExpr, &'a SequenceLiteralResolution, usize, Vec<StaticValueRef>),
     SequenceExpansionReady(
@@ -2155,19 +2174,17 @@ impl<'a> StaticEvaluator<'a> {
         let StaticResidualTupleLabel::Exact(label) = label else {
             return Ok(());
         };
-        if accumulator.labels.iter().any(|existing| {
-            matches!(existing, StaticResidualTupleLabel::Exact(existing) if existing.as_ref() == label.as_ref())
-        }) {
+        if accumulator
+            .labels
+            .iter()
+            .any(|existing| matches!(existing, StaticResidualTupleLabel::Exact(existing) if existing.as_ref() == label.as_ref()))
+        {
             return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
         }
         Ok(())
     }
 
-    fn append_tuple_labeled_term(
-        accumulator: &mut TupleEvalAccumulator,
-        label: StaticResidualTupleLabel,
-        value: StaticEvalTerm,
-    ) -> Result<(), Stop> {
+    fn append_tuple_labeled_term(accumulator: &mut TupleEvalAccumulator, label: StaticResidualTupleLabel, value: StaticEvalTerm) -> Result<(), Stop> {
         Self::reserve_tuple_label(accumulator, &label)?;
         accumulator.labels.push(label);
         accumulator.labeled_values.push(value);
@@ -2200,20 +2217,21 @@ impl<'a> StaticEvaluator<'a> {
                                     .values
                                     .get_symbol(symbol)
                                     .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-                                Self::append_tuple_labeled_term(
-                                    accumulator,
-                                    StaticResidualTupleLabel::Exact(spelling.into()),
-                                    StaticEvalTerm::Value(value),
-                                )?;
+                                Self::append_tuple_labeled_term(accumulator, StaticResidualTupleLabel::Exact(spelling.into()), StaticEvalTerm::Value(value))?;
                             }
                         }
                         Ok(())
                     }
                     (TupleExpansionAdmission::LegacyPack, StaticValueData::Pack(pack_id)) => {
                         if include_pos {
-                            accumulator
-                                .positionals
-                                .extend(self.values.pack_positionals(pack_id).map_err(Stop::from)?.iter().copied().map(StaticEvalTerm::Value));
+                            accumulator.positionals.extend(
+                                self.values
+                                    .pack_positionals(pack_id)
+                                    .map_err(Stop::from)?
+                                    .iter()
+                                    .copied()
+                                    .map(StaticEvalTerm::Value),
+                            );
                         }
                         if include_lab {
                             for (symbol, value) in self.values.pack_labeled(pack_id).map_err(Stop::from)? {
@@ -2221,11 +2239,7 @@ impl<'a> StaticEvaluator<'a> {
                                     .values
                                     .get_symbol(symbol)
                                     .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-                                Self::append_tuple_labeled_term(
-                                    accumulator,
-                                    StaticResidualTupleLabel::Exact(spelling.into()),
-                                    StaticEvalTerm::Value(value),
-                                )?;
+                                Self::append_tuple_labeled_term(accumulator, StaticResidualTupleLabel::Exact(spelling.into()), StaticEvalTerm::Value(value))?;
                             }
                         }
                         Ok(())
@@ -2254,14 +2268,9 @@ impl<'a> StaticEvaluator<'a> {
                     }
                     (TupleExpansionAdmission::Iteration { .. }, StaticValueData::Tuple(tuple_id)) if include_pos && !include_lab => {
                         let tuple = self.values.get_tuple_data(tuple_id).map_err(Stop::from)?;
-                        accumulator.positionals.extend(
-                            tuple
-                                .positionals
-                                .iter()
-                                .chain(tuple.labeled_values.iter())
-                                .copied()
-                                .map(StaticEvalTerm::Value),
-                        );
+                        accumulator
+                            .positionals
+                            .extend(tuple.positionals.iter().chain(tuple.labeled_values.iter()).copied().map(StaticEvalTerm::Value));
                         Ok(())
                     }
                     (TupleExpansionAdmission::Iteration { .. }, StaticValueData::Pack(pack_id)) if include_pos && !include_lab => {
@@ -2273,7 +2282,9 @@ impl<'a> StaticEvaluator<'a> {
                             .into_iter()
                             .map(|(_, value)| value)
                             .collect::<Vec<_>>();
-                        accumulator.positionals.extend(positionals.into_iter().chain(labeled_values).map(StaticEvalTerm::Value));
+                        accumulator
+                            .positionals
+                            .extend(positionals.into_iter().chain(labeled_values).map(StaticEvalTerm::Value));
                         Ok(())
                     }
                     (TupleExpansionAdmission::Iteration { .. }, StaticValueData::Unit) if include_pos && !include_lab => Ok(()),
@@ -2323,11 +2334,7 @@ impl<'a> StaticEvaluator<'a> {
                         }
                         if include_lab {
                             for (label, value) in labels.into_vec().into_iter().zip(labeled_values.into_vec()) {
-                                Self::append_tuple_labeled_term(
-                                    accumulator,
-                                    StaticResidualTupleLabel::Exact(label),
-                                    value,
-                                )?;
+                                Self::append_tuple_labeled_term(accumulator, StaticResidualTupleLabel::Exact(label), value)?;
                             }
                         }
                         Ok(())
@@ -2337,11 +2344,7 @@ impl<'a> StaticEvaluator<'a> {
                             let FieldKey::Symbol(label) = key else {
                                 return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                             };
-                            Self::append_tuple_labeled_term(
-                                accumulator,
-                                StaticResidualTupleLabel::Exact(label.as_ref().into()),
-                                value,
-                            )?;
+                            Self::append_tuple_labeled_term(accumulator, StaticResidualTupleLabel::Exact(label.as_ref().into()), value)?;
                         }
                         Ok(())
                     }
@@ -2550,35 +2553,40 @@ impl<'a> StaticEvaluator<'a> {
             let reference = StaticValueRef::new(source.id(), *value);
             let budget = &mut self.static_budget;
             let cancellation = self.cancellation;
-            return self.values.import_value_metered(source, reference, |source, value| {
-                use crate::static_eval::value_cost::{StaticValueCostError, semantic_shallow_bytes, semantic_shallow_scan_fuel};
-                let limit = budget.limits().max_semantic_bytes;
-                let map_error = |error| match error {
-                    StaticValueCostError::Cancelled => Stop::Cancelled,
-                    StaticValueCostError::Store(error) => Stop::from(error),
-                    StaticValueCostError::Overflow => Stop::Budget(crate::types::outcome::BudgetReport::new(
-                        crate::types::outcome::BudgetKind::StaticSemanticBytes,
-                        limit,
-                        u64::MAX,
-                    )),
-                };
-                let scan = semantic_shallow_scan_fuel(source, value).map_err(&map_error)?;
-                let children = match source.get(value).map_err(Stop::from)? {
-                    StaticValueData::Tuple(id) => source.get_tuple(*id).map_err(Stop::from)?.len(),
-                    StaticValueData::Data(id) => source.get_data(*id).map_err(Stop::from)?.components.len(),
-                    StaticValueData::Variant(id) => source.get_variant(*id).map_err(Stop::from)?.fields.len(),
-                    StaticValueData::Pack(id) => {
-                        let (_, backing) = source.get_pack(*id).map_err(Stop::from)?;
-                        backing.positionals.len().saturating_add(backing.labeled_values.len())
-                    }
-                    StaticValueData::BoundFamily(_) => 1,
-                    _ => 0,
-                };
-                let work = u64::try_from(children).unwrap_or(u64::MAX).saturating_add(scan).saturating_add(1);
-                budget.charge_fuel(work).map_err(Stop::Budget)?;
-                let bytes = semantic_shallow_bytes(source, value, cancellation).map_err(&map_error)?;
-                budget.charge_semantic_bytes(bytes).map_err(Stop::Budget)
-            }, || if cancellation.is_cancelled() { Err(Stop::Cancelled) } else { Ok(()) });
+            return self.values.import_value_metered(
+                source,
+                reference,
+                |source, value| {
+                    use crate::static_eval::value_cost::{StaticValueCostError, semantic_shallow_bytes, semantic_shallow_scan_fuel};
+                    let limit = budget.limits().max_semantic_bytes;
+                    let map_error = |error| match error {
+                        StaticValueCostError::Cancelled => Stop::Cancelled,
+                        StaticValueCostError::Store(error) => Stop::from(error),
+                        StaticValueCostError::Overflow => Stop::Budget(crate::types::outcome::BudgetReport::new(
+                            crate::types::outcome::BudgetKind::StaticSemanticBytes,
+                            limit,
+                            u64::MAX,
+                        )),
+                    };
+                    let scan = semantic_shallow_scan_fuel(source, value).map_err(&map_error)?;
+                    let children = match source.get(value).map_err(Stop::from)? {
+                        StaticValueData::Tuple(id) => source.get_tuple(*id).map_err(Stop::from)?.len(),
+                        StaticValueData::Data(id) => source.get_data(*id).map_err(Stop::from)?.components.len(),
+                        StaticValueData::Variant(id) => source.get_variant(*id).map_err(Stop::from)?.fields.len(),
+                        StaticValueData::Pack(id) => {
+                            let (_, backing) = source.get_pack(*id).map_err(Stop::from)?;
+                            backing.positionals.len().saturating_add(backing.labeled_values.len())
+                        }
+                        StaticValueData::BoundFamily(_) => 1,
+                        _ => 0,
+                    };
+                    let work = u64::try_from(children).unwrap_or(u64::MAX).saturating_add(scan).saturating_add(1);
+                    budget.charge_fuel(work).map_err(Stop::Budget)?;
+                    let bytes = semantic_shallow_bytes(source, value, cancellation).map_err(&map_error)?;
+                    budget.charge_semantic_bytes(bytes).map_err(Stop::Budget)
+                },
+                || if cancellation.is_cancelled() { Err(Stop::Cancelled) } else { Ok(()) },
+            );
         }
         let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         match crate::static_value::membership::mentions_open_structure(types, specialized, self.budget, self.cancellation) {
@@ -5123,9 +5131,7 @@ impl<'a> StaticEvaluator<'a> {
                                 .collect::<Result<Vec<_>, Stop>>()?;
                             stack.push(self.intern_tuple_static_lanes(positionals, labeled)?);
                         } else {
-                            let result_type = construction
-                                .result_type
-                                .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                            let result_type = construction.result_type.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                             let residual = self.intern_tuple_residual_lanes(
                                 accumulator.positionals.into_boxed_slice(),
                                 accumulator.labels.into_boxed_slice(),
@@ -5137,10 +5143,7 @@ impl<'a> StaticEvaluator<'a> {
                         continue;
                     }
 
-                    let entry = tuple
-                        .entries
-                        .get(index)
-                        .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let entry = tuple.entries.get(index).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let contribution = construction
                         .contributions
                         .get(index)
@@ -5165,41 +5168,28 @@ impl<'a> StaticEvaluator<'a> {
                                 value_expression,
                                 ..
                             },
-                        ) if *source_range == *range && *value_expression == self.expression_id(value.range())? => {
-                            match checked_label {
-                                TupleConstructionLabelEvidence::Exact {
-                                    symbol,
-                                    key_expression: None,
-                                } => {
-                                    let label = StaticResidualTupleLabel::Exact(symbol.clone());
-                                    Self::reserve_tuple_label(&accumulator, &label)?;
-                                    work.push(Work::TupleLabeledValueReady(
-                                        tuple,
-                                        construction,
-                                        index + 1,
-                                        accumulator,
-                                        label,
-                                    ));
-                                    work.push(Work::Evaluate(value));
-                                }
-                                TupleConstructionLabelEvidence::Exact {
-                                    key_expression: Some(expected_key),
-                                    ..
-                                }
-                                | TupleConstructionLabelEvidence::Runtime {
-                                    key_expression: expected_key,
-                                } => {
-                                    let ProductLabel::Computed { expr: key, .. } = label else {
-                                        return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
-                                    };
-                                    if self.expression_id(key.range())? != *expected_key {
-                                        return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
-                                    }
-                                    work.push(Work::TupleLabelKeyReady(tuple, construction, index, accumulator));
-                                    work.push(Work::Evaluate(key));
-                                }
+                        ) if *source_range == *range && *value_expression == self.expression_id(value.range())? => match checked_label {
+                            TupleConstructionLabelEvidence::Exact { symbol, key_expression: None } => {
+                                let label = StaticResidualTupleLabel::Exact(symbol.clone());
+                                Self::reserve_tuple_label(&accumulator, &label)?;
+                                work.push(Work::TupleLabeledValueReady(tuple, construction, index + 1, accumulator, label));
+                                work.push(Work::Evaluate(value));
                             }
-                        }
+                            TupleConstructionLabelEvidence::Exact {
+                                key_expression: Some(expected_key),
+                                ..
+                            }
+                            | TupleConstructionLabelEvidence::Runtime { key_expression: expected_key } => {
+                                let ProductLabel::Computed { expr: key, .. } = label else {
+                                    return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                                };
+                                if self.expression_id(key.range())? != *expected_key {
+                                    return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                                }
+                                work.push(Work::TupleLabelKeyReady(tuple, construction, index, accumulator));
+                                work.push(Work::Evaluate(key));
+                            }
+                        },
                         (
                             TupleLiteralEntry::Expand { mode, expr, range },
                             TupleConstructionContribution::Expand {
@@ -5208,10 +5198,7 @@ impl<'a> StaticEvaluator<'a> {
                                 value_expression,
                                 ..
                             },
-                        ) if *source_range == *range
-                            && *mode == *checked_mode
-                            && *value_expression == self.expression_id(expr.range())? =>
-                        {
+                        ) if *source_range == *range && *mode == *checked_mode && *value_expression == self.expression_id(expr.range())? => {
                             work.push(Work::TupleExpansionReady(tuple, construction, index + 1, accumulator));
                             work.push(Work::Evaluate(expr));
                         }
@@ -5247,20 +5234,12 @@ impl<'a> StaticEvaluator<'a> {
                         StaticEvalTerm::Kinded(_) => return Err(Stop::invalid(StaticEvalError::InvalidResultDomain)),
                     };
                     Self::reserve_tuple_label(&accumulator, &label)?;
-                    let TupleLiteralEntry::Labeled { value, .. } = tuple
-                        .entries
-                        .get(index)
-                        .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?
+                    let TupleLiteralEntry::Labeled { value, .. } =
+                        tuple.entries.get(index).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?
                     else {
                         return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                     };
-                    work.push(Work::TupleLabeledValueReady(
-                        tuple,
-                        construction,
-                        index + 1,
-                        accumulator,
-                        label,
-                    ));
+                    work.push(Work::TupleLabeledValueReady(tuple, construction, index + 1, accumulator, label));
                     work.push(Work::Evaluate(value));
                 }
                 Work::TupleLabeledValueReady(tuple, construction, next, mut accumulator, label) => {
@@ -5390,11 +5369,8 @@ impl<'a> StaticEvaluator<'a> {
                     };
                     match &field.label {
                         ProductLabel::Static { symbol, .. } => {
-                            let name = canonical_symbol_spelling(symbol)
-                                .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-                            work.push(Work::RecordValueReady(
-                                expression_id, fields, index + 1, accumulated, FieldKey::symbol(name),
-                            ));
+                            let name = canonical_symbol_spelling(symbol).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                            work.push(Work::RecordValueReady(expression_id, fields, index + 1, accumulated, FieldKey::symbol(name)));
                             work.push(Work::Evaluate(&field.value));
                         }
                         ProductLabel::Computed { expr, .. } => {
@@ -5827,7 +5803,9 @@ impl<'a> StaticEvaluator<'a> {
                     let cost = self.finish_memo_scope()?;
                     self.pop_active_application(&key)?;
                     self.trace.pop();
-                    if application.is_some() { self.trace.pop(); }
+                    if application.is_some() {
+                        self.trace.pop();
+                    }
                     self.restore_frame()?;
                     if pending_arguments {
                         return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
@@ -8486,11 +8464,17 @@ impl<'a> StaticEvaluator<'a> {
 
     fn canonical_application_for_current_body(&self, ordinal: u32) -> Result<OperationalApplicationSite<'a>, Stop> {
         if let Some(frame) = &self.callable_frame {
-            let row = frame.program.applications.get(ordinal as usize)
+            let row = frame
+                .program
+                .applications
+                .get(ordinal as usize)
                 .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
             return Ok(OperationalApplicationSite {
-                ordinal, source_range: row.source_range, target: &row.target,
-                signature: &row.signature, arguments: &row.arguments,
+                ordinal,
+                source_range: row.source_range,
+                target: &row.target,
+                signature: &row.signature,
+                arguments: &row.arguments,
             });
         }
         let (owner, program) = match self.body {
@@ -8505,14 +8489,19 @@ impl<'a> StaticEvaluator<'a> {
         if program.owner != owner {
             return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
         }
-        let row = program.applications.get(ordinal as usize)
+        let row = program
+            .applications
+            .get(ordinal as usize)
             .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         if row.id.body != owner || row.id.ordinal != ordinal {
             return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
         }
         Ok(OperationalApplicationSite {
-            ordinal, source_range: row.source_range, target: &row.target,
-            signature: &row.signature, arguments: &row.arguments,
+            ordinal,
+            source_range: row.source_range,
+            target: &row.target,
+            signature: &row.signature,
+            arguments: &row.arguments,
         })
     }
 
@@ -8588,12 +8577,12 @@ impl<'a> StaticEvaluator<'a> {
         // binding (e.g. `type Key: Symbol = token`). The checker-selected
         // binding read, not the parser's syntactic category, is the authority.
         // Preserve the kinded and projected paths below.
-        if self.source_eval_lane == SourceEvalLane::Value
-            && analysis.binding_read.is_some()
-            && analysis.denotation.is_none()
-        {
+        if self.source_eval_lane == SourceEvalLane::Value && analysis.binding_read.is_some() && analysis.denotation.is_none() {
             return match self.read_binding_value(expression)? {
-                StaticEvalTerm::Value(value) => { stack.push(value); Ok(()) }
+                StaticEvalTerm::Value(value) => {
+                    stack.push(value);
+                    Ok(())
+                }
                 StaticEvalTerm::Residual(residual) => self.complete_residual_result(residual),
                 StaticEvalTerm::Kinded(_) => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
             };
@@ -10104,9 +10093,7 @@ impl<'a> StaticEvaluator<'a> {
                     self.values.pack_labeled_value_at(*pack_id, *current_index - *pos_len).map_err(Stop::from)
                 }
             }
-            StaticIterationCursor::Tuple { tuple_id, current_index, .. } => {
-                self.values.tuple_value_at(*tuple_id, *current_index).map_err(Stop::from)
-            }
+            StaticIterationCursor::Tuple { tuple_id, current_index, .. } => self.values.tuple_value_at(*tuple_id, *current_index).map_err(Stop::from),
             StaticIterationCursor::Sequence { seq_id, current_index, .. } => {
                 let seq = self.values.get_sequence(*seq_id).map_err(Stop::from)?;
                 Ok(seq.elements()[*current_index])
@@ -10466,14 +10453,31 @@ mod terminal_outcome_tests {
         let value_form = types.parameter_form(value_parameter);
         let environment = StaticSpecializationEnvironmentKey::normalized([], [(ordinary, exact), (value_parameter, exact)], []).unwrap();
         let body = CheckedStaticExpression {
-            root: Expr::Boolean { value: true, range: SourceRange::default() },
-            expressions: Default::default(), bindings: Default::default(), static_operations: Default::default(),
-            static_applications: Arc::from([]), static_constructions: Default::default(), associated_resolutions: Default::default(),
-            callable_reference_resolutions: Default::default(), family_applications: Default::default(), sequence_literals: Default::default(),
-            tuple_constructions: Default::default(), type_tests: Default::default(), match_resolutions: Default::default(), pattern_site_resolutions: Default::default(),
-            local_proof_graph: Default::default(), proof_predicates: Default::default(), local_slots: Default::default(),
-            static_constant_bindings: Default::default(), static_constant_reads: Arc::from([]), dependencies: Arc::from([]),
-            result_type: None, diagnostics: Arc::from([]),
+            root: Expr::Boolean {
+                value: true,
+                range: SourceRange::default(),
+            },
+            expressions: Default::default(),
+            bindings: Default::default(),
+            static_operations: Default::default(),
+            static_applications: Arc::from([]),
+            static_constructions: Default::default(),
+            associated_resolutions: Default::default(),
+            callable_reference_resolutions: Default::default(),
+            family_applications: Default::default(),
+            sequence_literals: Default::default(),
+            tuple_constructions: Default::default(),
+            type_tests: Default::default(),
+            match_resolutions: Default::default(),
+            pattern_site_resolutions: Default::default(),
+            local_proof_graph: Default::default(),
+            proof_predicates: Default::default(),
+            local_slots: Default::default(),
+            static_constant_bindings: Default::default(),
+            static_constant_reads: Arc::from([]),
+            dependencies: Arc::from([]),
+            result_type: None,
+            diagnostics: Arc::from([]),
         };
         let mut values = StaticValueStore::new();
         let mut budget = QueryBudget::default();
@@ -10481,13 +10485,19 @@ mod terminal_outcome_tests {
         let mut evaluator = StaticEvaluator::for_checked_expression(&body, &mut values, &mut budget, &cancellation)
             .with_type_store_mut(&mut types)
             .with_specialization_environment(environment);
-        let Ok(type_descriptor) = evaluator.evaluate_reified_type_value(ordinary_form, SourceRange::default()) else { panic!("type parameter reification failed") };
-        let Ok(value) = evaluator.evaluate_reified_type_value(value_form, SourceRange::default()) else { panic!("value parameter reification failed") };
+        let Ok(type_descriptor) = evaluator.evaluate_reified_type_value(ordinary_form, SourceRange::default()) else {
+            panic!("type parameter reification failed")
+        };
+        let Ok(value) = evaluator.evaluate_reified_type_value(value_form, SourceRange::default()) else {
+            panic!("value parameter reification failed")
+        };
         assert!(matches!(evaluator.values.get(type_descriptor), Ok(StaticValueData::Type(ty)) if *ty == exact));
         assert_eq!(evaluator.values.get(value).unwrap(), original_values.get(original).unwrap());
 
         // The source value lane historically retains an open ordinary form.
-        let Ok(source_descriptor) = evaluator.evaluate_source_type_value(ordinary_form, SourceRange::default()) else { panic!("source type form failed") };
+        let Ok(source_descriptor) = evaluator.evaluate_source_type_value(ordinary_form, SourceRange::default()) else {
+            panic!("source type form failed")
+        };
         assert!(matches!(evaluator.values.get(source_descriptor), Ok(StaticValueData::Type(ty)) if *ty == ordinary_form));
     }
 

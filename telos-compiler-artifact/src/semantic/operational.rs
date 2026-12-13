@@ -804,10 +804,16 @@ pub(crate) fn validate_op(
             // The world validator independently checks selector/operation shape.
             let (checked_operation, callable, result_type) = match &row.selection {
                 CallableFamilyApplicationSelectionV1::Static {
-                    operation, target: Some(InvocationTargetV1::Behavioral { callable }), result_type, ..
+                    operation,
+                    target: Some(InvocationTargetV1::Behavioral { callable }),
+                    result_type,
+                    ..
                 }
                 | CallableFamilyApplicationSelectionV1::StaticSelected {
-                    operation, target: Some(InvocationTargetV1::Behavioral { callable }), result_type, ..
+                    operation,
+                    target: Some(InvocationTargetV1::Behavioral { callable }),
+                    result_type,
+                    ..
                 } => (operation, callable, result_type),
                 _ => return Err(invalid("operational Family activation has no exact behavioral application")),
             };

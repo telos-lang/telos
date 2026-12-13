@@ -95,9 +95,7 @@ impl StaticConstantDemandDriver<'_> {
         // formal semantic dependency replay. Its products may have no source
         // or local DB query state. Never force their initializers from source.
         if let Some(product) = self.imported_static_constants.and_then(|table| table.get(id)).cloned() {
-            if !product.is_authoritative_reduced_leaf(id)
-                || !product.value.is_some_and(|value| self.values.get(value).is_ok())
-            {
+            if !product.is_authoritative_reduced_leaf(id) || !product.value.is_some_and(|value| self.values.get(value).is_ok()) {
                 return StaticDemandOutcome::Blocked(crate::types::outcome::BlockReason::SuppressedDependency);
             }
             if let Some(existing) = self.constants.get(id) {
@@ -309,9 +307,10 @@ impl StaticConstantDemandDriver<'_> {
                 self.deferred_static_definitions,
                 id.module(),
             );
-            context.current_static_body_owner = Some(crate::static_definition::StaticBodyId(
-                crate::identity::DeclarationId::new(id.module().clone(), id.symbol().name.clone()),
-            ));
+            context.current_static_body_owner = Some(crate::static_definition::StaticBodyId(crate::identity::DeclarationId::new(
+                id.module().clone(),
+                id.symbol().name.clone(),
+            )));
             crate::checker::static_body::check_static_expression(context, initializer, None, &catalog, &discovery_states, intrinsics)
         };
         let discovered = match discovered {
@@ -443,9 +442,10 @@ impl StaticConstantDemandDriver<'_> {
                 self.deferred_static_definitions,
                 id.module(),
             );
-            context.current_static_body_owner = Some(crate::static_definition::StaticBodyId(
-                crate::identity::DeclarationId::new(id.module().clone(), id.symbol().name.clone()),
-            ));
+            context.current_static_body_owner = Some(crate::static_definition::StaticBodyId(crate::identity::DeclarationId::new(
+                id.module().clone(),
+                id.symbol().name.clone(),
+            )));
             let diagnostic_start = context.diagnostics.len();
             let expected = if let Some(annotation) = binding
                 .annotation
@@ -568,8 +568,10 @@ impl StaticConstantDemandDriver<'_> {
             let authorized = |caller: &ModuleId, callee: &CallableId| {
                 caller.project == callee.module().project
                     || crate::const_native::ConstNativeRegistry::canonical().operation(callee).is_some()
-                    || self.callable_signatures.get(callee).is_some_and(|signature|
-                        signature.static_call_contract == crate::signature::StaticCallContract::DeclaredConst)
+                    || self
+                        .callable_signatures
+                        .get(callee)
+                        .is_some_and(|signature| signature.static_call_contract == crate::signature::StaticCallContract::DeclaredConst)
             };
             let mut evaluator = crate::static_eval::StaticEvaluator::for_constant(&checked, self.values, &mut budget, self.cancel)
                 .with_static_constants(self.constants)
@@ -633,7 +635,12 @@ impl StaticConstantDemandDriver<'_> {
             semantic_linked: None,
         };
         let published = match crate::db::query::query_static_constant_with_execution_dependencies(
-            self.db, product, self.values, &inputs, self.store, &execution_dependencies,
+            self.db,
+            product,
+            self.values,
+            &inputs,
+            self.store,
+            &execution_dependencies,
         ) {
             QueryOutcome::Ready(product) => product,
             QueryOutcome::Blocked(reason) => return StaticDemandOutcome::Blocked(reason),
@@ -650,12 +657,15 @@ impl StaticConstantDemandDriver<'_> {
     fn prepare_source_execution(
         &mut self,
         checked: &CheckedStaticExpression,
-    ) -> Result<(
-        Option<StaticDefinitionTable>,
-        crate::static_callable::StaticCallableProgramTable,
-        crate::static_callable::StaticExecutionFrontier,
-    ), StaticDemandOutcome<Arc<StaticConstantProduct>>> {
-        use crate::static_callable::{StaticExecutionOwner, StaticExecutionFrontier};
+    ) -> Result<
+        (
+            Option<StaticDefinitionTable>,
+            crate::static_callable::StaticCallableProgramTable,
+            crate::static_callable::StaticExecutionFrontier,
+        ),
+        StaticDemandOutcome<Arc<StaticConstantProduct>>,
+    > {
+        use crate::static_callable::{StaticExecutionFrontier, StaticExecutionOwner};
         let roots = crate::static_callable::static_expression_execution_edges(checked);
         if roots.has_assumed_calls() {
             return Err(StaticDemandOutcome::Blocked(crate::types::outcome::BlockReason::SuppressedDependency));
@@ -667,8 +677,12 @@ impl StaticConstantDemandDriver<'_> {
         let mut programs = crate::static_callable::StaticCallableProgramTable::default();
         let mut budget = self.budget;
         while let Some(owner) = pending.pop_first() {
-            if self.cancel.is_cancelled() { return Err(StaticDemandOutcome::Cancelled); }
-            if !visited.insert(owner.clone()) { continue; }
+            if self.cancel.is_cancelled() {
+                return Err(StaticDemandOutcome::Cancelled);
+            }
+            if !visited.insert(owner.clone()) {
+                continue;
+            }
             budget.charge_step().map_err(StaticDemandOutcome::BudgetExceeded)?;
             let edges = match &owner {
                 StaticExecutionOwner::Definition(id) => {
@@ -732,7 +746,9 @@ impl StaticConstantDemandDriver<'_> {
             return Err(StaticDemandOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(binding_key))));
         };
         let fingerprint = crate::db::fingerprint::checked_static_body_source_input_fingerprint(
-            &product.definition, Some(bindings.product_fingerprint(self.store)), self.store,
+            &product.definition,
+            Some(bindings.product_fingerprint(self.store)),
+            self.store,
         );
         let body_id = StaticBodyId(id.clone());
         let body = if let Some(cached) = crate::db::query::cached_checked_static_body(self.db, &body_id, fingerprint) {
@@ -741,18 +757,36 @@ impl StaticConstantDemandDriver<'_> {
             let mut parameters = std::collections::HashMap::new();
             for parameter in product.definition.signature.parameters.iter() {
                 if let Some(type_parameter) = parameter.type_parameter_id {
-                    parameters.insert(parameter.name.clone(), crate::types::annotation::type_level_binding_for_parameter(self.store, type_parameter));
+                    parameters.insert(
+                        parameter.name.clone(),
+                        crate::types::annotation::type_level_binding_for_parameter(self.store, type_parameter),
+                    );
                 }
             }
-            let scoped = crate::types::annotation::ScopedTypeResolver { parent: self.resolver, type_parameters: parameters };
+            let scoped = crate::types::annotation::ScopedTypeResolver {
+                parent: self.resolver,
+                type_parameters: parameters,
+            };
             let mut context = demand_checking_context(
-                self.store, self.hierarchy, &scoped, self.declarations, self.dispatch, self.topology,
-                self.field_signatures, self.data_semantics, self.enum_semantics, self.associated_families,
-                self.deferred_static_definitions, &id.module,
+                self.store,
+                self.hierarchy,
+                &scoped,
+                self.declarations,
+                self.dispatch,
+                self.topology,
+                self.field_signatures,
+                self.data_semantics,
+                self.enum_semantics,
+                self.associated_families,
+                self.deferred_static_definitions,
+                &id.module,
             );
             context.attach_callable_signatures(self.callable_signatures);
             let checked = Arc::new(crate::checker::static_body::analyze_static_body_with_module_bindings(
-                context, &product.definition, &bindings, self.intrinsics,
+                context,
+                &product.definition,
+                &bindings,
+                self.intrinsics,
             ));
             let inputs = FormalQueryInputs {
                 module_behaviors: None,
@@ -798,8 +832,12 @@ impl StaticConstantDemandDriver<'_> {
         callable: &CallableId,
     ) -> Result<Option<crate::static_callable::StaticCallableLowering>, StaticDemandOutcome<Arc<StaticConstantProduct>>> {
         if crate::const_native::ConstNativeRegistry::canonical().operation(callable).is_some()
-            || self.callable_definitions.get(callable).is_some_and(|definition| matches!(
-                definition.body_provenance, crate::impls::CallableDefinitionBodyProvenance::GeneratedDataComponentProjection { .. }))
+            || self.callable_definitions.get(callable).is_some_and(|definition| {
+                matches!(
+                    definition.body_provenance,
+                    crate::impls::CallableDefinitionBodyProvenance::GeneratedDataComponentProjection { .. }
+                )
+            })
         {
             return Ok(None);
         }
@@ -808,28 +846,39 @@ impl StaticConstantDemandDriver<'_> {
         // authority; requesting a source body for an imported owner cannot
         // satisfy that obligation.
         let Some(source) = self.sources.get(callable.module()) else {
-            return Err(StaticDemandOutcome::Blocked(crate::types::outcome::BlockReason::UnavailableSemanticOwner(Box::new(key))));
+            return Err(StaticDemandOutcome::Blocked(crate::types::outcome::BlockReason::UnavailableSemanticOwner(
+                Box::new(key),
+            )));
         };
         if !self.db.is_current(&key) {
             return Err(StaticDemandOutcome::Awaiting(BTreeSet::from([key])));
         }
         let Some(analysis) = self.db.product(&key).and_then(|product| product.as_callable_body()).cloned() else {
-            return Err(StaticDemandOutcome::Blocked(crate::types::outcome::BlockReason::UnavailableSemanticOwner(Box::new(key))));
+            return Err(StaticDemandOutcome::Blocked(crate::types::outcome::BlockReason::UnavailableSemanticOwner(
+                Box::new(key),
+            )));
         };
         if !analysis.status.is_complete() {
-            return Err(StaticDemandOutcome::Blocked(crate::types::outcome::BlockReason::UnavailableSemanticOwner(Box::new(key))));
+            return Err(StaticDemandOutcome::Blocked(crate::types::outcome::BlockReason::UnavailableSemanticOwner(
+                Box::new(key),
+            )));
         }
         let index = crate::static_callable::index_callable_bodies(&source.program.statements);
         let Some(syntax) = index.get(&(analysis.body_range.start, analysis.body_range.end)).copied() else {
-            return Err(StaticDemandOutcome::Blocked(crate::types::outcome::BlockReason::UnavailableSemanticOwner(Box::new(key))));
+            return Err(StaticDemandOutcome::Blocked(crate::types::outcome::BlockReason::UnavailableSemanticOwner(
+                Box::new(key),
+            )));
         };
         let is_constant = |symbol: &telos_modules::linker::SymbolId| {
-            self.catalogs.get(&symbol.module).is_some_and(|catalog| catalog.get(symbol)
-                .is_some_and(|seed| seed.phase == crate::module_bindings::ModuleBindingPhase::StaticConstant))
-                || self.constants.get_by_symbol(symbol).is_some()
+            self.catalogs.get(&symbol.module).is_some_and(|catalog| {
+                catalog
+                    .get(symbol)
+                    .is_some_and(|seed| seed.phase == crate::module_bindings::ModuleBindingPhase::StaticConstant)
+            }) || self.constants.get_by_symbol(symbol).is_some()
         };
         let is_static_algebraic = |declaration: &crate::identity::DeclarationId| {
-            self.declarations.algebraic_static_capability(declaration)
+            self.declarations
+                .algebraic_static_capability(declaration)
                 .is_some_and(crate::algebraic_semantics::AlgebraicStaticCapability::is_static_capable)
         };
         let lowering = crate::static_callable::lower_callable(&analysis, syntax, &is_constant, &is_static_algebraic, self.values);
@@ -1022,8 +1071,7 @@ mod imported_definition_tests {
     use super::*;
     use crate::identity::DeclarationId;
     use crate::static_definition::{
-        CanonicalStaticProgram, OperationalNode, StaticBodyId, StaticDefinition,
-        StaticDefinitionBodyRepr, StaticDefinitionProduct, StaticDefinitionSignature,
+        CanonicalStaticProgram, OperationalNode, StaticBodyId, StaticDefinition, StaticDefinitionBodyRepr, StaticDefinitionProduct, StaticDefinitionSignature,
     };
     use crate::static_domain::StaticValueDomain;
     use crate::types::id::KindId;

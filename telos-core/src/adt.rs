@@ -333,8 +333,12 @@ impl RuntimeAdtRegistry {
         let mut values = [Value::nil(); 4];
         for (slot, name) in values.iter_mut().zip(["Less", "Equal", "Greater", "Unordered"]) {
             let identity = VariantId::new(owner.clone(), telos_common::selector::Selector::getter(name).expect("canonical selector"));
-            let id = self.variant_by_semantic(&identity).ok_or_else(|| RuntimeError::Internal(format!("missing canonical Ordering::{name}")))?;
-            let value = self.variant_descriptor(id).and_then(|d| d.singleton)
+            let id = self
+                .variant_by_semantic(&identity)
+                .ok_or_else(|| RuntimeError::Internal(format!("missing canonical Ordering::{name}")))?;
+            let value = self
+                .variant_descriptor(id)
+                .and_then(|d| d.singleton)
                 .filter(|v| v.as_adt_singleton() == Some(id))
                 .ok_or_else(|| RuntimeError::Internal(format!("Ordering::{name} is not an immediate singleton")))?;
             *slot = value;

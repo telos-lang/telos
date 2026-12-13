@@ -1145,16 +1145,22 @@ fn callable_static_tuple_key_demand_through_source_callable() {
     let module = test_module();
     let build = telos_semantic::identity::CallableId::new(
         DeclarationId::new(module.clone(), "Probe".into()),
-        Selector::method("build", []).unwrap(), DispatchSide::Class);
+        Selector::method("build", []).unwrap(),
+        DispatchSide::Class,
+    );
     let producer = telos_semantic::identity::CallableId::new(
         DeclarationId::new(module.clone(), "Keys".into()),
-        Selector::method("label", []).unwrap(), DispatchSide::Class);
+        Selector::method("label", []).unwrap(),
+        DispatchSide::Class,
+    );
     let key = StaticConstantId::new(module.clone(), "key");
     let input_at = |label: &str, generation: u64| {
-        let source = format!("class Keys {{ Self.label() -> Symbol {{ #{label} }} }}
+        let source = format!(
+            "class Keys {{ Self.label() -> Symbol {{ #{label} }} }}
 const key: Symbol = Keys.label()
 class Probe {{ Self.build() -> (**: Int) {{ ([key]: 1,) }} }}
-");
+"
+        );
         let input = single_module_input(module.clone(), &source, generation);
         let mut linked = (*input.linked).clone();
         linked.universe = Arc::new(projects.clone());
@@ -1165,14 +1171,24 @@ class Probe {{ Self.build() -> (**: Int) {{ ([key]: 1,) }} }}
         let update = session.update(input_at(label, generation)).expect("callable-backed key must converge");
         assert!(!update.snapshot.has_errors(), "{:?}", update.snapshot.diagnostics);
         let product = update.snapshot.static_constant(&key).expect("key constant");
-        let StaticValueData::Symbol(symbol) = update.snapshot.static_values().get(product.value().expect("reduced symbol")).unwrap() else { panic!("expected symbol") };
+        let StaticValueData::Symbol(symbol) = update.snapshot.static_values().get(product.value().expect("reduced symbol")).unwrap() else {
+            panic!("expected symbol")
+        };
         assert_eq!(update.snapshot.static_values().get_symbol(*symbol), Some(label));
         let analysis = update.snapshot.callable_analyses.get(&build).expect("checked consumer");
-        assert!(analysis.expressions.values().any(|expression| expression.knowledge.ty().is_some_and(|ty| {
-            matches!(update.snapshot.store.get(ty), TypeData::Tuple(tuple) if tuple.elements.iter().any(|entry| entry.label.as_deref() == Some(label)))
-        })), "consumer must retain exact label {label}");
+        assert!(
+            analysis.expressions.values().any(|expression| expression.knowledge.ty().is_some_and(|ty| {
+                matches!(update.snapshot.store.get(ty), TypeData::Tuple(tuple) if tuple.elements.iter().any(|entry| entry.label.as_deref() == Some(label)))
+            })),
+            "consumer must retain exact label {label}"
+        );
         let constant_key = telos_semantic::db::QueryKey::StaticConstant(key.clone());
-        assert!(session.db().index().dependencies_of(&constant_key).is_some_and(|edges| edges.iter().any(|edge| edge.dependency == telos_semantic::db::QueryKey::CallableBody(producer.clone()))), "constant must observe its executable producer body");
+        assert!(
+            session.db().index().dependencies_of(&constant_key).is_some_and(|edges| edges
+                .iter()
+                .any(|edge| edge.dependency == telos_semantic::db::QueryKey::CallableBody(producer.clone()))),
+            "constant must observe its executable producer body"
+        );
     }
 }
 
@@ -1189,15 +1205,19 @@ fn callable_static_tuple_key_demand_through_static_definition() {
     // bulk-only constant, including replacement of nested application targets.
     for demand in [true, false] {
         let source_at = |label: &str, target: &str| {
-            let mut source = format!(r#"
+            let mut source = format!(
+                r#"
 type Inner: Symbol = #{label}
 type Fixed: Symbol = #fixed
 type Outer: Symbol = {target}<>
 const key: Symbol = Outer<>
-"#);
+"#
+            );
             if demand {
-                source.push_str("class Probe { Self.build() -> (**: Int) { ([key]: 1,) } Self.unrelated() -> Int { 7 } }
-");
+                source.push_str(
+                    "class Probe { Self.build() -> (**: Int) { ([key]: 1,) } Self.unrelated() -> Int { 7 } }
+",
+                );
             }
             source
         };
@@ -1210,16 +1230,23 @@ const key: Symbol = Outer<>
             (4, "third", "Fixed", "fixed"),
         ] {
             let source = source_at(label, target);
-            let update = session.update(single_module_input(module.clone(), &source, revision)).expect("static-definition key demand");
+            let update = session
+                .update(single_module_input(module.clone(), &source, revision))
+                .expect("static-definition key demand");
             assert!(!update.snapshot.has_errors(), "{:?}", update.snapshot.diagnostics);
             let value = update.snapshot.static_constant(&key).unwrap().value().expect("reduced Symbol");
-            let StaticValueData::Symbol(symbol) = update.snapshot.static_values().get(value).unwrap() else { panic!("expected Symbol") };
+            let StaticValueData::Symbol(symbol) = update.snapshot.static_values().get(value).unwrap() else {
+                panic!("expected Symbol")
+            };
             assert_eq!(update.snapshot.static_values().get_symbol(*symbol), Some(expected));
             let edges = session.db().index().dependencies_of(&QueryKey::StaticConstant(key.clone())).unwrap();
-            let owners = edges.iter().filter_map(|edge| match &edge.dependency {
-                QueryKey::StaticDefinition(id) => Some(id.clone()),
-                _ => None,
-            }).collect::<std::collections::BTreeSet<_>>();
+            let owners = edges
+                .iter()
+                .filter_map(|edge| match &edge.dependency {
+                    QueryKey::StaticDefinition(id) => Some(id.clone()),
+                    _ => None,
+                })
+                .collect::<std::collections::BTreeSet<_>>();
             assert_eq!(owners, std::collections::BTreeSet::from([declaration("Outer"), declaration(target)]));
             if demand {
                 assert!(update.snapshot.callable_analyses.get(&build).unwrap().expressions.values().any(|expr| expr.knowledge.ty().is_some_and(|ty| {
@@ -1231,10 +1258,14 @@ const key: Symbol = Outer<>
                 }
                 previous_unrelated = Some(body.clone());
             }
-            let cold = SemanticWorkspaceSession::new().update(single_module_input(module.clone(), &source, 1)).expect("cold");
+            let cold = SemanticWorkspaceSession::new()
+                .update(single_module_input(module.clone(), &source, 1))
+                .expect("cold");
             assert!(!cold.snapshot.has_errors(), "{:?}", cold.snapshot.diagnostics);
             let value = cold.snapshot.static_constant(&key).unwrap().value().unwrap();
-            let StaticValueData::Symbol(symbol) = cold.snapshot.static_values().get(value).unwrap() else { panic!("expected Symbol") };
+            let StaticValueData::Symbol(symbol) = cold.snapshot.static_values().get(value).unwrap() else {
+                panic!("expected Symbol")
+            };
             assert_eq!(cold.snapshot.static_values().get_symbol(*symbol), Some(expected));
         }
     }
@@ -1247,63 +1278,99 @@ fn static_definition_frontier_tracks_transitive_constant_reads() {
     let key = StaticConstantId::new(module.clone(), "key");
     let token = StaticConstantId::new(module.clone(), "token");
     for demand in [false, true] {
-    let mut session = SemanticWorkspaceSession::new();
-    for (revision, literal, target, expected) in [
-        (1, "first", "Inner", "first"),
-        (2, "other", "Inner", "other"),
-        (3, "other", "Fixed", "fixed"),
-        (4, "third", "Fixed", "fixed"),
-    ] {
-        let mut source = format!(r#"
+        let mut session = SemanticWorkspaceSession::new();
+        for (revision, literal, target, expected) in [
+            (1, "first", "Inner", "first"),
+            (2, "other", "Inner", "other"),
+            (3, "other", "Fixed", "fixed"),
+            (4, "third", "Fixed", "fixed"),
+        ] {
+            let mut source = format!(
+                r#"
 const token: Symbol = #{literal}
 type Inner: Symbol = token
 type Fixed: Symbol = #fixed
 type Outer: Symbol = {target}<>
 const key: Symbol = Outer<>
-"#);
-        if demand { source.push_str("class Probe { Self.build() -> (**: Int) { ([key]: 1,) } }
-"); }
-        let warm = session.update(single_module_input(module.clone(), &source, revision)).unwrap_or_else(|error| panic!("demand={demand} revision={revision}: {error:?}"));
-        assert!(!warm.snapshot.has_errors(), "revision {revision}: {:?}", warm.snapshot.diagnostics);
-        let product = warm.snapshot.static_constant(&key).unwrap();
-        let StaticValueData::Symbol(symbol) = warm.snapshot.static_values().get(product.value().unwrap()).unwrap() else { panic!("expected Symbol") };
-        assert_eq!(warm.snapshot.static_values().get_symbol(*symbol), Some(expected));
-        let edges = session.db().index().dependencies_of(&QueryKey::StaticConstant(key.clone())).unwrap();
-        assert_eq!(edges.iter().any(|edge| edge.dependency == QueryKey::StaticConstant(token.clone())), target == "Inner");
-        assert_eq!(product.checked.as_ref().unwrap().static_constant_reads.contains(token.symbol()), target == "Inner");
-        if demand {
-            let build = telos_semantic::identity::CallableId::new(
-                DeclarationId::new(module.clone(), "Probe".into()), Selector::method("build", []).unwrap(), DispatchSide::Class);
-            assert!(warm.snapshot.callable_analyses.get(&build).unwrap().expressions.values().any(|expr| expr.knowledge.ty().is_some_and(|ty| {
+"#
+            );
+            if demand {
+                source.push_str(
+                    "class Probe { Self.build() -> (**: Int) { ([key]: 1,) } }
+",
+                );
+            }
+            let warm = session
+                .update(single_module_input(module.clone(), &source, revision))
+                .unwrap_or_else(|error| panic!("demand={demand} revision={revision}: {error:?}"));
+            assert!(!warm.snapshot.has_errors(), "revision {revision}: {:?}", warm.snapshot.diagnostics);
+            let product = warm.snapshot.static_constant(&key).unwrap();
+            let StaticValueData::Symbol(symbol) = warm.snapshot.static_values().get(product.value().unwrap()).unwrap() else {
+                panic!("expected Symbol")
+            };
+            assert_eq!(warm.snapshot.static_values().get_symbol(*symbol), Some(expected));
+            let edges = session.db().index().dependencies_of(&QueryKey::StaticConstant(key.clone())).unwrap();
+            assert_eq!(
+                edges.iter().any(|edge| edge.dependency == QueryKey::StaticConstant(token.clone())),
+                target == "Inner"
+            );
+            assert_eq!(
+                product.checked.as_ref().unwrap().static_constant_reads.contains(token.symbol()),
+                target == "Inner"
+            );
+            if demand {
+                let build = telos_semantic::identity::CallableId::new(
+                    DeclarationId::new(module.clone(), "Probe".into()),
+                    Selector::method("build", []).unwrap(),
+                    DispatchSide::Class,
+                );
+                assert!(
+                    warm.snapshot.callable_analyses.get(&build).unwrap().expressions.values().any(|expr| {
+                        expr.knowledge.ty().is_some_and(|ty| {
                 matches!(warm.snapshot.store.get(ty), TypeData::Tuple(tuple) if tuple.elements.iter().any(|entry| entry.label.as_deref() == Some(expected)))
-            })));
+            })
+                    })
+                );
+            }
+            let cold = SemanticWorkspaceSession::new()
+                .update(single_module_input(module.clone(), &source, 1))
+                .expect("cold");
+            assert!(!cold.snapshot.has_errors(), "{:?}", cold.snapshot.diagnostics);
+            let StaticValueData::Symbol(symbol) = cold
+                .snapshot
+                .static_values()
+                .get(cold.snapshot.static_constant(&key).unwrap().value().unwrap())
+                .unwrap()
+            else {
+                panic!("expected Symbol")
+            };
+            assert_eq!(cold.snapshot.static_values().get_symbol(*symbol), Some(expected));
         }
-        let cold = SemanticWorkspaceSession::new().update(single_module_input(module.clone(), &source, 1)).expect("cold");
-        assert!(!cold.snapshot.has_errors(), "{:?}", cold.snapshot.diagnostics);
-        let StaticValueData::Symbol(symbol) = cold.snapshot.static_values().get(cold.snapshot.static_constant(&key).unwrap().value().unwrap()).unwrap() else { panic!("expected Symbol") };
-        assert_eq!(cold.snapshot.static_values().get_symbol(*symbol), Some(expected));
     }
-}
 }
 
 #[test]
 fn ordinary_callable_retains_checked_value_static_application_authority() {
-    use telos_semantic::static_definition::CheckedStaticApplicationArgument;
     use telos_semantic::identity::CallableId;
+    use telos_semantic::static_definition::CheckedStaticApplicationArgument;
     let module = test_module();
     let decl = |name: &str| DeclarationId::new(module.clone(), name.into());
     let owner = |name: &str| CallableId::new(decl("Keys"), Selector::method(name, []).unwrap(), DispatchSide::Class);
     let mut session = SemanticWorkspaceSession::new();
     for (revision, target) in [(1, "Key"), (2, "Other")] {
-        let source = format!(r#"
+        let source = format!(
+            r#"
 type Key<N: Int>: Symbol {{ if N == 0 {{ #first }} else {{ #other }} }}
 type Other<N: Int>: Symbol {{ #other }}
 class Keys {{
     Self.first() -> Symbol {{ {target}<0> }}
     Self.second() -> Symbol {{ Key<1> }}
 }}
-"#);
-        let update = session.update(single_module_input(module.clone(), &source, revision)).expect("checked application");
+"#
+        );
+        let update = session
+            .update(single_module_input(module.clone(), &source, revision))
+            .expect("checked application");
         assert!(!update.snapshot.has_errors(), "{:?}", update.snapshot.diagnostics);
         for (method, expected) in [("first", target), ("second", "Key")] {
             let body = update.snapshot.callable_analyses.get(&owner(method)).unwrap();
@@ -1311,8 +1378,14 @@ class Keys {{
             let (expression, site) = body.static_applications.iter().next().unwrap();
             assert_eq!(site.target, decl(expected));
             assert_eq!(body.expressions.get(expression).unwrap().range, site.source_range);
-            assert!(matches!(site.arguments.as_ref(), [CheckedStaticApplicationArgument::Value { parameter_index: 0, expression }] if body.expressions.contains_key(expression)));
-            assert!(body.semantic_dependencies.iter().any(|dep| matches!(dep, telos_semantic::checker::analysis::SemanticDependency::StaticDefinition(id) if id == &site.target)));
+            assert!(
+                matches!(site.arguments.as_ref(), [CheckedStaticApplicationArgument::Value { parameter_index: 0, expression }] if body.expressions.contains_key(expression))
+            );
+            assert!(
+                body.semantic_dependencies
+                    .iter()
+                    .any(|dep| matches!(dep, telos_semantic::checker::analysis::SemanticDependency::StaticDefinition(id) if id == &site.target))
+            );
         }
     }
 }
@@ -1335,7 +1408,8 @@ fn bidirectional_static_execution_frontier_tracks_replacement() {
             (4, "third", "Fixed", "fixed", "fixed"),
             (5, "third", "Fixed", "changed", "changed"),
         ] {
-            let mut source = format!(r#"
+            let mut source = format!(
+                r#"
 const token: Symbol = #{literal}
 type Inner<N: Int>: Symbol {{ if N == 0 {{ Keys.read() }} else {{ #unused }} }}
 type Fixed<N: Int>: Symbol = #{fixed}
@@ -1348,36 +1422,74 @@ class Keys {{
     }}
 }}
 const key: Symbol = Outer<>
-"#);
-            if demand { source.push_str("class Probe { Self.build() -> (**: Int) { ([key]: 1,) } }
-"); }
-            let warm = session.update(single_module_input(module.clone(), &source, revision))
+"#
+            );
+            if demand {
+                source.push_str(
+                    "class Probe { Self.build() -> (**: Int) { ([key]: 1,) } }
+",
+                );
+            }
+            let warm = session
+                .update(single_module_input(module.clone(), &source, revision))
                 .unwrap_or_else(|error| panic!("demand={demand} revision={revision}: {error:?}"));
-            assert!(!warm.snapshot.has_errors(), "demand={demand} revision={revision}: {:?}", warm.snapshot.diagnostics);
+            assert!(
+                !warm.snapshot.has_errors(),
+                "demand={demand} revision={revision}: {:?}",
+                warm.snapshot.diagnostics
+            );
             let product = warm.snapshot.static_constant(&key).unwrap();
-            let StaticValueData::Symbol(symbol) = warm.snapshot.static_values().get(product.value().unwrap()).unwrap() else { panic!("expected Symbol") };
+            let StaticValueData::Symbol(symbol) = warm.snapshot.static_values().get(product.value().unwrap()).unwrap() else {
+                panic!("expected Symbol")
+            };
             assert_eq!(warm.snapshot.static_values().get_symbol(*symbol), Some(expected));
             let edges = session.db().index().dependencies_of(&QueryKey::StaticConstant(key.clone())).unwrap();
-            let bodies = edges.iter().filter_map(|edge| match &edge.dependency {
-                QueryKey::CallableBody(id) => Some(id.clone()), _ => None,
-            }).collect::<std::collections::BTreeSet<_>>();
+            let bodies = edges
+                .iter()
+                .filter_map(|edge| match &edge.dependency {
+                    QueryKey::CallableBody(id) => Some(id.clone()),
+                    _ => None,
+                })
+                .collect::<std::collections::BTreeSet<_>>();
             let mut expected_bodies = std::collections::BTreeSet::from([owner("label")]);
-            if target == "Inner" { expected_bodies.insert(owner("read")); }
+            if target == "Inner" {
+                expected_bodies.insert(owner("read"));
+            }
             assert_eq!(bodies, expected_bodies);
-            let definitions = edges.iter().filter_map(|edge| match &edge.dependency {
-                QueryKey::StaticDefinition(id) => Some(id.clone()), _ => None,
-            }).collect::<std::collections::BTreeSet<_>>();
+            let definitions = edges
+                .iter()
+                .filter_map(|edge| match &edge.dependency {
+                    QueryKey::StaticDefinition(id) => Some(id.clone()),
+                    _ => None,
+                })
+                .collect::<std::collections::BTreeSet<_>>();
             assert_eq!(definitions, std::collections::BTreeSet::from([decl("Outer"), decl(target)]));
-            assert_eq!(edges.iter().any(|edge| edge.dependency == QueryKey::StaticConstant(token.clone())), target == "Inner");
+            assert_eq!(
+                edges.iter().any(|edge| edge.dependency == QueryKey::StaticConstant(token.clone())),
+                target == "Inner"
+            );
             if demand {
                 let build = CallableId::new(decl("Probe"), Selector::method("build", []).unwrap(), DispatchSide::Class);
-                assert!(warm.snapshot.callable_analyses.get(&build).unwrap().expressions.values().any(|expr| expr.knowledge.ty().is_some_and(|ty| {
+                assert!(
+                    warm.snapshot.callable_analyses.get(&build).unwrap().expressions.values().any(|expr| {
+                        expr.knowledge.ty().is_some_and(|ty| {
                     matches!(warm.snapshot.store.get(ty), TypeData::Tuple(tuple) if tuple.elements.iter().any(|entry| entry.label.as_deref() == Some(expected)))
-                })));
+                })
+                    })
+                );
             }
-            let cold = SemanticWorkspaceSession::new().update(single_module_input(module.clone(), &source, 1)).expect("cold");
+            let cold = SemanticWorkspaceSession::new()
+                .update(single_module_input(module.clone(), &source, 1))
+                .expect("cold");
             assert!(!cold.snapshot.has_errors(), "{:?}", cold.snapshot.diagnostics);
-            let StaticValueData::Symbol(symbol) = cold.snapshot.static_values().get(cold.snapshot.static_constant(&key).unwrap().value().unwrap()).unwrap() else { panic!("expected Symbol") };
+            let StaticValueData::Symbol(symbol) = cold
+                .snapshot
+                .static_values()
+                .get(cold.snapshot.static_constant(&key).unwrap().value().unwrap())
+                .unwrap()
+            else {
+                panic!("expected Symbol")
+            };
             assert_eq!(cold.snapshot.static_values().get_symbol(*symbol), Some(expected));
         }
     }
@@ -1400,7 +1512,8 @@ fn mixed_static_definition_callable_frontier_tracks_producer_edits() {
             (3, "other", "fixed", "fixed"),
             (4, "third", "fixed", "fixed"),
         ] {
-            let mut source = format!(r#"
+            let mut source = format!(
+                r#"
 const token: Symbol = #{literal}
 class Keys {{
   Self.read() -> Symbol {{ token }}
@@ -1410,34 +1523,70 @@ class Keys {{
 type Inner: Symbol = Keys.label()
 type Outer: Symbol = Inner<>
 const key: Symbol = Outer<>
-"#);
-            if demand { source.push_str("class Probe { Self.build() -> (**: Int) { ([key]: 1,) } }
-"); }
-            let warm = session.update(single_module_input(module.clone(), &source, revision))
+"#
+            );
+            if demand {
+                source.push_str(
+                    "class Probe { Self.build() -> (**: Int) { ([key]: 1,) } }
+",
+                );
+            }
+            let warm = session
+                .update(single_module_input(module.clone(), &source, revision))
                 .unwrap_or_else(|error| panic!("demand={demand} revision={revision}: {error:?}"));
-            assert!(!warm.snapshot.has_errors(), "demand={demand} revision={revision}: {:?}", warm.snapshot.diagnostics);
+            assert!(
+                !warm.snapshot.has_errors(),
+                "demand={demand} revision={revision}: {:?}",
+                warm.snapshot.diagnostics
+            );
             let product = warm.snapshot.static_constant(&key).unwrap();
-            let StaticValueData::Symbol(symbol) = warm.snapshot.static_values().get(product.value().unwrap()).unwrap() else { panic!("expected Symbol") };
+            let StaticValueData::Symbol(symbol) = warm.snapshot.static_values().get(product.value().unwrap()).unwrap() else {
+                panic!("expected Symbol")
+            };
             assert_eq!(warm.snapshot.static_values().get_symbol(*symbol), Some(expected));
             let edges = session.db().index().dependencies_of(&QueryKey::StaticConstant(key.clone())).unwrap();
-            let bodies = edges.iter().filter_map(|edge| match &edge.dependency {
-                QueryKey::CallableBody(id) => Some(id.clone()), _ => None,
-            }).collect::<std::collections::BTreeSet<_>>();
+            let bodies = edges
+                .iter()
+                .filter_map(|edge| match &edge.dependency {
+                    QueryKey::CallableBody(id) => Some(id.clone()),
+                    _ => None,
+                })
+                .collect::<std::collections::BTreeSet<_>>();
             assert_eq!(bodies, std::collections::BTreeSet::from([owner("label"), owner(target)]));
-            let definitions = edges.iter().filter_map(|edge| match &edge.dependency {
-                QueryKey::StaticDefinition(id) => Some(id.clone()), _ => None,
-            }).collect::<std::collections::BTreeSet<_>>();
+            let definitions = edges
+                .iter()
+                .filter_map(|edge| match &edge.dependency {
+                    QueryKey::StaticDefinition(id) => Some(id.clone()),
+                    _ => None,
+                })
+                .collect::<std::collections::BTreeSet<_>>();
             assert_eq!(definitions, std::collections::BTreeSet::from([decl("Inner"), decl("Outer")]));
-            assert_eq!(edges.iter().any(|edge| edge.dependency == QueryKey::StaticConstant(token.clone())), target == "read");
+            assert_eq!(
+                edges.iter().any(|edge| edge.dependency == QueryKey::StaticConstant(token.clone())),
+                target == "read"
+            );
             if demand {
                 let build = CallableId::new(decl("Probe"), Selector::method("build", []).unwrap(), DispatchSide::Class);
-                assert!(warm.snapshot.callable_analyses.get(&build).unwrap().expressions.values().any(|expr| expr.knowledge.ty().is_some_and(|ty| {
+                assert!(
+                    warm.snapshot.callable_analyses.get(&build).unwrap().expressions.values().any(|expr| {
+                        expr.knowledge.ty().is_some_and(|ty| {
                     matches!(warm.snapshot.store.get(ty), TypeData::Tuple(tuple) if tuple.elements.iter().any(|entry| entry.label.as_deref() == Some(expected)))
-                })));
+                })
+                    })
+                );
             }
-            let cold = SemanticWorkspaceSession::new().update(single_module_input(module.clone(), &source, 1)).expect("cold");
+            let cold = SemanticWorkspaceSession::new()
+                .update(single_module_input(module.clone(), &source, 1))
+                .expect("cold");
             assert!(!cold.snapshot.has_errors(), "{:?}", cold.snapshot.diagnostics);
-            let StaticValueData::Symbol(symbol) = cold.snapshot.static_values().get(cold.snapshot.static_constant(&key).unwrap().value().unwrap()).unwrap() else { panic!("expected Symbol") };
+            let StaticValueData::Symbol(symbol) = cold
+                .snapshot
+                .static_values()
+                .get(cold.snapshot.static_constant(&key).unwrap().value().unwrap())
+                .unwrap()
+            else {
+                panic!("expected Symbol")
+            };
             assert_eq!(cold.snapshot.static_values().get_symbol(*symbol), Some(expected));
         }
     }
@@ -1448,7 +1597,9 @@ fn bulk_static_callable_execution_frontier_tracks_replacement_and_edits() {
     use telos_semantic::db::QueryKey;
     use telos_semantic::identity::CallableId;
     let module = test_module();
-    let source_at = |target: &str, label: &str| format!(r#"
+    let source_at = |target: &str, label: &str| {
+        format!(
+            r#"
 class Keys {{
   Self.first() -> Symbol {{ #first }}
   Self.other() -> Symbol {{ #{label} }}
@@ -1456,33 +1607,59 @@ class Keys {{
 }}
 const key: Symbol = Keys.label()
 const unrelated: Int = 7
-"#);
-    let owner = |name: &str| CallableId::new(DeclarationId::new(module.clone(), "Keys".into()), Selector::method(name, []).unwrap(), DispatchSide::Class);
+"#
+        )
+    };
+    let owner = |name: &str| {
+        CallableId::new(
+            DeclarationId::new(module.clone(), "Keys".into()),
+            Selector::method(name, []).unwrap(),
+            DispatchSide::Class,
+        )
+    };
     let key = StaticConstantId::new(module.clone(), "key");
     let unrelated = StaticConstantId::new(module.clone(), "unrelated");
     let mut session = SemanticWorkspaceSession::new();
     let mut previous_unrelated = None;
-    for (revision, target, literal, expected) in [(1, "first", "other", "first"), (2, "other", "other", "other"), (3, "other", "third", "third"), (4, "other", "third", "third")] {
+    for (revision, target, literal, expected) in [
+        (1, "first", "other", "first"),
+        (2, "other", "other", "other"),
+        (3, "other", "third", "third"),
+        (4, "other", "third", "third"),
+    ] {
         let source = source_at(target, literal);
         let warm = session.update(single_module_input(module.clone(), &source, revision)).expect("bulk update");
         assert!(!warm.snapshot.has_errors(), "{:?}", warm.snapshot.diagnostics);
         let value = warm.snapshot.static_constant(&key).unwrap().value().unwrap();
-        let StaticValueData::Symbol(symbol) = warm.snapshot.static_values().get(value).unwrap() else { panic!("expected Symbol") };
+        let StaticValueData::Symbol(symbol) = warm.snapshot.static_values().get(value).unwrap() else {
+            panic!("expected Symbol")
+        };
         assert_eq!(warm.snapshot.static_values().get_symbol(*symbol), Some(expected));
-        let edges = session.db().index().dependencies_of(&QueryKey::StaticConstant(key.clone())).expect("bulk constant edges");
-        let bodies = edges.iter().filter_map(|edge| match &edge.dependency {
-            QueryKey::CallableBody(body) => Some(body.clone()),
-            _ => None,
-        }).collect::<std::collections::BTreeSet<_>>();
+        let edges = session
+            .db()
+            .index()
+            .dependencies_of(&QueryKey::StaticConstant(key.clone()))
+            .expect("bulk constant edges");
+        let bodies = edges
+            .iter()
+            .filter_map(|edge| match &edge.dependency {
+                QueryKey::CallableBody(body) => Some(body.clone()),
+                _ => None,
+            })
+            .collect::<std::collections::BTreeSet<_>>();
         assert_eq!(bodies, std::collections::BTreeSet::from([owner("label"), owner(target)]));
         let current_unrelated = warm.snapshot.static_constant(&unrelated).unwrap();
         if let Some(previous) = previous_unrelated.as_ref() {
             assert!(Arc::ptr_eq(previous, current_unrelated), "unrelated constant must remain reusable");
         }
         previous_unrelated = Some(current_unrelated.clone());
-        let cold = SemanticWorkspaceSession::new().update(single_module_input(module.clone(), &source, 1)).expect("cold update");
+        let cold = SemanticWorkspaceSession::new()
+            .update(single_module_input(module.clone(), &source, 1))
+            .expect("cold update");
         let cold_value = cold.snapshot.static_constant(&key).unwrap().value().unwrap();
-        let StaticValueData::Symbol(symbol) = cold.snapshot.static_values().get(cold_value).unwrap() else { panic!("expected Symbol") };
+        let StaticValueData::Symbol(symbol) = cold.snapshot.static_values().get(cold_value).unwrap() else {
+            panic!("expected Symbol")
+        };
         assert_eq!(cold.snapshot.static_values().get_symbol(*symbol), Some(expected));
     }
 }
@@ -1504,8 +1681,11 @@ class Probe {
 "#;
     let mut session = SemanticWorkspaceSession::new();
     let result = session.update(single_module_input(module.clone(), source, 1));
-    assert!(matches!(&result, Err(telos_semantic::session::SemanticUpdateFailure::Blocked(reason)) if matches!(**reason, telos_semantic::types::outcome::BlockReason::RecursiveFixpoint)),
-        "mixed static callable / constant cycle must terminate as a cycle: {:?}", result.as_ref().err());
+    assert!(
+        matches!(&result, Err(telos_semantic::session::SemanticUpdateFailure::Blocked(reason)) if matches!(**reason, telos_semantic::types::outcome::BlockReason::RecursiveFixpoint)),
+        "mixed static callable / constant cycle must terminate as a cycle: {:?}",
+        result.as_ref().err()
+    );
     let key = telos_semantic::db::QueryKey::StaticConstant(StaticConstantId::new(module, "key"));
     assert!(!session.db().is_current(&key), "a cyclic demand must not publish a ready constant");
 }
@@ -1513,7 +1693,9 @@ class Probe {
 #[test]
 fn callable_static_tuple_key_demand_observes_transitive_callable_bodies() {
     let module = test_module();
-    let source_at = |label: &str| format!(r#"
+    let source_at = |label: &str| {
+        format!(
+            r#"
 class Keys {{
   Self.label() -> Symbol {{ Keys.inner() }}
   Self.inner() -> Symbol {{ #{label} }}
@@ -1523,37 +1705,63 @@ class Probe {{
   Self.build() -> (**: Int) {{ ([key]: 1,) }}
   Self.unrelated() -> Int {{ 7 }}
 }}
-"#);
+"#
+        )
+    };
     let mut session = SemanticWorkspaceSession::new();
     let first = session.update(single_module_input(module.clone(), &source_at("first"), 1)).expect("cold");
     let warm = session.update(single_module_input(module.clone(), &source_at("other"), 2)).expect("warm");
-    let cold = SemanticWorkspaceSession::new().update(single_module_input(module.clone(), &source_at("other"), 1)).expect("independent cold");
+    let cold = SemanticWorkspaceSession::new()
+        .update(single_module_input(module.clone(), &source_at("other"), 1))
+        .expect("independent cold");
     let key = StaticConstantId::new(module.clone(), "key");
     let label = |snapshot: &telos_semantic::snapshot::SemanticSnapshot| {
         let value = snapshot.static_constant(&key).unwrap().value().unwrap();
-        let StaticValueData::Symbol(symbol) = snapshot.static_values().get(value).unwrap() else { panic!("expected Symbol") };
+        let StaticValueData::Symbol(symbol) = snapshot.static_values().get(value).unwrap() else {
+            panic!("expected Symbol")
+        };
         snapshot.static_values().get_symbol(*symbol).unwrap().to_owned()
     };
     assert_eq!(label(&first.snapshot), "first");
     assert_eq!(label(&warm.snapshot), "other");
     assert_eq!(label(&cold.snapshot), "other");
     assert!(!first.snapshot.has_errors() && !warm.snapshot.has_errors() && !cold.snapshot.has_errors());
-    let producer = |name: &str| telos_semantic::identity::CallableId::new(
-        DeclarationId::new(module.clone(), "Keys".into()), Selector::method(name, []).unwrap(), DispatchSide::Class);
+    let producer = |name: &str| {
+        telos_semantic::identity::CallableId::new(
+            DeclarationId::new(module.clone(), "Keys".into()),
+            Selector::method(name, []).unwrap(),
+            DispatchSide::Class,
+        )
+    };
     let constant_key = telos_semantic::db::QueryKey::StaticConstant(key);
     let edges = session.db().index().dependencies_of(&constant_key).expect("constant edges");
     for name in ["label", "inner"] {
-        assert!(edges.iter().any(|edge| edge.dependency == telos_semantic::db::QueryKey::CallableBody(producer(name))));
+        assert!(
+            edges
+                .iter()
+                .any(|edge| edge.dependency == telos_semantic::db::QueryKey::CallableBody(producer(name)))
+        );
     }
     let unrelated = telos_semantic::identity::CallableId::new(
-        DeclarationId::new(module.clone(), "Probe".into()), Selector::method("unrelated", []).unwrap(), DispatchSide::Class);
-    assert!(Arc::ptr_eq(first.snapshot.callable_analyses.get(&unrelated).unwrap(), warm.snapshot.callable_analyses.get(&unrelated).unwrap()));
+        DeclarationId::new(module.clone(), "Probe".into()),
+        Selector::method("unrelated", []).unwrap(),
+        DispatchSide::Class,
+    );
+    assert!(Arc::ptr_eq(
+        first.snapshot.callable_analyses.get(&unrelated).unwrap(),
+        warm.snapshot.callable_analyses.get(&unrelated).unwrap()
+    ));
     let build = telos_semantic::identity::CallableId::new(
-        DeclarationId::new(module, "Probe".into()), Selector::method("build", []).unwrap(), DispatchSide::Class);
+        DeclarationId::new(module, "Probe".into()),
+        Selector::method("build", []).unwrap(),
+        DispatchSide::Class,
+    );
     let exact_label = |snapshot: &telos_semantic::snapshot::SemanticSnapshot, label: &str| {
-        snapshot.callable_analyses.get(&build).unwrap().expressions.values().any(|expr| expr.knowledge.ty().is_some_and(|ty| {
-            matches!(snapshot.store.get(ty), TypeData::Tuple(tuple) if tuple.elements.iter().any(|entry| entry.label.as_deref() == Some(label)))
-        }))
+        snapshot.callable_analyses.get(&build).unwrap().expressions.values().any(|expr| {
+            expr.knowledge.ty().is_some_and(
+                |ty| matches!(snapshot.store.get(ty), TypeData::Tuple(tuple) if tuple.elements.iter().any(|entry| entry.label.as_deref() == Some(label))),
+            )
+        })
     };
     assert!(exact_label(&first.snapshot, "first"));
     assert!(exact_label(&warm.snapshot, "other"));
@@ -1594,8 +1802,7 @@ fn callable_static_tuple_key_demand_replays_on_constant_edit_only_for_its_body()
         linked.universe = Arc::new(projects.clone());
         telos_semantic::workspace::SemanticWorkspaceInput::new(Arc::new(linked), input.sources, generation)
     };
-    let body_tuple_type = |analysis: &telos_semantic::checker::CallableAnalysis,
-                           store: &telos_semantic::types::store::TypeStore| {
+    let body_tuple_type = |analysis: &telos_semantic::checker::CallableAnalysis, store: &telos_semantic::types::store::TypeStore| {
         analysis.expressions.iter().find_map(|(_, expression)| {
             let ty = expression.knowledge.ty()?;
             let TypeData::Tuple(tuple) = store.get(ty) else { return None };
@@ -1621,34 +1828,32 @@ fn callable_static_tuple_key_demand_replays_on_constant_edit_only_for_its_body()
     };
 
     let mut session = SemanticWorkspaceSession::new();
-    let first = session
-        .update(input_at("first", 1))
-        .expect("semantic test update should succeed");
+    let first = session.update(input_at("first", 1)).expect("semantic test update should succeed");
     assert!(!first.snapshot.has_errors(), "first diagnostics: {:?}", first.snapshot.diagnostics);
     let build1 = first.snapshot.callable_analyses.get(&build).expect("build body revision 1").clone();
     let unrelated1 = first.snapshot.callable_analyses.get(&unrelated).expect("unrelated body revision 1").clone();
     let first_type = body_tuple_type(&build1, &first.snapshot.store).expect("build tuple expression type");
-    let TypeData::Tuple(first_tuple) = first.snapshot.store.get(first_type) else { unreachable!() };
+    let TypeData::Tuple(first_tuple) = first.snapshot.store.get(first_type) else {
+        unreachable!()
+    };
     assert_eq!(first_tuple.elements[0].label.as_deref(), Some("first"));
     assert_body_key_dependency(&session);
 
-    let updated = session
-        .update(input_at("other", 2))
-        .expect("incremental semantic test update should succeed");
+    let updated = session.update(input_at("other", 2)).expect("incremental semantic test update should succeed");
     assert!(!updated.snapshot.has_errors(), "incremental diagnostics: {:?}", updated.snapshot.diagnostics);
     let build2 = updated.snapshot.callable_analyses.get(&build).expect("build body revision 2");
     let unrelated2 = updated.snapshot.callable_analyses.get(&unrelated).expect("unrelated body revision 2");
     assert!(!Arc::ptr_eq(&build1, build2), "the selected static key change must replay its body");
     assert!(Arc::ptr_eq(&unrelated1, unrelated2), "unrelated body must remain reusable");
     let updated_type = body_tuple_type(build2, &updated.snapshot.store).expect("updated build tuple expression type");
-    let TypeData::Tuple(updated_tuple) = updated.snapshot.store.get(updated_type) else { unreachable!() };
+    let TypeData::Tuple(updated_tuple) = updated.snapshot.store.get(updated_type) else {
+        unreachable!()
+    };
     assert_eq!(updated_tuple.elements[0].label.as_deref(), Some("other"));
     assert_body_key_dependency(&session);
 
     let mut cold_session = SemanticWorkspaceSession::new();
-    let cold = cold_session
-        .update(input_at("other", 1))
-        .expect("cold semantic test update should succeed");
+    let cold = cold_session.update(input_at("other", 1)).expect("cold semantic test update should succeed");
     assert!(!cold.snapshot.has_errors(), "cold diagnostics: {:?}", cold.snapshot.diagnostics);
     let cold_build = cold.snapshot.callable_analyses.get(&build).expect("cold build body");
     let cold_type = body_tuple_type(cold_build, &cold.snapshot.store).expect("cold build tuple expression type");
@@ -1963,11 +2168,16 @@ fn stable_tuple_g4_at_static_key_demand_replays_only_selected_body() {
     let unrelated = select("unrelated", vec![]);
     let same_selector = select("sameSelector", vec![]);
     let runtime_local = select("runtimeLocal", vec![]);
-    let producer = CallableId::new(DeclarationId::new(module.clone(), "Keys".into()), Selector::method("index", []).unwrap(), DispatchSide::Class);
+    let producer = CallableId::new(
+        DeclarationId::new(module.clone(), "Keys".into()),
+        Selector::method("index", []).unwrap(),
+        DispatchSide::Class,
+    );
     let key = StaticConstantId::new(module.clone(), "key");
     let constant_query = QueryKey::StaticConstant(key.clone());
     let input = |index: i32, generation| {
-        let source = format!(r#"
+        let source = format!(
+            r#"
 class Keys {{ Self.index() -> Int {{ {index} }} }}
 const key: Int = Keys.index()
 class Other {{ at(_ index: Int) -> Int {{ index }} }}
@@ -1988,7 +2198,8 @@ class Probe {{
     let result = t.at(key)
   }}
 }}
-"#);
+"#
+        );
         let input = single_module_input(module.clone(), &source, generation);
         let mut linked = (*input.linked).clone();
         linked.universe = Arc::new(projects.clone());
@@ -2001,41 +2212,97 @@ class Probe {{
         let snapshot = &update.snapshot;
         assert!(!snapshot.has_errors(), "{:?}", snapshot.diagnostics);
         let product = snapshot.static_constant(&key).expect("key product");
-        assert_eq!(snapshot.static_values().get(product.value().unwrap()).unwrap(), &StaticValueData::Int(StaticInt::Small(i64::from(index))));
+        assert_eq!(
+            snapshot.static_values().get(product.value().unwrap()).unwrap(),
+            &StaticValueData::Int(StaticInt::Small(i64::from(index)))
+        );
         let lookup_body = snapshot.callable_analyses.get(&lookup).unwrap().clone();
         let shadow_body = snapshot.callable_analyses.get(&shadow).unwrap().clone();
         let unrelated_body = snapshot.callable_analyses.get(&unrelated).unwrap().clone();
         let canonical_tuple = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple);
-        let at = lookup_body.expressions.values().find(|expression| {
-            expression.callable.as_ref().is_some_and(|callable| callable.try_declaration_owner() == Some(&canonical_tuple) && callable.selector.encode() == "at(_)")
-        }).expect("checked canonical Tuple at expression");
+        let at = lookup_body
+            .expressions
+            .values()
+            .find(|expression| {
+                expression
+                    .callable
+                    .as_ref()
+                    .is_some_and(|callable| callable.try_declaration_owner() == Some(&canonical_tuple) && callable.selector.encode() == "at(_)")
+            })
+            .expect("checked canonical Tuple at expression");
         let observation = at.tuple_at_source_observation.as_ref().expect("source observation");
-        let telos_semantic::core_surface::tuple_calls::TupleAtSourceKey::Exact { value, origin } = observation.key() else { panic!("expected exact constant key") };
+        let telos_semantic::core_surface::tuple_calls::TupleAtSourceKey::Exact { value, origin } = observation.key() else {
+            panic!("expected exact constant key")
+        };
         assert_eq!(value, &StaticInt::Small(i64::from(index)));
-        assert_eq!(origin, &telos_semantic::core_surface::tuple_calls::TupleAtKeyOrigin::ModuleConstant(key.clone()));
-        let Some(telos_semantic::types::tuple_calculus::Observation::Resolved(candidate)) = observation.result() else { panic!("expected resolved candidate") };
-        let expected_payload = telos_semantic::core_surface::universe_declaration(if index == 0 { telos_native_meta::UniverseKey::Int } else { telos_native_meta::UniverseKey::String });
+        assert_eq!(
+            origin,
+            &telos_semantic::core_surface::tuple_calls::TupleAtKeyOrigin::ModuleConstant(key.clone())
+        );
+        let Some(telos_semantic::types::tuple_calculus::Observation::Resolved(candidate)) = observation.result() else {
+            panic!("expected resolved candidate")
+        };
+        let expected_payload = telos_semantic::core_surface::universe_declaration(if index == 0 {
+            telos_native_meta::UniverseKey::Int
+        } else {
+            telos_native_meta::UniverseKey::String
+        });
         assert_eq!(snapshot.store.nominal_origin_declaration(candidate.payload()), Some(&expected_payload));
         let result = at.knowledge.ty().expect("checked result");
         let (origin, arguments) = snapshot.store.applied_nominal_static_parts(result).expect("Option result");
-        assert_eq!(origin, telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Option));
-        let [telos_semantic::types::store::StaticArgument::Term(payload)] = arguments.as_slice() else { panic!("expected one Option payload argument") };
+        assert_eq!(
+            origin,
+            telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Option)
+        );
+        let [telos_semantic::types::store::StaticArgument::Term(payload)] = arguments.as_slice() else {
+            panic!("expected one Option payload argument")
+        };
         assert!(observation.requires_executable_result());
         assert_eq!(result, candidate.result());
         assert_eq!(*payload, candidate.payload());
-        assert!(lookup_body.semantic_dependencies.contains(&SemanticDependency::StaticConstant(key.clone())),
-            "checked canonical Tuple at must consume the selected constant: {:?}", lookup_body.semantic_dependencies);
+        assert!(
+            lookup_body.semantic_dependencies.contains(&SemanticDependency::StaticConstant(key.clone())),
+            "checked canonical Tuple at must consume the selected constant: {:?}",
+            lookup_body.semantic_dependencies
+        );
         assert!(!shadow_body.semantic_dependencies.contains(&SemanticDependency::StaticConstant(key.clone())));
         let same_selector_body = snapshot.callable_analyses.get(&same_selector).unwrap();
         let runtime_local_body = snapshot.callable_analyses.get(&runtime_local).unwrap();
-        assert!(!same_selector_body.semantic_dependencies.contains(&SemanticDependency::StaticConstant(key.clone())));
-        assert!(!runtime_local_body.semantic_dependencies.contains(&SemanticDependency::StaticConstant(key.clone())));
-        for (body, expected) in [(&lookup, true), (&shadow, false), (&unrelated, false), (&same_selector, false), (&runtime_local, false)] {
+        assert!(
+            !same_selector_body
+                .semantic_dependencies
+                .contains(&SemanticDependency::StaticConstant(key.clone()))
+        );
+        assert!(
+            !runtime_local_body
+                .semantic_dependencies
+                .contains(&SemanticDependency::StaticConstant(key.clone()))
+        );
+        for (body, expected) in [
+            (&lookup, true),
+            (&shadow, false),
+            (&unrelated, false),
+            (&same_selector, false),
+            (&runtime_local, false),
+        ] {
             let query = QueryKey::CallableBody(body.clone());
             assert!(session.db().is_current(&query));
-            assert_eq!(session.db().index().dependencies_of(&query).is_some_and(|edges| edges.iter().any(|edge| edge.dependency == constant_query)), expected);
+            assert_eq!(
+                session
+                    .db()
+                    .index()
+                    .dependencies_of(&query)
+                    .is_some_and(|edges| edges.iter().any(|edge| edge.dependency == constant_query)),
+                expected
+            );
         }
-        assert!(session.db().index().dependencies_of(&constant_query).is_some_and(|edges| edges.iter().any(|edge| edge.dependency == QueryKey::CallableBody(producer.clone()))));
+        assert!(
+            session
+                .db()
+                .index()
+                .dependencies_of(&constant_query)
+                .is_some_and(|edges| edges.iter().any(|edge| edge.dependency == QueryKey::CallableBody(producer.clone())))
+        );
         if let Some((old_lookup, old_shadow, old_unrelated)) = previous {
             assert!(!Arc::ptr_eq(&old_lookup, &lookup_body));
             assert_ne!(old_lookup.dependency_fingerprint, lookup_body.dependency_fingerprint);

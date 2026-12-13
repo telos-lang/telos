@@ -277,8 +277,13 @@ fn type_member_compatibility_inputs_canonicalize_exact_integers_and_survive_meta
         let [TypeMemberArgumentRef::Type(integer_node)] = projected.arguments.as_ref() else {
             panic!("canonical integer term expected");
         };
-        let TypeNode::Exact(static_value) = bundle.types[integer_node.0 as usize].form else { panic!("exact integer expected"); };
-        assert_eq!(bundle.static_values[static_value.0 as usize].node, telos_type_meta::static_value::StaticValueNode::Int(StaticInt::new(value.clone())));
+        let TypeNode::Exact(static_value) = bundle.types[integer_node.0 as usize].form else {
+            panic!("exact integer expected");
+        };
+        assert_eq!(
+            bundle.static_values[static_value.0 as usize].node,
+            telos_type_meta::static_value::StaticValueNode::Int(StaticInt::new(value.clone()))
+        );
 
         // Legacy direct member-argument transport uses the same exact scalar.
         let TypeNode::TypeMemberProjection(projected) = &mut bundle.types[node.0 as usize].form else {

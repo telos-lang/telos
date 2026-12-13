@@ -857,6 +857,14 @@ fn emit_type_expr_spec_value(ty: &TypeExpr, binders: &[String]) -> Result<TokenS
                 arguments: &[#(#arg_tokens),*],
             }))
         }
+        TypeExpr::Member { subject, name } => {
+            let subject_tokens = emit_type_expr_spec(subject, binders)?;
+            let name = name.as_str();
+            Ok(quote!(::telos_native_meta::TypeExprSpec::Member {
+                subject: #subject_tokens,
+                name: #name,
+            }))
+        }
         TypeExpr::Union(alts) => {
             let mut alt_tokens = Vec::new();
             for alt in alts {
@@ -871,6 +879,26 @@ fn emit_type_expr_spec_value(ty: &TypeExpr, binders: &[String]) -> Result<TokenS
         TypeExpr::OpenCompletePack(elem) => {
             let elem_tokens = emit_type_expr_spec(elem, binders)?;
             Ok(quote!(::telos_native_meta::TypeExprSpec::OpenCompletePack(#elem_tokens)))
+        }
+        TypeExpr::OpenTuple { positional_rest, labeled_rest } => {
+            let pos = match positional_rest {
+                Some(ty) => {
+                    let tokens = emit_type_expr_spec(ty, binders)?;
+                    quote!(Some(#tokens))
+                }
+                None => quote!(None),
+            };
+            let lab = match labeled_rest {
+                Some(ty) => {
+                    let tokens = emit_type_expr_spec(ty, binders)?;
+                    quote!(Some(#tokens))
+                }
+                None => quote!(None),
+            };
+            Ok(quote!(::telos_native_meta::TypeExprSpec::OpenTuple {
+                positional_rest: #pos,
+                labeled_rest: #lab,
+            }))
         }
     }
 }

@@ -388,10 +388,10 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
 /// semantic construction path; it never inherits these source-local ordinals.
 /// The differential test below checks all 51 bindings, not just the typed arms.
 const VERIFIED_REGISTRY_SOURCE: telos_compiler_artifact::digest::ArtifactDigest = telos_compiler_artifact::digest::ArtifactDigest::from_bytes([
-    213, 204, 137, 211, 171, 180, 185, 39, 27, 203, 80, 71, 44, 146, 100, 255, 61, 107, 70, 193, 43, 125, 206, 93, 198, 38, 242, 58, 91, 25, 189, 213,
+    191, 128, 253, 140, 51, 24, 1, 252, 223, 205, 114, 31, 212, 146, 44, 86, 243, 255, 172, 34, 65, 46, 12, 131, 182, 232, 18, 109, 36, 89, 234, 207,
 ]);
 const VERIFIED_REGISTRY_CATALOG: telos_native_surface::NativeCatalogFingerprint =
-    telos_native_surface::NativeCatalogFingerprint([103, 10, 7, 233, 53, 53, 86, 18, 204, 163, 0, 210, 36, 203, 75, 130]);
+    telos_native_surface::NativeCatalogFingerprint([17, 190, 144, 47, 27, 12, 9, 86, 228, 128, 156, 33, 161, 154, 169, 5]);
 
 // This is a scoped lease on the host's fixed, differentially verified
 // projection, not a registry constructed from untrusted artifact IDs.
@@ -418,10 +418,12 @@ impl VerifiedArtifactIntrinsicAuthority {
     /// An unmatched nested world must mask an enclosing receipt, not inherit it.
     pub fn scope(authority: Option<Self>) -> VerifiedArtifactIntrinsicScope {
         let previous = VERIFIED_ARTIFACT_SCOPE.with(|scope| scope.replace(authority.is_some()));
-        VerifiedArtifactIntrinsicScope { previous, _thread_bound: std::marker::PhantomData }
+        VerifiedArtifactIntrinsicScope {
+            previous,
+            _thread_bound: std::marker::PhantomData,
+        }
     }
 }
-
 
 fn verified_typed_local(key: PrimitiveKey) -> Option<crate::identity::CallableLocalId> {
     use telos_native_meta::{NativeDispatch, UniverseKey};
@@ -479,19 +481,25 @@ impl RuntimeIntrinsicRegistry {
 
     fn verified_host_projection() -> Option<&'static Self> {
         static VERIFIED: OnceLock<Option<RuntimeIntrinsicRegistry>> = OnceLock::new();
-        VERIFIED.get_or_init(|| Self::from_verified_projection(
-            Some(VERIFIED_REGISTRY_SOURCE), telos_native_surface::catalog_fingerprint(), &NATIVE_SURFACE_CATALOG,
-        )).as_ref()
+        VERIFIED
+            .get_or_init(|| {
+                Self::from_verified_projection(
+                    Some(VERIFIED_REGISTRY_SOURCE),
+                    telos_native_surface::catalog_fingerprint(),
+                    &NATIVE_SURFACE_CATALOG,
+                )
+            })
+            .as_ref()
     }
 
     /// Admit only the exact host receipt and independently matching canonical
     /// signature table. No imported signature can add or change a binding.
     /// Callers must use the returned lease only within that artifact world.
-    pub fn verified_artifact_authority(
-        image: &crate::canonical_image::CanonicalUniverseFormalImage,
-    ) -> Option<VerifiedArtifactIntrinsicAuthority> {
+    pub fn verified_artifact_authority(image: &crate::canonical_image::CanonicalUniverseFormalImage) -> Option<VerifiedArtifactIntrinsicAuthority> {
         use crate::canonical_image::CanonicalWorldProvenance;
-        let CanonicalWorldProvenance::Artifact { source_digest, compatibility } = image.world().provenance() else { return None; };
+        let CanonicalWorldProvenance::Artifact { source_digest, compatibility } = image.world().provenance() else {
+            return None;
+        };
         if *source_digest != VERIFIED_REGISTRY_SOURCE
             || compatibility.source_digest != *source_digest
             || compatibility.native_catalog_fingerprint != VERIFIED_REGISTRY_CATALOG.0

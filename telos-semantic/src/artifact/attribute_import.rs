@@ -1044,7 +1044,7 @@ export class Unrelated {
         );
         assert!(
             deps.iter()
-            .all(|edge| crate::artifact::query_policy::query_dependency_is_admissible(edge.dependency.kind())),
+                .all(|edge| crate::artifact::query_policy::query_dependency_is_admissible(edge.dependency.kind())),
             "every recorded dependency of AttributePublication must have admissible dependency evidence: {deps:?}"
         );
 

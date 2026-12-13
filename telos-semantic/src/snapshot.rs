@@ -908,7 +908,8 @@ impl SemanticSnapshot {
             },
             &mut budget,
             &cancel,
-        ).with_snapshot_inhabitance(&self.data_semantics, &self.enum_semantics);
+        )
+        .with_snapshot_inhabitance(&self.data_semantics, &self.enum_semantics);
         crate::types::normalize_type(&mut store, ty, &mut context)
     }
 

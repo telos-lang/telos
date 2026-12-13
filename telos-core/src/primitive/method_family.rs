@@ -128,17 +128,13 @@ pub fn method_family_method_for_shape(vm: &mut VM, receiver: Value, args: Argume
     let family_id = expect_method_family(vm, &receiver)?;
     let (method, source_behavior) = {
         let family = vm.heap.method_family(family_id);
-        let method = family
-            .exact_methods
-            .get(&selector)
-            .map(|binding| binding.head())
-            .or_else(|| {
-                family
-                    .rest_candidates
-                    .iter()
-                    .find(|binding| vm.heap.method(binding.head()).signature.selector == selector)
-                    .map(|binding| binding.head())
-            });
+        let method = family.exact_methods.get(&selector).map(|binding| binding.head()).or_else(|| {
+            family
+                .rest_candidates
+                .iter()
+                .find(|binding| vm.heap.method(binding.head()).signature.selector == selector)
+                .map(|binding| binding.head())
+        });
         (method, family.source_behavior)
     };
     let Some(method) = method else {
@@ -148,13 +144,7 @@ pub fn method_family_method_for_shape(vm: &mut VM, receiver: Value, args: Argume
     if vm.authorize_method_access_as(method, authority.0, authority.1).is_err() {
         return Ok(CallOutcome::Returned(vm.none_value()));
     }
-    let dynamic = crate::primitive::route_reflection::alloc_snapshot_dynamic_method(
-        vm,
-        method,
-        selector,
-        authority,
-        source_behavior,
-    )?;
+    let dynamic = crate::primitive::route_reflection::alloc_snapshot_dynamic_method(vm, method, selector, authority, source_behavior)?;
     Ok(CallOutcome::Returned(dynamic.wrap_some()?))
 }
 

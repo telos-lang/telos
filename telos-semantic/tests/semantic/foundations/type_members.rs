@@ -476,7 +476,13 @@ fn test_tuple_positionals_projection() {
     let ann = proj_ann(tuple_ann(vec![(None, ref_ann("Int")), (None, ref_ann("String"))]), "Positionals", vec![]);
     let mut diags = Vec::new();
     let res = resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &ann, &mut diags);
-    assert_eq!(res, TypeFormResolution::Ready(env.store.tuple(Box::new([TupleTypeElement::unlabeled(int_id), TupleTypeElement::unlabeled(str_id)]))));
+    assert_eq!(
+        res,
+        TypeFormResolution::Ready(
+            env.store
+                .tuple(Box::new([TupleTypeElement::unlabeled(int_id), TupleTypeElement::unlabeled(str_id)]))
+        )
+    );
     assert!(diags.is_empty());
 
     // `(Int, label: String)::Positionals` -> `(Int,)`
@@ -486,7 +492,10 @@ fn test_tuple_positionals_projection() {
         vec![],
     );
     let res_mixed = resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &mixed_ann, &mut diags);
-    assert_eq!(res_mixed, TypeFormResolution::Ready(env.store.tuple(Box::new([TupleTypeElement::unlabeled(int_id)]))));
+    assert_eq!(
+        res_mixed,
+        TypeFormResolution::Ready(env.store.tuple(Box::new([TupleTypeElement::unlabeled(int_id)])))
+    );
     assert!(diags.is_empty());
 
     // `()::Positionals` -> `()`
@@ -512,12 +521,10 @@ fn test_tuple_labeled_projection() {
     let res = resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &ann, &mut diags);
     assert_eq!(
         res,
-        TypeFormResolution::Ready(
-            env.store.tuple(Box::new([
-                TupleTypeElement::labeled("age".into(), int_id),
-                TupleTypeElement::labeled("name".into(), str_id),
-            ]))
-        )
+        TypeFormResolution::Ready(env.store.tuple(Box::new([
+            TupleTypeElement::labeled("age".into(), int_id),
+            TupleTypeElement::labeled("name".into(), str_id),
+        ])))
     );
     assert!(diags.is_empty());
 }
@@ -2627,14 +2634,41 @@ fn open_tuple_lane_projections_preserve_remainders_as_proper_types() {
 
     let closed_pos = env.store.tuple(Box::new([TupleTypeElement::unlabeled(int_ty)]));
     let closed_lab = env.store.tuple(Box::new([TupleTypeElement::labeled("name".into(), bool_ty)]));
-    let open_pos = env.store.open_tuple(Box::new([TupleTypeElement::unlabeled(int_ty)]), AnonymousTupleRemainder::Typed(string_ty), AnonymousTupleRemainder::None);
-    let open_lab = env.store.open_tuple(Box::new([TupleTypeElement::labeled("name".into(), bool_ty)]), AnonymousTupleRemainder::None, AnonymousTupleRemainder::Typed(string_ty));
-    let both_pos = env.store.open_tuple(Box::new([TupleTypeElement::unlabeled(int_ty)]), AnonymousTupleRemainder::Unconstrained, AnonymousTupleRemainder::None);
-    let both_lab = env.store.open_tuple(Box::new([TupleTypeElement::labeled("name".into(), bool_ty)]), AnonymousTupleRemainder::None, AnonymousTupleRemainder::Unconstrained);
-    for (receiver, pos, lab) in [(open_pos_tuple, open_pos, closed_lab), (open_lab_tuple, closed_pos, open_lab), (open_both_tuple, both_pos, both_lab)] {
-        for (selector, member, expected) in [("Positionals", &pos_member, pos), ("Labeled", &lab_member, lab), ("Entries", &entries_member, receiver)] {
+    let open_pos = env.store.open_tuple(
+        Box::new([TupleTypeElement::unlabeled(int_ty)]),
+        AnonymousTupleRemainder::Typed(string_ty),
+        AnonymousTupleRemainder::None,
+    );
+    let open_lab = env.store.open_tuple(
+        Box::new([TupleTypeElement::labeled("name".into(), bool_ty)]),
+        AnonymousTupleRemainder::None,
+        AnonymousTupleRemainder::Typed(string_ty),
+    );
+    let both_pos = env.store.open_tuple(
+        Box::new([TupleTypeElement::unlabeled(int_ty)]),
+        AnonymousTupleRemainder::Unconstrained,
+        AnonymousTupleRemainder::None,
+    );
+    let both_lab = env.store.open_tuple(
+        Box::new([TupleTypeElement::labeled("name".into(), bool_ty)]),
+        AnonymousTupleRemainder::None,
+        AnonymousTupleRemainder::Unconstrained,
+    );
+    for (receiver, pos, lab) in [
+        (open_pos_tuple, open_pos, closed_lab),
+        (open_lab_tuple, closed_pos, open_lab),
+        (open_both_tuple, both_pos, both_lab),
+    ] {
+        for (selector, member, expected) in [
+            ("Positionals", &pos_member, pos),
+            ("Labeled", &lab_member, lab),
+            ("Entries", &entries_member, receiver),
+        ] {
             let proj = lane_proj(&mut env.store, receiver, selector, member, KindId::TYPE);
-            assert_eq!(normalize_type(&mut env.store, proj, &mut context), ProjectionNormalizationResult::Normalized(expected));
+            assert_eq!(
+                normalize_type(&mut env.store, proj, &mut context),
+                ProjectionNormalizationResult::Normalized(expected)
+            );
         }
     }
     // Internal closed lane extractors remain distinct from public projections.

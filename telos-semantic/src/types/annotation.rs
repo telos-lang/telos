@@ -2473,7 +2473,9 @@ fn scoped_kind(store: &mut TypeStore, scoped: crate::types::id::ScopedTypeId, bi
     match store.arena().get_scoped(scoped).clone() {
         ScopedTypeData::Bound { depth, index } => binders
             .layers
-            .iter().rev().nth(depth as usize)
+            .iter()
+            .rev()
+            .nth(depth as usize)
             .and_then(|layer| layer.get(index as usize))
             .map_or(KindResolution::Invalid(TypeFormationInvalid::MalformedTypeLambda), |binder| {
                 KindResolution::Ready(binder.kind)
@@ -2506,7 +2508,9 @@ fn scoped_kind(store: &mut TypeStore, scoped: crate::types::id::ScopedTypeId, bi
         | ScopedTypeData::CallableFromPacks { .. } => KindResolution::Ready(KindId::TYPE),
         ScopedTypeData::RecordRow(_) => KindResolution::Ready(KindId::RECORD_ROW),
         ScopedTypeData::TypePack(_) | ScopedTypeData::OpenTypePack { .. } | ScopedTypeData::TypePackConcat(_) => KindResolution::Ready(KindId::TYPE_PACK),
-        ScopedTypeData::LabeledTypePack(_) | ScopedTypeData::OpenLabeledTypePack { .. } | ScopedTypeData::LabeledTypePackConcat(_) => KindResolution::Ready(KindId::LABELED_TYPE_PACK),
+        ScopedTypeData::LabeledTypePack(_) | ScopedTypeData::OpenLabeledTypePack { .. } | ScopedTypeData::LabeledTypePackConcat(_) => {
+            KindResolution::Ready(KindId::LABELED_TYPE_PACK)
+        }
         ScopedTypeData::CompleteTypePack { .. } => KindResolution::Ready(KindId::COMPLETE_TYPE_PACK),
         ScopedTypeData::PackProjection { lane, .. } => KindResolution::Ready(match lane {
             ScopedPackProjectionLane::Positionals => KindId::TYPE_PACK,
@@ -3511,8 +3515,12 @@ fn lower_scoped_type_form(
                         });
                         if let Some(label) = &element.label {
                             if !seen_labels.insert(label.clone()) {
-                                diagnostics.push(SemanticDiagnostic::error_in(current_module.clone(), DiagnosticCode::RecordDuplicateField,
-                                    format!("duplicate label `{label}` in tuple type annotation"), element.range));
+                                diagnostics.push(SemanticDiagnostic::error_in(
+                                    current_module.clone(),
+                                    DiagnosticCode::RecordDuplicateField,
+                                    format!("duplicate label `{label}` in tuple type annotation"),
+                                    element.range,
+                                ));
                                 return TypeFormationOutcome::Invalid(TypeFormationInvalid::DuplicateRecordField(FieldKey::symbol(label.clone())));
                             }
                             labeled_phase = true;
@@ -3582,7 +3590,8 @@ fn lower_scoped_type_form(
                         let value = match &remainder.remainder {
                             telos_ast::ast::AnonymousRemainderSyntax::Unconstrained(_) => ScopedPackRemainder::Unconstrained,
                             telos_ast::ast::AnonymousRemainderSyntax::Typed { constraint, range } => {
-                                let ty = scoped_ready_or_propagate!(lower_scoped_type_form(store, declarations, resolver, site, binders, constraint, diagnostics));
+                                let ty =
+                                    scoped_ready_or_propagate!(lower_scoped_type_form(store, declarations, resolver, site, binders, constraint, diagnostics));
                                 scoped_ready_or_propagate!(require_scoped_proper(store, ty, binders, current_module, *range, diagnostics));
                                 ScopedPackRemainder::Typed(ty)
                             }
@@ -3591,12 +3600,20 @@ fn lower_scoped_type_form(
                         let pos = matches!(remainder.mode, L::Positional | L::Complete);
                         let lab = matches!(remainder.mode, L::Labeled | L::Complete);
                         if (pos && positional_remainder != ScopedPackRemainder::None) || (lab && labeled_remainder != ScopedPackRemainder::None) {
-                            diagnostics.push(SemanticDiagnostic::error_in(current_module.clone(), DiagnosticCode::AnnotationUnsupported,
-                                "duplicate remainder in scoped Tuple", remainder.range));
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                current_module.clone(),
+                                DiagnosticCode::AnnotationUnsupported,
+                                "duplicate remainder in scoped Tuple",
+                                remainder.range,
+                            ));
                             return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
                         }
-                        if pos { positional_remainder = value; }
-                        if lab { labeled_remainder = value; }
+                        if pos {
+                            positional_remainder = value;
+                        }
+                        if lab {
+                            labeled_remainder = value;
+                        }
                     }
                 }
             }
@@ -3604,12 +3621,22 @@ fn lower_scoped_type_form(
                 let unit = store.unit();
                 let never = store.never();
                 return TypeFormationOutcome::Ready(store.arena_mut().intern_tuple_shape(
-                    crate::types::type_lambda::ScopedTupleType { elements: fixed_elements.into_boxed_slice(), positional_remainder, labeled_remainder },
-                    unit, never));
+                    crate::types::type_lambda::ScopedTupleType {
+                        elements: fixed_elements.into_boxed_slice(),
+                        positional_remainder,
+                        labeled_remainder,
+                    },
+                    unit,
+                    never,
+                ));
             }
             if positional_remainder != ScopedPackRemainder::None || labeled_remainder != ScopedPackRemainder::None {
-                diagnostics.push(SemanticDiagnostic::error_in(current_module.clone(), DiagnosticCode::AnnotationUnsupported,
-                    "Tuple remainders cannot be combined with type-pack expansion", annotation.range));
+                diagnostics.push(SemanticDiagnostic::error_in(
+                    current_module.clone(),
+                    DiagnosticCode::AnnotationUnsupported,
+                    "Tuple remainders cannot be combined with type-pack expansion",
+                    annotation.range,
+                ));
                 return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
             }
             let positionals = store
@@ -4451,6 +4478,16 @@ fn source_type_member_owner(store: &TypeStore, declarations: &DeclarationTypeTab
         TypeData::Record(_) => Some(IntrinsicTypeOwner::Record),
         TypeData::Nominal { declaration } => return Some(declaration.clone()),
         TypeData::Applied { .. } => return store.nominal_origin_declaration(subject).cloned(),
+        TypeData::SelfType(term) => return Some(term.owner.clone()),
+        TypeData::TypeMemberProjection(projection) => {
+            if let Some(member) = projection.source_declaration.as_ref() {
+                return Some(member.owner.clone());
+            }
+            if let ProjectionSubject::Type(subject) = projection.subject {
+                return source_type_member_owner(store, declarations, subject);
+            }
+            return None;
+        }
         _ => match store.kind_of(subject) {
             KindId::TYPE_PACK => Some(IntrinsicTypeOwner::TypePack),
             KindId::LABELED_TYPE_PACK => Some(IntrinsicTypeOwner::LabeledTypePack),

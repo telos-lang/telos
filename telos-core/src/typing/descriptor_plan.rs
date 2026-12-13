@@ -222,7 +222,10 @@ pub enum ParameterPlan<T = DescriptorPlan> {
         /// Parameter type.
         ty: T,
     },
-    Rest { kind: RestKindPlan, contract: RestContractPlan<T> },
+    Rest {
+        kind: RestKindPlan,
+        contract: RestContractPlan<T>,
+    },
 }
 
 /// Exact rest roles must come from canonical metadata, never from the
@@ -235,7 +238,9 @@ pub(super) fn plan_structural_rest<T, E: From<ReifyBlock>>(
 ) -> Result<ParameterPlan<T>, E> {
     use telos_type_meta::declaration::{RestModeRef as M, RestValueKindRef as R};
     let blocked = || ReifyBlock::Unsupported(UnsupportedForm::RestParameterLane);
-    if label.is_some() { return Err(blocked().into()); }
+    if label.is_some() {
+        return Err(blocked().into());
+    }
     let kind = match mode {
         Some(M::Positional) => RestKindPlan::Positional,
         Some(M::Labeled) => RestKindPlan::Labeled,
@@ -683,17 +688,11 @@ impl Planner<'_> {
             StaticValueNode::FloatBits(bits) => StaticValuePlan::FloatBits(bits),
             StaticValueNode::String(value) => StaticValuePlan::String(value),
             StaticValueNode::Symbol(value) => StaticValuePlan::Symbol(value),
-            StaticValueNode::Tuple(elements) => StaticValuePlan::Tuple(
-                elements
-                    .iter()
-                    .map(|value| self.static_value(*value, next))
-                    .collect::<Result<Vec<_>, _>>()?,
-            ),
+            StaticValueNode::Tuple(elements) => {
+                StaticValuePlan::Tuple(elements.iter().map(|value| self.static_value(*value, next)).collect::<Result<Vec<_>, _>>()?)
+            }
             StaticValueNode::LabeledTuple { positionals, labeled } => StaticValuePlan::LabeledTuple {
-                positionals: positionals
-                    .iter()
-                    .map(|value| self.static_value(*value, next))
-                    .collect::<Result<Vec<_>, _>>()?,
+                positionals: positionals.iter().map(|value| self.static_value(*value, next)).collect::<Result<Vec<_>, _>>()?,
                 labeled: labeled
                     .iter()
                     .map(|(label, value)| Ok((label.clone(), self.static_value(*value, next)?)))
@@ -701,10 +700,7 @@ impl Planner<'_> {
             },
             StaticValueNode::Sequence { family, elements, .. } => StaticValuePlan::Sequence {
                 family,
-                elements: elements
-                    .iter()
-                    .map(|value| self.static_value(*value, next))
-                    .collect::<Result<Vec<_>, _>>()?,
+                elements: elements.iter().map(|value| self.static_value(*value, next)).collect::<Result<Vec<_>, _>>()?,
             },
             StaticValueNode::Record(fields) => StaticValuePlan::Record(
                 fields
@@ -713,10 +709,7 @@ impl Planner<'_> {
                     .collect::<Result<Vec<_>, ReifyBlock>>()?,
             ),
             StaticValueNode::Pack { positionals, labeled } => StaticValuePlan::Pack {
-                positionals: positionals
-                    .iter()
-                    .map(|value| self.static_value(*value, next))
-                    .collect::<Result<Vec<_>, _>>()?,
+                positionals: positionals.iter().map(|value| self.static_value(*value, next)).collect::<Result<Vec<_>, _>>()?,
                 labeled: labeled
                     .iter()
                     .map(|(label, value)| Ok((label.clone(), self.static_value(*value, next)?)))
@@ -770,7 +763,12 @@ impl Planner<'_> {
         let mut parameters = Vec::with_capacity(callable.parameters.len());
         for parameter in callable.parameters.iter() {
             if parameter.rest {
-                parameters.push(plan_structural_rest(parameter.exact_rest_mode(), parameter.rest_value, parameter.label.as_deref(), || self.node(parameter.ty, depth))?);
+                parameters.push(plan_structural_rest(
+                    parameter.exact_rest_mode(),
+                    parameter.rest_value,
+                    parameter.label.as_deref(),
+                    || self.node(parameter.ty, depth),
+                )?);
                 continue;
             }
             let ty = self.node(parameter.ty, depth)?;
@@ -1468,10 +1466,7 @@ mod tests {
         let bundle = fixture.bundle();
         assert_eq!(
             plan_type_node(&bundle, node),
-            Ok(applied(
-                &vector,
-                vec![DescriptorPlan::Singleton(StaticValuePlan::Int(StaticInt::Small(3)))]
-            ))
+            Ok(applied(&vector, vec![DescriptorPlan::Singleton(StaticValuePlan::Int(StaticInt::Small(3)))]))
         );
     }
 

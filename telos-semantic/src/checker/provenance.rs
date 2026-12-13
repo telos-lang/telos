@@ -175,7 +175,7 @@ impl<'a> Relocation<'a> {
             call_boundary: _,
             caller_surface: _,
             tuple_at_source_observation: _, // Body-local expression IDs; no embedded ranges.
-            checked_case_operator: _, // Operator identity has no embedded source ranges.
+            checked_case_operator: _,       // Operator identity has no embedded source ranges.
         } = expression;
         if interpolation_site.is_some()
             || bilateral_dispatch.is_some()

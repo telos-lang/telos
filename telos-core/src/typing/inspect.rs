@@ -196,7 +196,10 @@ pub fn arguments(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                 .into_iter()
                 .map(|argument| match argument {
                     RuntimeStaticArgument::Term(ty) => Some(ty),
-                    RuntimeStaticArgument::RecordRow(_) | RuntimeStaticArgument::DynamicType | RuntimeStaticArgument::ValueParameter(_) | RuntimeStaticArgument::Value { .. } => None,
+                    RuntimeStaticArgument::RecordRow(_)
+                    | RuntimeStaticArgument::DynamicType
+                    | RuntimeStaticArgument::ValueParameter(_)
+                    | RuntimeStaticArgument::Value { .. } => None,
                 })
                 .collect(),
             RuntimeOverlayTypeNode::Union(members) | RuntimeOverlayTypeNode::Intersection(members) => Some(members.to_vec()),
@@ -246,7 +249,10 @@ pub fn arguments(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                 .into_iter()
                 .map(|argument| match argument {
                     RuntimeStaticArgument::Term(ty) => Some(ty),
-                    RuntimeStaticArgument::RecordRow(_) | RuntimeStaticArgument::DynamicType | RuntimeStaticArgument::ValueParameter(_) | RuntimeStaticArgument::Value { .. } => None,
+                    RuntimeStaticArgument::RecordRow(_)
+                    | RuntimeStaticArgument::DynamicType
+                    | RuntimeStaticArgument::ValueParameter(_)
+                    | RuntimeStaticArgument::Value { .. } => None,
                 })
                 .collect(),
             TypeNode::Union(members) | TypeNode::Intersection(members) => Some(members.iter().map(|node| RuntimeTypeRef::Base { pool, node: *node }).collect()),
@@ -809,25 +815,39 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                 ),
                 TypeNode::OpenTypePack { fixed, remainder } => {
                     use telos_type_meta::type_node::AnonymousTupleRemainderRef as R;
-                    let mut parts = fixed.iter().map(|&node| {
-                        display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node }, depth + 1)
-                    }).collect::<Vec<_>>();
+                    let mut parts = fixed
+                        .iter()
+                        .map(|&node| display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node }, depth + 1))
+                        .collect::<Vec<_>>();
                     match remainder {
                         R::None => {}
                         R::Unconstrained => parts.push("*:".into()),
-                        R::Typed(node) => parts.push(format!("*: {}", display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *node }, depth + 1))),
+                        R::Typed(node) => parts.push(format!(
+                            "*: {}",
+                            display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *node }, depth + 1)
+                        )),
                     }
                     format!("TypePack({})", parts.join(", "))
                 }
                 TypeNode::OpenLabeledTypePack { fixed, remainder } => {
                     use telos_type_meta::type_node::AnonymousTupleRemainderRef as R;
-                    let mut parts = fixed.iter().map(|element| format!("{}: {}", element.label,
-                        display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: element.element }, depth + 1)
-                    )).collect::<Vec<_>>();
+                    let mut parts = fixed
+                        .iter()
+                        .map(|element| {
+                            format!(
+                                "{}: {}",
+                                element.label,
+                                display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: element.element }, depth + 1)
+                            )
+                        })
+                        .collect::<Vec<_>>();
                     match remainder {
                         R::None => {}
                         R::Unconstrained => parts.push("**:".into()),
-                        R::Typed(node) => parts.push(format!("**: {}", display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *node }, depth + 1))),
+                        R::Typed(node) => parts.push(format!(
+                            "**: {}",
+                            display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *node }, depth + 1)
+                        )),
                     }
                     format!("LabeledTypePack({})", parts.join(", "))
                 }
@@ -990,11 +1010,7 @@ pub fn nominal_origin_class(context: &TypingContextData, registry: &RuntimeTypin
 /// semantic lowering. It deliberately ignores optional entries and the open
 /// tail: neither grants generated proxy authority. Rest patterns remain
 /// encoded patterns so proxy stub synthesis can match them by selector family.
-pub(crate) fn structural_surface_proxy_scope(
-    context: &TypingContextData,
-    registry: &RuntimeTypingRegistry,
-    handle: RuntimeTypeRef,
-) -> Option<Box<[Box<str>]>> {
+pub(crate) fn structural_surface_proxy_scope(context: &TypingContextData, registry: &RuntimeTypingRegistry, handle: RuntimeTypeRef) -> Option<Box<[Box<str>]>> {
     let mut selectors = match handle {
         RuntimeTypeRef::Overlay(id) => {
             let RuntimeOverlayTypeNode::Surface(row) = context.overlay.type_node(id)? else {

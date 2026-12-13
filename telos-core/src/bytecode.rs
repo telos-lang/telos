@@ -731,7 +731,11 @@ pub enum Bytecode {
     RuntimeTypeOp(RuntimeTypeOperation),
     /// Canonical bounded proper-type intersection: [left, right] -> [descriptor].
     /// Invoke a unary requirement using the matched heap case's own evidence.
-    InvokeCaseTraitRequirement { slot: u16, case_local: u16, variant: u16 },
+    InvokeCaseTraitRequirement {
+        slot: u16,
+        case_local: u16,
+        variant: u16,
+    },
     RuntimeTypeIntersection,
     /// Compiler-lowered pack membership `subject is in (C1, .., Cn)`, `is! in`,
     /// and (with `negated`) `is not in`.
@@ -976,7 +980,10 @@ pub enum Bytecode {
     /// canonical specialized data-shape projection.
     GetDataProductSlot(u16),
     /// Read a visible Tuple lane without selector dispatch or label search.
-    GetTupleSlot { labeled: bool, index: u32 },
+    GetTupleSlot {
+        labeled: bool,
+        index: u32,
+    },
 
     /// Invokes a conditional inherent method with runtime override preservation.
     /// `invocation` indexes the chunk's `executable_semantics.conditional_invocations`

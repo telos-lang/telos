@@ -23,14 +23,14 @@ pub mod execution_control;
 pub(crate) mod fatal;
 mod gc;
 pub mod interception;
+#[cfg(test)]
+pub(crate) mod intrinsic_test_probe;
 pub(crate) mod message;
 mod output;
 pub mod proxy;
 #[cfg(feature = "runtime-counters")]
 pub mod runtime_counters;
 pub(crate) mod runtime_intrinsic;
-#[cfg(test)]
-pub(crate) mod intrinsic_test_probe;
 pub(crate) mod selector;
 pub(crate) mod send;
 mod storage_cell;
@@ -109,7 +109,7 @@ pub enum NativeInstallMode {
 /// frame would make a primitive method's private/protected sends appear to
 /// originate from its caller. The context is pushed for the duration of the
 /// native body and popped before any forwarded frame resumes.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(crate) struct NativeMethodContext {
     /// Exact executable MethodObject whose native body is active.
     pub(crate) method: ObjRef,
@@ -126,7 +126,10 @@ pub(crate) struct NativeMethodContext {
     /// Generic substitutions selected for this exact call edge.
     pub(crate) type_environment: crate::typing::RuntimeTypeEnvironmentId,
     /// Exact native result site plus the initiating lexical environment.
-    pub(crate) tuple_at_result: Option<(crate::primitive::tuple::TupleAtCheckedResultRecipes, crate::typing::RuntimeTypeEnvironmentId)>,
+    pub(crate) tuple_at_result: Option<(
+        std::sync::Arc<crate::primitive::tuple::TupleAtCheckedResultRecipes>,
+        crate::typing::RuntimeTypeEnvironmentId,
+    )>,
     /// Conformance evidence selected for this exact call edge.
     pub(crate) conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
     /// Unique identity of this live Rust native activation. VM frame indices
@@ -982,14 +985,16 @@ impl VM {
         &self,
         origin: crate::method::RuntimeAccessOrigin,
     ) -> Result<Option<telos_modules::ModuleId>, crate::error::RuntimeError> {
-        let Some(handle) = origin.module else { return Ok(None); };
+        let Some(handle) = origin.module else {
+            return Ok(None);
+        };
         let Some(crate::heap::Object::Module(module)) = self.heap.try_get(handle) else {
             return Err(crate::error::RuntimeError::NotAllowed("retained membership viewer is unavailable".into()));
         };
-        if self.access_origin_for_module(handle) != origin
-            || self.module_registry.get(&module.id).map(|record| record.object) != Some(handle)
-        {
-            return Err(crate::error::RuntimeError::NotAllowed("retained membership viewer does not match lexical authority".into()));
+        if self.access_origin_for_module(handle) != origin || self.module_registry.get(&module.id).map(|record| record.object) != Some(handle) {
+            return Err(crate::error::RuntimeError::NotAllowed(
+                "retained membership viewer does not match lexical authority".into(),
+            ));
         }
         Ok(Some(module.id.clone()))
     }

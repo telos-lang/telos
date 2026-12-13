@@ -33,7 +33,7 @@ use std::io::Write as _;
 use std::path::Path;
 use std::sync::Arc;
 use telos_compiler_artifact::attribute::{
-    attribute_section_schema, AttributeArtifactSectionV1, AttributeSectionLimitsV1, PortableExecutableAttributeSectionV1,
+    AttributeArtifactSectionV1, AttributeSectionLimitsV1, PortableExecutableAttributeSectionV1, attribute_section_schema,
 };
 use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
 use telos_compiler_artifact::digest::ArtifactDigest;
@@ -275,7 +275,15 @@ fn prepare_incremental_package_capture<'a>(
     limits: &ValidationLimits,
     prior_loaded: &'a LoadedPackageArtifact,
     prior_incremental_graph: Option<&'a telos_semantic::incremental::IncrementalQueryGraphV1>,
-) -> Result<(AdmittedPackageSet, super::package_image::ResolvedPackageRoot, super::package_image::PackageSemanticSessionSeed<'a>, Option<String>), TeloscArtifactError> {
+) -> Result<
+    (
+        AdmittedPackageSet,
+        super::package_image::ResolvedPackageRoot,
+        super::package_image::PackageSemanticSessionSeed<'a>,
+        Option<String>,
+    ),
+    TeloscArtifactError,
+> {
     let dep_refs = graph.dependency_artifacts.as_slices();
     let (prefix, mut projects) = if let Some((reused_prefix, reused_projects)) = prior_loaded.reuse_dependency_prefix(universe, &dep_refs, limits)? {
         (reused_prefix, reused_projects)
@@ -336,7 +344,14 @@ fn prepare_incremental_package_capture<'a>(
         )
     };
 
-    let root = super::package_image::ResolvedPackageRoot { projects, project, package_name, package_version, entry_path, source_root };
+    let root = super::package_image::ResolvedPackageRoot {
+        projects,
+        project,
+        package_name,
+        package_version,
+        entry_path,
+        source_root,
+    };
     Ok((prefix, root, seed, project_mismatch_reason))
 }
 
@@ -353,7 +368,15 @@ pub(crate) fn check_incremental_package_from_resolved_graph(
     };
     crate::perf_span_result!(
         telos_observability::PerfPhase::PackageCapture,
-        || PackageCompilerImage::check_resolved_root_with_seed(root, Arc::clone(&prefix.base), Arc::new(universe.header().clone()), Arc::clone(universe.availability()), limits, seed).map_err(TeloscArtifactError::PackageCompilerImage),
+        || PackageCompilerImage::check_resolved_root_with_seed(
+            root,
+            Arc::clone(&prefix.base),
+            Arc::new(universe.header().clone()),
+            Arc::clone(universe.availability()),
+            limits,
+            seed
+        )
+        .map_err(TeloscArtifactError::PackageCompilerImage),
         |_| telos_observability::PerfOutcome::OtherFailure,
     )
 }
@@ -869,7 +892,11 @@ fn admit_package_set_with_target(
                         span.tag("package", format!("{:?}", wire.package_identity()));
                     }
                 }
-                span.finish(if result.is_ok() { telos_observability::PerfOutcome::Success } else { telos_observability::PerfOutcome::OtherFailure });
+                span.finish(if result.is_ok() {
+                    telos_observability::PerfOutcome::Success
+                } else {
+                    telos_observability::PerfOutcome::OtherFailure
+                });
             }
             result
         })
@@ -879,8 +906,22 @@ fn admit_package_set_with_target(
     let publishing_index = order.iter().position(|index| *index + 1 == blobs.len());
     #[cfg(feature = "perf-observability")]
     if telos_observability::PerfContext::current_thread().collects_details() {
-        admission_span.tag("input_order", decoded_wires.iter().map(|wire| wire.artifact_digest().to_string()).collect::<Vec<_>>().join(","));
-        admission_span.tag("admission_order", order.iter().map(|index| decoded_wires[*index].artifact_digest().to_string()).collect::<Vec<_>>().join(","));
+        admission_span.tag(
+            "input_order",
+            decoded_wires
+                .iter()
+                .map(|wire| wire.artifact_digest().to_string())
+                .collect::<Vec<_>>()
+                .join(","),
+        );
+        admission_span.tag(
+            "admission_order",
+            order
+                .iter()
+                .map(|index| decoded_wires[*index].artifact_digest().to_string())
+                .collect::<Vec<_>>()
+                .join(","),
+        );
         if let Some(wire) = decoded_wires.last() {
             admission_span.tag("publishing_digest", wire.artifact_digest().to_string());
         }
@@ -907,9 +948,9 @@ fn admit_package_set_with_target(
         && let Some(target) = decoded_wires.last().and_then(Option::as_ref)
         && let Some(root) = target.module_world().modules.get(target.module_world().entry.0 as usize)
         && decoded_wires.iter().take(blobs.len().saturating_sub(1)).all(|wire| {
-            wire.as_ref().is_some_and(|wire| !wire.module_world().external_projects.contains(&root.identity.project))
-        })
-    {
+            wire.as_ref()
+                .is_some_and(|wire| !wire.module_world().external_projects.contains(&root.identity.project))
+        }) {
         Some(projects.clone())
     } else {
         None
@@ -948,10 +989,13 @@ fn admit_package_set_with_target(
         if Some(order_pos) != publishing_index
             && let Some(prefix) = dependency_projects.as_mut()
         {
-            let prefix_project = prefix.register_artifact_package(&package, &version, namespace, &uri)
+            let prefix_project = prefix
+                .register_artifact_package(&package, &version, namespace, &uri)
                 .map_err(TeloscArtifactError::Project)?;
             if prefix_project != project {
-                return Err(TeloscArtifactError::Capability("admitted dependency project identity changed in retained prefix"));
+                return Err(TeloscArtifactError::Capability(
+                    "admitted dependency project identity changed in retained prefix",
+                ));
             }
         }
         if claims.iter().any(|claim: &Claim| claim.project == project || claim.identity == identity) {
@@ -971,7 +1015,8 @@ fn admit_package_set_with_target(
         if let Some(prefix) = dependency_projects.as_mut()
             && !target_info.as_ref().is_some_and(|(_, target, _)| target == project)
         {
-            prefix.register_trusted_package_authority(identity, Some(*digest), &resolver)
+            prefix
+                .register_trusted_package_authority(identity, Some(*digest), &resolver)
                 .map_err(TeloscArtifactError::PackageAuthority)?;
         }
     }
@@ -1022,7 +1067,8 @@ fn admit_package_set_with_target(
         } else {
             None
         };
-        let test_entries = transport.test_entries
+        let test_entries = transport
+            .test_entries
             .map(|payload| telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1::decode_with_allocation_budget(payload, limits, &mut budget))
             .transpose()?;
         decoded.push((metadata, executable, test_entries));
@@ -1068,6 +1114,8 @@ fn admit_package_set_with_target(
                 let proof_snapshot = if image.requires_executable_schema_v33()
                     || image.requires_executable_schema_v41()
                     || image.requires_executable_schema_v42()
+                    || image.requires_executable_schema_v43()
+                    || image.requires_executable_schema_v44()
                     || telos_semantic::core_surface::tuple_calls::has_tuple_at_observations(snapshot)
                 {
                     let mut proof_generations = Vec::new();
@@ -1588,9 +1636,14 @@ pub fn load_package_telosc_from_bytes(
 
 impl LoadedPackageArtifact {
     pub(crate) fn admitted_source_digest(&self) -> Option<ArtifactDigest> {
-        self.set.base.generations().iter()
+        self.set
+            .base
+            .generations()
+            .iter()
             .find(|generation| generation.modules.owns_project(telos_modules::ProjectIdentity::Resolved(self.project)))?
-            .world.portable_compatibility().map(|identity| identity.source_digest)
+            .world
+            .portable_compatibility()
+            .map(|identity| identity.source_digest)
     }
 
     pub(crate) fn reuse_dependency_prefix(

@@ -92,7 +92,11 @@ impl<'a> ProjectionNormalizationContext<'a> {
 
     /// Immutable snapshot normalization, not an incremental owner. Callers
     /// publishing checked products must instead provide a tracking resolver.
-    pub(crate) fn with_snapshot_inhabitance(mut self, data: &'a crate::data_semantics::DataSemanticTable, enums: &'a crate::enum_semantics::EnumSemanticTable) -> Self {
+    pub(crate) fn with_snapshot_inhabitance(
+        mut self,
+        data: &'a crate::data_semantics::DataSemanticTable,
+        enums: &'a crate::enum_semantics::EnumSemanticTable,
+    ) -> Self {
         self.inhabitance_tables = Some((data, enums));
         self
     }
@@ -660,6 +664,110 @@ fn normalize_type_inner(store: &mut TypeStore, ty: TypeId, context: &mut Project
                 Ok(normalized) if symbolic => ProjectionNormalizationResult::Symbolic(normalized),
                 Ok(normalized) => ProjectionNormalizationResult::Normalized(normalized),
                 Err(error) => ProjectionNormalizationResult::InternalFailure(format!("complete pack rebuilding failed: {error:?}").into_boxed_str()),
+            }
+        }
+        TypeData::OpenTypePack { fixed, remainder } => {
+            let mut symbolic = false;
+            let mut normalized_fixed = Vec::with_capacity(fixed.len());
+            for &element in fixed.iter() {
+                let result = normalize_type(store, element, context);
+                symbolic |= result.is_symbolic();
+                let Some(element) = result.type_id() else { return result };
+                normalized_fixed.push(element);
+            }
+            let normalized_rem = match remainder {
+                AnonymousTupleRemainder::Typed(t) => {
+                    let result = normalize_type(store, t, context);
+                    symbolic |= result.is_symbolic();
+                    let Some(ty) = result.type_id() else { return result };
+                    AnonymousTupleRemainder::Typed(ty)
+                }
+                rem => rem,
+            };
+            let normalized = store.open_type_pack(normalized_fixed.into_boxed_slice(), normalized_rem).unwrap_or(ty);
+            if symbolic {
+                ProjectionNormalizationResult::Symbolic(normalized)
+            } else {
+                ProjectionNormalizationResult::Normalized(normalized)
+            }
+        }
+        TypeData::OpenLabeledTypePack { fixed, remainder } => {
+            let mut symbolic = false;
+            let mut normalized_fixed = Vec::with_capacity(fixed.len());
+            for element in fixed.iter() {
+                let result = normalize_type(store, element.element, context);
+                symbolic |= result.is_symbolic();
+                let Some(el) = result.type_id() else { return result };
+                normalized_fixed.push(super::store::LabeledTypePackElement {
+                    label: element.label.clone(),
+                    element: el,
+                });
+            }
+            let normalized_rem = match remainder {
+                AnonymousTupleRemainder::Typed(t) => {
+                    let result = normalize_type(store, t, context);
+                    symbolic |= result.is_symbolic();
+                    let Some(ty) = result.type_id() else { return result };
+                    AnonymousTupleRemainder::Typed(ty)
+                }
+                rem => rem,
+            };
+            let normalized = store.open_labeled_type_pack(normalized_fixed.into_boxed_slice(), normalized_rem).unwrap_or(ty);
+            if symbolic {
+                ProjectionNormalizationResult::Symbolic(normalized)
+            } else {
+                ProjectionNormalizationResult::Normalized(normalized)
+            }
+        }
+        TypeData::Pack(pack) => {
+            let mut symbolic = false;
+            let mut normalized_elements = Vec::with_capacity(pack.elements.len());
+            for element in pack.elements.iter() {
+                let result = normalize_type(store, element.ty, context);
+                symbolic |= result.is_symbolic();
+                let Some(ty) = result.type_id() else { return result };
+                normalized_elements.push(super::store::PackTypeElement {
+                    label: element.label.clone(),
+                    ty,
+                });
+            }
+            let pos_rem = match pack.positional_remainder {
+                AnonymousTupleRemainder::Typed(t) => {
+                    let result = normalize_type(store, t, context);
+                    symbolic |= result.is_symbolic();
+                    let Some(ty) = result.type_id() else { return result };
+                    AnonymousTupleRemainder::Typed(ty)
+                }
+                rem => rem,
+            };
+            let lab_rem = match pack.labeled_remainder {
+                AnonymousTupleRemainder::Typed(t) => {
+                    let result = normalize_type(store, t, context);
+                    symbolic |= result.is_symbolic();
+                    let Some(ty) = result.type_id() else { return result };
+                    AnonymousTupleRemainder::Typed(ty)
+                }
+                rem => rem,
+            };
+            let normalized = store.open_pack(normalized_elements.into_boxed_slice(), pos_rem, lab_rem).unwrap_or(ty);
+            if symbolic {
+                ProjectionNormalizationResult::Symbolic(normalized)
+            } else {
+                ProjectionNormalizationResult::Normalized(normalized)
+            }
+        }
+        TypeData::PackFromPacks { positionals, labeled } => {
+            let res_pos = normalize_type(store, positionals, context);
+            let symbolic_pos = res_pos.is_symbolic();
+            let Some(pos) = res_pos.type_id() else { return res_pos };
+            let res_lab = normalize_type(store, labeled, context);
+            let symbolic_lab = res_lab.is_symbolic();
+            let Some(lab) = res_lab.type_id() else { return res_lab };
+            let normalized = store.pack_from_packs(pos, lab).unwrap_or(ty);
+            if symbolic_pos || symbolic_lab {
+                ProjectionNormalizationResult::Symbolic(normalized)
+            } else {
+                ProjectionNormalizationResult::Normalized(normalized)
             }
         }
         TypeData::TypePackConcat(segments) => normalize_pack_concat(store, ty, &segments, true, context),
@@ -1374,7 +1482,10 @@ fn map_tuple_shape(
     for elem in tuple.elements.iter() {
         let mapped = map_structural_payload(store, transform, elem.ty, context)?;
         symbolic |= mapped.symbolic;
-        elements.push(TupleTypeElement { label: elem.label.clone(), ty: mapped.ty });
+        elements.push(TupleTypeElement {
+            label: elem.label.clone(),
+            ty: mapped.ty,
+        });
     }
     let mut tails = [tuple.positional_remainder, tuple.labeled_remainder];
     for tail in &mut tails {
@@ -1387,7 +1498,8 @@ fn map_tuple_shape(
         symbolic |= mapped.symbolic;
         *tail = AnonymousTupleRemainder::Typed(mapped.ty);
     }
-    let ty = store.try_open_tuple(elements.into_boxed_slice(), tails[0], tails[1])
+    let ty = store
+        .try_open_tuple(elements.into_boxed_slice(), tails[0], tails[1])
         .map_err(|error| ProjectionNormalizationResult::InternalFailure(error.to_string().into_boxed_str()))?;
     Ok(MappedPayload { ty, symbolic })
 }
@@ -1444,36 +1556,39 @@ fn normalize_intrinsic_projection(
     }
     let subject_data = if matches!(
         intrinsic,
-        IntrinsicTypeOperation::TuplePositionals | IntrinsicTypeOperation::TupleLabeled
-            | IntrinsicTypeOperation::TupleEntries | IntrinsicTypeOperation::TupleElement
-            | IntrinsicTypeOperation::TupleAt | IntrinsicTypeOperation::TupleMap
+        IntrinsicTypeOperation::TuplePositionals
+            | IntrinsicTypeOperation::TupleLabeled
+            | IntrinsicTypeOperation::TupleEntries
+            | IntrinsicTypeOperation::TupleElement
+            | IntrinsicTypeOperation::TupleAt
+            | IntrinsicTypeOperation::TupleMap
     ) {
         None
     } else {
         match subject {
-        ProjectionSubject::Type(ty) => match store.get(*ty).clone() {
-            TypeData::Tuple(tuple) => Some(TypeData::Tuple(tuple)),
-            TypeData::TupleFromPacks { positionals, labeled } => match (store.get(positionals).clone(), store.get(labeled).clone()) {
-                (TypeData::TypePack(pos), TypeData::LabeledTypePack(lab)) => {
-                    let mut elems = Vec::with_capacity(pos.len() + lab.len());
-                    for p in pos.iter() {
-                        elems.push(TupleTypeElement::unlabeled(*p));
+            ProjectionSubject::Type(ty) => match store.get(*ty).clone() {
+                TypeData::Tuple(tuple) => Some(TypeData::Tuple(tuple)),
+                TypeData::TupleFromPacks { positionals, labeled } => match (store.get(positionals).clone(), store.get(labeled).clone()) {
+                    (TypeData::TypePack(pos), TypeData::LabeledTypePack(lab)) => {
+                        let mut elems = Vec::with_capacity(pos.len() + lab.len());
+                        for p in pos.iter() {
+                            elems.push(TupleTypeElement::unlabeled(*p));
+                        }
+                        for l in lab.iter() {
+                            elems.push(TupleTypeElement::labeled(l.label.clone(), l.element));
+                        }
+                        Some(TypeData::Tuple(TupleType::closed(elems.into_boxed_slice())))
                     }
-                    for l in lab.iter() {
-                        elems.push(TupleTypeElement::labeled(l.label.clone(), l.element));
-                    }
-                    Some(TypeData::Tuple(TupleType::closed(elems.into_boxed_slice())))
-                }
-                _ => Some(TypeData::TupleFromPacks { positionals, labeled }),
+                    _ => Some(TypeData::TupleFromPacks { positionals, labeled }),
+                },
+                TypeData::Unit => Some(TypeData::Tuple(TupleType::closed(Box::new([])))),
+                TypeData::Record(row_id) => Some(TypeData::Record(row_id)),
+                TypeData::TypePack(elems) => Some(TypeData::TypePack(elems)),
+                TypeData::LabeledTypePack(elems) => Some(TypeData::LabeledTypePack(elems)),
+                TypeData::CompleteTypePack { positionals, labeled } => Some(TypeData::CompleteTypePack { positionals, labeled }),
+                _ => None,
             },
-            TypeData::Unit => Some(TypeData::Tuple(TupleType::closed(Box::new([])))),
-            TypeData::Record(row_id) => Some(TypeData::Record(row_id)),
-            TypeData::TypePack(elems) => Some(TypeData::TypePack(elems)),
-            TypeData::LabeledTypePack(elems) => Some(TypeData::LabeledTypePack(elems)),
-            TypeData::CompleteTypePack { positionals, labeled } => Some(TypeData::CompleteTypePack { positionals, labeled }),
-            _ => None,
-        },
-        ProjectionSubject::RecordRow(_) => None,
+            ProjectionSubject::RecordRow(_) => None,
         }
     };
 
@@ -1482,14 +1597,58 @@ fn normalize_intrinsic_projection(
             let ProjectionSubject::Type(receiver) = subject else {
                 return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
             };
+            // Canonical Tuple Self carries its shape through the declaration's
+            // complete-pack binder. Reduce lane projections to the same
+            // TupleFromPacks representation used by native type metadata.
+            if intrinsic != IntrinsicTypeOperation::TupleEntries
+                && let TypeData::SelfType(term) = store.get(*receiver).clone()
+                && let Some(declarations) = mode_declarations(&context.mode)
+                && let Some(signature) = declarations.generic_signature(&term.owner)
+                && let [parameter] = signature.parameters.as_ref()
+            {
+                let data = store.type_parameter(*parameter);
+                if data.kind == super::id::KindId::COMPLETE_TYPE_PACK && data.mode == crate::types::parameter::GenericParameterMode::CompletePack {
+                    let complete = store.parameter_form(*parameter);
+                    let projected = if intrinsic == IntrinsicTypeOperation::TuplePositionals {
+                        store.project_positionals(complete)
+                    } else {
+                        store.project_labeled(complete)
+                    };
+                    if let Ok(projected) = projected {
+                        let empty_positionals = match store.type_pack(Box::new([])) {
+                            Ok(value) => value,
+                            Err(error) => return Some(ProjectionNormalizationResult::InternalFailure(error.to_string().into_boxed_str())),
+                        };
+                        let empty_labeled = match store.labeled_type_pack(Box::new([])) {
+                            Ok(value) => value,
+                            Err(error) => return Some(ProjectionNormalizationResult::InternalFailure(error.to_string().into_boxed_str())),
+                        };
+                        let lanes = if intrinsic == IntrinsicTypeOperation::TuplePositionals {
+                            store.tuple_from_packs(projected, empty_labeled)
+                        } else {
+                            store.tuple_from_packs(empty_positionals, projected)
+                        };
+                        return Some(match lanes {
+                            Ok(value) => normalize_type(store, value, context),
+                            Err(error) => ProjectionNormalizationResult::InternalFailure(error.to_string().into_boxed_str()),
+                        });
+                    }
+                }
+            }
             let members = match store.get(*receiver) {
                 TypeData::Union(members) => members.to_vec(),
                 _ => vec![*receiver],
             };
             let mut results = Vec::with_capacity(members.len());
-            let mut control = super::tuple_calculus::CalculusControl { budget: context.budget, cancel: context.cancel, authority: None };
+            let mut control = super::tuple_calculus::CalculusControl {
+                budget: context.budget,
+                cancel: context.cancel,
+                authority: None,
+            };
             for member in members {
-                if let Err(terminal) = control.step() { return Some(terminal); }
+                if let Err(terminal) = control.step() {
+                    return Some(terminal);
+                }
                 if intrinsic == IntrinsicTypeOperation::TupleEntries {
                     results.push(member);
                     continue;
@@ -1501,7 +1660,11 @@ fn normalize_intrinsic_projection(
                     } else {
                         (shape.labeled_fixed, AnonymousTupleRemainder::None, shape.labeled_tail)
                     };
-                    for _ in fixed { if let Err(terminal) = control.step() { return Some(terminal); } }
+                    for _ in fixed {
+                        if let Err(terminal) = control.step() {
+                            return Some(terminal);
+                        }
+                    }
                     let fixed = fixed.to_vec().into_boxed_slice();
                     results.push(store.open_tuple(fixed, p, l));
                 } else if let TypeData::TupleFromPacks { positionals, labeled } = store.get(member).clone() {
@@ -1530,24 +1693,39 @@ fn normalize_intrinsic_projection(
             let hierarchy = resolver.and_then(|r| r.class_hierarchy());
             let empty_hierarchy = super::relation::MapTypeHierarchy::new();
             let observe = |owner: &crate::identity::DeclarationId, is_enum| {
-                if let Some(resolver) = resolver { resolver.observe_inhabitance_owner(owner, is_enum); }
+                if let Some(resolver) = resolver {
+                    resolver.observe_inhabitance_owner(owner, is_enum);
+                }
             };
             let observe_missing = |owner: &crate::identity::DeclarationId| {
-                if let Some(resolver) = resolver { resolver.observe_missing_inhabitance_owner(owner); }
+                if let Some(resolver) = resolver {
+                    resolver.observe_missing_inhabitance_owner(owner);
+                }
             };
             let mode_hierarchy = match &context.mode {
                 ProjectionNormalizationMode::Exact { hierarchy, .. } | ProjectionNormalizationMode::Generic { hierarchy, .. } => Some(*hierarchy),
                 _ => None,
             };
-            let authority = (resolver.is_some() || context.inhabitance_tables.is_some()).then(|| mode_declarations(&context.mode)).flatten().map(|declarations| tuple_calculus::InhabitanceAuthority {
-                declarations,
-                hierarchy: hierarchy.as_deref().map(|h| h as &dyn super::relation::TypeHierarchy).or(mode_hierarchy).unwrap_or(&empty_hierarchy),
-                enums: enums.as_deref().or(context.inhabitance_tables.map(|(_, e)| e)),
-                data: data.as_deref().or(context.inhabitance_tables.map(|(d, _)| d)),
-                observe: &observe,
-                observe_missing: Some(&observe_missing),
-            });
-            let mut control = CalculusControl { budget: context.budget, cancel: context.cancel, authority };
+            let authority = (resolver.is_some() || context.inhabitance_tables.is_some())
+                .then(|| mode_declarations(&context.mode))
+                .flatten()
+                .map(|declarations| tuple_calculus::InhabitanceAuthority {
+                    declarations,
+                    hierarchy: hierarchy
+                        .as_deref()
+                        .map(|h| h as &dyn super::relation::TypeHierarchy)
+                        .or(mode_hierarchy)
+                        .unwrap_or(&empty_hierarchy),
+                    enums: enums.as_deref().or(context.inhabitance_tables.map(|(_, e)| e)),
+                    data: data.as_deref().or(context.inhabitance_tables.map(|(d, _)| d)),
+                    observe: &observe,
+                    observe_missing: Some(&observe_missing),
+                });
+            let mut control = CalculusControl {
+                budget: context.budget,
+                cancel: context.cancel,
+                authority,
+            };
             let result = if intrinsic == IntrinsicTypeOperation::TupleAt {
                 let Some(TypeMemberArgument::Type(arg)) = arguments.first() else {
                     return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));

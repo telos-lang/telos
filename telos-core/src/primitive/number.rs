@@ -52,15 +52,15 @@ impl<'a> BorrowedInt<'a> {
         match (self, other) {
             (Self::Small(a), Self::Small(b)) => a.cmp(&b),
             (Self::Large(a), Self::Large(b)) => a.cmp(b),
-            (Self::Large(a), Self::Small(b)) => large_small(a,b),
-            (Self::Small(a), Self::Large(b)) => large_small(b,a).reverse(),
+            (Self::Large(a), Self::Small(b)) => large_small(a, b),
+            (Self::Small(a), Self::Large(b)) => large_small(b, a).reverse(),
         }
     }
 }
 
 #[inline]
 pub(crate) fn borrowed_int_compare(vm: &VM, a: Value, b: Value) -> Option<std::cmp::Ordering> {
-    Some(BorrowedInt::from_value(vm,a)?.compare(BorrowedInt::from_value(vm,b)?))
+    Some(BorrowedInt::from_value(vm, a)?.compare(BorrowedInt::from_value(vm, b)?))
 }
 
 /// Shared arbitrary-precision arithmetic operation. Both normal native
@@ -75,9 +75,9 @@ pub(crate) enum IntBinaryOp {
 impl IntBinaryOp {
     fn immediate(self, vm: &mut VM, a: i64, b: i64) -> PhResult<Value> {
         match self {
-            Self::Add => int_add_i64_kernel(vm,a,b),
-            Self::Sub => int_sub_i64_kernel(vm,a,b),
-            Self::Mul => int_mul_i64_kernel(vm,a,b),
+            Self::Add => int_add_i64_kernel(vm, a, b),
+            Self::Sub => int_sub_i64_kernel(vm, a, b),
+            Self::Mul => int_mul_i64_kernel(vm, a, b),
         }
     }
 }
@@ -89,35 +89,38 @@ impl IntBinaryOp {
 #[inline(never)]
 pub(crate) fn borrowed_int_arithmetic(vm: &mut VM, lhs: Value, rhs: Value, op: IntBinaryOp) -> Option<PhResult<Value>> {
     use BorrowedInt::{Large, Small};
-    use IntBinaryOp::{Add, Sub, Mul};
+    use IntBinaryOp::{Add, Mul, Sub};
     let limit = integer_bit_limit(vm);
     let exact = {
-        let a = BorrowedInt::from_value(vm,lhs)?;
-        let b = BorrowedInt::from_value(vm,rhs)?;
-        match (op,a,b) {
-            (_,Small(a),Small(b)) => return Some(op.immediate(vm,a,b)),
-            (Add,Large(a),Large(b)) => telos_type_meta::int_kernel::add(a,b,limit),
-            (Sub,Large(a),Large(b)) => telos_type_meta::int_kernel::subtract(a,b,limit),
-            (Mul,Large(a),Large(b)) => telos_type_meta::int_kernel::multiply(a,b,limit),
+        let a = BorrowedInt::from_value(vm, lhs)?;
+        let b = BorrowedInt::from_value(vm, rhs)?;
+        match (op, a, b) {
+            (_, Small(a), Small(b)) => return Some(op.immediate(vm, a, b)),
+            (Add, Large(a), Large(b)) => telos_type_meta::int_kernel::add(a, b, limit),
+            (Sub, Large(a), Large(b)) => telos_type_meta::int_kernel::subtract(a, b, limit),
+            (Mul, Large(a), Large(b)) => telos_type_meta::int_kernel::multiply(a, b, limit),
             // Scalar operators create the result buffer directly. num-bigint
             // may copy a borrowed magnitude into that buffer, but does not
             // need an owned BigInt merely to represent the immediate operand.
-            (op,a,b) => {
-                let result = match (op,a,b) {
-                    (Add,Large(a),Small(b)) => a + b,
-                    (Add,Small(a),Large(b)) => a + b,
-                    (Sub,Large(a),Small(b)) => a - b,
-                    (Sub,Small(a),Large(b)) => a - b,
-                    (Mul,Large(a),Small(b)) => a * b,
-                    (Mul,Small(a),Large(b)) => a * b,
+            (op, a, b) => {
+                let result = match (op, a, b) {
+                    (Add, Large(a), Small(b)) => a + b,
+                    (Add, Small(a), Large(b)) => a + b,
+                    (Sub, Large(a), Small(b)) => a - b,
+                    (Sub, Small(a), Large(b)) => a - b,
+                    (Mul, Large(a), Small(b)) => a * b,
+                    (Mul, Small(a), Large(b)) => a * b,
                     _ => unreachable!("large/mixed Int arithmetic"),
                 };
-                telos_type_meta::int_kernel::check_bit_limit(&result,limit).map(|()| result)
+                telos_type_meta::int_kernel::check_bit_limit(&result, limit).map(|()| result)
             }
         }
     };
-    Some(exact.map_err(|error| raise_int_kernel_error(error,vm))
-        .map(|result| normalize_bigint(result,&mut vm.heap)))
+    Some(
+        exact
+            .map_err(|error| raise_int_kernel_error(error, vm))
+            .map(|result| normalize_bigint(result, &mut vm.heap)),
+    )
 }
 
 fn extract_int(val: &Value, vm: &VM) -> Option<BigInt> {
@@ -176,7 +179,7 @@ fn compare_integer_to_float(integer: &BigInt, float: f64) -> Option<std::cmp::Or
 /// Mixed comparisons treat every finite float as its exact dyadic value. The
 /// `None` result represents the unordered result required for NaN operands.
 fn exact_compare(a: &Value, b: &Value, vm: &VM) -> PhResult<Option<std::cmp::Ordering>> {
-    if let Some(order) = borrowed_int_compare(vm,*a,*b) {
+    if let Some(order) = borrowed_int_compare(vm, *a, *b) {
         return Ok(Some(order));
     }
     let a = expect_number_big_or_float(a, vm)?;
@@ -190,7 +193,7 @@ fn exact_compare(a: &Value, b: &Value, vm: &VM) -> PhResult<Option<std::cmp::Ord
 }
 
 fn is_number(value: &Value, vm: &VM) -> bool {
-    BorrowedInt::from_value(vm,*value).is_some() || value.as_float().is_some()
+    BorrowedInt::from_value(vm, *value).is_some() || value.as_float().is_some()
 }
 
 fn promote_pair(a: &Value, b: &Value, vm: &VM) -> PhResult<PromotedPair> {
@@ -519,10 +522,10 @@ pub(crate) fn int_mul_i64_kernel(vm: &mut VM, a: i64, b: i64) -> PhResult<Value>
     runtime_intrinsic = NumberAdd
 )]
 pub fn number_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    if let Some((a,b)) = Value::as_raw_int_pair(*receiver,args[0]) {
-        return int_add_i64_kernel(vm,a,b);
+    if let Some((a, b)) = Value::as_raw_int_pair(*receiver, args[0]) {
+        return int_add_i64_kernel(vm, a, b);
     }
-    if let Some(result) = borrowed_int_arithmetic(vm,*receiver,args[0],IntBinaryOp::Add) {
+    if let Some(result) = borrowed_int_arithmetic(vm, *receiver, args[0], IntBinaryOp::Add) {
         return result;
     }
     let Some(pair) = cooperative_pair(receiver, &args[0], vm)? else {
@@ -558,10 +561,10 @@ pub fn number_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
     runtime_intrinsic = NumberSub
 )]
 pub fn number_sub(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    if let Some((a,b)) = Value::as_raw_int_pair(*receiver,args[0]) {
-        return int_sub_i64_kernel(vm,a,b);
+    if let Some((a, b)) = Value::as_raw_int_pair(*receiver, args[0]) {
+        return int_sub_i64_kernel(vm, a, b);
     }
-    if let Some(result) = borrowed_int_arithmetic(vm,*receiver,args[0],IntBinaryOp::Sub) {
+    if let Some(result) = borrowed_int_arithmetic(vm, *receiver, args[0], IntBinaryOp::Sub) {
         return result;
     }
     let Some(pair) = cooperative_pair(receiver, &args[0], vm)? else {
@@ -597,10 +600,10 @@ pub fn number_sub(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
     runtime_intrinsic = NumberMul
 )]
 pub fn number_mul(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    if let Some((a,b)) = Value::as_raw_int_pair(*receiver,args[0]) {
-        return int_mul_i64_kernel(vm,a,b);
+    if let Some((a, b)) = Value::as_raw_int_pair(*receiver, args[0]) {
+        return int_mul_i64_kernel(vm, a, b);
     }
-    if let Some(result) = borrowed_int_arithmetic(vm,*receiver,args[0],IntBinaryOp::Mul) {
+    if let Some(result) = borrowed_int_arithmetic(vm, *receiver, args[0], IntBinaryOp::Mul) {
         return result;
     }
     let Some(pair) = cooperative_pair(receiver, &args[0], vm)? else {
@@ -647,18 +650,19 @@ pub fn number_div(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
 /// Immediate quotient kernel shared by native and RIF execution.
 #[inline]
 pub(crate) fn int_floor_div_i64_kernel(vm: &mut VM, a: i64, b: i64) -> PhResult<Value> {
-    let (q, _) = telos_type_meta::int_kernel::floor_divide_remainder_i64(a,b,integer_bit_limit(vm))
-        .map_err(|error| raise_int_kernel_error(error,vm))?;
-    if let Ok(small) = i64::try_from(q) { Ok(Value::int(small)) }
-    else { promote_i128_integer_result(vm,q) }
+    let (q, _) = telos_type_meta::int_kernel::floor_divide_remainder_i64(a, b, integer_bit_limit(vm)).map_err(|error| raise_int_kernel_error(error, vm))?;
+    if let Ok(small) = i64::try_from(q) {
+        Ok(Value::int(small))
+    } else {
+        promote_i128_integer_result(vm, q)
+    }
 }
 
 /// Immediate remainder kernel. Check the quotient limit even when discarded,
 /// without allocating the quotient's LargeInt representation.
 #[inline]
 pub(crate) fn int_mod_i64_kernel(vm: &mut VM, a: i64, b: i64) -> PhResult<Value> {
-    let (_,r) = telos_type_meta::int_kernel::floor_divide_remainder_i64(a,b,integer_bit_limit(vm))
-        .map_err(|error| raise_int_kernel_error(error,vm))?;
+    let (_, r) = telos_type_meta::int_kernel::floor_divide_remainder_i64(a, b, integer_bit_limit(vm)).map_err(|error| raise_int_kernel_error(error, vm))?;
     Ok(Value::int(r))
 }
 
@@ -683,7 +687,9 @@ pub(crate) fn int_mod_i64_kernel(vm: &mut VM, a: i64, b: i64) -> PhResult<Value>
     effects = pure
 )]
 pub fn number_floor_div(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    if let Some((a,b)) = Value::as_raw_int_pair(*receiver,args[0]) { return int_floor_div_i64_kernel(vm,a,b); }
+    if let Some((a, b)) = Value::as_raw_int_pair(*receiver, args[0]) {
+        return int_floor_div_i64_kernel(vm, a, b);
+    }
     let left = expect_number_big_or_float(receiver, vm)?;
     let right = expect_number_big_or_float(&args[0], vm)?;
     match (left, right) {
@@ -744,7 +750,9 @@ pub fn number_floor_div(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResu
     effects = pure
 )]
 pub fn number_mod(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    if let Some((a,b)) = Value::as_raw_int_pair(*receiver,args[0]) { return int_mod_i64_kernel(vm,a,b); }
+    if let Some((a, b)) = Value::as_raw_int_pair(*receiver, args[0]) {
+        return int_mod_i64_kernel(vm, a, b);
+    }
     let left = expect_number_big_or_float(receiver, vm)?;
     let right = expect_number_big_or_float(&args[0], vm)?;
     match (left, right) {
@@ -1045,7 +1053,11 @@ mod tests {
                     let big_a = BigInt::from(a);
                     let big_b = BigInt::from(b);
 
-                    let cases: [(&str, fn(&mut VM, i64, i64) -> crate::error::PhResult<Value>, fn(&BigInt, &BigInt, usize) -> Result<BigInt, telos_type_meta::int_kernel::IntKernelError>); 3] = [
+                    let cases: [(
+                        &str,
+                        fn(&mut VM, i64, i64) -> crate::error::PhResult<Value>,
+                        fn(&BigInt, &BigInt, usize) -> Result<BigInt, telos_type_meta::int_kernel::IntKernelError>,
+                    ); 3] = [
                         ("mul", int_mul_i64_kernel, telos_type_meta::int_kernel::multiply),
                         ("add", int_add_i64_kernel, telos_type_meta::int_kernel::add),
                         ("sub", int_sub_i64_kernel, telos_type_meta::int_kernel::subtract),
@@ -1103,7 +1115,8 @@ mod tests {
 /// Shared canonical result publication, independent of selector lookup.
 #[inline]
 pub(crate) fn ordering_result(vm: &VM, order: Option<std::cmp::Ordering>) -> PhResult<Value> {
-    vm.adt_registry.canonical_ordering_value(order)
+    vm.adt_registry
+        .canonical_ordering_value(order)
         .ok_or_else(|| RuntimeError::Internal("canonical Ordering singletons unavailable".into()).into())
 }
 

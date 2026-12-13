@@ -307,26 +307,44 @@ impl<'input> Lexer<'input> {
                 while self.peek_at(0).is_some_and(|b| b.is_ascii_digit()) {
                     self.pos += 1;
                 }
-                if (self.pos - start > 1 && self.bytes[start] == b'0')
-                    || self.peek_at(0).is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
-                {
+                if (self.pos - start > 1 && self.bytes[start] == b'0') || self.peek_at(0).is_some_and(|b| b.is_ascii_alphabetic() || b == b'_') {
                     return Err(LexicalError::NumericLiteral(start..self.pos));
                 }
-                Ok(Token::Int { digits: self.input[start..self.pos].to_owned(), radix: 10 })
+                Ok(Token::Int {
+                    digits: self.input[start..self.pos].to_owned(),
+                    radix: 10,
+                })
             }
             b'0'..=b'9' => self.scan_number(),
             b'.' if matches!(self.peek_at(1), Some(b'0'..=b'9'))
                 && self.pos == self.last_end
-                && matches!(self.last_significant.as_ref(), Some(
-                    Token::Identifier(_) | Token::FieldIdentifier(_) | Token::SelfKw | Token::Super
-                    | Token::True | Token::False | Token::String(_) | Token::Char(_) | Token::StringInterp(_)
-                    | Token::Int { .. } | Token::Float(_) | Token::Imaginary { .. } | Token::NumericSuffix { .. }
-                    | Token::QuotedSymbol(_) | Token::RParen | Token::RBracket | Token::RBrace
-                )) => {
-                    self.pos += 1;
-                    self.ordinal_start = Some(self.pos);
-                    Ok(Token::Dot)
-                }
+                && matches!(
+                    self.last_significant.as_ref(),
+                    Some(
+                        Token::Identifier(_)
+                            | Token::FieldIdentifier(_)
+                            | Token::SelfKw
+                            | Token::Super
+                            | Token::True
+                            | Token::False
+                            | Token::String(_)
+                            | Token::Char(_)
+                            | Token::StringInterp(_)
+                            | Token::Int { .. }
+                            | Token::Float(_)
+                            | Token::Imaginary { .. }
+                            | Token::NumericSuffix { .. }
+                            | Token::QuotedSymbol(_)
+                            | Token::RParen
+                            | Token::RBracket
+                            | Token::RBrace
+                    )
+                ) =>
+            {
+                self.pos += 1;
+                self.ordinal_start = Some(self.pos);
+                Ok(Token::Dot)
+            }
             b'.' if matches!(self.peek_at(1), Some(b'0'..=b'9')) => self.scan_number(),
             b'a'..=b'z' | b'A'..=b'Z' | b'_' => self.scan_identifier(),
             // `#{` is reserved for Set literals; Records use bare braces.

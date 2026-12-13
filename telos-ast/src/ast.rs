@@ -250,17 +250,27 @@ pub struct ModuleHeaderConstruction {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ModuleHeaderArgument {
-    Literal { value: MetadataLiteral, range: SourceRange },
+    Literal {
+        value: MetadataLiteral,
+        range: SourceRange,
+    },
     /// Preserve the radix for typed numeric arguments (legacy inert metadata
     /// intentionally retains its historical representation).
-    Integer { digits: String, radix: u32, range: SourceRange },
+    Integer {
+        digits: String,
+        radix: u32,
+        range: SourceRange,
+    },
     NumericSuffix {
         coefficient: ImaginaryCoefficient,
         coefficient_range: SourceRange,
         suffix: PathSegment,
         range: SourceRange,
     },
-    Call { construction: Box<ModuleHeaderConstruction>, range: SourceRange },
+    Call {
+        construction: Box<ModuleHeaderConstruction>,
+        range: SourceRange,
+    },
 }
 
 /// Inert literal value in a module/package header attribute.

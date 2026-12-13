@@ -639,14 +639,10 @@ pub fn term_has_row_variables(term: &InferenceTerm) -> bool {
                 })
         }
         InferenceTerm::TypePack(elements) => elements.iter().any(term_has_row_variables),
-        InferenceTerm::OpenTypePack { fixed, remainder } => {
-            fixed.iter().any(term_has_row_variables)
-                || remainder.term().is_some_and(term_has_row_variables)
-        }
+        InferenceTerm::OpenTypePack { fixed, remainder } => fixed.iter().any(term_has_row_variables) || remainder.term().is_some_and(term_has_row_variables),
         InferenceTerm::LabeledTypePack(elements) => elements.iter().any(|elem| term_has_row_variables(&elem.term)),
         InferenceTerm::OpenLabeledTypePack { fixed, remainder } => {
-            fixed.iter().any(|elem| term_has_row_variables(&elem.term))
-                || remainder.term().is_some_and(term_has_row_variables)
+            fixed.iter().any(|elem| term_has_row_variables(&elem.term)) || remainder.term().is_some_and(term_has_row_variables)
         }
         InferenceTerm::CompleteTypePack { positionals, labeled } => term_has_row_variables(positionals) || term_has_row_variables(labeled),
         InferenceTerm::TypePackConcat(segments) | InferenceTerm::LabeledTypePackConcat(segments) => segments.iter().any(term_has_row_variables),
@@ -840,7 +836,6 @@ fn row_proof_state(
     proof
 }
 
-
 fn bind_fixed_argument(instantiation: &mut GenericInstantiation, parameter: TypeParameterId, argument: StaticArgument) {
     match argument {
         StaticArgument::Term(ty) => instantiation.bind_type(parameter, ty),
@@ -1021,9 +1016,7 @@ impl GenericApplicationSession {
             .filter_map(|(&parameter, binding)| match binding {
                 GenericInferenceBinding::Type(variable) => Some((parameter, InferenceTerm::Var(*variable))),
                 GenericInferenceBinding::FixedArgument(StaticArgument::Term(ty)) => Some((parameter, InferenceTerm::Canonical(*ty))),
-                GenericInferenceBinding::FixedArgument(_)
-                | GenericInferenceBinding::RecordRow(_)
-                | GenericInferenceBinding::UntrackedType => None,
+                GenericInferenceBinding::FixedArgument(_) | GenericInferenceBinding::RecordRow(_) | GenericInferenceBinding::UntrackedType => None,
             })
             .collect()
     }

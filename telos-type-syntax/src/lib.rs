@@ -11,10 +11,21 @@ pub enum TypeExpr {
     Named(String),
     Universe(String),
     Parameter(String),
-    Applied { origin: Box<TypeExpr>, arguments: Vec<TypeExpr> },
+    Applied {
+        origin: Box<TypeExpr>,
+        arguments: Vec<TypeExpr>,
+    },
+    Member {
+        subject: Box<TypeExpr>,
+        name: String,
+    },
     Union(Vec<TypeExpr>),
     Tuple(Box<ParameterTuple>),
     OpenCompletePack(Box<TypeExpr>),
+    OpenTuple {
+        positional_rest: Option<Box<TypeExpr>>,
+        labeled_rest: Option<Box<TypeExpr>>,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Hash)]
@@ -84,6 +95,7 @@ enum Token {
     Dot,
     Comma,
     Colon,
+    DoubleColon,
     Pipe,
     Arrow,
     EqEq,
@@ -92,6 +104,8 @@ enum Token {
     RParen,
     LAngle,
     RAngle,
+    Star,
+    StarStar,
     StarStarStar,
     Ellipsis,
     Eof,
@@ -152,7 +166,14 @@ impl<'a> Lexer<'a> {
                 }
             }
             ',' => Ok(Token::Comma),
-            ':' => Ok(Token::Colon),
+            ':' => {
+                if self.peek() == Some(':') {
+                    self.next();
+                    Ok(Token::DoubleColon)
+                } else {
+                    Ok(Token::Colon)
+                }
+            }
             '=' => {
                 if self.peek() == Some('=') {
                     self.next();
@@ -180,10 +201,10 @@ impl<'a> Lexer<'a> {
                         self.next();
                         Ok(Token::StarStarStar)
                     } else {
-                        Err(TypeSyntaxError::Invalid("expected '***' for open complete pack".into()))
+                        Ok(Token::StarStar)
                     }
                 } else {
-                    Err(TypeSyntaxError::UnexpectedChar('*'))
+                    Ok(Token::Star)
                 }
             }
             '-' => {
@@ -249,6 +270,7 @@ impl<'a> Parser<'a> {
                     Token::Dot => "'.'",
                     Token::Comma => "','",
                     Token::Colon => "':'",
+                    Token::DoubleColon => "'::'",
                     Token::Pipe => "'|'",
                     Token::Arrow => "'->'",
                     Token::EqEq => "'=='",
@@ -257,6 +279,8 @@ impl<'a> Parser<'a> {
                     Token::RParen => "')'",
                     Token::LAngle => "'<'",
                     Token::RAngle => "'>'",
+                    Token::Star => "'*'",
+                    Token::StarStar => "'**'",
                     Token::StarStarStar => "'***'",
                     Token::Ellipsis => "'...'",
                     Token::Eof => "end of input",
@@ -294,7 +318,7 @@ impl<'a> Parser<'a> {
         match self.peek() {
             Token::SelfKw => {
                 self.advance()?;
-                Ok(TypeExpr::SelfType)
+                self.parse_member_chain(TypeExpr::SelfType)
             }
             Token::Never => {
                 self.advance()?;
@@ -314,16 +338,50 @@ impl<'a> Parser<'a> {
                     });
                 };
                 let origin = TypeExpr::Universe(name);
-                self.parse_optional_type_args(origin)
+                let origin = self.parse_optional_type_args(origin)?;
+                self.parse_member_chain(origin)
             }
             Token::Ident(name) => {
                 let name = name.clone();
                 self.advance()?;
                 let origin = TypeExpr::Named(name);
-                self.parse_optional_type_args(origin)
+                let origin = self.parse_optional_type_args(origin)?;
+                self.parse_member_chain(origin)
             }
             Token::LParen => {
                 self.advance()?;
+                if matches!(self.peek(), Token::Star | Token::StarStar) {
+                    let mut positional_rest = None;
+                    let mut labeled_rest = None;
+                    while self.peek() != &Token::RParen && self.peek() != &Token::Eof {
+                        match self.advance()? {
+                            Token::Star => {
+                                self.expect(Token::Colon)?;
+                                let ty = self.parse_type()?;
+                                if positional_rest.replace(Box::new(ty)).is_some() {
+                                    return Err(TypeSyntaxError::Invalid("duplicate '*:' remainder in open tuple".into()));
+                                }
+                            }
+                            Token::StarStar => {
+                                self.expect(Token::Colon)?;
+                                let ty = self.parse_type()?;
+                                if labeled_rest.replace(Box::new(ty)).is_some() {
+                                    return Err(TypeSyntaxError::Invalid("duplicate '**:' remainder in open tuple".into()));
+                                }
+                            }
+                            other => {
+                                return Err(TypeSyntaxError::Invalid(format!("unexpected token in open tuple type: {other:?}")));
+                            }
+                        }
+                        if self.peek() == &Token::Comma {
+                            self.advance()?;
+                        } else {
+                            break;
+                        }
+                    }
+                    self.expect(Token::RParen)?;
+                    return Ok(TypeExpr::OpenTuple { positional_rest, labeled_rest });
+                }
                 let tuple = self.parse_tuple_body()?;
                 self.expect(Token::RParen)?;
                 Ok(TypeExpr::Tuple(Box::new(tuple)))
@@ -331,6 +389,23 @@ impl<'a> Parser<'a> {
             Token::Eof => Err(TypeSyntaxError::UnexpectedEof),
             other => Err(TypeSyntaxError::Invalid(format!("unexpected token in type expression: {other:?}"))),
         }
+    }
+
+    fn parse_member_chain(&mut self, mut subject: TypeExpr) -> Result<TypeExpr, TypeSyntaxError> {
+        while self.peek() == &Token::DoubleColon {
+            self.advance()?;
+            let Token::Ident(name) = self.advance()? else {
+                return Err(TypeSyntaxError::Expected {
+                    expected: "type member name after '::'",
+                    found: format!("{:?}", self.current),
+                });
+            };
+            subject = TypeExpr::Member {
+                subject: Box::new(subject),
+                name,
+            };
+        }
+        Ok(subject)
     }
 
     fn parse_optional_type_args(&mut self, origin: TypeExpr) -> Result<TypeExpr, TypeSyntaxError> {
@@ -558,6 +633,7 @@ impl fmt::Display for TypeExpr {
                 }
                 write!(f, ">")
             }
+            TypeExpr::Member { subject, name } => write!(f, "{subject}::{name}"),
             TypeExpr::Union(alts) => {
                 for (i, alt) in alts.iter().enumerate() {
                     if i > 0 {
@@ -569,6 +645,19 @@ impl fmt::Display for TypeExpr {
             }
             TypeExpr::Tuple(tuple) => write!(f, "{tuple}"),
             TypeExpr::OpenCompletePack(elem) => write!(f, "Pack<***: {elem}>"),
+            TypeExpr::OpenTuple { positional_rest, labeled_rest } => {
+                write!(f, "(")?;
+                if let Some(pos) = positional_rest {
+                    write!(f, "*: {pos}")?;
+                    if labeled_rest.is_some() {
+                        write!(f, ", ")?;
+                    }
+                }
+                if let Some(lab) = labeled_rest {
+                    write!(f, "**: {lab}")?;
+                }
+                write!(f, ")")
+            }
         }
     }
 }
@@ -648,6 +737,17 @@ mod tests {
     fn test_parse_basic_types() {
         assert_eq!(parse_type_expr("Object").unwrap(), TypeExpr::Named("Object".into()));
         assert_eq!(parse_type_expr("Self").unwrap(), TypeExpr::SelfType);
+        assert_eq!(
+            parse_type_expr("Self::Labeled::Element").unwrap(),
+            TypeExpr::Member {
+                subject: Box::new(TypeExpr::Member {
+                    subject: Box::new(TypeExpr::SelfType),
+                    name: "Labeled".into(),
+                }),
+                name: "Element".into(),
+            }
+        );
+        assert_eq!(parse_type_expr("Self::Labeled::Element").unwrap().to_string(), "Self::Labeled::Element");
         assert_eq!(parse_type_expr("Never").unwrap(), TypeExpr::Never);
         assert_eq!(parse_type_expr("Unknown").unwrap(), TypeExpr::Unknown);
         assert_eq!(

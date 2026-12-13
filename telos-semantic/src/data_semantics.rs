@@ -458,12 +458,17 @@ fn data_specialization_instantiation(
             let kind = parameter_data.kind;
             if let Some(classifier) = parameter_data.value_classifier {
                 let classifier = crate::types::instantiation::materialize_type(
-                    store, classifier, &instantiation,
+                    store,
+                    classifier,
+                    &instantiation,
                     crate::types::instantiation::RowMaterializationMode::PreserveUnboundStableTail,
                 )?;
                 if matches!(argument, StaticArgument::RecordRow(_) | StaticArgument::DynamicType)
                     || matches!(argument, StaticArgument::Value(value) if store.value_data(value).is_none())
-                    || matches!(crate::types::fits::argument_fits(store, &crate::types::fits::NoHierarchy, argument, classifier), crate::types::fits::Fit::No(_))
+                    || matches!(
+                        crate::types::fits::argument_fits(store, &crate::types::fits::NoHierarchy, argument, classifier),
+                        crate::types::fits::Fit::No(_)
+                    )
                 {
                     return Err(DataProductShapeMaterializationError::GenericArgumentDomain);
                 }
@@ -481,8 +486,10 @@ fn data_specialization_instantiation(
                         instantiation.bind_row(parameter, row);
                     }
                 }
-                StaticArgument::Term(ty) if kind == store.kind_of(ty)
-                    && !matches!(store.get(ty), TypeData::Parameter(id) if store.type_parameter(*id).value_classifier.is_some()) => {
+                StaticArgument::Term(ty)
+                    if kind == store.kind_of(ty)
+                        && !matches!(store.get(ty), TypeData::Parameter(id) if store.type_parameter(*id).value_classifier.is_some()) =>
+                {
                     instantiation.bind_type(parameter, ty);
                 }
                 _ => return Err(DataProductShapeMaterializationError::GenericArgumentDomain),

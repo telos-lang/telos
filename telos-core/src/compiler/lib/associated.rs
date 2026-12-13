@@ -155,7 +155,7 @@ impl<'vm> Compiler<'vm> {
             .ok_or(CompilerError::CallableReferenceNotLoweredYet(expr.range))?;
 
         match spec {
-            CallableReferenceLoweringSpec::MakeAssumedFamily { invocation } => {
+            CallableReferenceLoweringSpec::MakeAssumedFamily { invocation, result_type } => {
                 let CallableReferenceTarget::Bound { receiver, .. } = &expr.target else {
                     return Err(CompilerError::CallableReferenceNotLoweredYet(expr.range));
                 };
@@ -174,8 +174,18 @@ impl<'vm> Compiler<'vm> {
                     .executable_semantics
                     .add_trait_requirement_invocation(invocation, expr.range)?;
                 self.emit(Bytecode::MakeAssumedFamily(index), expr.range);
+                if let Some(result_type) = result_type {
+                    let type_index = self
+                        .functions
+                        .last_mut()
+                        .unwrap()
+                        .chunk
+                        .executable_semantics
+                        .add_exact_value_type(result_type, expr.range)?;
+                    self.emit(Bytecode::RetainRuntimeType(type_index), expr.range);
+                }
             }
-            CallableReferenceLoweringSpec::MakeExistentialFamily { invocation } => {
+            CallableReferenceLoweringSpec::MakeExistentialFamily { invocation, result_type } => {
                 let CallableReferenceTarget::Bound { receiver, .. } = &expr.target else {
                     return Err(CompilerError::CallableReferenceNotLoweredYet(expr.range));
                 };
@@ -188,9 +198,20 @@ impl<'vm> Compiler<'vm> {
                     .executable_semantics
                     .add_existential_requirement_invocation(invocation, expr.range)?;
                 self.emit(Bytecode::MakeExistentialFamily(index), expr.range);
+                if let Some(result_type) = result_type {
+                    let type_index = self
+                        .functions
+                        .last_mut()
+                        .unwrap()
+                        .chunk
+                        .executable_semantics
+                        .add_exact_value_type(result_type, expr.range)?;
+                    self.emit(Bytecode::RetainRuntimeType(type_index), expr.range);
+                }
             }
             CallableReferenceLoweringSpec::MakeBoundFamily {
                 spec,
+                result_type,
                 conditional_members,
                 admitted_members,
                 trait_invocation,
@@ -221,6 +242,16 @@ impl<'vm> Compiler<'vm> {
                     // ABI compatibility; runtime constructs a live trait-backed
                     // `Object::Family` capability, not a frozen `BoundMethod`.
                     self.emit(Bytecode::MakeTraitBoundMethod(target_idx), expr.range);
+                    if let Some(result_type) = result_type {
+                        let type_index = self
+                            .functions
+                            .last_mut()
+                            .unwrap()
+                            .chunk
+                            .executable_semantics
+                            .add_exact_value_type(result_type, expr.range)?;
+                        self.emit(Bytecode::RetainRuntimeType(type_index), expr.range);
+                    }
                     return Ok(());
                 }
                 let class_side_pattern = admitted_members.iter().any(|member| member.callable.side.is_class())
@@ -303,6 +334,16 @@ impl<'vm> Compiler<'vm> {
                         },
                         expr.range,
                     );
+                }
+                if let Some(result_type) = result_type {
+                    let type_index = self
+                        .functions
+                        .last_mut()
+                        .unwrap()
+                        .chunk
+                        .executable_semantics
+                        .add_exact_value_type(result_type, expr.range)?;
+                    self.emit(Bytecode::RetainRuntimeType(type_index), expr.range);
                 }
             }
             CallableReferenceLoweringSpec::MakeUnboundFamily {

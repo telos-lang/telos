@@ -168,11 +168,11 @@ impl Value for Subject {}
 /// preceding source coordinates so range changes cannot explain rechecks.
 #[test]
 fn ordinary_trait_dispatch_observes_negative_and_competing_candidate_buckets() {
+    use telos_common::selector::Selector;
     use telos_semantic::diagnostic::DiagnosticCode;
     use telos_semantic::identity::DeclarationId;
-    use telos_semantic::trait_dispatch::{TraitDispatchBucketKey, TraitDispatchTargetFamily};
-    use telos_common::selector::Selector;
     use telos_semantic::identity::DispatchSide;
+    use telos_semantic::trait_dispatch::{TraitDispatchBucketKey, TraitDispatchTargetFamily};
     let module = module_id();
     let base = r#"
 trait First { tag -> String { "first" } }
@@ -187,26 +187,66 @@ class Caller { read(_ user: Subject) -> String { user.tag } }
     let mut session = SemanticWorkspaceSession::new();
     let bucket = QueryKey::TraitDispatchBucket(TraitDispatchBucketKey {
         target_family: TraitDispatchTargetFamily::Declaration(DeclarationId::new(module.clone(), "Subject".into())),
-        selector: Selector::getter("tag").unwrap(), side: DispatchSide::Instance,
+        selector: Selector::getter("tag").unwrap(),
+        side: DispatchSide::Instance,
     });
     let mut prior = None;
     for (index, source) in [base, &unrelated, &one, &two, &one, &unrelated].into_iter().enumerate() {
         let revision = index as u64 + 1;
-        let update = session.update(single_module_input(module.clone(), source, revision)).expect("incremental dispatch update");
-        let cold = SemanticWorkspaceSession::new().update(single_module_input(module.clone(), source, revision)).expect("cold dispatch update");
+        let update = session
+            .update(single_module_input(module.clone(), source, revision))
+            .expect("incremental dispatch update");
+        let cold = SemanticWorkspaceSession::new()
+            .update(single_module_input(module.clone(), source, revision))
+            .expect("cold dispatch update");
         let owner = DeclarationId::new(module.clone(), "Caller".into());
-        let callable = update.snapshot.callable_analyses.keys().find(|id| id.try_declaration_owner() == Some(&owner) && id.selector.encode() == "read(_)").expect("caller");
+        let callable = update
+            .snapshot
+            .callable_analyses
+            .keys()
+            .find(|id| id.try_declaration_owner() == Some(&owner) && id.selector.encode() == "read(_)")
+            .expect("caller");
         let body = QueryKey::CallableBody(callable.clone());
-        let fp = session.db().ready_product_fingerprint(&bucket).expect("observed bucket must be published, even empty");
-        assert!(session.db().index().dependencies_of(&body).expect("caller edges").iter().any(|edge| edge.dependency == bucket && edge.observed_fingerprint == fp), "caller must observe exact bucket at step {index}");
+        let fp = session
+            .db()
+            .ready_product_fingerprint(&bucket)
+            .expect("observed bucket must be published, even empty");
+        assert!(
+            session
+                .db()
+                .index()
+                .dependencies_of(&body)
+                .expect("caller edges")
+                .iter()
+                .any(|edge| edge.dependency == bucket && edge.observed_fingerprint == fp),
+            "caller must observe exact bucket at step {index}"
+        );
         assert_eq!(update.snapshot.diagnostics, cold.snapshot.diagnostics, "cold parity step {index}");
         let selection_count = |snapshot: &SemanticSnapshot| {
-            snapshot.callable_analyses.get(callable).expect("caller analysis").expressions.values()
-                .filter(|expression| expression.trait_dispatch.is_some()).count()
+            snapshot
+                .callable_analyses
+                .get(callable)
+                .expect("caller analysis")
+                .expressions
+                .values()
+                .filter(|expression| expression.trait_dispatch.is_some())
+                .count()
         };
-        assert_eq!(selection_count(&update.snapshot), selection_count(&cold.snapshot), "cold selection parity step {index}");
-        assert_eq!(selection_count(&update.snapshot), usize::from(matches!(index, 2 | 4)), "selected witness step {index}");
-        assert_eq!(update.snapshot.all_diagnostics().any(|d| d.code == DiagnosticCode::TraitDispatchAmbiguous), index == 3, "ambiguity step {index}");
+        assert_eq!(
+            selection_count(&update.snapshot),
+            selection_count(&cold.snapshot),
+            "cold selection parity step {index}"
+        );
+        assert_eq!(
+            selection_count(&update.snapshot),
+            usize::from(matches!(index, 2 | 4)),
+            "selected witness step {index}"
+        );
+        assert_eq!(
+            update.snapshot.all_diagnostics().any(|d| d.code == DiagnosticCode::TraitDispatchAmbiguous),
+            index == 3,
+            "ambiguity step {index}"
+        );
         let body_revision = session.db().query_state(&body).and_then(|state| state.revision()).expect("body revision");
         if let Some((old_fp, old_revision)) = prior {
             if index == 1 {
@@ -227,8 +267,8 @@ class Caller { read(_ user: Subject) -> String { user.tag } }
 #[test]
 fn ordinary_guarded_dispatch_observes_selector_candidate_emergence() {
     use telos_common::selector::Selector;
-    use telos_semantic::identity::{DeclarationId, DispatchSide};
     use telos_semantic::diagnostic::DiagnosticCode;
+    use telos_semantic::identity::{DeclarationId, DispatchSide};
     use telos_semantic::trait_dispatch::{TraitDispatchBucketKey, TraitDispatchTargetFamily};
     let module = module_id();
     let base = r#"
@@ -249,26 +289,62 @@ class Caller { read(_ user: Subject) -> String { user.tag } }
     let key = QueryKey::DerivedDispatchCandidates(selector.clone(), DispatchSide::Instance);
     let explicit = QueryKey::TraitDispatchBucket(TraitDispatchBucketKey {
         target_family: TraitDispatchTargetFamily::Declaration(DeclarationId::new(module.clone(), "Subject".into())),
-        selector, side: DispatchSide::Instance,
+        selector,
+        side: DispatchSide::Instance,
     });
     let mut session = SemanticWorkspaceSession::new();
     let mut prior = None;
     for (index, source) in [base, &unrelated, &one, &tightened, &one, &competing, &one, &unrelated].into_iter().enumerate() {
         let revision = index as u64 + 1;
         eprintln!("guarded dispatch step {index}");
-        let update = session.update(single_module_input(module.clone(), source, revision)).unwrap_or_else(|error| panic!("incremental guarded dispatch step {index}: {error:?}"));
-        let cold = SemanticWorkspaceSession::new().update(single_module_input(module.clone(), source, revision)).expect("cold guarded dispatch");
+        let update = session
+            .update(single_module_input(module.clone(), source, revision))
+            .unwrap_or_else(|error| panic!("incremental guarded dispatch step {index}: {error:?}"));
+        let cold = SemanticWorkspaceSession::new()
+            .update(single_module_input(module.clone(), source, revision))
+            .expect("cold guarded dispatch");
         let owner = DeclarationId::new(module.clone(), "Caller".into());
-        let callable = update.snapshot.callable_analyses.keys().find(|id| id.try_declaration_owner() == Some(&owner) && id.selector.encode() == "read(_)").expect("caller");
+        let callable = update
+            .snapshot
+            .callable_analyses
+            .keys()
+            .find(|id| id.try_declaration_owner() == Some(&owner) && id.selector.encode() == "read(_)")
+            .expect("caller");
         let body = QueryKey::CallableBody(callable.clone());
         let fp = session.db().ready_product_fingerprint(&key).expect("guarded candidate root, even empty");
         let explicit_fp = session.db().ready_product_fingerprint(&explicit).expect("explicit candidate root");
-        assert!(session.db().index().dependencies_of(&body).expect("body edges").iter().any(|edge| edge.dependency == key && edge.observed_fingerprint == fp), "observed guarded candidate root at step {index}");
+        assert!(
+            session
+                .db()
+                .index()
+                .dependencies_of(&body)
+                .expect("body edges")
+                .iter()
+                .any(|edge| edge.dependency == key && edge.observed_fingerprint == fp),
+            "observed guarded candidate root at step {index}"
+        );
         assert_eq!(update.snapshot.diagnostics, cold.snapshot.diagnostics, "cold diagnostics step {index}");
-        let selected = |snapshot: &SemanticSnapshot| snapshot.callable_analyses.get(callable).expect("caller analysis").expressions.values().filter(|expr| expr.trait_dispatch.is_some()).count();
+        let selected = |snapshot: &SemanticSnapshot| {
+            snapshot
+                .callable_analyses
+                .get(callable)
+                .expect("caller analysis")
+                .expressions
+                .values()
+                .filter(|expr| expr.trait_dispatch.is_some())
+                .count()
+        };
         assert_eq!(selected(&update.snapshot), selected(&cold.snapshot), "cold selection parity step {index}");
-        assert_eq!(selected(&update.snapshot), usize::from(matches!(index, 2 | 4 | 6)), "selected guarded candidate step {index}");
-        assert_eq!(update.snapshot.all_diagnostics().any(|d| d.code == DiagnosticCode::TraitDispatchAmbiguous), index == 5, "ambiguity step {index}");
+        assert_eq!(
+            selected(&update.snapshot),
+            usize::from(matches!(index, 2 | 4 | 6)),
+            "selected guarded candidate step {index}"
+        );
+        assert_eq!(
+            update.snapshot.all_diagnostics().any(|d| d.code == DiagnosticCode::TraitDispatchAmbiguous),
+            index == 5,
+            "ambiguity step {index}"
+        );
         let body_revision = session.db().query_state(&body).and_then(|state| state.revision()).expect("body revision");
         if let Some((old_fp, old_explicit, old_revision)) = prior {
             if matches!(index, 1 | 5 | 6) {
@@ -293,8 +369,8 @@ class Caller { read(_ user: Subject) -> String { user.tag } }
 #[test]
 fn ordinary_dispatch_observes_rejected_guard_antecedent_catalog() {
     use telos_common::selector::Selector;
-    use telos_semantic::identity::{DeclarationId, DispatchSide};
     use telos_semantic::diagnostic::DiagnosticCode;
+    use telos_semantic::identity::{DeclarationId, DispatchSide};
     let module = module_id();
     let base = r#"
 trait Gate {}
@@ -314,20 +390,59 @@ impl<T> Named for T where T |= Extra {}
     let mut previous = None;
     for (index, source) in [base, &one, &two, &one, base].into_iter().enumerate() {
         let revision = index as u64 + 1;
-        let update = session.update(single_module_input(module.clone(), source, revision)).unwrap_or_else(|e| panic!("step {index}: {e:?}"));
-        let cold = SemanticWorkspaceSession::new().update(single_module_input(module.clone(), source, revision)).unwrap();
+        let update = session
+            .update(single_module_input(module.clone(), source, revision))
+            .unwrap_or_else(|e| panic!("step {index}: {e:?}"));
+        let cold = SemanticWorkspaceSession::new()
+            .update(single_module_input(module.clone(), source, revision))
+            .unwrap();
         let owner = DeclarationId::new(module.clone(), "Caller".into());
-        let callable = update.snapshot.callable_analyses.keys().find(|id| id.try_declaration_owner() == Some(&owner) && id.selector.encode() == "read(_)").unwrap();
+        let callable = update
+            .snapshot
+            .callable_analyses
+            .keys()
+            .find(|id| id.try_declaration_owner() == Some(&owner) && id.selector.encode() == "read(_)")
+            .unwrap();
         let body = QueryKey::CallableBody(callable.clone());
         let fp = session.db().ready_product_fingerprint(&key).expect("guarded discovery root");
         let catalog_fp = session.db().ready_product_fingerprint(&catalog).expect("source catalog root");
-        assert!(session.db().index().dependencies_of(&body).unwrap().iter().any(|edge| edge.dependency == catalog && edge.observed_fingerprint == catalog_fp), "actual catalog edge at step {index}");
-        assert!(!session.db().index().dependencies_of(&body).unwrap().iter().any(|edge| matches!(edge.dependency, QueryKey::GenericConformance(_))), "contextual dispatch must not publish a global proof edge");
-        let selected = |snapshot: &SemanticSnapshot| snapshot.callable_analyses.get(callable).unwrap().expressions.values().filter(|expr| expr.trait_dispatch.is_some()).count();
+        assert!(
+            session
+                .db()
+                .index()
+                .dependencies_of(&body)
+                .unwrap()
+                .iter()
+                .any(|edge| edge.dependency == catalog && edge.observed_fingerprint == catalog_fp),
+            "actual catalog edge at step {index}"
+        );
+        assert!(
+            !session
+                .db()
+                .index()
+                .dependencies_of(&body)
+                .unwrap()
+                .iter()
+                .any(|edge| matches!(edge.dependency, QueryKey::GenericConformance(_))),
+            "contextual dispatch must not publish a global proof edge"
+        );
+        let selected = |snapshot: &SemanticSnapshot| {
+            snapshot
+                .callable_analyses
+                .get(callable)
+                .unwrap()
+                .expressions
+                .values()
+                .filter(|expr| expr.trait_dispatch.is_some())
+                .count()
+        };
         assert_eq!(update.snapshot.diagnostics, cold.snapshot.diagnostics, "diagnostic parity at step {index}");
         assert_eq!(selected(&update.snapshot), selected(&cold.snapshot), "selection parity at step {index}");
         assert_eq!(selected(&update.snapshot), usize::from(matches!(index, 1 | 3)));
-        assert_eq!(update.snapshot.all_diagnostics().any(|d| d.code == DiagnosticCode::TraitDispatchAmbiguous), index == 2);
+        assert_eq!(
+            update.snapshot.all_diagnostics().any(|d| d.code == DiagnosticCode::TraitDispatchAmbiguous),
+            index == 2
+        );
         let body_revision = session.db().query_state(&body).and_then(|state| state.revision()).unwrap();
         if let Some((old_fp, old_catalog, old_revision)) = previous {
             assert_eq!(fp, old_fp, "guarded discovery unchanged");

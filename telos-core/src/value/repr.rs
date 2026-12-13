@@ -852,7 +852,11 @@ mod tests {
         for other in non_raw_ints {
             assert_eq!(Value::as_raw_int_pair(other, raw_int), None, "lhs {other:?} must miss raw int pair guard");
             assert_eq!(Value::as_raw_int_pair(raw_int, other), None, "rhs {other:?} must miss raw int pair guard");
-            assert_eq!(Value::as_raw_int_pair(other, other), None, "pair ({other:?}, {other:?}) must miss raw int pair guard");
+            assert_eq!(
+                Value::as_raw_int_pair(other, other),
+                None,
+                "pair ({other:?}, {other:?}) must miss raw int pair guard"
+            );
         }
     }
 
@@ -939,7 +943,7 @@ mod tests {
             Value::existential(ObjRef::from_opaque_u64(2)),
             Value::none(),
             Value::nil(),
-            Value::from_raw_words(0xD800, CHAR_META),       // UTF-16 surrogate
+            Value::from_raw_words(0xD800, CHAR_META),                  // UTF-16 surrogate
             Value::from_raw_words(u64::from(u32::MAX) + 1, CHAR_META), // exceeds u32
         ] {
             assert_eq!(other.as_raw_char(), None, "{other:?} must miss as_raw_char");

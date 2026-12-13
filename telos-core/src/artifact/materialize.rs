@@ -713,9 +713,12 @@ impl<'a> ExecutableMaterializer<'a> {
             chunk.portable_case_provenance_anchors = row.case_provenance_anchors.clone();
             chunk.portable_case_metadata_owner = Some(callable.clone());
         }
-        if row.code.iter().any(|op| matches!(op, telos_compiler_artifact::executable::instruction::PortableInstructionV1::GetTupleSlot { .. })) {
-            let (_, callable) = super::tuple_body_owner(self.image, index)
-                .ok_or_else(|| internal("missing projection body"))?;
+        if row
+            .code
+            .iter()
+            .any(|op| matches!(op, telos_compiler_artifact::executable::instruction::PortableInstructionV1::GetTupleSlot { .. }))
+        {
+            let (_, callable) = super::tuple_body_owner(self.image, index).ok_or_else(|| internal("missing projection body"))?;
             chunk.tuple_projection_owner = Some(std::sync::Arc::new(callable.clone()));
         }
         for site in &row.variant_constructions {
@@ -762,30 +765,94 @@ impl<'a> ExecutableMaterializer<'a> {
                     let proven_result = read_exact_recipe(site.proven_result, "proven result")?;
                     let caller_contract = match (proven_arguments, proven_result) {
                         (Some(arguments), Some(result)) => {
-                            let tuple_at = if let Some(at) = site.tuple_at {
+                            let tuple_at = if let Some(at) = site.tuple_at.as_ref() {
+                                use crate::primitive::tuple::TupleCheckedKeyRecipe;
                                 use crate::typing::RuntimeTypeRecipe;
+                                use telos_compiler_artifact::executable::prototype::PortableTupleOperationV1;
                                 // Admission proved the recipe mode and canonical root.
                                 // Preserve templates until the caller environment is available.
-                                let reified = |index, label| read_exact_recipe(Some(index), label)?
-                                    .ok_or_else(|| internal("missing admitted Tuple result recipe"));
-                                let (key_term, legacy_literal_bits) = match reified(at.key, "Tuple at key")? {
-                                    RuntimeTypeRecipe::Closed(term) => (term, Some(at.literal_bits)),
-                                    RuntimeTypeRecipe::Template(term) => (term, None),
+                                let reified =
+                                    |index, label| read_exact_recipe(Some(index), label)?.ok_or_else(|| internal("missing admitted Tuple result recipe"));
+                                let (operation, key, legacy_literal_bits) = match at.operation {
+                                    PortableTupleOperationV1::SafeIntegerLookup => {
+                                        let (key, bits) = match reified(at.key, "Tuple at key")? {
+                                            RuntimeTypeRecipe::Closed(term) => (TupleCheckedKeyRecipe::Integer(term), Some(at.literal_bits)),
+                                            RuntimeTypeRecipe::Template(term) => (TupleCheckedKeyRecipe::Integer(term), None),
+                                        };
+                                        (crate::primitive::tuple::TupleCheckedOperation::SafeInteger, key, bits)
+                                    }
+                                    PortableTupleOperationV1::RaisingIntegerLookup => {
+                                        let (key, bits) = match reified(at.key, "Tuple subscript key")? {
+                                            RuntimeTypeRecipe::Closed(term) => (TupleCheckedKeyRecipe::Integer(term), Some(at.literal_bits)),
+                                            RuntimeTypeRecipe::Template(term) => (TupleCheckedKeyRecipe::Integer(term), None),
+                                        };
+                                        (crate::primitive::tuple::TupleCheckedOperation::RaisingInteger, key, bits)
+                                    }
+                                    PortableTupleOperationV1::SafeSymbolLookup => (
+                                        crate::primitive::tuple::TupleCheckedOperation::SafeSymbol,
+                                        TupleCheckedKeyRecipe::Symbol(std::sync::Arc::from(
+                                            at.key_symbol.clone().ok_or_else(|| internal("missing admitted Tuple Symbol key"))?,
+                                        )),
+                                        None,
+                                    ),
+                                    PortableTupleOperationV1::RaisingSymbolLookup => (
+                                        crate::primitive::tuple::TupleCheckedOperation::RaisingSymbol,
+                                        TupleCheckedKeyRecipe::Symbol(std::sync::Arc::from(
+                                            at.key_symbol.clone().ok_or_else(|| internal("missing admitted Tuple Symbol key"))?,
+                                        )),
+                                        None,
+                                    ),
+                                    PortableTupleOperationV1::RangeSlice => {
+                                        let key_range = at.key_range.ok_or_else(|| internal("missing admitted Tuple Range key"))?;
+                                        let lower = match key_range.lower {
+                                            Some(index) => match reified(index, "Tuple slice lower")? {
+                                                RuntimeTypeRecipe::Closed(term) => Some(term),
+                                                RuntimeTypeRecipe::Template(_) => {
+                                                    return Err(internal("admitted Tuple slice lower is not closed"));
+                                                }
+                                            },
+                                            None => None,
+                                        };
+                                        let upper = match key_range.upper {
+                                            Some(index) => match reified(index, "Tuple slice upper")? {
+                                                RuntimeTypeRecipe::Closed(term) => Some(term),
+                                                RuntimeTypeRecipe::Template(_) => {
+                                                    return Err(internal("admitted Tuple slice upper is not closed"));
+                                                }
+                                            },
+                                            None => None,
+                                        };
+                                        (
+                                            crate::primitive::tuple::TupleCheckedOperation::RangeSlice,
+                                            TupleCheckedKeyRecipe::Range {
+                                                lower,
+                                                upper,
+                                                upper_inclusive: key_range.upper_inclusive,
+                                            },
+                                            None,
+                                        )
+                                    }
                                 };
-                                let (_, callable) = super::tuple_body_owner(self.image, index)
-                                    .ok_or_else(|| internal("missing Tuple operation body"))?;
+                                let (_, callable) = super::tuple_body_owner(self.image, index).ok_or_else(|| internal("missing Tuple operation body"))?;
                                 Some(crate::chunk::TupleAtLiteralSiteSpec {
                                     owner: std::sync::Arc::new(callable.clone()),
                                     mandatory: true, // admitted descriptors are never discarded
-                                    expression: at.expression, receiver_slot: at.receiver_slot, legacy_literal_bits,
-                                    recipes: crate::primitive::tuple::TupleAtCheckedResultRecipes {
-                                        receiver: reified(at.receiver, "Tuple at receiver")?, key_term,
-                                        payload: reified(at.payload, "Tuple at payload")?, result: reified(at.result, "Tuple at result")?,
-                                    },
+                                    expression: at.expression,
+                                    receiver_slot: at.receiver_slot,
+                                    operation,
+                                    legacy_literal_bits,
+                                    recipes: std::sync::Arc::new(crate::primitive::tuple::TupleAtCheckedResultRecipes {
+                                        receiver: reified(at.receiver, "Tuple operation receiver")?,
+                                        key,
+                                        payload: reified(at.payload, "Tuple operation payload")?,
+                                        result: reified(at.result, "Tuple operation result")?,
+                                    }),
                                 })
-                            } else { None };
+                            } else {
+                                None
+                            };
                             Some(crate::chunk::ProvenCallSiteSpec { arguments, result, tuple_at })
-                        },
+                        }
                         (None, None) => None,
                         _ => {
                             return Err(internal(format!("artifact prototype {} has partial proven send-site contract", id.0)));
@@ -1187,6 +1254,24 @@ impl<'a> ExecutableMaterializer<'a> {
             MethodBodyV1::Closure { .. } | MethodBodyV1::InheritedAlias { .. } | MethodBodyV1::AttributeProvided => self.materialize_method(recipe)?,
         };
         let spec = self.certified_route_arm_lowering(arm)?;
+        let metadata_ref = self
+            .vm
+            .typing_registry
+            .lookup_callable_metadata(&arm.callable)
+            .ok_or_else(|| internal(format!("certified typed route arm metadata is missing for {:?}", arm.callable)))?;
+        let runtime_callable = crate::typing::side_table::RuntimeCallableRef {
+            pool: metadata_ref.pool,
+            record: metadata_ref.record,
+        };
+        self.vm
+            .typing_registry
+            .method_semantics
+            .insert_if_consistent(method, runtime_callable)
+            .map_err(|existing| {
+                internal(format!(
+                    "certified typed route arm method {method:?} already has conflicting callable metadata {existing:?}; requested {runtime_callable:?}"
+                ))
+            })?;
         let expected_slots = u16::try_from(spec.slots.len()).map_err(|_| internal("typed route arm has too many discriminating slots"))?;
         self.vm.heap.method_mut(method).route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
             rank: spec.rank,

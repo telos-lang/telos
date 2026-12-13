@@ -848,7 +848,16 @@ class Test {
         let mut types = TypeExportContext::new(&snapshot.store, crate::metadata::stable_identity::StableIdentityContext::new(&projects));
         crate::artifact::roots::register_callable_analysis_roots(&mut types, callable, &snapshot.store).unwrap();
         types.close_graph(&snapshot.store, &limits).unwrap();
-        let record = export_callable_analysis_record(&callable.callable, callable, &authorities, &types, &snapshot.store, Some(&snapshot.data_semantics), &limits).unwrap();
+        let record = export_callable_analysis_record(
+            &callable.callable,
+            callable,
+            &authorities,
+            &types,
+            &snapshot.store,
+            Some(&snapshot.data_semantics),
+            &limits,
+        )
+        .unwrap();
         record.validate_proof_graph(&limits).unwrap();
         let graph = types.project_graph(&snapshot.store, &limits).unwrap();
         let (_fresh_store, relocation) = crate::types::TypeStore::import_type_graph(&graph, &limits).unwrap();
@@ -966,7 +975,16 @@ class Eval { eval<T>(_ value: Expr<T>) -> Int { match value { Expr::Wrap(Inner::
             crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_2),
         )
         .unwrap();
-        let full_record = export_callable_analysis_record(&callable.callable, callable, &authorities, &full_types, &snapshot.store, Some(&snapshot.data_semantics), &limits).unwrap();
+        let full_record = export_callable_analysis_record(
+            &callable.callable,
+            callable,
+            &authorities,
+            &full_types,
+            &snapshot.store,
+            Some(&snapshot.data_semantics),
+            &limits,
+        )
+        .unwrap();
         let full_graph = full_types.project_graph(&snapshot.store, &limits).unwrap();
         let contracts = export_structural_primary_contracts(
             &full_types,
@@ -986,7 +1004,16 @@ class Eval { eval<T>(_ value: Expr<T>) -> Int { match value { Expr::Wrap(Inner::
         );
         crate::artifact::roots::register_callable_analysis_roots(&mut types, callable, &snapshot.store).unwrap();
         types.close_graph(&snapshot.store, &limits).unwrap();
-        let record = export_callable_analysis_record(&callable.callable, callable, &authorities, &types, &snapshot.store, Some(&snapshot.data_semantics), &limits).unwrap();
+        let record = export_callable_analysis_record(
+            &callable.callable,
+            callable,
+            &authorities,
+            &types,
+            &snapshot.store,
+            Some(&snapshot.data_semantics),
+            &limits,
+        )
+        .unwrap();
         record.validate_proof_graph(&limits).unwrap();
         let graph = types.project_graph(&snapshot.store, &limits).unwrap();
         let (_fresh_store, relocation) = crate::types::TypeStore::import_type_graph(&graph, &limits).unwrap();
@@ -1023,15 +1050,30 @@ class Eval { eval<T>(_ value: Expr<T>) -> Int { match value { Expr::Wrap(Inner::
         );
         assert_eq!(source_case.scope, restored_case.scope);
         assert_eq!(source_case.constraints.len(), 1, "opening must retain the constructor conformance");
-        assert_eq!(source_case.constraints, restored_case.constraints, "artifact relocation must preserve the scoped conformance");
-        let [LocalConstraint::Conforms { subject: LocalType::Rigid(subject), trait_ref }] = restored_case.constraints.as_ref() else {
+        assert_eq!(
+            source_case.constraints, restored_case.constraints,
+            "artifact relocation must preserve the scoped conformance"
+        );
+        let [
+            LocalConstraint::Conforms {
+                subject: LocalType::Rigid(subject),
+                trait_ref,
+            },
+        ] = restored_case.constraints.as_ref()
+        else {
             panic!("expected a conformance on the case-local rigid");
         };
         assert_eq!(trait_ref.declaration.name.as_ref(), "Evidence");
         assert_eq!(trait_ref.arguments.as_ref(), [LocalType::Rigid(*subject)]);
         assert!(restored_pattern.candidates[0].proof.local_equalities.contains(&restored_case.constraints[0]));
         let second_case = second.candidates[0].case_instantiation.as_ref().unwrap();
-        let [LocalConstraint::Conforms { subject: LocalType::Rigid(second_subject), .. }] = second_case.constraints.as_ref() else {
+        let [
+            LocalConstraint::Conforms {
+                subject: LocalType::Rigid(second_subject),
+                ..
+            },
+        ] = second_case.constraints.as_ref()
+        else {
             panic!("expected a distinct conformance in the second arm");
         };
         assert_ne!(subject, second_subject);
@@ -1039,13 +1081,14 @@ class Eval { eval<T>(_ value: Expr<T>) -> Int { match value { Expr::Wrap(Inner::
         let wire::CallablePatternV1::Variant { candidates, .. } = &mut cross_scope.match_resolutions[0].arms[0].pattern else {
             panic!("expected a wire variant");
         };
-        let wire::CallableLocalConstraintV1::Conforms { arguments, .. } =
-            &mut candidates[0].case_instantiation.as_mut().unwrap().constraints[0]
-        else {
+        let wire::CallableLocalConstraintV1::Conforms { arguments, .. } = &mut candidates[0].case_instantiation.as_mut().unwrap().constraints[0] else {
             panic!("expected a wire conformance");
         };
         arguments[0] = wire::CallableLocalTypeV1::Rigid { rigid: second_subject.0 };
-        assert!(cross_scope.validate_proof_graph(&limits).is_err(), "a sibling arm's rigid must not escape into a trait argument");
+        assert!(
+            cross_scope.validate_proof_graph(&limits).is_err(),
+            "a sibling arm's rigid must not escape into a trait argument"
+        );
         assert_eq!(
             source_case.local_rigids.values().copied().collect::<Vec<_>>(),
             restored_case.local_rigids.values().copied().collect::<Vec<_>>()

@@ -135,6 +135,8 @@ pub enum DiagnosticCode {
     TupleInvalidLabel,
     TupleDuplicateLabel,
     TupleInvalidProjection,
+    /// A statically known raising Tuple Int/Symbol lookup cannot succeed.
+    TupleImpossibleLookup,
     TupleInvalidConstruction,
     RecordKeyNotStatic,
     RecordInvalidFieldKey,
@@ -384,6 +386,7 @@ impl DiagnosticCode {
             Self::TupleInvalidLabel => "type.tuple.invalid_label",
             Self::TupleDuplicateLabel => "type.tuple.duplicate_label",
             Self::TupleInvalidProjection => "type.tuple.invalid_projection",
+            Self::TupleImpossibleLookup => "type.tuple.impossible_lookup",
             Self::TupleInvalidConstruction => "type.tuple.invalid_construction",
             Self::RecordKeyNotStatic => "type.record.key_not_static",
             Self::RecordInvalidFieldKey => "type.record.invalid_field_key",

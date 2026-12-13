@@ -839,14 +839,9 @@ fn apply_substitution_to_fixpoint(store: &mut TypeStore, substitution: &TypeSubs
                 store.type_pack(elements.into_boxed_slice()).unwrap_or(ty)
             }
             TypeData::OpenTypePack { fixed, remainder } => {
-                let fixed = fixed
-                    .iter()
-                    .map(|&element| normalize(store, substitution, element, states))
-                    .collect::<Vec<_>>();
+                let fixed = fixed.iter().map(|&element| normalize(store, substitution, element, states)).collect::<Vec<_>>();
                 let remainder = match remainder {
-                    AnonymousTupleRemainder::Typed(rem_ty) => {
-                        AnonymousTupleRemainder::Typed(normalize(store, substitution, rem_ty, states))
-                    }
+                    AnonymousTupleRemainder::Typed(rem_ty) => AnonymousTupleRemainder::Typed(normalize(store, substitution, rem_ty, states)),
                     other => other,
                 };
                 store.open_type_pack(fixed.into_boxed_slice(), remainder).unwrap_or(ty)
@@ -870,9 +865,7 @@ fn apply_substitution_to_fixpoint(store: &mut TypeStore, substitution: &TypeSubs
                     })
                     .collect::<Vec<_>>();
                 let remainder = match remainder {
-                    AnonymousTupleRemainder::Typed(rem_ty) => {
-                        AnonymousTupleRemainder::Typed(normalize(store, substitution, rem_ty, states))
-                    }
+                    AnonymousTupleRemainder::Typed(rem_ty) => AnonymousTupleRemainder::Typed(normalize(store, substitution, rem_ty, states)),
                     other => other,
                 };
                 store.open_labeled_type_pack(fixed.into_boxed_slice(), remainder).unwrap_or(ty)

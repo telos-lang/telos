@@ -139,13 +139,16 @@ let forwardedResult = forwarded.compute(9, debug: true)
         for prototype in &image.prototypes {
             let pool = &mut image.semantic_pools[prototype.semantics.0 as usize];
             for site in &prototype.proxy_creation_sites {
-                let Some(PortableProxyCreationHandlerV1::ForwardedAt { evidence_slot, .. }) =
-                    &pool.proxy_creation_specs[site.spec as usize].handler else { continue };
+                let Some(PortableProxyCreationHandlerV1::ForwardedAt { evidence_slot, .. }) = &pool.proxy_creation_specs[site.spec as usize].handler else {
+                    continue;
+                };
                 let PortableInstructionV1::InvokeSpecialized { operand2, .. } = prototype.code[site.instruction as usize] else {
                     panic!("proxy creation must specialize its call environment");
                 };
                 let slot = &mut pool.call_environments[operand2 as usize].conformance_slots[usize::from(*evidence_slot)];
-                let PortableConformanceSlotV1::Forwarded { slot } = slot else { panic!("expected checked caller forwarding") };
+                let PortableConformanceSlotV1::Forwarded { slot } = slot else {
+                    panic!("expected checked caller forwarding")
+                };
                 assert!(*slot <= 1, "two canonical Intercept obligations");
                 *slot = 1 - *slot;
                 changed += 1;
@@ -155,8 +158,12 @@ let forwardedResult = forwarded.compute(9, debug: true)
     });
     let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load interception package without source");
     let error = load_package_telosc_from_bytes(&forged, &universe, &[], &limits)
-        .err().expect("in-bounds forwarding of the wrong handler subject must be rejected");
-    assert!(format!("{error}").contains("forwarded handler slot disagrees with checked subject and trait arguments"), "{error:?}");
+        .err()
+        .expect("in-bounds forwarding of the wrong handler subject must be rejected");
+    assert!(
+        format!("{error}").contains("forwarded handler slot disagrees with checked subject and trait arguments"),
+        "{error:?}"
+    );
     let mut vm = universe.new_vm().expect("source-free Universe VM");
     loaded.install_into(&mut vm).expect("initialize interception package without source");
     let module = vm
@@ -1231,8 +1238,38 @@ let handlerCalls = gate.calls
 let targetCalls = target.calls
 "#;
     assert_eq!(
-        run_project_ints("symbolicposproxy", source, &["empty", "many", "checked", "fixedEmpty", "fixedMany", "fixedChecked", "rejectedValue", "rejectedLabel", "rejectedMissing", "rejectedFixed", "handlerCalls", "targetCalls"]),
-        vec![Some(0), Some(30), Some(20), Some(201), Some(321), Some(411), Some(1), Some(1), Some(1), Some(1), Some(6), Some(6)],
+        run_project_ints(
+            "symbolicposproxy",
+            source,
+            &[
+                "empty",
+                "many",
+                "checked",
+                "fixedEmpty",
+                "fixedMany",
+                "fixedChecked",
+                "rejectedValue",
+                "rejectedLabel",
+                "rejectedMissing",
+                "rejectedFixed",
+                "handlerCalls",
+                "targetCalls"
+            ]
+        ),
+        vec![
+            Some(0),
+            Some(30),
+            Some(20),
+            Some(201),
+            Some(321),
+            Some(411),
+            Some(1),
+            Some(1),
+            Some(1),
+            Some(1),
+            Some(6),
+            Some(6)
+        ],
     );
 }
 
@@ -1290,7 +1327,11 @@ let handlerCalls = gate.calls
 let targetCalls = target.calls
 "#;
     assert_eq!(
-        run_project_ints("symbolicproxyshadow", source, &["exact", "rest", "checked", "rejected", "handlerCalls", "targetCalls"]),
+        run_project_ints(
+            "symbolicproxyshadow",
+            source,
+            &["exact", "rest", "checked", "rejected", "handlerCalls", "targetCalls"]
+        ),
         vec![Some(99), Some(20), Some(99), Some(1), Some(3), Some(3)],
     );
 }
@@ -1380,8 +1421,8 @@ let alternateHits = alternate.hits
     vm.trace_format_json = true;
     vm.run_compiled(&program).expect("symbolic continuation fixture executes");
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
-    let actual = ["first", "replayed", "replaced", "redirected", "denied", "targetHits", "alternateHits"]
-        .map(|name| module_binding(&vm, module, name).as_int());
+    let actual =
+        ["first", "replayed", "replaced", "redirected", "denied", "targetHits", "alternateHits"].map(|name| module_binding(&vm, module, name).as_int());
     assert_eq!(actual, [Some(211), Some(211), Some(311), Some(400), Some(1), Some(3), Some(1)]);
     assert!(vm.interception_state().live_continuation_dependencies() >= 1);
 }
@@ -1501,7 +1542,11 @@ let innerResult = inner.collect("allowed")
 let innerOrder = trace.value
 "#;
     assert_eq!(
-        run_project_ints("symbolicproxystack", source, &["result", "order", "rejected", "unchanged", "innerResult", "innerOrder"]),
+        run_project_ints(
+            "symbolicproxystack",
+            source,
+            &["result", "order", "rejected", "unchanged", "innerResult", "innerOrder"]
+        ),
         vec![Some(20), Some(12534), Some(1), Some(12534), Some(10), Some(12534253)],
     );
 }
@@ -1581,14 +1626,18 @@ let mixedDirect: Pair<Int | String> = mixed.collect(1)
     vm.trace_format_json = true;
     vm.run_compiled(&program).expect("symbolic transforming proxy executes");
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
-    assert_eq!(["directValue", "stackedValue", "twiceValue"].map(|name| module_binding(&vm, module, name).as_int()),
-        [Some(20), Some(30), Some(40)]);
+    assert_eq!(
+        ["directValue", "stackedValue", "twiceValue"].map(|name| module_binding(&vm, module, name).as_int()),
+        [Some(20), Some(30), Some(40)]
+    );
     // A host send has no compiler-projected exposed Site contract. One
     // source arm returns a union; do not distribute FR over that union.
     let mixed = module_binding(&vm, module, "mixed");
     let collect = vm.get_or_intern("collect(_,_)");
     let first = vm.get_or_intern("first");
-    let pair = vm.send_dynamic(mixed, collect, &[Value::int(1), Value::int(2)]).expect("FR<Int | String> is the unprojected site result");
+    let pair = vm
+        .send_dynamic(mixed, collect, &[Value::int(1), Value::int(2)])
+        .expect("FR<Int | String> is the unprojected site result");
     assert_eq!(vm.send_dynamic(pair, first, &[]).unwrap().as_int(), Some(20));
 }
 
@@ -1809,11 +1858,32 @@ let totalHandlerCalls = handler.calls
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
     assert_eq!(
         [
-            "exactVal", "nomExactDogVal", "nomExactAnimVal", "dogPosVal", "animPosVal",
-            "dogLabVal", "dogSplitVal", "allPosVal", "ordOverVal", "xformOverVal", "twoLayerVal"
+            "exactVal",
+            "nomExactDogVal",
+            "nomExactAnimVal",
+            "dogPosVal",
+            "animPosVal",
+            "dogLabVal",
+            "dogSplitVal",
+            "allPosVal",
+            "ordOverVal",
+            "xformOverVal",
+            "twoLayerVal"
         ]
         .map(|name| module_binding(&vm, module, name).as_int()),
-        [Some(77), Some(105), Some(110), Some(11), Some(21), Some(12), Some(16), Some(101), Some(14), Some(11), Some(23)]
+        [
+            Some(77),
+            Some(105),
+            Some(110),
+            Some(11),
+            Some(21),
+            Some(12),
+            Some(16),
+            Some(101),
+            Some(14),
+            Some(11),
+            Some(23)
+        ]
     );
     assert!(module_binding(&vm, module, "totalHandlerCalls").as_int().unwrap() >= 11);
 
@@ -1821,7 +1891,10 @@ let totalHandlerCalls = handler.calls
     let mapped_nom = module_binding(&vm, module, "mappedNom");
     let mapped_struct = module_binding(&vm, module, "mappedStruct");
     let shadow_one = vm.get_or_intern("shadowExact(_)");
-    assert!(vm.send_dynamic(mapped_struct, shadow_one, &[Value::int(5)]).is_err(), "exact shadow owns shadowExact(_) on structural mapped proxy");
+    assert!(
+        vm.send_dynamic(mapped_struct, shadow_one, &[Value::int(5)]).is_err(),
+        "exact shadow owns shadowExact(_) on structural mapped proxy"
+    );
 
     // Checked dynamic caller expecting narrower Pair<Dog> rejects Animal-arm Pair<Animal> result.
     let checks = module_binding(&vm, module, "checks");
@@ -2798,51 +2871,51 @@ let callsAfterNegatives = target.calls - callsAfterPositives - callsAfterDyn
             ],
         ),
         vec![
-            Some(7),       // okEmpty
-            Some(234),     // okPos: (100+4) + (100+30)
-            Some(225),     // okLab: (100+5) + (100+20)
-            Some(103),     // okOpenPos0: (100+3)
-            Some(333),     // okOpenPos2: (100+3) + (100+10) + (100+20)
-            Some(108),     // okOpenLab0: (100+8)
-            Some(338),     // okOpenLab2: (100+8) + (100+10) + (100+20)
-            Some(102600),  // okFull0: (100+2)*1000 + (100+500)
-            Some(213207),  // okFull2: ((100+2)+(100+11))*1000 + (100+0)+(100+7) = 213000 + 207
-            Some(0),       // okElem0
-            Some(2200),    // okElem2: 2 * (100 + 1000)
-            Some(246),     // okLane: (100+6) + (100+40)
-            Some(12),      // hitsAfterPositives
-            Some(12),      // callsAfterPositives
-            Some(1),       // mfEmptyOk
-            Some(0),       // mfEmptyBad
-            Some(1),       // mfPosOk
-            Some(0),       // mfPosBad
-            Some(1),       // mfLabOk
-            Some(0),       // mfLabBad
-            Some(1),       // srPosOk
-            Some(0),       // srPosBad
-            Some(0),       // srFullBad
-            Some(234),     // dynPos
-            Some(102600),  // dynFull
-            Some(2),       // hitsAfterDyn
-            Some(2),       // callsAfterDyn
-            Some(1),       // rejEmpty1
-            Some(1),       // rejPos0
-            Some(1),       // rejPos1
-            Some(1),       // rejPos3
-            Some(1),       // rejPosBadTy
-            Some(1),       // rejLabOrder
-            Some(1),       // rejLabExtra
-            Some(1),       // rejOpenPos0
-            Some(1),       // rejOpenPosTail
-            Some(1),       // rejOpenLabHead
-            Some(1),       // rejOpenLabTail
-            Some(1),       // rejFullNoMode
-            Some(1),       // rejFullPosTail
-            Some(1),       // rejFullLabTail
-            Some(1),       // rejElemFlat
-            Some(1),       // rejLaneNested
-            Some(0),       // hitsAfterNegatives
-            Some(0),       // callsAfterNegatives
+            Some(7),      // okEmpty
+            Some(234),    // okPos: (100+4) + (100+30)
+            Some(225),    // okLab: (100+5) + (100+20)
+            Some(103),    // okOpenPos0: (100+3)
+            Some(333),    // okOpenPos2: (100+3) + (100+10) + (100+20)
+            Some(108),    // okOpenLab0: (100+8)
+            Some(338),    // okOpenLab2: (100+8) + (100+10) + (100+20)
+            Some(102600), // okFull0: (100+2)*1000 + (100+500)
+            Some(213207), // okFull2: ((100+2)+(100+11))*1000 + (100+0)+(100+7) = 213000 + 207
+            Some(0),      // okElem0
+            Some(2200),   // okElem2: 2 * (100 + 1000)
+            Some(246),    // okLane: (100+6) + (100+40)
+            Some(12),     // hitsAfterPositives
+            Some(12),     // callsAfterPositives
+            Some(1),      // mfEmptyOk
+            Some(0),      // mfEmptyBad
+            Some(1),      // mfPosOk
+            Some(0),      // mfPosBad
+            Some(1),      // mfLabOk
+            Some(0),      // mfLabBad
+            Some(1),      // srPosOk
+            Some(0),      // srPosBad
+            Some(0),      // srFullBad
+            Some(234),    // dynPos
+            Some(102600), // dynFull
+            Some(2),      // hitsAfterDyn
+            Some(2),      // callsAfterDyn
+            Some(1),      // rejEmpty1
+            Some(1),      // rejPos0
+            Some(1),      // rejPos1
+            Some(1),      // rejPos3
+            Some(1),      // rejPosBadTy
+            Some(1),      // rejLabOrder
+            Some(1),      // rejLabExtra
+            Some(1),      // rejOpenPos0
+            Some(1),      // rejOpenPosTail
+            Some(1),      // rejOpenLabHead
+            Some(1),      // rejOpenLabTail
+            Some(1),      // rejFullNoMode
+            Some(1),      // rejFullPosTail
+            Some(1),      // rejFullLabTail
+            Some(1),      // rejElemFlat
+            Some(1),      // rejLaneNested
+            Some(0),      // hitsAfterNegatives
+            Some(0),      // callsAfterNegatives
         ],
     );
 }
@@ -3258,17 +3331,7 @@ let callsAfterRepl = target.calls
                 "callsAfterRepl",
             ],
         ),
-        [
-            Some(1),
-            Some(1),
-            Some(1),
-            Some(1),
-            Some(0),
-            Some(0),
-            Some(1),
-            Some(1),
-            Some(0),
-        ],
+        [Some(1), Some(1), Some(1), Some(1), Some(0), Some(0), Some(1), Some(1), Some(0),],
     );
 }
 

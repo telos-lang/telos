@@ -84,14 +84,9 @@ fn exact_literal_block_call_uses_guarded_zero_allocation_fast_path() {
     use telos_core::vm::VM;
 
     let source_text = "let result = (|x| { x }).call(41)\n";
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::<str>::from(source_text)))
-        .expect("exact literal block call compiles");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::<str>::from(source_text))).expect("exact literal block call compiles");
     let lowering = &program.modules[&program.entry].lowering;
-    let candidate = lowering
-        .higher_order_call_candidates
-        .values()
-        .next()
-        .expect("literal call has HOF candidate");
+    let candidate = lowering.higher_order_call_candidates.values().next().expect("literal call has HOF candidate");
     assert_eq!(candidate.targets.len(), 1);
     assert_eq!(candidate.targets[0].specialization.as_ref().map(|spec| spec.fixed_arity), Some(1));
 
@@ -102,12 +97,22 @@ fn exact_literal_block_call_uses_guarded_zero_allocation_fast_path() {
         .compile_program_module_closure(&program.entry, source_text, &program)
         .expect("compile checked entry closure");
     let code = vm.heap.closure(closure).callable.chunk.code.clone();
-    let guard = code.iter().position(|op| matches!(op, Bytecode::GuardBlock(_))).expect("guarded literal block-call fast path");
-    let fallback_closure = code.iter().position(|op| matches!(op, Bytecode::Closure(_))).expect("ordinary block-call fallback");
+    let guard = code
+        .iter()
+        .position(|op| matches!(op, Bytecode::GuardBlock(_)))
+        .expect("guarded literal block-call fast path");
+    let fallback_closure = code
+        .iter()
+        .position(|op| matches!(op, Bytecode::Closure(_)))
+        .expect("ordinary block-call fallback");
     assert!(guard < fallback_closure, "fast-path guard must precede fallback materialization: {code:?}");
 
     vm.run_in_module(module, closure).expect("guarded literal block call executes");
-    let result = vm.heap.module(module).get(vm.interner.find("result").expect("result symbol")).expect("result global");
+    let result = vm
+        .heap
+        .module(module)
+        .get(vm.interner.find("result").expect("result symbol"))
+        .expect("result global");
     assert_eq!(result, Value::int(41));
 }
 
@@ -126,8 +131,16 @@ fn exact_literal_block_call_evaluates_all_arguments_in_caller_scope() {
         .compile_program_module_closure(&program.entry, source_text, &program)
         .expect("compile checked entry closure");
     vm.run_in_module(module, closure).expect("guarded literal block call executes");
-    let result = vm.heap.module(module).get(vm.interner.find("result").expect("result symbol")).expect("result global");
-    assert_eq!(result, Value::int(40), "later arguments must resolve before block parameters shadow caller names");
+    let result = vm
+        .heap
+        .module(module)
+        .get(vm.interner.find("result").expect("result symbol"))
+        .expect("result global");
+    assert_eq!(
+        result,
+        Value::int(40),
+        "later arguments must resolve before block parameters shadow caller names"
+    );
 }
 
 #[test]
@@ -136,8 +149,7 @@ fn exact_literal_block_call_deopt_fallback_preserves_ordinary_call() {
     use telos_core::vm::VM;
 
     let source_text = "let result = (|x| { x }).call(41)\n";
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::<str>::from(source_text)))
-        .expect("exact literal block call compiles");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::<str>::from(source_text))).expect("exact literal block call compiles");
     let mut vm = VM::new();
     vm.materialize_program(&program).expect("materialize checked program");
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
@@ -149,6 +161,10 @@ fn exact_literal_block_call_deopt_fallback_preserves_ordinary_call() {
     // installation would cause. Execution must take the original call path.
     vm.universe.block_sacred_pristine = false;
     vm.run_in_module(module, closure).expect("deopt fallback executes ordinary block call");
-    let result = vm.heap.module(module).get(vm.interner.find("result").expect("result symbol")).expect("result global");
+    let result = vm
+        .heap
+        .module(module)
+        .get(vm.interner.find("result").expect("result symbol"))
+        .expect("result global");
     assert_eq!(result, Value::int(41));
 }

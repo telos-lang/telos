@@ -12,13 +12,22 @@ use crate::vm::VM;
 /// Signature: `Array::rawLength` — the array's fixed element count.
 #[inline]
 pub(crate) fn array_raw_length_kernel(vm: &VM, receiver: Value) -> Option<Value> {
-    receiver.as_obj().and_then(|id| vm.heap.as_array(id)).map(|v| v.len()).map(|len| Value::int(len as i64))
+    receiver
+        .as_obj()
+        .and_then(|id| vm.heap.as_array(id))
+        .map(|v| v.len())
+        .map(|len| Value::int(len as i64))
 }
 
 #[telos_native_macros::primitive(Array, "rawLength", params = [], returns = Int, types = "() -> Int", visibility = internal, effects = pure, runtime_intrinsic = ArrayLength)]
 pub fn array_raw_length(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    array_raw_length_kernel(vm,*receiver).ok_or_else(|| RuntimeError::Type { expected: "Array", found: receiver.type_name() }.into())
-
+    array_raw_length_kernel(vm, *receiver).ok_or_else(|| {
+        RuntimeError::Type {
+            expected: "Array",
+            found: receiver.type_name(),
+        }
+        .into()
+    })
 }
 
 #[inline]

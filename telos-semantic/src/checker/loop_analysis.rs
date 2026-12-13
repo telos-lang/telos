@@ -48,8 +48,7 @@ pub(crate) fn solve_loop_header_with_limit(
     limit: usize,
     probe_iteration: impl FnMut(&mut CheckingContext<'_>, &FlowState) -> LoopStepResult,
 ) -> Result<LoopFixpoint, FlowInvariantFailure> {
-    crate::checker::flow::worklist::CfgWorklistSolver::new()
-        .solve_loop_header_with_limit(ctx, entry, limit, probe_iteration)
+    crate::checker::flow::worklist::CfgWorklistSolver::new().solve_loop_header_with_limit(ctx, entry, limit, probe_iteration)
 }
 
 pub(crate) fn record_flow_control_terminals(ctx: &mut CheckingContext<'_>, state: &FlowState) {

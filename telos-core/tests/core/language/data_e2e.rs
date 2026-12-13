@@ -87,7 +87,6 @@ let u2_name = u2.name
     assert_eq!(vm.heap.module(main_mod).get(u2_id_sym), Some(Value::int(99)));
 }
 
-
 #[test]
 fn intrinsic_structural_generic_constructors_preserve_explicit_and_inferred_specializations() {
     let src = r#"
@@ -1093,7 +1092,8 @@ let foreignCount = foreignMeta.components.positionalCount
 
 #[test]
 fn value_classified_data_construction_preserves_currency_identity() {
-    let (vm, module) = run_inline(r#"
+    let (vm, module) = run_inline(
+        r#"
 const data Currency { USD EUR }
 const data Amount<C: Currency>(_ value: Int)
 const data Envelope<C: Currency>(_ amount: Amount<C>)
@@ -1103,9 +1103,15 @@ let direct = Amount<Currency::USD>(7)
 let same = direct === usd(7)
 let distinct = direct === Amount<Currency::EUR>(7)
 let nested = wrap(direct).amount === direct
-"#).expect("value-classified data constructors should lower and execute");
+"#,
+    )
+    .expect("value-classified data constructors should lower and execute");
     for (name, expected) in [("same", true), ("distinct", false), ("nested", true)] {
-        assert_eq!(vm.heap.module(module).get(vm.interner.find(name).unwrap()), Some(Value::bool(expected)), "{name}");
+        assert_eq!(
+            vm.heap.module(module).get(vm.interner.find(name).unwrap()),
+            Some(Value::bool(expected)),
+            "{name}"
+        );
     }
 }
 
@@ -1129,7 +1135,11 @@ let domestic = Policy<Jurisdiction::Domestic>().isExport
 "#;
     let (vm, module) = run_inline(source).expect("value-classified parameters should evaluate as their bound values");
     for (name, expected) in [("usd", true), ("eur", true), ("exported", true), ("domestic", false)] {
-        assert_eq!(vm.heap.module(module).get(vm.interner.find(name).unwrap()), Some(Value::bool(expected)), "{name}");
+        assert_eq!(
+            vm.heap.module(module).get(vm.interner.find(name).unwrap()),
+            Some(Value::bool(expected)),
+            "{name}"
+        );
     }
 }
 
@@ -1193,17 +1203,15 @@ let mapResult = map is (tag: Int, **: String) and map.size == 2 and map.labelAt(
 
 #[test]
 fn stable_tuple_rejected_inference_keeps_construction_without_type_claims() {
-    use telos_semantic::checker::analysis::{
-        TupleConstructionContribution as Contribution, TupleConstructionLabelEvidence as LabelEvidence,
-    };
+    use telos_semantic::checker::analysis::{TupleConstructionContribution as Contribution, TupleConstructionLabelEvidence as LabelEvidence};
 
     let rejected_source = r#"
 fn dyn_id<T>(_ x: T) -> Dynamic { x }
 let pair = (dyn_id(1), count: 2)
 let valid = pair == (1, count: 2) and pair[0] == 1 and pair.labelAt(0) == #count and pair[1] == 2
 "#;
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(rejected_source.into()))
-        .expect("rejected inference retains fixed Tuple construction");
+    let program =
+        ProgramCompiler::compile_entry_selection(EntrySelection::Inline(rejected_source.into())).expect("rejected inference retains fixed Tuple construction");
     let snapshot = program.semantic_snapshot.as_ref().expect("semantic snapshot");
     let rejected_tuple = snapshot
         .callable_analyses
@@ -1232,10 +1240,7 @@ let valid = pair == (1, count: 2) and pair[0] == 1 and pair.labelAt(0) == #count
     let mut vm = VM::new();
     vm.run_compiled(&program).expect("rejected-inference Tuple executes");
     let entry_module = vm.module_registry.get(&program.entry).expect("entry module").object;
-    assert_eq!(
-        vm.heap.module(entry_module).get(vm.interner.find("valid").unwrap()),
-        Some(Value::bool(true))
-    );
+    assert_eq!(vm.heap.module(entry_module).get(vm.interner.find("valid").unwrap()), Some(Value::bool(true)));
     let pair = vm.heap.module(entry_module).get(vm.interner.find("pair").unwrap()).unwrap();
     assert!(vm.tuple_view_value(pair).is_some());
     assert!(vm.pack_view_value(pair).is_none());
@@ -1245,8 +1250,7 @@ let valid = pair == (1, count: 2) and pair[0] == 1 and pair.labelAt(0) == #count
 fn non_generic_dyn(_ x: Int) -> Dynamic { x }
 let pair = (non_generic_dyn(1), count: 2)
 "#;
-    let control_program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(control_source.into()))
-        .expect("control Tuple construction");
+    let control_program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(control_source.into())).expect("control Tuple construction");
     let control_snapshot = control_program.semantic_snapshot.as_ref().expect("control semantic snapshot");
     let control_tuple = control_snapshot
         .callable_analyses
@@ -1290,22 +1294,29 @@ let valid = positional.size == 2 and labeled.labelAt(0) == #ready and a(true) ==
     assert_eq!(vm.heap.module(module).get(vm.interner.find("valid").unwrap()), Some(Value::bool(true)));
 }
 
-
 /// An explicit artifact path makes the same execution probes usable in a
 /// fresh process with source bootstrap denied. Do not allow fallback to a
 /// source-backed compiler when this test authority was supplied.
 fn run_g4_inline(source: &str) -> Result<(VM, telos_core::heap::ObjRef), telos_core::error::VmDriveError> {
-    let Some(path) = std::env::var_os("TELOS_TEST_G4_ARTIFACT") else { return run_inline(source); };
-    let artifact = telos_core::modules::canonical_artifact::load_universe_telosc(
-        std::path::Path::new(&path), &Default::default()).expect("validated full Universe artifact");
+    let Some(path) = std::env::var_os("TELOS_TEST_G4_ARTIFACT") else {
+        return run_inline(source);
+    };
+    let artifact = telos_core::modules::canonical_artifact::load_universe_telosc(std::path::Path::new(&path), &Default::default())
+        .expect("validated full Universe artifact");
     assert!(artifact.has_portable_executable());
     let package = tempfile::tempdir().expect("G4 package fixture");
     std::fs::write(package.path().join(".telos"), "expose .main\n").unwrap();
     std::fs::write(package.path().join("main.telos"), source).unwrap();
-    let program = artifact.compile_user_entry(EntrySelection::Package(package.path().to_path_buf())).map_err(PhError::from)?;
+    let program = artifact
+        .compile_user_entry(EntrySelection::Package(package.path().to_path_buf()))
+        .map_err(PhError::from)?;
     let mut vm = artifact.new_vm().expect("artifact VM");
     vm.run_compiled(&program)?;
-    let entry_id = program.initialization_order.iter().find(|id| !id.project.is_universe() && id.path.to_string() == "main").expect("main fixture module");
+    let entry_id = program
+        .initialization_order
+        .iter()
+        .find(|id| !id.project.is_universe() && id.path.to_string() == "main")
+        .expect("main fixture module");
     let module = vm.module_registry.get(entry_id).unwrap().object;
     assert_eq!(telos_semantic::canonical_image::canonical_universe_formal_image_build_count(), 0);
     Ok((vm, module))
@@ -1317,19 +1328,82 @@ fn stable_tuple_g4_legacy_public_at_checked_execution() {
 let t = (10, 20, last: 30)
 let first = t.at(0).unwrapOr(-999)
 let last = t.at(-1).unwrapOr(-999)
-let before = t.at(-4).unwrapOr(-999)
-let after = t.at(3).unwrapOr(-999)
-let huge = t.at(1000000000000000000000000000000000000).unwrapOr(-999)
-let valid = first == 10 and last == 30 and before == -999 and after == -999 and huge == -999
+let before = t.at(-4)
+let after = t.at(3)
+let huge = t.at(1000000000000000000000000000000000000)
+let none = Option<Never>::None
+let valid = first == 10 and last == 30 and before == none and after == none and huge == none
 "#;
     let (vm, module) = run_g4_inline(source).expect("checked source must execute the transitional public Tuple at contract");
     assert_eq!(vm.heap.module(module).get(vm.interner.find("valid").unwrap()), Some(Value::bool(true)));
 }
 
 #[test]
+fn stable_tuple_g4_native_get_symbol_broad_carrier_identity() {
+    use telos_native_meta::{NativeDispatch, PrimitiveAbi, PrimitiveKey, UniverseKey};
+
+    let source = r#"
+let t = (10, ready: true, name: "x")
+let ready = t.get(#ready)
+let name = t.get(#name)
+let missing = t.get(#missing)
+let valid = ready == Option<Bool | String>::Some(true) and name == Option<Bool | String>::Some("x") and missing == Option<Bool | String>::None
+"#;
+    let (vm, module) = run_g4_inline(source).expect("checked native broad Tuple Symbol lookup");
+    assert_eq!(vm.heap.module(module).get(vm.interner.find("valid").unwrap()), Some(Value::bool(true)));
+
+    let tuple = vm.universe.classes.resolve(UniverseKey::Tuple);
+    let method = vm
+        .heap
+        .class(tuple)
+        .get_method(vm.interner.find("get(_)").unwrap())
+        .expect("installed public Tuple.get");
+    let implementation = vm.typing_registry.method_implementations.get(method).expect("native provenance");
+    assert_eq!(
+        implementation.key,
+        Some(PrimitiveKey {
+            owner: UniverseKey::Tuple,
+            side: NativeDispatch::Instance,
+            selector: "get(_)",
+            arm: "",
+        })
+    );
+    assert_eq!(implementation.abi, Some(PrimitiveAbi::Shape));
+}
+
+#[test]
+fn stable_tuple_g4_native_raising_subscript_routes() {
+    let source = r#"
+from universe.diagnostic.argument import IndexError, KeyError
+let t = (10, ready: true, name: "x")
+let first = t[0]
+let last = t[-1]
+let ready = t[#ready]
+let name = t[#name]
+fn runtimeIndex(_ tuple: (Int, ready: Bool, name: String), _ index: Int) -> Int | Bool | String { tuple[index] }
+fn runtimeLabel(_ tuple: (Int, ready: Bool, name: String), _ label: Symbol) -> Bool | String { tuple[label] }
+let mut indexRejected = false
+let mut labelRejected = false
+try { let _ = runtimeIndex(t, 99) } catch e { indexRejected = IndexError.hasInstance(e) }
+try { let _ = runtimeLabel(t, #missing) } catch e { labelRejected = KeyError.hasInstance(e) }
+let valid = first == 10 and last == "x" and ready == true and name == "x" and indexRejected and labelRejected
+"#;
+    let (vm, module) = run_g4_inline(source).expect("typed native Tuple subscripts must execute");
+    assert_eq!(vm.heap.module(module).get(vm.interner.find("valid").unwrap()), Some(Value::bool(true)));
+}
+
+#[test]
+fn stable_tuple_g4_raising_subscript_rejects_static_impossible_keys() {
+    for source in ["let t = (10, ready: true)\nlet _ = t[99]\n", "let t = (10, ready: true)\nlet _ = t[#missing]\n"] {
+        let error = run_g4_inline(source).err().expect("statically impossible raising Tuple lookup must reject");
+        assert!(format!("{error:?}").contains("type.tuple.impossible_lookup"), "{error:?}");
+    }
+}
+
+#[test]
 fn stable_tuple_g4_native_at_broad_carrier_identity() {
-    use telos_core::typing::{identity, inspect, RuntimeStaticArgument};
-    use telos_native_meta::{UniverseKey, NativeDispatch, PrimitiveKey, PrimitiveAbi};
+    use telos_core::typing::{RuntimeStaticArgument, identity, inspect};
+    use telos_native_meta::{NativeDispatch, PrimitiveAbi, PrimitiveKey, UniverseKey};
     let source = r#"
 fn lookup(_ t: (Int, String, last: Bool), _ index: Int) -> Option<Int | String | Bool> { t.at(index) }
 let t = (10, "text", last: true)
@@ -1349,24 +1423,44 @@ let widerExpected = Option<Any>::None
     let (vm, module) = run_g4_inline(source).expect("checked native broad Tuple lookup");
     let read = |name| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
     let tuple = vm.universe.classes.resolve(UniverseKey::Tuple);
-    let method = vm.heap.class(tuple).get_method(vm.interner.find("at(_)").unwrap()).expect("installed public Tuple.at");
+    let method = vm
+        .heap
+        .class(tuple)
+        .get_method(vm.interner.find("at(_)").unwrap())
+        .expect("installed public Tuple.at");
     let implementation = vm.typing_registry.method_implementations.get(method).expect("native provenance");
-    assert_eq!(implementation.key, Some(PrimitiveKey { owner: UniverseKey::Tuple, side: NativeDispatch::Instance, selector: "at(_)", arm: "" }));
+    assert_eq!(
+        implementation.key,
+        Some(PrimitiveKey {
+            owner: UniverseKey::Tuple,
+            side: NativeDispatch::Instance,
+            selector: "at(_)",
+            arm: ""
+        })
+    );
     assert_eq!(implementation.abi, Some(PrimitiveAbi::Shape));
     let metadata = vm.typing_registry.method_semantics.get(method).expect("native semantic metadata");
     let loaded = vm.typing_registry.get_pool(metadata.pool).unwrap();
     let record = &loaded.bundle.callables[metadata.record.0 as usize];
-    assert_eq!(record.callable, telos_semantic::metadata::stable_identity::to_stable_callable(
-        &telos_semantic::identity::CallableId::new(
+    assert_eq!(
+        record.callable,
+        telos_semantic::metadata::stable_identity::to_stable_callable(&telos_semantic::identity::CallableId::new(
             telos_semantic::core_surface::universe_declaration(UniverseKey::Tuple),
             telos_common::selector::Selector::method("at", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
-            telos_semantic::identity::DispatchSide::Instance)));
-    let exact = |name| vm.adt_registry.specialization(vm.runtime_sum_specialization_of(read(name)).expect("specialized Option")).unwrap().exact_type;
+            telos_semantic::identity::DispatchSide::Instance
+        ))
+    );
+    let exact = |name| {
+        vm.adt_registry
+            .specialization(vm.runtime_sum_specialization_of(read(name)).expect("specialized Option"))
+            .unwrap()
+            .exact_type
+    };
     // Explicit associated case construction retains an ExactCase form in
     // the sum specialization. Compare its enclosing application, not the
     // case constructor's narrower classifier, to the native result.
     let expected_application = |name| {
-        use telos_core::typing::{RuntimeTypeRef, RuntimeOverlayTypeNode};
+        use telos_core::typing::{RuntimeOverlayTypeNode, RuntimeTypeRef};
         use telos_type_meta::type_node::TypeNode;
         match exact(name) {
             RuntimeTypeRef::Base { pool, node } => match &vm.typing_registry.get_pool(pool).unwrap().bundle.types[node.0 as usize].form {
@@ -1376,27 +1470,53 @@ let widerExpected = Option<Any>::None
             RuntimeTypeRef::Overlay(id) => match vm.runtime_typing_context.overlay.type_node(id).unwrap() {
                 RuntimeOverlayTypeNode::ExactCase { enum_type, .. } => *enum_type,
                 other => panic!("expected control exact case, got {other:?}"),
-            }
+            },
         }
     };
     let expected = expected_application("expected");
     for name in ["first", "second", "last", "miss", "huge"] {
-        assert!(matches!(inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, exact(name)).unwrap().as_slice(), [RuntimeStaticArgument::Term(_)]));
-        assert!(identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, exact(name), expected),
+        assert!(matches!(
+            inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, exact(name))
+                .unwrap()
+                .as_slice(),
+            [RuntimeStaticArgument::Term(_)]
+        ));
+        assert!(
+            identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, exact(name), expected),
             "{name}: expected {} ({expected:?}), got {} ({:?}); expected args {:?}, actual args {:?}",
             inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, expected),
-            inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, exact(name)), exact(name),
+            inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, exact(name)),
+            exact(name),
             inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, expected),
-            inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, exact(name)));
+            inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, exact(name))
+        );
     }
     assert!(read("miss").is_none());
     assert!(read("huge").is_none());
     assert!(read("empty").is_none());
-    assert!(identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, exact("empty"), expected_application("emptyExpected")));
-    assert!(matches!(inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, expected).unwrap().as_slice(), [RuntimeStaticArgument::Term(_)]));
+    assert!(identity::equivalent(
+        &vm.runtime_typing_context,
+        &vm.typing_registry,
+        exact("empty"),
+        expected_application("emptyExpected")
+    ));
+    assert!(matches!(
+        inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, expected)
+            .unwrap()
+            .as_slice(),
+        [RuntimeStaticArgument::Term(_)]
+    ));
     for name in ["wider", "widerMiss"] {
-        assert!(identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, exact(name), expected_application("widerExpected")),
-            "{name}: widened semantic receiver must retain Option<Any>, got {}", inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, exact(name)));
+        assert!(
+            identity::equivalent(
+                &vm.runtime_typing_context,
+                &vm.typing_registry,
+                exact(name),
+                expected_application("widerExpected")
+            ),
+            "{name}: widened semantic receiver must retain Option<Any>, got {}",
+            inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, exact(name))
+        );
     }
     assert!(read("widerMiss").is_none());
 }
@@ -1420,9 +1540,19 @@ let boundHit = reader.call(0)
     assert_eq!(vm.unwrap_some_value(read("genericHit")), Some(Value::int(10)));
     assert!(read("genericMiss").is_none());
     assert_eq!(vm.unwrap_some_value(read("boundHit")), Some(Value::int(10)));
-    let exact = |name| vm.adt_registry.specialization(vm.runtime_sum_specialization_of(read(name)).expect("specialized Option")).unwrap().exact_type;
+    let exact = |name| {
+        vm.adt_registry
+            .specialization(vm.runtime_sum_specialization_of(read(name)).expect("specialized Option"))
+            .unwrap()
+            .exact_type
+    };
     for name in ["genericMiss", "boundHit"] {
-        assert!(telos_core::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, exact(name), exact("genericHit")));
+        assert!(telos_core::typing::identity::equivalent(
+            &vm.runtime_typing_context,
+            &vm.typing_registry,
+            exact(name),
+            exact("genericHit")
+        ));
     }
 }
 
@@ -1450,13 +1580,23 @@ let bothExpected = Option<Int | String | Bool | Symbol>::None
     assert_eq!(vm.unwrap_some_value(read("hit")), Some(Value::bool(true)));
     assert!(vm.unwrap_some_value(read("tailHit")).is_some());
     assert!(read("miss").is_none());
-    let exact = |name| vm.adt_registry.specialization(vm.runtime_sum_specialization_of(read(name)).expect("specialized Option")).unwrap().exact_type;
+    let exact = |name| {
+        vm.adt_registry
+            .specialization(vm.runtime_sum_specialization_of(read(name)).expect("specialized Option"))
+            .unwrap()
+            .exact_type
+    };
     for name in ["tailHit", "miss"] {
-        assert!(telos_core::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, exact(name), exact("hit")));
+        assert!(telos_core::typing::identity::equivalent(
+            &vm.runtime_typing_context,
+            &vm.typing_registry,
+            exact(name),
+            exact("hit")
+        ));
     }
     // Union member display order is not semantic identity. Compare to the
     // enclosing application of an explicitly specialized control case.
-    use telos_core::typing::{RuntimeTypeRef, RuntimeOverlayTypeNode};
+    use telos_core::typing::{RuntimeOverlayTypeNode, RuntimeTypeRef};
     use telos_type_meta::type_node::TypeNode;
     let expected_application = |name| match exact(name) {
         RuntimeTypeRef::Base { pool, node } => match &vm.typing_registry.get_pool(pool).unwrap().bundle.types[node.0 as usize].form {
@@ -1471,8 +1611,11 @@ let bothExpected = Option<Int | String | Bool | Symbol>::None
     assert!(vm.unwrap_some_value(read("bothHit")).is_some());
     assert!(read("bothMiss").is_none());
     for (name, control) in [("hit", "expected"), ("bothHit", "bothExpected"), ("bothMiss", "bothExpected")] {
-        assert!(telos_core::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, exact(name), expected_application(control)),
-            "{name}: {}", telos_core::typing::inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, exact(name)));
+        assert!(
+            telos_core::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, exact(name), expected_application(control)),
+            "{name}: {}",
+            telos_core::typing::inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, exact(name))
+        );
     }
 }
 
@@ -1532,49 +1675,118 @@ let constant = Probe.constant((7, "text"))
     assert!(read("staticHuge").is_none() && read("staticNegative").is_none());
     assert!(vm.unwrap_some_value(read("staticForwarded")).is_some());
     for (name, expected) in [
-        ("staticHuge", "Never"), ("staticNegative", "Never"), ("staticForwarded", "String"),
-        ("genericInt", "Int"), ("genericBool", "Bool"), ("genericMiss", "Never"), ("genericLast", "String"), ("hit", "Int"), ("miss", "Never"), ("widened", "String"), ("sequence", "String"), ("local", "Never"), ("signed", "String"), ("positive", "String"), ("constant", "String"), ("moduleHit", "Int"), ("instanceHit", "String"), ("openHit", "Int")] {
-        let exact = vm.adt_registry.specialization(vm.runtime_sum_specialization_of(read(name)).unwrap()).unwrap().exact_type;
+        ("staticHuge", "Never"),
+        ("staticNegative", "Never"),
+        ("staticForwarded", "String"),
+        ("genericInt", "Int"),
+        ("genericBool", "Bool"),
+        ("genericMiss", "Never"),
+        ("genericLast", "String"),
+        ("hit", "Int"),
+        ("miss", "Never"),
+        ("widened", "String"),
+        ("sequence", "String"),
+        ("local", "Never"),
+        ("signed", "String"),
+        ("positive", "String"),
+        ("constant", "String"),
+        ("moduleHit", "Int"),
+        ("instanceHit", "String"),
+        ("openHit", "Int"),
+    ] {
+        let exact = vm
+            .adt_registry
+            .specialization(vm.runtime_sum_specialization_of(read(name)).unwrap())
+            .unwrap()
+            .exact_type;
         let args = telos_core::typing::inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, exact).unwrap();
-        let [telos_core::typing::RuntimeStaticArgument::Term(payload)] = args.as_slice() else { panic!("invalid Option payload {args:?}") };
-        assert_eq!(telos_core::typing::inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, *payload), expected);
+        let [telos_core::typing::RuntimeStaticArgument::Term(payload)] = args.as_slice() else {
+            panic!("invalid Option payload {args:?}")
+        };
+        assert_eq!(
+            telos_core::typing::inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, *payload),
+            expected
+        );
     }
 }
 
 #[test]
 fn stable_tuple_g4_dependent_endpoint_getters() {
     use telos_compiler_artifact::{
-        container::TeloscContainerView, limits::ValidationLimits, section::SectionKind,
-        semantic::world::{SemanticWorldV4, CallableTupleAtResultV1, CallableTupleAtKeyV1},
-        executable::{image::{ExecutableImageV1, ExecutableImageLimitsV1}, prototype::PrototypeOwnerV1, instruction::PortableInstructionV1},
+        container::TeloscContainerView,
+        executable::{
+            image::{ExecutableImageLimitsV1, ExecutableImageV1},
+            instruction::PortableInstructionV1,
+            prototype::PrototypeOwnerV1,
+        },
+        limits::ValidationLimits,
+        section::SectionKind,
+        semantic::world::{CallableTupleAtKeyV1, CallableTupleAtResultV1, SemanticWorldV4},
     };
-    use telos_type_meta::{allocation::AllocationBudget, identity::{StableCallableOwnerRef, StableDispatchSide}};
+    use telos_type_meta::{
+        allocation::AllocationBudget,
+        identity::{StableCallableOwnerRef, StableDispatchSide},
+    };
     let limits = ValidationLimits::default();
-    let path = std::env::var_os("TELOS_TEST_G4_ARTIFACT").map(std::path::PathBuf::from)
+    let path = std::env::var_os("TELOS_TEST_G4_ARTIFACT")
+        .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../artifacts/universe.telosc")));
     let bytes = std::fs::read(path).unwrap();
     let view = TeloscContainerView::parse(&bytes, &limits).unwrap();
     let world = SemanticWorldV4::decode(view.require_section(SectionKind::SemanticWorld).unwrap(), &limits).unwrap();
-    let image = ExecutableImageV1::decode(view.require_section(SectionKind::Executable).unwrap(), &limits,
-        &ExecutableImageLimitsV1::default(), &mut AllocationBudget::new(512 * 1024 * 1024)).unwrap();
+    let image = ExecutableImageV1::decode(
+        view.require_section(SectionKind::Executable).unwrap(),
+        &limits,
+        &ExecutableImageLimitsV1::default(),
+        &mut AllocationBudget::new(512 * 1024 * 1024),
+    )
+    .unwrap();
     let owner = StableCallableOwnerRef::Declaration(telos_semantic::metadata::stable_identity::to_stable_declaration(
-        &telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple)));
+        &telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple),
+    ));
     for (selector, literal) in [("first", 0i64), ("last", -1i64)] {
-        let analysis = world.callable_analyses.iter().find(|row| row.callable.owner == owner
-            && row.callable.side == StableDispatchSide::Instance && row.callable.selector.as_ref() == selector).unwrap();
-        let [at] = analysis.tuple_at.0.as_slice() else { panic!("{selector}: missing unique Tuple observation"); };
-        assert!(matches!(at.result, CallableTupleAtResultV1::RequiredSymbolic { .. }), "{selector}: {:?}", at.result);
-        assert!(if literal == 0 { matches!(at.key, CallableTupleAtKeyV1::Literal { .. }) }
-            else { matches!(at.key, CallableTupleAtKeyV1::SignedLiteral { .. }) });
-        let prototype = image.prototypes.iter().find(|p| matches!(&p.owner, PrototypeOwnerV1::Callable { callable }
-            if callable == &analysis.callable)).unwrap();
+        let analysis = world
+            .callable_analyses
+            .iter()
+            .find(|row| row.callable.owner == owner && row.callable.side == StableDispatchSide::Instance && row.callable.selector.as_ref() == selector)
+            .unwrap();
+        let [at] = analysis.tuple_at.0.as_slice() else {
+            panic!("{selector}: missing unique Tuple observation");
+        };
+        assert!(
+            matches!(at.result, CallableTupleAtResultV1::RequiredSymbolic { .. }),
+            "{selector}: {:?}",
+            at.result
+        );
+        assert!(if literal == 0 {
+            matches!(at.key, CallableTupleAtKeyV1::Literal { .. })
+        } else {
+            matches!(at.key, CallableTupleAtKeyV1::SignedLiteral { .. })
+        });
+        let prototype = image
+            .prototypes
+            .iter()
+            .find(|p| {
+                matches!(&p.owner, PrototypeOwnerV1::Callable { callable }
+            if callable == &analysis.callable)
+            })
+            .unwrap();
         assert!(matches!(prototype.code.first(), Some(PortableInstructionV1::GetSelf {})));
-        let site = prototype.send_sites.iter().find_map(|s| s.tuple_at.as_ref()).expect("mandatory getter descriptor");
+        let site = prototype
+            .send_sites
+            .iter()
+            .find_map(|s| s.tuple_at.as_ref())
+            .expect("mandatory getter descriptor");
         assert_eq!(site.receiver_slot, 0);
-        assert_eq!(site.literal_bits, literal as u64);
+        if image.compatibility.executable_schema >= telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V42 {
+            assert_eq!(site.literal_bits, 0);
+        } else {
+            assert_eq!(site.literal_bits, literal as u64);
+        }
         assert_eq!(site.expression, at.expression);
     }
-    let (vm, module) = run_g4_inline(r#"
+    let (vm, module) = run_g4_inline(
+        r#"
 let row = (7, first: "field", last: true)
 let first = row.first
 let last = row.last
@@ -1584,21 +1796,36 @@ fn widened(_ t: (Any, String)) -> Option<Any> { t.first }
 fn openLast(_ t: (Int, *: String, ready: Bool)) -> Option<Bool> { t.last }
 let wide = widened((7, "text"))
 let open = openLast((7, "text", ready: false))
-"#).expect("dependent Tuple endpoint getters");
+"#,
+    )
+    .expect("dependent Tuple endpoint getters");
     let read = |name| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
     for (name, expected) in [
-        ("first", "Int"), ("last", "Bool"), ("emptyFirst", "Never"), ("emptyLast", "Never"),
-        ("wide", "Any"), ("open", "Bool"),
+        ("first", "Int"),
+        ("last", "Bool"),
+        ("emptyFirst", "Never"),
+        ("emptyLast", "Never"),
+        ("wide", "Any"),
+        ("open", "Bool"),
     ] {
         let value = read(name);
         assert_eq!(value.is_none(), expected == "Never", "{name}");
-        let exact = vm.adt_registry.specialization(vm.runtime_sum_specialization_of(value).unwrap()).unwrap().exact_type;
+        let exact = vm
+            .adt_registry
+            .specialization(vm.runtime_sum_specialization_of(value).unwrap())
+            .unwrap()
+            .exact_type;
         let args = telos_core::typing::inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, exact).unwrap();
-        let [telos_core::typing::RuntimeStaticArgument::Term(payload)] = args.as_slice() else { panic!("invalid Option payload {args:?}") };
-        assert_eq!(telos_core::typing::inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, *payload), expected, "{name}");
+        let [telos_core::typing::RuntimeStaticArgument::Term(payload)] = args.as_slice() else {
+            panic!("invalid Option payload {args:?}")
+        };
+        assert_eq!(
+            telos_core::typing::inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, *payload),
+            expected,
+            "{name}"
+        );
     }
 }
-
 
 /// The nullary covering-impl receiver profile must be authenticated even
 /// when the attacker changes semantic and executable evidence together.
@@ -1607,34 +1834,58 @@ fn stable_tuple_g4_endpoint_artifact_rejects_forgery() {
     use telos_compiler_artifact::{
         container::{TeloscContainerBuilder, TeloscContainerView},
         digest::{ArtifactDigest, DOMAIN_SEMANTIC_WORLD},
-        limits::ValidationLimits, section::SectionKind,
-        semantic::world::{SemanticWorldV4, CallableTupleAtResultV1},
         executable::{
-            image::{ExecutableImageV1, ExecutableImageLimitsV1},
-            prototype::PrototypeOwnerV1,
             constant::{ConstantRecipeV1, MethodBodyV1},
+            image::{ExecutableImageLimitsV1, ExecutableImageV1},
+            prototype::PrototypeOwnerV1,
         },
+        limits::ValidationLimits,
+        section::SectionKind,
+        semantic::world::{CallableTupleAtResultV1, SemanticWorldV4},
     };
-    use telos_type_meta::{allocation::AllocationBudget, identity::{StableCallableOwnerRef, StableDispatchSide}};
+    use telos_type_meta::{
+        allocation::AllocationBudget,
+        identity::{StableCallableOwnerRef, StableDispatchSide},
+    };
     let limits = ValidationLimits::default();
-    let path = std::env::var_os("TELOS_TEST_G4_ARTIFACT").map(std::path::PathBuf::from)
+    let path = std::env::var_os("TELOS_TEST_G4_ARTIFACT")
+        .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../artifacts/universe.telosc")));
     let bytes = std::fs::read(path).unwrap();
     let view = TeloscContainerView::parse(&bytes, &limits).unwrap();
     let world = SemanticWorldV4::decode(view.require_section(SectionKind::SemanticWorld).unwrap(), &limits).unwrap();
-    let image = ExecutableImageV1::decode(view.require_section(SectionKind::Executable).unwrap(), &limits,
-        &ExecutableImageLimitsV1::default(), &mut AllocationBudget::new(512 * 1024 * 1024)).unwrap();
+    let image = ExecutableImageV1::decode(
+        view.require_section(SectionKind::Executable).unwrap(),
+        &limits,
+        &ExecutableImageLimitsV1::default(),
+        &mut AllocationBudget::new(512 * 1024 * 1024),
+    )
+    .unwrap();
     let owner = StableCallableOwnerRef::Declaration(telos_semantic::metadata::stable_identity::to_stable_declaration(
-        &telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple)));
-    let endpoint = |selector: &str| world.callable_analyses.iter().position(|row| row.callable.owner == owner
-        && row.callable.side == StableDispatchSide::Instance && row.callable.selector.as_ref() == selector).unwrap();
+        &telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple),
+    ));
+    let endpoint = |selector: &str| {
+        world
+            .callable_analyses
+            .iter()
+            .position(|row| row.callable.owner == owner && row.callable.side == StableDispatchSide::Instance && row.callable.selector.as_ref() == selector)
+            .unwrap()
+    };
     let first = endpoint("first");
     let last = endpoint("last");
     let first_id = world.callable_analyses[first].callable.clone();
     let last_id = world.callable_analyses[last].callable.clone();
     let definition = world.callable_definitions.iter().position(|row| row.callable == first_id).unwrap();
-    let first_prototype = image.prototypes.iter().position(|p| matches!(&p.owner, PrototypeOwnerV1::Callable { callable } if callable == &first_id)).unwrap();
-    let last_prototype = image.prototypes.iter().position(|p| matches!(&p.owner, PrototypeOwnerV1::Callable { callable } if callable == &last_id)).unwrap();
+    let first_prototype = image
+        .prototypes
+        .iter()
+        .position(|p| matches!(&p.owner, PrototypeOwnerV1::Callable { callable } if callable == &first_id))
+        .unwrap();
+    let last_prototype = image
+        .prototypes
+        .iter()
+        .position(|p| matches!(&p.owner, PrototypeOwnerV1::Callable { callable } if callable == &last_id))
+        .unwrap();
 
     let original_world = view.require_section(SectionKind::SemanticWorld).unwrap();
     let original_exec = view.require_section(SectionKind::Executable).unwrap();
@@ -1655,7 +1906,9 @@ fn stable_tuple_g4_endpoint_artifact_rejects_forgery() {
     };
     assert!(admit(original_world, original_exec).is_ok(), "unmodified endpoint authority must admit");
     let mut no_first_site = image.clone();
-    for site in &mut no_first_site.prototypes[first_prototype].send_sites { site.tuple_at = None; }
+    for site in &mut no_first_site.prototypes[first_prototype].send_sites {
+        site.tuple_at = None;
+    }
     let no_first_site = no_first_site.encode().unwrap();
     for mutation in 0..6 {
         let mut hostile = world.clone();
@@ -1663,7 +1916,9 @@ fn stable_tuple_g4_endpoint_artifact_rejects_forgery() {
             0 => &no_first_site[..],
             1 => {
                 let row = &mut hostile.callable_analyses[first].tuple_at.0[0];
-                let CallableTupleAtResultV1::RequiredSymbolic { payload, result } = row.result else { panic!("required endpoint result") };
+                let CallableTupleAtResultV1::RequiredSymbolic { payload, result } = row.result else {
+                    panic!("required endpoint result")
+                };
                 row.result = CallableTupleAtResultV1::Symbolic { payload, result };
                 &no_first_site[..]
             }
@@ -1676,8 +1931,14 @@ fn stable_tuple_g4_endpoint_artifact_rejects_forgery() {
                 original_exec
             }
             4 => {
-                let wrong_head = hostile.callable_analyses[first].tuple_at.0[0].option_origin;
-                hostile.callable_definitions[definition].inherent_body_context.as_mut().unwrap().source_target_head = wrong_head;
+                let wrong_head = hostile.callable_analyses[first].tuple_at.0[0]
+                    .option_origin
+                    .expect("safe lookup row has Option origin");
+                hostile.callable_definitions[definition]
+                    .inherent_body_context
+                    .as_mut()
+                    .unwrap()
+                    .source_target_head = wrong_head;
                 original_exec
             }
             5 => {
@@ -1688,31 +1949,60 @@ fn stable_tuple_g4_endpoint_artifact_rejects_forgery() {
             _ => unreachable!(),
         };
         let semantic = hostile.encode().expect("structurally encoded hostile endpoint evidence");
-        let error = admit(&semantic, executable).err().unwrap_or_else(|| panic!("endpoint mutation {mutation} admitted"));
+        let error = admit(&semantic, executable)
+            .err()
+            .unwrap_or_else(|| panic!("endpoint mutation {mutation} admitted"));
         eprintln!("endpoint mutation {mutation}: {error:?}");
         let detail = format!("{error:?}");
-        assert!(detail.contains("Tuple at") || detail.contains("covering") || detail.contains("callable definition")
-            || detail.contains("fingerprint") || detail.contains("body context"), "unexpected rejection {mutation}: {detail}");
+        assert!(
+            detail.contains("Tuple at")
+                || detail.contains("covering")
+                || detail.contains("callable definition")
+                || detail.contains("fingerprint")
+                || detail.contains("body context"),
+            "unexpected rejection {mutation}: {detail}"
+        );
     }
     // Keep the original semantic products, owners, bytecode and send sites.
     // Swap only the actual installed method bodies (both are nullary).
     let mut hostile = image.clone();
-    let method = |prototype_index| image.constants.iter().enumerate().find_map(|(index, constant)| {
-        let ConstantRecipeV1::Method { recipe } = constant else { return None; };
-        let MethodBodyV1::Closure { template } = recipe.body else { return None; };
-        let ConstantRecipeV1::ClosureTemplate { prototype, .. } = image.constants.get(template.0 as usize)? else { return None; };
-        (prototype.0 as usize == prototype_index).then_some((index, template))
-    }).expect("endpoint method installation");
+    let method = |prototype_index| {
+        image
+            .constants
+            .iter()
+            .enumerate()
+            .find_map(|(index, constant)| {
+                let ConstantRecipeV1::Method { recipe } = constant else {
+                    return None;
+                };
+                let MethodBodyV1::Closure { template } = recipe.body else {
+                    return None;
+                };
+                let ConstantRecipeV1::ClosureTemplate { prototype, .. } = image.constants.get(template.0 as usize)? else {
+                    return None;
+                };
+                (prototype.0 as usize == prototype_index).then_some((index, template))
+            })
+            .expect("endpoint method installation")
+    };
     let (first_method, first_template) = method(first_prototype);
     let (last_method, last_template) = method(last_prototype);
-    let ConstantRecipeV1::Method { recipe } = &mut hostile.constants[first_method] else { unreachable!() };
+    let ConstantRecipeV1::Method { recipe } = &mut hostile.constants[first_method] else {
+        unreachable!()
+    };
     recipe.body = MethodBodyV1::Closure { template: last_template };
-    let ConstantRecipeV1::Method { recipe } = &mut hostile.constants[last_method] else { unreachable!() };
+    let ConstantRecipeV1::Method { recipe } = &mut hostile.constants[last_method] else {
+        unreachable!()
+    };
     recipe.body = MethodBodyV1::Closure { template: first_template };
-    let error = admit(original_world, &hostile.encode().unwrap()).err().expect("swapped endpoint installations admitted");
-    assert!(format!("{error:?}").contains("no exact callable installation"), "unexpected installation rejection: {error:?}");
+    let error = admit(original_world, &hostile.encode().unwrap())
+        .err()
+        .expect("swapped endpoint installations admitted");
+    assert!(
+        format!("{error:?}").contains("no exact callable installation"),
+        "unexpected installation rejection: {error:?}"
+    );
 }
-
 
 /// Exercise the semantic authority boundary independently of transport
 /// fingerprints. These are deliberately modified relocated products, not
@@ -1725,15 +2015,18 @@ fn stable_tuple_g4_endpoint_semantic_replay_rejects_erasure() {
         core_surface::tuple_calls::{validate_canonical_tuple_endpoint_obligations, validate_tuple_at_observation_prefix},
         identity::{CallableId, DispatchSide},
         parent_map::ParentMap,
-        types::outcome::{QueryBudget, CancellationToken},
+        types::outcome::{CancellationToken, QueryBudget},
     };
-    let path = std::env::var_os("TELOS_TEST_G4_ARTIFACT").map(std::path::PathBuf::from)
+    let path = std::env::var_os("TELOS_TEST_G4_ARTIFACT")
+        .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../artifacts/universe.telosc")));
     let artifact = telos_core::modules::canonical_artifact::load_universe_telosc(&path, &Default::default()).unwrap();
     let snapshot = artifact.formal_image.snapshot();
     let caller = CallableId::new(
         telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple),
-        telos_common::selector::Selector::getter("first").unwrap(), DispatchSide::Instance);
+        telos_common::selector::Selector::getter("first").unwrap(),
+        DispatchSide::Instance,
+    );
     let replay = |candidate: &telos_semantic::SemanticSnapshot| {
         validate_canonical_tuple_endpoint_obligations(candidate)?;
         validate_tuple_at_observation_prefix(candidate, snapshot, &mut QueryBudget::new(1_000_000), &CancellationToken::new())
@@ -1761,20 +2054,31 @@ fn stable_tuple_g4_endpoint_semantic_replay_rejects_erasure() {
         candidate.callable_definitions = Arc::new(definitions);
         let mut analyses = CallableAnalysisTable::new();
         for (id, body) in snapshot.callable_analyses.iter() {
-            if id == &caller && mutation == 4 { continue; }
+            if id == &caller && mutation == 4 {
+                continue;
+            }
             let body = if id == &caller && matches!(mutation, 1 | 2) {
                 let mut body = (**body).clone();
-                body.expressions = body.expressions.iter().map(|(id, expression)| {
-                    let mut expression = expression.clone();
-                    expression.tuple_at_source_observation = None;
-                    (*id, expression)
-                }).collect();
+                body.expressions = body
+                    .expressions
+                    .iter()
+                    .map(|(id, expression)| {
+                        let mut expression = expression.clone();
+                        expression.tuple_at_source_observation = None;
+                        (*id, expression)
+                    })
+                    .collect();
                 Arc::new(body)
-            } else { Arc::clone(body) };
+            } else {
+                Arc::clone(body)
+            };
             analyses.insert_source(id.clone(), body).unwrap();
         }
         candidate.callable_analyses = Arc::new(analyses);
         let error = replay(&candidate).expect_err(&format!("semantic endpoint mutation {mutation} admitted"));
-        assert!(error.contains("mandatory Tuple at result") || error.contains("dependent Tuple endpoint"), "{mutation}: {error}");
+        assert!(
+            error.contains("mandatory Tuple at result") || error.contains("dependent Tuple endpoint"),
+            "{mutation}: {error}"
+        );
     }
 }

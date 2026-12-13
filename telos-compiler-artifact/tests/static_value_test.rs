@@ -29,9 +29,7 @@ fn static_graph_rejects_duplicate_relocated_pack_labels() {
 
 #[test]
 fn static_tuple_lane_authority_round_trips_and_rejects_duplicate_labels() {
-    use telos_compiler_artifact::semantic::static_value::{
-        ArtifactStaticTupleId, StaticTupleLaneRowsV1, StaticTupleLaneV1,
-    };
+    use telos_compiler_artifact::semantic::static_value::{ArtifactStaticTupleId, StaticTupleLaneRowsV1, StaticTupleLaneV1};
 
     let graph = StaticValueGraphV1 {
         values: vec![
@@ -76,14 +74,20 @@ fn metadata_labeled_tuple_round_trips_through_static_value_graph() {
     use telos_type_meta::scalar::StaticInt;
     use telos_type_meta::static_value::{StaticValueNode, StaticValueNodeEntry, StaticValueNodeId};
 
-    let mut nodes = (1..=4).map(|value| StaticValueNodeEntry {
-        node: StaticValueNode::Int(StaticInt::Small(value)), structural_fingerprint: Fingerprint128::ZERO,
-    }).collect::<Vec<_>>();
+    let mut nodes = (1..=4)
+        .map(|value| StaticValueNodeEntry {
+            node: StaticValueNode::Int(StaticInt::Small(value)),
+            structural_fingerprint: Fingerprint128::ZERO,
+        })
+        .collect::<Vec<_>>();
     let tuple = StaticValueNode::LabeledTuple {
         positionals: Box::new([StaticValueNodeId(0), StaticValueNodeId(1)]),
         labeled: Box::new([("x".into(), StaticValueNodeId(2)), ("y".into(), StaticValueNodeId(3))]),
     };
-    nodes.push(StaticValueNodeEntry { node: tuple.clone(), structural_fingerprint: Fingerprint128::ZERO });
+    nodes.push(StaticValueNodeEntry {
+        node: tuple.clone(),
+        structural_fingerprint: Fingerprint128::ZERO,
+    });
     let graph = StaticValueGraphV1::from_metadata_nodes(&nodes).unwrap();
     let bytes = graph.encode().unwrap();
     let decoded = StaticValueGraphV1::decode(&bytes, &ValidationLimits::default()).unwrap();

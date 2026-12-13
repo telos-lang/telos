@@ -162,8 +162,7 @@ pub const fn query_root_is_reusable(kind: QueryKind) -> bool {
 /// evidence. Dependency admissibility does not make an aggregate-only family
 /// a reusable query root.
 pub const fn query_dependency_is_admissible(kind: QueryKind) -> bool {
-    query_root_is_reusable(kind)
-        || matches!(query_kind_profile_support(kind), QueryProfileSupport::AggregateDependencyEvidenceOnly)
+    query_root_is_reusable(kind) || matches!(query_kind_profile_support(kind), QueryProfileSupport::AggregateDependencyEvidenceOnly)
 }
 
 /// Explicit current compiler-image root profile required by ARTF001.C1.P2.R4.T4.
@@ -241,7 +240,10 @@ mod tests {
 
         for kind in QueryKind::ALL {
             if query_root_is_reusable(kind) {
-                assert!(query_dependency_is_admissible(kind), "reusable root {kind:?} must be admissible as dependency evidence");
+                assert!(
+                    query_dependency_is_admissible(kind),
+                    "reusable root {kind:?} must be admissible as dependency evidence"
+                );
             }
         }
 

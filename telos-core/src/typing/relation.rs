@@ -160,7 +160,9 @@ pub(crate) struct RuntimeHierarchyView<'a> {
 
 impl RuntimeHierarchyView<'_> {
     fn live_parent(&self, declaration: &DeclarationId) -> Option<&DeclarationId> {
-        if !self.declarations.contains(declaration) { return None; }
+        if !self.declarations.contains(declaration) {
+            return None;
+        }
         let class = self.registry.class_for_semantic_declaration(declaration)?;
         let parent = self.heap.class(class).superclass;
         self.queried_edges.borrow_mut().push((class, parent));
@@ -177,8 +179,12 @@ impl TypeHierarchy for RuntimeHierarchyView<'_> {
         let mut current = sub;
         let mut visited = HashSet::new();
         loop {
-            if current == sup { return true; }
-            if !visited.insert(current) { return false; }
+            if current == sup {
+                return true;
+            }
+            if !visited.insert(current) {
+                return false;
+            }
             let Some(parent) = self.superclass(current) else { return false };
             current = parent;
         }
@@ -659,21 +665,31 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                     incomplete = true;
                     continue;
                 };
-                let lower_binding = |adapter: &mut RuntimeTypes<'_>, binding: &crate::method::FrozenMethodBinding, fallback_selector: Option<&str>, proxy_source: Option<RuntimeTypeRef>| -> Option<Vec<SurfaceRouteArm>> {
+                let lower_binding = |adapter: &mut RuntimeTypes<'_>,
+                                     binding: &crate::method::FrozenMethodBinding,
+                                     fallback_selector: Option<&str>,
+                                     proxy_source: Option<RuntimeTypeRef>|
+                 -> Option<Vec<SurfaceRouteArm>> {
                     let frozen = binding.route_arms();
                     let arm_ids = match frozen {
                         Some(arms) => arms.iter().copied().collect::<Option<Vec<_>>>()?,
                         None => vec![binding.head()],
                     };
-                    if arm_ids.is_empty() { return None; }
+                    if arm_ids.is_empty() {
+                        return None;
+                    }
                     let mut projected = Vec::with_capacity(arm_ids.len());
                     for (rank, arm_id) in arm_ids.into_iter().enumerate() {
                         let arm_method = self.heap.method(arm_id);
                         if !Self::method_visible(arm_method, &self.viewer_origin)
                             || arm_method.signature.rest != self.heap.method(binding.head()).signature.rest
-                        { return None; }
+                        {
+                            return None;
+                        }
                         if let Some(frozen) = frozen {
-                            let Some(MethodRoute::Arm(runtime)) = arm_method.route.as_deref() else { return None; };
+                            let Some(MethodRoute::Arm(runtime)) = arm_method.route.as_deref() else {
+                                return None;
+                            };
                             if usize::from(runtime.rank) != rank || usize::from(runtime.arm_count) != frozen.len() || !runtime.is_complete() {
                                 return None;
                             }
@@ -681,7 +697,9 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                         let mut leaf = arm_id;
                         let mut aliases = HashSet::new();
                         while matches!(self.heap.method(leaf).kind, crate::method::MethodKind::InheritedAlias) {
-                            if !aliases.insert(leaf) { return None; }
+                            if !aliases.insert(leaf) {
+                                return None;
+                            }
                             leaf = self.heap.method(leaf).inherited_alias.as_ref()?.delegate?;
                         }
                         let (pool, rec) = if let Some(call_ref) = self.registry.method_semantics.get(leaf) {
@@ -690,8 +708,13 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                         } else if frozen.is_none() {
                             let holder = self.heap.method(leaf).holder.unwrap_or(semantic_cls);
                             self.lookup_callable_record(holder, is_class_side, fallback_selector?)?
-                        } else { return None; };
-                        let owner = rec.callable.owner.enclosing_declaration()
+                        } else {
+                            return None;
+                        };
+                        let owner = rec
+                            .callable
+                            .owner
+                            .enclosing_declaration()
                             .and_then(|owner| self.registry.resolve_nominal(owner));
                         // Rest has no selector-only metadata fallback.
                         let owner_class = match (owner, fallback_selector) {
@@ -700,65 +723,72 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                             _ => return None,
                         };
                         let (proxy_env_storage, proxy_subst_storage);
-                        let (environment, substitution): (&Option<_>, &TypeSubstitution) = if let Some((environment, substitution, unavailable)) = owner_views.get(&owner_class) {
-                            if *unavailable { return None; }
-                            (environment, substitution)
-                        } else if let Some(mut source_surface) = proxy_source {
-                            // A nominal ProxyStub lives on generated Proxy<Target>, whose
-                            // inheritance chain is Proxy<Target> -> Object -> Any rather than Target.
-                            // Unwrap any `SurfaceOf` wrapper so `adapter.ty` yields the nominal/applied target.
-                            while let RuntimeTypeRef::Overlay(id) = source_surface
-                                && let Some(RuntimeOverlayTypeNode::SurfaceOf(inner)) = self.context.overlay.type_node(id)
-                            {
-                                source_surface = *inner;
-                            }
-                            let source_receiver = adapter.ty(source_surface)?;
-                            let decl_record = inspect::declaration_record_for_class(self.registry, owner_class);
-                            let mut owner_parameters_ready = true;
-                            if let Some((pool, decl)) = decl_record.as_ref()
-                                && let Some(sig_id) = decl.generic_signature
-                            {
-                                let params = self
-                                    .registry
-                                    .get_pool(*pool)
-                                    .and_then(|loaded| loaded.bundle.generic_signatures.get(sig_id.0 as usize))
-                                    .map(|sig| sig.parameters.clone());
-                                owner_parameters_ready = params.is_some_and(|params| params.iter().all(|param| adapter.intern_parameter(param).is_some()));
-                            }
-                            if !owner_parameters_ready { return None; }
-                            let generic_owner = decl_record.as_ref().is_some_and(|(pool, decl)| {
-                                decl.generic_signature
-                                    .and_then(|sig| self.registry.get_pool(*pool)?.bundle.generic_signatures.get(sig.0 as usize))
-                                    .is_some_and(|sig| !sig.parameters.is_empty())
-                            });
-                            let owner_decl = self.registry.declaration_for_nominal(owner_class).and_then(|decl| adapter.declaration(decl));
-                            let mut resolved_env = None;
-                            if let Some(owner_decl) = &owner_decl {
-                                let mut cursor = Some(source_receiver);
-                                let mut steps = 0usize;
-                                while let Some(form) = cursor && steps < 64 {
-                                    if let Some(env) = telos_semantic::types::specialization::projected_owner_environment(
-                                        &mut adapter.store,
-                                        form,
-                                        owner_decl,
-                                        source_receiver,
-                                    ) {
-                                        resolved_env = Some(env);
-                                        break;
-                                    }
-                                    cursor = telos_semantic::types::specialization::project_direct_supertype(&mut adapter.store, self, form);
-                                    steps += 1;
+                        let (environment, substitution): (&Option<_>, &TypeSubstitution) =
+                            if let Some((environment, substitution, unavailable)) = owner_views.get(&owner_class) {
+                                if *unavailable {
+                                    return None;
                                 }
-                            }
-                            if generic_owner && resolved_env.is_none() {
+                                (environment, substitution)
+                            } else if let Some(mut source_surface) = proxy_source {
+                                // A nominal ProxyStub lives on generated Proxy<Target>, whose
+                                // inheritance chain is Proxy<Target> -> Object -> Any rather than Target.
+                                // Unwrap any `SurfaceOf` wrapper so `adapter.ty` yields the nominal/applied target.
+                                while let RuntimeTypeRef::Overlay(id) = source_surface
+                                    && let Some(RuntimeOverlayTypeNode::SurfaceOf(inner)) = self.context.overlay.type_node(id)
+                                {
+                                    source_surface = *inner;
+                                }
+                                let source_receiver = adapter.ty(source_surface)?;
+                                let decl_record = inspect::declaration_record_for_class(self.registry, owner_class);
+                                let mut owner_parameters_ready = true;
+                                if let Some((pool, decl)) = decl_record.as_ref()
+                                    && let Some(sig_id) = decl.generic_signature
+                                {
+                                    let params = self
+                                        .registry
+                                        .get_pool(*pool)
+                                        .and_then(|loaded| loaded.bundle.generic_signatures.get(sig_id.0 as usize))
+                                        .map(|sig| sig.parameters.clone());
+                                    owner_parameters_ready = params.is_some_and(|params| params.iter().all(|param| adapter.intern_parameter(param).is_some()));
+                                }
+                                if !owner_parameters_ready {
+                                    return None;
+                                }
+                                let generic_owner = decl_record.as_ref().is_some_and(|(pool, decl)| {
+                                    decl.generic_signature
+                                        .and_then(|sig| self.registry.get_pool(*pool)?.bundle.generic_signatures.get(sig.0 as usize))
+                                        .is_some_and(|sig| !sig.parameters.is_empty())
+                                });
+                                let owner_decl = self.registry.declaration_for_nominal(owner_class).and_then(|decl| adapter.declaration(decl));
+                                let mut resolved_env = None;
+                                if let Some(owner_decl) = &owner_decl {
+                                    let mut cursor = Some(source_receiver);
+                                    let mut steps = 0usize;
+                                    while let Some(form) = cursor
+                                        && steps < 64
+                                    {
+                                        if let Some(env) = telos_semantic::types::specialization::projected_owner_environment(
+                                            &mut adapter.store,
+                                            form,
+                                            owner_decl,
+                                            source_receiver,
+                                        ) {
+                                            resolved_env = Some(env);
+                                            break;
+                                        }
+                                        cursor = telos_semantic::types::specialization::project_direct_supertype(&mut adapter.store, self, form);
+                                        steps += 1;
+                                    }
+                                }
+                                if generic_owner && resolved_env.is_none() {
+                                    return None;
+                                }
+                                proxy_env_storage = resolved_env;
+                                proxy_subst_storage = TypeSubstitution::new();
+                                (&proxy_env_storage, &proxy_subst_storage)
+                            } else {
                                 return None;
-                            }
-                            proxy_env_storage = resolved_env;
-                            proxy_subst_storage = TypeSubstitution::new();
-                            (&proxy_env_storage, &proxy_subst_storage)
-                        } else {
-                            return None;
-                        };
+                            };
                         let specialize = |store: &mut TypeStore, ty| {
                             if let Some(environment) = environment {
                                 telos_semantic::types::environment::TypeView::new(ty, environment.clone()).materialize(store)
@@ -766,7 +796,10 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                                 substitution.apply(store, ty)
                             }
                         };
-                        let result_override = self.registry.method_semantics.result_override(arm_id)
+                        let result_override = self
+                            .registry
+                            .method_semantics
+                            .result_override(arm_id)
                             .or_else(|| self.registry.method_semantics.result_override(leaf));
                         projected.push(self.lower_callable_record_arm(adapter, pool, rec, specialize, result_override)?);
                     }
@@ -811,13 +844,16 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                     // not the authority for structural membership. Read all
                     // source-owned exposed arms, including mapped results.
                     if let Some(source_arms) = head_method.proxy_stub.as_ref().and_then(|spec| spec.exposed_arms.as_ref()) {
-                        let arms = source_arms.iter().map(|arm| {
-                            Some(telos_semantic::types::row::SurfaceRouteArm {
-                                signature: adapter.ty(arm.signature)?,
-                                is_final: arm.is_final,
-                                routable: arm.routable,
+                        let arms = source_arms
+                            .iter()
+                            .map(|arm| {
+                                Some(telos_semantic::types::row::SurfaceRouteArm {
+                                    signature: adapter.ty(arm.signature)?,
+                                    is_final: arm.is_final,
+                                    routable: arm.routable,
+                                })
                             })
-                        }).collect::<Option<Vec<_>>>()?;
+                            .collect::<Option<Vec<_>>>()?;
                         entries.push(SurfaceRowEntry {
                             selector,
                             optional: false,
@@ -863,9 +899,10 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                     }
                     let previously_incomplete = incomplete;
                     incomplete = true;
-                    let source_rest = method.proxy_stub.as_ref().and_then(|spec| {
-                        Some((spec.rest_domain()?, spec.exposed_arms.as_ref()?))
-                    });
+                    let source_rest = method
+                        .proxy_stub
+                        .as_ref()
+                        .and_then(|spec| Some((spec.rest_domain()?, spec.exposed_arms.as_ref()?)));
                     let proxy_source = method.proxy_stub.as_ref().map(|spec| spec.source_surface);
                     if source_rest.is_none() && *unprojectable_owner && proxy_source.is_none() {
                         continue;
@@ -882,13 +919,16 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                         continue;
                     };
                     let arms = if let Some((_, source_arms)) = source_rest {
-                        source_arms.iter().map(|arm| {
-                            Some(SurfaceRouteArm {
-                                signature: adapter.ty(arm.signature)?,
-                                is_final: arm.is_final,
-                                routable: arm.routable,
+                        source_arms
+                            .iter()
+                            .map(|arm| {
+                                Some(SurfaceRouteArm {
+                                    signature: adapter.ty(arm.signature)?,
+                                    is_final: arm.is_final,
+                                    routable: arm.routable,
+                                })
                             })
-                        }).collect::<Option<Vec<_>>>()
+                            .collect::<Option<Vec<_>>>()
                     } else {
                         lower_binding(&mut adapter, &binding, None, proxy_source)
                     };
@@ -896,33 +936,44 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                     let mut shared_domain = None;
                     let mut valid = true;
                     for arm in &arms {
-                        let TypeData::Callable(callable) = adapter.store.get(arm.signature) else { valid = false; break; };
-                        let Some(domain) = telos_semantic::types::row::declared_rest_domain(fixed.clone(), &callable.parameters) else { valid = false; break; };
-                        if shared_domain.as_ref().is_some_and(|previous| previous != &domain) { valid = false; break; }
-                    // Authenticate the physical rest parameter coordinates, not
-                    // only the equivalent selector envelope (split != complete).
-                    use crate::method::RestMode as R;
-                    use telos_ast::ast::RestMode as M;
-                    let at = |mode| callable.parameters.iter().position(|p| p.rest == mode).and_then(|i| u16::try_from(i).ok());
-                    let coordinates = (at(M::Positional), at(M::Labeled), at(M::Complete));
-                    let expected = match layout.mode() {
-                        R::Positional { param_index } => (Some(param_index), None, None),
-                        R::Labeled { param_index } => (None, Some(param_index), None),
-                        R::Split {
-                            positional_param_index,
-                            labeled_param_index,
-                        } => (Some(positional_param_index), Some(labeled_param_index), None),
-                        R::Complete { param_index } => (None, None, Some(param_index)),
-                    };
-                    if coordinates != expected
-                        || !matches!(method.signature.kind, crate::method::SignatureKind::Method(n) if usize::from(n) == callable.parameters.iter().filter(|parameter| parameter.rest == M::None).count())
-                    {
-                        valid = false;
-                        break;
-                    }
+                        let TypeData::Callable(callable) = adapter.store.get(arm.signature) else {
+                            valid = false;
+                            break;
+                        };
+                        let Some(domain) = telos_semantic::types::row::declared_rest_domain(fixed.clone(), &callable.parameters) else {
+                            valid = false;
+                            break;
+                        };
+                        if shared_domain.as_ref().is_some_and(|previous| previous != &domain) {
+                            valid = false;
+                            break;
+                        }
+                        // Authenticate the physical rest parameter coordinates, not
+                        // only the equivalent selector envelope (split != complete).
+                        use crate::method::RestMode as R;
+                        use telos_ast::ast::RestMode as M;
+                        let at = |mode| callable.parameters.iter().position(|p| p.rest == mode).and_then(|i| u16::try_from(i).ok());
+                        let coordinates = (at(M::Positional), at(M::Labeled), at(M::Complete));
+                        let expected = match layout.mode() {
+                            R::Positional { param_index } => (Some(param_index), None, None),
+                            R::Labeled { param_index } => (None, Some(param_index), None),
+                            R::Split {
+                                positional_param_index,
+                                labeled_param_index,
+                            } => (Some(positional_param_index), Some(labeled_param_index), None),
+                            R::Complete { param_index } => (None, None, Some(param_index)),
+                        };
+                        if coordinates != expected
+                            || !matches!(method.signature.kind, crate::method::SignatureKind::Method(n) if usize::from(n) == callable.parameters.iter().filter(|parameter| parameter.rest == M::None).count())
+                        {
+                            valid = false;
+                            break;
+                        }
                         shared_domain = Some(domain);
                     }
-                    let Some(domain) = shared_domain.filter(|_| valid) else { continue; };
+                    let Some(domain) = shared_domain.filter(|_| valid) else {
+                        continue;
+                    };
                     if let Some((declared, _)) = source_rest
                         && domain != telos_common::selector::SurfaceRestDomain::Declared(declared.clone())
                     {
@@ -941,7 +992,11 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
             rest_entries.retain(|entry| !unavailable_exact.iter().any(|selector| entry.domain.contains(selector)));
             incomplete |= rest_entries.len() != rest_count;
             let is_base = self.heap.class(first_walk_class).is_base;
-            let tail = if incomplete || is_base { SurfaceRowTail::Open } else { SurfaceRowTail::Closed };
+            let tail = if incomplete || is_base {
+                SurfaceRowTail::Open
+            } else {
+                SurfaceRowTail::Closed
+            };
             let row = SurfaceRowData::new(entries, rest_entries, tail).ok()?;
             Some(adapter.store.surface(row))
         })();
@@ -1265,7 +1320,9 @@ pub(crate) fn runtime_type_satisfies_surface_term(
         &cancellation,
     ));
     if decision == Some(false) {
-        let left_surface = hierarchy.behavioral_surface(&mut adapter.store, left_id).map(|id| adapter.store.format_type(id));
+        let left_surface = hierarchy
+            .behavioral_surface(&mut adapter.store, left_id)
+            .map(|id| adapter.store.format_type(id));
         eprintln!(
             "DEBUG value_satisfies_runtime_surface FALSE: left={} left_surface={left_surface:?} right={}",
             adapter.store.format_type(left_id),
@@ -1457,11 +1514,7 @@ impl<'a> RuntimeTypes<'a> {
         Self::new_with_recipes_and_snapshot_mode(context, registry, None, snapshot, false)
     }
 
-    pub(crate) fn from_metadata_hierarchy(
-        context: &'a TypingContextData,
-        registry: &'a RuntimeTypingRegistry,
-        baseline: &'a RuntimeMetadataHierarchy,
-    ) -> Self {
+    pub(crate) fn from_metadata_hierarchy(context: &'a TypingContextData, registry: &'a RuntimeTypingRegistry, baseline: &'a RuntimeMetadataHierarchy) -> Self {
         let mut adapter = Self::new_with_recipes_and_snapshot_mode(context, registry, None, None, false);
         adapter.store = baseline.store.fork_from_baseline();
         adapter.baseline = Some(baseline);
@@ -1765,7 +1818,11 @@ impl<'a> RuntimeTypes<'a> {
     }
 
     pub(crate) fn intern_parameter(&mut self, param_ref: &StableTypeParameterRef) -> Option<TypeParameterId> {
-        if let Some(&id) = self.parameter_memo.get(param_ref).or_else(|| self.baseline.and_then(|b| b.parameter_memo.get(param_ref))) {
+        if let Some(&id) = self
+            .parameter_memo
+            .get(param_ref)
+            .or_else(|| self.baseline.and_then(|b| b.parameter_memo.get(param_ref)))
+        {
             return Some(id);
         }
         if !self.active_parameters.insert(param_ref.clone()) {
@@ -1999,10 +2056,7 @@ impl<'a> RuntimeTypes<'a> {
     /// Values synthesized only in the temporary semantic store deliberately
     /// have no reverse identity and therefore cannot be exported as exact
     /// runtime static arguments by this adapter.
-    pub(crate) fn runtime_static_value_ref(
-        &self,
-        value: StaticValueId,
-    ) -> Option<(MetadataPoolId, StaticValueNodeId)> {
+    pub(crate) fn runtime_static_value_ref(&self, value: StaticValueId) -> Option<(MetadataPoolId, StaticValueNodeId)> {
         self.reverse_values.get(&value).copied()
     }
 
@@ -2103,7 +2157,7 @@ impl<'a> RuntimeTypes<'a> {
             StaticArgumentRef::RecordRow(row) => self.record_row(pool, row.clone()).map(StaticArgument::RecordRow),
             StaticArgumentRef::GeneralRecordRow(row) => self.general_record_row(pool, row.clone()).map(StaticArgument::RecordRow),
             StaticArgumentRef::DynamicType => Some(StaticArgument::DynamicType),
-            StaticArgumentRef::Value(val) => self.static_value_argument(pool, *val)
+            StaticArgumentRef::Value(val) => self.static_value_argument(pool, *val),
         }
     }
 
@@ -2113,7 +2167,7 @@ impl<'a> RuntimeTypes<'a> {
             RuntimeStaticArgument::RecordRow(row) => self.overlay_record_row(row.clone()).map(StaticArgument::RecordRow),
             RuntimeStaticArgument::DynamicType => Some(StaticArgument::DynamicType),
             RuntimeStaticArgument::ValueParameter(_) => None,
-            RuntimeStaticArgument::Value { pool, node } => self.static_value_argument(*pool, *node)
+            RuntimeStaticArgument::Value { pool, node } => self.static_value_argument(*pool, *node),
         }
     }
 
@@ -2188,12 +2242,13 @@ impl<'a> RuntimeTypes<'a> {
             return self.ty(ty);
         };
         let origin = self.checked_tuple_application_term(origin, depth + 1)?;
-        let arguments = arguments.iter().map(|argument| {
-            match argument {
+        let arguments = arguments
+            .iter()
+            .map(|argument| match argument {
                 RuntimeStaticArgument::Term(term) => self.checked_tuple_application_term(*term, depth + 1).map(StaticArgument::Term),
                 _ => self.overlay_static_arg(argument),
-            }
-        }).collect::<Option<Vec<_>>>()?;
+            })
+            .collect::<Option<Vec<_>>>()?;
         self.store.apply_static_form(origin, &arguments).ok()
     }
 
@@ -2991,7 +3046,11 @@ impl<'a> RuntimeTypes<'a> {
                 };
                 let positional_remainder = remainder(tuple.positional_remainder)?;
                 let labeled_remainder = remainder(tuple.labeled_remainder)?;
-                Some(overlay.type_ref(RuntimeOverlayTypeNode::OpenTuple { elements, positional_remainder, labeled_remainder }))
+                Some(overlay.type_ref(RuntimeOverlayTypeNode::OpenTuple {
+                    elements,
+                    positional_remainder,
+                    labeled_remainder,
+                }))
             }
             TypeData::TypePack(elements) => {
                 let elements = elements
@@ -3391,15 +3450,24 @@ mod tests {
             AnonymousTupleRemainder::Typed(any),
             AnonymousTupleRemainder::Unconstrained,
         );
-        let empty_open = adapter.store.open_tuple(Box::new([]), AnonymousTupleRemainder::Typed(any), AnonymousTupleRemainder::None);
-        let unconstrained = adapter.store.open_tuple(Box::new([]), AnonymousTupleRemainder::Unconstrained, AnonymousTupleRemainder::None);
+        let empty_open = adapter
+            .store
+            .open_tuple(Box::new([]), AnonymousTupleRemainder::Typed(any), AnonymousTupleRemainder::None);
+        let unconstrained = adapter
+            .store
+            .open_tuple(Box::new([]), AnonymousTupleRemainder::Unconstrained, AnonymousTupleRemainder::None);
         let mut sink = RuntimeTypingOverlay::new();
         let open_ref = adapter.to_runtime_type_ref(&mut sink, open).expect("open Tuple reverse conversion");
         let empty_ref = adapter.to_runtime_type_ref(&mut sink, empty_open).unwrap();
         let unconstrained_ref = adapter.to_runtime_type_ref(&mut sink, unconstrained).unwrap();
         let unit_ref = adapter.to_runtime_type_ref(&mut sink, unit).unwrap();
         let RuntimeTypeRef::Overlay(id) = open_ref else { panic!("expected overlay") };
-        let Some(RuntimeOverlayTypeNode::OpenTuple { elements, positional_remainder, labeled_remainder }) = sink.type_node(id) else {
+        let Some(RuntimeOverlayTypeNode::OpenTuple {
+            elements,
+            positional_remainder,
+            labeled_remainder,
+        }) = sink.type_node(id)
+        else {
             panic!("expected open Tuple")
         };
         assert_eq!(elements[0].label.as_deref(), Some("z"));
@@ -3416,7 +3484,9 @@ mod tests {
         assert_eq!(subtype(&context, &registry, &heap, unconstrained_ref, empty_ref), Some(true));
         let mut reverse = RuntimeTypes::new(&context, &registry);
         let imported = reverse.ty(open_ref).unwrap();
-        let TypeData::Tuple(tuple) = reverse.store.get(imported) else { panic!("expected Tuple") };
+        let TypeData::Tuple(tuple) = reverse.store.get(imported) else {
+            panic!("expected Tuple")
+        };
         assert_eq!(tuple.elements[0].label.as_deref(), Some("z"));
         assert_eq!(tuple.elements[1].label.as_deref(), Some("a"));
         assert_eq!(tuple.positional_remainder, AnonymousTupleRemainder::Typed(reverse.store.any()));
@@ -3807,11 +3877,20 @@ mod tests {
         let context = TypingContextData::new(Box::new([]));
         let mut adapter = RuntimeTypes::new(&context, &registry);
         let imported = adapter.static_value(pool, value).unwrap();
-        let StaticValueData::Tuple(tuple) = adapter.value_store.get(imported).unwrap() else { panic!("expected Tuple"); };
+        let StaticValueData::Tuple(tuple) = adapter.value_store.get(imported).unwrap() else {
+            panic!("expected Tuple");
+        };
         let tuple = adapter.value_store.get_tuple_data(*tuple).unwrap();
         assert_eq!(tuple.positionals.len(), 2);
         assert_eq!(tuple.labeled_values.len(), 2);
-        assert_eq!(tuple.labels.iter().map(|label| adapter.value_store.get_symbol(*label).unwrap()).collect::<Vec<_>>(), vec!["x", "y"]);
+        assert_eq!(
+            tuple
+                .labels
+                .iter()
+                .map(|label| adapter.value_store.get_symbol(*label).unwrap())
+                .collect::<Vec<_>>(),
+            vec!["x", "y"]
+        );
         for (value, expected) in tuple.positionals.iter().chain(tuple.labeled_values.iter()).zip(1..=4) {
             assert_eq!(adapter.value_store.get(*value).unwrap(), &StaticValueData::Int(StaticInt::Small(expected)));
         }
@@ -3843,8 +3922,12 @@ mod tests {
         let projected = telos_semantic::types::specialization::project_direct_supertype(&mut first.store, &baseline.hierarchy, receiver).unwrap();
         let expected = first.ty(super_ref).unwrap();
         assert_eq!(projected, expected);
-        let TypeData::Applied { arguments, .. } = first.store.get(projected) else { panic!("projected superclass is applied") };
-        let [StaticArgument::Value(value_id)] = arguments.as_ref() else { panic!("superclass retains its value argument") };
+        let TypeData::Applied { arguments, .. } = first.store.get(projected) else {
+            panic!("projected superclass is applied")
+        };
+        let [StaticArgument::Value(value_id)] = arguments.as_ref() else {
+            panic!("superclass retains its value argument")
+        };
         assert_eq!(first.store.value_data(*value_id), baseline.store.value_data(*value_id));
         assert!(first.store.value_data(*value_id).is_some());
 

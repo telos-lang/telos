@@ -95,13 +95,22 @@ pub fn bytes_class_from_string(vm: &mut VM, _receiver: &Value, args: &[Value]) -
 /// Returns [`RuntimeError::Type`] if the receiver is not a `Bytes`.
 #[inline]
 pub(crate) fn bytes_raw_size_kernel(vm: &VM, receiver: Value) -> Option<Value> {
-    receiver.as_obj().and_then(|id| vm.heap.as_bytes(id)).map(|v| v.len()).map(|len| Value::int(len as i64))
+    receiver
+        .as_obj()
+        .and_then(|id| vm.heap.as_bytes(id))
+        .map(|v| v.len())
+        .map(|len| Value::int(len as i64))
 }
 
 #[telos_native_macros::primitive(Bytes, "rawSize", params = [], returns = Int, types = "() -> Int", visibility = internal, effects = pure, runtime_intrinsic = BytesSize)]
 pub fn bytes_raw_size(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    bytes_raw_size_kernel(vm,*receiver).ok_or_else(|| RuntimeError::Type { expected: "Bytes", found: receiver.type_name() }.into())
-
+    bytes_raw_size_kernel(vm, *receiver).ok_or_else(|| {
+        RuntimeError::Type {
+            expected: "Bytes",
+            found: receiver.type_name(),
+        }
+        .into()
+    })
 }
 
 /// Signature: `Bytes::at_(_)` — raw octet read.

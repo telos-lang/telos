@@ -18,7 +18,7 @@ use super::error::{CompilerError, RestDeclarationErrorKind};
 use super::{Compiler, UnitKind};
 
 /// One certified typed route arm whose implementation is a native catalog row.
-struct NativeRouteArm {
+pub(super) struct NativeRouteArm {
     /// Whether the arm dispatches on the class side.
     class_side: bool,
     /// Encoded selector of the arm's entry.
@@ -520,26 +520,7 @@ impl<'vm> Compiler<'vm> {
                 .unwrap_or_default();
             // Native arms have no member in this unit (they were removed
             // above) but still hold source-callable ordinals of their entry.
-            native_route_arms = self
-                .lowering()
-                .map(|lowering| {
-                    lowering
-                        .effective_route_arms
-                        .iter()
-                        .filter(|((receiver, callable), _)| receiver == &class_declaration && callable.try_declaration_owner() == Some(&class_declaration))
-                        .filter_map(|((_, callable), spec)| {
-                            let signature = lowering.callable_signatures.get(callable)?;
-                            (signature.implementation == ImplementationKind::Native).then(|| NativeRouteArm {
-                                class_side: callable.side == telos_semantic::identity::DispatchSide::Class,
-                                selector: runtime_callable_selector(signature),
-                                local: callable.local.0,
-                                spec: spec.clone(),
-                                key: signature.native_id.map(|id| id.0),
-                            })
-                        })
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default();
+            native_route_arms = self.collect_native_route_arms(&class_declaration);
             let mut route_ordinals: std::collections::HashMap<(bool, String), u32> = std::collections::HashMap::new();
             for (member_index, member) in class_def.members.iter().enumerate() {
                 let (key, display, member_name_range) = match member {
@@ -1185,22 +1166,7 @@ impl<'vm> Compiler<'vm> {
         // The class object is now on top of the stack. Certified native arms
         // join their route head first: each is the exact catalog row the
         // semantic layer bound, never a selector-level binding.
-        for arm in std::mem::take(&mut native_route_arms) {
-            let key = arm.key.ok_or_else(|| {
-                CompilerError::Message(format!(
-                    "typed native arm `{}` (source ordinal {}) has no native surface identity",
-                    arm.selector, arm.local
-                ))
-            })?;
-            let method_obj = crate::native::install::typed_arm_method(self.vm, key)
-                .map_err(|error| CompilerError::Message(format!("typed native arm `{}` cannot be installed: {error:?}", arm.selector)))?;
-            let method_obj_idx = self.add_constant(Value::obj(method_obj), range)?;
-            self.emit(Bytecode::Constant(method_obj_idx), range);
-            self.emit_route_arm_marker(Some(&arm.spec), method_obj, method_obj_idx, range)?;
-            let selector_sym = self.vm.interner.intern(&arm.selector);
-            let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
-            self.emit(Bytecode::Method(selector_idx, arm.class_side), range);
-        }
+        self.emit_native_route_arms(std::mem::take(&mut native_route_arms), range)?;
 
         // Iterate through members.
         for (member_index, member) in class_def.members.into_iter().enumerate() {
@@ -1807,9 +1773,54 @@ impl<'vm> Compiler<'vm> {
         Ok(())
     }
 
+    /// Collects certified native typed-route arms owned by `owner`.
+    pub(super) fn collect_native_route_arms(&self, owner: &telos_semantic::identity::DeclarationId) -> Vec<NativeRouteArm> {
+        self.lowering()
+            .map(|lowering| {
+                lowering
+                    .effective_route_arms
+                    .iter()
+                    .filter(|((receiver, callable), _)| receiver == owner && callable.try_declaration_owner() == Some(owner))
+                    .filter_map(|((_, callable), spec)| {
+                        let signature = lowering.callable_signatures.get(callable)?;
+                        (signature.implementation == ImplementationKind::Native).then(|| NativeRouteArm {
+                            class_side: callable.side == telos_semantic::identity::DispatchSide::Class,
+                            selector: runtime_callable_selector(signature),
+                            local: callable.local.0,
+                            spec: spec.clone(),
+                            key: signature.native_id.map(|id| id.0),
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Emits certified native typed-route arm installations onto the behavior
+    /// class currently sitting on top of the stack.
+    pub(super) fn emit_native_route_arms(&mut self, arms: Vec<NativeRouteArm>, range: SourceRange) -> Result<(), CompilerError> {
+        for arm in arms {
+            let key = arm.key.ok_or_else(|| {
+                CompilerError::Message(format!(
+                    "typed native arm `{}` (source ordinal {}) has no native surface identity",
+                    arm.selector, arm.local
+                ))
+            })?;
+            let method_obj = crate::native::install::typed_arm_method(self.vm, key)
+                .map_err(|error| CompilerError::Message(format!("typed native arm `{}` cannot be installed: {error:?}", arm.selector)))?;
+            let method_obj_idx = self.add_constant(Value::obj(method_obj), range)?;
+            self.emit(Bytecode::Constant(method_obj_idx), range);
+            self.emit_route_arm_marker(Some(&arm.spec), method_obj, method_obj_idx, range)?;
+            let selector_sym = self.vm.interner.intern(&arm.selector);
+            let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
+            self.emit(Bytecode::Method(selector_idx, arm.class_side), range);
+        }
+        Ok(())
+    }
+
     /// Marks the method constant on top of the stack as a certified typed
     /// route arm and schedules its predicate attachment.
-    fn emit_route_arm_marker(
+    pub(super) fn emit_route_arm_marker(
         &mut self,
         spec: Option<&crate::modules::semantic_lowering::RouteArmLoweringSpec>,
         method: crate::heap::ObjRef,

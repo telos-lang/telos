@@ -343,7 +343,9 @@ fn visible_methods(vm: &VM, behavior: ClassId, include_inherited: bool, authorit
             if include_inherited && !exact_seen.insert(selector_text.clone()) {
                 continue;
             }
-            if vm.heap.method(binding.head()).signature.rest.is_some() { continue; }
+            if vm.heap.method(binding.head()).signature.rest.is_some() {
+                continue;
+            }
             let arms = match binding {
                 crate::vm::dispatch_world::WorldMethodBinding::Route { arms, .. } => arms
                     .iter()
@@ -388,7 +390,10 @@ fn visible_methods(vm: &VM, behavior: ClassId, include_inherited: bool, authorit
                 continue;
             }
             let arms = match binding {
-                crate::vm::dispatch_world::WorldMethodBinding::Route { arms, .. } => arms.iter().copied().collect::<Option<Vec<_>>>()
+                crate::vm::dispatch_world::WorldMethodBinding::Route { arms, .. } => arms
+                    .iter()
+                    .copied()
+                    .collect::<Option<Vec<_>>>()
                     .ok_or_else(|| RuntimeError::Internal(format!("typed rest route {base} has an uninstalled arm")))?,
                 crate::vm::dispatch_world::WorldMethodBinding::Direct(method) => vec![method],
             };
@@ -655,8 +660,15 @@ fn method_declaration_identity(vm: &VM, method: ObjRef) -> PhResult<telos_type_m
 /// implementations that do not retain a declaration-shaped callable owner.
 pub(crate) fn reify_method_holder(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
     if vm.heap.method(method).proxy_stub.as_ref().is_some_and(|spec| spec.exposed_arms.is_some()) {
-        let class = vm.heap.method(method).holder.ok_or_else(|| RuntimeError::Internal("generated proxy method has no holder".into()))?;
-        let ty = vm.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Nominal { class });
+        let class = vm
+            .heap
+            .method(method)
+            .holder
+            .ok_or_else(|| RuntimeError::Internal("generated proxy method has no holder".into()))?;
+        let ty = vm
+            .runtime_typing_context
+            .overlay
+            .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Nominal { class });
         return crate::typing::descriptor_materialize::reify_runtime_type(vm, ty)
             .map_err(|error| RuntimeError::Message(format!("generated proxy holder cannot be reified: {error:?}")).into());
     }
@@ -767,7 +779,9 @@ fn reify_route_set_descriptor(vm: &mut VM, methods: &[ObjRef]) -> PhResult<Value
 
 /// Reads declaration-owned constness from retained callable metadata.
 fn reflected_method_is_const(vm: &VM, method: ObjRef) -> PhResult<bool> {
-    if matches!(vm.heap.method(method).kind, crate::method::MethodKind::ProxyStub) { return Ok(false); }
+    if matches!(vm.heap.method(method).kind, crate::method::MethodKind::ProxyStub) {
+        return Ok(false);
+    }
     let handle = method_callable_signature_ref(vm, method)?;
     let loaded = vm
         .typing_registry
@@ -787,7 +801,9 @@ fn reflected_method_is_const(vm: &VM, method: ObjRef) -> PhResult<bool> {
 
 /// Reads compiler-owned intrinsic declaration state from retained metadata.
 pub(crate) fn reflected_method_is_intrinsic(vm: &VM, method: ObjRef) -> PhResult<bool> {
-    if matches!(vm.heap.method(method).kind, crate::method::MethodKind::ProxyStub) { return Ok(false); }
+    if matches!(vm.heap.method(method).kind, crate::method::MethodKind::ProxyStub) {
+        return Ok(false);
+    }
     let handle = method_callable_signature_ref(vm, method)?;
     let loaded = vm
         .typing_registry
@@ -1066,7 +1082,9 @@ fn find_exact_entry(vm: &VM, entries: &[Value], selector: &Selector) -> Option<V
 /// fixed count, an open one at least that many; labels are the fixed labels,
 /// optionally followed by extra labels when the labeled tail is open.
 fn rest_route_accepts(vm: &VM, route: Value, selector: &Selector) -> Option<bool> {
-    if variant_name(vm, route)? != "RestMethod" { return Some(false); }
+    if variant_name(vm, route)? != "RestMethod" {
+        return Some(false);
+    }
     Some(crate::typing::descriptor_project::rest_route_domain(vm, route).ok()?.contains(selector))
 }
 
@@ -1111,12 +1129,13 @@ pub fn surface_descriptor_resolve(vm: &mut VM, receiver: &Value, args: &[Value])
         let mut all_final = true;
         let mut all_routable = true;
         for rest in rest_entries.iter().copied() {
-            let field = |name: &str| data_component(vm, rest, &rest_owner, name)
-                .ok_or_else(|| RuntimeError::Internal(format!("RestSurfaceEntry lost its {name}")));
+            let field =
+                |name: &str| data_component(vm, rest, &rest_owner, name).ok_or_else(|| RuntimeError::Internal(format!("RestSurfaceEntry lost its {name}")));
             let route = field("route")?;
-            let domain = crate::typing::descriptor_project::rest_route_domain(vm, route)
-                .map_err(|err| RuntimeError::NotAllowed(err.to_string()))?;
-            if !domain.contains(&selector) { continue; }
+            let domain = crate::typing::descriptor_project::rest_route_domain(vm, route).map_err(|err| RuntimeError::NotAllowed(err.to_string()))?;
+            if !domain.contains(&selector) {
+                continue;
+            }
             if matched_domain.as_ref().is_some_and(|previous| previous != &domain) {
                 return Ok(vm.none_value());
             }
@@ -1129,18 +1148,21 @@ pub fn surface_descriptor_resolve(vm: &mut VM, receiver: &Value, args: &[Value])
             resolved_route = Some(route);
             let declaration = field("declaration")?;
             let is_final = field("isFinal")?.as_bool().ok_or_else(|| RuntimeError::Internal("invalid finality".into()))?;
-            let routable = field("routable")?.as_bool().ok_or_else(|| RuntimeError::Internal("invalid routability".into()))?;
-            let signature = data_component(vm, declaration, &route_owner, "signature")
-                .ok_or_else(|| RuntimeError::Internal("missing rest signature".into()))?;
-            let origin = data_component(vm, declaration, &route_owner, "origin")
-                .ok_or_else(|| RuntimeError::Internal("missing rest origin".into()))?;
-            let signature = crate::typing::descriptor_project::callable(vm, signature, 0)
-                .map_err(|err| RuntimeError::NotAllowed(err.to_string()))?;
-            let domain = telos_common::selector::SurfaceRestDomain::declared(domain)
-                .map_err(|err| RuntimeError::NotAllowed(err.to_string()))?;
+            let routable = field("routable")?
+                .as_bool()
+                .ok_or_else(|| RuntimeError::Internal("invalid routability".into()))?;
+            let signature =
+                data_component(vm, declaration, &route_owner, "signature").ok_or_else(|| RuntimeError::Internal("missing rest signature".into()))?;
+            let origin = data_component(vm, declaration, &route_owner, "origin").ok_or_else(|| RuntimeError::Internal("missing rest origin".into()))?;
+            let signature = crate::typing::descriptor_project::callable(vm, signature, 0).map_err(|err| RuntimeError::NotAllowed(err.to_string()))?;
+            let domain = telos_common::selector::SurfaceRestDomain::declared(domain).map_err(|err| RuntimeError::NotAllowed(err.to_string()))?;
             let arm = crate::typing::overlay::RuntimeSurfaceRouteArm { signature, is_final, routable };
             let specialized = match crate::typing::rest_specialization::specialize_runtime_rest_arm(
-                &mut vm.runtime_typing_context, &vm.typing_registry, &domain, arm, &selector,
+                &mut vm.runtime_typing_context,
+                &vm.typing_registry,
+                &domain,
+                arm,
+                &selector,
             ) {
                 Ok(arm) => arm,
                 Err(crate::typing::rest_specialization::RuntimeRestSpecializationError::IncompatibleCapture) => continue,
@@ -1160,10 +1182,16 @@ pub fn surface_descriptor_resolve(vm: &mut VM, receiver: &Value, args: &[Value])
                 vm.stack.extend([route, presence]);
                 let routes = positional_pack(vm, routes).map_err(|error| RuntimeError::Message(format!("surface route pack failed: {error:?}")))?;
                 vm.stack.push(routes);
-                let specialized = vm.construct_registered_data_named(&routes_declaration("SurfaceEntry"), [
-                    ("selector", requested), ("presence", presence), ("routes", routes),
-                    ("routable", Value::bool(all_routable)), ("isFinal", Value::bool(all_final)),
-                ])?;
+                let specialized = vm.construct_registered_data_named(
+                    &routes_declaration("SurfaceEntry"),
+                    [
+                        ("selector", requested),
+                        ("presence", presence),
+                        ("routes", routes),
+                        ("routable", Value::bool(all_routable)),
+                        ("isFinal", Value::bool(all_final)),
+                    ],
+                )?;
                 vm.stack.push(specialized);
                 let resolved = vm.construct_registered_data_named(&resolution, [("entry", specialized), ("declarationRoute", route)])?;
                 return resolved.wrap_some();
@@ -1239,10 +1267,11 @@ fn dispatch_route_for_domain(vm: &mut VM, domain: &telos_common::selector::Selec
     let lane_owner = routes_declaration("LaneTail");
     let rooted = vm.stack.len();
     let result = (|| -> PhResult<Value> {
-        let positional_count = domain.fixed().slots.iter()
-            .filter(|slot| matches!(slot, SelectorSlot::Positional))
-            .count();
-        let label_values = domain.fixed().slots.iter()
+        let positional_count = domain.fixed().slots.iter().filter(|slot| matches!(slot, SelectorSlot::Positional)).count();
+        let label_values = domain
+            .fixed()
+            .slots
+            .iter()
             .filter_map(|slot| match slot {
                 SelectorSlot::Label(label) => Some(Value::symbol(vm.get_or_intern(label))),
                 SelectorSlot::Positional => None,
@@ -1330,26 +1359,28 @@ pub(crate) fn surface_descriptor_for_runtime_surface(vm: &mut VM, row: &crate::t
             vm.stack.push(route);
             let presence = construct_variant(vm, &presence_owner, if rest.optional { "Optional" } else { "Required" }, Vec::new())?;
             vm.stack.push(presence);
-            if rest.arms.is_empty() { return Err(RuntimeError::Internal("surface rest entry has no route arm".into()).into()); }
+            if rest.arms.is_empty() {
+                return Err(RuntimeError::Internal("surface rest entry has no route arm".into()).into());
+            }
             for arm in rest.arms.iter() {
-            let signature = crate::typing::descriptor_materialize::reify_runtime_type_callable_signature(vm, arm.signature)
-                .map_err(|error| RuntimeError::Message(format!("surface rest entry signature cannot be reified: {error:?}")))?;
-            vm.stack.push(signature);
-            let origin = vm.none_value();
-            let declaration = vm.construct_registered_data_named(&route_owner, [("signature", signature), ("origin", origin)])?;
-            vm.stack.push(declaration);
-            let rest_val = vm.construct_registered_data_named(
-                &rest_owner,
-                [
-                    ("route", route),
-                    ("presence", presence),
-                    ("declaration", declaration),
-                    ("routable", Value::bool(arm.routable)),
-                    ("isFinal", Value::bool(arm.is_final)),
-                ],
-            )?;
-            vm.stack.push(rest_val);
-            rest_vals.push(rest_val);
+                let signature = crate::typing::descriptor_materialize::reify_runtime_type_callable_signature(vm, arm.signature)
+                    .map_err(|error| RuntimeError::Message(format!("surface rest entry signature cannot be reified: {error:?}")))?;
+                vm.stack.push(signature);
+                let origin = vm.none_value();
+                let declaration = vm.construct_registered_data_named(&route_owner, [("signature", signature), ("origin", origin)])?;
+                vm.stack.push(declaration);
+                let rest_val = vm.construct_registered_data_named(
+                    &rest_owner,
+                    [
+                        ("route", route),
+                        ("presence", presence),
+                        ("declaration", declaration),
+                        ("routable", Value::bool(arm.routable)),
+                        ("isFinal", Value::bool(arm.is_final)),
+                    ],
+                )?;
+                vm.stack.push(rest_val);
+                rest_vals.push(rest_val);
             }
         }
 
@@ -1460,7 +1491,9 @@ pub(crate) fn surface_descriptor_for_class(vm: &mut VM, class: ClassId, viewer: 
                 if crate::modules::semantic_lowering::is_initializer_body_selector(&selector_text) {
                     continue;
                 }
-                if vm.heap.method(binding.head()).signature.rest.is_some() { continue; }
+                if vm.heap.method(binding.head()).signature.rest.is_some() {
+                    continue;
+                }
                 let arms = match binding {
                     crate::vm::dispatch_world::WorldMethodBinding::Route { arms, .. } => arms
                         .iter()
@@ -1508,7 +1541,10 @@ pub(crate) fn surface_descriptor_for_class(vm: &mut VM, class: ClassId, viewer: 
                     continue;
                 }
                 let arms = match binding {
-                    crate::vm::dispatch_world::WorldMethodBinding::Route { arms, .. } => arms.iter().copied().collect::<Option<Vec<_>>>()
+                    crate::vm::dispatch_world::WorldMethodBinding::Route { arms, .. } => arms
+                        .iter()
+                        .copied()
+                        .collect::<Option<Vec<_>>>()
                         .ok_or_else(|| RuntimeError::Internal(format!("typed rest route {base} has an uninstalled arm")))?,
                     crate::vm::dispatch_world::WorldMethodBinding::Direct(method) => vec![method],
                 };
@@ -1690,9 +1726,13 @@ pub(crate) fn surface_descriptor_for_class(vm: &mut VM, class: ClassId, viewer: 
 
         let mut rest_vals = Vec::with_capacity(rest_collected.len());
         for (owner, method) in rest_collected {
-            if let Some((domain, arms)) = vm.heap.method(method).proxy_stub.as_ref().and_then(|spec| {
-                Some((spec.rest_domain()?.clone(), spec.exposed_arms.clone()?))
-            }) {
+            if let Some((domain, arms)) = vm
+                .heap
+                .method(method)
+                .proxy_stub
+                .as_ref()
+                .and_then(|spec| Some((spec.rest_domain()?.clone(), spec.exposed_arms.clone()?)))
+            {
                 if arms.is_empty() {
                     return Err(RuntimeError::Internal("generated rest route has no source arms".into()).into());
                 }
@@ -1709,8 +1749,13 @@ pub(crate) fn surface_descriptor_for_class(vm: &mut VM, class: ClassId, viewer: 
                     vm.stack.push(declaration);
                     let rest_val = vm.construct_registered_data_named(
                         &rest_owner,
-                        [("route", route), ("presence", presence), ("declaration", declaration),
-                         ("routable", Value::bool(arm.routable)), ("isFinal", Value::bool(arm.is_final))],
+                        [
+                            ("route", route),
+                            ("presence", presence),
+                            ("declaration", declaration),
+                            ("routable", Value::bool(arm.routable)),
+                            ("isFinal", Value::bool(arm.is_final)),
+                        ],
                     )?;
                     vm.stack.push(rest_val);
                     rest_vals.push(rest_val);
@@ -2366,9 +2411,7 @@ pub fn type_descriptor_of(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhR
             crate::typing::RuntimeTypeRef::Base { pool, node } => {
                 match vm.typing_registry.get_pool(pool).and_then(|loaded| loaded.bundle.types.get(node.0 as usize)) {
                     Some(entry) => match &entry.form {
-                        telos_type_meta::type_node::TypeNode::ExactCase { enum_type, .. } => {
-                            crate::typing::RuntimeTypeRef::Base { pool, node: *enum_type }
-                        }
+                        telos_type_meta::type_node::TypeNode::ExactCase { enum_type, .. } => crate::typing::RuntimeTypeRef::Base { pool, node: *enum_type },
                         _ => sum_handle,
                     },
                     None => sum_handle,
@@ -2606,7 +2649,9 @@ fn is_surface_descriptor_subtype(vm: &mut VM, cand_surf: Value, req_surf: Value,
             let (Ok(left), Ok(right)) = (
                 crate::typing::descriptor_project::surface(vm, cand_surf, depth + 1),
                 crate::typing::descriptor_project::surface(vm, req_surf, depth + 1),
-            ) else { return Ok(false); };
+            ) else {
+                return Ok(false);
+            };
             return Ok(crate::typing::relation::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, left, right).unwrap_or(false));
         }
         let entry_owner = routes_declaration("SurfaceEntry");
@@ -3131,7 +3176,10 @@ pub(crate) fn instantiate_route_arm_result_with_environment(
         .cloned()
         .ok_or_else(|| RuntimeError::Internal(format!("{context}: missing result environment")))?;
     let result_template = if matches!(vm.heap.method(arm).kind, crate::method::MethodKind::ProxyStub) {
-        vm.typing_registry.method_semantics.result_override(arm).or_else(|| arm_result_template(vm, arm))
+        vm.typing_registry
+            .method_semantics
+            .result_override(arm)
+            .or_else(|| arm_result_template(vm, arm))
     } else {
         arm_result_template(vm, arm)
     };
@@ -3201,7 +3249,10 @@ pub(crate) fn instantiate_route_arm_contract_with_receiver(
         .ok_or_else(|| RuntimeError::Message(format!("{context}: declared arm does not match the exact selector")))?;
     let argument_types = project_argument_slots(vm, &contract, selector);
     let result_template = if matches!(vm.heap.method(arm).kind, crate::method::MethodKind::ProxyStub) {
-        vm.typing_registry.method_semantics.result_override(arm).or_else(|| arm_result_template(vm, arm))
+        vm.typing_registry
+            .method_semantics
+            .result_override(arm)
+            .or_else(|| arm_result_template(vm, arm))
     } else {
         arm_result_template(vm, arm)
     };
@@ -3308,8 +3359,9 @@ pub fn dynamic_method_invoke(vm: &mut VM, receiver: &Value, args: &[Value]) -> c
         acquired_authority
     };
     let specialization_receiver = proxy_stub_receiver_type(vm, method).unwrap_or(target_ty);
-    let type_environment = captured_generic_environment_with_receiver(vm, method, Some(specialization_receiver), message, &selector, &physical_arguments, authority.1)
-        .map_err(crate::error::VmDriveError::classify)?;
+    let type_environment =
+        captured_generic_environment_with_receiver(vm, method, Some(specialization_receiver), message, &selector, &physical_arguments, authority.1)
+            .map_err(crate::error::VmDriveError::classify)?;
     let conformance_environment = crate::typing::runtime_conformance::resolve_runtime_conformance_environment(
         vm,
         method,
@@ -3499,8 +3551,8 @@ pub(crate) fn build_method_descriptor_for_behavior(
         return Ok(cached);
     }
     vm.ensure_method_semantics(method)?;
-    let specialization_receiver = proxy_stub_receiver_type(vm, method)
-        .or_else(|| behavior.and_then(|cls| crate::typing::runtime_conformance::class_behavior_runtime_type(vm, cls)));
+    let specialization_receiver =
+        proxy_stub_receiver_type(vm, method).or_else(|| behavior.and_then(|cls| crate::typing::runtime_conformance::class_behavior_runtime_type(vm, cls)));
     let rooted = vm.stack.len();
     let result = (|| -> PhResult<Value> {
         let route = match precomputed_route {
@@ -4316,7 +4368,8 @@ pub(crate) fn arm_result_template(vm: &VM, method: ObjRef) -> Option<crate::typi
     let method = inherited_alias_leaf(vm, method)?;
     if let Some(arms) = vm.heap.method(method).proxy_stub.as_ref().and_then(|spec| spec.exposed_arms.as_ref()) {
         let [arm] = arms.as_ref() else { return None };
-        return crate::typing::environment::runtime_surface_callable_parts(arm.signature, &vm.runtime_typing_context, &vm.typing_registry).map(|(_, result)| result);
+        return crate::typing::environment::runtime_surface_callable_parts(arm.signature, &vm.runtime_typing_context, &vm.typing_registry)
+            .map(|(_, result)| result);
     }
     if let Some(override_ret) = vm.typing_registry.method_semantics.result_override(method) {
         return Some(override_ret);
@@ -4682,11 +4735,13 @@ pub(crate) fn checked_route_arm_as(
         if arms.is_empty() && vm.heap.method(arm).proxy_stub.as_ref().is_some_and(|spec| spec.rest.is_some()) {
             return Ok(None);
         }
-        return Ok(vm.select_structural_proxy_arms(selector, &arms, arguments, origin)?.map(|selected| InstantiatedArm {
-            environment: environment_id,
-            argument_types: selected.selected_arguments.into_iter().map(Some).collect(),
-            result_type: Some(selected.selected_result),
-        }));
+        return Ok(vm
+            .select_structural_proxy_arms(selector, &arms, arguments, origin)?
+            .map(|selected| InstantiatedArm {
+                environment: environment_id,
+                argument_types: selected.selected_arguments.into_iter().map(Some).collect(),
+                result_type: Some(selected.selected_result),
+            }));
     }
     vm.ensure_method_semantics(arm)?;
     let environment = vm

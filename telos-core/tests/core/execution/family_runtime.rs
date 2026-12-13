@@ -2033,7 +2033,8 @@ let result: Int = restricted(41)
         &[(".telos", "expose .main\n"), ("main.telos", &missing_bound)],
     );
     let error = ProgramCompiler::compile_entry_selection(EntrySelection::Project(invalid))
-        .err().expect("missing owner Protocol evidence must reject generic restriction");
+        .err()
+        .expect("missing owner Protocol evidence must reject generic restriction");
     assert!(format!("{error:?}").contains("does not conform to trait `Protocol`"));
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("generic Family restriction wrapper project compiles");
     let mut vm = crate::vm_support::universe_vm();
@@ -2183,7 +2184,12 @@ let three: Int = narrowed(1, 2, 3)
 #[test]
 fn partial_symbolic_family_acquisition_retains_specialized_prefix_and_runtime_scope() {
     let scratch = tempfile::tempdir().expect("temporary project");
-    let project = crate::modules_package_chain_support::package(scratch.path(), "partialfamily", &[], &[(".telos", "expose .main\n"), ("main.telos", PARTIAL_SYMBOLIC_FAMILY_SOURCE)]);
+    let project = crate::modules_package_chain_support::package(
+        scratch.path(),
+        "partialfamily",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", PARTIAL_SYMBOLIC_FAMILY_SOURCE)],
+    );
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("partial nominal Family project compiles");
     let mut vm = crate::vm_support::universe_vm();
     vm.run_compiled(&program).expect("partial Family executes");
@@ -2214,31 +2220,51 @@ fn source_free_partial_symbolic_family_acquisition_preserves_confined_prefix() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("temporary project");
     let universe = full_universe(&limits, scratch.path());
-    let project = package(&scratch.path().join("packages"), "partialfamilyartifact", &[], &[(".telos", "expose .main\n"), ("main.telos", PARTIAL_SYMBOLIC_FAMILY_SOURCE)]);
+    let project = package(
+        &scratch.path().join("packages"),
+        "partialfamilyartifact",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", PARTIAL_SYMBOLIC_FAMILY_SOURCE)],
+    );
     let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build partial symbolic Family package");
     remove_package_source(&project);
     // The original declaration key is unchanged. Broadening only the
     // executable acquisition pattern must still fail checked-site admission.
     let corrupted = with_edited_executable(&artifact.bytes, &limits, |image| {
         use telos_compiler_artifact::executable::constant::{ConstantRecipeV1, SelectorBaseV1, SelectorSlotV1};
-        let pattern = image.constants.iter_mut().find_map(|constant| match constant {
-            ConstantRecipeV1::SelectorPattern { pattern }
-                if matches!(&pattern.base, SelectorBaseV1::Named { name } if name == "collect")
-                    && pattern.prefix == [SelectorSlotV1::Positional, SelectorSlotV1::Positional] && pattern.has_gap => Some(pattern),
-            _ => None,
-        }).expect("partial acquisition pattern");
+        let pattern = image
+            .constants
+            .iter_mut()
+            .find_map(|constant| match constant {
+                ConstantRecipeV1::SelectorPattern { pattern }
+                    if matches!(&pattern.base, SelectorBaseV1::Named { name } if name == "collect")
+                        && pattern.prefix == [SelectorSlotV1::Positional, SelectorSlotV1::Positional]
+                        && pattern.has_gap =>
+                {
+                    Some(pattern)
+                }
+                _ => None,
+            })
+            .expect("partial acquisition pattern");
         pattern.prefix.pop();
     });
     let rejection = load_package_telosc_from_bytes(&corrupted, &universe, &[], &limits)
-        .err().expect("widened acquisition pattern must not be admitted");
-    assert!(format!("{rejection:?}").contains("selector pattern disagrees with checked acquisition"), "{rejection:?}");
+        .err()
+        .expect("widened acquisition pattern must not be admitted");
+    assert!(
+        format!("{rejection:?}").contains("selector pattern disagrees with checked acquisition"),
+        "{rejection:?}"
+    );
 
     let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("admit source-free partial Family package");
     let mut vm = universe.new_vm().expect("fresh VM");
     loaded.install_into(&mut vm).expect("execute partial Family without source");
-    let module = vm.module_registry.iter()
+    let module = vm
+        .module_registry
+        .iter()
         .find(|(id, _)| id.project == telos_modules::ProjectIdentity::Resolved(loaded.project) && id.path.to_string() == "main")
-        .map(|(_, record)| record.object).expect("entry module");
+        .map(|(_, record)| record.object)
+        .expect("entry module");
     assert_partial_symbolic_family(&mut vm, module);
 }
 
@@ -2306,7 +2332,12 @@ fn assert_whole_pack_restriction(vm: &mut telos_core::vm::VM, module: telos_core
 #[test]
 fn whole_pack_family_restriction_confines_effective_shapes() {
     let scratch = tempfile::tempdir().expect("temporary project");
-    let project = crate::modules_package_chain_support::package(scratch.path(), "wholepackrestriction", &[], &[(".telos", "expose .main\n"), ("main.telos", WHOLE_PACK_FAMILY_RESTRICTION_SOURCE)]);
+    let project = crate::modules_package_chain_support::package(
+        scratch.path(),
+        "wholepackrestriction",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", WHOLE_PACK_FAMILY_RESTRICTION_SOURCE)],
+    );
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("whole-Pack Family restriction compiles");
     let mut vm = crate::vm_support::universe_vm();
     vm.run_compiled(&program).expect("whole-Pack Family restriction executes");
@@ -2322,22 +2353,39 @@ fn source_free_whole_pack_family_restriction_confines_effective_shapes() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("temporary project");
     let universe = full_universe(&limits, scratch.path());
-    let project = package(&scratch.path().join("packages"), "wholepackrestrictionartifact", &[], &[(".telos", "expose .main\n"), ("main.telos", WHOLE_PACK_FAMILY_RESTRICTION_SOURCE)]);
+    let project = package(
+        &scratch.path().join("packages"),
+        "wholepackrestrictionartifact",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", WHOLE_PACK_FAMILY_RESTRICTION_SOURCE)],
+    );
     let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build whole-Pack Family package");
     remove_package_source(&project);
     let corrupted = with_edited_executable(&artifact.bytes, &limits, |image| {
-        let domain = image.semantic_pools.iter_mut().flat_map(|pool| &mut pool.family_restriction_specs)
+        let domain = image
+            .semantic_pools
+            .iter_mut()
+            .flat_map(|pool| &mut pool.family_restriction_specs)
             .flat_map(|spec| &mut spec.domains)
             .find(|domain| domain.fixed == "collect(_,_)" && !domain.positional_rest && !domain.labeled_rest)
             .expect("finite Pack scope");
         domain.positional_rest = true;
     });
-    let rejection = load_package_telosc_from_bytes(&corrupted, &universe, &[], &limits).err().expect("widened finite Pack scope must be rejected");
-    assert!(format!("{rejection:?}").contains("portable Family restriction scope disagrees"), "{rejection:?}");
+    let rejection = load_package_telosc_from_bytes(&corrupted, &universe, &[], &limits)
+        .err()
+        .expect("widened finite Pack scope must be rejected");
+    assert!(
+        format!("{rejection:?}").contains("portable Family restriction scope disagrees"),
+        "{rejection:?}"
+    );
     let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("admit source-free whole-Pack Family package");
     let mut vm = universe.new_vm().expect("fresh VM");
     loaded.install_into(&mut vm).expect("execute whole-Pack Family without source");
-    let module = vm.module_registry.iter().find(|(id, _)| id.project == telos_modules::ProjectIdentity::Resolved(loaded.project) && id.path.to_string() == "main")
-        .map(|(_, record)| record.object).expect("entry module");
+    let module = vm
+        .module_registry
+        .iter()
+        .find(|(id, _)| id.project == telos_modules::ProjectIdentity::Resolved(loaded.project) && id.path.to_string() == "main")
+        .map(|(_, record)| record.object)
+        .expect("entry module");
     assert_whole_pack_restriction(&mut vm, module);
 }

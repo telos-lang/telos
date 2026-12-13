@@ -113,14 +113,16 @@ pub(crate) fn validate_class_overrides(ctx: &mut CheckingContext<'_>, class_def:
         // covariance, coherence and protected arms. Only bypass the ordinary
         // parameter/result comparison when this exact local callable survived
         // that certification against an inherited route.
-        let certified_contribution = ctx.dispatch_ref()
-            .effective_route(&ancestor, ancestor_side, &callable.selector)
-            .is_some()
-            && ctx.dispatch_ref()
+        let certified_contribution = ctx.dispatch_ref().effective_route(&ancestor, ancestor_side, &callable.selector).is_some()
+            && ctx
+                .dispatch_ref()
                 .effective_route(&owner, callable.side, &callable.selector)
-                .is_some_and(|route| route.arms.iter().any(|arm| {
-                    matches!(&arm.binding, crate::routes::EffectiveRouteArmBinding::Local { callable: source } if source == &callable)
-                }));
+                .is_some_and(|route| {
+                    route
+                        .arms
+                        .iter()
+                        .any(|arm| matches!(&arm.binding, crate::routes::EffectiveRouteArmBinding::Local { callable: source } if source == &callable))
+                });
         if certified_contribution {
             continue;
         }

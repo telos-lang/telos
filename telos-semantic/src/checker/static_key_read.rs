@@ -59,11 +59,56 @@ pub(crate) fn acquire_module_static_key<T>(
 
 use super::analysis::AnalysisStatus;
 use super::call::{ApplicationArgument, CallPremise, CallableApplicationTarget};
-use crate::core_surface::tuple_calls::{TupleAtKeyOrigin, TupleAtSourceKey, TupleAtSourceObservation, TupleCallableContract};
+use crate::core_surface::tuple_calls::{
+    TupleAtKeyOrigin, TupleAtSourceKey, TupleAtSourceObservation, TupleCallableContract, TupleObservedResult, TupleRangeEndpoint,
+};
 use crate::types::denotation::SemanticDenotation;
 use crate::types::store::TypeData;
 use crate::types::tuple_calculus::{CalculusControl, InhabitanceAuthority};
 use telos_ast::ast::{Expr, UnaryOp};
+
+fn authenticate_signed_number_unary(
+    ctx: &CheckingContext<'_>,
+    callable: Option<&crate::identity::CallableId>,
+    op: &UnaryOp,
+) -> Option<crate::identity::CallableId> {
+    let selector = if matches!(op, UnaryOp::Minus) { "-" } else { "+" };
+    let callable = callable?;
+    let owner = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Number);
+    let row = telos_native_surface::find_native_surface(telos_native_meta::UniverseKey::Number, telos_native_meta::NativeDispatch::Instance, selector);
+    let authenticated = callable.try_declaration_owner() == Some(&owner)
+        && callable.local.is_primary()
+        && callable.side == crate::identity::DispatchSide::Instance
+        && telos_common::selector::Selector::getter(selector).ok().as_ref() == Some(&callable.selector)
+        && row.is_some_and(|row| {
+            ctx.resolve_callable_signature(callable).is_some_and(|signature| {
+                signature.callable == *callable
+                    && signature.implementation == telos_common::modifier::ImplementationKind::Native
+                    && signature.native_id == Some(row.id())
+                    && signature.parameters.is_empty()
+            })
+        });
+    authenticated.then(|| callable.clone())
+}
+
+fn parse_budgeted_int_literal(ctx: &mut CheckingContext<'_>, literal: &Expr, negative: bool) -> Result<crate::scalar::StaticInt, AnalysisStatus> {
+    let Expr::Int { digits, radix, .. } = literal else {
+        unreachable!("selected integer literal")
+    };
+    // Charge before allocating/parsing arbitrary-precision input.
+    for _ in 0..digits.len().div_ceil(16).max(1) {
+        if ctx.control.is_cancelled() {
+            return Err(AnalysisStatus::Cancelled);
+        }
+        ctx.control.charge_step().map_err(AnalysisStatus::BudgetExceeded)?;
+    }
+    let digits = digits.chars().filter(|character| *character != '_').collect::<String>();
+    let Some(value) = num_bigint::BigInt::parse_bytes(digits.as_bytes(), *radix) else {
+        let incident = ctx.publish_analysis_incident("admitted Int literal has invalid magnitude");
+        return Err(AnalysisStatus::InternalFailure(incident));
+    };
+    Ok(crate::scalar::StaticInt::new(if negative { -value } else { value }))
+}
 
 /// Observe an already admitted Int operand. Do not ask the expression checker
 /// to traverse it again, and do not fold arbitrary unary sends by spelling.
@@ -126,53 +171,179 @@ fn classify_integer_key(ctx: &mut CheckingContext<'_>, argument: ApplicationArgu
     let (literal, negative, origin): (&Expr, bool, TupleAtKeyOrigin) = match syntax {
         Expr::Int { .. } => (syntax, false, TupleAtKeyOrigin::Literal),
         Expr::Unary(unary) if matches!(unary.op, UnaryOp::Plus | UnaryOp::Minus) && matches!(&unary.expr, Expr::Int { .. }) => {
-            let selector = if matches!(unary.op, UnaryOp::Minus) { "-" } else { "+" };
-            let Some(callable) = typed.callable.as_ref() else {
+            let Some(callable) = authenticate_signed_number_unary(ctx, typed.callable.as_ref(), &unary.op) else {
                 return Ok(UnavailableStatic);
             };
-            let owner = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Number);
-            let row = telos_native_surface::find_native_surface(telos_native_meta::UniverseKey::Number, telos_native_meta::NativeDispatch::Instance, selector);
-            let authenticated = callable.try_declaration_owner() == Some(&owner)
-                && callable.local.is_primary()
-                && callable.side == crate::identity::DispatchSide::Instance
-                && telos_common::selector::Selector::getter(selector).ok().as_ref() == Some(&callable.selector)
-                && row.is_some_and(|row| {
-                    ctx.resolve_callable_signature(callable).is_some_and(|signature| {
-                        signature.callable == *callable
-                            && signature.implementation == telos_common::modifier::ImplementationKind::Native
-                            && signature.native_id == Some(row.id())
-                            && signature.parameters.is_empty()
-                    })
-                });
-            if !authenticated {
-                return Ok(UnavailableStatic);
-            }
-            (
-                &unary.expr,
-                matches!(unary.op, UnaryOp::Minus),
-                TupleAtKeyOrigin::SignedLiteral(callable.clone()),
-            )
+            (&unary.expr, matches!(unary.op, UnaryOp::Minus), TupleAtKeyOrigin::SignedLiteral(callable))
         }
         _ => return Ok(Runtime),
     };
-    let Expr::Int { digits, radix, .. } = literal else {
-        unreachable!("selected integer literal")
+    let value = parse_budgeted_int_literal(ctx, literal, negative)?;
+    Ok(Exact { value, origin })
+}
+
+enum RangeEndpointClassification {
+    Exact(TupleRangeEndpoint),
+    UnavailableStatic,
+    Runtime,
+}
+
+fn classify_range_endpoint(ctx: &mut CheckingContext<'_>, syntax: &Expr) -> Result<RangeEndpointClassification, AnalysisStatus> {
+    use crate::checker::causal::CausalInvalidity;
+    use crate::types::outcome::BlockReason;
+
+    let range = syntax.range();
+    let Some(analysis) = ctx
+        .expressions
+        .values()
+        .find(|expr| expr.range == range && expr.status.is_ready() && expr.causal_invalidity == CausalInvalidity::Clean)
+        .cloned()
+    else {
+        return Ok(RangeEndpointClassification::Runtime);
     };
-    // Charge before allocating/parsing arbitrary-precision input.
-    for _ in 0..digits.len().div_ceil(16).max(1) {
-        if ctx.control.is_cancelled() {
-            return Err(AnalysisStatus::Cancelled);
+    let typed = TypedExpression::from(analysis);
+    let acquired = acquire_module_static_key(ctx, &typed, |_, value| match value {
+        StaticValueData::Int(value) => Some(value.clone()),
+        _ => None,
+    });
+    match acquired {
+        ModuleStaticKeyRead::Exact { id, value } => {
+            let term = ctx.store.exact_int(value.clone());
+            return Ok(RangeEndpointClassification::Exact(TupleRangeEndpoint {
+                value,
+                origin: TupleAtKeyOrigin::ModuleConstant(id),
+                term,
+            }));
         }
-        ctx.control.charge_step().map_err(AnalysisStatus::BudgetExceeded)?;
+        ModuleStaticKeyRead::Awaiting(id) => {
+            return Err(AnalysisStatus::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(
+                crate::db::QueryKey::StaticConstant(id),
+            ))));
+        }
+        ModuleStaticKeyRead::InvalidReducedValue(_) => {
+            return Err(AnalysisStatus::Blocked(BlockReason::SuppressedDependency));
+        }
+        ModuleStaticKeyRead::NotModuleStatic => {}
     }
-    let digits = digits.chars().filter(|character| *character != '_').collect::<String>();
-    let Some(value) = num_bigint::BigInt::parse_bytes(digits.as_bytes(), *radix) else {
-        let incident = ctx.publish_analysis_incident("admitted Int literal has invalid magnitude");
-        return Err(AnalysisStatus::InternalFailure(incident));
+    if matches!(
+        typed.denotation,
+        Some(SemanticDenotation::TypeForm(_) | SemanticDenotation::StaticTerm(_) | SemanticDenotation::StaticApplication(_))
+    ) || typed.binding_read.is_some_and(|binding| ctx.is_static_binding(binding))
+        || typed.expression_id.is_some_and(|id| ctx.checked_callable_static_applications.contains_key(&id))
+    {
+        return Ok(RangeEndpointClassification::UnavailableStatic);
+    }
+    if typed.contextual_realization.is_some()
+        || !typed
+            .knowledge
+            .ty()
+            .is_some_and(|ty| matches!(ctx.store.get(ty), TypeData::Nominal { declaration } if declaration == &ctx.core_ids.int))
+    {
+        return Ok(RangeEndpointClassification::Runtime);
+    }
+    let (literal, negative, origin) = match syntax {
+        Expr::Int { .. } => (syntax, false, TupleAtKeyOrigin::Literal),
+        Expr::Unary(unary) if matches!(unary.op, UnaryOp::Plus | UnaryOp::Minus) && matches!(&unary.expr, Expr::Int { .. }) => {
+            let Some(callable) = authenticate_signed_number_unary(ctx, typed.callable.as_ref(), &unary.op) else {
+                return Ok(RangeEndpointClassification::UnavailableStatic);
+            };
+            (&unary.expr, matches!(unary.op, UnaryOp::Minus), TupleAtKeyOrigin::SignedLiteral(callable))
+        }
+        _ => return Ok(RangeEndpointClassification::Runtime),
     };
-    Ok(Exact {
-        value: crate::scalar::StaticInt::new(if negative { -value } else { value }),
-        origin,
+    let value = parse_budgeted_int_literal(ctx, literal, negative)?;
+    let term = ctx.store.exact_int(value.clone());
+    Ok(RangeEndpointClassification::Exact(TupleRangeEndpoint { value, origin, term }))
+}
+
+fn classify_range_key(ctx: &mut CheckingContext<'_>, argument: ApplicationArgument<'_>, typed: &TypedExpression) -> Result<TupleAtSourceKey, AnalysisStatus> {
+    if matches!(typed.denotation, Some(SemanticDenotation::StaticApplication(_)))
+        || typed.binding_read.is_some_and(|binding| ctx.is_static_binding(binding))
+        || typed.expression_id.is_some_and(|id| ctx.checked_callable_static_applications.contains_key(&id))
+    {
+        return Ok(TupleAtSourceKey::UnavailableStatic);
+    }
+    let Some(Expr::Range(range_expr)) = argument.checked_source_expression() else {
+        return Ok(TupleAtSourceKey::Runtime);
+    };
+    if typed.contextual_realization.is_some() || (range_expr.upper_inclusive && range_expr.upper.is_none()) {
+        return Ok(TupleAtSourceKey::Runtime);
+    }
+    let mut saw_unavailable_static = false;
+    let lower = match &range_expr.lower {
+        None => None,
+        Some(expr) => match classify_range_endpoint(ctx, expr)? {
+            RangeEndpointClassification::Exact(ep) => Some(ep),
+            RangeEndpointClassification::UnavailableStatic => {
+                saw_unavailable_static = true;
+                None
+            }
+            RangeEndpointClassification::Runtime => return Ok(TupleAtSourceKey::Runtime),
+        },
+    };
+    let upper = match &range_expr.upper {
+        None => None,
+        Some(expr) => match classify_range_endpoint(ctx, expr)? {
+            RangeEndpointClassification::Exact(ep) => Some(ep),
+            RangeEndpointClassification::UnavailableStatic => {
+                saw_unavailable_static = true;
+                None
+            }
+            RangeEndpointClassification::Runtime => return Ok(TupleAtSourceKey::Runtime),
+        },
+    };
+    if saw_unavailable_static {
+        return Ok(TupleAtSourceKey::UnavailableStatic);
+    }
+    Ok(TupleAtSourceKey::ExactRange {
+        lower,
+        upper,
+        inclusive: range_expr.upper_inclusive,
+    })
+}
+
+fn classify_symbol_key(ctx: &mut CheckingContext<'_>, argument: ApplicationArgument<'_>, typed: &TypedExpression) -> Result<TupleAtSourceKey, AnalysisStatus> {
+    use crate::types::outcome::BlockReason;
+    let acquired = acquire_module_static_key(ctx, typed, |values, value| match value {
+        StaticValueData::Symbol(id) => values.get_symbol(*id).map(|value| value.into()),
+        _ => None,
+    });
+    match acquired {
+        ModuleStaticKeyRead::Exact { id, value } => {
+            return Ok(TupleAtSourceKey::ExactSymbol {
+                value,
+                origin: TupleAtKeyOrigin::ModuleConstant(id),
+            });
+        }
+        ModuleStaticKeyRead::Awaiting(id) => {
+            return Err(AnalysisStatus::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(
+                crate::db::QueryKey::StaticConstant(id),
+            ))));
+        }
+        ModuleStaticKeyRead::InvalidReducedValue(_) => {
+            return Err(AnalysisStatus::Blocked(BlockReason::SuppressedDependency));
+        }
+        ModuleStaticKeyRead::NotModuleStatic => {}
+    }
+    if matches!(typed.denotation, Some(SemanticDenotation::StaticApplication(_)))
+        || typed.binding_read.is_some_and(|binding| ctx.is_static_binding(binding))
+        || typed.expression_id.is_some_and(|id| ctx.checked_callable_static_applications.contains_key(&id))
+    {
+        return Ok(TupleAtSourceKey::UnavailableStatic);
+    }
+    let Some(Expr::Symbol(symbol)) = argument.checked_source_expression() else {
+        return Ok(TupleAtSourceKey::Runtime);
+    };
+    if typed.contextual_realization.is_some() {
+        return Ok(TupleAtSourceKey::Runtime);
+    }
+    let spelling = telos_ast::selector::exact_symbol_spelling(&symbol.kind).map_err(|_| {
+        let incident = ctx.publish_analysis_incident("admitted Symbol literal has no canonical spelling");
+        AnalysisStatus::InternalFailure(incident)
+    })?;
+    Ok(TupleAtSourceKey::ExactSymbol {
+        value: spelling.into(),
+        origin: TupleAtKeyOrigin::Literal,
     })
 }
 
@@ -187,14 +358,31 @@ pub(crate) fn observe_tuple_at_key(
     typed: &TypedExpression,
     contract: TupleCallableContract,
 ) -> Result<Option<TupleAtSourceObservation>, AnalysisStatus> {
-    let key = classify_integer_key(ctx, argument, typed)?;
+    let operation = contract.operation();
+    let key = match operation {
+        crate::core_surface::tuple_calls::CanonicalTupleCallOperation::SafeIntegerLookup
+        | crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RaisingIntegerLookup => classify_integer_key(ctx, argument, typed)?,
+        crate::core_surface::tuple_calls::CanonicalTupleCallOperation::SafeSymbolLookup
+        | crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RaisingSymbolLookup => classify_symbol_key(ctx, argument, typed)?,
+        crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RangeSlice => classify_range_key(ctx, argument, typed)?,
+    };
     let (Some(call), Some(receiver_expression), Some(key_expression), Some(receiver)) =
         (ctx.current_expression_id(), premise.expression, typed.expression_id, premise.knowledge.ty())
     else {
         return Ok(None);
     };
+    let expected_key = match operation {
+        crate::core_surface::tuple_calls::CanonicalTupleCallOperation::SafeIntegerLookup
+        | crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RaisingIntegerLookup => &ctx.core_ids.int,
+        crate::core_surface::tuple_calls::CanonicalTupleCallOperation::SafeSymbolLookup
+        | crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RaisingSymbolLookup => &ctx.core_ids.symbol,
+        crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RangeSlice => &ctx.core_ids.range,
+    };
     if ctx.current_body_owner.is_none() && ctx.current_callable.is_none()
-        || !typed.knowledge.ty().is_some_and(|ty| matches!(ctx.store.get(ty), TypeData::Nominal { declaration } if declaration == &ctx.core_ids.int))
+        || !typed
+            .knowledge
+            .ty()
+            .is_some_and(|ty| matches!(ctx.store.get(ty), TypeData::Nominal { declaration } if declaration == expected_key))
         || typed.contextual_realization.is_some()
         || call.owner != receiver_expression.owner
         || call.owner != key_expression.owner
@@ -204,7 +392,11 @@ pub(crate) fn observe_tuple_at_key(
     {
         return Ok(None);
     }
-    let result = if let TupleAtSourceKey::Exact { value, .. } = &key {
+    let evaluate_calculus = matches!(
+        &key,
+        TupleAtSourceKey::Exact { .. } | TupleAtSourceKey::ExactSymbol { .. } | TupleAtSourceKey::ExactRange { .. }
+    ) || operation == crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RangeSlice;
+    let result = if evaluate_calculus {
         let control = ctx.control.clone();
         let resolver = &ctx.resolver;
         let enums = resolver.enum_semantics_table();
@@ -220,40 +412,109 @@ pub(crate) fn observe_tuple_at_key(
             observe_missing: Some(&observe_missing),
         };
         let result = control.relation(|budget, cancel| {
-            contract.form_integer_result(
-                ctx.store,
-                receiver,
-                &value.to_bigint(),
-                &mut CalculusControl {
-                    budget,
-                    cancel,
-                    authority: Some(authority),
-                },
-            )
+            let mut control = CalculusControl {
+                budget,
+                cancel,
+                authority: Some(authority),
+            };
+            match &key {
+                TupleAtSourceKey::Exact { value, .. } => {
+                    contract
+                        .form_integer_result(ctx.store, receiver, &value.to_bigint(), &mut control)
+                        .map(|obs| match obs {
+                            crate::types::tuple_calculus::Observation::Resolved(r) => {
+                                Some(crate::types::tuple_calculus::Observation::Resolved(TupleObservedResult::Lookup(r)))
+                            }
+                            crate::types::tuple_calculus::Observation::Uninhabited => Some(crate::types::tuple_calculus::Observation::Uninhabited),
+                            crate::types::tuple_calculus::Observation::Symbolic => Some(crate::types::tuple_calculus::Observation::Symbolic),
+                        })
+                }
+                TupleAtSourceKey::ExactSymbol { value, .. } => contract.form_symbol_result(ctx.store, receiver, value, &mut control).map(|obs| match obs {
+                    crate::types::tuple_calculus::Observation::Resolved(r) => {
+                        Some(crate::types::tuple_calculus::Observation::Resolved(TupleObservedResult::Lookup(r)))
+                    }
+                    crate::types::tuple_calculus::Observation::Uninhabited => Some(crate::types::tuple_calculus::Observation::Uninhabited),
+                    crate::types::tuple_calculus::Observation::Symbolic => Some(crate::types::tuple_calculus::Observation::Symbolic),
+                }),
+                TupleAtSourceKey::ExactRange { .. } => {
+                    let Some(range) = key.integral_range() else {
+                        return Ok(None);
+                    };
+                    contract.form_slice_result(ctx.store, receiver, Some(range), &mut control).map(|obs| match obs {
+                        crate::types::tuple_calculus::Observation::Resolved(r) => {
+                            Some(crate::types::tuple_calculus::Observation::Resolved(TupleObservedResult::Slice(r)))
+                        }
+                        crate::types::tuple_calculus::Observation::Uninhabited => Some(crate::types::tuple_calculus::Observation::Uninhabited),
+                        crate::types::tuple_calculus::Observation::Symbolic => Some(crate::types::tuple_calculus::Observation::Symbolic),
+                    })
+                }
+                TupleAtSourceKey::Runtime | TupleAtSourceKey::UnavailableStatic
+                    if operation == crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RangeSlice =>
+                {
+                    // Guard against bottom-tail collapse on uninhabited receivers:
+                    // `(*: Never, **: Never)` must never yield `Unit` on `(Never,)[r]`.
+                    contract.form_slice_result(ctx.store, receiver, None, &mut control).map(|obs| match obs {
+                        crate::types::tuple_calculus::Observation::Uninhabited => Some(crate::types::tuple_calculus::Observation::Uninhabited),
+                        _ => None,
+                    })
+                }
+                _ => Ok(None),
+            }
         });
         use crate::types::projection::ProjectionNormalizationResult as P;
         match result {
-            Ok(observation) => Some(observation),
+            Ok(observation) => observation,
             Err(P::Cancelled) => return Err(AnalysisStatus::Cancelled),
             Err(P::BudgetExceeded(report)) => return Err(AnalysisStatus::BudgetExceeded(report)),
             Err(P::Blocked(reason)) => return Err(AnalysisStatus::Blocked(reason)),
             Err(other) => {
-                let incident = ctx.publish_analysis_incident(format!("Tuple at lookup observation failed: {other:?}"));
+                let incident = ctx.publish_analysis_incident(format!("Tuple lookup observation failed: {other:?}"));
                 return Err(AnalysisStatus::InternalFailure(incident));
             }
         }
     } else {
         None
     };
-    use crate::types::tuple_calculus::Observation;
+    use crate::types::tuple_calculus::{Observation, Presence};
+    if matches!(
+        operation,
+        crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RaisingIntegerLookup
+            | crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RaisingSymbolLookup
+    ) && matches!(
+        &result,
+        Some(Observation::Resolved(TupleObservedResult::Lookup(resolved))) if resolved.presence() == Presence::Impossible
+    ) {
+        let message = match operation {
+            crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RaisingIntegerLookup => {
+                "statically known Tuple index is outside the visible Tuple shape"
+            }
+            crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RaisingSymbolLookup => {
+                "statically known Tuple label is absent from the visible labeled lane"
+            }
+            _ => unreachable!("guarded raising Tuple operation"),
+        };
+        if let Some(cause) = ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            crate::diagnostic::DiagnosticCode::TupleImpossibleLookup,
+            message,
+            argument.range(),
+        )) {
+            return Err(AnalysisStatus::Invalid(cause));
+        }
+        return Ok(None);
+    }
     let key_term = match &key {
         TupleAtSourceKey::Dependent(term) => Some(*term),
-        TupleAtSourceKey::Exact { origin: TupleAtKeyOrigin::StaticTerm(term), .. } => Some(*term),
+        TupleAtSourceKey::Exact {
+            origin: TupleAtKeyOrigin::StaticTerm(term),
+            ..
+        } => Some(*term),
         TupleAtSourceKey::Exact { value, .. } => Some(ctx.store.exact_int(value.clone())),
         _ => None,
     };
     let symbolic_result = if let Some(key_term) = key_term
-        && (matches!(&key, TupleAtSourceKey::Dependent(_)) || matches!(&result, Some(Observation::Symbolic))) {
+        && (matches!(&key, TupleAtSourceKey::Dependent(_)) || matches!(&result, Some(Observation::Symbolic)))
+    {
         let owner = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple);
         let selector = crate::types::type_member::TypeMemberSelector::subscript();
         let Some(member) = ctx.resolver.resolve_associated_type_member(&owner, &selector) else {

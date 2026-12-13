@@ -223,7 +223,12 @@ fn validate_component_getter(
     let shape = crate::data_semantics::materialize_data_product_shape(&mut store, info, data.result_type)
         .map_err(|_| "static getter receiver has an invalid specialized product shape")?;
     if shape.state != crate::data_semantics::DataProductShapeState::Concrete
-        || shape.components.iter().find(|entry| entry.component.as_ref() == Some(component)).and_then(|entry| entry.ty) != Some(checked_result)
+        || shape
+            .components
+            .iter()
+            .find(|entry| entry.component.as_ref() == Some(component))
+            .and_then(|entry| entry.ty)
+            != Some(checked_result)
     {
         return Err("static getter result disagrees with its specialized component contract");
     }
@@ -248,28 +253,37 @@ fn validate_exact_data_tree(
     let mut budget = QueryBudget::default();
     while let Some((value, expected)) = pending.pop() {
         budget.charge_step().map_err(|_| "static getter payload verification budget exceeded")?;
-        if !visited.insert((value, expected)) { continue; }
+        if !visited.insert((value, expected)) {
+            continue;
+        }
         match values.get(value).map_err(|_| "missing static getter component value")? {
             StaticValueData::Data(id) => {
                 let data = values.get_data(*id).map_err(|_| "missing nested static data value")?;
                 let info = snapshot.data_semantics.data_info(&data.owner).ok_or("missing nested static data contract")?;
-                let (_, args) = store.applied_nominal_static_parts(expected).filter(|(owner, _)| owner == &data.owner)
+                let (_, args) = store
+                    .applied_nominal_static_parts(expected)
+                    .filter(|(owner, _)| owner == &data.owner)
                     .ok_or("static getter payload has an unrelated nominal owner")?;
-                if data.result_type != expected || !info.is_static_capable() || data.constructor != info.constructor.constructor
+                if data.result_type != expected
+                    || !info.is_static_capable()
+                    || data.constructor != info.constructor.constructor
                     || args.len() != info.generic_signature.as_ref().map_or(0, |signature| signature.parameters.len())
                     || store.contains_any_type_parameter(expected)
                 {
                     return Err("static getter payload disagrees with its exact data constructor");
                 }
                 let shape = materialize_data_product_shape(store, info, expected).map_err(|_| "invalid nested static data product shape")?;
-                if shape.state != DataProductShapeState::Concrete || shape.components.len() != data.components.len()
+                if shape.state != DataProductShapeState::Concrete
+                    || shape.components.len() != data.components.len()
                     || info.components.len() != data.components.len()
                 {
                     return Err("static getter payload requires a concrete declared product shape");
                 }
                 for ((id, child), field) in data.components.iter().zip(shape.components.iter()) {
                     budget.charge_step().map_err(|_| "static getter payload verification budget exceeded")?;
-                    if field.component.as_ref() != Some(id) { return Err("static getter payload has an invalid component identity"); }
+                    if field.component.as_ref() != Some(id) {
+                        return Err("static getter payload has an invalid component identity");
+                    }
                     pending.push((*child, field.ty.ok_or("static getter payload has no exact component type")?));
                 }
             }

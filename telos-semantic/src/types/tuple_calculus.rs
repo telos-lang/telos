@@ -17,11 +17,17 @@ pub struct Slot {
     pub lane: TupleLane,
     pub index: u32,
 }
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LookupAuthority {
+    Complete,
+    Structural,
+}
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LookupFacts {
     pub payload: TypeId,
     pub presence: Presence,
     pub slot: Option<Slot>,
+    pub authority: LookupAuthority,
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Observation<T> {
@@ -165,40 +171,56 @@ fn inhabitance(store: &mut TypeStore, ty: TypeId, control: &mut CalculusControl<
         }
     })
 }
-fn tail_bound(store: &mut TypeStore, tail: Tail, control: &mut CalculusControl<'_>) -> Result<Observation<Option<TypeId>>, Terminal> {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum TailState {
+    Closed,
+    Inhabited(TypeId),
+    MaybeEmpty(TypeId),
+}
+impl TailState {
+    fn is_closed(self) -> bool {
+        matches!(self, Self::Closed)
+    }
+    fn is_maybe_empty(self) -> bool {
+        matches!(self, Self::MaybeEmpty(_))
+    }
+    fn payload(self) -> Option<TypeId> {
+        match self {
+            Self::Closed => None,
+            Self::Inhabited(ty) | Self::MaybeEmpty(ty) => Some(ty),
+        }
+    }
+}
+fn tail_state(store: &mut TypeStore, tail: Tail, control: &mut CalculusControl<'_>) -> Result<TailState, Terminal> {
     Ok(match tail {
-        Tail::None => Observation::Resolved(None),
-        Tail::Unconstrained => Observation::Resolved(Some(store.any())),
+        Tail::None => TailState::Closed,
+        Tail::Unconstrained => TailState::Inhabited(store.any()),
         Tail::Typed(ty) => match inhabitance(store, ty, control, 0)? {
-            Inhabitance::Empty => Observation::Resolved(None),
-            Inhabitance::Inhabited => Observation::Resolved(Some(ty)),
-            Inhabitance::Unresolved => Observation::Symbolic,
+            Inhabitance::Empty => TailState::Closed,
+            Inhabitance::Inhabited => TailState::Inhabited(ty),
+            Inhabitance::Unresolved => TailState::MaybeEmpty(ty),
         },
     })
 }
 struct Domain<'a> {
     shape: TupleShapeRef<'a>,
-    p: Option<TypeId>,
-    l: Option<TypeId>,
+    p: TailState,
+    l: TailState,
+    inhabitance: Inhabitance,
 }
 fn domain<'a>(store: &'a mut TypeStore, ty: TypeId, control: &mut CalculusControl<'_>) -> Result<Observation<Domain<'a>>, Terminal> {
     let Some(shape) = store.tuple_shape(ty) else {
         return Ok(Observation::Symbolic);
     };
     let (positional_tail, labeled_tail) = (shape.positional_tail, shape.labeled_tail);
-    match inhabitance(store, ty, control, 0)? {
+    let inhabitance = match inhabitance(store, ty, control, 0)? {
         Inhabitance::Empty => return Ok(Observation::Uninhabited),
-        Inhabitance::Unresolved => return Ok(Observation::Symbolic),
-        Inhabitance::Inhabited => {}
-    }
-    let Observation::Resolved(p) = tail_bound(store, positional_tail, control)? else {
-        return Ok(Observation::Symbolic);
+        other => other,
     };
-    let Observation::Resolved(l) = tail_bound(store, labeled_tail, control)? else {
-        return Ok(Observation::Symbolic);
-    };
+    let p = tail_state(store, positional_tail, control)?;
+    let l = tail_state(store, labeled_tail, control)?;
     let shape = store.tuple_shape(ty).expect("canonical immutable shape");
-    Ok(Observation::Resolved(Domain { shape, p, l }))
+    Ok(Observation::Resolved(Domain { shape, p, l, inhabitance }))
 }
 #[derive(Clone, Copy)]
 pub enum LookupKey<'a> {
@@ -226,8 +248,8 @@ impl Candidates {
         if self.variable { None } else { self.slot }
     }
 }
-fn single_lookup(domain: Domain<'_>, key: LookupKey<'_>, control: &mut CalculusControl<'_>) -> Result<(Candidates, Presence), Terminal> {
-    let Domain { shape, p, l } = domain;
+fn single_lookup(domain: Domain<'_>, key: LookupKey<'_>, control: &mut CalculusControl<'_>) -> Result<Observation<(Candidates, Presence)>, Terminal> {
+    let Domain { shape, p, l, .. } = domain;
     let mut c = Candidates::default();
     match key {
         LookupKey::Symbol(key) => {
@@ -241,20 +263,59 @@ fn single_lookup(domain: Domain<'_>, key: LookupKey<'_>, control: &mut CalculusC
                             index: u32::try_from(i).expect("canonical coordinate"),
                         }),
                     );
-                    return Ok((c, Presence::Guaranteed));
+                    return Ok(Observation::Resolved((c, Presence::Guaranteed)));
                 }
             }
-            if let Some(ty) = l {
-                c.add(ty, None);
-                return Ok((c, Presence::Conditional));
+            match l {
+                TailState::Inhabited(ty) => {
+                    c.add(ty, None);
+                    Ok(Observation::Resolved((c, Presence::Conditional)))
+                }
+                TailState::Closed => Ok(Observation::Resolved((c, Presence::Impossible))),
+                TailState::MaybeEmpty(_) => Ok(Observation::Symbolic),
             }
-            Ok((c, Presence::Impossible))
         }
         LookupKey::Integer(key) => {
             let reverse = key.sign() == Sign::Minus;
             let distance = if reverse { -key - 1u8 } else { key.clone() };
             let d = u64::try_from(&distance).ok();
             let total = (shape.positional_fixed.len() + shape.labeled_fixed.len()) as u64;
+            let fixed_reach = if reverse {
+                if !l.is_closed() {
+                    0
+                } else if !p.is_closed() {
+                    shape.labeled_fixed.len() as u64
+                } else {
+                    total
+                }
+            } else if !p.is_closed() {
+                shape.positional_fixed.len() as u64
+            } else {
+                total
+            };
+            if d.is_some_and(|d| d < fixed_reach) {
+                let offset = d.expect("guaranteed fixed reach") as usize;
+                let i = if reverse { total as usize - 1 - offset } else { offset };
+                let (lane, index, entry) = if i < shape.positional_fixed.len() {
+                    (TupleLane::Positional, i, &shape.positional_fixed[i])
+                } else {
+                    let i = i - shape.positional_fixed.len();
+                    (TupleLane::Labeled, i, &shape.labeled_fixed[i])
+                };
+                c.add(
+                    entry.ty,
+                    Some(Slot {
+                        lane,
+                        index: u32::try_from(index).expect("canonical coordinate"),
+                    }),
+                );
+                return Ok(Observation::Resolved((c, Presence::Guaranteed)));
+            }
+            if p.is_maybe_empty() || l.is_maybe_empty() {
+                return Ok(Observation::Symbolic);
+            }
+            let p = p.payload();
+            let l = l.payload();
             let presence = if d.is_some_and(|d| d < total) {
                 Presence::Guaranteed
             } else if p.is_some() || l.is_some() {
@@ -263,7 +324,7 @@ fn single_lookup(domain: Domain<'_>, key: LookupKey<'_>, control: &mut CalculusC
                 Presence::Impossible
             };
             if presence == Presence::Impossible {
-                return Ok((c, presence));
+                return Ok(Observation::Resolved((c, presence)));
             }
             if p.is_none() && l.is_none() {
                 let offset = d.expect("guaranteed closed distance") as usize;
@@ -281,7 +342,7 @@ fn single_lookup(domain: Domain<'_>, key: LookupKey<'_>, control: &mut CalculusC
                         index: u32::try_from(index).expect("canonical coordinate"),
                     }),
                 );
-                return Ok((c, presence));
+                return Ok(Observation::Resolved((c, presence)));
             }
             let mut min = 0u64;
             let mut open = false;
@@ -321,7 +382,7 @@ fn single_lookup(domain: Domain<'_>, key: LookupKey<'_>, control: &mut CalculusC
                     }
                 }
             }
-            Ok((c, presence))
+            Ok(Observation::Resolved((c, presence)))
         }
     }
 }
@@ -344,6 +405,7 @@ pub fn lookup(store: &mut TypeStore, receiver: TypeId, key: LookupKey<'_>, contr
     let mut success = false;
     let mut failure = false;
     let mut common: Option<Option<Slot>> = None;
+    let mut complete = true;
     for ty in alternatives(store, receiver) {
         control.step()?;
         // A non-Tuple alternative cannot be silently removed.
@@ -354,7 +416,12 @@ pub fn lookup(store: &mut TypeStore, receiver: TypeId, key: LookupKey<'_>, contr
             Observation::Uninhabited => continue,
             Observation::Symbolic => return Ok(Observation::Symbolic),
             Observation::Resolved(d) => {
-                let (c, presence) = single_lookup(d, key, control)?;
+                complete &= d.inhabitance == Inhabitance::Inhabited;
+                let (c, presence) = match single_lookup(d, key, control)? {
+                    Observation::Resolved(result) => result,
+                    Observation::Symbolic => return Ok(Observation::Symbolic),
+                    Observation::Uninhabited => continue,
+                };
                 success |= presence != Presence::Impossible;
                 failure |= presence != Presence::Guaranteed;
                 let slot = if presence == Presence::Guaranteed { c.coordinate() } else { None };
@@ -381,6 +448,7 @@ pub fn lookup(store: &mut TypeStore, receiver: TypeId, key: LookupKey<'_>, contr
         payload,
         presence,
         slot: if presence == Presence::Guaranteed { common.flatten() } else { None },
+        authority: if complete { LookupAuthority::Complete } else { LookupAuthority::Structural },
     }))
 }
 
@@ -400,8 +468,8 @@ pub fn element(store: &mut TypeStore, receiver: TypeId, control: &mut CalculusCo
                     control.step()?;
                     payloads.push(e.ty);
                 }
-                payloads.extend(d.p);
-                payloads.extend(d.l);
+                payloads.extend(d.p.payload());
+                payloads.extend(d.l.payload());
             }
         }
     }
@@ -419,6 +487,17 @@ pub struct IntegralRange {
     pub lower: Option<BigInt>,
     pub upper: Option<BigInt>,
     pub inclusive: bool,
+}
+
+impl IntegralRange {
+    /// Constructs a validated integral Range, rejecting an inclusive flag
+    /// without an upper bound.
+    pub fn try_new(lower: Option<BigInt>, upper: Option<BigInt>, inclusive: bool) -> Option<Self> {
+        if inclusive && upper.is_none() {
+            return None;
+        }
+        Some(Self { lower, upper, inclusive })
+    }
 }
 
 fn boundary(k: &BigInt, n: &BigInt, inclusive: bool) -> BigInt {
@@ -487,16 +566,16 @@ fn plan_slice(d: &Domain<'_>, r: &IntegralRange, control: &mut CalculusControl<'
     let n = BigInt::from(total);
     let (a0, b0) = raw_bounds(r, &n);
     let coordinate = |n: &BigInt| usize::try_from(n).expect("bounded fixed coordinate");
-    if d.p.is_none() && d.l.is_none() {
+    if d.p.is_closed() && d.l.is_closed() {
         return Ok(SlicePlan::Fixed {
             start: coordinate(&a0),
             end: coordinate(&b0.max(a0.clone())),
         });
     }
-    let prefix = BigInt::from(if d.p.is_some() { p } else { total });
-    let suffix = BigInt::from(if d.l.is_some() {
+    let prefix = BigInt::from(if !d.p.is_closed() { p } else { total });
+    let suffix = BigInt::from(if !d.l.is_closed() {
         0
-    } else if d.p.is_some() {
+    } else if !d.p.is_closed() {
         l
     } else {
         total
@@ -554,7 +633,7 @@ pub fn labeled_element(store: &mut TypeStore, receiver: TypeId, control: &mut Ca
             Observation::Symbolic => return Ok(Observation::Symbolic),
             Observation::Resolved(d) => {
                 inhabited = true;
-                payloads.extend(lane_payloads(d.shape.labeled_fixed, d.l, control)?);
+                payloads.extend(lane_payloads(d.shape.labeled_fixed, d.l.payload(), control)?);
             }
         }
     }
@@ -580,6 +659,7 @@ pub fn slice(
     }
     let mut outputs = Vec::new();
     for ty in alternatives(store, receiver) {
+        control.step()?;
         if ty == store.never() {
             continue;
         }
@@ -595,7 +675,24 @@ pub fn slice(
         let shape = d.shape;
         let fixed = || shape.positional_fixed.iter().chain(shape.labeled_fixed);
         let out = match plan {
-            SlicePlan::Whole => ty,
+            SlicePlan::Whole => {
+                let p_closed_changed = d.p.is_closed() && !matches!(shape.positional_tail, Tail::None);
+                let l_closed_changed = d.l.is_closed() && !matches!(shape.labeled_tail, Tail::None);
+                if p_closed_changed || l_closed_changed {
+                    let mut entries = Vec::with_capacity(shape.positional_fixed.len() + shape.labeled_fixed.len());
+                    for e in fixed() {
+                        control.step()?;
+                        entries.push(e.clone());
+                    }
+                    let (p, l) = (
+                        if d.p.is_closed() { Tail::None } else { shape.positional_tail },
+                        if d.l.is_closed() { Tail::None } else { shape.labeled_tail },
+                    );
+                    store.open_tuple(entries.into_boxed_slice(), p, l)
+                } else {
+                    ty
+                }
+            }
             SlicePlan::Fixed { start, end } => {
                 let mut entries = Vec::with_capacity(end - start);
                 for e in fixed().skip(start).take(end - start) {
@@ -611,14 +708,14 @@ pub fn slice(
                     entries.push(e.clone());
                 }
                 let (p, l) = (
-                    if d.p.is_none() { Tail::None } else { shape.positional_tail },
-                    if d.l.is_none() { Tail::None } else { shape.labeled_tail },
+                    if d.p.is_closed() { Tail::None } else { shape.positional_tail },
+                    if d.l.is_closed() { Tail::None } else { shape.labeled_tail },
                 );
                 store.open_tuple(entries.into_boxed_slice(), p, l)
             }
             SlicePlan::Envelope => {
-                let p = lane_payloads(shape.positional_fixed, d.p, control)?;
-                let l = lane_payloads(shape.labeled_fixed, d.l, control)?;
+                let p = lane_payloads(shape.positional_fixed, d.p.payload(), control)?;
+                let l = lane_payloads(shape.labeled_fixed, d.l.payload(), control)?;
                 let pt = Tail::Typed(store.union(&p));
                 let lt = Tail::Typed(store.union(&l));
                 store.open_tuple(Box::new([]), pt, lt)
@@ -626,11 +723,13 @@ pub fn slice(
         };
         outputs.push(out);
     }
-    Ok(if outputs.is_empty() {
-        Observation::Uninhabited
-    } else {
-        Observation::Resolved(store.union(&outputs))
-    })
+    if outputs.is_empty() {
+        return Ok(Observation::Uninhabited);
+    }
+    for _ in &outputs {
+        control.step()?;
+    }
+    Ok(Observation::Resolved(store.union(&outputs)))
 }
 
 #[cfg(test)]
@@ -748,6 +847,7 @@ mod tests {
             payload: payload(store, e["payload"].as_str().unwrap()),
             presence,
             slot,
+            authority: LookupAuthority::Complete,
         })
     }
     #[test]
@@ -956,7 +1056,12 @@ mod tests {
                             };
                             assert_eq!(
                                 lookup(&mut store, receiver, LookupKey::Integer(&BigInt::from(key)), &mut control).unwrap(),
-                                Observation::Resolved(LookupFacts { payload, presence, slot }),
+                                Observation::Resolved(LookupFacts {
+                                    payload,
+                                    presence,
+                                    slot,
+                                    authority: LookupAuthority::Complete
+                                }),
                                 "p={p}, l={l}, po={po}, lo={lo}, key={key}"
                             );
                             count += 1;

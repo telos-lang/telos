@@ -27,6 +27,7 @@ pub(crate) struct DispatchWorldCapture {
 pub(super) struct SelectedSend<'a> {
     pub(super) binding: &'a super::dispatch_world::WorldMethodBinding,
     pub(super) world: Option<&'a DispatchWorldCapture>,
+    pub(super) specialized_call: Option<&'a crate::typing::RuntimeCallEnvironmentRecipe>,
 }
 
 impl DispatchWorldCapture {
@@ -502,7 +503,7 @@ impl VM {
                 const INLINE_ARGS: usize = 8;
                 crate::vm_counter!(self, frame.native_activations);
                 self.native_activation_depth += 1;
-                self.native_method_contexts.push(native_context);
+                self.native_method_contexts.push(native_context.clone());
                 let result = if arity <= INLINE_ARGS {
                     let mut args = [Value::nil(); INLINE_ARGS];
                     args[..arity].copy_from_slice(&self.stack[receiver_idx + 1..]);
@@ -683,7 +684,10 @@ impl VM {
                         // TypeCheckSite carries the exact incoming selector,
                         // never the declaration's non-exact capture markers.
                         let selected_selector = if signature.rest.is_some() {
-                            self.validate_captured_method_shape(*head, layout.ok_or_else(|| RuntimeError::Internal("rest route miss has no invocation layout".into()))?)?
+                            self.validate_captured_method_shape(
+                                *head,
+                                layout.ok_or_else(|| RuntimeError::Internal("rest route miss has no invocation layout".into()))?,
+                            )?
                         } else {
                             signature.selector
                         };
@@ -756,7 +760,11 @@ impl VM {
             conformance_environment,
             send_site,
             None,
-            Some(SelectedSend { binding, world: None }),
+            Some(SelectedSend {
+                binding,
+                world: None,
+                specialized_call: None,
+            }),
             None,
             selected_trait,
         )
@@ -818,7 +826,11 @@ impl VM {
                 type_environment,
                 conformance_environment,
                 None,
-                Some(SelectedSend { binding, world: None }),
+                Some(SelectedSend {
+                    binding,
+                    world: None,
+                    specialized_call: None,
+                }),
             );
         };
         self.validate_specialized_call(recipe, result_method)?;
@@ -826,10 +838,9 @@ impl VM {
             || !matches!(self.heap.method(result_method).kind, crate::method::MethodKind::Closure(_))
             || self.heap.method(result_method).attribute_chain.is_some()
         {
-            return Err(RuntimeError::Message(
-                "resolved generic result integrity currently requires a closure target without an attribute wrapper".into(),
-            )
-            .into());
+            return Err(
+                RuntimeError::Message("resolved generic result integrity currently requires a closure target without an attribute wrapper".into()).into(),
+            );
         }
         let boundary = crate::frame::CalleeReturnIntegrityBoundary {
             selector,
@@ -848,7 +859,11 @@ impl VM {
             type_environment,
             conformance_environment,
             None,
-            Some(SelectedSend { binding, world: None }),
+            Some(SelectedSend {
+                binding,
+                world: None,
+                specialized_call: None,
+            }),
         )?;
         if self.frames.len() != frames_before + 1 {
             return Err(RuntimeError::Internal("resolved generic closure did not enter exactly one callee frame".into()).into());
@@ -1091,9 +1106,8 @@ impl VM {
                     return Ok(());
                 }
             } else if let Some(spec) = self.heap.method(leaf).proxy_stub.clone()
-                && let Some(source_class) = crate::typing::inspect::surface_origin_class(
-                    &self.runtime_typing_context, &self.typing_registry, spec.source_surface,
-                )
+                && let Some(source_class) =
+                    crate::typing::inspect::surface_origin_class(&self.runtime_typing_context, &self.typing_registry, spec.source_surface)
             {
                 let capture = self.capture_dispatch_world();
                 if let Some(binding) = self.lookup_class_family_binding(source_class, selector, &capture) {
@@ -1122,17 +1136,26 @@ impl VM {
                                         let exact = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
                                         let args = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
                                         let generics = crate::primitive::route_reflection::fix_route_generics_with_receiver(
-                                            self, &[selected_arm], None, Some(receiver_ty), &exact, &args, "checked proxy route",
+                                            self,
+                                            &[selected_arm],
+                                            None,
+                                            Some(receiver_ty),
+                                            &exact,
+                                            &args,
+                                            "checked proxy route",
                                         )?;
                                         crate::primitive::route_reflection::route_arm_environment_with_receiver(
-                                            self, &[selected_arm], selected_arm, &generics, Some(receiver_ty), "checked proxy route",
+                                            self,
+                                            &[selected_arm],
+                                            selected_arm,
+                                            &generics,
+                                            Some(receiver_ty),
+                                            "checked proxy route",
                                         )?
                                     } else {
                                         type_environment
                                     };
-                                    return self.check_checked_entry_arguments(
-                                        selected_arm, selector, receiver_idx, arity, effective_env, origin,
-                                    );
+                                    return self.check_checked_entry_arguments(selected_arm, selector, receiver_idx, arity, effective_env, origin);
                                 }
                                 super::dispatch::RouteSelection::NoAdmittingArm(frontier) => {
                                     let assigned = matches!(
@@ -1145,9 +1168,7 @@ impl VM {
                             }
                         }
                         super::dispatch_world::WorldMethodBinding::Direct(target_method) if target_method != leaf => {
-                            return self.check_checked_entry_arguments(
-                                target_method, selector, receiver_idx, arity, type_environment, origin,
-                            );
+                            return self.check_checked_entry_arguments(target_method, selector, receiver_idx, arity, type_environment, origin);
                         }
                         super::dispatch_world::WorldMethodBinding::Direct(_) => {}
                     }
@@ -1283,7 +1304,12 @@ impl VM {
         let method = if matches!(self.heap.method(method).kind, MethodKind::RouteHead) {
             self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
             match self.select_route_arm(method, arity)? {
-                super::dispatch::RouteSelection::Selected(arm) => arm,
+                super::dispatch::RouteSelection::Selected(arm) => {
+                    if let Some(recipe) = selected_send.as_ref().and_then(|send| send.specialized_call) {
+                        self.validate_specialized_call(recipe, arm)?;
+                    }
+                    arm
+                }
                 super::dispatch::RouteSelection::NoAdmittingArm(_) if self.native_candidate_boundary == Some(self.native_activation_depth + 1) => {
                     // TryInvokeExact consumes this private outcome at the
                     // candidate boundary, before any member has been entered.
@@ -1313,11 +1339,16 @@ impl VM {
         } else {
             method
         };
-        let checked_tuple_at = send_site.as_ref().and_then(|site| site.tuple_at());
-        if checked_tuple_at.is_some() && !crate::primitive::tuple::is_tuple_at_native_method(self, method) {
-            return Err(RuntimeError::Internal("checked Tuple at site selected a different native method".into()).into());
+        let checked_tuple_at = send_site.as_ref().and_then(|site| site.tuple_at_ref());
+        if let Some(checked) = checked_tuple_at
+            && !crate::primitive::tuple::is_checked_tuple_lookup_native_method(self, method, checked.operation)
+        {
+            return Err(RuntimeError::Internal("checked Tuple lookup site selected a different native method".into()).into());
         }
-        let caller_type_environment = self.frames.last().map(|frame| frame.type_environment)
+        let caller_type_environment = self
+            .frames
+            .last()
+            .map(|frame| frame.type_environment)
             .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
         let checked_return = match checked_return_override {
             Some(boundary) => Some(boundary),
@@ -1342,14 +1373,21 @@ impl VM {
         let receiver = self.stack[receiver_idx];
         let (mut type_environment, mut conformance_environment) = (type_environment, conformance_environment);
         let native_leaf = self.resolve_inherited_alias_leaf(method, "native dispatch alias has no delegate")?;
-        let requires_tuple_native_environment = crate::primitive::tuple::is_tuple_at_native_method(self, native_leaf);
+        let requires_tuple_native_environment =
+            crate::primitive::tuple::is_tuple_at_native_method(self, native_leaf) || crate::primitive::tuple::is_tuple_get_native_method(self, native_leaf);
         if requires_tuple_native_environment {
             self.ensure_method_semantics(native_leaf)?;
         }
         let selected_default = if let Some(spec) = selected_trait {
             crate::typing::runtime_conformance::prepare_selected_monomorphic_trait_default_environment(
-                self, method, receiver, spec, type_environment, conformance_environment,
-            ).map_err(crate::error::VmDriveError::classify)?
+                self,
+                method,
+                receiver,
+                spec,
+                type_environment,
+                conformance_environment,
+            )
+            .map_err(crate::error::VmDriveError::classify)?
         } else {
             None
         };
@@ -1362,7 +1400,9 @@ impl VM {
             let leaf = self.resolve_inherited_alias_leaf(method, "dynamic dispatch alias has no delegate")?;
             let is_checked_site = matches!(send_site, Some(crate::chunk::ExecutableSendSite::Checked { .. }));
             let is_source_closure = matches!(self.heap.method(leaf).kind, crate::method::MethodKind::Closure(_));
-            if (is_checked_site || is_source_closure || requires_tuple_native_environment) && crate::typing::runtime_conformance::method_requires_runtime_environment(self, receiver, leaf) {
+            if (is_checked_site || is_source_closure || requires_tuple_native_environment)
+                && crate::typing::runtime_conformance::method_requires_runtime_environment(self, receiver, leaf)
+            {
                 let receiver_ty = self.receiver_type_for_method_activation(leaf, receiver);
                 let exact_selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
                 let args = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
@@ -1414,18 +1454,20 @@ impl VM {
             let leaf = self.resolve_inherited_alias_leaf(method, "dynamic dispatch alias has no delegate")?;
             let is_checked_site = matches!(send_site, Some(crate::chunk::ExecutableSendSite::Checked { .. }));
             let is_source_closure = matches!(self.heap.method(leaf).kind, crate::method::MethodKind::Closure(_));
-            if (is_checked_site || is_source_closure || requires_tuple_native_environment) && crate::typing::runtime_conformance::method_requires_runtime_environment(self, receiver, leaf) {
+            if (is_checked_site || is_source_closure || requires_tuple_native_environment)
+                && crate::typing::runtime_conformance::method_requires_runtime_environment(self, receiver, leaf)
+            {
                 let receiver_ty = self.receiver_type_for_method_activation(leaf, receiver);
-                let supplement = crate::typing::runtime_conformance::specialize_callable_environment(
-                    self, leaf, Some(receiver_ty), &[], false, "method activation",
-                ).map_err(crate::error::VmDriveError::classify)?;
-                let projected = self.runtime_type_environments.get(type_environment)
+                let supplement =
+                    crate::typing::runtime_conformance::specialize_callable_environment(self, leaf, Some(receiver_ty), &[], false, "method activation")
+                        .map_err(crate::error::VmDriveError::classify)?;
+                let projected = self
+                    .runtime_type_environments
+                    .get(type_environment)
                     .cloned()
                     .ok_or_else(|| RuntimeError::Internal("method activation: projected type environment is unavailable".into()))?;
                 let self_conflict = match (projected.self_type, supplement.type_env.self_type) {
-                    (Some(left), Some(right))
-                        if !crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right) =>
-                    {
+                    (Some(left), Some(right)) if !crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right) => {
                         Some((left, right))
                     }
                     _ => None,
@@ -1445,12 +1487,7 @@ impl VM {
                         continue;
                     };
                     let projected_ty = projected_bindings[index].1;
-                    if crate::typing::identity::equivalent(
-                        &self.runtime_typing_context,
-                        &self.typing_registry,
-                        projected_ty,
-                        *receiver_ty,
-                    ) {
+                    if crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, projected_ty, *receiver_ty) {
                         continue;
                     }
                     let projected_ground = crate::typing::instantiate_ground_type_recipe(
@@ -1467,12 +1504,7 @@ impl VM {
                     );
                     let receiver_completes_projection = match (projected_ground, receiver_ground) {
                         (None, Some(_)) => true,
-                        (Some(left), Some(right)) => crate::typing::identity::equivalent(
-                            &self.runtime_typing_context,
-                            &self.typing_registry,
-                            left,
-                            right,
-                        ),
+                        (Some(left), Some(right)) => crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right),
                         _ => false,
                     };
                     if receiver_completes_projection {
@@ -1496,7 +1528,9 @@ impl VM {
                         })
                     })?;
                 type_environment = self.runtime_type_environments.intern(merged);
-                let caller_conformance_environment = self.frames.last()
+                let caller_conformance_environment = self
+                    .frames
+                    .last()
                     .map(|frame| frame.conformance_environment)
                     .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
                 conformance_environment = crate::typing::runtime_conformance::complete_runtime_conformance_environment(
@@ -1507,7 +1541,8 @@ impl VM {
                     conformance_environment,
                     caller_conformance_environment,
                     "method activation",
-                ).map_err(crate::error::VmDriveError::classify)?;
+                )
+                .map_err(crate::error::VmDriveError::classify)?;
             }
         }
         if matches!(send_site, Some(crate::chunk::ExecutableSendSite::Checked { .. })) {
@@ -1580,11 +1615,11 @@ impl VM {
                         selector: selector_sym,
                     },
                     type_environment,
-                    tuple_at_result: checked_tuple_at.map(|site| (site.recipes, caller_type_environment)),
+                    tuple_at_result: checked_tuple_at.map(|site| (std::sync::Arc::clone(&site.recipes), caller_type_environment)),
                     conformance_environment,
                     activation_id,
                 };
-                self.native_method_contexts.push(native_context);
+                self.native_method_contexts.push(native_context.clone());
                 self.switch_pending = false;
                 crate::vm_counter!(self, frame.native_activations);
                 self.native_activation_depth += 1;
@@ -2714,29 +2749,24 @@ impl VM {
             };
             let shaped = view.with_layout(layout);
             let frames_before = self.frames.len();
-            let method = match self.resolve_world_binding_method_with_layout(&binding, shaped.physical_arity(), shaped.caller_authority(), Some(shaped.layout()))? {
-                WorldBindingResolution::Selected(method) => method,
-                WorldBindingResolution::Consumed => {
-                    return if self.frames.len() > frames_before {
-                        Ok(CallOutcome::EnteredFrame)
-                    } else {
-                        Ok(CallOutcome::Returned(self.stack.last().copied().unwrap_or_else(Value::nil)))
-                    };
-                }
-            };
+            let method =
+                match self.resolve_world_binding_method_with_layout(&binding, shaped.physical_arity(), shaped.caller_authority(), Some(shaped.layout()))? {
+                    WorldBindingResolution::Selected(method) => method,
+                    WorldBindingResolution::Consumed => {
+                        return if self.frames.len() > frames_before {
+                            Ok(CallOutcome::EnteredFrame)
+                        } else {
+                            Ok(CallOutcome::Returned(self.stack.last().copied().unwrap_or_else(Value::nil)))
+                        };
+                    }
+                };
             return self.activate_captured_method_as(bound.receiver, method, shaped, source_range);
         }
         Err(RuntimeError::Message("captured MethodFamily has no method for this call shape".into()).into())
     }
 
     fn method_rest_admits_selector(&self, method: ObjRef, selector: Symbol) -> bool {
-        let Some(effective) = self
-            .heap
-            .method(method)
-            .proxy_stub
-            .as_ref()
-            .and_then(|spec| spec.effective_domains())
-        else {
+        let Some(effective) = self.heap.method(method).proxy_stub.as_ref().and_then(|spec| spec.effective_domains()) else {
             return true;
         };
         let Ok(exact) = telos_common::selector::Selector::try_decode_exact(self.resolve_symbol(selector)) else {
@@ -2765,13 +2795,10 @@ impl VM {
             .collect::<Vec<_>>();
         let positionals = slots.iter().filter(|slot| slot.is_none()).count();
         let base = self.interner.intern(&base);
-        capture
-            .world()
-            .lookup_rest_method(&self.heap, receiver_class, base)
-            .filter(|binding| {
-                InvocationLayout::validate_signature_shape(&self.heap.method(binding.head()).signature, positionals, &labels, false).is_ok()
-                    && self.method_rest_admits_selector(binding.head(), selector)
-            })
+        capture.world().lookup_rest_method(&self.heap, receiver_class, base).filter(|binding| {
+            InvocationLayout::validate_signature_shape(&self.heap.method(binding.head()).signature, positionals, &labels, false).is_ok()
+                && self.method_rest_admits_selector(binding.head(), selector)
+        })
     }
 
     /// Resolve exactly one live selector (including compatible method rest).
@@ -3006,18 +3033,20 @@ impl VM {
     /// expression, so their free parameters belong to the lexical caller,
     /// not the native Family.restrict binder. Authenticate the exact site
     /// and use the environment of the frame that owns that recipe.
-    fn family_restriction_caller_environment(
-        &self,
-        spec: &crate::chunk::ExecutableFamilyRestrictionSpec,
-    ) -> PhResult<crate::typing::RuntimeTypeEnvironment> {
-        let frame = self.frames.last()
+    fn family_restriction_caller_environment(&self, spec: &crate::chunk::ExecutableFamilyRestrictionSpec) -> PhResult<crate::typing::RuntimeTypeEnvironment> {
+        let frame = self
+            .frames
+            .last()
             .ok_or_else(|| RuntimeError::NotAllowed("Family restriction has no lexical caller".into()))?;
-        let published = self.family_restriction_site()
+        let published = self
+            .family_restriction_site()
             .ok_or_else(|| RuntimeError::NotAllowed("Family restriction has no certified caller site".into()))?;
         if !std::ptr::eq(published.as_ref(), spec) {
             return Err(RuntimeError::NotAllowed("Family restriction recipe does not belong to the active caller site".into()).into());
         }
-        self.runtime_type_environments.get(frame.type_environment).cloned()
+        self.runtime_type_environments
+            .get(frame.type_environment)
+            .cloned()
             .ok_or_else(|| RuntimeError::Internal("Family restriction caller environment is unavailable".into()).into())
     }
 
@@ -3416,16 +3445,17 @@ impl VM {
             let binding = self.lookup_exact_family_binding(family.receiver, selector, capture);
             if let Some(binding) = binding {
                 let before = self.frames.len();
-                let method = match self.resolve_world_binding_method_with_layout(&binding, view.physical_arity(), view.caller_authority(), Some(view.layout()))? {
-                    WorldBindingResolution::Selected(method) => method,
-                    WorldBindingResolution::Consumed => {
-                        return if self.frames.len() > before {
-                            Ok(CallOutcome::EnteredFrame)
-                        } else {
-                            Ok(CallOutcome::Returned(self.stack.last().copied().unwrap_or_else(Value::nil)))
-                        };
-                    }
-                };
+                let method =
+                    match self.resolve_world_binding_method_with_layout(&binding, view.physical_arity(), view.caller_authority(), Some(view.layout()))? {
+                        WorldBindingResolution::Selected(method) => method,
+                        WorldBindingResolution::Consumed => {
+                            return if self.frames.len() > before {
+                                Ok(CallOutcome::EnteredFrame)
+                            } else {
+                                Ok(CallOutcome::Returned(self.stack.last().copied().unwrap_or_else(Value::nil)))
+                            };
+                        }
+                    };
                 return self.activate_specialized_family_method(family.receiver, method, view, source_range, recipe, capture);
             }
         }
@@ -3666,6 +3696,7 @@ impl VM {
             Some(SelectedSend {
                 binding: &binding,
                 world: Some(capture),
+                specialized_call: None,
             }),
             Some(caller),
             match trait_dispatch {
@@ -3962,6 +3993,7 @@ impl VM {
                     Some(SelectedSend {
                         binding: &binding,
                         world: Some(capture),
+                        specialized_call: None,
                     }),
                     None,
                     None,
@@ -4450,7 +4482,9 @@ mod tests {
             }]
             .into_boxed_slice(),
             types: vec![
-                type_entry(TypeNode::Nominal { declaration: int_declaration.clone() }),
+                type_entry(TypeNode::Nominal {
+                    declaration: int_declaration.clone(),
+                }),
                 type_entry(TypeNode::Parameter(parameter.clone())),
             ]
             .into_boxed_slice(),
@@ -5311,9 +5345,8 @@ let second = Second()
 let firstFamily = capture.make(first)
 let secondFamily = capture.make(second)
 "#;
-        let program = crate::modules::compile::ProgramCompiler::compile_entry_selection(
-            crate::modules::compile::EntrySelection::Inline(Arc::from(source)),
-        ).expect("escaped assumed Family fixture compiles");
+        let program = crate::modules::compile::ProgramCompiler::compile_entry_selection(crate::modules::compile::EntrySelection::Inline(Arc::from(source)))
+            .expect("escaped assumed Family fixture compiles");
         let mut vm = VM::new();
         vm.run_compiled(&program).expect("escaped assumed Families survive acquisition frames");
         let module = vm.module_registry.get(&program.entry).expect("entry module").object;
@@ -5328,19 +5361,43 @@ let secondFamily = capture.make(second)
         for (family, receiver_name) in [(first, "first"), (second, "second")] {
             let receiver = get(&vm, receiver_name);
             let receiver_type = crate::typing::runtime_conformance::value_receiver_runtime_type(&mut vm, receiver);
-            let Object::Family(object) = vm.heap.get(family.as_obj().unwrap()) else { panic!("assumed Family object") };
+            let Object::Family(object) = vm.heap.get(family.as_obj().unwrap()) else {
+                panic!("assumed Family object")
+            };
             assert_eq!(object.receiver, receiver);
             let Some(crate::heap::TraitFamilyDispatch::Assumed {
-                slot, caller_type_environment, caller_conformance_environment, ..
-            }) = object.trait_dispatch.as_deref() else { panic!("fixture must use assumed dispatch") };
+                slot,
+                caller_type_environment,
+                caller_conformance_environment,
+                ..
+            }) = object.trait_dispatch.as_deref()
+            else {
+                panic!("fixture must use assumed dispatch")
+            };
             let caller = vm.runtime_type_environments.get(*caller_type_environment).expect("retained caller bindings");
             let caller_self = caller.self_type.expect("acquisition must retain a receiver-relative Self");
             assert!(!caller.bindings.is_empty(), "generic evidence survives the acquisition");
-            assert!(crate::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, caller_self, capture_type));
-            assert!(!crate::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, caller_self, receiver_type));
-            let witness = vm.runtime_conformance_environments.slot(*caller_conformance_environment, *slot).expect("retained witness");
-            assert_eq!(witness.type_environment, crate::typing::RuntimeTypeEnvironmentId::EMPTY,
-                "fixture must exercise the empty-witness caller-binding fallback");
+            assert!(crate::typing::identity::equivalent(
+                &vm.runtime_typing_context,
+                &vm.typing_registry,
+                caller_self,
+                capture_type
+            ));
+            assert!(!crate::typing::identity::equivalent(
+                &vm.runtime_typing_context,
+                &vm.typing_registry,
+                caller_self,
+                receiver_type
+            ));
+            let witness = vm
+                .runtime_conformance_environments
+                .slot(*caller_conformance_environment, *slot)
+                .expect("retained witness");
+            assert_eq!(
+                witness.type_environment,
+                crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+                "fixture must exercise the empty-witness caller-binding fallback"
+            );
         }
         // Dynamic activation supplies no projected call environment; the
         // witness's intentionally empty type lane must not inherit Capture's
@@ -5348,7 +5405,10 @@ let secondFamily = capture.make(second)
         vm.force_gc();
         let call = vm.get_or_intern("call(_)");
         for (family, expected) in [(first, 11), (second, 21), (first, 11)] {
-            assert_eq!(vm.send_dynamic(family, call, &[Value::int(1)]).expect("escaped assumed Family activates"), Value::int(expected));
+            assert_eq!(
+                vm.send_dynamic(family, call, &[Value::int(1)]).expect("escaped assumed Family activates"),
+                Value::int(expected)
+            );
         }
     }
 

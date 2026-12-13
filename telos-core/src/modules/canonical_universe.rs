@@ -294,13 +294,9 @@ fn build_canonical_universe_program_with_provider_and_image(
     SOURCE_INDEX_BUILDS.fetch_add(1, Ordering::Relaxed);
     let t_parse = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
-    let source_index = Arc::new(
-        NativeSourceIndex::build_with_provider(provider).map_err(CanonicalUniverseBuildError::SourceIndex)?,
-    );
+    let source_index = Arc::new(NativeSourceIndex::build_with_provider(provider).map_err(CanonicalUniverseBuildError::SourceIndex)?);
     #[cfg(not(any(test, feature = "test-support")))]
-    let source_index = Arc::new(
-        NativeSourceIndex::build_from_provider(provider).map_err(CanonicalUniverseBuildError::SourceIndex)?,
-    );
+    let source_index = Arc::new(NativeSourceIndex::build_from_provider(provider).map_err(CanonicalUniverseBuildError::SourceIndex)?);
     let parse_ns = t_parse.elapsed().as_nanos() as u64;
     let descriptors = PRIMITIVES.iter().collect::<Vec<_>>();
     #[cfg(test)]
@@ -391,14 +387,11 @@ fn build_canonical_universe_program_with_provider_and_image(
             if !provider.is_canonical() {
                 CANONICAL_SEMANTIC_ANALYSES.fetch_add(1, Ordering::Relaxed);
             }
-            let image = telos_semantic::canonical_image::canonical_universe_formal_image_with_provider(provider)
-                .map_err(|error| match error {
-                    telos_semantic::canonical_image::CanonicalImageError::SemanticUpdate(error) => {
-                        CanonicalUniverseBuildError::SemanticAnalysisFailed(error)
-                    }
-                    telos_semantic::canonical_image::CanonicalImageError::BootstrapPanicked => CanonicalUniverseBuildError::SemanticAnalysisPanicked,
-                    error => CanonicalUniverseBuildError::FormalImage(error.to_string()),
-                })?;
+            let image = telos_semantic::canonical_image::canonical_universe_formal_image_with_provider(provider).map_err(|error| match error {
+                telos_semantic::canonical_image::CanonicalImageError::SemanticUpdate(error) => CanonicalUniverseBuildError::SemanticAnalysisFailed(error),
+                telos_semantic::canonical_image::CanonicalImageError::BootstrapPanicked => CanonicalUniverseBuildError::SemanticAnalysisPanicked,
+                error => CanonicalUniverseBuildError::FormalImage(error.to_string()),
+            })?;
             (image, t_sem.elapsed().as_nanos() as u64, 0, None)
         }
     };

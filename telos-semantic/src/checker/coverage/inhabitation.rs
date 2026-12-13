@@ -169,7 +169,8 @@ fn check_inhabitation_impl(
                 if has_enum {
                     observe(owner, true);
                 }
-                if !has_data && !has_enum
+                if !has_data
+                    && !has_enum
                     && let Some(observe_missing) = observe_missing
                 {
                     observe_missing(owner);
@@ -192,9 +193,9 @@ fn check_inhabitation_impl(
                                 .is_none_or(|v| v.fields.iter().any(|f| f.declared_type.canonical_type().is_none()))
                         })
                 });
-                let invalid_data = data_table.and_then(|t| t.data_info(owner)).is_some_and(|info| {
-                    info.components.iter().any(|c| c.declared_type.canonical_type().is_none())
-                });
+                let invalid_data = data_table
+                    .and_then(|t| t.data_info(owner))
+                    .is_some_and(|info| info.components.iter().any(|c| c.declared_type.canonical_type().is_none()));
                 // The legacy coverage List shortcut is spelling-based.
                 // Only the canonical owner may use it in exact proof mode.
                 let dependent_exact = match store.get(ty) {

@@ -52,13 +52,22 @@ pub(crate) fn make_slice(vm: &mut VM, owner: &Value, args: &[Value]) -> PhResult
 /// Returns the visible length of a Slice.
 #[inline]
 pub(crate) fn slice_raw_length_kernel(vm: &VM, receiver: Value) -> Option<Value> {
-    receiver.as_obj().and_then(|id| vm.heap.as_slice(id)).map(|v| v.len()).map(|len| Value::int(len as i64))
+    receiver
+        .as_obj()
+        .and_then(|id| vm.heap.as_slice(id))
+        .map(|v| v.len())
+        .map(|len| Value::int(len as i64))
 }
 
 #[telos_native_macros::primitive(Slice, "rawLength", params = [], returns = Int, types = "() -> Int", visibility = internal, effects = pure, runtime_intrinsic = SliceLength)]
 pub fn slice_raw_length(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    slice_raw_length_kernel(vm,*receiver).ok_or_else(|| RuntimeError::Type { expected: "Slice", found: receiver.type_name() }.into())
-
+    slice_raw_length_kernel(vm, *receiver).ok_or_else(|| {
+        RuntimeError::Type {
+            expected: "Slice",
+            found: receiver.type_name(),
+        }
+        .into()
+    })
 }
 
 #[inline]

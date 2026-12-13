@@ -632,9 +632,7 @@ fn runtime_evidence(ctx: &mut CheckingContext<'_>, subject: Option<TypeId>, targ
         let declaration = match ctx.store.get(member).clone() {
             TypeData::Never => continue,
             TypeData::Any => crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any),
-            TypeData::Nominal { declaration }
-                if declaration == crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::None) =>
-            {
+            TypeData::Nominal { declaration } if declaration == crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::None) => {
                 // The public None binding denotes the singleton value, not
                 // its runtime class object. Use canonical type metadata rather
                 // than emitting a class operand from that value binding.

@@ -84,7 +84,10 @@ fn stable_tuple_checked_formation_rejects_invalid_shapes_without_publication() {
     let count = store.type_count();
 
     assert!(matches!(
-        store.try_tuple(Box::new([TupleTypeElement::labeled("x".into(), any), TupleTypeElement::labeled("x".into(), any)])),
+        store.try_tuple(Box::new([
+            TupleTypeElement::labeled("x".into(), any),
+            TupleTypeElement::labeled("x".into(), any)
+        ])),
         Err(E::DuplicateLabel(_))
     ));
     assert!(matches!(
@@ -105,7 +108,10 @@ fn stable_tuple_checked_formation_rejects_invalid_shapes_without_publication() {
     ));
     assert!(matches!(
         store.try_open_tuple(Box::new([]), Typed(TypeId::DUMMY), Closed),
-        Err(E::UnknownTailType { lane: TupleLane::Positional, .. })
+        Err(E::UnknownTailType {
+            lane: TupleLane::Positional,
+            ..
+        })
     ));
     assert_eq!(store.type_count(), count);
 }
@@ -123,7 +129,10 @@ fn stable_tuple_bottom_tail_normalization_and_substitution() {
     assert_eq!(store.try_open_tuple(Box::new([]), Typed(never), Typed(never)).unwrap(), unit);
     assert_eq!(store.open_tuple(Box::new([]), Closed, Typed(never)), unit);
     let fixed = store.tuple(Box::new([TupleTypeElement::unlabeled(never)]));
-    assert_eq!(store.open_tuple(Box::new([TupleTypeElement::unlabeled(never)]), Typed(never), Typed(never)), fixed);
+    assert_eq!(
+        store.open_tuple(Box::new([TupleTypeElement::unlabeled(never)]), Typed(never), Typed(never)),
+        fixed
+    );
     assert_ne!(fixed, never);
     assert_ne!(fixed, unit);
     let typed = store.open_tuple(Box::new([]), Typed(any), Closed);
@@ -153,11 +162,15 @@ fn stable_tuple_borrowed_shape_keeps_lanes_and_unit() {
     let mut store = TypeStore::new();
     let any = store.any();
     let unit = store.unit();
-    let tuple = store.open_tuple(Box::new([
-        TupleTypeElement::unlabeled(unit),
-        TupleTypeElement::labeled("z".into(), any),
-        TupleTypeElement::labeled("a".into(), unit),
-    ]), Typed(any), Unconstrained);
+    let tuple = store.open_tuple(
+        Box::new([
+            TupleTypeElement::unlabeled(unit),
+            TupleTypeElement::labeled("z".into(), any),
+            TupleTypeElement::labeled("a".into(), unit),
+        ]),
+        Typed(any),
+        Unconstrained,
+    );
     let shape = store.tuple_shape(tuple).unwrap();
     assert_eq!(shape.positional_fixed.len(), 1);
     assert_eq!(shape.labeled_fixed.len(), 2);
@@ -175,21 +188,25 @@ fn stable_tuple_borrowed_shape_keeps_lanes_and_unit() {
 
 #[test]
 fn stable_tuple_portable_graph_rejects_noncanonical_shapes() {
-    use telos_compiler_artifact::semantic::type_store::{TupleRemainderV1, TypeV1};
+    use AnonymousTupleRemainder::{Typed, Unconstrained};
     use telos_compiler_artifact::ValidationLimits;
+    use telos_compiler_artifact::semantic::type_store::{TupleRemainderV1, TypeV1};
     use telos_semantic::metadata::stable_identity::StableIdentityContext;
     use telos_semantic::types::store::artifact::TypeExportContext;
-    use AnonymousTupleRemainder::{Typed, Unconstrained};
 
     let mut source = TypeStore::new();
     let unit = source.unit();
     let never = source.never();
     let any = source.any();
-    let open = source.open_tuple(Box::new([
-        TupleTypeElement::unlabeled(unit),
-        TupleTypeElement::labeled("z".into(), any),
-        TupleTypeElement::labeled("a".into(), unit),
-    ]), Typed(any), Unconstrained);
+    let open = source.open_tuple(
+        Box::new([
+            TupleTypeElement::unlabeled(unit),
+            TupleTypeElement::labeled("z".into(), any),
+            TupleTypeElement::labeled("a".into(), unit),
+        ]),
+        Typed(any),
+        Unconstrained,
+    );
     let closed = source.tuple(Box::new([TupleTypeElement::unlabeled(unit)]));
     let limits = ValidationLimits::default();
     let projects = telos_modules::ProjectUniverse::new();
@@ -209,7 +226,9 @@ fn stable_tuple_portable_graph_rejects_noncanonical_shapes() {
     for malformed in 0..4 {
         let mut forged = graph.clone();
         let id = if malformed == 3 { closed_id } else { open_id };
-        let TypeV1::Tuple { tuple } = &mut forged.types[id.0 as usize].form else { panic!("expected Tuple graph entry") };
+        let TypeV1::Tuple { tuple } = &mut forged.types[id.0 as usize].form else {
+            panic!("expected Tuple graph entry")
+        };
         match malformed {
             0 => tuple.elements[2].label = tuple.elements[1].label.clone(),
             1 => tuple.elements.swap(0, 1),
@@ -227,10 +246,10 @@ fn stable_tuple_portable_graph_rejects_noncanonical_shapes() {
 
 #[test]
 fn stable_tuple_static_metadata_import_preserves_open_lanes() {
+    use AnonymousTupleRemainder::{Typed, Unconstrained};
     use telos_semantic::metadata::{export::MetadataExporter, import::SemanticMetadataImporter};
     use telos_semantic::static_value::StaticValueStore;
     use telos_type_meta::header::MetadataProfile;
-    use AnonymousTupleRemainder::{Typed, Unconstrained};
     let mut source = TypeStore::new();
     let any = source.any();
     let unit = source.unit();
@@ -255,11 +274,11 @@ mod stable_tuple_oracle;
 
 #[test]
 fn stable_tuple_production_relation_matches_independent_oracle() {
-    use telos_semantic::types::outcome::{CancellationToken, QueryBudget, RelationOutcome};
-    use telos_semantic::types::relation::check_subtype_bounded;
-    use telos_semantic::types::id::TypeId;
     use AnonymousTupleRemainder as R;
     use std::collections::HashMap;
+    use telos_semantic::types::id::TypeId;
+    use telos_semantic::types::outcome::{CancellationToken, QueryBudget, RelationOutcome};
+    use telos_semantic::types::relation::check_subtype_bounded;
     let corpus = stable_tuple_oracle::load();
     let mut store = TypeStore::new();
     let mut atoms = HashMap::new();
@@ -280,7 +299,10 @@ fn stable_tuple_production_relation_matches_independent_oracle() {
             elements.push(TupleTypeElement::unlabeled(payload(&mut store, &atoms, ty)));
         }
         for (label, ty) in &s.l {
-            elements.push(TupleTypeElement::labeled(stable_tuple_oracle::label(label).into(), payload(&mut store, &atoms, ty)));
+            elements.push(TupleTypeElement::labeled(
+                stable_tuple_oracle::label(label).into(),
+                payload(&mut store, &atoms, ty),
+            ));
         }
         let mut tail = |text: &Option<String>| match text.as_deref() {
             None => R::None,
@@ -293,7 +315,14 @@ fn stable_tuple_production_relation_matches_independent_oracle() {
     let hierarchy = MapTypeHierarchy::new();
     let cancellation = CancellationToken::new();
     for (name, source, target, expected) in &corpus.relations {
-        let actual = check_subtype_bounded(&mut store, &hierarchy, shapes[*source], shapes[*target], &mut QueryBudget::default(), &cancellation);
+        let actual = check_subtype_bounded(
+            &mut store,
+            &hierarchy,
+            shapes[*source],
+            shapes[*target],
+            &mut QueryBudget::default(),
+            &cancellation,
+        );
         match actual {
             RelationOutcome::Proven { .. } => assert!(*expected, "{name}: unexpected proof"),
             RelationOutcome::Refuted(_) => assert!(!expected, "{name}: unexpected refutation"),
@@ -329,14 +358,19 @@ fn stable_tuple_scoped_metadata_cache_separates_binder_kinds() {
 fn stable_tuple_static_metadata_import_rejects_forged_optional_element() {
     use telos_semantic::metadata::{export::MetadataExporter, import::SemanticMetadataImporter};
     use telos_semantic::static_value::StaticValueStore;
-    use telos_type_meta::{header::MetadataProfile, type_node::{TypeNode, StructuralMemberPresenceRef}};
+    use telos_type_meta::{
+        header::MetadataProfile,
+        type_node::{StructuralMemberPresenceRef, TypeNode},
+    };
     let mut source = TypeStore::new();
     let unit = source.unit();
     let shape = source.tuple(Box::new([TupleTypeElement::unlabeled(unit)]));
     let mut exporter = MetadataExporter::new(&source, None, None, None, MetadataProfile::RuntimePublic);
     let node = exporter.export_type_form(shape).unwrap();
     let mut bundle = exporter.build_bundle(&[]).unwrap();
-    let TypeNode::Tuple(elements) = &mut bundle.types[node.0 as usize].form else { panic!("expected Tuple") };
+    let TypeNode::Tuple(elements) = &mut bundle.types[node.0 as usize].form else {
+        panic!("expected Tuple")
+    };
     elements[0].presence = StructuralMemberPresenceRef::Optional;
     let mut store = TypeStore::new();
     let before = store.type_count();
@@ -349,26 +383,40 @@ fn stable_tuple_static_metadata_import_rejects_forged_optional_element() {
 
 #[test]
 fn stable_tuple_g3_scoped_union_projection_roundtrip_and_specialization() {
-    use telos_semantic::metadata::stable_identity::StableIdentityContext;
-    use telos_semantic::types::store::artifact::TypeExportContext;
-    use telos_semantic::types::id::KindId;
-    use telos_semantic::types::type_lambda::{ScopedTypeData, ScopedTupleElement, ScopedTypeMemberProjection, ScopedProjectionSubject};
-    use telos_semantic::types::type_member::{TypeMemberSelector, TypeMemberDeclarationId};
-    use telos_semantic::types::projection::{ProjectionNormalizationContext, ProjectionNormalizationMode, ProjectionNormalizationResult, normalize_type};
     use telos_compiler_artifact::ValidationLimits;
+    use telos_semantic::metadata::stable_identity::StableIdentityContext;
+    use telos_semantic::types::id::KindId;
+    use telos_semantic::types::projection::{ProjectionNormalizationContext, ProjectionNormalizationMode, ProjectionNormalizationResult, normalize_type};
+    use telos_semantic::types::store::artifact::TypeExportContext;
+    use telos_semantic::types::type_lambda::{ScopedProjectionSubject, ScopedTupleElement, ScopedTypeData, ScopedTypeMemberProjection};
+    use telos_semantic::types::type_member::{TypeMemberDeclarationId, TypeMemberSelector};
     let mut source = TypeStore::new();
     let bound = source.arena_mut().intern_scoped(ScopedTypeData::Bound { depth: 0, index: 0 });
     let unit = source.unit();
     let unit_scoped = source.arena_mut().intern_scoped(ScopedTypeData::Free(unit));
-    let a = source.arena_mut().intern_scoped(ScopedTypeData::Tuple(Box::new([ScopedTupleElement { label: None, ty: bound }])));
-    let b = source.arena_mut().intern_scoped(ScopedTypeData::Tuple(Box::new([ScopedTupleElement { label: Some("tag".into()), ty: unit_scoped }])));
-    let union = source.arena_mut().intern_scoped(ScopedTypeData::Union(Box::new([a,b])));
+    let a = source
+        .arena_mut()
+        .intern_scoped(ScopedTypeData::Tuple(Box::new([ScopedTupleElement { label: None, ty: bound }])));
+    let b = source.arena_mut().intern_scoped(ScopedTypeData::Tuple(Box::new([ScopedTupleElement {
+        label: Some("tag".into()),
+        ty: unit_scoped,
+    }])));
+    let union = source.arena_mut().intern_scoped(ScopedTypeData::Union(Box::new([a, b])));
     let selector = TypeMemberSelector::named("Positionals");
-    let member = TypeMemberDeclarationId::new(telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple), selector.clone());
-    let proj = source.arena_mut().intern_scoped(ScopedTypeData::TypeMemberProjection(Box::new(ScopedTypeMemberProjection {
-        subject: ScopedProjectionSubject::Type(union), selector,
-        arguments: Box::new([]), source_declaration: Some(member), viewer: None, result_kind: KindId::TYPE,
-    })));
+    let member = TypeMemberDeclarationId::new(
+        telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple),
+        selector.clone(),
+    );
+    let proj = source
+        .arena_mut()
+        .intern_scoped(ScopedTypeData::TypeMemberProjection(Box::new(ScopedTypeMemberProjection {
+            subject: ScopedProjectionSubject::Type(union),
+            selector,
+            arguments: Box::new([]),
+            source_declaration: Some(member),
+            viewer: None,
+            result_kind: KindId::TYPE,
+        })));
     let lambda = source.lambda(Box::new([KindId::TYPE]), proj, KindId::TYPE);
     let projects = telos_modules::ProjectUniverse::new();
     let limits = ValidationLimits::default();
@@ -388,9 +436,20 @@ fn stable_tuple_g3_scoped_union_projection_roundtrip_and_specialization() {
     let trait_surfaces = Default::default();
     let declarations = telos_semantic::DeclarationTypeTable::new();
     let hierarchy = MapTypeHierarchy::new();
-    let mut context = ProjectionNormalizationContext::new(ProjectionNormalizationMode::Exact {
-        conformance_index: &conformance_index, witness_plans: &witness_plans,
-        trait_surfaces: &trait_surfaces, derived_rules: None, declarations: &declarations, hierarchy: &hierarchy,
-    }, &mut budget, &cancel);
-    assert_eq!(normalize_type(&mut store, applied, &mut context), ProjectionNormalizationResult::Normalized(expected));
+    let mut context = ProjectionNormalizationContext::new(
+        ProjectionNormalizationMode::Exact {
+            conformance_index: &conformance_index,
+            witness_plans: &witness_plans,
+            trait_surfaces: &trait_surfaces,
+            derived_rules: None,
+            declarations: &declarations,
+            hierarchy: &hierarchy,
+        },
+        &mut budget,
+        &cancel,
+    );
+    assert_eq!(
+        normalize_type(&mut store, applied, &mut context),
+        ProjectionNormalizationResult::Normalized(expected)
+    );
 }

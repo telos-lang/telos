@@ -489,14 +489,16 @@ let result = box.render(RightItem())
 let reverse = Box(RightItem()).render(LeftItem())
 let repeated = box.render(RightItem())
 "#;
-    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(
-        telos_core::modules::compile::EntrySelection::Inline(std::sync::Arc::from(source)),
-    ).expect("conditional generic method lowering");
+    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(telos_core::modules::compile::EntrySelection::Inline(
+        std::sync::Arc::from(source),
+    ))
+    .expect("conditional generic method lowering");
     let lowering = &program.modules[&program.entry].lowering;
     assert!(!lowering.conditional_invocations.is_empty(), "fixture must exercise conditional dispatch");
     assert!(!lowering.trait_requirement_invocations.is_empty(), "fixture must execute checked witness slots");
     let mut vm = vm_support::universe_vm();
-    vm.run_compiled(&program).expect("projected call and receiver evidence must compose before activation");
+    vm.run_compiled(&program)
+        .expect("projected call and receiver evidence must compose before activation");
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
     assert_eq!(named(&vm, module, "result").to_string(&vm), "left:right");
     assert_eq!(named(&vm, module, "reverse").to_string(&vm), "right:left");

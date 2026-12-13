@@ -4,6 +4,7 @@
 //! and labeled components with compile-time index and label access.
 
 from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.collection.range import Range
 from universe.diagnostic.argument import IndexError, KeyError
 from universe.diagnostic.error import MessageNotUnderstood
 from universe.diagnostic.iteration import ZipLengthMismatchError
@@ -203,47 +204,27 @@ impl<***Es> Tuple<***Es> {
     None
   }
 
-  /// Looks up a positional or labeled element without raising on a miss.
+  /// Looks up a labeled element without raising on a miss.
   ///
-  /// @param key Integer index or symbol label.
-  /// @returns The matching element wrapped in `Option`, or `None`.
-  get(_ key: Dynamic) -> Dynamic
-    = self.access(key)
+  /// @param label Symbol label.
+  /// @returns The labeled element when present, otherwise `None`.
+  native get(_ label: Symbol) -> Option<Tuple<***Es>::Labeled::Element>
 
-  /// Retrieves an element by index, label, or range.
+  /// Retrieves an element by integer index.
   ///
-  /// @param key Integer index, symbol label, or range.
-  /// @returns The selected element or tuple slice.
-  /// @raises IndexError — When a positional index is out of range.
-  /// @raises KeyError — When a label is absent.
-  [_ key: Dynamic] -> Dynamic {
-    if Range.hasInstance(key) {
-      return key.rawSliceBounds(self.size).match(
-        ok: |bounds| {
-          let mut start = bounds[0]
-          let mut end = bounds[1]
-          if start > end {
-            end = start
-          }
-          self.rawSlice(start, end)
-        },
-        err: |error| { error.raise() }
-      )
-    }
-    if key is Symbol {
-      return self.findLabel(key).match(
-        some: |idx| { self.rawAtChecked(idx) },
-        none: || { throw KeyError("Tuple label not found") }
-      )
-    }
-    let mut len = self.size
-    let mut i = key
-    if i < 0 { i = len + i }
-    if i >= 0 and i < len {
-      return self.rawAtChecked(i)
-    }
-    throw IndexError("Tuple index out of range")
-  }
+  /// Negative indices count from the end of the visible Tuple order.
+  /// @raises IndexError — When the index is outside the Tuple.
+  native [_ index: Int] -> Self::Element
+
+  /// Retrieves a labeled element by exact Symbol.
+  ///
+  /// @raises KeyError — When the label is absent.
+  native [_ label: Symbol] -> Self::Labeled::Element
+
+  /// Slices a sub-tuple by Range, preserving positional and labeled lanes.
+  ///
+  /// @raises SliceError — When a Range bound is not an integer coordinate.
+  native [_ range: Range] -> (*: Self::Positionals::Element, **: Self::Labeled::Element)
 
   /// Retrieves an element, returning `default` when the key is absent.
   ///

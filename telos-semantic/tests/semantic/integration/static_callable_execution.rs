@@ -337,7 +337,10 @@ fn static_callable_frontier_cross_module_constant_reads_and_producer_edits() {
     let input_at = |revision, literal: &str, route: &str| {
         WorkspaceFixture::new()
             .with_projects(projects.clone())
-            .module("provider", format!(r#"
+            .module(
+                "provider",
+                format!(
+                    r#"
 const token: Symbol = #{literal}
 class Keys {{
   Self.read() -> Symbol {{ token }}
@@ -345,16 +348,26 @@ class Keys {{
   Self.label() -> Symbol {{ Keys.{route}() }}
 }}
 export Keys
-"#))
-            .module("main", "from provider import Keys
+"#
+                ),
+            )
+            .module(
+                "main",
+                "from provider import Keys
 const key: Symbol = Keys.label()
 const unrelated: Int = 7
-")
+",
+            )
             .entry("main")
             .input(revision)
     };
     let mut session = SemanticWorkspaceSession::new();
-    for (revision, literal, route, expected) in [(1, "first", "read", "first"), (2, "other", "read", "other"), (3, "other", "fixed", "fixed"), (4, "third", "fixed", "fixed")] {
+    for (revision, literal, route, expected) in [
+        (1, "first", "read", "first"),
+        (2, "other", "read", "other"),
+        (3, "other", "fixed", "fixed"),
+        (4, "third", "fixed", "fixed"),
+    ] {
         let (input, modules) = input_at(revision, literal, route);
         let main = &modules["main"];
         let provider = &modules["provider"];
@@ -365,13 +378,19 @@ const unrelated: Int = 7
         let product = warm.snapshot.static_constant(&key).expect("consumer constant");
         assert_eq!(render(&warm.snapshot.static_values, product.value().unwrap()), format!("#{expected}"));
         let edges = session.db().index().dependencies_of(&QueryKey::StaticConstant(key.clone())).unwrap();
-        let body_names = edges.iter().filter_map(|edge| match &edge.dependency {
-            QueryKey::CallableBody(body) if body.module() == provider => Some(body.selector.encode()),
-            _ => None,
-        }).collect::<std::collections::BTreeSet<_>>();
+        let body_names = edges
+            .iter()
+            .filter_map(|edge| match &edge.dependency {
+                QueryKey::CallableBody(body) if body.module() == provider => Some(body.selector.encode()),
+                _ => None,
+            })
+            .collect::<std::collections::BTreeSet<_>>();
         assert_eq!(body_names.len(), 2, "{body_names:?}");
         assert!(edges.iter().any(|edge| edge.dependency == QueryKey::StaticConstant(token.clone())) == (route == "read"));
-        assert_eq!(product.checked.as_ref().unwrap().static_constant_reads.contains(token.symbol()), route == "read");
+        assert_eq!(
+            product.checked.as_ref().unwrap().static_constant_reads.contains(token.symbol()),
+            route == "read"
+        );
         let (input, _) = input_at(1, literal, route);
         let cold = SemanticWorkspaceSession::new().update(input).expect("independent cold update");
         let cold_product = cold.snapshot.static_constant(&key).unwrap();
@@ -382,7 +401,8 @@ const unrelated: Int = 7
 #[test]
 fn static_type_test_constant_initializers_retain_checked_authority() {
     let (_root, projects) = registered_workspace_projects();
-    let fixture = WorkspaceFixture::new().with_projects(projects)
+    let fixture = WorkspaceFixture::new()
+        .with_projects(projects)
         .module(
             "main",
             "const hit: Bool = 41 is Int\nconst miss: Bool = 41 is String\nconst negated: Bool = 41 is not String\n",
@@ -435,7 +455,10 @@ const once = Kernel.once(41)
 #[test]
 fn foreign_project_const_native_equality_reduces_by_exact_registry_target() {
     let (_root, projects) = registered_workspace_projects();
-    let fixture = WorkspaceFixture::new().with_projects(projects).module("main", "const equal: Bool = 1 == 1\n").analyze();
+    let fixture = WorkspaceFixture::new()
+        .with_projects(projects)
+        .module("main", "const equal: Bool = 1 == 1\n")
+        .analyze();
     let module = fixture.module("main");
     let id = StaticConstantId::new(module.clone(), "equal");
     let product = fixture.analysis.snapshot.static_constant(&id).expect("equal static constant");
@@ -1572,31 +1595,47 @@ fn bare_trait_constant_rejection_observes_trait_header_not_nominal_shell() {
 #[test]
 fn static_bound_family_getter_authority_specializes_value_indexed_nested_data() {
     use telos_semantic::static_constant::getter::certified_static_getter_constants;
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 const data Currency { USD EUR }
 const data Amount<C: Currency>(_ minorUnits: Int)
 const data Quote<C: Currency>(_ net: Amount<C>, _ tax: Amount<C>)
 const quote = Quote<Currency::USD>(Amount<Currency::USD>(100), Amount<Currency::USD>(20))
 const getter = &quote.tax
 const alias = getter
-"#);
+"#,
+    );
     fixture.assert_no_error_diagnostics();
     let proofs = certified_static_getter_constants(&fixture.module, &fixture.analysis.snapshot).expect("closed specialized getter authority");
     assert_eq!(proofs.len(), 2);
-    assert_eq!(proofs[&StaticConstantId::new(fixture.module.clone(), "getter")], proofs[&StaticConstantId::new(fixture.module.clone(), "alias")]);
+    assert_eq!(
+        proofs[&StaticConstantId::new(fixture.module.clone(), "getter")],
+        proofs[&StaticConstantId::new(fixture.module.clone(), "alias")]
+    );
 }
 
 #[test]
 fn stable_tuple_shared_symbol_authority_reduces_exact_record_keys() {
-    let fixture = Fixture::new(r#"
+    let fixture = Fixture::new(
+        r#"
 const exact = {[#move(_)]: 1, [#move(_,to)]: 2, [#[_]]: 3}
-"#);
+"#,
+    );
     let snapshot = &fixture.analysis.snapshot;
     let product = snapshot.static_constant(&StaticConstantId::new(fixture.module.clone(), "exact")).unwrap();
-    let StaticEvalOutcome::Reduced(value) = product.outcome else { panic!("expected static Record: {:?}", product.outcome) };
+    let StaticEvalOutcome::Reduced(value) = product.outcome else {
+        panic!("expected static Record: {:?}", product.outcome)
+    };
     let values = &snapshot.static_values;
-    let StaticValueData::Record(id) = values.get(value).unwrap() else { panic!("expected Record") };
-    let names = values.get_record(*id).unwrap().iter().map(|field| field.key.as_symbol().unwrap()).collect::<Vec<_>>();
+    let StaticValueData::Record(id) = values.get(value).unwrap() else {
+        panic!("expected Record")
+    };
+    let names = values
+        .get_record(*id)
+        .unwrap()
+        .iter()
+        .map(|field| field.key.as_symbol().unwrap())
+        .collect::<Vec<_>>();
     assert_eq!(names, vec!["[_]", "move(_)", "move(_,to)"]);
 }
 
@@ -1619,8 +1658,15 @@ const other = isolationPolicy.inProcess
     assert_eq!(reduced(&fixture, "selected"), reduced(&fixture, "direct"));
     assert_ne!(reduced(&fixture, "selected"), reduced(&fixture, "other"));
     let lookup = |name| {
-        let product = fixture.analysis.snapshot.static_constant(&StaticConstantId::new(fixture.module.clone(), name)).unwrap();
-        match product.outcome { StaticEvalOutcome::Reduced(value) => value, ref other => panic!("{other:?}") }
+        let product = fixture
+            .analysis
+            .snapshot
+            .static_constant(&StaticConstantId::new(fixture.module.clone(), name))
+            .unwrap();
+        match product.outcome {
+            StaticEvalOutcome::Reduced(value) => value,
+            ref other => panic!("{other:?}"),
+        }
     };
     assert_eq!(lookup("selected"), lookup("direct"), "same canonical static value");
 }

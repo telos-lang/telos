@@ -345,7 +345,11 @@ pub enum AssociatedLoweringSpec {
     /// Exact projection of a specialization-only product slot. This has no
     /// declaration component identity and bypasses declaration-slot mapping.
     GetDataProductSlot { logical_index: u32 },
-    GetTupleSlot { labeled: bool, index: u32, owner: Arc<telos_type_meta::identity::StableCallableRef> },
+    GetTupleSlot {
+        labeled: bool,
+        index: u32,
+        owner: Arc<telos_type_meta::identity::StableCallableRef>,
+    },
     /// Direct resolved behavioral call (no hierarchy walk, no dNU).
     InvokeResolvedAssociated { target: ExecutableInvocationTarget, arity: u8 },
     /// Exact behavioral member reification as BoundMethod.
@@ -531,6 +535,8 @@ pub enum CallableReferenceLoweringSpec {
     /// trait-dispatch evidence and still constructs a live `Object::Family`.
     MakeBoundFamily {
         spec: BehavioralFamilySpec,
+        /// Exact checked nominal Family<P> result retained on the runtime capability.
+        result_type: Option<RuntimeTypeRecipe>,
         admitted_members: Box<[ExecutableAcquiredFamilyMember]>,
         conditional_members: Box<[ExecutableConditionalFamilyEntry]>,
         trait_invocation: Option<Box<TraitInvocationSpec>>,
@@ -552,9 +558,15 @@ pub enum CallableReferenceLoweringSpec {
         pattern_existential_invocations: Box<[(u16, ExistentialRequirementInvocationSpec)]>,
     },
     /// Exact Family acquired from the caller's proven generic or abstract `Self` requirement slot.
-    MakeAssumedFamily { invocation: TraitRequirementInvocationSpec },
+    MakeAssumedFamily {
+        invocation: TraitRequirementInvocationSpec,
+        result_type: Option<RuntimeTypeRecipe>,
+    },
     /// Exact Family acquired from an existential carrier's packed evidence.
-    MakeExistentialFamily { invocation: ExistentialRequirementInvocationSpec },
+    MakeExistentialFamily {
+        invocation: ExistentialRequirementInvocationSpec,
+        result_type: Option<RuntimeTypeRecipe>,
+    },
     /// Exact associated behavioral member reification as a bound method.
     MakeResolvedBoundMethod { target: ExecutableInvocationTarget },
     /// Exact associated variant constructor reification as a closure thunk.
@@ -807,9 +819,13 @@ pub struct CheckedCaseResultInitializationSpec {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CaseTraitOperandProducer {
-    BindingRead { binding: BindingId },
+    BindingRead {
+        binding: BindingId,
+    },
     /// References the independently indexed exact producer invocation.
-    CheckedCall { producer: ExpressionId },
+    CheckedCall {
+        producer: ExpressionId,
+    },
     Unsupported,
 }
 
@@ -2333,8 +2349,8 @@ pub(crate) fn canonical_proxy_handler_coordinate(
         Selector::try_decode_exact(wrapper).expect("canonical proxy wrapper selector"),
         DispatchSide::Class,
     );
-    let layout = crate::modules::compile::callable_generic_evidence(snapshot, &callable)
-        .map_err(|error| ProjectionError::GenericEvidenceLayout(error.to_string()))?;
+    let layout =
+        crate::modules::compile::callable_generic_evidence(snapshot, &callable).map_err(|error| ProjectionError::GenericEvidenceLayout(error.to_string()))?;
     let mut matches = layout.layout().slots.iter().filter(|(key, _)| {
         key.conformance.trait_ref.declaration == trait_owner
             && key.requirement.owner == trait_owner
@@ -2342,15 +2358,20 @@ pub(crate) fn canonical_proxy_handler_coordinate(
             && key.requirement.selector.encode() == requirement
     });
     let Some((key, slot)) = matches.next() else {
-        return Err(ProjectionError::GenericEvidenceLayout("proxy wrapper is missing canonical handler evidence".into()));
+        return Err(ProjectionError::GenericEvidenceLayout(
+            "proxy wrapper is missing canonical handler evidence".into(),
+        ));
     };
     if matches.next().is_some() {
         return Err(ProjectionError::GenericEvidenceLayout("proxy wrapper handler evidence is ambiguous".into()));
     }
-    Ok((ProxyHandlerEvidenceCoordinate {
-        wrapper: telos_semantic::metadata::stable_identity::to_stable_callable(&callable),
-        slot: *slot,
-    }, key.requirement.clone()))
+    Ok((
+        ProxyHandlerEvidenceCoordinate {
+            wrapper: telos_semantic::metadata::stable_identity::to_stable_callable(&callable),
+            slot: *slot,
+        },
+        key.requirement.clone(),
+    ))
 }
 
 /// Compiler-certified creation evidence attached to a generated-proxy send.
@@ -2467,8 +2488,7 @@ pub(crate) fn is_static_only_proxy_surface(
     // FA as creation-site-only evidence. FA is consumed while synthesizing the
     // exposed surface/stub contract and must not become an ordinary runtime
     // call-environment binding.
-    telos_semantic::core_surface::proxy_transforming_callable(callable)
-        && Some(index) == telos_semantic::core_surface::proxy_argument_map_parameter(callable)
+    telos_semantic::core_surface::proxy_transforming_callable(callable) && Some(index) == telos_semantic::core_surface::proxy_argument_map_parameter(callable)
 }
 
 pub(crate) fn family_restriction_requested_type(
@@ -2644,22 +2664,31 @@ fn project_proxy_creation_handler(
     };
     let (coordinate, requirement) = canonical_proxy_handler_coordinate(snapshot, kind)?;
     if coordinate.wrapper != telos_semantic::metadata::stable_identity::to_stable_callable(&specialization.callable) {
-        return Err(ProjectionError::GenericEvidenceLayout("proxy handler coordinate belongs to a different callable".into()));
+        return Err(ProjectionError::GenericEvidenceLayout(
+            "proxy handler coordinate belongs to a different callable".into(),
+        ));
     }
-    let mut bindings = specialization.conformances.iter().filter(|binding| {
-        binding.callee_conformance.trait_ref.declaration == requirement.owner
-    });
+    let mut bindings = specialization
+        .conformances
+        .iter()
+        .filter(|binding| binding.callee_conformance.trait_ref.declaration == requirement.owner);
     let Some(binding) = bindings.next() else {
         return Ok(None);
     };
     if bindings.next().is_some() {
-        return Err(ProjectionError::GenericEvidenceLayout("proxy creation carries ambiguous handler conformance bindings".into()));
+        return Err(ProjectionError::GenericEvidenceLayout(
+            "proxy creation carries ambiguous handler conformance bindings".into(),
+        ));
     }
     match &binding.source {
         telos_semantic::checker::analysis::GenericCallConformanceSource::Exact { evidence } => {
-            let template = evidence.requirements.get(&requirement)
+            let template = evidence
+                .requirements
+                .get(&requirement)
                 .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(requirement.clone()))?;
-            let view = evidence.requirement_views.get(&requirement)
+            let view = evidence
+                .requirement_views
+                .get(&requirement)
                 .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(requirement.clone()))?;
             let selection = telos_semantic::trait_dispatch::TraitDispatchSelection {
                 source_impl: evidence.source_impl.clone(),
@@ -2674,13 +2703,15 @@ fn project_proxy_creation_handler(
                 selection: template.clone(),
                 requirement_targets: evidence.requirements.clone(),
             };
-            Ok(project_interception_handler_invocation_spec(&selection, snapshot, projects)?
-                .map(|handler| ProxyCreationHandlerSpec::Exact { handler: Arc::new(handler), coordinate }))
+            Ok(
+                project_interception_handler_invocation_spec(&selection, snapshot, projects)?.map(|handler| ProxyCreationHandlerSpec::Exact {
+                    handler: Arc::new(handler),
+                    coordinate,
+                }),
+            )
         }
         telos_semantic::checker::analysis::GenericCallConformanceSource::Forwarded { .. }
-        | telos_semantic::checker::analysis::GenericCallConformanceSource::Derived { .. } => {
-            Ok(Some(ProxyCreationHandlerSpec::Forwarded { kind, coordinate }))
-        }
+        | telos_semantic::checker::analysis::GenericCallConformanceSource::Derived { .. } => Ok(Some(ProxyCreationHandlerSpec::Forwarded { kind, coordinate })),
         telos_semantic::checker::analysis::GenericCallConformanceSource::CompilerDerived { .. } => Ok(None),
     }
 }
@@ -3281,10 +3312,7 @@ fn project_data_constructor_target(
     })
 }
 
-fn collect_block_target_sites(
-    shape: &telos_semantic::advisory::ValueShape,
-    out: &mut Vec<telos_semantic::identity::SourceSiteId>,
-) -> bool {
+fn collect_block_target_sites(shape: &telos_semantic::advisory::ValueShape, out: &mut Vec<telos_semantic::identity::SourceSiteId>) -> bool {
     match shape {
         telos_semantic::advisory::ValueShape::BlockSite(site) => {
             out.push(site.clone());
@@ -3340,7 +3368,9 @@ fn project_higher_order_call_candidates(
         if complete && !targets.is_empty() {
             projected.insert(
                 call_site.range,
-                HigherOrderCallCandidateLoweringSpec { targets: targets.into_boxed_slice() },
+                HigherOrderCallCandidateLoweringSpec {
+                    targets: targets.into_boxed_slice(),
+                },
             );
         }
     }
@@ -3559,10 +3589,10 @@ fn project_case_provenance_sites(
     ),
     ProjectionError,
 > {
+    use crate::modules::semantic_lowering::CaseTraitOperandProducer;
     use telos_semantic::checker::analysis::AnalysisStatus;
     use telos_semantic::checker::causal::CausalInvalidity;
     use telos_semantic::checker::flow::InitializationState;
-    use crate::modules::semantic_lowering::CaseTraitOperandProducer;
 
     let mut call_sites = BTreeMap::new();
     let mut call_site_ranges = BTreeMap::new();
@@ -3659,10 +3689,7 @@ fn project_case_provenance_sites(
                 let Some(producer) = analysis.expressions.get(&producer_id) else {
                     return Err(ProjectionError::MissingSourceRange(producer_id));
                 };
-                if producer.id != producer_id
-                    || !matches!(&producer.status, AnalysisStatus::Ready)
-                    || producer.causal_invalidity != CausalInvalidity::Clean
-                {
+                if producer.id != producer_id || !matches!(&producer.status, AnalysisStatus::Ready) || producer.causal_invalidity != CausalInvalidity::Clean {
                     return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
                         "checked case-call producer {producer_id:?} is not a clean ready expression"
                     )));
@@ -3722,10 +3749,7 @@ fn project_case_provenance_sites(
                         });
                     }
                 }
-                if !argument_reads
-                    .iter()
-                    .any(|read| read.expression == transfer.carrier.argument_expression)
-                {
+                if !argument_reads.iter().any(|read| read.expression == transfer.carrier.argument_expression) {
                     return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
                         "checked case-call carrier {:?} has no exact binding read",
                         transfer.carrier.argument_expression
@@ -3838,20 +3862,23 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
     // Canonical relowering consumes a relocated formal image, not the
     // source-only call-boundary products. Replay the current semantic
     // authority once before reconstructing any mandatory Tuple sites.
-    let replayed_tuple_rows = module_analyses.iter().any(|(_, analysis)| analysis.expressions.values().any(|expr|
-        expr.tuple_at_source_observation.as_ref().is_some_and(|row| row.requires_executable_result()
-            && row.evidence_origin() == telos_semantic::core_surface::tuple_calls::TupleAtEvidenceOrigin::RelocatedCandidate)));
+    let replayed_tuple_rows = module_analyses.iter().any(|(_, analysis)| {
+        analysis.expressions.values().any(|expr| {
+            expr.tuple_at_source_observation.as_ref().is_some_and(|row| {
+                row.requires_executable_result()
+                    && row.evidence_origin() == telos_semantic::core_surface::tuple_calls::TupleAtEvidenceOrigin::RelocatedCandidate
+            })
+        })
+    });
     if replayed_tuple_rows {
         if module == &telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple).module {
-            telos_semantic::core_surface::tuple_calls::validate_canonical_tuple_endpoint_obligations(snapshot)
-                .map_err(ProjectionError::DataTypeMetadata)?;
+            telos_semantic::core_surface::tuple_calls::validate_canonical_tuple_endpoint_obligations(snapshot).map_err(ProjectionError::DataTypeMetadata)?;
         }
         let mut budget = telos_semantic::types::outcome::QueryBudget::new(1_000_000);
         let cancel = telos_semantic::types::outcome::CancellationToken::new();
         telos_semantic::core_surface::tuple_calls::validate_tuple_at_observation_prefix(snapshot, snapshot, &mut budget, &cancel)
             .map_err(ProjectionError::DataTypeMetadata)?;
     }
-
 
     let source_id = if let Some(parsed_unit) = snapshot.sources.get(module) {
         parsed_unit
@@ -4100,12 +4127,8 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
     let mut trait_invocations = BTreeMap::new();
     let mut trait_requirement_invocations = BTreeMap::new();
     let case_trait_invocations = project_case_trait_invocations(module, snapshot)?;
-    let (
-        checked_case_call_sites,
-        checked_case_call_site_ranges,
-        checked_case_result_initializations,
-        checked_case_result_initialization_ranges,
-    ) = project_case_provenance_sites(module, snapshot, &case_trait_invocations)?;
+    let (checked_case_call_sites, checked_case_call_site_ranges, checked_case_result_initializations, checked_case_result_initialization_ranges) =
+        project_case_provenance_sites(module, snapshot, &case_trait_invocations)?;
     let mut existential_requirement_invocations = BTreeMap::new();
     let mut existential_packs = BTreeMap::new();
     let mut contextual_realizations = BTreeMap::new();
@@ -4151,7 +4174,9 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                 && let Some(callable) = telos_semantic::module_functions::callable_id_for_function_in(module.clone(), &program.statements, function)
             {
                 let authorized = if let Some(table) = snapshot.module_function_tables.get(module) {
-                    table.by_selector(&callable.selector).is_some_and(|decl| decl.callable().is_some_and(|entry| entry.same_entry(&callable)))
+                    table
+                        .by_selector(&callable.selector)
+                        .is_some_and(|decl| decl.callable().is_some_and(|entry| entry.same_entry(&callable)))
                 } else {
                     // Source-free worlds don't transport the source-only
                     // function table. During relowering require the exact
@@ -4212,7 +4237,6 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
     let requirement_slots = trait_default_requirement_slots(snapshot)?;
 
     for &(callable_id, analysis) in module_analyses {
-
         // Associated resolutions
         for (expr_id, resolution) in analysis.associated_resolutions.iter() {
             let expr_analysis = analysis.expressions.get(expr_id);
@@ -4389,14 +4413,20 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                     &mut send_sites,
                     &mut checked_send_site_types,
                 )?;
-            } else if replayed_tuple_rows && expression.tuple_at_source_observation.as_ref().is_some_and(|row|
-                row.requires_executable_result() && row.evidence_origin() == telos_semantic::core_surface::tuple_calls::TupleAtEvidenceOrigin::RelocatedCandidate)
+            } else if replayed_tuple_rows
+                && expression.tuple_at_source_observation.as_ref().is_some_and(|row| {
+                    row.requires_executable_result()
+                        && row.evidence_origin() == telos_semantic::core_surface::tuple_calls::TupleAtEvidenceOrigin::RelocatedCandidate
+                })
             {
                 let row = expression.tuple_at_source_observation.as_ref().unwrap();
                 let fail = || ProjectionError::MissingMandatoryTupleAtSite(expression.id);
-                let at = project_tuple_at_literal_site(&tuple_ordinals, expression, analysis, snapshot, projects, runtime_data_type_roots, true)
-                    .ok_or_else(fail)?;
-                let arguments = analysis.expressions.get(&row.key_expression()).and_then(|key| key.knowledge.ty())
+                let at =
+                    project_tuple_at_literal_site(&tuple_ordinals, expression, analysis, snapshot, projects, runtime_data_type_roots, true).ok_or_else(fail)?;
+                let arguments = analysis
+                    .expressions
+                    .get(&row.key_expression())
+                    .and_then(|key| key.knowledge.ty())
                     .and_then(|ty| telos_semantic::core_surface::tuple_calls::tuple_at_argument_pack(&snapshot.store, ty))
                     .ok_or_else(fail)?;
                 let arguments = runtime_data_type_roots.get(&arguments).copied().ok_or_else(fail)?;
@@ -4409,23 +4439,41 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                         tuple_at: Some(at),
                     }),
                 };
-                if checked_send_site_types.contains_key(&site)
-                    || send_sites.get(&site).is_some_and(|previous| previous != &projected)
-                { return Err(ProjectionError::AmbiguousSendSite(site)); }
+                if checked_send_site_types.contains_key(&site) || send_sites.get(&site).is_some_and(|previous| previous != &projected) {
+                    return Err(ProjectionError::AmbiguousSendSite(site));
+                }
                 send_sites.insert(site, projected);
             }
-            if expression.tuple_at_source_observation.as_ref().is_some_and(|row| row.requires_executable_result())
-                && !send_sites.get(&CallEnvironmentSite::for_expression(expression)).and_then(|site| site.tuple_at())
-                    .is_some_and(|at| at.mandatory && at.owner.as_ref() == &telos_semantic::metadata::stable_identity::to_stable_callable_with_context(&analysis.callable, &telos_semantic::metadata::stable_identity::StableIdentityContext::new(projects)))
+            if expression
+                .tuple_at_source_observation
+                .as_ref()
+                .is_some_and(|row| row.requires_executable_result())
+                && !send_sites
+                    .get(&CallEnvironmentSite::for_expression(expression))
+                    .and_then(|site| site.tuple_at())
+                    .is_some_and(|at| {
+                        at.mandatory
+                            && at.owner.as_ref()
+                                == &telos_semantic::metadata::stable_identity::to_stable_callable_with_context(
+                                    &analysis.callable,
+                                    &telos_semantic::metadata::stable_identity::StableIdentityContext::new(projects),
+                                )
+                    })
             {
                 return Err(ProjectionError::MissingMandatoryTupleAtSite(expression.id));
             }
-            if expression.tuple_at_source_observation.as_ref().is_some_and(|row| row.requires_executable_result()) {
-                let producer = expression.tuple_at_source_observation.as_deref().and_then(|row| crate::chunk::tuple_key::KeyProducer::checked(&snapshot.store, row))
+            if expression
+                .tuple_at_source_observation
+                .as_ref()
+                .is_some_and(|row| row.requires_executable_result())
+            {
+                let producer = expression
+                    .tuple_at_source_observation
+                    .as_deref()
+                    .and_then(|row| crate::chunk::tuple_key::KeyProducer::checked(&snapshot.store, row))
                     .ok_or(ProjectionError::MissingMandatoryTupleAtSite(expression.id))?;
                 let magnitude = match expression.tuple_at_source_observation.as_ref().unwrap().key() {
-                    telos_semantic::core_surface::tuple_calls::TupleAtSourceKey::Exact { value, .. } =>
-                        producer.magnitude(Some(&value.to_bigint())),
+                    telos_semantic::core_surface::tuple_calls::TupleAtSourceKey::Exact { value, .. } => producer.magnitude(Some(&value.to_bigint())),
                     _ => None,
                 };
                 tuple_key_producers.insert(CallEnvironmentSite::for_expression(expression), (producer, magnitude));
@@ -4609,25 +4657,24 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                 None => return Err(ProjectionError::MissingSourceRange(*expr_id)),
             };
 
-            let (scrutinee_expression, scrutinee_range, scrutinee_binding_read) =
-                if let Some(scrutinee_expression) = match_resolution.scrutinee_expression {
-                    let scrutinee = analysis
-                        .expressions
-                        .get(&scrutinee_expression)
-                        .ok_or(ProjectionError::MissingSourceRange(scrutinee_expression))?;
-                    if scrutinee_expression.owner != expr_id.owner {
-                        return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
-                            "match {expr_id:?} and its scrutinee {scrutinee_expression:?} have different body owners"
-                        )));
-                    }
-                    (
-                        Some(scrutinee_expression),
-                        Some(scrutinee.range),
-                        scrutinee.call.is_none().then_some(scrutinee.binding_read).flatten(),
-                    )
-                } else {
-                    (None, None, None)
-                };
+            let (scrutinee_expression, scrutinee_range, scrutinee_binding_read) = if let Some(scrutinee_expression) = match_resolution.scrutinee_expression {
+                let scrutinee = analysis
+                    .expressions
+                    .get(&scrutinee_expression)
+                    .ok_or(ProjectionError::MissingSourceRange(scrutinee_expression))?;
+                if scrutinee_expression.owner != expr_id.owner {
+                    return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                        "match {expr_id:?} and its scrutinee {scrutinee_expression:?} have different body owners"
+                    )));
+                }
+                (
+                    Some(scrutinee_expression),
+                    Some(scrutinee.range),
+                    scrutinee.call.is_none().then_some(scrutinee.binding_read).flatten(),
+                )
+            } else {
+                (None, None, None)
+            };
 
             let spec = project_match_resolution(
                 callable_id.clone(),
@@ -5163,7 +5210,11 @@ fn project_send_site(
         },
     }
     let mut projected = project_call_boundary_send_site(caller_surface, boundary, snapshot, projects, runtime_data_type_roots)?;
-    if let crate::chunk::ExecutableSendSite::Proven { caller_contract: Some(contract), .. } = &mut projected {
+    if let crate::chunk::ExecutableSendSite::Proven {
+        caller_contract: Some(contract),
+        ..
+    } = &mut projected
+    {
         if let Some(at) = project_tuple_at_literal_site(tuple_ordinals, expression, analysis, snapshot, projects, runtime_data_type_roots, false) {
             // Both the mandatory and optional profiles use the already
             // published closed result, never the pre-normalization boundary projection.
@@ -5171,14 +5222,15 @@ fn project_send_site(
             contract.tuple_at = Some(at);
         }
     }
-    if expression.tuple_at_source_observation.as_ref().is_some_and(|row| row.requires_executable_result())
+    if expression
+        .tuple_at_source_observation
+        .as_ref()
+        .is_some_and(|row| row.requires_executable_result())
         && projected.tuple_at().is_none()
     {
         return Err(ProjectionError::MissingMandatoryTupleAtSite(expression.id));
     }
-    if send_sites.get(&site).and_then(|row| row.tuple_at()).is_some_and(|at| at.mandatory)
-        && send_sites.get(&site) != Some(&projected)
-    {
+    if send_sites.get(&site).and_then(|row| row.tuple_at()).is_some_and(|at| at.mandatory) && send_sites.get(&site) != Some(&projected) {
         return Err(ProjectionError::AmbiguousSendSite(site));
     }
     send_sites.insert(site, projected);
@@ -5197,12 +5249,14 @@ fn project_tuple_at_literal_site(
     roots: &BTreeMap<TypeId, RuntimeTypeRef>,
     replayed_relocated: bool,
 ) -> Option<crate::chunk::TupleAtLiteralSiteSpec> {
-    use telos_semantic::core_surface::tuple_calls::{tuple_at_literal_body_profile, TupleAtEvidenceOrigin};
+    use telos_semantic::core_surface::tuple_calls::{TupleAtEvidenceOrigin, TupleExecutableKey, tuple_at_literal_body_profile};
     let observation = expression.tuple_at_source_observation.as_ref()?;
-    if analysis.expressions.len() != 3 && !observation.requires_executable_result() { return None; }
-    if observation.evidence_origin() != TupleAtEvidenceOrigin::CheckedSource
-        && !(replayed_relocated && observation.requires_executable_result())
-    { return None; }
+    if analysis.expressions.len() != 3 && !observation.requires_executable_result() {
+        return None;
+    }
+    if observation.evidence_origin() != TupleAtEvidenceOrigin::CheckedSource && !(replayed_relocated && observation.requires_executable_result()) {
+        return None;
+    }
     let receiver = analysis.expressions.get(&observation.receiver_expression())?;
     let key = analysis.expressions.get(&observation.key_expression())?;
     let binding = receiver.binding_read.and_then(|id| analysis.bindings.get(&id));
@@ -5218,23 +5272,54 @@ fn project_tuple_at_literal_site(
         &snapshot.declarations,
         snapshot.callable_definitions.get(&analysis.callable),
     )?;
-    if expression.knowledge.ty() != Some(result) { return None; }
-    let ordinals = tuple_ordinals.get_or_init(|| {
-        telos_semantic::artifact::export::callable_analysis_identity_ordinals(&analysis.callable, analysis).ok()
-    }).as_ref()?;
+    if expression.knowledge.ty() != Some(result) {
+        return None;
+    }
+    let ordinals = tuple_ordinals
+        .get_or_init(|| telos_semantic::artifact::export::callable_analysis_identity_ordinals(&analysis.callable, analysis).ok())
+        .as_ref()?;
     let recipe = |ty| roots.get(&ty).copied().map(|root| runtime_type_recipe_for(&snapshot.store, ty, root));
+    use telos_semantic::tuple_calls::CanonicalTupleCallOperation;
+    let operation = match observation.contract().operation() {
+        CanonicalTupleCallOperation::SafeIntegerLookup => crate::primitive::tuple::TupleCheckedOperation::SafeInteger,
+        CanonicalTupleCallOperation::SafeSymbolLookup => crate::primitive::tuple::TupleCheckedOperation::SafeSymbol,
+        CanonicalTupleCallOperation::RaisingIntegerLookup => crate::primitive::tuple::TupleCheckedOperation::RaisingInteger,
+        CanonicalTupleCallOperation::RaisingSymbolLookup => crate::primitive::tuple::TupleCheckedOperation::RaisingSymbol,
+        CanonicalTupleCallOperation::RangeSlice => crate::primitive::tuple::TupleCheckedOperation::RangeSlice,
+    };
     Some(crate::chunk::TupleAtLiteralSiteSpec {
-        owner: std::sync::Arc::new(telos_semantic::metadata::stable_identity::to_stable_callable_with_context(&analysis.callable, &telos_semantic::metadata::stable_identity::StableIdentityContext::new(projects))),
+        owner: std::sync::Arc::new(telos_semantic::metadata::stable_identity::to_stable_callable_with_context(
+            &analysis.callable,
+            &telos_semantic::metadata::stable_identity::StableIdentityContext::new(projects),
+        )),
         mandatory: observation.requires_executable_result(),
         expression: ordinals.expression(expression.id)?,
         receiver_slot,
-        legacy_literal_bits: literal.map(|value| i64::try_from(value).unwrap_or_default() as u64),
-        recipes: crate::primitive::tuple::TupleAtCheckedResultRecipes {
+        operation,
+        legacy_literal_bits: match &literal {
+            TupleExecutableKey::Integer(Some(value)) => Some(i64::try_from(value.clone()).unwrap_or_default() as u64),
+            _ => None,
+        },
+        recipes: std::sync::Arc::new(crate::primitive::tuple::TupleAtCheckedResultRecipes {
             receiver: recipe(observation.receiver())?,
-            key_term: *roots.get(&observation.key_term()?)?,
+            key: match literal {
+                TupleExecutableKey::Integer(_) => crate::primitive::tuple::TupleCheckedKeyRecipe::Integer(*roots.get(&observation.key_term()?)?),
+                TupleExecutableKey::Symbol(value) => crate::primitive::tuple::TupleCheckedKeyRecipe::Symbol(std::sync::Arc::from(value)),
+                TupleExecutableKey::Range { lower, upper, inclusive } => crate::primitive::tuple::TupleCheckedKeyRecipe::Range {
+                    lower: match lower {
+                        Some(term) => Some(*roots.get(&term)?),
+                        None => None,
+                    },
+                    upper: match upper {
+                        Some(term) => Some(*roots.get(&term)?),
+                        None => None,
+                    },
+                    upper_inclusive: inclusive,
+                },
+            },
             payload: recipe(payload)?,
             result: recipe(result)?,
-        },
+        }),
     })
 }
 
@@ -5244,18 +5329,48 @@ pub(super) fn collect_tuple_at_literal_roots(
     expression: &telos_semantic::checker::analysis::ExpressionAnalysis,
     roots: &mut BTreeSet<TypeId>,
 ) {
-    use telos_semantic::core_surface::tuple_calls::{TupleAtSourceKey, TupleAtKeyOrigin};
-    let Some(observation) = &expression.tuple_at_source_observation else { return; };
-    if !observation.requires_executable_result() && !matches!(observation.key(), TupleAtSourceKey::Exact { origin: TupleAtKeyOrigin::Literal, .. }) { return; }
-    let Some((payload, result)) = observation.recipe_types() else { return; };
-    if expression.knowledge.ty() != Some(result) { return; }
+    use telos_semantic::core_surface::tuple_calls::{TupleAtKeyOrigin, TupleAtSourceKey};
+    let Some(observation) = &expression.tuple_at_source_observation else {
+        return;
+    };
+    if !observation.requires_executable_result()
+        && !matches!(
+            observation.key(),
+            TupleAtSourceKey::Exact {
+                origin: TupleAtKeyOrigin::Literal,
+                ..
+            }
+        )
+    {
+        return;
+    }
+    let Some((payload, result)) = observation.recipe_types() else {
+        return;
+    };
+    if expression.knowledge.ty() != Some(result) {
+        return;
+    }
+    roots.extend([observation.receiver(), payload, result]);
     if let Some(key) = observation.key_term() {
-        roots.extend([observation.receiver(), key, payload, result]);
+        roots.insert(key);
+    }
+    if let TupleAtSourceKey::ExactRange { lower, upper, .. } = observation.key() {
+        if let Some(endpoint) = lower {
+            roots.insert(endpoint.term);
+        }
+        if let Some(endpoint) = upper {
+            roots.insert(endpoint.term);
+        }
     }
     if observation.requires_executable_result()
-        && let Some(arguments) = analysis.expressions.get(&observation.key_expression()).and_then(|key| key.knowledge.ty())
+        && let Some(arguments) = analysis
+            .expressions
+            .get(&observation.key_expression())
+            .and_then(|key| key.knowledge.ty())
             .and_then(|ty| telos_semantic::core_surface::tuple_calls::tuple_at_argument_pack(store, ty))
-    { roots.insert(arguments); }
+    {
+        roots.insert(arguments);
+    }
 }
 
 fn project_bilateral_send_sites(
@@ -5353,12 +5468,13 @@ fn is_canonical_storage_receiver(store: &TypeStore, ty: TypeId, owner: telos_nat
     match store.get(ty) {
         TypeData::Nominal { declaration } => *declaration == canonical,
         TypeData::Applied { origin, .. } => matches!(store.get(*origin),TypeData::Nominal { declaration } if *declaration == canonical),
-        TypeData::ExactCase { enum_type, .. } if owner == UniverseKey::Option => is_canonical_storage_receiver(store,*enum_type,owner),
+        TypeData::ExactCase { enum_type, .. } if owner == UniverseKey::Option => is_canonical_storage_receiver(store, *enum_type, owner),
         TypeData::Tuple(_) | TypeData::Unit if owner == UniverseKey::Tuple => true,
         TypeData::Exact(id) if owner == UniverseKey::String => {
             let values = store.values();
-            values.get(telos_semantic::static_value::StaticValueRef::new(values.id(),*id))
-                .is_ok_and(|v| matches!(v,telos_semantic::static_value::StaticValueData::String(_)))
+            values
+                .get(telos_semantic::static_value::StaticValueRef::new(values.id(), *id))
+                .is_ok_and(|v| matches!(v, telos_semantic::static_value::StaticValueData::String(_)))
         }
         _ => false,
     }
@@ -5376,9 +5492,10 @@ fn callable_has_attribute_interception(
         return true;
     }
     callable.try_declaration_owner().is_some_and(|owner| {
-        snapshot.attribute_publications.get(owner).is_some_and(|publication| {
-            publication.class_wide_targets.iter().any(|target| target == callable) || !publication.applications.is_empty()
-        })
+        snapshot
+            .attribute_publications
+            .get(owner)
+            .is_some_and(|publication| publication.class_wide_targets.iter().any(|target| target == callable) || !publication.applications.is_empty())
     })
 }
 
@@ -5437,43 +5554,74 @@ fn project_runtime_intrinsics(
                 // lane, otherwise the original selected send executes unchanged.
                 let (Some(callable), Some(receiver), Some(CallBoundaryAnalysis::Proven(_))) =
                     (expression.callable.as_ref(), expression.caller_surface, expression.call_boundary.as_ref())
-                else { continue; };
+                else {
+                    continue;
+                };
                 if callable_has_attribute_interception(callable, snapshot, attribute_chains, attribute_publication_chains)
                     || expression.interpolation_site.is_some()
-                { continue; }
+                {
+                    continue;
+                }
                 let call_site = CallEnvironmentSite::for_expression(expression);
                 if conditional_call_environment_recipes.contains_key(&(call_site, callable.clone()))
                     || proxy_creation_sites.contains_key(&call_site)
                     || family_restriction_sites.contains_key(&call_site)
-                { continue; }
+                {
+                    continue;
+                }
                 let has_specialization = expression.call_specialization.is_some() || runtime_call_environment_recipes.contains_key(&call_site);
                 if let Some(binding) = registry.binding_for_callable(callable) {
-                    let Some(native_key) = binding.native_key else { continue; };
-                    let Some(native) = telos_native_surface::NATIVE_SURFACE_CATALOG.find(native_key) else { continue; };
+                    let Some(native_key) = binding.native_key else {
+                        continue;
+                    };
+                    let Some(native) = telos_native_surface::NATIVE_SURFACE_CATALOG.find(native_key) else {
+                        continue;
+                    };
                     if native.visibility() != telos_native_meta::NativeVisibility::Public
-                        && !(universe_authority && native.visibility() == telos_native_meta::NativeVisibility::Internal) { continue; }
+                        && !(universe_authority && native.visibility() == telos_native_meta::NativeVisibility::Internal)
+                    {
+                        continue;
+                    }
 
                     let shape = if is_canonical_int_operand_type(&snapshot.store, receiver) {
                         RuntimeIntrinsicFastShape::ImmediateIntImmediateInt
                     } else if is_canonical_float_operand_type(&snapshot.store, receiver) {
-                        if binding.operation.descriptor().operands == 1 { RuntimeIntrinsicFastShape::Float } else { RuntimeIntrinsicFastShape::FloatFloat }
+                        if binding.operation.descriptor().operands == 1 {
+                            RuntimeIntrinsicFastShape::Float
+                        } else {
+                            RuntimeIntrinsicFastShape::FloatFloat
+                        }
                     } else if is_canonical_bool_operand_type(&snapshot.store, receiver) {
                         RuntimeIntrinsicFastShape::Bool
                     } else if is_canonical_char_operand_type(&snapshot.store, receiver) {
                         RuntimeIntrinsicFastShape::Char
-                    } else if is_canonical_storage_receiver(&snapshot.store,receiver,native_key.owner) && binding.supported_shapes.len() == 1 {
+                    } else if is_canonical_storage_receiver(&snapshot.store, receiver, native_key.owner) && binding.supported_shapes.len() == 1 {
                         binding.supported_shapes[0]
-                    } else { continue; };
-                    let coverage = if registry.execution_lane_contract(binding, shape, RuntimeIntrinsicCoverage::CompleteSemanticDomain).is_some() {
-                        RuntimeIntrinsicCoverage::CompleteSemanticDomain
-                    } else { RuntimeIntrinsicCoverage::FastShapeOnly };
-                    let Some(contract) = registry.execution_lane_contract(binding, shape, coverage) else { continue; };
-                    if !matches!(contract.totality, RuntimeIntrinsicTotality::TotalOnFastShape | RuntimeIntrinsicTotality::TotalOnSemanticDomain) || contract.may_decline
-                        || contract.requires_call_environment || contract.requires_caller_authority || contract.requires_native_context
-                    { continue; }
-                    if has_specialization
-                        && !specialization_is_irrelevant_to_lane(snapshot, expression, callable, &contract)
+                    } else {
+                        continue;
+                    };
+                    let coverage = if registry
+                        .execution_lane_contract(binding, shape, RuntimeIntrinsicCoverage::CompleteSemanticDomain)
+                        .is_some()
                     {
+                        RuntimeIntrinsicCoverage::CompleteSemanticDomain
+                    } else {
+                        RuntimeIntrinsicCoverage::FastShapeOnly
+                    };
+                    let Some(contract) = registry.execution_lane_contract(binding, shape, coverage) else {
+                        continue;
+                    };
+                    if !matches!(
+                        contract.totality,
+                        RuntimeIntrinsicTotality::TotalOnFastShape | RuntimeIntrinsicTotality::TotalOnSemanticDomain
+                    ) || contract.may_decline
+                        || contract.requires_call_environment
+                        || contract.requires_caller_authority
+                        || contract.requires_native_context
+                    {
+                        continue;
+                    }
+                    if has_specialization && !specialization_is_irrelevant_to_lane(snapshot, expression, callable, &contract) {
                         continue;
                     }
                     // Only the canonical exact unary receiver domain may publish
@@ -5484,7 +5632,8 @@ fn project_runtime_intrinsics(
                     // retains a defensive representation check (opt.proof.guaranteed-representation-proofs).
                     let representation = if binding.operation.descriptor().operands == 1
                         && binding.proves_canonical_domain(shape)
-                        && !contract.may_decline && !contract.may_reenter
+                        && !contract.may_decline
+                        && !contract.may_reenter
                     {
                         RuntimeRepresentationProof::Guaranteed {
                             shape,
@@ -5494,41 +5643,63 @@ fn project_runtime_intrinsics(
                         RuntimeRepresentationProof::Guarded(shape)
                     };
                     let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ResolvedInvoke);
-                    runtime_intrinsics.insert(RuntimeIntrinsicSiteKey { site, orientation: None }, RuntimeIntrinsicLoweringSpec {
-                        operation: binding.operation, callable: callable.clone(),
-                        representation,
-                        authority: RuntimeIntrinsicAuthoritySpec::ExactCallable, coverage,
-                        native_key: binding.native_key, orientation: None, wrapper_certificate: None,
-                    });
+                    runtime_intrinsics.insert(
+                        RuntimeIntrinsicSiteKey { site, orientation: None },
+                        RuntimeIntrinsicLoweringSpec {
+                            operation: binding.operation,
+                            callable: callable.clone(),
+                            representation,
+                            authority: RuntimeIntrinsicAuthoritySpec::ExactCallable,
+                            coverage,
+                            native_key: binding.native_key,
+                            orientation: None,
+                            wrapper_certificate: None,
+                        },
+                    );
                 } else if let Some(wrapper_entry) = certified_wrappers.get(callable) {
-                    let Some(binding) = registry.binding_for_callable(&wrapper_entry.delegated_callable) else { continue; };
-                    let Some(native_key) = binding.native_key else { continue; };
+                    let Some(binding) = registry.binding_for_callable(&wrapper_entry.delegated_callable) else {
+                        continue;
+                    };
+                    let Some(native_key) = binding.native_key else {
+                        continue;
+                    };
                     let shape = wrapper_entry.shape;
-                    if !is_canonical_storage_receiver(&snapshot.store, receiver, native_key.owner)
-                        || !binding.supports_shape(shape)
-                    { continue; }
+                    if !is_canonical_storage_receiver(&snapshot.store, receiver, native_key.owner) || !binding.supports_shape(shape) {
+                        continue;
+                    }
                     let coverage = RuntimeIntrinsicCoverage::FastShapeOnly;
-                    let Some(contract) = registry.execution_lane_contract(binding, shape, coverage) else { continue; };
-                    if !matches!(contract.totality, RuntimeIntrinsicTotality::TotalOnFastShape | RuntimeIntrinsicTotality::TotalOnSemanticDomain)
-                        || contract.may_decline || contract.may_raise || contract.may_reenter
-                        || contract.requires_call_environment || contract.requires_caller_authority || contract.requires_native_context
-                    { continue; }
-                    if has_specialization
-                        && !specialization_is_irrelevant_to_lane(snapshot, expression, callable, &contract)
+                    let Some(contract) = registry.execution_lane_contract(binding, shape, coverage) else {
+                        continue;
+                    };
+                    if !matches!(
+                        contract.totality,
+                        RuntimeIntrinsicTotality::TotalOnFastShape | RuntimeIntrinsicTotality::TotalOnSemanticDomain
+                    ) || contract.may_decline
+                        || contract.may_raise
+                        || contract.may_reenter
+                        || contract.requires_call_environment
+                        || contract.requires_caller_authority
+                        || contract.requires_native_context
                     {
                         continue;
                     }
+                    if has_specialization && !specialization_is_irrelevant_to_lane(snapshot, expression, callable, &contract) {
+                        continue;
+                    }
                     let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ResolvedInvoke);
-                    runtime_intrinsics.insert(RuntimeIntrinsicSiteKey { site, orientation: None }, RuntimeIntrinsicLoweringSpec {
-                        operation: binding.operation,
-                        callable: callable.clone(),
-                        representation: RuntimeRepresentationProof::Guarded(shape),
-                        authority: RuntimeIntrinsicAuthoritySpec::CertifiedWrapper,
-                        coverage,
-                        native_key: binding.native_key,
-                        orientation: None,
-                        wrapper_certificate: Some(wrapper_entry.certificate.clone()),
-                    });
+                    runtime_intrinsics.insert(
+                        RuntimeIntrinsicSiteKey { site, orientation: None },
+                        RuntimeIntrinsicLoweringSpec {
+                            operation: binding.operation,
+                            callable: callable.clone(),
+                            representation: RuntimeRepresentationProof::Guarded(shape),
+                            authority: RuntimeIntrinsicAuthoritySpec::CertifiedWrapper,
+                            coverage,
+                            native_key: binding.native_key,
+                            orientation: None,
+                            wrapper_certificate: Some(wrapper_entry.certificate.clone()),
+                        },
+                    );
                 }
                 continue;
             };
@@ -5547,10 +5718,7 @@ fn project_runtime_intrinsics(
                 match (plan.direct.is_executable(), plan.reflected.is_executable()) {
                     (true, false) => (BilateralOrientation::Direct, &plan.direct, plan.direct_boundary.as_ref(), false),
                     (false, true) => (BilateralOrientation::Reflected, &plan.reflected, plan.reflected_boundary.as_ref(), false),
-                    (true, true)
-                        if plan.preference == CandidatePreference::DirectFirst
-                            && matches!(plan.reflected, OrientationPlan::Admitted { .. }) =>
-                    {
+                    (true, true) if plan.preference == CandidatePreference::DirectFirst && matches!(plan.reflected, OrientationPlan::Admitted { .. }) => {
                         (BilateralOrientation::Direct, &plan.direct, plan.direct_boundary.as_ref(), true)
                     }
                     _ => continue,
@@ -5598,15 +5766,24 @@ fn project_runtime_intrinsics(
 
             // Both bilateral operands must be statically closed in the same
             // numeric domain. No mixed promotion or existential-carrier proof.
-            let (Some(left_ty), Some(right_ty)) = (plan.left_type, plan.right_type) else { continue; };
+            let (Some(left_ty), Some(right_ty)) = (plan.left_type, plan.right_type) else {
+                continue;
+            };
             let shape = if is_canonical_int_operand_type(&snapshot.store, left_ty) && is_canonical_int_operand_type(&snapshot.store, right_ty) {
                 RuntimeIntrinsicFastShape::ImmediateIntImmediateInt
             } else if is_canonical_float_operand_type(&snapshot.store, left_ty) && is_canonical_float_operand_type(&snapshot.store, right_ty) {
                 RuntimeIntrinsicFastShape::FloatFloat
-            } else { continue; };
-            let coverage = if registry.execution_lane_contract(binding, shape, RuntimeIntrinsicCoverage::CompleteSemanticDomain).is_some() {
+            } else {
+                continue;
+            };
+            let coverage = if registry
+                .execution_lane_contract(binding, shape, RuntimeIntrinsicCoverage::CompleteSemanticDomain)
+                .is_some()
+            {
                 RuntimeIntrinsicCoverage::CompleteSemanticDomain
-            } else { RuntimeIntrinsicCoverage::FastShapeOnly };
+            } else {
+                RuntimeIntrinsicCoverage::FastShapeOnly
+            };
             let Some(lane_contract) = registry.execution_lane_contract(binding, shape, coverage) else {
                 continue;
             };
@@ -5615,8 +5792,10 @@ fn project_runtime_intrinsics(
                 continue;
             }
 
-            let non_declining_fast_shape =
-                matches!(lane_contract.totality, RuntimeIntrinsicTotality::TotalOnFastShape | RuntimeIntrinsicTotality::TotalOnSemanticDomain) && !lane_contract.may_decline;
+            let non_declining_fast_shape = matches!(
+                lane_contract.totality,
+                RuntimeIntrinsicTotality::TotalOnFastShape | RuntimeIntrinsicTotality::TotalOnSemanticDomain
+            ) && !lane_contract.may_decline;
             let decline_discharged = if requires_non_declining_direct_first {
                 non_declining_fast_shape
             } else {
@@ -5686,10 +5865,7 @@ fn specialization_is_irrelevant_to_lane(
     specialization
         .bindings
         .iter()
-        .all(|(param, _)| {
-            snapshot.store.type_parameter(*param).owner
-                == telos_semantic::types::parameter::TypeParameterOwner::Declaration(owner.clone())
-        })
+        .all(|(param, _)| snapshot.store.type_parameter(*param).owner == telos_semantic::types::parameter::TypeParameterOwner::Declaration(owner.clone()))
 }
 
 /// Component count of `Message<TSel, A, R>`: selector, fixed G, arguments.
@@ -7938,8 +8114,7 @@ enum AnonymousProductSource {
 
 fn static_product_label(label: &telos_ast::ast::ProductLabel) -> Option<Box<str>> {
     match label {
-        telos_ast::ast::ProductLabel::Static { symbol, .. } =>
-            telos_ast::selector::exact_symbol_spelling(symbol).ok().map(String::into_boxed_str),
+        telos_ast::ast::ProductLabel::Static { symbol, .. } => telos_ast::selector::exact_symbol_spelling(symbol).ok().map(String::into_boxed_str),
         _ => None,
     }
 }
@@ -7990,9 +8165,7 @@ impl AstSiteSink for HigherOrderBlockSpecializationSink {
     }
 }
 
-fn classify_higher_order_block_specialization(
-    block: &telos_ast::ast::BlockExpr,
-) -> Option<HigherOrderBlockSpecializationSpec> {
+fn classify_higher_order_block_specialization(block: &telos_ast::ast::BlockExpr) -> Option<HigherOrderBlockSpecializationSpec> {
     if block.params.positional_rest.is_some() || block.body.len() != 1 {
         return None;
     }
@@ -8007,19 +8180,12 @@ fn classify_higher_order_block_specialization(
     })
 }
 
-fn higher_order_expr_reads_only_parameters(
-    expr: &telos_ast::ast::Expr,
-    params: &telos_ast::ast::ClosureParameters,
-) -> bool {
+fn higher_order_expr_reads_only_parameters(expr: &telos_ast::ast::Expr, params: &telos_ast::ast::ClosureParameters) -> bool {
     use telos_ast::ast::Expr;
     match expr {
-        Expr::Char { .. }
-        | Expr::Int { .. }
-        | Expr::Float { .. }
-        | Expr::Imaginary { .. }
-        | Expr::String { .. }
-        | Expr::Boolean { .. }
-        | Expr::Symbol(_) => true,
+        Expr::Char { .. } | Expr::Int { .. } | Expr::Float { .. } | Expr::Imaginary { .. } | Expr::String { .. } | Expr::Boolean { .. } | Expr::Symbol(_) => {
+            true
+        }
         Expr::Var { value, .. } => params.fixed.iter().any(|parameter| parameter.name == *value),
         // Removing a real block frame changes traceback provenance if the
         // inlined body can raise. Until inline-origin metadata exists, keep
@@ -8029,9 +8195,7 @@ fn higher_order_expr_reads_only_parameters(
     }
 }
 
-fn higher_order_block_specializations(
-    program: &telos_ast::ast::Program,
-) -> BTreeMap<SourceRange, HigherOrderBlockSpecializationSpec> {
+fn higher_order_block_specializations(program: &telos_ast::ast::Program) -> BTreeMap<SourceRange, HigherOrderBlockSpecializationSpec> {
     let mut sink = HigherOrderBlockSpecializationSink::default();
     collect_anonymous_product_statements(&program.statements, &mut sink);
     sink.specs
@@ -8626,9 +8790,7 @@ fn project_anonymous_products(
             RuntimeTypeRecipe::Closed(runtime_type)
         };
         let spec = if kind == 0 {
-            let AnonymousProductSource::Tuple { .. } = source else {
-                unreachable!()
-            };
+            let AnonymousProductSource::Tuple { .. } = source else { unreachable!() };
             let Some(construction) = tuple_constructions.get(&range) else {
                 continue;
             };
@@ -8648,10 +8810,7 @@ fn project_anonymous_products(
                         positional_len = next;
                     }
                     telos_semantic::checker::TupleConstructionContribution::Labeled {
-                        label: telos_semantic::checker::TupleConstructionLabelEvidence::Exact {
-                            symbol,
-                            key_expression: None,
-                        },
+                        label: telos_semantic::checker::TupleConstructionLabelEvidence::Exact { symbol, key_expression: None },
                         ..
                     } => labels.push(symbol.clone()),
                     _ => {
@@ -9010,9 +9169,23 @@ pub fn data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapsh
         for resolution in analysis.associated_resolutions.values() {
             collect_associated_data_construction_roots(resolution, snapshot, &mut seen, &mut roots)?;
         }
-        for resolution in analysis.callable_reference_resolutions.values() {
-            if let CallableReferenceResolutionKind::Associated(associated) = &resolution.kind {
-                collect_associated_data_construction_roots(associated, snapshot, &mut seen, &mut roots)?;
+        for (expr_id, resolution) in analysis.callable_reference_resolutions.iter() {
+            match &resolution.kind {
+                CallableReferenceResolutionKind::Associated(associated) => {
+                    collect_associated_data_construction_roots(associated, snapshot, &mut seen, &mut roots)?;
+                }
+                CallableReferenceResolutionKind::BoundFamily { family_type, .. } => {
+                    let retained_family_type = analysis
+                        .expressions
+                        .get(expr_id)
+                        .and_then(|expression| expression.knowledge.ty())
+                        .filter(|ty| telos_semantic::types::family::bound_family_fragment(&snapshot.store, *ty).is_some())
+                        .unwrap_or(*family_type);
+                    if telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&snapshot.store, retained_family_type) {
+                        push_data_construction_root(retained_family_type, &mut seen, &mut roots);
+                    }
+                }
+                CallableReferenceResolutionKind::UnboundFamily { .. } => {}
             }
         }
         for family in analysis.family_applications.values() {
@@ -10537,7 +10710,21 @@ fn project_callable_reference_resolution(
 ) -> Result<CallableReferenceLoweringSpec, ProjectionError> {
     let range = expr_analysis.range;
     match &resolution.kind {
-        CallableReferenceResolutionKind::BoundFamily { spec, members, .. } => {
+        CallableReferenceResolutionKind::BoundFamily { family_type, spec, members } => {
+            let retained_family_type = expr_analysis
+                .knowledge
+                .ty()
+                .filter(|ty| telos_semantic::types::family::bound_family_fragment(&snapshot.store, *ty).is_some())
+                .unwrap_or(*family_type);
+            let result_type = if telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&snapshot.store, retained_family_type) {
+                let runtime_type = runtime_data_type_roots
+                    .get(&retained_family_type)
+                    .copied()
+                    .ok_or(ProjectionError::InvalidCallableReferenceSpec)?;
+                Some(runtime_type_recipe_for(&snapshot.store, retained_family_type, runtime_type))
+            } else {
+                None
+            };
             if let BehavioralFamilySpec::Exact(selector) = spec
                 && members.len() == 1
                 && let Some(site) = members[0].trait_dispatch.as_ref()
@@ -10550,14 +10737,14 @@ fn project_callable_reference_resolution(
                         if selector != &invocation.requirement.selector {
                             return Err(ProjectionError::InvalidCallableReferenceSpec);
                         }
-                        return Ok(CallableReferenceLoweringSpec::MakeAssumedFamily { invocation });
+                        return Ok(CallableReferenceLoweringSpec::MakeAssumedFamily { invocation, result_type });
                     }
                     telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection) => {
                         if selector != &selection.requirement.selector {
                             return Err(ProjectionError::InvalidCallableReferenceSpec);
                         }
                         let invocation = project_existential_requirement_invocation_spec(selection, requirement_slots, snapshot)?;
-                        return Ok(CallableReferenceLoweringSpec::MakeExistentialFamily { invocation });
+                        return Ok(CallableReferenceLoweringSpec::MakeExistentialFamily { invocation, result_type });
                     }
                     telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(_) => {}
                 }
@@ -10639,6 +10826,7 @@ fn project_callable_reference_resolution(
                 .into_boxed_slice();
             Ok(CallableReferenceLoweringSpec::MakeBoundFamily {
                 spec: spec.clone(),
+                result_type,
                 admitted_members,
                 conditional_members,
                 trait_invocation,
@@ -13131,8 +13319,7 @@ mod tests {
         );
         let parsed = telos_ast::parse(source, 0);
         assert!(parsed.errors.is_empty(), "test source must parse cleanly: {:?}", parsed.errors);
-        let analysis =
-            telos_semantic::analyze_single_module(module.clone(), Arc::from(source), Arc::new(parsed.program)).expect("test source must analyze");
+        let analysis = telos_semantic::analyze_single_module(module.clone(), Arc::from(source), Arc::new(parsed.program)).expect("test source must analyze");
         super::build_module_lowering_semantics(&module, &analysis.snapshot, &ProjectUniverse::new()).expect("lowering projection must succeed")
     }
 
@@ -13165,12 +13352,19 @@ class Probe {
         assert_eq!(lowering.higher_order_call_candidates.len(), 1, "{:#?}", lowering.higher_order_call_candidates);
         let (call_range, candidate) = lowering.higher_order_call_candidates.iter().next().expect("one HOF call candidate");
         let call_offset = source.find("f.call").expect("higher-order call source");
-        assert!(call_range.start <= call_offset && call_offset < call_range.end, "call range {call_range:?} must cover f.call");
+        assert!(
+            call_range.start <= call_offset && call_offset < call_range.end,
+            "call range {call_range:?} must cover f.call"
+        );
         assert_eq!(candidate.targets.len(), 1);
         let target = &candidate.targets[0];
         assert_eq!(target.specialization.as_ref().map(|spec| spec.fixed_arity), Some(1));
         let block_offset = source.find("|x| { x }").expect("block literal source");
-        assert!(target.range.start <= block_offset && block_offset < target.range.end, "target range {:?} must cover callback block", target.range);
+        assert!(
+            target.range.start <= block_offset && block_offset < target.range.end,
+            "target range {:?} must cover callback block",
+            target.range
+        );
     }
 
     #[test]
@@ -13212,7 +13406,10 @@ class Probe {
         assert_eq!(lowering.higher_order_call_candidates.len(), 1);
         let candidate = lowering.higher_order_call_candidates.values().next().expect("one HOF call candidate");
         assert_eq!(candidate.targets.len(), 1);
-        assert!(candidate.targets[0].specialization.is_none(), "captured block must retain ordinary closure environment");
+        assert!(
+            candidate.targets[0].specialization.is_none(),
+            "captured block must retain ordinary closure environment"
+        );
     }
 
     #[test]
@@ -13261,9 +13458,11 @@ fn mul_ints(_ a: Int, _ b: Int) -> Int {
     #[test]
     fn runtime_intrinsics_source_negative_wrong_arm_unregistered_open_and_user_selector() {
         // Mixed numeric operands do not authorize the same-domain lane.
-        let mixed_lowering = lower_source_for_runtime_intrinsic_test(r#"
+        let mixed_lowering = lower_source_for_runtime_intrinsic_test(
+            r#"
 fn mul_mixed(_ a: Float, _ b: Int) -> Float { a * b }
-"#);
+"#,
+        );
         assert!(mixed_lowering.runtime_intrinsics.is_empty(), "mixed numeric operation must remain generic");
 
         // Int / Int remains unregistered in this slice.
@@ -13409,9 +13608,7 @@ fn mul_boxed(_ a: Boxed, _ b: Boxed) -> Boxed {
             expr.callable = match (&plan.direct, &plan.reflected) {
                 (OrientationPlan::Admitted { binding, .. }, OrientationPlan::Refuted { .. }) => Some(binding.callable().clone()),
                 (OrientationPlan::Refuted { .. }, OrientationPlan::Admitted { binding, .. }) => Some(binding.callable().clone()),
-                (OrientationPlan::Admitted { binding, .. }, _) if plan.preference == CandidatePreference::DirectFirst => {
-                    Some(binding.callable().clone())
-                }
+                (OrientationPlan::Admitted { binding, .. }, _) if plan.preference == CandidatePreference::DirectFirst => Some(binding.callable().clone()),
                 (_, OrientationPlan::Admitted { binding, .. }) => Some(binding.callable().clone()),
                 _ => None,
             };
@@ -13516,7 +13713,10 @@ fn mul_boxed(_ a: Boxed, _ b: Boxed) -> Boxed {
         let (k, s) = direct_res.iter().next().unwrap();
         assert_eq!(k.orientation, Some(super::BilateralOrientation::Direct));
         assert_eq!(s.operation, RuntimeIntrinsicOperation::NumberMul);
-        assert_eq!(s.representation, RuntimeRepresentationProof::Guarded(RuntimeIntrinsicFastShape::ImmediateIntImmediateInt));
+        assert_eq!(
+            s.representation,
+            RuntimeRepresentationProof::Guarded(RuntimeIntrinsicFastShape::ImmediateIntImmediateInt)
+        );
         assert_eq!(s.authority, RuntimeIntrinsicAuthoritySpec::ExactCallable);
         assert_eq!(s.coverage, RuntimeIntrinsicCoverage::CompleteSemanticDomain);
 
@@ -13598,10 +13798,7 @@ fn mul_boxed(_ a: Boxed, _ b: Boxed) -> Boxed {
         };
         let both_direct_res = project_plan(both_exec_direct_first, BTreeMap::new(), false);
         assert_eq!(both_direct_res.len(), 1);
-        assert_eq!(
-            both_direct_res.iter().next().unwrap().0.orientation,
-            Some(super::BilateralOrientation::Direct)
-        );
+        assert_eq!(both_direct_res.iter().next().unwrap().0.orientation, Some(super::BilateralOrientation::Direct));
 
         // 6. Negative: EntryEvidence::RuntimeGuard
         let mut runtime_guard = make_valid_plan();

@@ -232,14 +232,20 @@ pub fn effective_declared_rest_arm_domain(
     use telos_ast::ast::RestMode as M;
     use telos_common::selector::{RestCaptureShape, RestParameterShape as S};
     use telos_type_meta::declaration::RestValueKindRef as R;
-    let SurfaceRestDomain::Declared(domain) = original else { return None; };
-    let TypeData::Callable(callable) = store.try_get(arm.signature)? else { return None; };
+    let SurfaceRestDomain::Declared(domain) = original else {
+        return None;
+    };
+    let TypeData::Callable(callable) = store.try_get(arm.signature)? else {
+        return None;
+    };
     if !arm.routable || declared_rest_domain(domain.fixed().clone(), &callable.parameters).as_ref() != Some(original) {
         return None;
     }
     let mut captures = Vec::new();
     for p in callable.parameters.iter() {
-        if !store.is_proper_type(p.ty) { return None; }
+        if !store.is_proper_type(p.ty) {
+            return None;
+        }
         let (mode, pos, lab) = match p.rest {
             M::None => continue,
             M::Positional => (S::Positional, true, false),
@@ -248,9 +254,15 @@ pub fn effective_declared_rest_arm_domain(
         };
         let shape = match p.rest_value? {
             R::Unconstrained if p.ty != store.any() => return None,
-            R::Element | R::Unconstrained => RestCaptureShape { positional_open: pos, labeled_open: lab, ..Default::default() },
+            R::Element | R::Unconstrained => RestCaptureShape {
+                positional_open: pos,
+                labeled_open: lab,
+                ..Default::default()
+            },
             R::Lane => {
-                let TypeData::Pack(pack) = store.try_get(p.ty)? else { return None; };
+                let TypeData::Pack(pack) = store.try_get(p.ty)? else {
+                    return None;
+                };
                 RestCaptureShape {
                     positional_count: pack.elements.iter().filter(|e| e.label.is_none()).count(),
                     labels: pack.elements.iter().filter_map(|e| e.label.as_ref().map(|label| label.to_string())).collect(),
@@ -771,7 +783,9 @@ impl SurfaceRowData {
             domains.push(SelectorDomain::exact(entry.selector.clone()));
         }
         for entry in confined.rest_entries.iter() {
-            if entry.arms.is_empty() { return None; }
+            if entry.arms.is_empty() {
+                return None;
+            }
             for arm in entry.arms.iter() {
                 domains.push(effective_declared_rest_arm_domain(store, &entry.domain, *arm)?);
             }

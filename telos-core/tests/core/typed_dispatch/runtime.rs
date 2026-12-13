@@ -356,7 +356,6 @@ let router = Router()
     );
 }
 
-
 #[test]
 fn typed_rest_routes_dispatch_on_fixed_slots_before_capture() {
     use telos_core::value::Value;
@@ -387,7 +386,8 @@ let directRest = receiver.route(narrow, 1, 2)
 let directWide = receiver.route(wide, 3)
 let structural = Probe.check(Probe.erase(receiver))
 "#,
-    ).expect("typed rest fixture compiles and executes");
+    )
+    .expect("typed rest fixture compiles and executes");
     let lookup = |vm: &telos_core::vm::VM, name: &str| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
     assert_eq!(lookup(&vm, "directEmpty").as_int(), Some(20));
     assert_eq!(lookup(&vm, "directRest").as_int(), Some(20));
@@ -396,5 +396,8 @@ let structural = Probe.check(Probe.erase(receiver))
     let receiver = lookup(&vm, "receiver");
     let narrow = lookup(&vm, "narrow");
     let selector = vm.get_or_intern("route(_,_,_)");
-    assert_eq!(vm.send_dynamic(receiver, selector, &[narrow, Value::int(1), Value::int(2)]).unwrap().as_int(), Some(20));
+    assert_eq!(
+        vm.send_dynamic(receiver, selector, &[narrow, Value::int(1), Value::int(2)]).unwrap().as_int(),
+        Some(20)
+    );
 }

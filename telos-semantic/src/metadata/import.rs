@@ -123,8 +123,7 @@ impl<'a> SemanticMetadataImporter<'a> {
     // Validate once even for callers using the single-node entry points.
     fn ensure_validated(&mut self) -> Result<(), MetadataExportError> {
         if !self.validated {
-            validate_metadata_bundle(self.bundle, &ValidationLimits::default())
-                .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?;
+            validate_metadata_bundle(self.bundle, &ValidationLimits::default()).map_err(|e| MetadataExportError::StaticValue(e.to_string()))?;
             self.validated = true;
         }
         Ok(())
@@ -176,7 +175,8 @@ impl<'a> SemanticMetadataImporter<'a> {
                 };
                 let pos = tail(open.positional_remainder)?;
                 let lab = tail(open.labeled_remainder)?;
-                self.types.try_open_tuple(elements.into_boxed_slice(), pos, lab)
+                self.types
+                    .try_open_tuple(elements.into_boxed_slice(), pos, lab)
                     .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
             }
             TypeNode::Record(fields) => {
@@ -299,9 +299,11 @@ impl<'a> SemanticMetadataImporter<'a> {
                         Some(R::Positional) => telos_ast::ast::RestMode::Positional,
                         Some(R::Labeled) => telos_ast::ast::RestMode::Labeled,
                         Some(R::Complete) => telos_ast::ast::RestMode::Complete,
-                        _ => return Err(MetadataExportError::StaticValue(
-                            "callable metadata does not preserve the exact rest lane".into(),
-                        )),
+                        _ => {
+                            return Err(MetadataExportError::StaticValue(
+                                "callable metadata does not preserve the exact rest lane".into(),
+                            ));
+                        }
                     };
                     parameters.push(crate::types::store::CallableParameterType {
                         label: parameter.label.clone(),
@@ -459,10 +461,7 @@ impl<'a> SemanticMetadataImporter<'a> {
                 self.store.intern_tuple(children).map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
             }
             StaticValueNode::LabeledTuple { positionals, labeled } => {
-                let positionals = positionals
-                    .iter()
-                    .map(|id| self.resolve_value(*id))
-                    .collect::<Result<Vec<_>, _>>()?;
+                let positionals = positionals.iter().map(|id| self.resolve_value(*id)).collect::<Result<Vec<_>, _>>()?;
                 let labeled = labeled
                     .iter()
                     .map(|(label, id)| {

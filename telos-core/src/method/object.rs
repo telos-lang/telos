@@ -729,9 +729,7 @@ fn compile_route_plan(heap: &Heap, head: ObjRef, arms: &[Option<ObjRef>]) -> Rou
             return RoutePlanState::Invalid("typed route predicate slot is invalid");
         }
         let valid_slot_bounds = if let Some(ref coords) = rest_coords {
-            slots
-                .iter()
-                .all(|&s| coords.formal_to_fixed.get(usize::from(s)).copied().flatten().is_some())
+            slots.iter().all(|&s| coords.formal_to_fixed.get(usize::from(s)).copied().flatten().is_some())
         } else {
             let physical_arity = match signature.kind {
                 SignatureKind::Getter => 0,

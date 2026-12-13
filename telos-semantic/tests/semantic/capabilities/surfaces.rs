@@ -819,7 +819,6 @@ class Probe {
     f.assert_no_error_diagnostics();
 }
 
-
 #[test]
 fn inherited_typed_rest_contribution_preserves_parent_contracts() {
     let f = fixture(

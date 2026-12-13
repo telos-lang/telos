@@ -990,13 +990,16 @@ fn stable_tuple_g3_substitution_of_open_tail_and_static_key() {
     let tail = store.parameter_form(t);
     let key = store.parameter_form(i);
     let receiver = store.open_tuple(Box::new([TupleTypeElement::unlabeled(int)]), Tail::Typed(tail), Tail::None);
-    let projection = store.type_member_projection(TypeLevelProjection {
-        subject: ProjectionSubject::Type(receiver),
-        selector: TypeMemberSelector::Subscript,
-        arguments: Box::new([TypeMemberArgument::Type(key)]),
-        source_declaration: None,
-        viewer: None,
-    }, KindId::TYPE);
+    let projection = store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(receiver),
+            selector: TypeMemberSelector::Subscript,
+            arguments: Box::new([TypeMemberArgument::Type(key)]),
+            source_declaration: None,
+            viewer: None,
+        },
+        KindId::TYPE,
+    );
     let mut budget = QueryBudget::default();
     let cancel = CancellationToken::new();
     let conformance_index = telos_semantic::impls::ConformanceIndex::new();
@@ -1004,20 +1007,39 @@ fn stable_tuple_g3_substitution_of_open_tail_and_static_key() {
     let trait_surfaces = telos_semantic::traits::TraitSurfaceTable::new();
     let hierarchy = telos_semantic::types::relation::MapTypeHierarchy::new();
     let declarations = DeclarationTypeTable::new();
-    let mut context = ProjectionNormalizationContext::new(ProjectionNormalizationMode::Exact {
-        conformance_index: &conformance_index, witness_plans: &witness_plans,
-        trait_surfaces: &trait_surfaces, derived_rules: None, declarations: &declarations, hierarchy: &hierarchy,
-    }, &mut budget, &cancel);
-    assert!(matches!(normalize_type(&mut store, projection, &mut context), ProjectionNormalizationResult::Symbolic(_)));
-    let StaticArgument::Value(index) = store.int_argument(telos_semantic::StaticInt::from(1)) else { panic!("static key") };
+    let mut context = ProjectionNormalizationContext::new(
+        ProjectionNormalizationMode::Exact {
+            conformance_index: &conformance_index,
+            witness_plans: &witness_plans,
+            trait_surfaces: &trait_surfaces,
+            derived_rules: None,
+            declarations: &declarations,
+            hierarchy: &hierarchy,
+        },
+        &mut budget,
+        &cancel,
+    );
+    assert!(matches!(
+        normalize_type(&mut store, projection, &mut context),
+        ProjectionNormalizationResult::Symbolic(_)
+    ));
+    let StaticArgument::Value(index) = store.int_argument(telos_semantic::StaticInt::from(1)) else {
+        panic!("static key")
+    };
     let mut subst = TypeSubstitution::new();
     subst.bind(t, string);
     subst.bind_value(i, index);
     let specialized = subst.try_apply(&mut store, projection).unwrap();
-    assert_eq!(normalize_type(&mut store, specialized, &mut context), ProjectionNormalizationResult::Normalized(string));
+    assert_eq!(
+        normalize_type(&mut store, specialized, &mut context),
+        ProjectionNormalizationResult::Normalized(string)
+    );
     subst.bind(t, store.never());
     let specialized = subst.try_apply(&mut store, projection).unwrap();
-    assert_eq!(normalize_type(&mut store, specialized, &mut context), ProjectionNormalizationResult::Normalized(store.never()));
+    assert_eq!(
+        normalize_type(&mut store, specialized, &mut context),
+        ProjectionNormalizationResult::Normalized(store.never())
+    );
 }
 
 #[test]
@@ -1029,20 +1051,40 @@ fn stable_tuple_g3_map_transforms_declared_bottom_and_unconstrained_tails() {
     let list = env.declarations.form(&decl("List")).unwrap();
     let list_never = env.store.apply_type_form(list, &[never]).unwrap();
     let list_any = env.store.apply_type_form(list, &[any]).unwrap();
-    let receiver = env.store.open_tuple(Box::new([TupleTypeElement::unlabeled(never)]), Tail::Unconstrained, Tail::None);
-    let expected = env.store.open_tuple(Box::new([TupleTypeElement::unlabeled(list_never)]), Tail::Typed(list_any), Tail::None);
+    let receiver = env
+        .store
+        .open_tuple(Box::new([TupleTypeElement::unlabeled(never)]), Tail::Unconstrained, Tail::None);
+    let expected = env
+        .store
+        .open_tuple(Box::new([TupleTypeElement::unlabeled(list_never)]), Tail::Typed(list_any), Tail::None);
     env.resolver.insert_type_form_binding("MapInput", receiver);
     let mut diags = Vec::new();
     for selector in ["Element", "Map", "Positionals", "Labeled"] {
-        let args = if selector == "Map" { vec![TypeMemberArgumentSyntax::TypeForm(ref_ann("List"))] } else { vec![] };
+        let args = if selector == "Map" {
+            vec![TypeMemberArgumentSyntax::TypeForm(ref_ann("List"))]
+        } else {
+            vec![]
+        };
         let annotation = proj_ann(ref_ann("MapInput"), selector, args);
         let actual = resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &annotation, &mut diags);
-        let expected = match selector { "Map" => expected, "Positionals" => receiver, "Labeled" => env.store.unit(), _ => never };
+        let expected = match selector {
+            "Map" => expected,
+            "Positionals" => receiver,
+            "Labeled" => env.store.unit(),
+            _ => never,
+        };
         assert_eq!(actual, TypeFormResolution::Ready(expected), "{selector}: {diags:?}");
     }
     let open = env.store.open_tuple(Box::new([]), Tail::Unconstrained, Tail::None);
     env.resolver.insert_type_form_binding("OpenInput", open);
-    let actual = resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &proj_ann(ref_ann("OpenInput"), "Element", vec![]), &mut diags);
+    let actual = resolve_type_form(
+        &mut env.store,
+        &env.declarations,
+        &env.resolver,
+        &env.site,
+        &proj_ann(ref_ann("OpenInput"), "Element", vec![]),
+        &mut diags,
+    );
     assert_eq!(actual, TypeFormResolution::Ready(any), "{diags:?}");
     assert!(diags.is_empty());
 }
@@ -1053,7 +1095,9 @@ fn stable_tuple_g3_union_members_keep_alternative_shapes() {
     let int = env.store.nominal(decl("Int"));
     let string = env.store.nominal(decl("String"));
     let boolean = env.store.nominal(decl("Bool"));
-    let a = env.store.tuple(Box::new([TupleTypeElement::unlabeled(int), TupleTypeElement::labeled("name".into(), boolean)]));
+    let a = env
+        .store
+        .tuple(Box::new([TupleTypeElement::unlabeled(int), TupleTypeElement::labeled("name".into(), boolean)]));
     let b = env.store.tuple(Box::new([TupleTypeElement::unlabeled(string)]));
     let receiver = env.store.union(&[a, b]);
     env.resolver.insert_type_form_binding("UnionInput", receiver);
@@ -1066,7 +1110,11 @@ fn stable_tuple_g3_union_members_keep_alternative_shapes() {
         (at_ann(ref_ann("UnionInput"), 0), expected_at),
         (at_ann(ref_ann("UnionInput"), 1), boolean),
     ] {
-        assert_eq!(resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &annotation, &mut diags), TypeFormResolution::Ready(expected), "{diags:?}");
+        assert_eq!(
+            resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &annotation, &mut diags),
+            TypeFormResolution::Ready(expected),
+            "{diags:?}"
+        );
     }
     assert!(diags.is_empty());
 }
@@ -1297,20 +1345,25 @@ fn canonical_structural_projection_metadata_round_trips_preserve_source_owners()
 
 #[test]
 fn stable_tuple_g3_exact_nominal_inhabitance_and_dependencies() {
+    use crate::semantic::support::WorkspaceFixture;
+    use num_bigint::BigInt;
     use std::cell::RefCell;
     use std::collections::BTreeSet;
-    use num_bigint::BigInt;
-    use crate::semantic::support::WorkspaceFixture;
-    use telos_semantic::types::tuple_calculus::{CalculusControl, InhabitanceAuthority, LookupKey, Observation, Presence, lookup, element};
     use telos_semantic::types::store::AnonymousTupleRemainder as Tail;
+    use telos_semantic::types::tuple_calculus::{CalculusControl, InhabitanceAuthority, LookupKey, Observation, Presence, element, lookup};
 
-    let fixture = WorkspaceFixture::new().module("main", r#"
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"
 data Product(_ value: Int)
 data Dead(_ impossible: Never)
 data Chain { End; Link(_ next: Chain) }
 data Loop { Next(_ next: Loop) }
 data Generic<T>(_ value: T)
-"#).analyze();
+"#,
+        )
+        .analyze();
     let snapshot = &fixture.analysis.snapshot;
     assert!(!snapshot.has_errors(), "{:?}", snapshot.diagnostics);
     let mut store = (*snapshot.store).clone();
@@ -1324,22 +1377,37 @@ data Generic<T>(_ value: T)
     let never = store.never();
     let generic_never = store.apply_type_form(generic, &[never]).unwrap();
     let observed = RefCell::new(BTreeSet::new());
-    let observe = |owner: &DeclarationId, is_enum| { observed.borrow_mut().insert((owner.clone(), is_enum)); };
+    let observe = |owner: &DeclarationId, is_enum| {
+        observed.borrow_mut().insert((owner.clone(), is_enum));
+    };
     let mut budget = QueryBudget::new(100_000);
     let cancel = CancellationToken::new();
     let mut control = CalculusControl {
-        budget: &mut budget, cancel: &cancel,
+        budget: &mut budget,
+        cancel: &cancel,
         authority: Some(InhabitanceAuthority {
-            declarations: &snapshot.declarations, hierarchy: snapshot.hierarchy.as_ref(),
-            enums: Some(&snapshot.enum_semantics), data: Some(&snapshot.data_semantics), observe: &observe,
+            declarations: &snapshot.declarations,
+            hierarchy: snapshot.hierarchy.as_ref(),
+            enums: Some(&snapshot.enum_semantics),
+            data: Some(&snapshot.data_semantics),
+            observe: &observe,
             observe_missing: None,
         }),
     };
-    for (ty, inhabited) in [(product,true), (dead,false), (chain,true), (loop_ty,false), (generic_int,true), (generic_never,false)] {
+    for (ty, inhabited) in [
+        (product, true),
+        (dead, false),
+        (chain, true),
+        (loop_ty, false),
+        (generic_int, true),
+        (generic_never, false),
+    ] {
         let receiver = store.tuple(Box::new([TupleTypeElement::unlabeled(ty)]));
         let facts = lookup(&mut store, receiver, LookupKey::Integer(&BigInt::from(0)), &mut control).unwrap();
         if inhabited {
-            let Observation::Resolved(facts) = facts else { panic!("expected inhabited {}: {facts:?}", store.format_type(ty)); };
+            let Observation::Resolved(facts) = facts else {
+                panic!("expected inhabited {}: {facts:?}", store.format_type(ty));
+            };
             assert_eq!(facts.payload, ty);
             assert_eq!(facts.presence, Presence::Guaranteed);
             assert!(facts.slot.is_some());
@@ -1349,13 +1417,23 @@ data Generic<T>(_ value: T)
     }
     let receiver = store.open_tuple(Box::new([TupleTypeElement::unlabeled(int)]), Tail::Typed(dead), Tail::None);
     assert_eq!(element(&mut store, receiver, &mut control).unwrap(), Observation::Resolved(int));
-    let Observation::Resolved(absent) = lookup(&mut store, receiver, LookupKey::Integer(&BigInt::from(1)), &mut control).unwrap() else { panic!("empty tail"); };
+    let Observation::Resolved(absent) = lookup(&mut store, receiver, LookupKey::Integer(&BigInt::from(1)), &mut control).unwrap() else {
+        panic!("empty tail");
+    };
     assert_eq!(absent.presence, Presence::Impossible);
-    for (name, is_enum) in [("Product",false), ("Dead",false), ("Generic",false), ("Chain",true), ("Loop",true)] {
+    for (name, is_enum) in [("Product", false), ("Dead", false), ("Generic", false), ("Chain", true), ("Loop", true)] {
         assert!(observed.borrow().contains(&(fixture.decl("main", name), is_enum)), "missing {name} dependency");
     }
-    let t = store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Declaration(fixture.decl("main", "Generic")), 99, "Unknown", KindId::TYPE));
+    let t = store.intern_type_parameter(TypeParameterData::new(
+        TypeParameterOwner::Declaration(fixture.decl("main", "Generic")),
+        99,
+        "Unknown",
+        KindId::TYPE,
+    ));
     let t = store.parameter_form(t);
     let receiver = store.tuple(Box::new([TupleTypeElement::unlabeled(t)]));
-    assert_eq!(lookup(&mut store, receiver, LookupKey::Integer(&BigInt::from(0)), &mut control).unwrap(), Observation::Symbolic);
+    assert_eq!(
+        lookup(&mut store, receiver, LookupKey::Integer(&BigInt::from(0)), &mut control).unwrap(),
+        Observation::Symbolic
+    );
 }

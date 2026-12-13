@@ -49,6 +49,7 @@ impl<'vm> Compiler<'vm> {
         self.declare_global(name_sym, false)?;
         let class_idx = self.add_constant(Value::obj(class), data_def.range)?;
         self.emit(Bytecode::Constant(class_idx), data_def.range);
+        self.emit_native_route_arms(self.collect_native_route_arms(&facade.declaration), data_def.range)?;
         self.install_accepted_inherent_impl_members(&facade.declaration)?;
         self.emit(Bytecode::FinalizeClass, data_def.range);
         let name_idx = self.add_constant(Value::symbol(name_sym), data_def.range)?;
@@ -124,6 +125,7 @@ impl<'vm> Compiler<'vm> {
         // 3. Install accepted inherent behavior while the data behavior class
         // remains on the stack. The helper uses target-owned semantic
         // provenance and does not alter data layout or representation.
+        self.emit_native_route_arms(self.collect_native_route_arms(&spec.owner), data_def.range)?;
         self.install_accepted_inherent_impl_members(&spec.owner)?;
 
         let mut attached_any = false;

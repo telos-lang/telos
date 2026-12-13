@@ -244,26 +244,58 @@ impl ExecutableImageV1 {
         })
     }
 
+    pub fn requires_executable_schema_v44(&self) -> bool {
+        use super::prototype::PortableTupleOperationV1;
+        self.prototypes.iter().any(|prototype| {
+            prototype.send_sites.iter().any(|site| {
+                site.tuple_at
+                    .as_ref()
+                    .is_some_and(|tuple| tuple.operation == PortableTupleOperationV1::RangeSlice || tuple.key_range.is_some())
+            })
+        })
+    }
+
+    pub fn requires_executable_schema_v43(&self) -> bool {
+        use super::prototype::PortableTupleOperationV1;
+        self.prototypes.iter().any(|prototype| {
+            prototype.send_sites.iter().any(|site| {
+                site.tuple_at
+                    .as_ref()
+                    .is_some_and(|tuple| tuple.operation != PortableTupleOperationV1::SafeIntegerLookup || tuple.key_symbol.is_some())
+            })
+        })
+    }
+
     pub fn requires_executable_schema_v42(&self) -> bool {
         self.prototypes.iter().any(|p| {
             let nested = !matches!(p.owner, PrototypeOwnerV1::Callable { .. });
-            p.send_sites.iter().any(|s| s.tuple_at.is_some_and(|at| nested || at.receiver_slot == u32::MAX))
+            p.send_sites
+                .iter()
+                .any(|s| s.tuple_at.as_ref().is_some_and(|at| nested || at.receiver_slot == u32::MAX))
                 || nested && p.code.iter().any(|op| matches!(op, PortableInstructionV1::GetTupleSlot { .. }))
         })
     }
 
     pub fn requires_executable_schema_v41(&self) -> bool {
-        self.prototypes.iter().any(|prototype| prototype.code.iter()
-            .any(|op| matches!(op, super::instruction::PortableInstructionV1::GetTupleSlot { .. })))
+        self.prototypes.iter().any(|prototype| {
+            prototype
+                .code
+                .iter()
+                .any(|op| matches!(op, super::instruction::PortableInstructionV1::GetTupleSlot { .. }))
+        })
     }
 
     pub fn requires_executable_schema_v40(&self) -> bool {
-        self.prototypes.iter().any(|prototype| prototype.send_sites.iter().any(|site| site.tuple_at.is_some()))
+        self.prototypes
+            .iter()
+            .any(|prototype| prototype.send_sites.iter().any(|site| site.tuple_at.is_some()))
     }
 
     /// Open Tuple recipe rows require schema 39 (portable bytecode ABI remains 19).
     pub fn requires_executable_schema_v39(&self) -> bool {
-        self.semantic_pools.iter().any(|pool| pool.type_recipes.iter().any(|recipe| matches!(recipe, PortableTypeRecipeV1::OpenTuple { .. })))
+        self.semantic_pools
+            .iter()
+            .any(|pool| pool.type_recipes.iter().any(|recipe| matches!(recipe, PortableTypeRecipeV1::OpenTuple { .. })))
     }
 
     /// Runtime-intrinsic wrapper certificates and `CertifiedWrapper` authority
@@ -323,9 +355,14 @@ impl ExecutableImageV1 {
 
     /// Reports whether a proxy creation transports a certified handler coordinate.
     pub fn requires_executable_schema_v33(&self) -> bool {
-        self.semantic_pools.iter().any(|pool| pool.proxy_creation_specs.iter().any(|spec| {
-            matches!(&spec.handler, Some(PortableProxyCreationHandlerV1::ExactAt { .. } | PortableProxyCreationHandlerV1::ForwardedAt { .. }))
-        }))
+        self.semantic_pools.iter().any(|pool| {
+            pool.proxy_creation_specs.iter().any(|spec| {
+                matches!(
+                    &spec.handler,
+                    Some(PortableProxyCreationHandlerV1::ExactAt { .. } | PortableProxyCreationHandlerV1::ForwardedAt { .. })
+                )
+            })
+        })
     }
 
     /// Reports whether any binding-initialization provenance anchor requires
@@ -671,7 +708,9 @@ impl ExecutableImageV1 {
             super::EXECUTABLE_SCHEMA_V37 | super::EXECUTABLE_SCHEMA_V38 | super::EXECUTABLE_SCHEMA_V39 | super::EXECUTABLE_SCHEMA_V40 => {
                 self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V19
             }
-            super::EXECUTABLE_SCHEMA_V41 | super::EXECUTABLE_SCHEMA_V42 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V20,
+            super::EXECUTABLE_SCHEMA_V41 | super::EXECUTABLE_SCHEMA_V42 | super::EXECUTABLE_SCHEMA_V43 | super::EXECUTABLE_SCHEMA_V44 => {
+                self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V20
+            }
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -725,6 +764,12 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V44 && self.requires_executable_schema_v44() {
+            return Err(invalid("executable image requires schema 44"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V43 && self.requires_executable_schema_v43() {
+            return Err(invalid("executable image requires schema 43"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V42 && self.requires_executable_schema_v42() {
             return Err(CodecError::CorruptedData("checked Tuple flow requires executable schema 42".into()).into());
@@ -1023,10 +1068,19 @@ impl ExecutableImageV1 {
                     }
                 }
             }
-            for site in prototype.send_sites.iter().filter_map(|site| site.tuple_at) {
+            for site in prototype.send_sites.iter().filter_map(|site| site.tuple_at.as_ref()) {
                 for root in [site.receiver, site.key, site.payload, site.result] {
                     if semantic_pool.exact_value_types.get(root as usize).is_none() {
                         return Err(invalid(format!("prototype row {index} Tuple at site references absent recipe {root}")));
+                    }
+                }
+                if let Some(range) = site.key_range {
+                    for bound in [range.lower, range.upper].into_iter().flatten() {
+                        if semantic_pool.exact_value_types.get(bound as usize).is_none() {
+                            return Err(invalid(format!(
+                                "prototype row {index} Tuple range slice references absent bound recipe {bound}"
+                            )));
+                        }
                     }
                 }
             }
@@ -1066,22 +1120,31 @@ impl ExecutableImageV1 {
                         _ => continue, // legacy records are rejected by semantic admission
                     };
                     let Some(PortableInstructionV1::InvokeSpecialized { operand2, .. }) = prototype.code.get(site.instruction as usize) else {
-                        return Err(invalid(format!("prototype row {index} proxy handler coordinate is not attached to a specialized invocation")));
+                        return Err(invalid(format!(
+                            "prototype row {index} proxy handler coordinate is not attached to a specialized invocation"
+                        )));
                     };
                     let Some(environment) = semantic_pool.call_environments.get(*operand2 as usize) else {
                         return Err(invalid(format!("prototype row {index} proxy handler call environment is absent")));
                     };
                     if &environment.callable != wrapper || environment.conformance_slots.get(usize::from(evidence_slot)).is_none() {
-                        return Err(invalid(format!("prototype row {index} proxy handler coordinate does not belong to its call environment")));
+                        return Err(invalid(format!(
+                            "prototype row {index} proxy handler coordinate does not belong to its call environment"
+                        )));
                     }
                     if let PortableProxyCreationHandlerV1::ExactAt { handler_invocation, .. } = handler {
-                        let invocation = semantic_pool.trait_invocations.get(*handler_invocation as usize)
+                        let invocation = semantic_pool
+                            .trait_invocations
+                            .get(*handler_invocation as usize)
                             .ok_or_else(|| invalid("proxy handler invocation is absent"))?;
                         let slot = &environment.conformance_slots[usize::from(evidence_slot)];
                         if !matches!((slot, &invocation.selection),
                             (PortableConformanceSlotV1::Selection { callable, .. } | PortableConformanceSlotV1::DerivedConditional { callable, .. }, PortableTraitSelectionTargetV1::Callable { callable: selected }) if callable == selected)
                         {
-                            return Err(invalid(format!("prototype row {index} proxy handler coordinate selects a different callable: recipe {slot:?}, invocation {:?}", invocation.selection)));
+                            return Err(invalid(format!(
+                                "prototype row {index} proxy handler coordinate selects a different callable: recipe {slot:?}, invocation {:?}",
+                                invocation.selection
+                            )));
                         }
                     }
                 }
@@ -1582,6 +1645,8 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V40
             | super::EXECUTABLE_SCHEMA_V41
             | super::EXECUTABLE_SCHEMA_V42
+            | super::EXECUTABLE_SCHEMA_V43
+            | super::EXECUTABLE_SCHEMA_V44
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
@@ -1742,15 +1807,16 @@ fn decode_inner(
 
 /// Shared Tuple recipe validation for executable and ATTRIBUTES pools.
 /// Decode scratch is charged to the caller's allocation transaction.
-pub fn validate_tuple_type_recipes(
-    recipes: &[PortableTypeRecipeV1],
-    mut allocations: Option<&mut AllocationBudget>,
-) -> Result<(), ArtifactError> {
+pub fn validate_tuple_type_recipes(recipes: &[PortableTypeRecipeV1], mut allocations: Option<&mut AllocationBudget>) -> Result<(), ArtifactError> {
     use crate::executable::semantic::PortableTupleRemainderV1 as R;
     for recipe in recipes {
         let elements = match recipe {
             PortableTypeRecipeV1::TupleLabeled { elements } => elements,
-            PortableTypeRecipeV1::OpenTuple { elements, positional_remainder, labeled_remainder } => {
+            PortableTypeRecipeV1::OpenTuple {
+                elements,
+                positional_remainder,
+                labeled_remainder,
+            } => {
                 if matches!(positional_remainder, R::Closed) && matches!(labeled_remainder, R::Closed) {
                     return Err(invalid("noncanonical closed OpenTuple recipe"));
                 }
@@ -1772,7 +1838,9 @@ pub fn validate_tuple_type_recipes(
             budget.vector::<&str>(count)?
         } else {
             let mut labels = Vec::new();
-            labels.try_reserve_exact(count).map_err(|_| invalid("Tuple recipe label validation allocation failed"))?;
+            labels
+                .try_reserve_exact(count)
+                .map_err(|_| invalid("Tuple recipe label validation allocation failed"))?;
             labels
         };
         for element in elements {
@@ -2537,7 +2605,9 @@ impl PortableSemanticPoolV1 {
         }
         let trait_len = self.trait_invocations.len();
         for spec in &self.proxy_creation_specs {
-            if let Some(PortableProxyCreationHandlerV1::Exact { handler_invocation, .. } | PortableProxyCreationHandlerV1::ExactAt { handler_invocation, .. }) = &spec.handler {
+            if let Some(PortableProxyCreationHandlerV1::Exact { handler_invocation, .. } | PortableProxyCreationHandlerV1::ExactAt { handler_invocation, .. }) =
+                &spec.handler
+            {
                 if (*handler_invocation as usize) >= trait_len {
                     return Err(invalid(format!(
                         "proxy-creation handler trait invocation reference {} is out of bounds",

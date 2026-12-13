@@ -639,8 +639,7 @@ impl TypeSubstitution {
         };
         if is_disjoint {
             #[cfg(feature = "perf-observability")]
-            telos_observability::PerfContext::current_thread()
-                .record_counter(telos_observability::PerfCounter::TypeSubstitutionSummaryHits, 1);
+            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionSummaryHits, 1);
             memo.types.insert(ty, ty);
             return ty;
         }
@@ -1026,7 +1025,11 @@ impl TypeSubstitution {
                     }
                     remainder => remainder,
                 };
-                if !changed { ty } else { store.open_type_pack(fixed.into_boxed_slice(), remainder).unwrap_or(ty) }
+                if !changed {
+                    ty
+                } else {
+                    store.open_type_pack(fixed.into_boxed_slice(), remainder).unwrap_or(ty)
+                }
             }
             TypeData::LabeledTypePack(elements) => {
                 let mut changed = false;
@@ -1056,7 +1059,10 @@ impl TypeSubstitution {
                     .map(|elem| {
                         let next = self.apply_with_arena_memo(store, arena, elem.element, memo);
                         changed |= next != elem.element;
-                        crate::types::store::LabeledTypePackElement { label: elem.label.clone(), element: next }
+                        crate::types::store::LabeledTypePackElement {
+                            label: elem.label.clone(),
+                            element: next,
+                        }
                     })
                     .collect::<Vec<_>>();
                 let remainder = match remainder {
@@ -1067,7 +1073,11 @@ impl TypeSubstitution {
                     }
                     remainder => remainder,
                 };
-                if !changed { ty } else { store.open_labeled_type_pack(fixed.into_boxed_slice(), remainder).unwrap_or(ty) }
+                if !changed {
+                    ty
+                } else {
+                    store.open_labeled_type_pack(fixed.into_boxed_slice(), remainder).unwrap_or(ty)
+                }
             }
             TypeData::Pack(pack) => {
                 let mut changed = false;
@@ -1500,7 +1510,10 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
             store.type_pack(subst_elements.into_boxed_slice()).unwrap_or(ty)
         }
         TypeData::OpenTypePack { fixed, remainder } => {
-            let fixed = fixed.iter().map(|&elem| specialize_self_type(store, declarations, receiver, elem)).collect::<Vec<_>>();
+            let fixed = fixed
+                .iter()
+                .map(|&elem| specialize_self_type(store, declarations, receiver, elem))
+                .collect::<Vec<_>>();
             let remainder = match remainder {
                 AnonymousTupleRemainder::Typed(inner) => AnonymousTupleRemainder::Typed(specialize_self_type(store, declarations, receiver, inner)),
                 remainder => remainder,

@@ -756,17 +756,23 @@ fn type_signature_tokens(
         TypeData::OpenTypePack { fixed, remainder } => {
             let mut tokens = vec![punctuation("[")];
             for (index, element) in fixed.iter().enumerate() {
-                if index > 0 { tokens.push(punctuation(", ")); }
+                if index > 0 {
+                    tokens.push(punctuation(", "));
+                }
                 tokens.extend(type_signature_tokens(*element, store, identity_context, snapshot));
             }
             match remainder {
                 crate::types::store::AnonymousTupleRemainder::None => {}
                 crate::types::store::AnonymousTupleRemainder::Unconstrained => {
-                    if !fixed.is_empty() { tokens.push(punctuation(", ")); }
+                    if !fixed.is_empty() {
+                        tokens.push(punctuation(", "));
+                    }
                     tokens.push(punctuation("*:"));
                 }
                 crate::types::store::AnonymousTupleRemainder::Typed(ty) => {
-                    if !fixed.is_empty() { tokens.push(punctuation(", ")); }
+                    if !fixed.is_empty() {
+                        tokens.push(punctuation(", "));
+                    }
                     tokens.push(punctuation("*: "));
                     tokens.extend(type_signature_tokens(*ty, store, identity_context, snapshot));
                 }
@@ -790,7 +796,9 @@ fn type_signature_tokens(
         TypeData::OpenLabeledTypePack { fixed, remainder } => {
             let mut tokens = vec![punctuation("[")];
             for (index, element) in fixed.iter().enumerate() {
-                if index > 0 { tokens.push(punctuation(", ")); }
+                if index > 0 {
+                    tokens.push(punctuation(", "));
+                }
                 tokens.push(signature_token(ApiTokenKind::Parameter, element.label.as_ref(), None));
                 tokens.push(punctuation(": "));
                 tokens.extend(type_signature_tokens(element.element, store, identity_context, snapshot));
@@ -798,11 +806,15 @@ fn type_signature_tokens(
             match remainder {
                 crate::types::store::AnonymousTupleRemainder::None => {}
                 crate::types::store::AnonymousTupleRemainder::Unconstrained => {
-                    if !fixed.is_empty() { tokens.push(punctuation(", ")); }
+                    if !fixed.is_empty() {
+                        tokens.push(punctuation(", "));
+                    }
                     tokens.push(punctuation("**:"));
                 }
                 crate::types::store::AnonymousTupleRemainder::Typed(ty) => {
-                    if !fixed.is_empty() { tokens.push(punctuation(", ")); }
+                    if !fixed.is_empty() {
+                        tokens.push(punctuation(", "));
+                    }
                     tokens.push(punctuation("**: "));
                     tokens.extend(type_signature_tokens(*ty, store, identity_context, snapshot));
                 }

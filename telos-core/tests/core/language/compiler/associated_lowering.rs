@@ -283,6 +283,7 @@ let getterRef = &user.print
             pattern_trait_invocations,
             pattern_assumed_invocations,
             pattern_existential_invocations,
+            ..
         } = spec
         else {
             panic!("trait-derived reference `{snippet}` must lower to MakeBoundFamily, got {spec:?}");

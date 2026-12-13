@@ -104,7 +104,6 @@ fn source_free_package_routes_keep_every_certified_arm() {
     );
 }
 
-
 const REST_ROUTE_SOURCE: &str = r#"
 base class A {}
 base class A1 is A {}
@@ -163,46 +162,62 @@ fn source_free_typed_rest_routes_preserve_inherited_arms_and_layouts() {
     // valid declaration shape is not sufficient executable route authority.
     let corrupted = crate::modules_package_chain_support::with_edited_executable(&artifact.bytes, &limits, |image| {
         use telos_compiler_artifact::executable::constant::{ConstantRecipeV1, RestModeV1};
-        let recipe = image.constants.iter_mut().find_map(|constant| match constant {
-            ConstantRecipeV1::Method { recipe } if recipe.signature.selector == "split(_,*,mode,**)" => Some(recipe),
-            _ => None,
-        }).expect("certified split method recipe");
+        let recipe = image
+            .constants
+            .iter_mut()
+            .find_map(|constant| match constant {
+                ConstantRecipeV1::Method { recipe } if recipe.signature.selector == "split(_,*,mode,**)" => Some(recipe),
+                _ => None,
+            })
+            .expect("certified split method recipe");
         let rest = recipe.signature.rest.as_mut().expect("split layout");
-        let RestModeV1::Split { positional_param_index, .. } = &mut rest.mode else { panic!("split capture mode") };
+        let RestModeV1::Split { positional_param_index, .. } = &mut rest.mode else {
+            panic!("split capture mode")
+        };
         assert_eq!(*positional_param_index, 1);
         *positional_param_index = 0;
     });
     let rejection = load_package_telosc_from_bytes(&corrupted, &universe, &[], &limits)
-        .err().expect("hostile capture coordinates must be rejected before installation");
+        .err()
+        .expect("hostile capture coordinates must be rejected before installation");
     assert!(format!("{rejection:?}").contains("typed route arm capture coordinates"), "{rejection:?}");
     let corrupted_alias = crate::modules_package_chain_support::with_edited_executable(&artifact.bytes, &limits, |image| {
-        use telos_compiler_artifact::executable::constant::{ConstantRecipeV1, MethodBodyV1, InheritedAliasTargetV1};
-        let parent_rank = image.constants.iter_mut().find_map(|constant| match constant {
-            ConstantRecipeV1::Method { recipe } if recipe.signature.selector == "pick(_,*)" => match &mut recipe.body {
-                MethodBodyV1::InheritedAlias { target: InheritedAliasTargetV1::RouteArm { parent_rank } } => Some(parent_rank),
+        use telos_compiler_artifact::executable::constant::{ConstantRecipeV1, InheritedAliasTargetV1, MethodBodyV1};
+        let parent_rank = image
+            .constants
+            .iter_mut()
+            .find_map(|constant| match constant {
+                ConstantRecipeV1::Method { recipe } if recipe.signature.selector == "pick(_,*)" => match &mut recipe.body {
+                    MethodBodyV1::InheritedAlias {
+                        target: InheritedAliasTargetV1::RouteArm { parent_rank },
+                    } => Some(parent_rank),
+                    _ => None,
+                },
                 _ => None,
-            },
-            _ => None,
-        }).expect("certified inherited rest alias");
+            })
+            .expect("certified inherited rest alias");
         assert!(*parent_rank < 2);
         *parent_rank = 1 - *parent_rank;
     });
     let rejection = load_package_telosc_from_bytes(&corrupted_alias, &universe, &[], &limits)
-        .err().expect("wrong but existing parent rank must be rejected");
+        .err()
+        .expect("wrong but existing parent rank must be rejected");
     assert!(format!("{rejection:?}").contains("certified parent rank"), "{rejection:?}");
 
     let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("admit typed-rest package without source");
     let mut vm = universe.new_vm().expect("fresh VM");
     loaded.install_into(&mut vm).expect("install typed-rest routes and aliases");
-    let module = vm.module_registry.iter()
+    let module = vm
+        .module_registry
+        .iter()
         .find(|(id, _)| id.project == telos_modules::ProjectIdentity::Resolved(loaded.project) && id.path.to_string() == "main")
-        .map(|(_, record)| record.object).expect("entry module");
+        .map(|(_, record)| record.object)
+        .expect("entry module");
     let binding = |vm: &mut telos_core::vm::VM, name: &str| {
         let symbol = vm.get_or_intern(name);
         vm.heap.module(module).get(symbol).unwrap_or_else(|| panic!("missing binding {name}"))
     };
-    let [parent, child, layouts, a, a1, a2, other] =
-        ["parent", "child", "layouts", "a", "a1", "a2", "other"].map(|name| binding(&mut vm, name));
+    let [parent, child, layouts, a, a1, a2, other] = ["parent", "child", "layouts", "a", "a1", "a2", "other"].map(|name| binding(&mut vm, name));
     assert_eq!(binding(&mut vm, "structural").as_int(), Some(2));
     let integer = Value::int(7);
     for (receiver, value, expected) in [(parent, a, 1), (parent, a2, 2), (child, a, 1), (child, a1, 2), (child, a2, 3)] {
@@ -223,7 +238,9 @@ fn source_free_typed_rest_routes_preserve_inherited_arms_and_layouts() {
         assert_eq!(vm.send_dynamic(layouts, selector, &args).unwrap().as_int(), Some(expected));
     }
     let selector = vm.get_or_intern("split(_,_,mode)");
-    let error = vm.send_dynamic(layouts, selector, &[a, integer, other]).expect_err("fixed label must reject after source-free loading");
+    let error = vm
+        .send_dynamic(layouts, selector, &[a, integer, other])
+        .expect_err("fixed label must reject after source-free loading");
     let class = super::runtime::raised_class(&error, &vm).expect("guest route admission error");
     assert_eq!(vm.heap.class(class).name, "TypeError");
 }

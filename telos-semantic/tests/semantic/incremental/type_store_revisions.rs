@@ -1387,13 +1387,165 @@ class Probe {
             assert!(!snapshot.has_errors(), "{:?}", snapshot.diagnostics);
             for (selector, structural) in [("named(_)", generation != 1), ("ordinal(_)", true)] {
                 let (_, body) = snapshot.executable_analyses().find(|(id, _)| id.selector.encode() == selector).unwrap();
-                let projections = body.associated_resolutions.iter().filter(|(_, resolution)|
-                    matches!(resolution.kind, AssociatedResolutionKind::TupleProjection { .. })).count();
+                let projections = body
+                    .associated_resolutions
+                    .iter()
+                    .filter(|(_, resolution)| matches!(resolution.kind, AssociatedResolutionKind::TupleProjection { .. }))
+                    .count();
                 assert_eq!(projections, usize::from(structural), "{selector} generation {generation}");
                 if !structural {
-                    assert!(body.expressions.values().any(|e| e.callable.as_ref().is_some_and(|id| id.selector.encode() == "ready")));
+                    assert!(
+                        body.expressions
+                            .values()
+                            .any(|e| e.callable.as_ref().is_some_and(|id| id.selector.encode() == "ready"))
+                    );
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn stable_tuple_g5_cross_module_getter_invalidates_named_projection_only() {
+    use crate::semantic::incremental::support::multi_module_input;
+    use telos_semantic::checker::AssociatedResolutionKind;
+
+    let tuple_mod = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("tuple").unwrap()]));
+    let consumer_mod = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("tuple_consumer").unwrap()]));
+
+    let tuple_base = r#"
+intrinsic type data TypePack
+intrinsic type data LabeledTypePack
+intrinsic type data CompleteTypePack
+intrinsic data Tuple<***Es>(***Es)
+"#;
+    let tuple_with_getter = format!("{tuple_base}\nimpl<***Es> Tuple<***Es> {{ ready -> Bool {{ false }} }}\n");
+    let consumer_src = r#"
+class Probe {
+    Self.named(_ t: (Int, ready: Bool)) -> Bool { t.ready }
+    Self.ordinal(_ t: (Int, ready: Bool)) -> Bool { t.1 }
+}
+"#;
+
+    let mut session = SemanticWorkspaceSession::new();
+    for (generation, provider) in [tuple_base, tuple_with_getter.as_str(), tuple_base].into_iter().enumerate() {
+        let make = || {
+            multi_module_input(
+                vec![(tuple_mod.clone(), provider.to_string()), (consumer_mod.clone(), consumer_src.to_string())],
+                generation as u64 + 1,
+            )
+        };
+        let warm = session.update(make()).unwrap();
+        let cold = SemanticWorkspaceSession::new().update(make()).unwrap();
+        for snapshot in [&warm.snapshot, &cold.snapshot] {
+            assert!(!snapshot.has_errors(), "gen {generation}: {:?}", snapshot.diagnostics);
+            for (selector, structural) in [("named(_)", generation != 1), ("ordinal(_)", true)] {
+                let (_, body) = snapshot.executable_analyses().find(|(id, _)| id.selector.encode() == selector).unwrap();
+                let projections = body
+                    .associated_resolutions
+                    .iter()
+                    .filter(|(_, resolution)| matches!(resolution.kind, AssociatedResolutionKind::TupleProjection { .. }))
+                    .count();
+                assert_eq!(projections, usize::from(structural), "{selector} gen {generation}");
+                if !structural {
+                    assert!(
+                        body.expressions
+                            .values()
+                            .any(|e| e.callable.as_ref().is_some_and(|id| id.selector.encode() == "ready"))
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn stable_tuple_g5_relabel_and_reorder_invalidation() {
+    use telos_semantic::checker::AssociatedResolutionKind;
+    use telos_semantic::types::store::TupleLane;
+
+    let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("tuple_relabel").unwrap()]));
+    let rev1 = r#"
+class Probe {
+    Self.read(_ t: (Int, ready: Bool, flag: String)) -> Bool { t.ready }
+    Self.ord(_ t: (Int, ready: Bool, flag: String)) -> Bool { t.1 }
+}
+"#;
+    // Relabel `ready` -> `ok`: `t.ready` must now fail, `t.1` remains Labeled(0).
+    let rev2 = r#"
+class Probe {
+    Self.read(_ t: (Int, ok: Bool, flag: String)) -> Bool { t.ready }
+    Self.ord(_ t: (Int, ok: Bool, flag: String)) -> Bool { t.1 }
+}
+"#;
+    // Reorder labeled elements (`flag` before `ready`): `t.ready` moves from Labeled(0) to Labeled(1), `t.1` becomes String -> error on `ord`.
+    let rev3 = r#"
+class Probe {
+    Self.read(_ t: (Int, flag: String, ready: Bool)) -> Bool { t.ready }
+    Self.ord(_ t: (Int, flag: String, ready: Bool)) -> String { t.1 }
+}
+"#;
+    let mut session = SemanticWorkspaceSession::new();
+    for (idx, (src, expect_err, expected_read_slot)) in [
+        (rev1, false, Some((TupleLane::Labeled, 0u32))),
+        (rev2, true, None),
+        (rev3, false, Some((TupleLane::Labeled, 1u32))),
+        (rev1, false, Some((TupleLane::Labeled, 0u32))),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let make = || single_module_input(module.clone(), src, idx as u64 + 1);
+        let warm = session.update(make()).unwrap();
+        let cold = SemanticWorkspaceSession::new().update(make()).unwrap();
+        for (tag, snapshot) in [("warm", &warm.snapshot), ("cold", &cold.snapshot)] {
+            assert_eq!(snapshot.has_errors(), expect_err, "{tag} rev {idx}: {:?}", snapshot.diagnostics);
+            let (_, body) = snapshot.executable_analyses().find(|(id, _)| id.selector.encode() == "read(_)").unwrap();
+            let slot = body.associated_resolutions.iter().find_map(|(_, row)| match &row.kind {
+                AssociatedResolutionKind::TupleProjection { slot, .. } => Some((slot.lane, slot.index)),
+                _ => None,
+            });
+            assert_eq!(slot, expected_read_slot, "{tag} rev {idx}");
+        }
+    }
+}
+
+#[test]
+fn stable_tuple_g5_union_common_coordinate_invalidation() {
+    use telos_semantic::checker::AssociatedResolutionKind;
+    use telos_semantic::types::store::TupleLane;
+
+    let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("tuple_union_inc").unwrap()]));
+    let common = r#"
+class Probe {
+    Self.ready(_ t: (Int, ready: Bool) | (String, ready: Bool)) -> Bool { t.ready }
+}
+"#;
+    let reordered = r#"
+class Probe {
+    Self.ready(_ t: (ready: Bool, value: Int) | (value: Int, ready: Bool)) -> Bool { t.ready }
+}
+"#;
+    let mut session = SemanticWorkspaceSession::new();
+    for (idx, (src, expect_err, expected_slot)) in [
+        (common, false, Some((TupleLane::Labeled, 0u32))),
+        (reordered, true, None),
+        (common, false, Some((TupleLane::Labeled, 0u32))),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let make = || single_module_input(module.clone(), src, idx as u64 + 1);
+        let warm = session.update(make()).unwrap();
+        let cold = SemanticWorkspaceSession::new().update(make()).unwrap();
+        for (tag, snapshot) in [("warm", &warm.snapshot), ("cold", &cold.snapshot)] {
+            assert_eq!(snapshot.has_errors(), expect_err, "{tag} rev {idx}: {:?}", snapshot.diagnostics);
+            let (_, body) = snapshot.executable_analyses().find(|(id, _)| id.selector.encode() == "ready(_)").unwrap();
+            let slot = body.associated_resolutions.iter().find_map(|(_, row)| match &row.kind {
+                AssociatedResolutionKind::TupleProjection { slot, .. } => Some((slot.lane, slot.index)),
+                _ => None,
+            });
+            assert_eq!(slot, expected_slot, "{tag} rev {idx}");
         }
     }
 }

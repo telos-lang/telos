@@ -590,6 +590,13 @@ fn matches_native_type_expr(spec: &telos_native_meta::TypeExprSpec, wire: &TypeE
                     .zip(wire_args.iter())
                     .all(|(argument, wire)| matches_native_type_expr(argument, wire))
         }
+        (
+            Native::Member { subject, name },
+            TypeExprSpecV1::Member {
+                subject: wire_subject,
+                name: wire_name,
+            },
+        ) => *name == wire_name.as_ref() && matches_native_type_expr(subject, wire_subject),
         (Native::Union(members), TypeExprSpecV1::Union { members: wire_members }) => {
             members.len() == wire_members.len()
                 && members
@@ -621,6 +628,20 @@ fn matches_native_type_expr(spec: &telos_native_meta::TypeExprSpec, wire: &TypeE
                 }
         }
         (Native::OpenCompletePack(elem), TypeExprSpecV1::OpenCompletePack { elem: wire_elem }) => matches_native_type_expr(elem, wire_elem),
+        (
+            Native::OpenTuple { positional_rest, labeled_rest },
+            TypeExprSpecV1::OpenTuple {
+                positional_rest: wire_pos,
+                labeled_rest: wire_lab,
+            },
+        ) => {
+            let opt_match = |a: Option<&Native>, b: Option<&TypeExprSpecV1>| match (a, b) {
+                (None, None) => true,
+                (Some(a), Some(b)) => matches_native_type_expr(a, b),
+                _ => false,
+            };
+            opt_match(*positional_rest, wire_pos.as_deref()) && opt_match(*labeled_rest, wire_lab.as_deref())
+        }
         _ => false,
     }
 }

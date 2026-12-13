@@ -31,18 +31,36 @@ pub(crate) fn rejects_generic_product_operand(vm: &VM, method: ObjRef, actual: V
         if !matches!(parameter.role, Some(CallableParameterRoleRef::Positional | CallableParameterRoleRef::Labeled)) {
             return None;
         }
-        let PublishedTypeSlot::Known { form, authority: PublishedTypeAuthority::DeclaredAnnotation } = &parameter.ty else { return None };
-        let TypeNode::Applied { origin, .. } = &bundle.types.get(form.0 as usize)?.form else { return None };
-        let TypeNode::Nominal { declaration } = &bundle.types.get(origin.0 as usize)?.form else { return None };
+        let PublishedTypeSlot::Known {
+            form,
+            authority: PublishedTypeAuthority::DeclaredAnnotation,
+        } = &parameter.ty
+        else {
+            return None;
+        };
+        let TypeNode::Applied { origin, .. } = &bundle.types.get(form.0 as usize)?.form else {
+            return None;
+        };
+        let TypeNode::Nominal { declaration } = &bundle.types.get(origin.0 as usize)?.form else {
+            return None;
+        };
         let expected = vm.typing_registry.resolve_nominal(declaration)?;
         let metadata = vm.typing_registry.lookup_declaration_metadata(declaration)?;
-        let algebraic = vm.typing_registry.get_pool(metadata.pool)?.bundle.declarations.get(metadata.record.0 as usize)?.algebraic.as_ref()?;
+        let algebraic = vm
+            .typing_registry
+            .get_pool(metadata.pool)?
+            .bundle
+            .declarations
+            .get(metadata.record.0 as usize)?
+            .algebraic
+            .as_ref()?;
         if algebraic.phase != AlgebraicPhaseRef::Runtime || algebraic.shape != AlgebraicShapeRef::Product {
             return None;
         }
         let actual = actual.class(vm);
         Some(actual != expected && !crate::heap::is_strict_subclass(&vm.heap, actual, expected))
-    })().unwrap_or(false)
+    })()
+    .unwrap_or(false)
 }
 
 /// An instantiated physical argument contract. Lane constraints are kept as
@@ -96,26 +114,38 @@ impl ArgumentTemplates {
 /// Map declaration roles against the exact incoming selector without
 /// substituting generic parameters. Admission, site projection and inference
 /// all consume this mapping.
-pub(crate) fn argument_templates(vm: &mut VM, method: ObjRef, selector: &Selector, arity: usize, strict: bool) -> Result<Option<ArgumentTemplates>, RuntimeError> {
+pub(crate) fn argument_templates(
+    vm: &mut VM,
+    method: ObjRef,
+    selector: &Selector,
+    arity: usize,
+    strict: bool,
+) -> Result<Option<ArgumentTemplates>, RuntimeError> {
     use telos_type_meta::declaration::{CallableParameterRoleRef as Role, PublishedTypeSlot, RestContractRef, RestModeRef};
     let assigned = matches!(selector.kind, SelectorKind::Setter | SelectorKind::SubscriptSet);
     if arity != selector.slots.len() + usize::from(assigned) {
         return Ok(None);
     }
     let method = vm.resolve_inherited_alias_leaf(method, "argument contract alias has no delegate")?;
-    if let Some(arms) = vm.structural_proxy_stub_arms(method, selector)
+    if let Some(arms) = vm
+        .structural_proxy_stub_arms(method, selector)
         .map_err(|error| RuntimeError::NotAllowed(format!("structural proxy argument contract is unavailable: {error:?}")))?
     {
         let domain = vm.heap.method(method).proxy_stub.as_ref().and_then(|spec| spec.rest_domain()).cloned();
         if arms.is_empty() && domain.is_some() {
             return Ok(None);
         }
-        let contracts = vm.structural_proxy_contracts(selector, &arms, arity)
+        let contracts = vm
+            .structural_proxy_contracts(selector, &arms, arity)
             .map_err(|error| RuntimeError::NotAllowed(format!("structural proxy argument contract is unavailable: {error:?}")))?;
         let [(lanes, _)] = contracts.as_slice() else {
             return Err(RuntimeError::NotAllowed("structural overload requires whole-arm admission".into()));
         };
-        let mut templates = ArgumentTemplates { fixed: lanes.iter().copied().map(Some).collect(), rest_elements: Vec::new(), lanes: Vec::new() };
+        let mut templates = ArgumentTemplates {
+            fixed: lanes.iter().copied().map(Some).collect(),
+            rest_elements: Vec::new(),
+            lanes: Vec::new(),
+        };
         if let Some(domain) = domain {
             let fixed_positionals = domain.fixed().slots.iter().take_while(|slot| **slot == SelectorSlot::Positional).count();
             let fixed_labels_len = domain.fixed().slots.len() - fixed_positionals;

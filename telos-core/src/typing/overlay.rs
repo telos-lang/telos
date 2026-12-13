@@ -284,8 +284,11 @@ fn canonicalize_type_node<'a>(
             return Some(());
         }
         N::Tuple(elements) => (elements, R::None, R::None),
-        N::OpenTuple { elements, positional_remainder, labeled_remainder } =>
-            (elements, *positional_remainder, *labeled_remainder),
+        N::OpenTuple {
+            elements,
+            positional_remainder,
+            labeled_remainder,
+        } => (elements, *positional_remainder, *labeled_remainder),
         _ => return Some(()),
     };
     if !ordered_tuple_labels_valid(elements.iter().map(|e| e.label.as_deref())) {
@@ -294,8 +297,7 @@ fn canonicalize_type_node<'a>(
     let mut check = |ty| match ty {
         RuntimeTypeRef::Base { .. } => Some(false),
         RuntimeTypeRef::Overlay(id) => match lookup(id)? {
-            N::TypePack(_) | N::LabeledTypePack(_) | N::CompleteTypePack { .. } |
-            N::TypeLambda { .. } => None,
+            N::TypePack(_) | N::LabeledTypePack(_) | N::CompleteTypePack { .. } | N::TypeLambda { .. } => None,
             N::Special(name) if name.as_ref() == "Never" => Some(true),
             _ => Some(false),
         },
@@ -310,9 +312,17 @@ fn canonicalize_type_node<'a>(
     let positional = normalize(positional)?;
     let labeled = normalize(labeled)?;
     if positional == R::None && labeled == R::None {
-        *node = if elements.is_empty() { N::Special("Unit".into()) }
-                else { N::Tuple(std::mem::take(elements)) };
-    } else if let N::OpenTuple { positional_remainder, labeled_remainder, .. } = node {
+        *node = if elements.is_empty() {
+            N::Special("Unit".into())
+        } else {
+            N::Tuple(std::mem::take(elements))
+        };
+    } else if let N::OpenTuple {
+        positional_remainder,
+        labeled_remainder,
+        ..
+    } = node
+    {
         *positional_remainder = positional;
         *labeled_remainder = labeled;
     }
@@ -344,16 +354,22 @@ impl RuntimeTypeOverlaySink for RuntimeTypingOverlayTypeTransaction<'_> {
     fn type_ref(&mut self, mut node: RuntimeOverlayTypeNode) -> RuntimeTypeRef {
         canonicalize_type_node(&mut node, |id| {
             let index = id.0 as usize;
-            if index < self.base_len { self.base.type_node(id) }
-            else { self.types.get(index - self.base_len) }
-        }).expect("invalid trusted runtime Tuple transaction");
+            if index < self.base_len {
+                self.base.type_node(id)
+            } else {
+                self.types.get(index - self.base_len)
+            }
+        })
+        .expect("invalid trusted runtime Tuple transaction");
         if let Some(&id) = self.base.type_interner.get(&node) {
             return RuntimeTypeRef::Overlay(id);
         }
         if let Some(&id) = self.interner.get(&node) {
             return RuntimeTypeRef::Overlay(id);
         }
-        let id = RuntimeOverlayTypeId(u32::try_from(self.base_len.checked_add(self.types.len()).expect("runtime overlay capacity")).expect("runtime overlay capacity"));
+        let id = RuntimeOverlayTypeId(
+            u32::try_from(self.base_len.checked_add(self.types.len()).expect("runtime overlay capacity")).expect("runtime overlay capacity"),
+        );
         self.types.push(node.clone());
         self.interner.insert(node, id);
         RuntimeTypeRef::Overlay(id)
@@ -475,8 +491,18 @@ mod tests {
         let never = overlay.type_ref(N::Special("Never".into()));
         let pack = overlay.type_ref(N::TypePack(Box::new([])));
         assert_eq!(overlay.type_ref(N::Tuple(Box::new([]))), unit);
-        assert_eq!(overlay.type_ref(N::OpenTuple { elements: Box::new([]), positional_remainder: R::Typed(never), labeled_remainder: R::None }), unit);
-        let element = |label: Option<&str>, ty| RuntimeTupleElement { label: label.map(Into::into), ty };
+        assert_eq!(
+            overlay.type_ref(N::OpenTuple {
+                elements: Box::new([]),
+                positional_remainder: R::Typed(never),
+                labeled_remainder: R::None
+            }),
+            unit
+        );
+        let element = |label: Option<&str>, ty| RuntimeTupleElement {
+            label: label.map(Into::into),
+            ty,
+        };
         let before = overlay.types.len();
         for elements in [
             vec![element(Some("x"), unit), element(None, unit)].into_boxed_slice(),
@@ -490,7 +516,14 @@ mod tests {
         let fixed = Box::new([element(Some("z"), never), element(Some("a"), unit)]);
         let closed = overlay.type_ref(N::Tuple(fixed.clone()));
         let mut tx = overlay.type_transaction();
-        assert_eq!(tx.type_ref(N::OpenTuple { elements: fixed, positional_remainder: R::Typed(never), labeled_remainder: R::None }), closed);
+        assert_eq!(
+            tx.type_ref(N::OpenTuple {
+                elements: fixed,
+                positional_remainder: R::Typed(never),
+                labeled_remainder: R::None
+            }),
+            closed
+        );
         let any = tx.type_ref(N::Special("Any".into()));
         let staged = tx.type_ref(N::Tuple(Box::new([element(None, any)])));
         let delta = tx.finish();

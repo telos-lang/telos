@@ -139,10 +139,19 @@ pub struct LocalTraitRef<R = RigidTypeVariableId, K = FieldKey> {
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum LocalConstraint<R = RigidTypeVariableId, K = FieldKey> {
-    Subtype { lower: LocalType<R, K>, upper: LocalType<R, K> },
-    Equivalent { left: LocalType<R, K>, right: LocalType<R, K> },
+    Subtype {
+        lower: LocalType<R, K>,
+        upper: LocalType<R, K>,
+    },
+    Equivalent {
+        left: LocalType<R, K>,
+        right: LocalType<R, K>,
+    },
     /// A localized constructor obligation, not executable witness authority.
-    Conforms { subject: LocalType<R, K>, trait_ref: LocalTraitRef<R, K> },
+    Conforms {
+        subject: LocalType<R, K>,
+        trait_ref: LocalTraitRef<R, K>,
+    },
 }
 
 impl LocalType {

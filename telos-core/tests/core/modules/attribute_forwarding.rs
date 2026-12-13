@@ -115,9 +115,15 @@ fn inherited_generic_method_runs_across_source_denied_packages() {
     let scratch = tempfile::tempdir().unwrap();
     let universe = full_universe(&limits, scratch.path());
     let root = scratch.path().join("packages");
-    let provider = package(&root, "inherited_provider", &[], &[
-        (".telos", "expose .main\n"),
-        ("main.telos", r#"
+    let provider = package(
+        &root,
+        "inherited_provider",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
 trait Marker { mark() -> Int }
 impl Marker for String { mark() -> Int = 91 }
 base class Box<T> where T |= Marker {
@@ -129,14 +135,24 @@ class Derived<V> is Box<V> where V |= Marker {
   init Self(_ value: V) { super(value) }
 }
 export Marker, Box, Derived
-"#),
-    ]);
+"#,
+            ),
+        ],
+    );
     let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("compile generic parent and derived class");
     std::fs::remove_dir_all(provider.join("src")).expect("remove provider sources before consumer compilation");
-    let consumer = package(&root, "inherited_consumer", &["inherited_provider"], &[
-        (".telos", "expose .main\n"),
-        ("main.telos", "from inherited_provider.main import Derived\nSystem.print(Derived<String>(\"value\").read())\n"),
-    ]);
+    let consumer = package(
+        &root,
+        "inherited_consumer",
+        &["inherited_provider"],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                "from inherited_provider.main import Derived\nSystem.print(Derived<String>(\"value\").read())\n",
+            ),
+        ],
+    );
     let consumer_artifact = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
         .expect("compile inherited call against source-denied provider");
     remove_package_source(&consumer);
@@ -161,19 +177,33 @@ fn inherited_generic_reflection_runs_across_source_denied_packages() {
     let scratch = tempfile::tempdir().unwrap();
     let universe = full_universe(&limits, scratch.path());
     let root = scratch.path().join("packages");
-    let provider = package(&root, "reflected_parent", &[], &[
-        (".telos", "expose .main\n"),
-        ("main.telos", r#"
+    let provider = package(
+        &root,
+        "reflected_parent",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
 base class Parent<T> { wrap(_ value: T) -> T = value }
 class Child is Parent<String> {}
 export Parent, Child
-"#),
-    ]);
+"#,
+            ),
+        ],
+    );
     let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("compile inherited generic method");
     std::fs::remove_dir_all(provider.join("src")).expect("remove provider sources before consumer compilation");
-    let consumer = package(&root, "reflected_child", &["reflected_parent"], &[
-        (".telos", "expose .main\n"),
-        ("main.telos", r#"
+    let consumer = package(
+        &root,
+        "reflected_child",
+        &["reflected_parent"],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
 from reflected_parent.main import Child
 from universe.selector import Selector
 from universe.message import Message
@@ -186,8 +216,10 @@ let selection = Child.effectiveMethods.resolveDynamic(selector, for: Pack(string
 let acquired = Child.acquire(selection.method).unwrap
 let message = Message<Selector, Pack<String>, String>(for: selector, with: Pack("value")).unwrap
 System.print(acquired.invoke(message, on: child))
-"#),
-    ]);
+"#,
+            ),
+        ],
+    );
     let consumer_artifact = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
         .expect("compile reflective consumer against source-denied provider");
     remove_package_source(&consumer);
@@ -199,7 +231,8 @@ System.print(acquired.invoke(message, on: child))
     vm.set_output(Box::new(output));
     #[cfg(feature = "perf-observability")]
     let recorder = telos_observability::PerfRecorder::new(telos_observability::PerfRunMetadata::new(
-        "source-denied-inherited-reflection", telos_observability::ObservabilityLevel::Summary,
+        "source-denied-inherited-reflection",
+        telos_observability::ObservabilityLevel::Summary,
     ));
     #[cfg(feature = "perf-observability")]
     let installed = recorder.context().install_current_thread();

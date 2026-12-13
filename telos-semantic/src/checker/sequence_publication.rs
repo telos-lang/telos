@@ -3,9 +3,7 @@
 //! Solver progress is not acceptance. A locally ready owner must also wait for
 //! its actual ancestors; rejection removes only products using that evidence.
 
-use super::analysis::{
-    SequenceLiteralResolution, SequenceLiteralResolutionIndex, TupleConstructionResolution, TupleConstructionResolutionIndex,
-};
+use super::analysis::{SequenceLiteralResolution, SequenceLiteralResolutionIndex, TupleConstructionResolution, TupleConstructionResolutionIndex};
 use super::inference::{InferenceContextId, InferenceFrameId};
 use crate::identity::ExpressionId;
 use std::collections::{BTreeMap, BTreeSet};
@@ -341,8 +339,8 @@ impl DeferredApplicationRequirements {
 #[cfg(test)]
 mod tests {
     use super::super::analysis::{
-        SequenceConstructionPlan, SequenceLiteralFamily, TupleConstructionContribution, TupleConstructionResolution,
-        TupleConstructionLabelEvidence, TupleExpansionAdmission,
+        SequenceConstructionPlan, SequenceLiteralFamily, TupleConstructionContribution, TupleConstructionLabelEvidence, TupleConstructionResolution,
+        TupleExpansionAdmission,
     };
     use super::*;
     use crate::identity::{BodyId, LocalExpressionId};
@@ -417,17 +415,27 @@ mod tests {
         let mut staged = tuple_resolution(1);
         staged.contributions = Box::new([
             TupleConstructionContribution::Positional {
-                source_range: Default::default(), value_expression: value, value_type: Some(TypeId(1)),
+                source_range: Default::default(),
+                value_expression: value,
+                value_type: Some(TypeId(1)),
             },
             TupleConstructionContribution::Labeled {
                 source_range: Default::default(),
-                label: TupleConstructionLabelEvidence::Exact { symbol: "literal".into(), key_expression: None },
-                value_expression: value, value_type: Some(TypeId(2)),
+                label: TupleConstructionLabelEvidence::Exact {
+                    symbol: "literal".into(),
+                    key_expression: None,
+                },
+                value_expression: value,
+                value_type: Some(TypeId(2)),
             },
             TupleConstructionContribution::Labeled {
                 source_range: Default::default(),
-                label: TupleConstructionLabelEvidence::Exact { symbol: "computed".into(), key_expression: Some(key) },
-                value_expression: value, value_type: Some(TypeId(3)),
+                label: TupleConstructionLabelEvidence::Exact {
+                    symbol: "computed".into(),
+                    key_expression: Some(key),
+                },
+                value_expression: value,
+                value_type: Some(TypeId(3)),
             },
         ]);
         publication.stage_tuple(staged, [owner(1)].into_iter().collect(), &mut tuples);
@@ -454,11 +462,7 @@ mod tests {
         assert!(!publication.has_pending());
 
         publication.register(owner(3), None);
-        publication.stage_tuple(
-            tuple_resolution(3),
-            [owner(3)].into_iter().collect(),
-            &mut tuples,
-        );
+        publication.stage_tuple(tuple_resolution(3), [owner(3)].into_iter().collect(), &mut tuples);
         publication.locally_ready(owner(3), &mut sequences);
         publication.flush_tuples(&mut tuples);
         assert_eq!(tuples.get(&tuple_resolution(3).source_expression).unwrap().result_type, Some(TypeId(0)));

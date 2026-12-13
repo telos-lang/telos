@@ -135,11 +135,7 @@ impl RuntimeConformanceEnvironment {
             let right = supplement.slots.get(index).and_then(Option::as_ref);
             slots.push(match (left, right) {
                 (Some(left), Some(right)) if left == right => Some(left.clone()),
-                (Some(left), Some(right))
-                    if left.method == right.method
-                        && left.route_arms == right.route_arms
-                        && left.selection == right.selection =>
-                {
+                (Some(left), Some(right)) if left.method == right.method && left.route_arms == right.route_arms && left.selection == right.selection => {
                     let type_environment = match (left.type_environment, right.type_environment) {
                         (a, b) if a == b => a,
                         (RuntimeTypeEnvironmentId::EMPTY, b) => b,
@@ -388,7 +384,10 @@ mod tests {
         let (a, b) = merge_fixture();
         let left = RuntimeConformanceEnvironment::new(vec![None, Some(a.clone())]);
         let right = RuntimeConformanceEnvironment::new(vec![None, None, None, Some(b.clone()), None]);
-        assert_eq!(left.merge_checked(&right), Some(RuntimeConformanceEnvironment::new(vec![None, Some(a), None, Some(b), None])));
+        assert_eq!(
+            left.merge_checked(&right),
+            Some(RuntimeConformanceEnvironment::new(vec![None, Some(a), None, Some(b), None]))
+        );
     }
 
     #[test]
@@ -408,8 +407,8 @@ mod tests {
 
     #[test]
     fn runtime_conformance_environment_merge_rejects_different_selection_authority() {
-        use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
         use crate::chunk::ExecutableTraitSelectionTarget;
+        use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
         let (a, _) = merge_fixture();
         let owner = DeclarationId::new(telos_modules::ModuleId::universe_root(), "MergeFixture".into());
         let first = telos_common::selector::Selector::decode("first");
@@ -458,10 +457,7 @@ mod tests {
         projected.conformance_environment = RuntimeConformanceEnvironmentId(9);
         let mut completed = projected.clone();
         completed.type_environment = RuntimeTypeEnvironmentId(8);
-        assert_eq!(
-            single(projected).merge_runtime_completion_checked(&single(completed)),
-            None
-        );
+        assert_eq!(single(projected).merge_runtime_completion_checked(&single(completed)), None);
     }
 
     #[test]

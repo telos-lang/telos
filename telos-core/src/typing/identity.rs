@@ -1419,7 +1419,9 @@ mod tests {
             }
         }
         let union = context.overlay.type_ref(RuntimeOverlayTypeNode::Union(Box::new([base(pool, 3), specials[0]])));
-        let intersection = context.overlay.type_ref(RuntimeOverlayTypeNode::Intersection(Box::new([base(pool, 3), specials[1]])));
+        let intersection = context
+            .overlay
+            .type_ref(RuntimeOverlayTypeNode::Intersection(Box::new([base(pool, 3), specials[1]])));
         assert!(equivalent(&context, &registry, union, base(pool, 3)));
         assert!(equivalent(&context, &registry, intersection, base(pool, 3)));
     }

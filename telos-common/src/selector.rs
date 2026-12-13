@@ -352,10 +352,7 @@ impl SelectorDomain {
     /// Reconstruct the effective operation domain from the independently
     /// authenticated capture contracts, rather than opening lanes merely
     /// because the declaration uses rest syntax.
-    pub fn effective_capture_domain(
-        &self,
-        captures: impl IntoIterator<Item = (RestParameterShape, RestCaptureShape)>,
-    ) -> Option<Self> {
+    pub fn effective_capture_domain(&self, captures: impl IntoIterator<Item = (RestParameterShape, RestCaptureShape)>) -> Option<Self> {
         use RestParameterShape as M;
         let mut pos = None;
         let mut lab = None;
@@ -387,7 +384,9 @@ impl SelectorDomain {
         slots.extend_from_slice(&self.fixed.slots[fixed_pos..]);
         for label in labels {
             let slot = SelectorSlot::Label(label);
-            if slots.contains(&slot) { return None; }
+            if slots.contains(&slot) {
+                return None;
+            }
             slots.push(slot);
         }
         let fixed = Selector::new(self.fixed.base.clone(), self.fixed.kind, slots.into_boxed_slice()).ok()?;

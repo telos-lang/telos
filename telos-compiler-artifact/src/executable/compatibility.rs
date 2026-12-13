@@ -436,7 +436,13 @@ impl ExecutableCompatibilityV1 {
         native_anchors: &[PortableNativeAnchorV1],
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
-        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V30, super::PORTABLE_BYTECODE_ABI_V18)
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V30,
+            super::PORTABLE_BYTECODE_ABI_V18,
+        )
     }
 
     /// Builds schema 31 compatibility for executable case-provenance rows.
@@ -447,7 +453,13 @@ impl ExecutableCompatibilityV1 {
         native_anchors: &[PortableNativeAnchorV1],
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
-        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V31, super::PORTABLE_BYTECODE_ABI_V18)
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V31,
+            super::PORTABLE_BYTECODE_ABI_V18,
+        )
     }
 
     /// Builds schema 32 compatibility for authenticated case-result binding
@@ -458,7 +470,13 @@ impl ExecutableCompatibilityV1 {
         native_anchors: &[PortableNativeAnchorV1],
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
-        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V32, super::PORTABLE_BYTECODE_ABI_V18)
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V32,
+            super::PORTABLE_BYTECODE_ABI_V18,
+        )
     }
 
     /// Builds schema 33 compatibility for certified proxy handler evidence.
@@ -467,7 +485,13 @@ impl ExecutableCompatibilityV1 {
         native_anchors: &[PortableNativeAnchorV1],
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
-        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V33, super::PORTABLE_BYTECODE_ABI_V18)
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V33,
+            super::PORTABLE_BYTECODE_ABI_V18,
+        )
     }
 
     /// Schema 34 adds exact rest callable recipes, not instructions.
@@ -532,6 +556,38 @@ impl ExecutableCompatibilityV1 {
         )
     }
 
+    /// Schema 44 adds checked Tuple `RangeSlice` descriptors carrying exact
+    /// integral Range bound recipe roots without changing portable bytecode ABI 20.
+    pub fn current_v44(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V44,
+            super::PORTABLE_BYTECODE_ABI_V20,
+        )
+    }
+
+    /// Schema 43 tags checked Tuple operations and carries exact Symbol
+    /// key constants without changing portable bytecode ABI 20.
+    pub fn current_v43(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V43,
+            super::PORTABLE_BYTECODE_ABI_V20,
+        )
+    }
+
     /// Checked operation descriptors share the lane-read instruction set.
     pub fn current_v42(
         compilation_profile: CompilationProfileV1,
@@ -539,8 +595,11 @@ impl ExecutableCompatibilityV1 {
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
         Self::current_for_schema(
-            compilation_profile, native_anchors, primordial_roles,
-            super::EXECUTABLE_SCHEMA_V42, super::PORTABLE_BYTECODE_ABI_V20,
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V42,
+            super::PORTABLE_BYTECODE_ABI_V20,
         )
     }
 
@@ -550,8 +609,11 @@ impl ExecutableCompatibilityV1 {
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
         Self::current_for_schema(
-            compilation_profile, native_anchors, primordial_roles,
-            super::EXECUTABLE_SCHEMA_V41, super::PORTABLE_BYTECODE_ABI_V20,
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V41,
+            super::PORTABLE_BYTECODE_ABI_V20,
         )
     }
 
@@ -561,8 +623,11 @@ impl ExecutableCompatibilityV1 {
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
         Self::current_for_schema(
-            compilation_profile, native_anchors, primordial_roles,
-            super::EXECUTABLE_SCHEMA_V40, super::PORTABLE_BYTECODE_ABI_V19,
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V40,
+            super::PORTABLE_BYTECODE_ABI_V19,
         )
     }
 
@@ -572,8 +637,11 @@ impl ExecutableCompatibilityV1 {
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
         Self::current_for_schema(
-            compilation_profile, native_anchors, primordial_roles,
-            super::EXECUTABLE_SCHEMA_V39, super::PORTABLE_BYTECODE_ABI_V19,
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V39,
+            super::PORTABLE_BYTECODE_ABI_V19,
         )
     }
 
@@ -597,7 +665,13 @@ impl ExecutableCompatibilityV1 {
         native_anchors: &[PortableNativeAnchorV1],
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
-        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V29, super::PORTABLE_BYTECODE_ABI_V17)
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V29,
+            super::PORTABLE_BYTECODE_ABI_V17,
+        )
     }
 
     pub fn current_v28(
@@ -605,7 +679,13 @@ impl ExecutableCompatibilityV1 {
         native_anchors: &[PortableNativeAnchorV1],
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
-        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V28, super::PORTABLE_BYTECODE_ABI_V17)
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V28,
+            super::PORTABLE_BYTECODE_ABI_V17,
+        )
     }
 
     fn current_for_schema(

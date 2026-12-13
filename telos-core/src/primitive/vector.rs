@@ -7,13 +7,22 @@ use crate::vm::VM;
 /// Returns the immutable Vector payload length.
 #[inline]
 pub(crate) fn vector_raw_length_kernel(vm: &VM, receiver: Value) -> Option<Value> {
-    receiver.as_obj().and_then(|id| vm.heap.as_vector(id)).map(|v| v.len()).map(|len| Value::int(len as i64))
+    receiver
+        .as_obj()
+        .and_then(|id| vm.heap.as_vector(id))
+        .map(|v| v.len())
+        .map(|len| Value::int(len as i64))
 }
 
 #[telos_native_macros::primitive(Vector, "rawLength", params = [], returns = Int, types = "() -> Int", visibility = internal, effects = pure, runtime_intrinsic = VectorLength)]
 pub fn vector_raw_length(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    vector_raw_length_kernel(vm,*receiver).ok_or_else(|| RuntimeError::Type { expected: "Vector", found: receiver.type_name() }.into())
-
+    vector_raw_length_kernel(vm, *receiver).ok_or_else(|| {
+        RuntimeError::Type {
+            expected: "Vector",
+            found: receiver.type_name(),
+        }
+        .into()
+    })
 }
 
 #[inline]

@@ -356,9 +356,7 @@ impl<V: Clone + Eq> RecordRowSolver<V> {
         #[cfg(feature = "perf-observability")]
         telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::RowSolverNormalizations, 1);
         match term.tail {
-            RecordRowTermTail::Var(variable) if self.substitutions.contains_key(&variable) => {
-                self.normalize_term_with_seen(term, &mut HashSet::new())
-            }
+            RecordRowTermTail::Var(variable) if self.substitutions.contains_key(&variable) => self.normalize_term_with_seen(term, &mut HashSet::new()),
             _ => term.clone(),
         }
     }

@@ -262,11 +262,7 @@ class Compare {
         .callable_analyses
         .values()
         .flat_map(|analysis| analysis.expressions.values())
-        .filter_map(|expression| {
-            source
-                .get(expression.range.start..expression.range.end)
-                .map(|text| (text, expression))
-        })
+        .filter_map(|expression| source.get(expression.range.start..expression.range.end).map(|text| (text, expression)))
         .collect::<Vec<_>>();
     let (_, generic) = operations
         .iter()
@@ -274,15 +270,11 @@ class Compare {
         .expect("generic inequality operation");
     assert_eq!(
         generic.status,
-        telos_semantic::checker::analysis::AnalysisStatus::DynamicBoundary(
-            telos_semantic::types::evidence::DynamicReason::RuntimeReflection
-        )
+        telos_semantic::checker::analysis::AnalysisStatus::DynamicBoundary(telos_semantic::types::evidence::DynamicReason::RuntimeReflection)
     );
     assert_eq!(
         generic.knowledge,
-        telos_semantic::types::evidence::TypeKnowledge::Dynamic(
-            telos_semantic::types::evidence::DynamicReason::RuntimeReflection
-        )
+        telos_semantic::types::evidence::TypeKnowledge::Dynamic(telos_semantic::types::evidence::DynamicReason::RuntimeReflection)
     );
     assert!(generic.case_trait_dispatch.is_none(), "inequality is not Eq-certified");
     assert!(generic.bilateral_dispatch.is_none(), "inequality remains a direct normal selector send");
@@ -293,15 +285,11 @@ class Compare {
         .expect("case-local inequality operation");
     assert_eq!(
         matched.status,
-        telos_semantic::checker::analysis::AnalysisStatus::DynamicBoundary(
-            telos_semantic::types::evidence::DynamicReason::RuntimeReflection
-        )
+        telos_semantic::checker::analysis::AnalysisStatus::DynamicBoundary(telos_semantic::types::evidence::DynamicReason::RuntimeReflection)
     );
     assert_eq!(
         matched.knowledge,
-        telos_semantic::types::evidence::TypeKnowledge::Dynamic(
-            telos_semantic::types::evidence::DynamicReason::RuntimeReflection
-        )
+        telos_semantic::types::evidence::TypeKnowledge::Dynamic(telos_semantic::types::evidence::DynamicReason::RuntimeReflection)
     );
     assert!(matched.case_trait_dispatch.is_none(), "case-local inequality is not Eq-certified");
     assert!(matched.bilateral_dispatch.is_none(), "case-local inequality remains an ordinary selector send");
@@ -317,9 +305,7 @@ class Compare {
         .expect("matched inequality expression");
     assert_eq!(
         match_expression.status,
-        telos_semantic::checker::analysis::AnalysisStatus::DynamicBoundary(
-            telos_semantic::types::evidence::DynamicReason::RuntimeReflection
-        )
+        telos_semantic::checker::analysis::AnalysisStatus::DynamicBoundary(telos_semantic::types::evidence::DynamicReason::RuntimeReflection)
     );
 
     let (_, bottom) = operations
@@ -328,9 +314,7 @@ class Compare {
         .expect("bottom-typed inequality operation");
     assert_eq!(
         bottom.knowledge,
-        telos_semantic::types::evidence::TypeKnowledge::Unknown(
-            telos_semantic::types::evidence::UnknownReason::DynamicMessageSend
-        )
+        telos_semantic::types::evidence::TypeKnowledge::Unknown(telos_semantic::types::evidence::UnknownReason::DynamicMessageSend)
     );
     assert!(bottom.case_trait_dispatch.is_none());
 }
@@ -434,10 +418,10 @@ fn greater(_ comparison: Comparison) -> Bool {
     );
 }
 
-
 #[test]
 fn comparison_recovers_the_case_subject_through_a_generic_call() {
-    let case = analyze_adt(r#"
+    let case = analyze_adt(
+        r#"
 trait OrdLike { >(_ other: Self) -> Bool }
 data Operand<X> { Literal(_ value: X) }
 fn evaluate<X>(_ operand: Operand<X>) -> X {
@@ -453,10 +437,16 @@ class Compare {
         }
     }
 }
-"#);
+"#,
+    );
     case.assert_no_diagnostics();
-    assert!(case.analysis.snapshot.callable_analyses.values()
-        .flat_map(|analysis| analysis.expressions.values())
-        .any(|expression| expression.case_trait_dispatch.is_some()),
-        "generic evaluate must preserve the constructor-opened subject, not erase it");
+    assert!(
+        case.analysis
+            .snapshot
+            .callable_analyses
+            .values()
+            .flat_map(|analysis| analysis.expressions.values())
+            .any(|expression| expression.case_trait_dispatch.is_some()),
+        "generic evaluate must preserve the constructor-opened subject, not erase it"
+    );
 }

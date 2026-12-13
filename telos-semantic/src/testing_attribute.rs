@@ -2072,13 +2072,15 @@ mod tests {
     fn timeout_metadata_accepts_full_positive_u64_range() {
         use crate::identity::{DataComponentId, DataConstructorId, ModuleComponent, ModulePath};
         use crate::static_value::StaticValueStore;
-        let owner = |path: &[&str], name: &str| DeclarationId::new(
-            ModuleId {
-                project: ModuleId::universe_root().project,
-                path: ModulePath::from_components(path.iter().map(|name| ModuleComponent::from_identifier(name).unwrap()).collect::<Vec<_>>()),
-            },
-            name.into(),
-        );
+        let owner = |path: &[&str], name: &str| {
+            DeclarationId::new(
+                ModuleId {
+                    project: ModuleId::universe_root().project,
+                    path: ModulePath::from_components(path.iter().map(|name| ModuleComponent::from_identifier(name).unwrap()).collect::<Vec<_>>()),
+                },
+                name.into(),
+            )
+        };
         let duration_owner = owner(&["time", "duration"], "Duration");
         let metadata_owner = owner(&["registration"], "TestTimeoutMetadata");
         let mut types = TypeStore::new();
@@ -2094,14 +2096,22 @@ mod tests {
             ("18446744073709551616", None),
         ] {
             let nanos = values.intern_int(value.parse::<num_bigint::BigInt>().unwrap());
-            let duration = values.intern_data_reconstructed(
-                duration_owner.clone(), DataConstructorId::new(duration_owner.clone()), duration_type,
-                vec![(DataComponentId::new(duration_owner.clone(), 0), nanos)],
-            ).unwrap();
-            let metadata = values.intern_data_reconstructed(
-                metadata_owner.clone(), DataConstructorId::new(metadata_owner.clone()), metadata_type,
-                vec![(DataComponentId::new(metadata_owner.clone(), 0), duration)],
-            ).unwrap();
+            let duration = values
+                .intern_data_reconstructed(
+                    duration_owner.clone(),
+                    DataConstructorId::new(duration_owner.clone()),
+                    duration_type,
+                    vec![(DataComponentId::new(duration_owner.clone(), 0), nanos)],
+                )
+                .unwrap();
+            let metadata = values
+                .intern_data_reconstructed(
+                    metadata_owner.clone(),
+                    DataConstructorId::new(metadata_owner.clone()),
+                    metadata_type,
+                    vec![(DataComponentId::new(metadata_owner.clone(), 0), duration)],
+                )
+                .unwrap();
             // Exercise conversion only; authorization remains the separate
             // existing timeout_from_metadata_authorized boundary.
             assert_eq!(timeout_from_metadata(&values, metadata), expected, "{value}");

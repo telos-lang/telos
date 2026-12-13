@@ -721,6 +721,11 @@ impl<'vm> Compiler<'vm> {
                 if !spec.is_conditional {
                     self.attach_attribute_chain_plan(compiled.method_obj, Some(&member_lowering.callable));
                     self.emit(Bytecode::Constant(compiled.method_obj_idx), compiled.range);
+                    let route_spec = self
+                        .lowering()
+                        .and_then(|lowering| lowering.effective_route_arms.get(&(target.clone(), member_lowering.callable.clone())))
+                        .cloned();
+                    self.emit_route_arm_marker(route_spec.as_ref(), compiled.method_obj, compiled.method_obj_idx, compiled.range)?;
                     self.emit(Bytecode::Method(compiled.selector_const, compiled.is_class_side), compiled.range);
                     self.emit_member_attribute_attaches(&compiled.attributes, compiled.method_obj_idx, compiled.range)?;
                 }

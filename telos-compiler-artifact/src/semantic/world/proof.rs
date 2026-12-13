@@ -209,9 +209,19 @@ impl Wire for CallableLocalParameterV1 {
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CallableLocalConstraintV1 {
-    Subtype { lower: CallableLocalTypeV1, upper: CallableLocalTypeV1 },
-    Equivalent { left: CallableLocalTypeV1, right: CallableLocalTypeV1 },
-    Conforms { subject: CallableLocalTypeV1, declaration: StableDeclarationRef, arguments: Vec<CallableLocalTypeV1> },
+    Subtype {
+        lower: CallableLocalTypeV1,
+        upper: CallableLocalTypeV1,
+    },
+    Equivalent {
+        left: CallableLocalTypeV1,
+        right: CallableLocalTypeV1,
+    },
+    Conforms {
+        subject: CallableLocalTypeV1,
+        declaration: StableDeclarationRef,
+        arguments: Vec<CallableLocalTypeV1>,
+    },
 }
 
 impl Wire for CallableLocalConstraintV1 {
@@ -231,7 +241,11 @@ impl Wire for CallableLocalConstraintV1 {
                 left.write(out)?;
                 right.write(out)
             }
-            Self::Conforms { subject, declaration, arguments } => {
+            Self::Conforms {
+                subject,
+                declaration,
+                arguments,
+            } => {
                 out.write_u8(2);
                 subject.write(out)?;
                 declaration.write(out)?;
@@ -243,8 +257,14 @@ impl Wire for CallableLocalConstraintV1 {
     fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
         input.nested(|input| {
             Ok(match input.reader.read_u8()? {
-                0 => Self::Subtype { lower: CallableLocalTypeV1::read(input)?, upper: CallableLocalTypeV1::read(input)? },
-                1 => Self::Equivalent { left: CallableLocalTypeV1::read(input)?, right: CallableLocalTypeV1::read(input)? },
+                0 => Self::Subtype {
+                    lower: CallableLocalTypeV1::read(input)?,
+                    upper: CallableLocalTypeV1::read(input)?,
+                },
+                1 => Self::Equivalent {
+                    left: CallableLocalTypeV1::read(input)?,
+                    right: CallableLocalTypeV1::read(input)?,
+                },
                 2 if input.semantic_world_schema.is_none_or(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V46) => Self::Conforms {
                     subject: CallableLocalTypeV1::read(input)?,
                     declaration: StableDeclarationRef::read(input)?,
@@ -883,14 +903,18 @@ fn derive_case_trait_slot(
                 && slot_requirement == requirement
         })
         .ok_or_else(|| invalid("case-trait requirement is absent from the portable evidence layout"))
-        .and_then(|slot| u16::try_from(slot).map(Some).map_err(|_| invalid("case-trait evidence slot exceeds u16 capacity")))
+        .and_then(|slot| {
+            u16::try_from(slot)
+                .map(Some)
+                .map_err(|_| invalid("case-trait evidence slot exceeds u16 capacity"))
+        })
 }
 
 type PortableEvidenceKey = (
-        crate::semantic::aggregates::TypeTermV1,
-        crate::semantic::aggregates::TraitRefV1,
-        CallableRequirementIdentityV1,
-    );
+    crate::semantic::aggregates::TypeTermV1,
+    crate::semantic::aggregates::TraitRefV1,
+    CallableRequirementIdentityV1,
+);
 
 fn portable_generic_evidence_layout<'a>(
     signatures: impl IntoIterator<Item = &'a GenericSignatureV1>,
@@ -932,7 +956,11 @@ fn portable_generic_evidence_layout<'a>(
 pub fn case_evidence_layout_for_test<'a>(
     signatures: impl IntoIterator<Item = &'a GenericSignatureV1>,
     surfaces: &[TraitSurfaceRecordV1],
-) -> Vec<(crate::semantic::aggregates::TypeTermV1, crate::semantic::aggregates::TraitRefV1, CallableRequirementIdentityV1)> {
+) -> Vec<(
+    crate::semantic::aggregates::TypeTermV1,
+    crate::semantic::aggregates::TraitRefV1,
+    CallableRequirementIdentityV1,
+)> {
     portable_generic_evidence_layout(signatures, Some(surfaces), None)
         .expect("local test surfaces")
         .unwrap_or_default()
@@ -1130,11 +1158,7 @@ fn validate_proof_graph_entries(check: &mut ProofValidator<'_>, graph: ProofGrap
                 check.variant(variant)?;
                 let parameter = check.parameter(*parameter)?;
                 if let Some(parameter) = parameter {
-                    let local_variant = world
-                        .structural
-                        .variant_contracts()
-                        .iter()
-                        .find(|row| &row.variant == variant);
+                    let local_variant = world.structural.variant_contracts().iter().find(|row| &row.variant == variant);
                     let constructor_owns_parameter = match local_variant {
                         Some(row) => row
                             .constructor
@@ -1580,7 +1604,11 @@ impl ProofValidator<'_> {
         let (left, right) = match constraint {
             CallableLocalConstraintV1::Subtype { lower, upper } => (lower, upper),
             CallableLocalConstraintV1::Equivalent { left, right } => (left, right),
-            CallableLocalConstraintV1::Conforms { subject, declaration, arguments } => {
+            CallableLocalConstraintV1::Conforms {
+                subject,
+                declaration,
+                arguments,
+            } => {
                 for component in declaration.path.iter().chain(declaration.module.path.iter()) {
                     self.text(component)?;
                 }
@@ -2336,12 +2364,18 @@ mod tests {
         use telos_type_meta::identity::{StableModuleRef, StableProjectRef};
 
         let rigid = CallableLocalTypeV1::Rigid { rigid: 0 };
-        let old = CallableLocalConstraintV1::Equivalent { left: rigid.clone(), right: rigid.clone() };
+        let old = CallableLocalConstraintV1::Equivalent {
+            left: rigid.clone(),
+            right: rigid.clone(),
+        };
         let new = CallableLocalConstraintV1::Conforms {
             subject: rigid.clone(),
             declaration: StableDeclarationRef {
                 module: StableModuleRef {
-                    project: StableProjectRef::Builtin { namespace: "universe".into(), version: "0.1.0".into() },
+                    project: StableProjectRef::Builtin {
+                        namespace: "universe".into(),
+                        version: "0.1.0".into(),
+                    },
                     path: Box::new(["test".into()]),
                 },
                 path: Box::new(["Evidence".into()]),

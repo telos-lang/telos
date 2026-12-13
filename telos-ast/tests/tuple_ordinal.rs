@@ -1,9 +1,18 @@
-use telos_ast::{ast::{Expr, PropertyKey, Statement}, parse_source};
+use telos_ast::{
+    ast::{Expr, PropertyKey, Statement},
+    parse_source,
+};
 
 #[test]
 fn ordinal_chains_preserve_decimal_magnitudes_and_ranges() {
     let parsed = parse_source("t.0.18446744073709551616", 0).unwrap();
-    let Statement::Expr { expr: Expr::GetProperty(outer), .. } = &parsed.statements[0] else { panic!() };
+    let Statement::Expr {
+        expr: Expr::GetProperty(outer),
+        ..
+    } = &parsed.statements[0]
+    else {
+        panic!()
+    };
     assert_eq!(outer.property, PropertyKey::Ordinal("18446744073709551616".into()));
     let span = outer.property_range.unwrap();
     assert_eq!((span.start, span.end), (4, 24));

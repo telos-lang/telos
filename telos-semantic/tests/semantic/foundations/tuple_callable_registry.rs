@@ -10,7 +10,7 @@ use telos_semantic::signature::{CallableParameterSemantic, CallableSemanticSigna
 use telos_semantic::types::evidence::EvidenceStatus;
 use telos_semantic::types::id::KindId;
 use telos_semantic::types::outcome::{CancellationToken, QueryBudget};
-use telos_semantic::types::parameter::{SelfRole, SelfTypeTerm, TypeTerm};
+use telos_semantic::types::parameter::{GenericParameterMode, SelfRole, SelfTypeTerm, TypeParameterData, TypeParameterOwner, TypeTerm};
 use telos_semantic::types::store::{StaticArgument, TupleTypeElement, TypeData, TypeStore};
 use telos_semantic::types::tuple_calculus::{CalculusControl, Observation, Presence};
 use telos_semantic::types::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemberDeclarationId, TypeMemberSelector};
@@ -171,6 +171,129 @@ fn exact_tuple_at_contract_and_lookup_are_not_selector_only() {
 }
 
 #[test]
+fn exact_tuple_get_contract_and_symbol_lookup_are_not_selector_only() {
+    let mut store = TypeStore::new();
+    let tuple_owner = universe_declaration(UniverseKey::Tuple);
+    let symbol_owner = universe_declaration(UniverseKey::Symbol);
+    let option_owner = universe_declaration(UniverseKey::Option);
+    let symbol = store.nominal_type(symbol_owner);
+    let unit = store.unit();
+    let receiver = store.tuple(Box::new([TupleTypeElement::labeled("ready".into(), unit)]));
+    let complete_parameter = store.intern_type_parameter(
+        TypeParameterData::new(TypeParameterOwner::Declaration(tuple_owner.clone()), 0, "Es", KindId::COMPLETE_TYPE_PACK)
+            .with_mode(GenericParameterMode::CompletePack),
+    );
+    let complete = store.intern_with_kind(TypeData::Parameter(complete_parameter), KindId::COMPLETE_TYPE_PACK);
+    let labeled = store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(complete),
+            selector: TypeMemberSelector::named("Labeled"),
+            arguments: Box::new([]),
+            source_declaration: None,
+            viewer: None,
+        },
+        KindId::LABELED_TYPE_PACK,
+    );
+    let empty_positionals = store.type_pack(Box::new([])).unwrap();
+    let labeled_tuple = store.tuple_from_packs(empty_positionals, labeled).unwrap();
+    let element_selector = TypeMemberSelector::named("Element");
+    let payload = store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(labeled_tuple),
+            selector: element_selector.clone(),
+            arguments: Box::new([]),
+            source_declaration: Some(TypeMemberDeclarationId::new(tuple_owner.clone(), element_selector)),
+            viewer: None,
+        },
+        KindId::TYPE,
+    );
+    let option_kind = store.arrow_kind_from_kinds(&[KindId::TYPE], KindId::TYPE);
+    let option_origin = store.nominal_form(option_owner, option_kind);
+    let result = store.apply_type_form(option_origin, &[payload]).unwrap();
+    let selector = Selector::method("get", vec![SelectorSlot::Positional]).unwrap();
+    let callable = CallableId::new(tuple_owner.clone(), selector.clone(), DispatchSide::Instance);
+    let fact = |ty| DeclaredTypeFact::known(TypeTerm::Canonical(ty), DeclaredTypeBasis::SourceAnnotation);
+    let signature = CallableSemanticSignature {
+        callable: callable.clone(),
+        owner: tuple_owner,
+        side: DispatchSide::Instance,
+        selector,
+        generics: None,
+        parameters: Box::new([CallableParameterSemantic::new(
+            CallableParameterId::new(callable.clone(), 0),
+            "label",
+            fact(symbol),
+        )]),
+        declared_return: fact(result),
+        return_validation: ReturnContractValidation::Satisfied(EvidenceStatus::Established),
+        inferred_return: None,
+        source: None,
+        implementation: ImplementationKind::Telos,
+        native_id: None,
+        effects: EffectSpec::Unknown,
+        raises: RaisesSpec::Unknown,
+        flow: ReturnFlowSpec::Value,
+        lifecycle: NativeLifecycleSpec::UNKNOWN,
+        static_call_contract: StaticCallContract::RuntimeOrdinary,
+        is_final: false,
+        is_intrinsic: false,
+    };
+    let contract = tuple_callable_contract(&store, &callable, &signature).expect("canonical get contract");
+    assert_eq!(contract.operation(), CanonicalTupleCallOperation::SafeSymbolLookup);
+
+    let mut budget = QueryBudget::default();
+    let cancellation = CancellationToken::new();
+    let mut control = CalculusControl {
+        budget: &mut budget,
+        cancel: &cancellation,
+        authority: None,
+    };
+    let Observation::Resolved(found) = contract.form_symbol_result(&mut store, receiver, "ready", &mut control).unwrap() else {
+        panic!("fixed labeled lookup must resolve");
+    };
+    assert_eq!(found.payload(), unit);
+    assert_eq!(found.presence(), Presence::Guaranteed);
+    assert!(
+        matches!(found.key(), telos_semantic::core_surface::tuple_calls::TupleLookupKeyValue::Symbol(value)
+        if value.as_ref() == "ready")
+    );
+
+    let Observation::Resolved(missing) = contract.form_symbol_result(&mut store, receiver, "missing", &mut control).unwrap() else {
+        panic!("closed missing label still has an exact safe result");
+    };
+    assert_eq!(missing.payload(), store.never());
+    assert_eq!(missing.presence(), Presence::Impossible);
+
+    let mut wrong = signature.clone();
+    wrong.parameters[0].declared_type = fact(store.nominal_type(universe_declaration(UniverseKey::Int)));
+    wrong.parameters[0].contract = telos_semantic::signature::ParameterContract::Fixed(wrong.parameters[0].declared_type.clone());
+    assert!(tuple_callable_contract(&store, &callable, &wrong).is_none());
+}
+
+#[test]
+fn canonical_tuple_get_source_contract_is_recognized() {
+    let fixture = crate::semantic::support::WorkspaceFixture::new()
+        .module("main", "let value = (ready: true,)\n")
+        .analyze();
+    let callable = CallableId::new(
+        universe_declaration(UniverseKey::Tuple),
+        Selector::method("get", vec![SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Instance,
+    );
+    let snapshot = &fixture.analysis.snapshot;
+    let signature = snapshot.callable_signatures.get(&callable).expect("canonical Tuple get signature");
+    let native = telos_native_surface::find_native_surface(UniverseKey::Tuple, telos_native_meta::NativeDispatch::Instance, "get(_)")
+        .expect("canonical Tuple get native row");
+    assert_eq!(signature.native_id, Some(native.id()));
+    assert_eq!(signature.implementation, ImplementationKind::Native);
+    assert!(signature.source.is_some());
+    assert_eq!(signature.return_validation, ReturnContractValidation::NotApplicable);
+    let contract =
+        tuple_callable_contract(&snapshot.store, &callable, signature).unwrap_or_else(|| panic!("unrecognized canonical Tuple get signature: {signature:?}"));
+    assert_eq!(contract.operation(), CanonicalTupleCallOperation::SafeSymbolLookup);
+}
+
+#[test]
 fn canonical_tuple_at_source_contract_is_recognized() {
     let fixture = crate::semantic::support::WorkspaceFixture::new().module("main", "let value = (1,)\n").analyze();
     let callable = CallableId::new(
@@ -185,7 +308,8 @@ fn canonical_tuple_at_source_contract_is_recognized() {
         "Tuple::Element declaration must be ready"
     );
     let signature = snapshot.callable_signatures.get(&callable).expect("canonical Tuple at signature");
-    let native = telos_native_surface::find_native_surface(UniverseKey::Tuple, telos_native_meta::NativeDispatch::Instance, "at(_)").expect("canonical Tuple at native row");
+    let native = telos_native_surface::find_native_surface(UniverseKey::Tuple, telos_native_meta::NativeDispatch::Instance, "at(_)")
+        .expect("canonical Tuple at native row");
     assert_eq!(signature.native_id, Some(native.id()));
     assert_eq!(signature.implementation, ImplementationKind::Native);
     assert!(signature.source.is_some());
@@ -226,13 +350,14 @@ fn canonical_tuple_at_source_contract_is_recognized() {
 
 #[test]
 fn stable_tuple_g4_prefix_rejects_absent_and_changed_native_declaration() {
+    use std::sync::Arc;
     use telos_semantic::core_surface::tuple_calls::{has_tuple_at_observations, validate_tuple_at_observation_prefix};
     use telos_semantic::signature::CallableSignatureTable;
-    use std::sync::Arc;
     let module = telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(vec![
         telos_modules::ModuleComponent::from_identifier("tuple_at_prefix_test").unwrap(),
     ]));
-    let source: Arc<str> = Arc::from(r#"
+    let source: Arc<str> = Arc::from(
+        r#"
 const key: Int = 0
 class Probe {
     Self.read(_ t: (Int, *: String, ready: Bool), _ index: Int) -> Unit {
@@ -242,11 +367,16 @@ class Probe {
         let runtime = t.at(index)
     }
 }
-"#);
+"#,
+    );
     let parsed = telos_ast::parse_source(&source, 0).unwrap();
     let analysis = telos_semantic::workspace::try_analyze_single_module_with_request(
-        module, source, Arc::new(parsed), telos_semantic::request::SemanticProductRequest::canonical_compiler_image(),
-    ).unwrap();
+        module,
+        source,
+        Arc::new(parsed),
+        telos_semantic::request::SemanticProductRequest::canonical_compiler_image(),
+    )
+    .unwrap();
     let snapshot = &analysis.snapshot;
     assert!(!snapshot.has_errors(), "{:?}", snapshot.diagnostics);
     assert!(has_tuple_at_observations(snapshot));
@@ -254,8 +384,11 @@ class Probe {
         validate_tuple_at_observation_prefix(snapshot, prefix, &mut QueryBudget::new(1_000_000), &CancellationToken::new())
     };
     validate(snapshot).expect("source observations agree with current prefix");
-    let callable = CallableId::new(universe_declaration(UniverseKey::Tuple),
-        Selector::method("at", vec![SelectorSlot::Positional]).unwrap(), DispatchSide::Instance);
+    let callable = CallableId::new(
+        universe_declaration(UniverseKey::Tuple),
+        Selector::method("at", vec![SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Instance,
+    );
     let signature = snapshot.callable_signatures.get(&callable).unwrap();
     for mutation in 0..3 {
         let mut hostile = (**snapshot).clone();

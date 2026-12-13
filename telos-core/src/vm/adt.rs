@@ -1242,13 +1242,18 @@ let second = Build.forwarded(Second(6))
         assert_eq!(vm.runtime_variant_of(first), vm.runtime_variant_of(second));
         assert_eq!(vm.runtime_sum_specialization_of(first), vm.runtime_sum_specialization_of(second));
         let evidence = |vm: &VM, value: Value| {
-            let Object::AdtCase(case) = vm.heap.get(value.as_obj().unwrap()) else { panic!("expected a heap case") };
+            let Object::AdtCase(case) = vm.heap.get(value.as_obj().unwrap()) else {
+                panic!("expected a heap case")
+            };
             case.conformance_environment
         };
         let first_evidence = evidence(&vm, first);
         let second_evidence = evidence(&vm, second);
         let first_target = vm.runtime_conformance_environments.target(first_evidence, 0).expect("first checked witness");
-        let second_target = vm.runtime_conformance_environments.target(second_evidence, 0).expect("forwarded checked witness");
+        let second_target = vm
+            .runtime_conformance_environments
+            .target(second_evidence, 0)
+            .expect("forwarded checked witness");
         assert_ne!(first_evidence, second_evidence);
         assert_ne!(first_target, second_target);
         vm.stack.extend([first, second]);

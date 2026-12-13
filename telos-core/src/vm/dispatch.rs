@@ -2797,11 +2797,22 @@ impl VM {
             (selector_sym, base_sym, kind, family_gateway, std::borrow::Cow::Owned(layout), send_site)
         };
         let layout = layout_owned.as_ref();
-        let checked_tuple_at = send_site.as_ref().and_then(|site| site.tuple_at()).is_some();
-        if checked_tuple_at && (arity != 1 || self.resolve_symbol(selector_sym) != "at(_)" || family_gateway.is_some()) {
-            return Err(RuntimeError::Internal("checked Tuple at site has an invalid invocation shape".into()).into());
+        let checked_tuple_operation = send_site.as_ref().and_then(|site| site.tuple_at_ref()).map(|checked| checked.operation);
+        if let Some(operation) = checked_tuple_operation {
+            let expected_selector = operation.expected_selector();
+            let allowed_gateway = matches!(
+                (operation, family_gateway),
+                (
+                    crate::primitive::tuple::TupleCheckedOperation::RaisingInteger
+                        | crate::primitive::tuple::TupleCheckedOperation::RaisingSymbol
+                        | crate::primitive::tuple::TupleCheckedOperation::RangeSlice,
+                    Some(crate::chunk::PreparedFamilyGateway::SubscriptGet),
+                )
+            );
+            if arity != 1 || self.resolve_symbol(selector_sym) != expected_selector || (family_gateway.is_some() && !allowed_gateway) {
+                return Err(RuntimeError::Internal("checked Tuple operation site has an invalid invocation shape".into()).into());
+            }
         }
-
 
         if matches!(family_gateway, Some(crate::chunk::PreparedFamilyGateway::CallMethod))
             && let Some(id) = receiver.as_obj()
@@ -2874,23 +2885,64 @@ impl VM {
         // A certified Tuple result cannot be supplied by a route, rest method,
         // DNU handler or attributed replacement. Resolve in the captured world
         // before entering any ordinary fallback path.
-        if checked_tuple_at {
-            let binding = dispatch_world.world().lookup_method(&self.heap, receiver_class, selector_sym)
-                .ok_or_else(|| RuntimeError::Internal("checked Tuple at site has no exact native binding".into()))?;
-            let super::dispatch_world::WorldMethodBinding::Direct(method) = &binding else {
-                return Err(RuntimeError::Internal("checked Tuple at site selected a non-direct binding".into()).into());
+        if let Some(operation) = checked_tuple_operation {
+            let binding = dispatch_world
+                .world()
+                .lookup_method(&self.heap, receiver_class, selector_sym)
+                .ok_or_else(|| RuntimeError::Internal("checked Tuple operation site has no exact native binding".into()))?;
+            let method = match (operation, &binding) {
+                (
+                    crate::primitive::tuple::TupleCheckedOperation::RaisingInteger
+                    | crate::primitive::tuple::TupleCheckedOperation::RaisingSymbol
+                    | crate::primitive::tuple::TupleCheckedOperation::RangeSlice,
+                    super::dispatch_world::WorldMethodBinding::Route { arms, .. },
+                ) => arms
+                    .iter()
+                    .flatten()
+                    .copied()
+                    .find(|&arm| crate::primitive::tuple::is_checked_tuple_lookup_native_method(self, arm, operation))
+                    .ok_or_else(|| RuntimeError::Internal("checked Tuple operation site has no exact native arm".into()))?,
+                (_, super::dispatch_world::WorldMethodBinding::Direct(bound)) => match (operation, self.heap.method(*bound).route.as_deref()) {
+                    (
+                        crate::primitive::tuple::TupleCheckedOperation::RaisingInteger
+                        | crate::primitive::tuple::TupleCheckedOperation::RaisingSymbol
+                        | crate::primitive::tuple::TupleCheckedOperation::RangeSlice,
+                        Some(crate::method::MethodRoute::Head { arms }),
+                    ) => arms
+                        .iter()
+                        .flatten()
+                        .copied()
+                        .find(|&arm| crate::primitive::tuple::is_checked_tuple_lookup_native_method(self, arm, operation))
+                        .ok_or_else(|| RuntimeError::Internal("checked Tuple operation site has no exact native arm".into()))?,
+                    _ => *bound,
+                },
+                _ => {
+                    return Err(RuntimeError::Internal("checked Tuple operation site selected a non-direct binding".into()).into());
+                }
             };
-            let method = *method;
-            if !crate::primitive::tuple::is_tuple_at_native_method(self, method) || self.heap.method(method).attribute_chain.is_some() {
-                return Err(RuntimeError::Internal("checked Tuple at site selected an unauthorized binding".into()).into());
+            let authorized = crate::primitive::tuple::is_checked_tuple_lookup_native_method(self, method, operation);
+            if !authorized || self.heap.method(method).attribute_chain.is_some() {
+                return Err(RuntimeError::Internal("checked Tuple operation site selected an unauthorized binding".into()).into());
             }
             if let Some(recipe) = call_environment {
                 self.validate_specialized_call(recipe, method)?;
             }
             return self.call_selected_method_at_site(
-                &receiver, method, arity, selector_sym, Some(layout.clone()), source_range,
-                caller_authority, type_environment, conformance_environment, send_site,
-                Some(super::send::SelectedSend { binding: &binding, world: Some(&dispatch_world) }),
+                &receiver,
+                method,
+                arity,
+                selector_sym,
+                Some(layout.clone()),
+                source_range,
+                caller_authority,
+                type_environment,
+                conformance_environment,
+                send_site,
+                Some(super::send::SelectedSend {
+                    binding: &binding,
+                    world: Some(&dispatch_world),
+                    specialized_call: None,
+                }),
             );
         }
 
@@ -2960,7 +3012,9 @@ impl VM {
                     version: dispatch_world.generation(),
                 }));
             }
-            if let Some(recipe) = call_environment {
+            if let Some(recipe) = call_environment
+                && !matches!(self.heap.method(selected).kind, MethodKind::RouteHead)
+            {
                 self.validate_specialized_call(recipe, selected)?;
             }
             self.call_selected_method_at_site(
@@ -2977,6 +3031,7 @@ impl VM {
                 Some(super::send::SelectedSend {
                     binding: &binding,
                     world: Some(&dispatch_world),
+                    specialized_call: call_environment,
                 }),
             )?;
             return Ok(());
@@ -3096,16 +3151,27 @@ impl VM {
         let selected_selector = self.resolve_symbol(self.heap.method(method).signature.selector);
         // A rest declaration legitimately serves a fixed-arity call site: its
         // declared selector (`f(_,_,***)`) differs from the caller's (`f(_,_)`).
-        // Dispatch already proved admission, so only exact declarations need
-        // selector identity.
+        // A typed-route arm likewise installs under the shared entry selector,
+        // while its canonical callable identity carries the arm-local suffix.
+        // Route arms therefore skip only this spelling precheck; their exact
+        // callable metadata is mandatory and checked below.
         let selected_is_rest = self.heap.method(method).signature.rest.is_some();
-        if !selected_is_rest && selected_selector != recipe.callable.selector.as_ref() {
+        let recipe_arm_entry = telos_semantic::identity::split_source_callable_selector(recipe.callable.selector.as_ref())
+            .filter(|(_, local)| !local.is_primary())
+            .map(|(selector, _)| selector);
+        let selector_matches = selected_selector == recipe.callable.selector.as_ref() || recipe_arm_entry.is_some_and(|entry| selected_selector == entry);
+        if !selected_is_rest && !selector_matches {
             return Err(RuntimeError::Internal(format!(
                 "specialized call selected `{selected_selector}` for `{}`",
                 recipe.callable.selector
             )));
         }
         let Some(call_ref) = self.typing_registry.method_semantics.get(method) else {
+            if recipe_arm_entry.is_some() {
+                return Err(RuntimeError::Internal(
+                    "specialized typed-route arm has no exact canonical callable metadata".into(),
+                ));
+            }
             // A generated stub authenticates specialized calls only through
             // certified source callable binders derived from `S`, never by
             // selector match or builtin fallback.
@@ -3149,7 +3215,17 @@ impl VM {
                     && declaration.module.path.iter().map(|segment| segment.as_ref()).eq(["callable", "function"])
                     && declaration.path.iter().map(|segment| segment.as_ref()).eq(["Function"])
             });
-        if actual.callable != recipe.callable && !is_function_call_trampoline {
+        let is_route_arm_of_entry = matches!(self.heap.method(method).route.as_deref(), Some(crate::method::MethodRoute::Arm(_)))
+            && !recipe.callable.selector.contains('\u{1f}')
+            && actual.callable.owner == recipe.callable.owner
+            && actual.callable.side == recipe.callable.side
+            && actual.callable.selector.strip_prefix(recipe.callable.selector.as_ref()).is_some_and(|rest| {
+                rest.is_empty()
+                    || rest
+                        .strip_prefix('\u{1f}')
+                        .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+            });
+        if actual.callable != recipe.callable && !is_function_call_trampoline && !is_route_arm_of_entry {
             return Err(RuntimeError::Internal(format!(
                 "specialized call canonical callable identity mismatch: metadata {:?} vs recipe {:?}",
                 actual.callable, recipe.callable
@@ -4589,6 +4665,7 @@ impl VM {
                             Some(super::send::SelectedSend {
                                 binding: &binding,
                                 world: Some(&dispatch_world),
+                                specialized_call: None,
                             }),
                         )?;
                         if self.frames.len() > frames_before {
@@ -5129,6 +5206,7 @@ impl VM {
                                     Some(super::send::SelectedSend {
                                         binding: &binding,
                                         world: Some(&dispatch_world),
+                                        specialized_call: None,
                                     }),
                                 );
                                 self.native_candidate_boundary = None;
@@ -5511,7 +5589,8 @@ impl VM {
                     } else {
                         (index < positionals).then_some(index)
                     };
-                    let value = absolute.and_then(|index| tuple.get(index))
+                    let value = absolute
+                        .and_then(|index| tuple.get(index))
                         .ok_or_else(|| crate::error::RuntimeError::Internal("Tuple projection outside visible lane".into()))?;
                     self.stack.push(value);
                 }

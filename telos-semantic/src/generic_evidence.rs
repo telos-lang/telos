@@ -325,8 +325,7 @@ fn hash_generic_constraints(constraints: &[GenericConstraint]) -> u64 {
         return 0;
     }
     #[cfg(feature = "perf-observability")]
-    telos_observability::PerfContext::current_thread()
-        .record_counter(telos_observability::PerfCounter::RelationHitAssumptionHashes, 1);
+    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::RelationHitAssumptionHashes, 1);
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     constraints.hash(&mut hasher);
     hasher.finish()
@@ -1368,8 +1367,13 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                     }
                     let same_subject = assumed_key.subject == key.subject || env.are_equivalent(&assumed_key.subject, &key.subject).is_proven();
                     if same_subject
-                        && crate::traits::instantiated_supertrait_closure_observed(surfaces, &assumed_key.trait_ref, store, context.contextual_reads.as_mut().map(|reads| &mut reads.trait_surfaces))
-                            .is_some_and(|supertraits| supertraits.iter().any(|supertrait| supertrait == &key.trait_ref))
+                        && crate::traits::instantiated_supertrait_closure_observed(
+                            surfaces,
+                            &assumed_key.trait_ref,
+                            store,
+                            context.contextual_reads.as_mut().map(|reads| &mut reads.trait_surfaces),
+                        )
+                        .is_some_and(|supertraits| supertraits.iter().any(|supertrait| supertrait == &key.trait_ref))
                     {
                         return GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(assumed_evidence.clone()));
                     }
@@ -1508,7 +1512,12 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
         ) {
             if surfaces.contains(&key.trait_ref.declaration) {
                 if let Some(store) = context.store.as_deref_mut() {
-                    let matches = index.query_exact_observed(store, target_type, &key.trait_ref, context.contextual_reads.as_mut().map(|reads| &mut reads.discovery));
+                    let matches = index.query_exact_observed(
+                        store,
+                        target_type,
+                        &key.trait_ref,
+                        context.contextual_reads.as_mut().map(|reads| &mut reads.discovery),
+                    );
                     match matches.len() {
                         0 => {
                             // No head names this trait: a conformance to a
@@ -1520,8 +1529,13 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                 if head.exact_trait_ref.declaration == key.trait_ref.declaration || child_refs.contains(&head.exact_trait_ref) {
                                     continue;
                                 }
-                                let implies = crate::traits::instantiated_supertrait_closure_observed(surfaces, &head.exact_trait_ref, store, context.contextual_reads.as_mut().map(|reads| &mut reads.trait_surfaces))
-                                    .is_some_and(|closure| closure.contains(&key.trait_ref));
+                                let implies = crate::traits::instantiated_supertrait_closure_observed(
+                                    surfaces,
+                                    &head.exact_trait_ref,
+                                    store,
+                                    context.contextual_reads.as_mut().map(|reads| &mut reads.trait_surfaces),
+                                )
+                                .is_some_and(|closure| closure.contains(&key.trait_ref));
                                 if implies {
                                     child_refs.push(head.exact_trait_ref.clone());
                                 }

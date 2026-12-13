@@ -358,12 +358,11 @@ fn materialize_type_inner(
                 .map(|&elem| materialize_type_inner(store, elem, instantiation, row_mode, visiting_rows))
                 .collect::<Result<Vec<_>, TypeMaterializationError>>()?;
             let remainder = match remainder {
-                AnonymousTupleRemainder::Typed(t) => AnonymousTupleRemainder::Typed(
-                    materialize_type_inner(store, t, instantiation, row_mode, visiting_rows)?
-                ),
+                AnonymousTupleRemainder::Typed(t) => AnonymousTupleRemainder::Typed(materialize_type_inner(store, t, instantiation, row_mode, visiting_rows)?),
                 remainder => remainder,
             };
-            store.open_type_pack(fixed.into_boxed_slice(), remainder)
+            store
+                .open_type_pack(fixed.into_boxed_slice(), remainder)
                 .map_err(|_| TypeMaterializationError::TypeApplication)
         }
         TypeData::LabeledTypePack(elements) => {
@@ -391,12 +390,11 @@ fn materialize_type_inner(
                 })
                 .collect::<Result<Vec<_>, TypeMaterializationError>>()?;
             let remainder = match remainder {
-                AnonymousTupleRemainder::Typed(t) => AnonymousTupleRemainder::Typed(
-                    materialize_type_inner(store, t, instantiation, row_mode, visiting_rows)?
-                ),
+                AnonymousTupleRemainder::Typed(t) => AnonymousTupleRemainder::Typed(materialize_type_inner(store, t, instantiation, row_mode, visiting_rows)?),
                 remainder => remainder,
             };
-            store.open_labeled_type_pack(fixed.into_boxed_slice(), remainder)
+            store
+                .open_labeled_type_pack(fixed.into_boxed_slice(), remainder)
                 .map_err(|_| TypeMaterializationError::TypeApplication)
         }
         TypeData::Pack(pack) => {

@@ -29,7 +29,11 @@ pub fn attribute_section_schema(bytes: &[u8]) -> Result<u32, ArtifactError> {
     let mut reader = BinaryReader::new(bytes);
     let schema = reader.read_u32()?;
     if !matches!(schema, ATTRIBUTE_SECTION_SCHEMA_V1 | ATTRIBUTE_SECTION_SCHEMA_V2) {
-        return Err(crate::ContainerError::UnsupportedSectionSchema { section: crate::SectionKind::Attributes, schema }.into());
+        return Err(crate::ContainerError::UnsupportedSectionSchema {
+            section: crate::SectionKind::Attributes,
+            schema,
+        }
+        .into());
     }
     Ok(schema)
 }
@@ -641,8 +645,12 @@ impl AttributeArtifactSectionV1 {
     }
 
     pub fn schema_version(&self) -> u32 {
-        if self.executable.as_ref().is_some_and(|exec| exec.semantic_pool.type_recipes.iter().any(|recipe|
-            matches!(recipe, crate::executable::semantic::PortableTypeRecipeV1::OpenTuple { .. }))) {
+        if self.executable.as_ref().is_some_and(|exec| {
+            exec.semantic_pool
+                .type_recipes
+                .iter()
+                .any(|recipe| matches!(recipe, crate::executable::semantic::PortableTypeRecipeV1::OpenTuple { .. }))
+        }) {
             ATTRIBUTE_SECTION_SCHEMA_V2
         } else {
             ATTRIBUTE_SECTION_SCHEMA_V1

@@ -433,11 +433,7 @@ impl Chunk {
     /// Materializes checked-entry opt.proof.guaranteed-representation-proofs zero-guards for unary sites whose
     /// operand is an immutable entry local whose declared entry-slot domain
     /// independently matches the site's `Guaranteed(CanonicalDomain)` shape.
-    pub(crate) fn materialize_runtime_intrinsic_entry_guards(
-        &mut self,
-        entry_slots: usize,
-        entry_domain_evidence: &[Option<RuntimeIntrinsicFastShape>],
-    ) {
+    pub(crate) fn materialize_runtime_intrinsic_entry_guards(&mut self, entry_slots: usize, entry_domain_evidence: &[Option<RuntimeIntrinsicFastShape>]) {
         use crate::bytecode::Bytecode;
         use telos_common::runtime_intrinsic::RuntimeRepresentationGuaranteeBasis;
 
@@ -939,7 +935,11 @@ impl VM {
                 RuntimeIntrinsicFastShape::Bool => (value.as_raw_bool().is_some(), "Bool"),
                 RuntimeIntrinsicFastShape::Char => (value.as_raw_char().is_some(), "Char"),
                 _ => {
-                    return Err(RuntimeError::Internal(format!("unsupported opt.proof.guaranteed-representation-proofs entry-guard shape {:?}", guard.shape)).into());
+                    return Err(RuntimeError::Internal(format!(
+                        "unsupported opt.proof.guaranteed-representation-proofs entry-guard shape {:?}",
+                        guard.shape
+                    ))
+                    .into());
                 }
             };
             if !ok {
@@ -1387,7 +1387,10 @@ impl VM {
                     RuntimeIntrinsicExecutor::FloatIsInfinite => Value::bool(value.is_infinite()),
                     RuntimeIntrinsicExecutor::FloatAbs => crate::primitive::float::float_abs_kernel(value),
                     _ => {
-                        return Err(RuntimeError::Internal(format!("opt.proof.guaranteed-representation-proofs Float entry proof attached to non-unary-Float executor {executor:?}")).into());
+                        return Err(RuntimeError::Internal(format!(
+                            "opt.proof.guaranteed-representation-proofs Float entry proof attached to non-unary-Float executor {executor:?}"
+                        ))
+                        .into());
                     }
                 }
             }
@@ -1396,7 +1399,10 @@ impl VM {
                 match executor {
                     RuntimeIntrinsicExecutor::BoolNot => Value::bool(!value),
                     _ => {
-                        return Err(RuntimeError::Internal(format!("opt.proof.guaranteed-representation-proofs Bool entry proof attached to non-Bool executor {executor:?}")).into());
+                        return Err(RuntimeError::Internal(format!(
+                            "opt.proof.guaranteed-representation-proofs Bool entry proof attached to non-Bool executor {executor:?}"
+                        ))
+                        .into());
                     }
                 }
             }
@@ -1416,12 +1422,18 @@ impl VM {
                     RuntimeIntrinsicExecutor::CharIsControl => Value::bool(value.is_control()),
                     RuntimeIntrinsicExecutor::CharHash => Value::int(value as u32 as i64),
                     _ => {
-                        return Err(RuntimeError::Internal(format!("opt.proof.guaranteed-representation-proofs Char entry proof attached to non-Char executor {executor:?}")).into());
+                        return Err(RuntimeError::Internal(format!(
+                            "opt.proof.guaranteed-representation-proofs Char entry proof attached to non-Char executor {executor:?}"
+                        ))
+                        .into());
                     }
                 }
             }
             _ => {
-                return Err(RuntimeError::Internal(format!("opt.proof.guaranteed-representation-proofs unchecked extraction does not support shape {shape:?}")).into());
+                return Err(RuntimeError::Internal(format!(
+                    "opt.proof.guaranteed-representation-proofs unchecked extraction does not support shape {shape:?}"
+                ))
+                .into());
             }
         };
         Ok(result)
@@ -1437,7 +1449,10 @@ impl VM {
                     RuntimeIntrinsicExecutor::FloatIsNaN => value.is_nan(),
                     RuntimeIntrinsicExecutor::FloatIsInfinite => value.is_infinite(),
                     _ => {
-                        return Err(RuntimeError::Internal(format!("opt.proof.guaranteed-representation-proofs Float branch proof attached to non-predicate executor {executor:?}")).into());
+                        return Err(RuntimeError::Internal(format!(
+                            "opt.proof.guaranteed-representation-proofs Float branch proof attached to non-predicate executor {executor:?}"
+                        ))
+                        .into());
                     }
                 }
             }
@@ -1446,7 +1461,10 @@ impl VM {
                 match executor {
                     RuntimeIntrinsicExecutor::BoolNot => !value,
                     _ => {
-                        return Err(RuntimeError::Internal(format!("opt.proof.guaranteed-representation-proofs Bool branch proof attached to non-predicate executor {executor:?}")).into());
+                        return Err(RuntimeError::Internal(format!(
+                            "opt.proof.guaranteed-representation-proofs Bool branch proof attached to non-predicate executor {executor:?}"
+                        ))
+                        .into());
                     }
                 }
             }
@@ -1463,12 +1481,18 @@ impl VM {
                     RuntimeIntrinsicExecutor::CharIsWhitespace => value.is_whitespace(),
                     RuntimeIntrinsicExecutor::CharIsControl => value.is_control(),
                     _ => {
-                        return Err(RuntimeError::Internal(format!("opt.proof.guaranteed-representation-proofs Char branch proof attached to non-predicate executor {executor:?}")).into());
+                        return Err(RuntimeError::Internal(format!(
+                            "opt.proof.guaranteed-representation-proofs Char branch proof attached to non-predicate executor {executor:?}"
+                        ))
+                        .into());
                     }
                 }
             }
             _ => {
-                return Err(RuntimeError::Internal(format!("opt.proof.guaranteed-representation-proofs unchecked predicate extraction does not support shape {shape:?}")).into());
+                return Err(RuntimeError::Internal(format!(
+                    "opt.proof.guaranteed-representation-proofs unchecked predicate extraction does not support shape {shape:?}"
+                ))
+                .into());
             }
         };
         Ok(result)
@@ -2217,7 +2241,9 @@ mod tests {
         ] {
             chunk.add_instruction(instruction, SourceRange::default());
         }
-        chunk.materialize_runtime_intrinsics().expect("materialize opt.bytecode.runtime-input-quickening plan");
+        chunk
+            .materialize_runtime_intrinsics()
+            .expect("materialize opt.bytecode.runtime-input-quickening plan");
         assert_eq!(
             chunk.intrinsic_transform_plan_at(0).and_then(|plan| plan.input),
             Some(IntrinsicProducerPlan::BinaryLocalLocal(0, 1))
@@ -2256,7 +2282,9 @@ mod tests {
         ] {
             chunk.add_instruction(instruction, SourceRange::default());
         }
-        chunk.materialize_runtime_intrinsics().expect("materialize mixed opt.bytecode.runtime-input-quickening plan");
+        chunk
+            .materialize_runtime_intrinsics()
+            .expect("materialize mixed opt.bytecode.runtime-input-quickening plan");
         let plan = chunk.intrinsic_transform_plan_at(0).expect("mixed producer plan");
         assert_eq!(
             plan.input,
@@ -2290,7 +2318,9 @@ mod tests {
         ] {
             chunk.add_instruction(instruction, SourceRange::default());
         }
-        chunk.materialize_runtime_intrinsics().expect("materialize unary opt.bytecode.runtime-input-quickening plan");
+        chunk
+            .materialize_runtime_intrinsics()
+            .expect("materialize unary opt.bytecode.runtime-input-quickening plan");
         assert_eq!(
             chunk.intrinsic_transform_plan_at(0).and_then(|plan| plan.input),
             Some(IntrinsicProducerPlan::UnaryLocal(0))
@@ -2444,7 +2474,9 @@ mod tests {
         ] {
             chunk.add_instruction(instruction, SourceRange::default());
         }
-        chunk.materialize_runtime_intrinsics().expect("materialize opt.bytecode.predicate-branch-fusion plan");
+        chunk
+            .materialize_runtime_intrinsics()
+            .expect("materialize opt.bytecode.predicate-branch-fusion plan");
 
         let expected_head = if use_locals { 0 } else { 2 };
         let plan = chunk.intrinsic_transform_plan_at(expected_head).expect("fused predicate plan");
@@ -2484,7 +2516,9 @@ mod tests {
         ] {
             chunk.add_instruction(instruction, SourceRange::default());
         }
-        chunk.materialize_runtime_intrinsics().expect("materialize Float opt.bytecode.predicate-branch-fusion plan");
+        chunk
+            .materialize_runtime_intrinsics()
+            .expect("materialize Float opt.bytecode.predicate-branch-fusion plan");
         chunk
     }
 

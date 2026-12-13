@@ -134,7 +134,10 @@ impl ImportedQueryProducts {
                     dependents.entry(&dep_item.key).or_default().push(&item.key);
                 } else {
                     let Some(aggregate_fingerprint) = aggregate_evidence.get(dep_key) else {
-                        return Err(invalid(format!("artifact query product {:?} depends on unimported key {:?}", item.key, dep_key)));
+                        return Err(invalid(format!(
+                            "artifact query product {:?} depends on unimported key {:?}",
+                            item.key, dep_key
+                        )));
                     };
                     if aggregate_fingerprint != observed_fingerprint {
                         return Err(invalid(format!(
@@ -395,7 +398,10 @@ pub(crate) fn reconstruct_structural_query_products(
                 .iter()
                 .any(|(aggregate_key, fingerprint)| aggregate_key == dependency && fingerprint == observed)
             {
-                return Err(invalid(format!("artifact query product {:?} depends on unimported key {dependency:?}", item.key)));
+                return Err(invalid(format!(
+                    "artifact query product {:?} depends on unimported key {dependency:?}",
+                    item.key
+                )));
             }
         }
     }

@@ -728,7 +728,12 @@ fn test_v1_fixture_decodes_and_validates_under_v2_decoder() {
     let limits = ValidationLimits::default();
     // The old wire format is still readable, but old nominal fingerprint
     // authority must never be admitted as the current semantic model.
-    assert!(decode_metadata_json(fixture_str, &limits).unwrap_err().to_string().contains("unsupported semantic model version"));
+    assert!(
+        decode_metadata_json(fixture_str, &limits)
+            .unwrap_err()
+            .to_string()
+            .contains("unsupported semantic model version")
+    );
     let mut fixture: serde_json::Value = serde_json::from_str(fixture_str).unwrap();
     fixture["header"]["semantic_model_version"] = serde_json::json!(SEMANTIC_MODEL_VERSION);
     // This fixture contains only Unit and Record, whose wire representation
@@ -2113,7 +2118,9 @@ fn canonical_callable_rest_mode_schema_23_is_exact_and_legacy_is_not_authority()
         let mut budget = telos_type_meta::allocation::AllocationBudget::new(8 * 1024 * 1024);
         let budgeted = telos_type_meta::encode::decode_metadata_json_with_allocation_budget(&encoded, &limits, None, &mut budget).unwrap();
         assert_eq!(decoded, budgeted);
-        let TypeNode::Callable(callable) = &decoded.types[1].form else { panic!("expected callable"); };
+        let TypeNode::Callable(callable) = &decoded.types[1].form else {
+            panic!("expected callable");
+        };
         assert_eq!(callable.parameters[0].exact_rest_mode(), Some(mode));
         assert!(validate_metadata_bundle(&make(22, true, Some(mode)), &limits).is_err());
         assert!(validate_metadata_bundle(&make(23, false, Some(mode)), &limits).is_err());
@@ -2125,7 +2132,9 @@ fn canonical_callable_rest_mode_schema_23_is_exact_and_legacy_is_not_authority()
     let legacy = make(22, true, None);
     let legacy_json = encode_metadata_json(&legacy).unwrap();
     let legacy = decode_metadata_json(&legacy_json, &limits).unwrap();
-    let TypeNode::Callable(callable) = &legacy.types[1].form else { panic!("expected callable"); };
+    let TypeNode::Callable(callable) = &legacy.types[1].form else {
+        panic!("expected callable");
+    };
     assert_eq!(callable.parameters[0].exact_rest_mode(), None);
     assert!(validate_metadata_bundle(&make(23, false, None), &limits).is_ok());
 }
@@ -2137,16 +2146,38 @@ fn stable_tuple_metadata_rejects_malformed_base_and_scoped_topology() {
     let limits = ValidationLimits::default();
     let mut base = sample_bundle(10, true);
     base.kinds = Box::new([
-        KindNodeEntry { node: KindNode::Type, structural_fingerprint: Fingerprint128::ZERO },
-        KindNodeEntry { node: KindNode::TypePack, structural_fingerprint: Fingerprint128::ZERO },
+        KindNodeEntry {
+            node: KindNode::Type,
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        KindNodeEntry {
+            node: KindNode::TypePack,
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
     ]);
     base.types = Box::new([
-        TypeNodeEntry { kind: KindNodeId(0), form: TypeNode::Unit, structural_fingerprint: Fingerprint128::ZERO },
-        TypeNodeEntry { kind: KindNodeId(1), form: TypeNode::TypePack(Box::new([])), structural_fingerprint: Fingerprint128::ZERO },
+        TypeNodeEntry {
+            kind: KindNodeId(0),
+            form: TypeNode::Unit,
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        TypeNodeEntry {
+            kind: KindNodeId(1),
+            form: TypeNode::TypePack(Box::new([])),
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
     ]);
     base.scoped_types = Box::new([
-        ScopedTypeNodeEntry { kind: KindNodeId(0), form: ScopedTypeNode::Free(TypeNodeId(0)), structural_fingerprint: Fingerprint128::ZERO },
-        ScopedTypeNodeEntry { kind: KindNodeId(1), form: ScopedTypeNode::Free(TypeNodeId(1)), structural_fingerprint: Fingerprint128::ZERO },
+        ScopedTypeNodeEntry {
+            kind: KindNodeId(0),
+            form: ScopedTypeNode::Free(TypeNodeId(0)),
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        ScopedTypeNodeEntry {
+            kind: KindNodeId(1),
+            form: ScopedTypeNode::Free(TypeNodeId(1)),
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
     ]);
     let cases = [
         ("valid order", vec![(None, 0, false), (Some("z"), 0, false), (Some("a"), 0, false)], 0, true),
@@ -2157,32 +2188,62 @@ fn stable_tuple_metadata_rejects_malformed_base_and_scoped_topology() {
         ("optional", vec![(Some("x"), 0, true)], 0, false),
         ("forward child", vec![(None, 2, false)], 0, false),
     ];
-    let presence = |optional| if optional { StructuralMemberPresenceRef::Optional } else { StructuralMemberPresenceRef::Required };
+    let presence = |optional| {
+        if optional {
+            StructuralMemberPresenceRef::Optional
+        } else {
+            StructuralMemberPresenceRef::Required
+        }
+    };
     for (name, entries, owner_kind, expected) in cases {
         for open in [false, true] {
-            let elements = entries.iter().map(|&(label, child, optional)| TupleElementRef {
-                label: label.map(Into::into), ty: TypeNodeId(child), presence: presence(optional),
-            }).collect::<Box<[_]>>();
+            let elements = entries
+                .iter()
+                .map(|&(label, child, optional)| TupleElementRef {
+                    label: label.map(Into::into),
+                    ty: TypeNodeId(child),
+                    presence: presence(optional),
+                })
+                .collect::<Box<[_]>>();
             let mut bundle = base.clone();
             let mut types = bundle.types.into_vec();
             types.push(TypeNodeEntry {
                 kind: KindNodeId(owner_kind),
-                form: if open { TypeNode::OpenTuple(OpenTupleTypeRef { elements, positional_remainder: R::Unconstrained, labeled_remainder: R::None }) }
-                      else { TypeNode::Tuple(elements) },
+                form: if open {
+                    TypeNode::OpenTuple(OpenTupleTypeRef {
+                        elements,
+                        positional_remainder: R::Unconstrained,
+                        labeled_remainder: R::None,
+                    })
+                } else {
+                    TypeNode::Tuple(elements)
+                },
                 structural_fingerprint: Fingerprint128::ZERO,
             });
             bundle.types = types.into_boxed_slice();
             assert_eq!(validate_metadata_bundle(&bundle, &limits).is_ok(), expected, "base {name}, open={open}");
 
-            let elements = entries.iter().map(|&(label, child, optional)| ScopedTupleElementRef {
-                label: label.map(Into::into), ty: ScopedTypeNodeId(child), presence: presence(optional),
-            }).collect::<Box<[_]>>();
+            let elements = entries
+                .iter()
+                .map(|&(label, child, optional)| ScopedTupleElementRef {
+                    label: label.map(Into::into),
+                    ty: ScopedTypeNodeId(child),
+                    presence: presence(optional),
+                })
+                .collect::<Box<[_]>>();
             let mut bundle = base.clone();
             let mut scoped = bundle.scoped_types.into_vec();
             scoped.push(ScopedTypeNodeEntry {
                 kind: KindNodeId(owner_kind),
-                form: if open { ScopedTypeNode::OpenTuple(ScopedOpenTupleTypeRef { elements, positional_remainder: SR::Unconstrained, labeled_remainder: SR::None }) }
-                      else { ScopedTypeNode::Tuple(elements) },
+                form: if open {
+                    ScopedTypeNode::OpenTuple(ScopedOpenTupleTypeRef {
+                        elements,
+                        positional_remainder: SR::Unconstrained,
+                        labeled_remainder: SR::None,
+                    })
+                } else {
+                    ScopedTypeNode::Tuple(elements)
+                },
                 structural_fingerprint: Fingerprint128::ZERO,
             });
             bundle.scoped_types = scoped.into_boxed_slice();
@@ -2196,13 +2257,33 @@ fn stable_tuple_metadata_rejects_noncanonical_base_identity() {
     use telos_type_meta::type_node::{AnonymousTupleRemainderRef as R, OpenTupleTypeRef, TupleElementRef};
     let limits = ValidationLimits::default();
     let mut base = sample_bundle(10, true);
-    let entry = |form| TypeNodeEntry { kind: KindNodeId(0), form, structural_fingerprint: Fingerprint128::ZERO };
-    let required = TupleElementRef { label: None, ty: TypeNodeId(1), presence: StructuralMemberPresenceRef::Required };
+    let entry = |form| TypeNodeEntry {
+        kind: KindNodeId(0),
+        form,
+        structural_fingerprint: Fingerprint128::ZERO,
+    };
+    let required = TupleElementRef {
+        label: None,
+        ty: TypeNodeId(1),
+        presence: StructuralMemberPresenceRef::Required,
+    };
     for shape in [
         TypeNode::Tuple(Box::new([])),
-        TypeNode::OpenTuple(OpenTupleTypeRef { elements: Box::new([required.clone()]), positional_remainder: R::None, labeled_remainder: R::None }),
-        TypeNode::OpenTuple(OpenTupleTypeRef { elements: Box::new([]), positional_remainder: R::Typed(TypeNodeId(1)), labeled_remainder: R::Unconstrained }),
-        TypeNode::OpenTuple(OpenTupleTypeRef { elements: Box::new([]), positional_remainder: R::Unconstrained, labeled_remainder: R::Typed(TypeNodeId(1)) }),
+        TypeNode::OpenTuple(OpenTupleTypeRef {
+            elements: Box::new([required.clone()]),
+            positional_remainder: R::None,
+            labeled_remainder: R::None,
+        }),
+        TypeNode::OpenTuple(OpenTupleTypeRef {
+            elements: Box::new([]),
+            positional_remainder: R::Typed(TypeNodeId(1)),
+            labeled_remainder: R::Unconstrained,
+        }),
+        TypeNode::OpenTuple(OpenTupleTypeRef {
+            elements: Box::new([]),
+            positional_remainder: R::Unconstrained,
+            labeled_remainder: R::Typed(TypeNodeId(1)),
+        }),
     ] {
         base.types = Box::new([entry(TypeNode::Unit), entry(TypeNode::Never), entry(shape)]);
         assert!(validate_metadata_bundle(&base, &limits).unwrap_err().to_string().contains("noncanonical"));
@@ -2216,25 +2297,63 @@ fn stable_tuple_metadata_authenticates_lexical_binder_kinds() {
     use telos_type_meta::scoped_type::{ScopedAnonymousTupleRemainderRef as R, ScopedOpenTupleTypeRef, TypeLambdaRef};
     let mut bundle = sample_bundle(10, true);
     bundle.kinds = Box::new([
-        KindNodeEntry { node: KindNode::Type, structural_fingerprint: Fingerprint128::ZERO },
-        KindNodeEntry { node: KindNode::TypePack, structural_fingerprint: Fingerprint128::ZERO },
-        KindNodeEntry { node: KindNode::LegacyArrow { parameters: Box::new([KindNodeId(0)]), result: KindNodeId(0) }, structural_fingerprint: Fingerprint128::ZERO },
-        KindNodeEntry { node: KindNode::LegacyArrow { parameters: Box::new([KindNodeId(1)]), result: KindNodeId(0) }, structural_fingerprint: Fingerprint128::ZERO },
+        KindNodeEntry {
+            node: KindNode::Type,
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        KindNodeEntry {
+            node: KindNode::TypePack,
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        KindNodeEntry {
+            node: KindNode::LegacyArrow {
+                parameters: Box::new([KindNodeId(0)]),
+                result: KindNodeId(0),
+            },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        KindNodeEntry {
+            node: KindNode::LegacyArrow {
+                parameters: Box::new([KindNodeId(1)]),
+                result: KindNodeId(0),
+            },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
     ]);
-    let entry = |kind, form| ScopedTypeNodeEntry { kind: KindNodeId(kind), form, structural_fingerprint: Fingerprint128::ZERO };
+    let entry = |kind, form| ScopedTypeNodeEntry {
+        kind: KindNodeId(kind),
+        form,
+        structural_fingerprint: Fingerprint128::ZERO,
+    };
     bundle.scoped_types = Box::new([
         entry(0, ScopedTypeNode::Bound { depth: 0, index: 0 }),
-        entry(0, ScopedTypeNode::OpenTuple(ScopedOpenTupleTypeRef { elements: Box::new([]), positional_remainder: R::Typed(ScopedTypeNodeId(0)), labeled_remainder: R::None })),
+        entry(
+            0,
+            ScopedTypeNode::OpenTuple(ScopedOpenTupleTypeRef {
+                elements: Box::new([]),
+                positional_remainder: R::Typed(ScopedTypeNodeId(0)),
+                labeled_remainder: R::None,
+            }),
+        ),
     ]);
     let lambda = |kind, parameter| TypeNodeEntry {
         kind: KindNodeId(kind),
-        form: TypeNode::TypeLambda(TypeLambdaRef { parameter_kinds: Box::new([KindNodeId(parameter)]), parameter_modes: None, body: ScopedTypeNodeId(1) }),
+        form: TypeNode::TypeLambda(TypeLambdaRef {
+            parameter_kinds: Box::new([KindNodeId(parameter)]),
+            parameter_modes: None,
+            body: ScopedTypeNodeId(1),
+        }),
         structural_fingerprint: Fingerprint128::ZERO,
     };
     bundle.types = Box::new([lambda(2, 0)]);
     validate_metadata_bundle(&bundle, &ValidationLimits::default()).unwrap();
     bundle.types = Box::new([lambda(2, 0), lambda(3, 1)]);
-    assert!(validate_metadata_bundle(&bundle, &ValidationLimits::default()).unwrap_err().to_string().contains("lexical binder"));
+    assert!(
+        validate_metadata_bundle(&bundle, &ValidationLimits::default())
+            .unwrap_err()
+            .to_string()
+            .contains("lexical binder")
+    );
     bundle.types = Box::new([lambda(2, 0)]);
     bundle.scoped_types[0].form = ScopedTypeNode::Bound { depth: 1, index: 0 };
     assert!(validate_metadata_bundle(&bundle, &ValidationLimits::default()).is_err());

@@ -456,7 +456,9 @@ fn module_header_recovery_does_not_scan_through_body() {
 fn getter_attribute_and_empty_member_call_have_distinct_syntax() {
     let getter = first_member_attribute("class Job {\n  @mode.release\n  run() -> Int { 1 }\n}\n");
     let factory = first_member_attribute("class Job {\n  @mode.release()\n  run() -> Int { 1 }\n}\n");
-    let AttrKind::UserMember { name, root, members, call } = getter.kind else { panic!("getter expected") };
+    let AttrKind::UserMember { name, root, members, call } = getter.kind else {
+        panic!("getter expected")
+    };
     assert_eq!(name, "mode.release");
     assert_eq!(root.name, "mode");
     assert_eq!(members[0].name, "release");
@@ -467,7 +469,9 @@ fn getter_attribute_and_empty_member_call_have_distinct_syntax() {
 #[test]
 fn qualified_attribute_factory_preserves_full_pack_and_is_not_builtin() {
     let attr = first_member_attribute("class Job {\n  @policies.family.requires(value: 42)\n  run() -> Int { 1 }\n}\n");
-    let AttrKind::UserMember { root, members, call, .. } = attr.kind else { panic!("member factory expected") };
+    let AttrKind::UserMember { root, members, call, .. } = attr.kind else {
+        panic!("member factory expected")
+    };
     assert_eq!(root.name, "policies");
     assert_eq!(members.iter().map(|member| member.name.as_str()).collect::<Vec<_>>(), ["family", "requires"]);
     assert!(call);
@@ -511,7 +515,15 @@ fn qualified_module_headers_preserve_structure_and_body_failure() {
     assert!(header.metadata[2].construction.is_none());
     assert_eq!(header.metadata[2].arguments.len(), 2);
     let timeout = header.metadata[3].construction.as_ref().unwrap();
-    let ModuleHeaderArgument::NumericSuffix { coefficient, coefficient_range, suffix, .. } = &timeout.arguments.as_ref().unwrap()[0] else { panic!("suffix syntax missing") };
+    let ModuleHeaderArgument::NumericSuffix {
+        coefficient,
+        coefficient_range,
+        suffix,
+        ..
+    } = &timeout.arguments.as_ref().unwrap()[0]
+    else {
+        panic!("suffix syntax missing")
+    };
     assert!(matches!(coefficient, telos_ast::ast::ImaginaryCoefficient::Int { digits, radix: 10 } if digits == "900"));
     assert_eq!(&source[coefficient_range.start - 7..coefficient_range.end - 7], "900");
     assert_eq!(suffix.name, "s");
@@ -529,7 +541,9 @@ fn structured_header_prefix_matches_full_parse_and_preserves_radix() {
     assert!(header.errors.is_empty(), "{:?}", header.errors);
     assert_eq!(header.metadata, parse_source(source, 0).unwrap().preamble.metadata);
     let timeout = header.metadata[2].construction.as_ref().unwrap();
-    let ModuleHeaderArgument::Call { construction, .. } = &timeout.arguments.as_ref().unwrap()[0] else { panic!("factory missing") };
+    let ModuleHeaderArgument::Call { construction, .. } = &timeout.arguments.as_ref().unwrap()[0] else {
+        panic!("factory missing")
+    };
     assert_eq!(construction.root.name, "Duration");
     assert_eq!(construction.members[0].name, "seconds");
     assert!(matches!(&construction.arguments.as_ref().unwrap()[0], ModuleHeaderArgument::Integer { digits, radix: 16, .. } if digits == "10"));
@@ -537,7 +551,14 @@ fn structured_header_prefix_matches_full_parse_and_preserves_radix() {
 
 #[test]
 fn malformed_qualified_header_is_not_truncated() {
-    for source in ["@!test\n@!mode.123\nlet x = 1", "@!mode::release\nlet x = 1", "@!mode.release().extra\nlet x = 1", "@!mode.release()()", "@!timeout(Duration.seconds(900)", "@!mode."] {
+    for source in [
+        "@!test\n@!mode.123\nlet x = 1",
+        "@!mode::release\nlet x = 1",
+        "@!mode.release().extra\nlet x = 1",
+        "@!mode.release()()",
+        "@!timeout(Duration.seconds(900)",
+        "@!mode.",
+    ] {
         let header = telos_ast::parse_module_header(source, 0);
         assert!(!header.errors.is_empty(), "{source}: truncated header accepted");
         assert!(header.metadata.is_empty(), "{source}: partially published metadata");

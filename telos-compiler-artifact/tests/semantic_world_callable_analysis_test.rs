@@ -2728,23 +2728,52 @@ fn upstream_structural_invocations_require_exact_authenticated_prefix() {
     use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
     use telos_type_meta::{allocation::AllocationBudget, identity::StableVariantRef};
     let mut owner = owner_ref();
-    owner.module.project = StableProjectRef::Builtin { namespace: "dependency".into(), version: "1".into() };
-    let variant = StableVariantRef { owner: owner.clone(), selector: "Some(_)".into() };
+    owner.module.project = StableProjectRef::Builtin {
+        namespace: "dependency".into(),
+        version: "1".into(),
+    };
+    let variant = StableVariantRef {
+        owner: owner.clone(),
+        selector: "Some(_)".into(),
+    };
     let cases = [
-        (AssociatedMemberV1::Variant { variant: variant.clone() }, InvocationTargetV1::VariantConstructor { variant }),
-        (AssociatedMemberV1::DataConstructor { owner: owner.clone() }, InvocationTargetV1::DataConstructor { owner: owner.clone() }),
-        (AssociatedMemberV1::DataComponent { owner: owner.clone(), index: 0 }, InvocationTargetV1::DataComponent { owner: owner.clone(), index: 0 }),
+        (
+            AssociatedMemberV1::Variant { variant: variant.clone() },
+            InvocationTargetV1::VariantConstructor { variant },
+        ),
+        (
+            AssociatedMemberV1::DataConstructor { owner: owner.clone() },
+            InvocationTargetV1::DataConstructor { owner: owner.clone() },
+        ),
+        (
+            AssociatedMemberV1::DataComponent {
+                owner: owner.clone(),
+                index: 0,
+            },
+            InvocationTargetV1::DataComponent {
+                owner: owner.clone(),
+                index: 0,
+            },
+        ),
     ];
     let external = [owner.module.project.clone()];
     let limits = ValidationLimits::default();
     for (member, target) in cases {
         let mut image = current_world(world(CallableAnalysisStatusV1::Complete));
         image.type_graph.kinds.push(KindV1::Type);
-        image.type_graph.types.push(TypeEntryV1 { kind: ArtifactKindId(0), form: TypeV1::Nominal { declaration: owner.clone() } });
+        image.type_graph.types.push(TypeEntryV1 {
+            kind: ArtifactKindId(0),
+            form: TypeV1::Nominal { declaration: owner.clone() },
+        });
         let mut expression = expression_row(0);
-        expression.denotation = Some(SemanticDenotationV1::AssociatedValue { value: AssociatedValueDenotationV1::Exact {
-            owner_form: ArtifactTypeId(0), lookup_owner: owner.clone(), member, target: Some(target.clone()),
-        }});
+        expression.denotation = Some(SemanticDenotationV1::AssociatedValue {
+            value: AssociatedValueDenotationV1::Exact {
+                owner_form: ArtifactTypeId(0),
+                lookup_owner: owner.clone(),
+                member,
+                target: Some(target.clone()),
+            },
+        });
         image.callable_analyses[0].expressions = vec![expression];
         image.validate(&limits).expect("wire validation defers external structural authority");
         let observed = std::cell::Cell::new(0);
@@ -2753,18 +2782,35 @@ fn upstream_structural_invocations_require_exact_authenticated_prefix() {
             observed.set(observed.get() + 1);
             Ok(())
         };
-        let reject = |_: &InvocationTargetV1, _: &mut AllocationBudget| Err(ArtifactError::from(ValidationError::ReferentialIntegrity("no exact admitted constructor or component".into())));
+        let reject = |_: &InvocationTargetV1, _: &mut AllocationBudget| {
+            Err(ArtifactError::from(ValidationError::ReferentialIntegrity(
+                "no exact admitted constructor or component".into(),
+            )))
+        };
         let mut budget = AllocationBudget::new(1 << 20);
-        image.validate_with_scoped_invocation_authority(&limits, &mut budget, Some(&external), None, Some(&admit)).unwrap();
+        image
+            .validate_with_scoped_invocation_authority(&limits, &mut budget, Some(&external), None, Some(&admit))
+            .unwrap();
         assert_eq!(observed.get(), 1);
-        for callback in [None, Some(&reject as &dyn Fn(&InvocationTargetV1, &mut AllocationBudget) -> Result<(), ArtifactError>)] {
+        for callback in [
+            None,
+            Some(&reject as &dyn Fn(&InvocationTargetV1, &mut AllocationBudget) -> Result<(), ArtifactError>),
+        ] {
             let mut budget = AllocationBudget::new(1 << 20);
             let before = budget.remaining();
-            assert!(image.validate_with_scoped_invocation_authority(&limits, &mut budget, Some(&external), None, callback).is_err());
+            assert!(
+                image
+                    .validate_with_scoped_invocation_authority(&limits, &mut budget, Some(&external), None, callback)
+                    .is_err()
+            );
             assert_eq!(budget.remaining(), before);
         }
         let mut budget = AllocationBudget::new(1 << 20);
-        assert!(image.validate_with_scoped_invocation_authority(&limits, &mut budget, Some(&[]), None, Some(&admit)).is_err());
+        assert!(
+            image
+                .validate_with_scoped_invocation_authority(&limits, &mut budget, Some(&[]), None, Some(&admit))
+                .is_err()
+        );
         assert_eq!(observed.get(), 1, "unallowlisted owner must not reach dependency callback");
     }
 }

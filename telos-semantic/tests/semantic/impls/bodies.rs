@@ -82,9 +82,7 @@ impl ImplParameterGraph<'_> {
             | TypeData::TypePack(members)
             | TypeData::TypePackConcat(members)
             | TypeData::LabeledTypePackConcat(members) => members.iter().any(|member| self.contains_type(*member)),
-            TypeData::OpenTypePack { fixed, remainder } => {
-                fixed.iter().any(|member| self.contains_type(*member)) || self.contains_tuple_remainder(*remainder)
-            }
+            TypeData::OpenTypePack { fixed, remainder } => fixed.iter().any(|member| self.contains_type(*member)) || self.contains_tuple_remainder(*remainder),
             TypeData::OpenLabeledTypePack { fixed, remainder } => {
                 fixed.iter().any(|member| self.contains_type(member.element)) || self.contains_tuple_remainder(*remainder)
             }
@@ -297,8 +295,12 @@ fn impl_parameter_graph_visits_open_pack_elements_and_remainders() {
     let forbidden = HashSet::from([parameter]);
     for (pack, expected) in cases {
         let mut graph = ImplParameterGraph {
-            store: &store, forbidden: &forbidden, visited_types: HashSet::new(), visited_rows: HashSet::new(),
-            visited_domains: HashSet::new(), visited_lambdas: HashSet::new(),
+            store: &store,
+            forbidden: &forbidden,
+            visited_types: HashSet::new(),
+            visited_rows: HashSet::new(),
+            visited_domains: HashSet::new(),
+            visited_lambdas: HashSet::new(),
         };
         assert_eq!(graph.contains_type(pack), expected);
     }

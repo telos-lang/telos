@@ -1181,20 +1181,9 @@ fn dependency_owner_module_is_local_v4(owner: &PortableQueryOwnerKeyV1, world: &
             .type_aliases
             .iter()
             .any(|row| matches_module(&row.declaration.module))
-        || world
-            .structural_contracts
-            .data_contracts
-            .iter()
-            .any(|row| matches_module(&row.owner.module))
-        || world
-            .structural_contracts
-            .enum_contracts
-            .iter()
-            .any(|row| matches_module(&row.owner.module))
-        || world
-            .callable_signatures
-            .iter()
-            .any(|row| matches_module(callable_owner_module(&row.callable)))
+        || world.structural_contracts.data_contracts.iter().any(|row| matches_module(&row.owner.module))
+        || world.structural_contracts.enum_contracts.iter().any(|row| matches_module(&row.owner.module))
+        || world.callable_signatures.iter().any(|row| matches_module(callable_owner_module(&row.callable)))
         || world
             .callable_definitions
             .iter()
@@ -1202,10 +1191,7 @@ fn dependency_owner_module_is_local_v4(owner: &PortableQueryOwnerKeyV1, world: &
         || world.dispatch_surfaces.iter().any(|row| matches_module(&row.declaration.module))
         || world.trait_surfaces.iter().any(|row| matches_module(&row.declaration.module))
         || world.associated_surfaces.iter().any(|row| matches_module(&row.owner.module))
-        || world
-            .type_member_declarations
-            .iter()
-            .any(|row| matches_module(&row.owner.module))
+        || world.type_member_declarations.iter().any(|row| matches_module(&row.owner.module))
 }
 
 /// V4 counterpart to [`portable_structural_dependency_product_fingerprint`].

@@ -22,9 +22,8 @@ use crate::db::query::{
     query_callable_body_with_formal_inputs, query_callable_definition, query_callable_signature_with_inputs, query_constructor_initialization_owner,
     query_data_declaration, query_data_declaration_with_dependencies, query_declaration_shell, query_declaration_surface, query_enum_declaration,
     query_enum_declaration_with_dependencies, query_enum_requirements, query_field_signature_with_inputs, query_hierarchy_edge, query_linked_interface,
-    query_source_formal_attachment, query_source_structure, query_static_case_signature, query_static_definition,
-    query_static_definition_with_dependencies, query_static_domain_case_catalog, query_type_member_declaration,
-    query_type_member_declaration_with_dependencies, query_unlinked_interface,
+    query_source_formal_attachment, query_source_structure, query_static_case_signature, query_static_definition, query_static_definition_with_dependencies,
+    query_static_domain_case_catalog, query_type_member_declaration, query_type_member_declaration_with_dependencies, query_unlinked_interface,
 };
 use crate::db::state::QueryOutcome;
 use crate::declarations::{DeclarationTypeInfo, DeclarationTypeTable, GenericSupertypeTemplate, NominalDeclarationHeader, TypeDeclarationShell};
@@ -932,15 +931,16 @@ impl SemanticConvergenceWork {
         self.static_constant_waiters.values().any(|waiters| waiters.contains(callable))
     }
 
-    fn take_static_constant_demand(
-        &mut self,
-        db: &SemanticDb,
-    ) -> Option<(crate::static_constant::StaticConstantId, BTreeSet<CallableId>)> {
-        let id = self.static_constant_waiters.keys().find(|id| {
-            self.static_callable_prerequisites.get(*id).is_none_or(|prerequisites| {
-                prerequisites.iter().all(|body| db.is_current(&QueryKey::CallableBody(body.clone())))
-            })
-        })?.clone();
+    fn take_static_constant_demand(&mut self, db: &SemanticDb) -> Option<(crate::static_constant::StaticConstantId, BTreeSet<CallableId>)> {
+        let id = self
+            .static_constant_waiters
+            .keys()
+            .find(|id| {
+                self.static_callable_prerequisites
+                    .get(*id)
+                    .is_none_or(|prerequisites| prerequisites.iter().all(|body| db.is_current(&QueryKey::CallableBody(body.clone()))))
+            })?
+            .clone();
         self.static_callable_prerequisites.remove(&id);
         self.static_constant_waiters.remove(&id).map(|waiters| (id, waiters))
     }
@@ -952,10 +952,16 @@ impl SemanticConvergenceWork {
             let mut visited = BTreeSet::new();
             let mut pending = prerequisites.clone();
             while let Some(callable) = pending.pop_first() {
-                if !visited.insert(callable.clone()) { continue; }
+                if !visited.insert(callable.clone()) {
+                    continue;
+                }
                 for (constant, waiters) in &self.static_constant_waiters {
-                    if !waiters.contains(&callable) { continue; }
-                    if constant == root { return true; }
+                    if !waiters.contains(&callable) {
+                        continue;
+                    }
+                    if constant == root {
+                        return true;
+                    }
                     if let Some(next) = self.static_callable_prerequisites.get(constant) {
                         pending.extend(next.iter().cloned());
                     }
@@ -966,9 +972,12 @@ impl SemanticConvergenceWork {
     }
 
     fn pending_static_callable_bodies(&self, db: &SemanticDb) -> BTreeSet<CallableId> {
-        self.static_callable_prerequisites.values().flatten().filter(|body| {
-            !db.is_current(&QueryKey::CallableBody((*body).clone()))
-        }).cloned().collect()
+        self.static_callable_prerequisites
+            .values()
+            .flatten()
+            .filter(|body| !db.is_current(&QueryKey::CallableBody((*body).clone())))
+            .cloned()
+            .collect()
     }
 
     fn take_terminal_static_constant_block(&mut self) -> Option<(CallableId, BlockReason)> {
@@ -1162,12 +1171,10 @@ impl SemanticConvergenceWork {
     /// frontier without any change in the authority that blocked them.
     fn has_new_provider_work_since(&self, before: &Self) -> bool {
         !self.callable_bodies.is_subset(&before.callable_bodies)
-            || self.static_constant_waiters.iter().any(|(id, waiters)| {
-                before
-                    .static_constant_waiters
-                    .get(id)
-                    .is_none_or(|previous| !waiters.is_subset(previous))
-            })
+            || self
+                .static_constant_waiters
+                .iter()
+                .any(|(id, waiters)| before.static_constant_waiters.get(id).is_none_or(|previous| !waiters.is_subset(previous)))
             || !self.witness_routes.is_subset(&before.witness_routes)
             || !self.conformance_heads.is_subset(&before.conformance_heads)
             || !self.generic_proofs.is_subset(&before.generic_proofs)
@@ -1193,32 +1200,32 @@ fn service_one_static_constant_body_demand(
     driver: &mut crate::static_constant_demand::StaticConstantDemandDriver<'_>,
     resolver: &LinkedTypeResolver,
 ) -> Result<StaticConstantBodyDemandProgress, QueryOutcome<()>> {
-    let Some((id, waiters)) = work.take_static_constant_demand(driver.db) else { return Ok(StaticConstantBodyDemandProgress::None) };
+    let Some((id, waiters)) = work.take_static_constant_demand(driver.db) else {
+        return Ok(StaticConstantBodyDemandProgress::None);
+    };
     match driver.force(&id) {
         crate::static_constant_demand::StaticDemandOutcome::Ready(product) => {
-            if product.id != id.clone()
-                || !product.is_authoritative_reduced_leaf(&id)
-                || !product.value.is_some_and(|value| driver.values.get(value).is_ok())
-            {
+            if product.id != id.clone() || !product.is_authoritative_reduced_leaf(&id) || !product.value.is_some_and(|value| driver.values.get(value).is_ok()) {
                 return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
             }
             resolver.update_static_constants(driver.constants);
             resolver.update_static_values(driver.values);
             for callable in &waiters {
-                work.serviced_static_constant_demands.insert(
-                    (callable.clone(), id.clone()),
-                    driver.db.is_current(&QueryKey::StaticConstant(id.clone())),
-                );
+                work.serviced_static_constant_demands
+                    .insert((callable.clone(), id.clone()), driver.db.is_current(&QueryKey::StaticConstant(id.clone())));
             }
             Ok(StaticConstantBodyDemandProgress::Acquired(waiters))
         }
         crate::static_constant_demand::StaticDemandOutcome::Awaiting(demands) => {
             work.static_constant_waiters.entry(id.clone()).or_default().extend(waiters);
             if !demands.is_empty() && demands.iter().all(|key| matches!(key, QueryKey::CallableBody(_))) {
-                let bodies = demands.into_iter().filter_map(|key| match key {
-                    QueryKey::CallableBody(body) => Some(body),
-                    _ => None,
-                }).collect::<BTreeSet<_>>();
+                let bodies = demands
+                    .into_iter()
+                    .filter_map(|key| match key {
+                        QueryKey::CallableBody(body) => Some(body),
+                        _ => None,
+                    })
+                    .collect::<BTreeSet<_>>();
                 work.static_callable_prerequisites.insert(id, bodies.clone());
                 if work.has_static_callable_demand_cycle() {
                     return Err(QueryOutcome::Blocked(BlockReason::RecursiveFixpoint));
@@ -2427,7 +2434,9 @@ impl SemanticWorkspaceSession {
         // Only validated immutable package/image definitions may participate
         // in source-denied early execution. Keep them distinct from the
         // mutable composed table (which also contains source owners).
-        let imported_static_definitions = self.external_seed.as_ref()
+        let imported_static_definitions = self
+            .external_seed
+            .as_ref()
             .map(|seed| Arc::clone(&seed.static_definitions))
             .or_else(|| self.db.canonical_image().map(|image| Arc::clone(image.snapshot().static_definitions())));
 
@@ -3081,8 +3090,11 @@ impl SemanticWorkspaceSession {
         // Source-only changes can preserve checked-body fingerprints.
         // Retained constant execution clients nevertheless need reevaluation.
         static_constant_source_roots.extend(
-            self.db.index().reverse_closure(contribution_delta.callable_bodies.iter().cloned().map(QueryKey::CallableBody))
-                .into_iter().filter(|key| matches!(key, QueryKey::StaticConstant(_))),
+            self.db
+                .index()
+                .reverse_closure(contribution_delta.callable_bodies.iter().cloned().map(QueryKey::CallableBody))
+                .into_iter()
+                .filter(|key| matches!(key, QueryKey::StaticConstant(_))),
         );
         // Preserve incoming observations so consumers can be scheduled and
         // revalidated against the replacement value, including same-result edits.
@@ -5270,9 +5282,7 @@ impl SemanticWorkspaceSession {
             component.iter().any(|node| {
                 matches!(
                     node,
-                    TypeSignatureDependencyNode::Member(_)
-                        | TypeSignatureDependencyNode::StaticCaseSignature(_)
-                        | TypeSignatureDependencyNode::Algebraic(_)
+                    TypeSignatureDependencyNode::Member(_) | TypeSignatureDependencyNode::StaticCaseSignature(_) | TypeSignatureDependencyNode::Algebraic(_)
                 ) || matches!(node, TypeSignatureDependencyNode::Header(declaration) if source_trait_header_ids.contains(declaration))
             })
         }) {
@@ -5302,11 +5312,9 @@ impl SemanticWorkspaceSession {
             type_signature_cycle_algebraics.extend(component_algebraics.iter().cloned());
             let is_reach_only_algebraic_cycle = !component_algebraics.is_empty()
                 && component.iter().all(|n| matches!(n, TypeSignatureDependencyNode::Algebraic(_)))
-                && component_algebraics.iter().any(|a| {
-                    direct_algebraic_edges
-                        .get(a)
-                        .is_none_or(|directs| directs.is_disjoint(&component_algebraics))
-                });
+                && component_algebraics
+                    .iter()
+                    .any(|a| direct_algebraic_edges.get(a).is_none_or(|directs| directs.is_disjoint(&component_algebraics)));
             if !is_reach_only_algebraic_cycle
                 && let Some(anchor) = component.first()
                 && let Some((module_id, range)) = signature_ranges.get(anchor)
@@ -5695,12 +5703,7 @@ impl SemanticWorkspaceSession {
                     diags_by_module.entry(module_id.clone()).or_default(),
                 );
                 let invalid_generic_signature = matches!(&outcome, TypeFormationOutcome::Invalid(_));
-                let generic_signature = retain_generic_signature(
-                    outcome,
-                    &module_id,
-                    data_def.range,
-                    diags_by_module.entry(module_id.clone()).or_default(),
-                );
+                let generic_signature = retain_generic_signature(outcome, &module_id, data_def.range, diags_by_module.entry(module_id.clone()).or_default());
                 if generic_signature.is_some() {
                     let mut header = NominalDeclarationHeader::from_signature(Arc::make_mut(&mut self.store), declaration.clone(), generic_signature);
                     if data_def.domain_facade {
@@ -7186,10 +7189,9 @@ impl SemanticWorkspaceSession {
         // replace an unchanged provider's effective getter/route authority.
         let retains_algebraic_surface = |owner: &DeclarationId| {
             !structural_work_modules.contains(&owner.module)
-                && previous_snapshot.as_ref().is_some_and(|previous| {
-                    previous.data_semantics.data_info(owner).is_some()
-                        || previous.enum_semantics.enum_info(owner).is_some()
-                })
+                && previous_snapshot
+                    .as_ref()
+                    .is_some_and(|previous| previous.data_semantics.data_info(owner).is_some() || previous.enum_semantics.enum_info(owner).is_some())
         };
         let mut retired_generated_callables = removed_generated_callables;
         for declaration in &declaration_surface_work {
@@ -7236,7 +7238,10 @@ impl SemanticWorkspaceSession {
                 .is_some_and(|seed| seed.native_id.is_some() && seed.source.is_none() && callable_signatures.get(callable) == Some(seed));
             let retains_generated_algebraic = callable.try_declaration_owner().is_some_and(retains_algebraic_surface)
                 && callable_definitions.get(callable).is_some_and(|definition| {
-                    matches!(definition.body_provenance, crate::impls::CallableDefinitionBodyProvenance::GeneratedDataComponentProjection { .. })
+                    matches!(
+                        definition.body_provenance,
+                        crate::impls::CallableDefinitionBodyProvenance::GeneratedDataComponentProjection { .. }
+                    )
                 });
             if !retains_catalog_authority && !retains_generated_algebraic {
                 callable_signatures.remove(callable);
@@ -9514,13 +9519,45 @@ impl SemanticWorkspaceSession {
                     .entry(module_id.clone())
                     .or_default()
                     .extend(effective.diagnostics.iter().cloned());
-                dispatch.register_surface(target.clone(), (*effective.surface).clone());
+                let mut effective_surface = (*effective.surface).clone();
+                let mut route_signatures = HashMap::new();
+                let mut route_visibility = HashMap::new();
+                for contribution in contributions.iter().filter(|contribution| contribution.domain.is_none()) {
+                    for member in &contribution.members {
+                        route_signatures.insert(member.callable.clone(), member.signature.clone());
+                        route_visibility.insert(member.callable.clone(), member.visibility);
+                    }
+                }
+                if !route_signatures.is_empty() {
+                    let mut route_ctx = crate::checker::CheckingContext::new_with_dispatch_ref(
+                        Arc::make_mut(&mut self.store),
+                        &hierarchy,
+                        &resolver,
+                        &declarations,
+                        &dispatch,
+                        module_id.clone(),
+                    );
+                    let _ = crate::checker::route_formation::publish_declared_route_rows(
+                        &mut route_ctx,
+                        &mut effective_surface,
+                        &route_signatures,
+                        &route_visibility,
+                    );
+                    if !route_ctx.diagnostics.is_empty() {
+                        diags_by_module
+                            .entry(module_id.clone())
+                            .or_default()
+                            .extend(route_ctx.diagnostics.iter().cloned());
+                    }
+                }
+                let effective_surface = Arc::new(effective_surface);
+                dispatch.register_surface(target.clone(), (*effective_surface).clone());
                 dispatch.register_conditional_members(
                     crate::impls::InherentImplTarget::Declaration(target.clone()),
                     effective.conditional_members.clone(),
                 );
                 if current_modules.contains(&target.module) {
-                    let _ = query_bootstrap_declaration_surface(&mut self.db, target.clone(), effective.surface.clone(), &self.store);
+                    let _ = query_bootstrap_declaration_surface(&mut self.db, target.clone(), effective_surface, &self.store);
                 }
 
                 for signature in effective.surface_only_signatures.values() {
@@ -10345,7 +10382,8 @@ impl SemanticWorkspaceSession {
         )?;
         convergence_work.conformance_heads.extend(initial_plan_pass.deferred);
         let trait_dispatch_index = crate::trait_dispatch::TraitDispatchIndex::build(&conformance_index, &trait_surfaces);
-        let derived_candidate_authority = crate::trait_dispatch::DerivedDispatchCandidateAuthority::new(&trait_surfaces, &derived_conformance_rules, &self.store);
+        let derived_candidate_authority =
+            crate::trait_dispatch::DerivedDispatchCandidateAuthority::new(&trait_surfaces, &derived_conformance_rules, &self.store);
         let conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
             trait_dispatch: &trait_dispatch_index,
             conformance_index: &conformance_index,
@@ -10412,10 +10450,14 @@ impl SemanticWorkspaceSession {
 
         // Guarded rules are already formed. Refresh every previously observed
         // selector/side (including empty roots) before retained bodies replay.
-        let observed_derived_keys = self.db.query_keys().filter_map(|key| match key {
-            QueryKey::DerivedDispatchCandidates(selector, side) => Some((selector.clone(), *side)),
-            _ => None,
-        }).collect::<Vec<_>>();
+        let observed_derived_keys = self
+            .db
+            .query_keys()
+            .filter_map(|key| match key {
+                QueryKey::DerivedDispatchCandidates(selector, side) => Some((selector.clone(), *side)),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
         let mut changed_derived_candidate_keys = BTreeSet::new();
         for (selector, side) in observed_derived_keys {
             let key = QueryKey::DerivedDispatchCandidates(selector.clone(), side);
@@ -10423,13 +10465,22 @@ impl SemanticWorkspaceSession {
             if self.db.ready_product_fingerprint(&key) != Some(fingerprint) {
                 changed_derived_candidate_keys.insert(key);
             }
-            ready_or_error(crate::db::query::refresh_derived_dispatch_candidates_root(&mut self.db, &selector, side, fingerprint))?;
+            ready_or_error(crate::db::query::refresh_derived_dispatch_candidates_root(
+                &mut self.db,
+                &selector,
+                side,
+                fingerprint,
+            ))?;
         }
 
-        let observed_discovery_keys = self.db.query_keys().filter_map(|key| match key {
-            QueryKey::ConformanceDiscovery(discovery) => Some(discovery.clone()),
-            _ => None,
-        }).collect::<Vec<_>>();
+        let observed_discovery_keys = self
+            .db
+            .query_keys()
+            .filter_map(|key| match key {
+                QueryKey::ConformanceDiscovery(discovery) => Some(discovery.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
         let mut changed_conformance_discovery_keys = BTreeSet::new();
         for discovery in observed_discovery_keys {
             let key = QueryKey::ConformanceDiscovery(discovery.clone());
@@ -11913,7 +11964,9 @@ impl SemanticWorkspaceSession {
 
             // Revalidate body clients reached by this frontier. Body validation
             // publication schedules exact consumers through the same router.
-            convergence_work.callable_bodies.extend(convergence_work.pending_static_callable_bodies(&self.db));
+            convergence_work
+                .callable_bodies
+                .extend(convergence_work.pending_static_callable_bodies(&self.db));
             let body_candidates = std::mem::take(&mut convergence_work.callable_bodies);
             let waiting_bodies = body_candidates
                 .iter()
@@ -12140,7 +12193,9 @@ impl SemanticWorkspaceSession {
                     return Err(QueryOutcome::Blocked(BlockReason::RecursiveFixpoint));
                 }
                 if let Some(body) = convergence_work.pending_static_callable_bodies(&self.db).into_iter().next() {
-                    return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(QueryKey::CallableBody(body)))));
+                    return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(QueryKey::CallableBody(
+                        body,
+                    )))));
                 }
                 return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
             }
@@ -12838,7 +12893,8 @@ impl SemanticWorkspaceSession {
                 convergence_work.body_owner_changed(&self.db, callable, &conformance_index, &derived_conformance_rules, &conformance_witness_plans)
             });
             made_progress |= convergence_work.static_constant_waiters != static_waiters_before;
-            if !made_progress && !progress_before.changed(&self.db)
+            if !made_progress
+                && !progress_before.changed(&self.db)
                 && (!deferred_module_bodies.is_empty() || !convergence_work.static_constant_waiters.is_empty())
             {
                 if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
@@ -12848,7 +12904,9 @@ impl SemanticWorkspaceSession {
                     return Err(QueryOutcome::Blocked(BlockReason::RecursiveFixpoint));
                 }
                 if let Some(body) = convergence_work.pending_static_callable_bodies(&self.db).into_iter().next() {
-                    return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(QueryKey::CallableBody(body)))));
+                    return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(QueryKey::CallableBody(
+                        body,
+                    )))));
                 }
                 return Err(QueryOutcome::Blocked(BlockReason::SuppressedDependency));
             }
@@ -13910,7 +13968,10 @@ impl SemanticWorkspaceSession {
             });
             let Some(checked) = checked else { continue };
             let frontier = crate::static_callable::reachable_static_execution_frontier(
-                &checked.expression, &static_definitions_table, &static_callable_programs, &static_callable_witnesses,
+                &checked.expression,
+                &static_definitions_table,
+                &static_callable_programs,
+                &static_callable_witnesses,
             );
             dependencies.extend(frontier.constant_reads.into_iter().map(crate::static_constant::StaticConstantId));
         }
@@ -14306,12 +14367,18 @@ impl SemanticWorkspaceSession {
                         checked.record_key_static_constant_reads = Arc::from(record_key_reads.into_boxed_slice());
                     }
                     let frontier = crate::static_callable::reachable_static_execution_frontier(
-                        &checked.expression, &static_definitions_table, &static_callable_programs, &static_callable_witnesses,
+                        &checked.expression,
+                        &static_definitions_table,
+                        &static_callable_programs,
+                        &static_callable_witnesses,
                     );
                     // Only source-owned executable bodies have local query
                     // authority. Imported programs are immutable package authority.
-                    let execution_dependencies = frontier.bodies.iter()
-                        .filter(|body| source_static_callable_programs.get(body).is_some()).cloned()
+                    let execution_dependencies = frontier
+                        .bodies
+                        .iter()
+                        .filter(|body| source_static_callable_programs.get(body).is_some())
+                        .cloned()
                         .collect::<BTreeSet<_>>();
                     crate::static_callable::merge_execution_frontier(&mut checked, frontier);
                     let checked = Arc::new(checked);
@@ -16442,9 +16509,7 @@ fn signature_node_is_ready(
                 !alias_sources.contains_key(alias) || type_aliases.contains_key(alias)
             }
         }
-        TypeSignatureDependencyNode::Header(header) => {
-            signature_header_is_available(header, declarations, trait_headers, source_trait_headers)
-        }
+        TypeSignatureDependencyNode::Header(header) => signature_header_is_available(header, declarations, trait_headers, source_trait_headers),
         TypeSignatureDependencyNode::Member(member) => type_member_declarations.contains_key(member),
         TypeSignatureDependencyNode::StaticCaseSignature(case) => static_case_signatures.contains_key(case),
         TypeSignatureDependencyNode::Algebraic(owner) => !pending_algebraics.contains(owner),
@@ -16739,8 +16804,7 @@ fn annotation_contains_inhabitance_observation(
             }
             annotation_contains_inhabitance_observation(origin, module, resolver, alias_has_observation)
                 || arguments.iter().any(|arg| match arg {
-                    telos_ast::ast::GenericArgumentSyntax::Single(a)
-                    | telos_ast::ast::GenericArgumentSyntax::Labeled { ty: a, .. } => {
+                    telos_ast::ast::GenericArgumentSyntax::Single(a) | telos_ast::ast::GenericArgumentSyntax::Labeled { ty: a, .. } => {
                         annotation_contains_inhabitance_observation(a, module, resolver, alias_has_observation)
                     }
                     telos_ast::ast::GenericArgumentSyntax::Expansion(e) => {
@@ -16758,12 +16822,8 @@ fn annotation_contains_inhabitance_observation(
             .iter()
             .any(|m| annotation_contains_inhabitance_observation(m, module, resolver, alias_has_observation)),
         TypeAnnotationExpr::Tuple { elements, .. } => elements.iter().any(|el| match el {
-            telos_ast::ast::TypeTupleItem::Element(e) => {
-                annotation_contains_inhabitance_observation(&e.ty, module, resolver, alias_has_observation)
-            }
-            telos_ast::ast::TypeTupleItem::Expansion(e) => {
-                annotation_contains_inhabitance_observation(&e.operand, module, resolver, alias_has_observation)
-            }
+            telos_ast::ast::TypeTupleItem::Element(e) => annotation_contains_inhabitance_observation(&e.ty, module, resolver, alias_has_observation),
+            telos_ast::ast::TypeTupleItem::Expansion(e) => annotation_contains_inhabitance_observation(&e.operand, module, resolver, alias_has_observation),
             telos_ast::ast::TypeTupleItem::Remainder(r) => matches!(
                 &r.remainder,
                 telos_ast::ast::AnonymousRemainderSyntax::Typed { constraint, .. }
@@ -16789,9 +16849,7 @@ fn annotation_contains_inhabitance_observation(
         TypeAnnotationExpr::Record { fields, .. } => fields
             .iter()
             .any(|f| annotation_contains_inhabitance_observation(&f.ty, module, resolver, alias_has_observation)),
-        TypeAnnotationExpr::TypeLambda { body, .. } => {
-            annotation_contains_inhabitance_observation(body, module, resolver, alias_has_observation)
-        }
+        TypeAnnotationExpr::TypeLambda { body, .. } => annotation_contains_inhabitance_observation(body, module, resolver, alias_has_observation),
         TypeAnnotationExpr::AssociatedTypeProjection { subject, .. } => {
             annotation_contains_inhabitance_observation(subject, module, resolver, alias_has_observation)
         }
@@ -16824,9 +16882,7 @@ fn annotation_contains_inhabitance_observation(
             });
             found
         }
-        TypeAnnotationExpr::Reference(_) | TypeAnnotationExpr::Unit { .. } | TypeAnnotationExpr::SelfType { .. } | TypeAnnotationExpr::Invalid { .. } => {
-            false
-        }
+        TypeAnnotationExpr::Reference(_) | TypeAnnotationExpr::Unit { .. } | TypeAnnotationExpr::SelfType { .. } | TypeAnnotationExpr::Invalid { .. } => false,
     }
 }
 
@@ -16897,7 +16953,9 @@ fn collect_observed_algebraic_owners(
                 );
             }
         }
-        TypeAnnotationExpr::TypeMemberProjection { subject, selector, arguments, .. } => {
+        TypeAnnotationExpr::TypeMemberProjection {
+            subject, selector, arguments, ..
+        } => {
             let observes = matches!(
                 selector,
                 telos_ast::ast::TypeMemberSelectorSyntax::Named { name, .. } if name == "At" || name == "Element"
@@ -16951,8 +17009,7 @@ fn collect_observed_algebraic_owners(
             );
             for arg in arguments {
                 match arg {
-                    telos_ast::ast::GenericArgumentSyntax::Single(ann)
-                    | telos_ast::ast::GenericArgumentSyntax::Labeled { ty: ann, .. } => {
+                    telos_ast::ast::GenericArgumentSyntax::Single(ann) | telos_ast::ast::GenericArgumentSyntax::Labeled { ty: ann, .. } => {
                         if alias_observes {
                             record_targets(ann, module, resolver, algebraic_sources, algebraic_nominal_reach, direct_out, reach_out);
                         }
@@ -17005,21 +17062,57 @@ fn collect_observed_algebraic_owners(
         }
         TypeAnnotationExpr::Union { members, .. } => {
             for m in members {
-                collect_observed_algebraic_owners(m, module, resolver, algebraic_sources, algebraic_nominal_reach, alias_has_observation, direct_out, reach_out);
+                collect_observed_algebraic_owners(
+                    m,
+                    module,
+                    resolver,
+                    algebraic_sources,
+                    algebraic_nominal_reach,
+                    alias_has_observation,
+                    direct_out,
+                    reach_out,
+                );
             }
         }
         TypeAnnotationExpr::Tuple { elements, .. } => {
             for el in elements {
                 match el {
                     telos_ast::ast::TypeTupleItem::Element(e) => {
-                        collect_observed_algebraic_owners(&e.ty, module, resolver, algebraic_sources, algebraic_nominal_reach, alias_has_observation, direct_out, reach_out);
+                        collect_observed_algebraic_owners(
+                            &e.ty,
+                            module,
+                            resolver,
+                            algebraic_sources,
+                            algebraic_nominal_reach,
+                            alias_has_observation,
+                            direct_out,
+                            reach_out,
+                        );
                     }
                     telos_ast::ast::TypeTupleItem::Expansion(e) => {
-                        collect_observed_algebraic_owners(&e.operand, module, resolver, algebraic_sources, algebraic_nominal_reach, alias_has_observation, direct_out, reach_out);
+                        collect_observed_algebraic_owners(
+                            &e.operand,
+                            module,
+                            resolver,
+                            algebraic_sources,
+                            algebraic_nominal_reach,
+                            alias_has_observation,
+                            direct_out,
+                            reach_out,
+                        );
                     }
                     telos_ast::ast::TypeTupleItem::Remainder(r) => {
                         if let telos_ast::ast::AnonymousRemainderSyntax::Typed { constraint, .. } = &r.remainder {
-                            collect_observed_algebraic_owners(constraint, module, resolver, algebraic_sources, algebraic_nominal_reach, alias_has_observation, direct_out, reach_out);
+                            collect_observed_algebraic_owners(
+                                constraint,
+                                module,
+                                resolver,
+                                algebraic_sources,
+                                algebraic_nominal_reach,
+                                alias_has_observation,
+                                direct_out,
+                                reach_out,
+                            );
                         }
                     }
                 }
@@ -17029,42 +17122,150 @@ fn collect_observed_algebraic_owners(
             for p in parameters {
                 match p {
                     telos_ast::ast::TypeCallableItem::Parameter(p) => {
-                        collect_observed_algebraic_owners(&p.ty, module, resolver, algebraic_sources, algebraic_nominal_reach, alias_has_observation, direct_out, reach_out);
+                        collect_observed_algebraic_owners(
+                            &p.ty,
+                            module,
+                            resolver,
+                            algebraic_sources,
+                            algebraic_nominal_reach,
+                            alias_has_observation,
+                            direct_out,
+                            reach_out,
+                        );
                     }
                     telos_ast::ast::TypeCallableItem::Expansion(e) => {
-                        collect_observed_algebraic_owners(&e.operand, module, resolver, algebraic_sources, algebraic_nominal_reach, alias_has_observation, direct_out, reach_out);
+                        collect_observed_algebraic_owners(
+                            &e.operand,
+                            module,
+                            resolver,
+                            algebraic_sources,
+                            algebraic_nominal_reach,
+                            alias_has_observation,
+                            direct_out,
+                            reach_out,
+                        );
                     }
                     telos_ast::ast::TypeCallableItem::Remainder(r) => {
                         if let telos_ast::ast::AnonymousRemainderSyntax::Typed { constraint, .. } = &r.remainder {
-                            collect_observed_algebraic_owners(constraint, module, resolver, algebraic_sources, algebraic_nominal_reach, alias_has_observation, direct_out, reach_out);
+                            collect_observed_algebraic_owners(
+                                constraint,
+                                module,
+                                resolver,
+                                algebraic_sources,
+                                algebraic_nominal_reach,
+                                alias_has_observation,
+                                direct_out,
+                                reach_out,
+                            );
                         }
                     }
                 }
             }
-            collect_observed_algebraic_owners(result, module, resolver, algebraic_sources, algebraic_nominal_reach, alias_has_observation, direct_out, reach_out);
+            collect_observed_algebraic_owners(
+                result,
+                module,
+                resolver,
+                algebraic_sources,
+                algebraic_nominal_reach,
+                alias_has_observation,
+                direct_out,
+                reach_out,
+            );
         }
         TypeAnnotationExpr::Record { fields, .. } => {
             for f in fields {
-                collect_observed_algebraic_owners(&f.ty, module, resolver, algebraic_sources, algebraic_nominal_reach, alias_has_observation, direct_out, reach_out);
+                collect_observed_algebraic_owners(
+                    &f.ty,
+                    module,
+                    resolver,
+                    algebraic_sources,
+                    algebraic_nominal_reach,
+                    alias_has_observation,
+                    direct_out,
+                    reach_out,
+                );
             }
         }
         TypeAnnotationExpr::TypeLambda { body, .. } => {
-            collect_observed_algebraic_owners(body, module, resolver, algebraic_sources, algebraic_nominal_reach, alias_has_observation, direct_out, reach_out);
+            collect_observed_algebraic_owners(
+                body,
+                module,
+                resolver,
+                algebraic_sources,
+                algebraic_nominal_reach,
+                alias_has_observation,
+                direct_out,
+                reach_out,
+            );
         }
         TypeAnnotationExpr::AssociatedTypeProjection { subject, .. } => {
-            collect_observed_algebraic_owners(subject, module, resolver, algebraic_sources, algebraic_nominal_reach, alias_has_observation, direct_out, reach_out);
+            collect_observed_algebraic_owners(
+                subject,
+                module,
+                resolver,
+                algebraic_sources,
+                algebraic_nominal_reach,
+                alias_has_observation,
+                direct_out,
+                reach_out,
+            );
         }
         TypeAnnotationExpr::Existential { trait_ref, .. } => {
-            collect_observed_algebraic_owners(&trait_ref.trait_type, module, resolver, algebraic_sources, algebraic_nominal_reach, alias_has_observation, direct_out, reach_out);
+            collect_observed_algebraic_owners(
+                &trait_ref.trait_type,
+                module,
+                resolver,
+                algebraic_sources,
+                algebraic_nominal_reach,
+                alias_has_observation,
+                direct_out,
+                reach_out,
+            );
             for s in &trait_ref.associated_specializations {
-                collect_observed_algebraic_owners(&s.value, module, resolver, algebraic_sources, algebraic_nominal_reach, alias_has_observation, direct_out, reach_out);
+                collect_observed_algebraic_owners(
+                    &s.value,
+                    module,
+                    resolver,
+                    algebraic_sources,
+                    algebraic_nominal_reach,
+                    alias_has_observation,
+                    direct_out,
+                    reach_out,
+                );
             }
         }
         TypeAnnotationExpr::QualifiedAssociatedTypeProjection { subject, trait_ref, .. } => {
-            collect_observed_algebraic_owners(subject, module, resolver, algebraic_sources, algebraic_nominal_reach, alias_has_observation, direct_out, reach_out);
-            collect_observed_algebraic_owners(&trait_ref.trait_type, module, resolver, algebraic_sources, algebraic_nominal_reach, alias_has_observation, direct_out, reach_out);
+            collect_observed_algebraic_owners(
+                subject,
+                module,
+                resolver,
+                algebraic_sources,
+                algebraic_nominal_reach,
+                alias_has_observation,
+                direct_out,
+                reach_out,
+            );
+            collect_observed_algebraic_owners(
+                &trait_ref.trait_type,
+                module,
+                resolver,
+                algebraic_sources,
+                algebraic_nominal_reach,
+                alias_has_observation,
+                direct_out,
+                reach_out,
+            );
             for s in &trait_ref.associated_specializations {
-                collect_observed_algebraic_owners(&s.value, module, resolver, algebraic_sources, algebraic_nominal_reach, alias_has_observation, direct_out, reach_out);
+                collect_observed_algebraic_owners(
+                    &s.value,
+                    module,
+                    resolver,
+                    algebraic_sources,
+                    algebraic_nominal_reach,
+                    alias_has_observation,
+                    direct_out,
+                    reach_out,
+                );
             }
         }
         TypeAnnotationExpr::Protocol {
@@ -17074,7 +17275,16 @@ fn collect_observed_algebraic_owners(
             ..
         } => {
             for_each_protocol_syntax_annotation(super_protocols, members, tail.annotation(), &mut |ann| {
-                collect_observed_algebraic_owners(ann, module, resolver, algebraic_sources, algebraic_nominal_reach, alias_has_observation, direct_out, reach_out);
+                collect_observed_algebraic_owners(
+                    ann,
+                    module,
+                    resolver,
+                    algebraic_sources,
+                    algebraic_nominal_reach,
+                    alias_has_observation,
+                    direct_out,
+                    reach_out,
+                );
             });
         }
         TypeAnnotationExpr::Reference(_) | TypeAnnotationExpr::Unit { .. } | TypeAnnotationExpr::SelfType { .. } | TypeAnnotationExpr::Invalid { .. } => {}

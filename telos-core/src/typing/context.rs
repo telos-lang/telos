@@ -85,7 +85,9 @@ impl TypingContextData {
                 _ => Some(()),
             },
         };
-        for element in elements.iter() { proper(element.ty)?; }
+        for element in elements.iter() {
+            proper(element.ty)?;
+        }
         let mut tail = |remainder| {
             let R::Typed(ty) = remainder else { return Some(remainder) };
             proper(ty)?;
@@ -98,7 +100,13 @@ impl TypingContextData {
         let positional_remainder = tail(positional)?;
         let labeled_remainder = tail(labeled)?;
         drop(adapter);
-        self.overlay.try_intern_type(N::OpenTuple { elements, positional_remainder, labeled_remainder }).map(T::Overlay)
+        self.overlay
+            .try_intern_type(N::OpenTuple {
+                elements,
+                positional_remainder,
+                labeled_remainder,
+            })
+            .map(T::Overlay)
     }
 
     pub fn can(&self, capability: TypingCapability) -> bool {

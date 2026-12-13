@@ -912,7 +912,10 @@ fn validate_tuple_elements<'a>(
     let mut labeled = false;
     for (label, child, presence) in elements {
         if child as usize >= index {
-            return Err(MetadataValidationError::TopologicalOrderViolation { index: index as u32, target: child });
+            return Err(MetadataValidationError::TopologicalOrderViolation {
+                index: index as u32,
+                target: child,
+            });
         }
         if presence != StructuralMemberPresenceRef::Required {
             return Err(MetadataValidationError::Malformed("tuple elements cannot be optional".into()));
@@ -943,7 +946,7 @@ fn validate_scoped_binder_contexts(
     limits: &ValidationLimits,
     budget: &mut crate::allocation::AllocationBudget,
 ) -> Result<(), MetadataValidationError> {
-    use crate::scoped_type::{ScopedTypeNodeId as S, ScopedTypeMemberArgumentRef as A};
+    use crate::scoped_type::{ScopedTypeMemberArgumentRef as A, ScopedTypeNodeId as S};
     struct Context<'a> {
         parent: Option<usize>,
         kinds: &'a [KindNodeId],
@@ -971,7 +974,15 @@ fn validate_scoped_binder_contexts(
     for entry in bundle.types.iter() {
         if let TypeNode::TypeLambda(lambda) = &entry.form {
             let context = contexts.len();
-            push(&mut contexts, Context { parent: None, kinds: &lambda.parameter_kinds, depth: 1 }, budget)?;
+            push(
+                &mut contexts,
+                Context {
+                    parent: None,
+                    kinds: &lambda.parameter_kinds,
+                    depth: 1,
+                },
+                budget,
+            )?;
             push(&mut pending, (context, lambda.body), budget)?;
         }
     }
@@ -997,57 +1008,102 @@ fn validate_scoped_binder_contexts(
             }
         }
         if let ScopedTypeNode::Lambda { parameter_kinds, body, .. } = &entry.form {
-            let depth = contexts[context].depth.checked_add(1).ok_or(MetadataValidationError::LambdaScopeViolation { depth: u32::MAX, index: 0 })?;
+            let depth = contexts[context]
+                .depth
+                .checked_add(1)
+                .ok_or(MetadataValidationError::LambdaScopeViolation { depth: u32::MAX, index: 0 })?;
             if depth > limits.max_lambda_depth {
                 return Err(MetadataValidationError::LambdaScopeViolation { depth, index: 0 });
             }
             let nested = contexts.len();
-            push(&mut contexts, Context { parent: Some(context), kinds: parameter_kinds, depth }, budget)?;
+            push(
+                &mut contexts,
+                Context {
+                    parent: Some(context),
+                    kinds: parameter_kinds,
+                    depth,
+                },
+                budget,
+            )?;
             push(&mut pending, (nested, *body), budget)?;
             continue;
         }
         let mut child = |id| push(&mut pending, (context, id), budget);
         macro_rules! fields {
-            ($fields:expr) => { for field in $fields.iter() { child(field.ty)?; } };
+            ($fields:expr) => {
+                for field in $fields.iter() {
+                    child(field.ty)?;
+                }
+            };
         }
         macro_rules! record_remainder {
             ($tail:expr) => {
                 match $tail {
-                    ScopedAnonymousRecordRemainderRef::Unconstrained => {},
+                    ScopedAnonymousRecordRemainderRef::Unconstrained => {}
                     ScopedAnonymousRecordRemainderRef::Typed(ty) => child(ty)?,
                     ScopedAnonymousRecordRemainderRef::KeyedUnconstrained { key_type } => child(key_type)?,
-                    ScopedAnonymousRecordRemainderRef::KeyedTyped { key_type, value_type } => { child(key_type)?; child(value_type)?; }
+                    ScopedAnonymousRecordRemainderRef::KeyedTyped { key_type, value_type } => {
+                        child(key_type)?;
+                        child(value_type)?;
+                    }
                 }
             };
         }
         macro_rules! tuple_tails {
             ($tuple:expr) => {
                 for tail in [$tuple.positional_remainder, $tuple.labeled_remainder] {
-                    if let ScopedAnonymousTupleRemainderRef::Typed(ty) = tail { child(ty)?; }
+                    if let ScopedAnonymousTupleRemainderRef::Typed(ty) = tail {
+                        child(ty)?;
+                    }
                 }
             };
         }
         match &entry.form {
-            ScopedTypeNode::Bound { .. } | ScopedTypeNode::Free(_) => {},
+            ScopedTypeNode::Bound { .. } | ScopedTypeNode::Free(_) => {}
             ScopedTypeNode::Lambda { .. } => unreachable!("handled above"),
-            ScopedTypeNode::Applied { origin, arguments } => { child(*origin)?; for arg in arguments.iter() { child(*arg)?; } }
-            ScopedTypeNode::Union(nodes) | ScopedTypeNode::TypePack(nodes) |
-            ScopedTypeNode::TypePackConcat(nodes) | ScopedTypeNode::LabeledTypePackConcat(nodes) => {
-                for node in nodes.iter() { child(*node)?; }
+            ScopedTypeNode::Applied { origin, arguments } => {
+                child(*origin)?;
+                for arg in arguments.iter() {
+                    child(*arg)?;
+                }
+            }
+            ScopedTypeNode::Union(nodes)
+            | ScopedTypeNode::TypePack(nodes)
+            | ScopedTypeNode::TypePackConcat(nodes)
+            | ScopedTypeNode::LabeledTypePackConcat(nodes) => {
+                for node in nodes.iter() {
+                    child(*node)?;
+                }
             }
             ScopedTypeNode::OpenTypePack { fixed, remainder } => {
-                for node in fixed.iter() { child(*node)?; }
-                if let ScopedAnonymousTupleRemainderRef::Typed(ty) = remainder { child(*ty)?; }
+                for node in fixed.iter() {
+                    child(*node)?;
+                }
+                if let ScopedAnonymousTupleRemainderRef::Typed(ty) = remainder {
+                    child(*ty)?;
+                }
             }
-            ScopedTypeNode::Tuple(elements) => { fields!(elements); }
-            ScopedTypeNode::OpenTuple(tuple) => { fields!(tuple.elements); tuple_tails!(tuple); }
-            ScopedTypeNode::Pack(tuple) => { fields!(tuple.elements); tuple_tails!(tuple); }
-            ScopedTypeNode::Record(fields) => { fields!(fields); }
+            ScopedTypeNode::Tuple(elements) => {
+                fields!(elements);
+            }
+            ScopedTypeNode::OpenTuple(tuple) => {
+                fields!(tuple.elements);
+                tuple_tails!(tuple);
+            }
+            ScopedTypeNode::Pack(tuple) => {
+                fields!(tuple.elements);
+                tuple_tails!(tuple);
+            }
+            ScopedTypeNode::Record(fields) => {
+                fields!(fields);
+            }
             ScopedTypeNode::OpenRecord(row) => {
                 fields!(row.fields);
                 match &row.tail {
                     ScopedRecordTailRef::Bound { depth, index } => check_row(*depth, *index)?,
-                    ScopedRecordTailRef::Anonymous(tail) => { record_remainder!(*tail); }
+                    ScopedRecordTailRef::Anonymous(tail) => {
+                        record_remainder!(*tail);
+                    }
                     ScopedRecordTailRef::FreeParameter(_) => {}
                 }
             }
@@ -1055,27 +1111,60 @@ fn validate_scoped_binder_contexts(
                 fields!(row.fields);
                 match &row.tail {
                     ScopedRecordRowTailRef::Bound { depth, index } => check_row(*depth, *index)?,
-                    ScopedRecordRowTailRef::Anonymous(tail) => { record_remainder!(*tail); }
+                    ScopedRecordRowTailRef::Anonymous(tail) => {
+                        record_remainder!(*tail);
+                    }
                     _ => {}
                 }
             }
-            ScopedTypeNode::AnonymousRecord(row) => { fields!(row.fields); record_remainder!(row.remainder); }
-            ScopedTypeNode::Callable(callable) => { fields!(callable.parameters); child(callable.return_type)?; }
-            ScopedTypeNode::LabeledTypePack(nodes) => { for node in nodes.iter() { child(node.element)?; } }
-            ScopedTypeNode::OpenLabeledTypePack { fixed, remainder } => {
-                for node in fixed.iter() { child(node.element)?; }
-                if let ScopedAnonymousTupleRemainderRef::Typed(ty) = remainder { child(*ty)?; }
+            ScopedTypeNode::AnonymousRecord(row) => {
+                fields!(row.fields);
+                record_remainder!(row.remainder);
             }
-            ScopedTypeNode::CompleteTypePack { positionals, labeled } |
-            ScopedTypeNode::TupleFromPacks { positionals, labeled } |
-            ScopedTypeNode::PackFromPacks { positionals, labeled } => { child(*positionals)?; child(*labeled)?; }
-            ScopedTypeNode::CallableFromPacks { positionals, labeled, return_type } => { child(*positionals)?; child(*labeled)?; child(*return_type)?; }
+            ScopedTypeNode::Callable(callable) => {
+                fields!(callable.parameters);
+                child(callable.return_type)?;
+            }
+            ScopedTypeNode::LabeledTypePack(nodes) => {
+                for node in nodes.iter() {
+                    child(node.element)?;
+                }
+            }
+            ScopedTypeNode::OpenLabeledTypePack { fixed, remainder } => {
+                for node in fixed.iter() {
+                    child(node.element)?;
+                }
+                if let ScopedAnonymousTupleRemainderRef::Typed(ty) = remainder {
+                    child(*ty)?;
+                }
+            }
+            ScopedTypeNode::CompleteTypePack { positionals, labeled }
+            | ScopedTypeNode::TupleFromPacks { positionals, labeled }
+            | ScopedTypeNode::PackFromPacks { positionals, labeled } => {
+                child(*positionals)?;
+                child(*labeled)?;
+            }
+            ScopedTypeNode::CallableFromPacks {
+                positionals,
+                labeled,
+                return_type,
+            } => {
+                child(*positionals)?;
+                child(*labeled)?;
+                child(*return_type)?;
+            }
             ScopedTypeNode::PackProjection { subject, .. } => child(*subject)?,
-            ScopedTypeNode::StaticApplication(application) => { for arg in application.arguments.iter() { child(*arg)?; } }
+            ScopedTypeNode::StaticApplication(application) => {
+                for arg in application.arguments.iter() {
+                    child(*arg)?;
+                }
+            }
             ScopedTypeNode::TypeMemberProjection(projection) => {
                 child(projection.subject)?;
                 for argument in projection.arguments.iter() {
-                    if let A::Type(ty) = argument { child(*ty)?; }
+                    if let A::Type(ty) = argument {
+                        child(*ty)?;
+                    }
                 }
             }
         }
@@ -1898,7 +1987,9 @@ pub fn validate_metadata_bundle_with_budget(
             }
             TypeNode::OpenTypePack { fixed, remainder } => {
                 if bundle.header.schema_version < 27 {
-                    return Err(MetadataValidationError::Malformed("open kinded lanes require metadata schema 27 or newer".to_string()));
+                    return Err(MetadataValidationError::Malformed(
+                        "open kinded lanes require metadata schema 27 or newer".to_string(),
+                    ));
                 }
                 if !is_pack_kind_for_lane(&bundle.kinds[entry.kind.0 as usize].node, PackLaneRef::Positional) {
                     return Err(MetadataValidationError::Malformed("OpenTypePack node has wrong entry kind".to_string()));
@@ -1941,7 +2032,9 @@ pub fn validate_metadata_bundle_with_budget(
             }
             TypeNode::OpenLabeledTypePack { fixed, remainder } => {
                 if bundle.header.schema_version < 27 {
-                    return Err(MetadataValidationError::Malformed("open kinded lanes require metadata schema 27 or newer".to_string()));
+                    return Err(MetadataValidationError::Malformed(
+                        "open kinded lanes require metadata schema 27 or newer".to_string(),
+                    ));
                 }
                 if !is_pack_kind_for_lane(&bundle.kinds[entry.kind.0 as usize].node, PackLaneRef::Labeled) {
                     return Err(MetadataValidationError::Malformed("OpenLabeledTypePack node has wrong entry kind".to_string()));
@@ -1951,10 +2044,15 @@ pub fn validate_metadata_bundle_with_budget(
                 }
                 for el in fixed.iter() {
                     if el.element.0 as usize >= i {
-                        return Err(MetadataValidationError::TopologicalOrderViolation { index: i as u32, target: el.element.0 });
+                        return Err(MetadataValidationError::TopologicalOrderViolation {
+                            index: i as u32,
+                            target: el.element.0,
+                        });
                     }
                     if !matches!(bundle.kinds[bundle.types[el.element.0 as usize].kind.0 as usize].node, KindNode::Type) {
-                        return Err(MetadataValidationError::Malformed("OpenLabeledTypePack element must have kind Type".to_string()));
+                        return Err(MetadataValidationError::Malformed(
+                            "OpenLabeledTypePack element must have kind Type".to_string(),
+                        ));
                     }
                 }
                 if let AnonymousTupleRemainderRef::Typed(ty) = remainder {
@@ -1962,10 +2060,14 @@ pub fn validate_metadata_bundle_with_budget(
                         return Err(MetadataValidationError::TopologicalOrderViolation { index: i as u32, target: ty.0 });
                     }
                     if !matches!(bundle.kinds[bundle.types[ty.0 as usize].kind.0 as usize].node, KindNode::Type) {
-                        return Err(MetadataValidationError::Malformed("OpenLabeledTypePack remainder must have kind Type".to_string()));
+                        return Err(MetadataValidationError::Malformed(
+                            "OpenLabeledTypePack remainder must have kind Type".to_string(),
+                        ));
                     }
                     if matches!(bundle.types[ty.0 as usize].form, TypeNode::Never) {
-                        return Err(MetadataValidationError::Malformed("noncanonical Never OpenLabeledTypePack remainder".to_string()));
+                        return Err(MetadataValidationError::Malformed(
+                            "noncanonical Never OpenLabeledTypePack remainder".to_string(),
+                        ));
                     }
                 }
             }
@@ -2087,9 +2189,7 @@ pub fn validate_metadata_bundle_with_budget(
                 }
             }
             TypeNode::OpenTuple(open_tuple) => {
-                if open_tuple.positional_remainder == AnonymousTupleRemainderRef::None
-                    && open_tuple.labeled_remainder == AnonymousTupleRemainderRef::None
-                {
+                if open_tuple.positional_remainder == AnonymousTupleRemainderRef::None && open_tuple.labeled_remainder == AnonymousTupleRemainderRef::None {
                     return Err(MetadataValidationError::Malformed("noncanonical closed OpenTuple; rebuild metadata".into()));
                 }
                 validate_tuple_elements(
@@ -2518,7 +2618,9 @@ pub fn validate_metadata_bundle_with_budget(
             }
             ScopedTypeNode::OpenTypePack { fixed, remainder } => {
                 if bundle.header.schema_version < 27 {
-                    return Err(MetadataValidationError::Malformed("scoped open kinded lanes require metadata schema 27 or newer".to_string()));
+                    return Err(MetadataValidationError::Malformed(
+                        "scoped open kinded lanes require metadata schema 27 or newer".to_string(),
+                    ));
                 }
                 if !is_pack_kind_for_lane(&bundle.kinds[entry.kind.0 as usize].node, PackLaneRef::Positional) {
                     return Err(MetadataValidationError::Malformed("Scoped OpenTypePack node has wrong entry kind".to_string()));
@@ -2531,7 +2633,9 @@ pub fn validate_metadata_bundle_with_budget(
                         return Err(MetadataValidationError::TopologicalOrderViolation { index: i as u32, target: el.0 });
                     }
                     if !matches!(bundle.kinds[bundle.scoped_types[el.0 as usize].kind.0 as usize].node, KindNode::Type) {
-                        return Err(MetadataValidationError::Malformed("Scoped OpenTypePack element must have kind Type".to_string()));
+                        return Err(MetadataValidationError::Malformed(
+                            "Scoped OpenTypePack element must have kind Type".to_string(),
+                        ));
                     }
                 }
                 if let ScopedAnonymousTupleRemainderRef::Typed(ty) = remainder {
@@ -2539,7 +2643,9 @@ pub fn validate_metadata_bundle_with_budget(
                         return Err(MetadataValidationError::TopologicalOrderViolation { index: i as u32, target: ty.0 });
                     }
                     if !matches!(bundle.kinds[bundle.scoped_types[ty.0 as usize].kind.0 as usize].node, KindNode::Type) {
-                        return Err(MetadataValidationError::Malformed("Scoped OpenTypePack remainder must have kind Type".to_string()));
+                        return Err(MetadataValidationError::Malformed(
+                            "Scoped OpenTypePack remainder must have kind Type".to_string(),
+                        ));
                     }
                 }
             }
@@ -2566,20 +2672,29 @@ pub fn validate_metadata_bundle_with_budget(
             }
             ScopedTypeNode::OpenLabeledTypePack { fixed, remainder } => {
                 if bundle.header.schema_version < 27 {
-                    return Err(MetadataValidationError::Malformed("scoped open kinded lanes require metadata schema 27 or newer".to_string()));
+                    return Err(MetadataValidationError::Malformed(
+                        "scoped open kinded lanes require metadata schema 27 or newer".to_string(),
+                    ));
                 }
                 if !is_pack_kind_for_lane(&bundle.kinds[entry.kind.0 as usize].node, PackLaneRef::Labeled) {
-                    return Err(MetadataValidationError::Malformed("Scoped OpenLabeledTypePack node has wrong entry kind".to_string()));
+                    return Err(MetadataValidationError::Malformed(
+                        "Scoped OpenLabeledTypePack node has wrong entry kind".to_string(),
+                    ));
                 }
                 if matches!(remainder, ScopedAnonymousTupleRemainderRef::None) {
                     return Err(MetadataValidationError::Malformed("noncanonical closed Scoped OpenLabeledTypePack".to_string()));
                 }
                 for el in fixed.iter() {
                     if el.element.0 as usize >= i {
-                        return Err(MetadataValidationError::TopologicalOrderViolation { index: i as u32, target: el.element.0 });
+                        return Err(MetadataValidationError::TopologicalOrderViolation {
+                            index: i as u32,
+                            target: el.element.0,
+                        });
                     }
                     if !matches!(bundle.kinds[bundle.scoped_types[el.element.0 as usize].kind.0 as usize].node, KindNode::Type) {
-                        return Err(MetadataValidationError::Malformed("Scoped OpenLabeledTypePack element must have kind Type".to_string()));
+                        return Err(MetadataValidationError::Malformed(
+                            "Scoped OpenLabeledTypePack element must have kind Type".to_string(),
+                        ));
                     }
                 }
                 if let ScopedAnonymousTupleRemainderRef::Typed(ty) = remainder {
@@ -2587,7 +2702,9 @@ pub fn validate_metadata_bundle_with_budget(
                         return Err(MetadataValidationError::TopologicalOrderViolation { index: i as u32, target: ty.0 });
                     }
                     if !matches!(bundle.kinds[bundle.scoped_types[ty.0 as usize].kind.0 as usize].node, KindNode::Type) {
-                        return Err(MetadataValidationError::Malformed("Scoped OpenLabeledTypePack remainder must have kind Type".to_string()));
+                        return Err(MetadataValidationError::Malformed(
+                            "Scoped OpenLabeledTypePack remainder must have kind Type".to_string(),
+                        ));
                     }
                 }
             }
@@ -2759,7 +2876,9 @@ pub fn validate_metadata_bundle_with_budget(
                 if open_tuple.positional_remainder == ScopedAnonymousTupleRemainderRef::None
                     && open_tuple.labeled_remainder == ScopedAnonymousTupleRemainderRef::None
                 {
-                    return Err(MetadataValidationError::Malformed("noncanonical closed scoped OpenTuple; rebuild metadata".into()));
+                    return Err(MetadataValidationError::Malformed(
+                        "noncanonical closed scoped OpenTuple; rebuild metadata".into(),
+                    ));
                 }
                 validate_tuple_elements(
                     i,
@@ -2780,7 +2899,9 @@ pub fn validate_metadata_bundle_with_budget(
                     if let ScopedTypeNode::Free(free) = bundle.scoped_types[ty.0 as usize].form
                         && matches!(bundle.types[free.0 as usize].form, TypeNode::Never)
                     {
-                        return Err(MetadataValidationError::Malformed("noncanonical bottom scoped Tuple tail; rebuild metadata".into()));
+                        return Err(MetadataValidationError::Malformed(
+                            "noncanonical bottom scoped Tuple tail; rebuild metadata".into(),
+                        ));
                     }
                 }
                 if let ScopedAnonymousTupleRemainderRef::Typed(ty) = open_tuple.labeled_remainder {
@@ -2795,7 +2916,9 @@ pub fn validate_metadata_bundle_with_budget(
                     if let ScopedTypeNode::Free(free) = bundle.scoped_types[ty.0 as usize].form
                         && matches!(bundle.types[free.0 as usize].form, TypeNode::Never)
                     {
-                        return Err(MetadataValidationError::Malformed("noncanonical bottom scoped Tuple tail; rebuild metadata".into()));
+                        return Err(MetadataValidationError::Malformed(
+                            "noncanonical bottom scoped Tuple tail; rebuild metadata".into(),
+                        ));
                     }
                 }
             }

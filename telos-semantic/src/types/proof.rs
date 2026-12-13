@@ -320,7 +320,11 @@ impl ProofFreezer<'_> {
                 subject: self.local(subject, scope)?,
                 trait_ref: super::rigid::LocalTraitRef {
                     declaration: trait_ref.declaration.clone(),
-                    arguments: trait_ref.arguments.iter().map(|argument| self.local(argument, scope)).collect::<Result<_, _>>()?,
+                    arguments: trait_ref
+                        .arguments
+                        .iter()
+                        .map(|argument| self.local(argument, scope))
+                        .collect::<Result<_, _>>()?,
                 },
             },
         })

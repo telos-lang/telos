@@ -259,6 +259,9 @@ pub(crate) struct ValidatedExecutableImage {
 pub(crate) struct CertifiedRouteArmRef {
     /// Route entry the arm belongs to.
     pub(crate) entry: StableCallableRef,
+    /// Exact source callable realized by this certified arm. Unlike `entry`,
+    /// this retains the arm-local callable identity.
+    pub(crate) callable: StableCallableRef,
     /// Canonical rank of the arm within the entry's route set.
     pub(crate) rank: u16,
 }
@@ -623,8 +626,8 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
         EXECUTABLE_SCHEMA_V17, EXECUTABLE_SCHEMA_V18, EXECUTABLE_SCHEMA_V19, EXECUTABLE_SCHEMA_V20, EXECUTABLE_SCHEMA_V21, EXECUTABLE_SCHEMA_V22,
         EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28,
         EXECUTABLE_SCHEMA_V29, EXECUTABLE_SCHEMA_V30, EXECUTABLE_SCHEMA_V31, EXECUTABLE_SCHEMA_V32, EXECUTABLE_SCHEMA_V33, EXECUTABLE_SCHEMA_V34,
-        EXECUTABLE_SCHEMA_V35, EXECUTABLE_SCHEMA_V36, EXECUTABLE_SCHEMA_V37, EXECUTABLE_SCHEMA_V38, EXECUTABLE_SCHEMA_V39, EXECUTABLE_SCHEMA_V40, EXECUTABLE_SCHEMA_V41,
-        EXECUTABLE_SCHEMA_V42,
+        EXECUTABLE_SCHEMA_V35, EXECUTABLE_SCHEMA_V36, EXECUTABLE_SCHEMA_V37, EXECUTABLE_SCHEMA_V38, EXECUTABLE_SCHEMA_V39, EXECUTABLE_SCHEMA_V40,
+        EXECUTABLE_SCHEMA_V41, EXECUTABLE_SCHEMA_V42, EXECUTABLE_SCHEMA_V43, EXECUTABLE_SCHEMA_V44,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -666,13 +669,23 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V40
             | EXECUTABLE_SCHEMA_V41
             | EXECUTABLE_SCHEMA_V42
+            | EXECUTABLE_SCHEMA_V43
+            | EXECUTABLE_SCHEMA_V44
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
-    if (image.requires_executable_schema_v42() && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V42
-        || image.compatibility.portable_bytecode_abi != telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V20))
-        || (image.requires_executable_schema_v41() && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V41
-        || image.compatibility.portable_bytecode_abi != telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V20))
+    if (image.requires_executable_schema_v44()
+        && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V44
+            || image.compatibility.portable_bytecode_abi != telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V20))
+        || (image.requires_executable_schema_v43()
+            && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V43
+                || image.compatibility.portable_bytecode_abi != telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V20))
+        || (image.requires_executable_schema_v42()
+            && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V42
+                || image.compatibility.portable_bytecode_abi != telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V20))
+        || (image.requires_executable_schema_v41()
+            && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V41
+                || image.compatibility.portable_bytecode_abi != telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V20))
         || (image.requires_executable_schema_v40() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V40)
         || (image.requires_executable_schema_v39() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V39)
         || (image.requires_executable_schema_v38() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V38)
@@ -788,8 +801,15 @@ pub(crate) fn validate_package_executable_image_with_proof_snapshot(
     validate_tuple_projection_sites(&image, snapshot, proof_snapshot)?;
     validate_tuple_at_literal_sites(&image, snapshot)?;
     validate_package_runtime_intrinsics(&image, prefixes, proof_snapshot, wrapper_authority)?;
-    if image.requires_executable_schema_v16() || image.requires_executable_schema_v18() || image.requires_executable_schema_v33()
-        || image.requires_executable_schema_v40() || image.requires_executable_schema_v41() || image.requires_executable_schema_v42() {
+    if image.requires_executable_schema_v16()
+        || image.requires_executable_schema_v18()
+        || image.requires_executable_schema_v33()
+        || image.requires_executable_schema_v40()
+        || image.requires_executable_schema_v41()
+        || image.requires_executable_schema_v42()
+        || image.requires_executable_schema_v43()
+        || image.requires_executable_schema_v44()
+    {
         let mut context = ExecutableValidationContext {
             snapshot: Some(snapshot),
             ..Default::default()
@@ -812,7 +832,7 @@ pub(crate) fn validate_package_executable_image_with_proof_snapshot(
             }
         }
         let activations = collect_executable_provenance(&image, &context, false)?;
-        validate_tuple_at_installations(&image, &activations)?;
+        validate_tuple_at_installations(&image, snapshot, &activations)?;
         validate_proxy_handler_sites(&image, snapshot, proof_snapshot, &activations)?;
         validate_acquired_family_sites(&image, snapshot, &activations)?;
     }
@@ -995,7 +1015,7 @@ pub(crate) fn validate_executable_image(
     validate_tuple_at_semantic_prefix(formal_image.snapshot(), formal_image.snapshot())?;
     validate_tuple_projection_sites(&image, formal_image.snapshot(), formal_image.snapshot())?;
     validate_tuple_at_literal_sites(&image, formal_image.snapshot())?;
-    validate_tuple_at_installations(&image, &activations)?;
+    validate_tuple_at_installations(&image, formal_image.snapshot(), &activations)?;
     validate_acquired_family_sites(&image, formal_image.snapshot(), &activations)?;
     validation_stage!(ExecutableRoutes);
     let route_arms = validate_typed_routes(&image, context.snapshot)?;
@@ -1027,47 +1047,69 @@ fn validate_tuple_projection_sites(
     snapshot: &telos_semantic::SemanticSnapshot,
     prefix: &telos_semantic::SemanticSnapshot,
 ) -> Result<(), ExecutableValidationError> {
+    use PortableInstructionV1 as Op;
     use telos_semantic::checker::AssociatedResolutionKind;
     use telos_semantic::types::store::TupleLane;
-    use PortableInstructionV1 as Op;
 
     telos_semantic::core_surface::tuple_projection::validate_projection_prefix(
-        snapshot, prefix,
+        snapshot,
+        prefix,
         &mut telos_semantic::types::outcome::QueryBudget::new(1_000_000),
         &telos_semantic::types::outcome::CancellationToken::new(),
-    ).map_err(ExecutableValidationError::PackageAuthority)?;
+    )
+    .map_err(ExecutableValidationError::PackageAuthority)?;
 
     let mut required = BTreeSet::new();
     for (owner, analysis) in snapshot.executable_analyses() {
         for (id, resolution) in analysis.associated_resolutions.iter() {
-            if !matches!(resolution.kind, AssociatedResolutionKind::TupleProjection { .. }) { continue; }
-            let read = analysis.expressions.get(id).ok_or_else(||
-                ExecutableValidationError::PackageAuthority("missing Tuple projection expression".into()))?;
+            if !matches!(resolution.kind, AssociatedResolutionKind::TupleProjection { .. }) {
+                continue;
+            }
+            let read = analysis
+                .expressions
+                .get(id)
+                .ok_or_else(|| ExecutableValidationError::PackageAuthority("missing Tuple projection expression".into()))?;
             if !required.insert((to_stable_callable(owner), read.range.start, read.range.end)) {
                 return Err(ExecutableValidationError::PackageAuthority("duplicate Tuple projection authority".into()));
             }
         }
     }
     if !image.requires_executable_schema_v41() {
-        if required.is_empty() { return Ok(()); }
+        if required.is_empty() {
+            return Ok(());
+        }
         return Err(ExecutableValidationError::PackageAuthority("Tuple projection instruction missing".into()));
     }
     let flows = tuple_flow::TupleFlows::collect(image, snapshot)?;
+    let mut seen = BTreeSet::new();
     for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
-        let Some(last) = prototype.code.iter().rposition(|op| matches!(op, Op::GetTupleSlot { .. })) else { continue; };
+        let Some(last) = prototype.code.iter().rposition(|op| matches!(op, Op::GetTupleSlot { .. })) else {
+            continue;
+        };
         let issue = |instruction, detail: &str| ExecutableValidationError::InvalidInstruction {
-            prototype: prototype_index, instruction, operand: "Tuple projection authority", detail: detail.into(),
+            prototype: prototype_index,
+            instruction,
+            operand: "Tuple projection authority",
+            detail: detail.into(),
         };
         let body = tuple_flow::TupleBody::resolve(image, snapshot, prototype_index)?;
         let callable = &body.stable;
         let analysis = body.analysis;
         let flow = flows.flow(prototype_index).ok_or_else(|| issue(last, "missing authenticated lexical flow"))?;
         for (ip, op) in prototype.code.iter().enumerate() {
-            let Op::GetTupleSlot { labeled, index } = op else { continue; };
+            let Op::GetTupleSlot { labeled, index } = op else {
+                continue;
+            };
             let id = flow.expression(ip).ok_or_else(|| issue(ip, "missing checked projection site"))?;
             let expression = analysis.expressions.get(&id).ok_or_else(|| issue(ip, "missing projection expression"))?;
-            let resolution = analysis.associated_resolutions.get(&id).ok_or_else(|| issue(ip, "missing projection resolution"))?;
-            let AssociatedResolutionKind::TupleProjection { receiver, slot, value_type, .. } = &resolution.kind else {
+            let resolution = analysis
+                .associated_resolutions
+                .get(&id)
+                .ok_or_else(|| issue(ip, "missing projection resolution"))?;
+            let AssociatedResolutionKind::TupleProjection {
+                receiver, slot, value_type, ..
+            } = &resolution.kind
+            else {
                 return Err(issue(ip, "projection evidence missing"));
             };
             if !flow.proves(ip, 0, *receiver) {
@@ -1086,58 +1128,81 @@ fn validate_tuple_projection_sites(
             if expression.knowledge.ty() != Some(*value_type) {
                 return Err(issue(ip, "published projection payload type disagrees with the checked resolution"));
             }
-            if !required.remove(&(callable.clone(), expression.range.start, expression.range.end)) {
+            let obligation = (callable.clone(), expression.range.start, expression.range.end);
+            if !required.contains(&obligation) {
                 return Err(issue(ip, "projection has no unique semantic obligation for this lexical owner"));
             }
+            seen.insert(obligation);
             if slot.index != *index || (slot.lane == TupleLane::Labeled) != *labeled {
                 return Err(issue(ip, "projection lane or coordinate disagrees with checked slot evidence"));
             }
         }
     }
-    if !required.is_empty() {
-        return Err(ExecutableValidationError::PackageAuthority("missing checked Tuple projection instruction".into()));
+    if seen != required {
+        return Err(ExecutableValidationError::PackageAuthority(
+            "missing checked Tuple projection instruction".into(),
+        ));
     }
     Ok(())
 }
 
-fn validate_tuple_at_literal_sites(
-    image: &ExecutableImageV1,
-    snapshot: &telos_semantic::SemanticSnapshot,
-) -> Result<(), ExecutableValidationError> {
+fn validate_tuple_at_literal_sites(image: &ExecutableImageV1, snapshot: &telos_semantic::SemanticSnapshot) -> Result<(), ExecutableValidationError> {
+    use telos_compiler_artifact::executable::prototype::PortableTupleOperationV1;
     use telos_compiler_artifact::executable::semantic::{PortableRuntimeTypeRecipeV1, PortableTypeRecipeV1};
-    use telos_semantic::core_surface::tuple_calls::tuple_at_literal_body_profile;
+    use telos_semantic::core_surface::tuple_calls::{CanonicalTupleCallOperation, TupleExecutableKey, tuple_at_literal_body_profile};
     let mut required = BTreeSet::new();
     for (owner, analysis) in snapshot.executable_analyses() {
-        if !analysis.expressions.values().any(|e| e.tuple_at_source_observation.as_ref().is_some_and(|row| row.requires_executable_result())) { continue; }
+        if !analysis
+            .expressions
+            .values()
+            .any(|e| e.tuple_at_source_observation.as_ref().is_some_and(|row| row.requires_executable_result()))
+        {
+            continue;
+        }
         let ordinals = telos_semantic::artifact::export::callable_analysis_identity_ordinals(owner, analysis)
             .map_err(|_| ExecutableValidationError::PackageAuthority("mandatory Tuple at result lacks canonical expression ordinals".into()))?;
         for expression in analysis.expressions.values() {
-            if expression.tuple_at_source_observation.as_ref().is_some_and(|row| row.requires_executable_result()) {
-                let ordinal = ordinals.expression(expression.id).ok_or_else(|| ExecutableValidationError::PackageAuthority("mandatory Tuple at result lacks canonical expression ordinal".into()))?;
+            if expression
+                .tuple_at_source_observation
+                .as_ref()
+                .is_some_and(|row| row.requires_executable_result())
+            {
+                let ordinal = ordinals
+                    .expression(expression.id)
+                    .ok_or_else(|| ExecutableValidationError::PackageAuthority("mandatory Tuple at result lacks canonical expression ordinal".into()))?;
                 required.insert((to_stable_callable(owner), ordinal));
             }
         }
     }
     if !image.requires_executable_schema_v40() {
-        if required.is_empty() { return Ok(()); }
-        return Err(ExecutableValidationError::PackageAuthority("mandatory Tuple at result requires executable descriptor".into()));
+        if required.is_empty() {
+            return Ok(());
+        }
+        return Err(ExecutableValidationError::PackageAuthority(
+            "mandatory Tuple at result requires executable descriptor".into(),
+        ));
     }
     let flows = tuple_flow::TupleFlows::collect(image, snapshot)?;
     // Exact static terms need an explicit identity context. Caller-owned
     // binders are resolved by the ambient admitted artifact catalog when
     // absent from this otherwise Universe-only context.
     let scalar_projects = telos_modules::ProjectUniverse::new();
-    let mut exporter = telos_semantic::metadata::export::MetadataExporter::new(
-        &snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic,
-    ).with_project_universe(&scalar_projects);
+    let mut exporter =
+        telos_semantic::metadata::export::MetadataExporter::new(&snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic)
+            .with_project_universe(&scalar_projects);
     let mut seen = BTreeSet::new();
     for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
         let index = std::cell::OnceCell::new();
         for site in &prototype.send_sites {
-            let Some(at) = site.tuple_at else { continue; };
+            let Some(at) = site.tuple_at.as_ref() else {
+                continue;
+            };
             let instruction = site.instruction as usize;
             let fail = |detail: &str| ExecutableValidationError::InvalidInstruction {
-                prototype: prototype_index, instruction, operand: "Tuple at native result authority", detail: detail.into(),
+                prototype: prototype_index,
+                instruction,
+                operand: "Tuple at native result authority",
+                detail: detail.into(),
             };
             let body = tuple_flow::TupleBody::resolve(image, snapshot, prototype_index)?;
             let callable = &body.stable;
@@ -1147,18 +1212,34 @@ fn validate_tuple_at_literal_sites(
             if !seen.insert((callable.clone(), at.expression)) {
                 return Err(fail("duplicate executable result observation"));
             }
-            if instruction >= prototype.code.len() { return Err(fail("missing invocation")); }
+            if instruction >= prototype.code.len() {
+                return Err(fail("missing invocation"));
+            }
             let flow = flows.flow(prototype_index).ok_or_else(|| fail("authenticated lexical flow is absent"))?;
-            let (_ordinals, by_ordinal) = index.get_or_init(|| {
-                let ordinals = telos_semantic::artifact::export::callable_analysis_identity_ordinals(&caller, analysis).ok()?;
-                let by_ordinal = ordinals.expressions().map(|(id, ordinal)| (ordinal, id)).collect::<BTreeMap<_, _>>();
-                Some((ordinals, by_ordinal))
-            }).as_ref().ok_or_else(|| fail("canonical expression ordinals unavailable"))?;
-            let expression = by_ordinal.get(&at.expression).and_then(|id| analysis.expressions.get(id))
+            let (_ordinals, by_ordinal) = index
+                .get_or_init(|| {
+                    let ordinals = telos_semantic::artifact::export::callable_analysis_identity_ordinals(&caller, analysis).ok()?;
+                    let by_ordinal = ordinals.expressions().map(|(id, ordinal)| (ordinal, id)).collect::<BTreeMap<_, _>>();
+                    Some((ordinals, by_ordinal))
+                })
+                .as_ref()
+                .ok_or_else(|| fail("canonical expression ordinals unavailable"))?;
+            let expression = by_ordinal
+                .get(&at.expression)
+                .and_then(|id| analysis.expressions.get(id))
                 .ok_or_else(|| fail("call expression ordinal is absent"))?;
-            let observation = expression.tuple_at_source_observation.as_ref().ok_or_else(|| fail("V61 lookup evidence is absent"))?;
-            let receiver = analysis.expressions.get(&observation.receiver_expression()).ok_or_else(|| fail("receiver expression is absent"))?;
-            let key = analysis.expressions.get(&observation.key_expression()).ok_or_else(|| fail("key expression is absent"))?;
+            let observation = expression
+                .tuple_at_source_observation
+                .as_ref()
+                .ok_or_else(|| fail("V61 lookup evidence is absent"))?;
+            let receiver = analysis
+                .expressions
+                .get(&observation.receiver_expression())
+                .ok_or_else(|| fail("receiver expression is absent"))?;
+            let key = analysis
+                .expressions
+                .get(&observation.key_expression())
+                .ok_or_else(|| fail("key expression is absent"))?;
             let binding = receiver.binding_read.and_then(|id| analysis.bindings.get(&id));
             let (receiver_slot, literal, payload, result) = tuple_at_literal_body_profile(
                 &snapshot.store,
@@ -1171,7 +1252,7 @@ fn validate_tuple_at_literal_sites(
                 &snapshot.declarations,
                 snapshot.callable_definitions.get(caller),
             )
-                .ok_or_else(|| fail("semantic lookup is outside literal body profile"))?;
+            .ok_or_else(|| fail("semantic lookup is outside literal body profile"))?;
             if observation.requires_executable_result() {
                 if !required.remove(&(callable.clone(), at.expression)) {
                     return Err(fail("mandatory Tuple at descriptor has no unique obligation"));
@@ -1179,16 +1260,66 @@ fn validate_tuple_at_literal_sites(
             } else if instruction != 2 || analysis.expressions.len() != 3 {
                 return Err(fail("optional Tuple at descriptor outside entry profile"));
             }
-            let legacy_literal_bits_ok = if image.compatibility.executable_schema >= telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V42 {
-                at.literal_bits == 0
-            } else {
-                at.literal_bits == literal.as_ref().and_then(|n| i64::try_from(n).ok()).unwrap_or_default() as u64
+            let (expected_operation, expected_selector) = match observation.contract().operation() {
+                CanonicalTupleCallOperation::SafeIntegerLookup => (PortableTupleOperationV1::SafeIntegerLookup, "at(_)"),
+                CanonicalTupleCallOperation::SafeSymbolLookup => (PortableTupleOperationV1::SafeSymbolLookup, "get(_)"),
+                CanonicalTupleCallOperation::RaisingIntegerLookup => (PortableTupleOperationV1::RaisingIntegerLookup, "[_]"),
+                CanonicalTupleCallOperation::RaisingSymbolLookup => (PortableTupleOperationV1::RaisingSymbolLookup, "[_]"),
+                CanonicalTupleCallOperation::RangeSlice => (PortableTupleOperationV1::RangeSlice, "[_]"),
             };
-            if expression.knowledge.ty() != Some(result)
-                || at.receiver_slot != receiver_slot || !legacy_literal_bits_ok
-            { return Err(fail("published result, parameter slot or key disagrees")); }
+            let legacy_literal_bits_ok = match &literal {
+                TupleExecutableKey::Integer(value) => {
+                    if image.compatibility.executable_schema >= telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V42 {
+                        at.literal_bits == 0
+                    } else {
+                        at.literal_bits == value.as_ref().and_then(|n| i64::try_from(n).ok()).unwrap_or_default() as u64
+                    }
+                }
+                TupleExecutableKey::Symbol(value) => {
+                    image.compatibility.executable_schema >= telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V43
+                        && at.literal_bits == 0
+                        && at.key_symbol.as_deref() == Some(value.as_ref())
+                        && at.key == at.payload
+                        && at.key_range.is_none()
+                }
+                TupleExecutableKey::Range { lower, upper, inclusive } => {
+                    image.compatibility.executable_schema >= telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V44
+                        && at.literal_bits == 0
+                        && at.key_symbol.is_none()
+                        && at.payload == at.result
+                        && at.key == at.result
+                        && at.key_range.is_some_and(|range| {
+                            range.lower.is_some() == lower.is_some()
+                                && range.upper.is_some() == upper.is_some()
+                                && range.upper_inclusive == *inclusive
+                                && !(range.upper_inclusive && range.upper.is_none())
+                        })
+                }
+            };
+            let operation_shape_ok = at.operation == expected_operation
+                && match (&literal, at.operation) {
+                    (TupleExecutableKey::Integer(_), PortableTupleOperationV1::SafeIntegerLookup | PortableTupleOperationV1::RaisingIntegerLookup) => {
+                        at.key_symbol.is_none() && at.key_range.is_none()
+                    }
+                    (TupleExecutableKey::Symbol(value), PortableTupleOperationV1::SafeSymbolLookup | PortableTupleOperationV1::RaisingSymbolLookup) => {
+                        at.key_symbol.as_deref() == Some(value.as_ref()) && at.key_range.is_none()
+                    }
+                    (TupleExecutableKey::Range { .. }, PortableTupleOperationV1::RangeSlice) => at.key_symbol.is_none() && at.key_range.is_some(),
+                    _ => false,
+                };
+            if expression.knowledge.ty() != Some(result) || at.receiver_slot != receiver_slot || !legacy_literal_bits_ok || !operation_shape_ok {
+                return Err(fail("published result, parameter slot or key disagrees with checked operation"));
+            }
             let constant = |index: u16| prototype.constants.get(index as usize).and_then(|id| image.constants.get(id.0 as usize));
-            use crate::chunk::tuple_key::KeyProducer;
+            let matches_int_constant = |index: u16, expected: &num_bigint::BigInt| match constant(index) {
+                Some(ConstantRecipeV1::Integer { bits }) => *expected == num_bigint::BigInt::from(*bits as i64),
+                Some(ConstantRecipeV1::BigInteger { negative, magnitude }) => {
+                    let (sign, bytes) = expected.to_bytes_le();
+                    *negative == (sign == num_bigint::Sign::Minus) && bytes == *magnitude
+                }
+                _ => false,
+            };
+            use crate::chunk::tuple_key::{KeyProducer, RangeEndpointProducer};
             use PortableInstructionV1 as Op;
             let producer = KeyProducer::checked(&snapshot.store, observation).ok_or_else(|| fail("unsupported Tuple key producer"))?;
             let sequence_failure = || fail("mandatory Tuple at result sequence disagrees with checked producers");
@@ -1196,65 +1327,190 @@ fn validate_tuple_at_literal_sites(
                 return Err(sequence_failure());
             }
             let key_ip = flow.producer(instruction, 0).ok_or_else(sequence_failure)?;
-            let value_ip = if let KeyProducer::Signed(sign) = &producer {
-                if !matches!(prototype.code[key_ip], Op::Invoke { operand0: 0, operand1: idx }
-                    | Op::InvokeSpecialized { operand0: 0, operand1: idx, .. }
-                    if matches!(constant(idx), Some(ConstantRecipeV1::Symbol { text }) if text == sign))
-                { return Err(fail("signed Tuple key getter disagrees")); }
-                // Bind the magnitude to the checked operand of this unary
-                // operation. The outer key span belongs to the getter send.
-                let magnitude_ip = flow.producer(key_ip, 0).ok_or_else(sequence_failure)?;
-                let magnitude = prototype.spans.get(magnitude_ip)
-                    .ok_or_else(|| fail("signed Tuple key magnitude span absent"))?;
-                if magnitude.start <= key.range.start as u64 || magnitude.end > key.range.end as u64
-                    || magnitude.start >= magnitude.end
-                { return Err(fail("signed Tuple magnitude lies outside its unary operand")); }
-                magnitude_ip
-            } else { key_ip };
-            if flow.expression(key_ip) != Some(key.id) { return Err(sequence_failure()); }
-            let exact_key = match (&producer, &prototype.code[value_ip]) {
-                (KeyProducer::Module(name), Op::LoadStaticConstant { operand0 }) =>
-                    matches!(constant(*operand0), Some(ConstantRecipeV1::Symbol { text }) if text == name),
-                (KeyProducer::Parameter(index), Op::LoadTypeParameterClass { operand0 }) =>
-                    image.semantic_pools.get(prototype.semantics.0 as usize)
-                        .and_then(|pool| pool.type_parameter_class_receivers.get(*operand0 as usize))
-                        == Some(&super::semantic::portable_type_parameter(&KeyProducer::parameter(callable, *index))),
-                (KeyProducer::Literal | KeyProducer::Signed(_) | KeyProducer::Module(_), Op::Constant { operand0 }) =>
-                    match (constant(*operand0), producer.magnitude(literal.as_ref())) {
-                        (Some(ConstantRecipeV1::Integer { bits }), Some(value)) => value == num_bigint::BigInt::from(*bits as i64),
-                        (Some(ConstantRecipeV1::BigInteger { negative, magnitude }), Some(value)) => {
-                            let (sign, bytes) = value.to_bytes_le();
-                            *negative == (sign == num_bigint::Sign::Minus) && bytes == *magnitude
+            if flow.expression(key_ip) != Some(key.id) {
+                return Err(sequence_failure());
+            }
+            let exact_key = if let KeyProducer::Range { lower, upper, inclusive } = &producer {
+                let Op::BuildRange {
+                    has_lower,
+                    has_upper,
+                    upper_inclusive,
+                } = prototype.code[key_ip]
+                else {
+                    return Err(fail("Tuple RangeSlice key is not produced by BuildRange"));
+                };
+                if has_lower != lower.is_some() || has_upper != upper.is_some() || upper_inclusive != *inclusive {
+                    return Err(fail("Tuple RangeSlice BuildRange flags disagree with checked range"));
+                }
+                let verify_range_endpoint = |endpoint_ip: usize, expected: &RangeEndpointProducer| -> Result<(u64, u64), ExecutableValidationError> {
+                    let span = prototype.spans.get(endpoint_ip).ok_or_else(|| fail("Tuple RangeSlice endpoint span absent"))?;
+                    if span.start < key.range.start as u64 || span.end > key.range.end as u64 || span.start >= span.end {
+                        return Err(fail("Tuple RangeSlice endpoint lies outside its Range expression"));
+                    }
+                    if flow.expression(endpoint_ip).is_none() {
+                        return Err(sequence_failure());
+                    }
+                    let ok = match expected {
+                        RangeEndpointProducer::Signed { sign, magnitude } => {
+                            if !matches!(
+                                prototype.code[endpoint_ip],
+                                Op::Invoke { operand0: 0, operand1: idx }
+                                    | Op::InvokeSpecialized { operand0: 0, operand1: idx, .. }
+                                    if matches!(constant(idx), Some(ConstantRecipeV1::Symbol { text }) if text == sign)
+                            ) {
+                                return Err(fail("signed Tuple RangeSlice endpoint getter disagrees"));
+                            }
+                            let mag_ip = flow.producer(endpoint_ip, 0).ok_or_else(sequence_failure)?;
+                            let mag_span = prototype
+                                .spans
+                                .get(mag_ip)
+                                .ok_or_else(|| fail("signed Tuple RangeSlice magnitude span absent"))?;
+                            if mag_span.start <= span.start || mag_span.end > span.end || mag_span.start >= mag_span.end {
+                                return Err(fail("signed Tuple RangeSlice magnitude lies outside its unary operand"));
+                            }
+                            matches!(prototype.code[mag_ip], Op::Constant { operand0 } if matches_int_constant(operand0, magnitude))
                         }
-                        _ => false,
-                    },
-                _ => false,
+                        RangeEndpointProducer::Literal(value) => {
+                            matches!(prototype.code[endpoint_ip], Op::Constant { operand0 } if matches_int_constant(operand0, value))
+                        }
+                        RangeEndpointProducer::Module { name, value } => match prototype.code[endpoint_ip] {
+                            Op::LoadStaticConstant { operand0 } => {
+                                matches!(constant(operand0), Some(ConstantRecipeV1::Symbol { text }) if text == name)
+                            }
+                            Op::Constant { operand0 } => matches_int_constant(operand0, value),
+                            _ => false,
+                        },
+                    };
+                    if !ok {
+                        return Err(fail("Tuple RangeSlice endpoint bytecode disagrees with checked producer"));
+                    }
+                    Ok((span.start, span.end))
+                };
+                match (lower, upper) {
+                    (Some(lower_prod), Some(upper_prod)) => {
+                        let lower_ip = flow.producer(key_ip, 1).ok_or_else(sequence_failure)?;
+                        let upper_ip = flow.producer(key_ip, 0).ok_or_else(sequence_failure)?;
+                        let (_, lower_end) = verify_range_endpoint(lower_ip, lower_prod)?;
+                        let (upper_start, _) = verify_range_endpoint(upper_ip, upper_prod)?;
+                        if lower_end >= upper_start {
+                            return Err(fail("Tuple RangeSlice endpoints overlap or are out of source order"));
+                        }
+                    }
+                    (Some(lower_prod), None) => {
+                        let lower_ip = flow.producer(key_ip, 0).ok_or_else(sequence_failure)?;
+                        verify_range_endpoint(lower_ip, lower_prod)?;
+                    }
+                    (None, Some(upper_prod)) => {
+                        let upper_ip = flow.producer(key_ip, 0).ok_or_else(sequence_failure)?;
+                        verify_range_endpoint(upper_ip, upper_prod)?;
+                    }
+                    (None, None) => {}
+                }
+                true
+            } else {
+                let value_ip = if let KeyProducer::Signed(sign) = &producer {
+                    if !matches!(prototype.code[key_ip], Op::Invoke { operand0: 0, operand1: idx }
+                        | Op::InvokeSpecialized { operand0: 0, operand1: idx, .. }
+                        if matches!(constant(idx), Some(ConstantRecipeV1::Symbol { text }) if text == sign))
+                    {
+                        return Err(fail("signed Tuple key getter disagrees"));
+                    }
+                    // Bind the magnitude to the checked operand of this unary
+                    // operation. The outer key span belongs to the getter send.
+                    let magnitude_ip = flow.producer(key_ip, 0).ok_or_else(sequence_failure)?;
+                    let magnitude = prototype
+                        .spans
+                        .get(magnitude_ip)
+                        .ok_or_else(|| fail("signed Tuple key magnitude span absent"))?;
+                    if magnitude.start <= key.range.start as u64 || magnitude.end > key.range.end as u64 || magnitude.start >= magnitude.end {
+                        return Err(fail("signed Tuple magnitude lies outside its unary operand"));
+                    }
+                    magnitude_ip
+                } else {
+                    key_ip
+                };
+                let integer_key = match &literal {
+                    TupleExecutableKey::Integer(value) => value.as_ref(),
+                    TupleExecutableKey::Symbol(_) | TupleExecutableKey::Range { .. } => None,
+                };
+                match (&producer, &prototype.code[value_ip]) {
+                    (KeyProducer::Module(name), Op::LoadStaticConstant { operand0 }) => {
+                        matches!(constant(*operand0), Some(ConstantRecipeV1::Symbol { text }) if text == name)
+                    }
+                    (KeyProducer::Parameter(index), Op::LoadTypeParameterClass { operand0 }) => {
+                        image
+                            .semantic_pools
+                            .get(prototype.semantics.0 as usize)
+                            .and_then(|pool| pool.type_parameter_class_receivers.get(*operand0 as usize))
+                            == Some(&super::semantic::portable_type_parameter(&KeyProducer::parameter(callable, *index)))
+                    }
+                    (KeyProducer::Literal | KeyProducer::Signed(_) | KeyProducer::Module(_), Op::Constant { operand0 }) => {
+                        producer.magnitude(integer_key).is_some_and(|value| matches_int_constant(*operand0, &value))
+                    }
+                    (KeyProducer::SymbolLiteral(expected), Op::Constant { operand0 }) => {
+                        matches!(constant(*operand0), Some(ConstantRecipeV1::Symbol { text }) if text == expected)
+                            && at.key_symbol.as_deref() == Some(expected.as_str())
+                    }
+                    (KeyProducer::SymbolModule { name, value }, Op::LoadStaticConstant { operand0 }) => {
+                        matches!(constant(*operand0), Some(ConstantRecipeV1::Symbol { text }) if text == name)
+                            && at.key_symbol.as_deref() == Some(value.as_str())
+                    }
+                    (KeyProducer::SymbolModule { value, .. }, Op::Constant { operand0 }) => {
+                        matches!(constant(*operand0), Some(ConstantRecipeV1::Symbol { text }) if text == value)
+                            && at.key_symbol.as_deref() == Some(value.as_str())
+                    }
+                    _ => false,
+                }
             };
             let selector = match prototype.code[instruction] {
                 Op::Invoke { operand0: 1, operand1 } | Op::InvokeSpecialized { operand0: 1, operand1, .. } => operand1,
                 _ => return Err(fail("site is not an ordinary one-argument send")),
             };
-            if !exact_key || !matches!(constant(selector), Some(ConstantRecipeV1::Symbol { text }) if text == "at(_)")
-            { return Err(fail("actual bytecode receiver, key or selector disagrees")); }
-            let pool = image.semantic_pools.get(prototype.semantics.0 as usize).ok_or_else(|| fail("semantic pool is absent"))?;
+            if !exact_key || !matches!(constant(selector), Some(ConstantRecipeV1::Symbol { text }) if text == expected_selector) {
+                return Err(fail("actual bytecode receiver, key or selector disagrees"));
+            }
+            let pool = image
+                .semantic_pools
+                .get(prototype.semantics.0 as usize)
+                .ok_or_else(|| fail("semantic pool is absent"))?;
             let mut check_recipe = |root: u32, ty| -> Result<(), ExecutableValidationError> {
-                let fingerprint = exporter.type_fingerprint(ty).map_err(|error| fail(&format!("canonical type identity unavailable: {error}")))?;
+                let fingerprint = exporter
+                    .type_fingerprint(ty)
+                    .map_err(|error| fail(&format!("canonical type identity unavailable: {error}")))?;
                 let expected = super::semantic::stable_type_digest(fingerprint);
                 // The checked type determines whether instantiation is required.
                 // A matching digest cannot turn a template into a closed value.
                 let dependent = telos_semantic::checker::associated::contains_type_parameter_through_projections(&snapshot.store, ty);
                 let ty = match (dependent, pool.exact_value_types.get(root as usize)) {
-                    (false, Some(PortableRuntimeTypeRecipeV1::Closed { ty }))
-                    | (true, Some(PortableRuntimeTypeRecipeV1::Template { ty })) => ty,
+                    (false, Some(PortableRuntimeTypeRecipeV1::Closed { ty })) | (true, Some(PortableRuntimeTypeRecipeV1::Template { ty })) => ty,
                     _ => return Err(fail("Tuple result recipe has the wrong substitution mode")),
                 };
                 if !matches!(pool.type_recipes.get(ty.0 as usize), Some(PortableTypeRecipeV1::Canonical { digest }) if *digest == expected) {
-                    return Err(fail(&format!("result recipe differs from checked semantic type: root={root}, expected={expected:?}, actual={:?}", pool.type_recipes.get(ty.0 as usize))));
+                    return Err(fail(&format!(
+                        "result recipe differs from checked semantic type: root={root}, expected={expected:?}, actual={:?}",
+                        pool.type_recipes.get(ty.0 as usize)
+                    )));
                 }
                 Ok(())
             };
             check_recipe(at.receiver, observation.receiver())?;
-            check_recipe(at.key, observation.key_term().ok_or_else(|| fail("static key term absent"))?)?;
+            match &literal {
+                TupleExecutableKey::Integer(_) => check_recipe(at.key, observation.key_term().ok_or_else(|| fail("static Int key term absent"))?)?,
+                TupleExecutableKey::Symbol(_) if at.key == at.payload => {}
+                TupleExecutableKey::Symbol(_) => return Err(fail("Tuple Symbol key placeholder is not canonical")),
+                TupleExecutableKey::Range { lower, upper, .. } => {
+                    let key_range = at.key_range.ok_or_else(|| fail("Tuple RangeSlice key_range absent"))?;
+                    if at.key != at.result || at.payload != at.result {
+                        return Err(fail("Tuple RangeSlice payload/key placeholder is not canonical"));
+                    }
+                    if let (Some(root), Some(term)) = (key_range.lower, lower) {
+                        check_recipe(root, *term)?;
+                    }
+                    if let (Some(root), Some(term)) = (key_range.upper, upper) {
+                        check_recipe(root, *term)?;
+                    }
+                }
+            }
             check_recipe(at.payload, payload)?;
             check_recipe(at.result, result)?;
             check_recipe(site.caller_surface.ok_or_else(|| fail("caller surface absent"))?, observation.receiver())?;
@@ -1262,7 +1518,9 @@ fn validate_tuple_at_literal_sites(
         }
     }
     if !required.is_empty() {
-        return Err(ExecutableValidationError::PackageAuthority("mandatory Tuple at result has missing executable descriptor".into()));
+        return Err(ExecutableValidationError::PackageAuthority(
+            "mandatory Tuple at result has missing executable descriptor".into(),
+        ));
     }
     Ok(())
 }
@@ -1271,11 +1529,15 @@ fn validate_tuple_at_literal_sites(
 /// provenance dataflow. A prototype owner label is not activation authority.
 fn validate_tuple_at_installations(
     image: &ExecutableImageV1,
+    snapshot: &telos_semantic::SemanticSnapshot,
     activations: &[Option<PrototypeActivationProvenance>],
 ) -> Result<(), ExecutableValidationError> {
     for (index, prototype) in image.prototypes.iter().enumerate() {
         if !prototype.send_sites.iter().any(|site| site.tuple_at.is_some())
-            && !prototype.code.iter().any(|op| matches!(op, PortableInstructionV1::GetTupleSlot { .. })) { continue; }
+            && !prototype.code.iter().any(|op| matches!(op, PortableInstructionV1::GetTupleSlot { .. }))
+        {
+            continue;
+        }
 
         let Some((root, callable)) = crate::artifact::tuple_body_owner(image, index) else {
             return Err(ExecutableValidationError::PackageAuthority(format!(
@@ -1283,9 +1545,7 @@ fn validate_tuple_at_installations(
             )));
         };
         let root_prototype = image.prototypes.get(root).ok_or_else(|| {
-            ExecutableValidationError::PackageAuthority(format!(
-                "Tuple at native result authority: prototype {index} has an absent lexical root {root}"
-            ))
+            ExecutableValidationError::PackageAuthority(format!("Tuple at native result authority: prototype {index} has an absent lexical root {root}"))
         })?;
         let current_activation = activations.get(index).and_then(|row| row.as_ref());
         let root_activation = activations.get(root).and_then(|row| row.as_ref());
@@ -1296,37 +1556,54 @@ fn validate_tuple_at_installations(
                 // exact installation is proved by the detached method table;
                 // nested blocks additionally require a reachable activation
                 // produced from that authenticated root.
-                let module_function = telos_semantic::metadata::stable_identity::from_stable_callable(&callable)
-                    .is_ok_and(|id| id.is_module_function());
+                let semantic_callable = telos_semantic::metadata::stable_identity::from_stable_callable(&callable);
+                let module_function = semantic_callable.as_ref().is_ok_and(|id| id.is_module_function());
+                let trait_or_conformance_method = semantic_callable.as_ref().is_ok_and(|id| {
+                    matches!(id.owner, telos_semantic::identity::CallableOwnerId::Conformance(_))
+                        || id.try_declaration_owner().is_some_and(|owner| snapshot.trait_surfaces.get(owner).is_some())
+                });
                 let installed = if module_function {
                     let mut methods = image.detached_methods.iter().filter(|entry| entry.callable == callable);
-                    if let Some(entry) = methods.next() && methods.next().is_none()
+                    if let Some(entry) = methods.next()
+                        && methods.next().is_none()
                         && let Some(ConstantRecipeV1::Method { recipe }) = image.constants.get(entry.method_constant.0 as usize)
                     {
                         method_body_prototype(image, entry.method_constant.0 as usize, &recipe.body)?.0 == Some(root)
-                    } else { false }
-                } else { false };
-                let root_exact = root_activation.is_some_and(|activation|
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                };
+                let root_exact = root_activation.is_some_and(|activation| {
                     matches!(&activation.conformance_caller, ProvenanceFact::Exact(Some(actual)) if actual == &callable)
-                    && if module_function { installed } else { matches!(&activation.receiver, ProvenanceFact::Exact(_)) });
-                let current_exact = current_activation.is_some_and(|activation|
-                    matches!(&activation.conformance_caller, ProvenanceFact::Exact(Some(actual)) if actual == &callable));
+                        && if module_function {
+                            installed
+                        } else if trait_or_conformance_method {
+                            true
+                        } else {
+                            matches!(&activation.receiver, ProvenanceFact::Exact(_))
+                        }
+                });
+                let current_exact = current_activation
+                    .is_some_and(|activation| matches!(&activation.conformance_caller, ProvenanceFact::Exact(Some(actual)) if actual == &callable));
                 root_exact && current_exact
             }
             PrototypeOwnerV1::ModuleInitializer { module } => {
                 let module_owned = image.modules.iter().any(|row| &row.identity == module);
-                let root_exact = root_activation.is_some_and(|activation|
-                    matches!(activation.conformance_caller, ProvenanceFact::Exact(None)));
-                let current_exact = current_activation.is_some_and(|activation|
-                    matches!(activation.conformance_caller, ProvenanceFact::Exact(None)));
+                let root_exact = root_activation.is_some_and(|activation| matches!(activation.conformance_caller, ProvenanceFact::Exact(None)));
+                let current_exact = current_activation.is_some_and(|activation| matches!(activation.conformance_caller, ProvenanceFact::Exact(None)));
                 module_owned && root_exact && current_exact
             }
             _ => false,
         };
         if !exact {
-            return Err(ExecutableValidationError::PackageAuthority(format!(
-                "Tuple at native result authority: prototype {index} has no exact lexical installation or activation"
-            )));
+            let detail = if matches!(root_prototype.owner, PrototypeOwnerV1::Callable { .. }) {
+                format!("Tuple at native result authority: prototype {index} has no exact callable installation")
+            } else {
+                format!("Tuple at native result authority: prototype {index} has no exact module initializer activation")
+            };
+            return Err(ExecutableValidationError::PackageAuthority(detail));
         }
     }
     Ok(())
@@ -3690,19 +3967,31 @@ fn validate_typed_routes(
                 })
         };
         let class_push_at = |instruction: usize, at: usize| -> Result<StableDeclarationRef, ExecutableValidationError> {
-            let (owner_module, name) = match prototype.code.get(at) {
+            match prototype.code.get(at) {
                 Some(PortableInstructionV1::GetGlobal { operand0 }) => {
                     let name = symbol_at(*operand0).ok_or_else(|| invalid(instruction, "typed route predicate global is not a symbol".into()))?;
-                    (module, name)
+                    let owner = telos_semantic::metadata::stable_identity::from_stable_module(module).map_err(|error| invalid(instruction, error))?;
+                    Ok(to_stable_declaration(&telos_modules::DeclarationId::new(owner, name.into())))
                 }
-                Some(PortableInstructionV1::GetLinked { operand0 }) => match image_module.linked_reads.get(usize::from(*operand0)) {
-                    Some(PortableLinkedReadV1::Binding { module, name }) => (module, name.as_str()),
-                    _ => return Err(invalid(instruction, "typed route predicate linked read is not a binding".into())),
-                },
-                _ => return Err(invalid(instruction, "typed route predicate is not a class reference".into())),
-            };
-            let module = telos_semantic::metadata::stable_identity::from_stable_module(owner_module).map_err(|error| invalid(instruction, error))?;
-            Ok(to_stable_declaration(&telos_modules::DeclarationId::new(module, name.into())))
+                Some(PortableInstructionV1::GetLinked { operand0 }) => {
+                    let Some(PortableLinkedReadV1::Binding { module: owner_module, name }) = image_module.linked_reads.get(usize::from(*operand0)) else {
+                        return Err(invalid(instruction, "typed route predicate linked read is not a binding".into()));
+                    };
+                    let owner = telos_semantic::metadata::stable_identity::from_stable_module(owner_module).map_err(|error| invalid(instruction, error))?;
+                    Ok(to_stable_declaration(&telos_modules::DeclarationId::new(owner, name.clone().into_boxed_str())))
+                }
+                Some(PortableInstructionV1::Constant { operand0 }) => {
+                    let constant = prototype
+                        .constants
+                        .get(usize::from(*operand0))
+                        .and_then(|constant| image.constants.get(constant.0 as usize));
+                    match constant {
+                        Some(ConstantRecipeV1::Class { reference }) if reference.side == StableDispatchSide::Instance => Ok(reference.declaration.clone()),
+                        _ => Err(invalid(instruction, "typed route predicate constant is not an instance class reference".into())),
+                    }
+                }
+                _ => Err(invalid(instruction, "typed route predicate is not a class reference".into())),
+            }
         };
 
         // Declaration of the class block currently open in the initializer:
@@ -3923,6 +4212,7 @@ fn validate_typed_routes(
                         side,
                         selector: selector.into(),
                     },
+                    callable: to_stable_callable(&arm.set.arms[arm.rank].source_callable),
                     rank: u16::try_from(arm.rank).expect("rank was checked against a u16 arm count"),
                 },
             ))
@@ -4764,7 +5054,21 @@ fn instruction_stack_transfer(
             require_stack_values(state, prototype, instruction_index, values)?;
             Ok(linear(values, 1))
         }
-        I::BuildRange { has_lower, has_upper, .. } => Ok(linear(usize::from(has_lower) + usize::from(has_upper), 1)),
+        I::BuildRange {
+            has_lower,
+            has_upper,
+            upper_inclusive,
+        } => {
+            if upper_inclusive && !has_upper {
+                return Err(ExecutableValidationError::InvalidInstruction {
+                    prototype,
+                    instruction: instruction_index,
+                    operand: "upper_inclusive",
+                    detail: "BuildRange cannot set upper_inclusive without an upper bound".into(),
+                });
+            }
+            Ok(linear(usize::from(has_lower) + usize::from(has_upper), 1))
+        }
         I::BuildList { operand0: count } | I::BuildArray { operand0: count } | I::BuildFrozenArray { operand0: count } | I::BuildVector { operand0: count } => {
             Ok(linear(usize::from(count), 1))
         }
@@ -5145,7 +5449,11 @@ fn captured_local_has_reachable_write(image: &ExecutableImageV1, site: Instructi
         };
         match instruction {
             I::SetLocal { operand0 } if u32::from(*operand0) == slot => return true,
-            I::ReserveScratchLocal { operand0 } | I::ReleaseScratchLocal { operand0 } if u32::from(*operand0) <= slot => return true,
+            // Releasing `slot` closes any open upvalue for `slot`, ending this
+            // captured cell's lifetime before any later loop iteration can reuse it.
+            I::ReleaseScratchLocal { operand0 } if u32::from(*operand0) == slot => continue,
+            I::ReserveScratchLocal { operand0 } | I::ReleaseScratchLocal { operand0 } if u32::from(*operand0) < slot => return true,
+            I::ReserveScratchLocal { operand0 } if u32::from(*operand0) == slot => return true,
             _ => {}
         }
 
@@ -6036,7 +6344,9 @@ fn run_provenance<F: Clone + Eq>(
     mut visit: impl FnMut(usize, &mut ProvenanceState<F>) -> Result<Option<ProvenanceFact<F>>, ExecutableValidationError>,
 ) -> Result<Vec<Option<ProvenanceState<F>>>, ExecutableValidationError> {
     let entry_height = entry_values.len();
-    if prototype.code.is_empty() { return Ok(Vec::new()); }
+    if prototype.code.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut states = vec![None::<ProvenanceState<F>>; prototype.code.len()];
     let mut pending = vec![0usize];
     states[0] = Some(ProvenanceState { values: entry_values });
@@ -8706,12 +9016,13 @@ fn validate_executable_attribute_section(
 
     // 1. Validate semantic pool bounds and structural integrity.
     let pool = &attr.semantic_pool;
-    telos_compiler_artifact::executable::image::validate_tuple_type_recipes(&pool.type_recipes, None)
-        .map_err(|error| ExecutableValidationError::InvalidExecutableReference {
+    telos_compiler_artifact::executable::image::validate_tuple_type_recipes(&pool.type_recipes, None).map_err(|error| {
+        ExecutableValidationError::InvalidExecutableReference {
             table: "attribute semantic_pool.type_recipes",
             index: 0,
             detail: error.to_string(),
-        })?;
+        }
+    })?;
     let type_len = pool.type_recipes.len();
     let kind_len = pool.kind_recipes.len();
     let env_len = pool.call_environments.len();
@@ -12814,7 +13125,9 @@ class Compare {
         open.semantic_pool.type_recipes[root] = PortableTypeRecipeV1::OpenTuple {
             elements: vec![],
             positional_remainder: TupleTail::Closed,
-            labeled_remainder: TupleTail::Typed { ty: PortableTypeRecipeId(u32::MAX) },
+            labeled_remainder: TupleTail::Typed {
+                ty: PortableTypeRecipeId(u32::MAX),
+            },
         };
         assert!(validate_executable_attribute_section(&image, Some(&open), None).is_err());
 

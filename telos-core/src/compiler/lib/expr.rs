@@ -501,6 +501,19 @@ impl<'vm> Compiler<'vm> {
 
     /// Emits the runtime class of a certified typed route predicate.
     pub(crate) fn emit_route_predicate_class(&mut self, declaration: &telos_modules::DeclarationId, range: SourceRange) -> Result<(), CompilerError> {
+        // Universe route predicates may name canonical classes that are
+        // semantically available but intentionally absent from the source
+        // module's runtime linked-read plan. The privileged Universe compiler
+        // already owns those preinstalled classes by exact declaration
+        // identity, so capture them as stable constants instead of mutating
+        // the immutable P7 linked-read namespace during code generation.
+        if self.compiling_privileged_universe()
+            && let Some(class) = self.vm.resolve_universe_declaration_class(declaration)
+        {
+            let index = self.add_constant(Value::obj(class), range)?;
+            self.emit(Bytecode::Constant(index), range);
+            return Ok(());
+        }
         self.emit_declaration_class_reference(declaration, range)
     }
 
@@ -543,6 +556,19 @@ impl<'vm> Compiler<'vm> {
                 self.emit_invoke(0, index, range, InvocationAuthority::Ordinary)?;
                 return Ok(());
             }
+        }
+
+        // Primordial Universe declarations are guaranteed by the native
+        // floor and therefore may be intentionally elided from the finalized
+        // executable link. Route predicates still need the exact class object;
+        // use the declaration-qualified native-floor binding rather than
+        // inventing a post-link linked read.
+        if declaration.module.project.is_universe()
+            && let Some(class) = self.vm.resolve_universe_declaration_class(declaration)
+        {
+            let index = self.add_constant(Value::obj(class), range)?;
+            self.emit(Bytecode::Constant(index), range);
+            return Ok(());
         }
 
         if self.linked_bindings.as_ref().is_some_and(crate::modules::CompileBindings::is_finalized) {
@@ -989,7 +1015,6 @@ impl<'vm> Compiler<'vm> {
         Ok(())
     }
 
-
     fn intrinsic_runtime_constructor_owner(
         &self,
         constructor: &telos_semantic::identity::DataConstructorId,
@@ -1013,7 +1038,6 @@ impl<'vm> Compiler<'vm> {
             .find(|facade| facade.declaration == constructor.owner)
             .map(|facade| facade.owner)
     }
-
 
     fn intrinsic_resolved_constructor_owner(
         &self,
@@ -1871,7 +1895,9 @@ impl<'vm> Compiler<'vm> {
             Expr::GetProperty(get_prop) => {
                 if get_prop.property_range.is_some()
                     && let Some(AssociatedLoweringSpec::GetTupleSlot { labeled, index, owner }) = self.lowering().and_then(|lowering| {
-                        lowering.associated.iter()
+                        lowering
+                            .associated
+                            .iter()
                             .find(|(site, _)| site.range == get_prop.range && site.kind == LoweringSiteKind::AssociatedLookup)
                             .map(|(_, spec)| spec.clone())
                     })
@@ -2236,10 +2262,7 @@ impl<'vm> Compiler<'vm> {
                     .lowering()
                     .and_then(|lowering| lowering.tuple_constructions.get(&tuple_expr.range))
                     .cloned()
-                    .ok_or_else(|| CompilerError::Message(format!(
-                        "missing checked Tuple construction authority at {:?}",
-                        tuple_expr.range
-                    )))?;
+                    .ok_or_else(|| CompilerError::Message(format!("missing checked Tuple construction authority at {:?}", tuple_expr.range)))?;
                 if checked_tuple.source_range != tuple_expr.range || checked_tuple.contributions.len() != tuple_expr.entries.len() {
                     return Err(CompilerError::Message(format!(
                         "stale checked Tuple construction authority at {:?}",
@@ -2269,10 +2292,7 @@ impl<'vm> Compiler<'vm> {
                         telos_semantic::checker::TupleConstructionContribution::Expand { .. }
                             | telos_semantic::checker::TupleConstructionContribution::Labeled {
                                 label: telos_semantic::checker::TupleConstructionLabelEvidence::Runtime { .. }
-                                    | telos_semantic::checker::TupleConstructionLabelEvidence::Exact {
-                                        key_expression: Some(_),
-                                        ..
-                                    },
+                                    | telos_semantic::checker::TupleConstructionLabelEvidence::Exact { key_expression: Some(_), .. },
                                 ..
                             }
                     )
@@ -2284,10 +2304,7 @@ impl<'vm> Compiler<'vm> {
                     self.emit(Bytecode::Pop, tuple_expr.range);
                     for (entry, contribution) in tuple_expr.entries.into_iter().zip(checked_tuple.contributions.iter()) {
                         match (entry, contribution) {
-                            (
-                                TupleLiteralEntry::Positional { expr, range },
-                                telos_semantic::checker::TupleConstructionContribution::Positional { .. },
-                            ) => {
+                            (TupleLiteralEntry::Positional { expr, range }, telos_semantic::checker::TupleConstructionContribution::Positional { .. }) => {
                                 self.compile_expr(expr)?;
                                 self.emit(Bytecode::GetLocal(builder_slot), range);
                                 self.emit(Bytecode::PackPushPositional, range);
@@ -2299,10 +2316,7 @@ impl<'vm> Compiler<'vm> {
                                     range,
                                 },
                                 telos_semantic::checker::TupleConstructionContribution::Labeled {
-                                    label: telos_semantic::checker::TupleConstructionLabelEvidence::Exact {
-                                        symbol,
-                                        key_expression: None,
-                                    },
+                                    label: telos_semantic::checker::TupleConstructionLabelEvidence::Exact { symbol, key_expression: None },
                                     ..
                                 },
                             ) => {
@@ -2324,11 +2338,9 @@ impl<'vm> Compiler<'vm> {
                             ) if matches!(
                                 label,
                                 telos_semantic::checker::TupleConstructionLabelEvidence::Runtime { .. }
-                                    | telos_semantic::checker::TupleConstructionLabelEvidence::Exact {
-                                        key_expression: Some(_),
-                                        ..
-                                    }
-                            ) => {
+                                    | telos_semantic::checker::TupleConstructionLabelEvidence::Exact { key_expression: Some(_), .. }
+                            ) =>
+                            {
                                 // The key executes before payload reservation/fill exactly as checked.
                                 self.compile_expr(*expr)?;
                                 self.emit(Bytecode::GetLocal(builder_slot), range);
@@ -2339,10 +2351,7 @@ impl<'vm> Compiler<'vm> {
                             }
                             (
                                 TupleLiteralEntry::Expand { mode, expr, range },
-                                telos_semantic::checker::TupleConstructionContribution::Expand {
-                                    mode: checked_mode,
-                                    ..
-                                },
+                                telos_semantic::checker::TupleConstructionContribution::Expand { mode: checked_mode, .. },
                             ) if mode == *checked_mode => match mode {
                                 telos_ast::ast::ExpansionMode::Positional => {
                                     self.compile_positional_expansion(PositionalExpansionTarget::ArgumentPack { builder_slot }, expr, range)?;
@@ -2374,27 +2383,20 @@ impl<'vm> Compiler<'vm> {
                 let positional_count = checked_tuple
                     .contributions
                     .iter()
-                    .filter(|contribution| matches!(
-                        contribution,
-                        telos_semantic::checker::TupleConstructionContribution::Positional { .. }
-                    ))
+                    .filter(|contribution| matches!(contribution, telos_semantic::checker::TupleConstructionContribution::Positional { .. }))
                     .count();
                 let labeled_count = checked_tuple.contributions.len() - positional_count;
                 let positional = checked_product_count("Tuple positional lane", positional_count, tuple_expr.range)?;
                 let labeled = checked_product_count("Tuple labeled lane", labeled_count, tuple_expr.range)?;
                 for (entry, contribution) in tuple_expr.entries.into_iter().zip(checked_tuple.contributions.iter()) {
                     match (entry, contribution) {
-                        (
-                            TupleLiteralEntry::Positional { expr, .. },
-                            telos_semantic::checker::TupleConstructionContribution::Positional { .. },
-                        ) => self.compile_expr(expr)?,
+                        (TupleLiteralEntry::Positional { expr, .. }, telos_semantic::checker::TupleConstructionContribution::Positional { .. }) => {
+                            self.compile_expr(expr)?
+                        }
                         (
                             TupleLiteralEntry::Labeled { value, range, .. },
                             telos_semantic::checker::TupleConstructionContribution::Labeled {
-                                label: telos_semantic::checker::TupleConstructionLabelEvidence::Exact {
-                                    symbol,
-                                    key_expression: None,
-                                },
+                                label: telos_semantic::checker::TupleConstructionLabelEvidence::Exact { symbol, key_expression: None },
                                 ..
                             },
                         ) => {
@@ -3481,9 +3483,7 @@ impl<'vm> Compiler<'vm> {
                     construction,
                 }) = spec
                 {
-                    if self.intrinsic_runtime_constructor_owner(&constructor)
-                        == Some(telos_semantic::declarations::IntrinsicRuntimeOwner::Record)
-                    {
+                    if self.intrinsic_runtime_constructor_owner(&constructor) == Some(telos_semantic::declarations::IntrinsicRuntimeOwner::Record) {
                         return self.compile_structural_record_construction(record_expr.entries, record_expr.range);
                     }
                     // Evaluate in source order; the executable product maps to logical component order.

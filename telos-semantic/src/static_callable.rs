@@ -822,11 +822,8 @@ impl<'a> Lowerer<'a> {
         let authority = self.call_authority(binary.range, None)?.ok_or((binary.range, StaticBlockReason::DynamicSend))?;
         let reflected = match (authority.callable.as_ref(), authority.bilateral_dispatch.as_deref()) {
             (Some(selected), Some(plan)) => {
-                let matches = |orientation: &crate::bilateral::OrientationPlan| {
-                    matches!(orientation, crate::bilateral::OrientationPlan::Admitted { binding, .. } if binding.callable() == selected)
-                };
-                matches(&plan.reflected)
-                    && (!matches(&plan.direct) || matches!(plan.preference, crate::bilateral::CandidatePreference::ReflectedFirst))
+                let matches = |orientation: &crate::bilateral::OrientationPlan| matches!(orientation, crate::bilateral::OrientationPlan::Admitted { binding, .. } if binding.callable() == selected);
+                matches(&plan.reflected) && (!matches(&plan.direct) || matches!(plan.preference, crate::bilateral::CandidatePreference::ReflectedFirst))
             }
             _ => false,
         };
@@ -845,8 +842,7 @@ impl<'a> Lowerer<'a> {
         let call = self.lower_call_with(
             binary.range,
             authority,
-            (authority.callable.as_ref().is_none_or(|callable| callable.side != DispatchSide::Class))
-                .then_some(OperationalNode::ReadLocal(right_slot)),
+            (authority.callable.as_ref().is_none_or(|callable| callable.side != DispatchSide::Class)).then_some(OperationalNode::ReadLocal(right_slot)),
             vec![OperationalNode::ReadLocal(left_slot)],
         )?;
         Ok(OperationalNode::Block {
@@ -899,11 +895,14 @@ impl<'a> Lowerer<'a> {
     /// need an additional result-lane/owner contract and remain blocked in
     /// this source-local tranche.
     fn lower_static_application(&mut self, annotation: &telos_ast::ast::TypeAnnotation) -> Result<Option<OperationalNode>, (SourceRange, StaticBlockReason)> {
-        use crate::static_definition::{CheckedStaticApplicationArgument as A, CanonicalStaticApplicationArgument as C};
+        use crate::static_definition::{CanonicalStaticApplicationArgument as C, CheckedStaticApplicationArgument as A};
         use telos_ast::ast::{GenericArgumentSyntax, TypeAnnotationExpr};
         let range = annotation.range;
         let mut rows = self.analyses_at(range).iter().filter_map(|analysis| {
-            self.analysis.static_applications.get(&analysis.id).map(|row| (analysis.id, row.clone(), analysis.status.clone()))
+            self.analysis
+                .static_applications
+                .get(&analysis.id)
+                .map(|row| (analysis.id, row.clone(), analysis.status.clone()))
         });
         let Some((expression, row, status)) = rows.next() else { return Ok(None) };
         if rows.next().is_some() {
@@ -937,20 +936,26 @@ impl<'a> Lowerer<'a> {
             }
             let node = match syntax {
                 GenericArgumentSyntax::Value(expr) => self.lower_expr(expr)?,
-                GenericArgumentSyntax::Single(annotation) => {
-                    self.lower_expr(&Expr::TypeForm(Box::new(annotation.clone())))?
-                }
+                GenericArgumentSyntax::Single(annotation) => self.lower_expr(&Expr::TypeForm(Box::new(annotation.clone())))?,
                 _ => return Err((range, StaticBlockReason::MissingAuthority)),
             };
             arguments.push(node);
-            checked_arguments.push(C::Value { parameter_index: *parameter_index });
+            checked_arguments.push(C::Value {
+                parameter_index: *parameter_index,
+            });
         }
         let ordinal = u32::try_from(self.applications.len()).map_err(|_| (range, StaticBlockReason::Construct("too many static applications")))?;
         self.applications.push(StaticCallableApplicationSite {
-            expression, source_range: range, target: row.target, signature: row.signature,
+            expression,
+            source_range: range,
+            target: row.target,
+            signature: row.signature,
             arguments: checked_arguments.into_boxed_slice(),
         });
-        Ok(Some(OperationalNode::StaticApplication { application_ordinal: ordinal, arguments }))
+        Ok(Some(OperationalNode::StaticApplication {
+            application_ordinal: ordinal,
+            arguments,
+        }))
     }
 
     /// Select an exact checker-denoted type form, never guess from source names.
@@ -1423,12 +1428,13 @@ impl StaticExecutionEdges {
 }
 
 fn checked_execution_calls<'e>(expressions: impl IntoIterator<Item = &'e ExpressionAnalysis>) -> Vec<StaticCallSite> {
-    expressions.into_iter().filter_map(|expression| {
-        match checked_call(expression, expression.range) {
+    expressions
+        .into_iter()
+        .filter_map(|expression| match checked_call(expression, expression.range) {
             Ok(CheckedCall::Site(site)) => Some(site),
             _ => None,
-        }
-    }).collect()
+        })
+        .collect()
 }
 
 pub(crate) fn static_expression_execution_edges(checked: &crate::static_constant::CheckedStaticExpression) -> StaticExecutionEdges {
@@ -1445,7 +1451,10 @@ pub(crate) fn static_definition_execution_edges(product: &crate::static_definiti
             definitions: body.static_applications.iter().map(|site| site.target.clone()).collect(),
             calls: checked_execution_calls(body.expressions.values().filter(|expression| {
                 // Checked intrinsic rows carry their own authority.
-                !body.static_operations.get(&expression.id).is_some_and(|op| expression.callable.as_ref() == Some(&op.callable))
+                !body
+                    .static_operations
+                    .get(&expression.id)
+                    .is_some_and(|op| expression.callable.as_ref() == Some(&op.callable))
             })),
             constant_reads: body.static_constant_reads.iter().cloned().collect(),
         }
@@ -1483,8 +1492,12 @@ pub(crate) struct StaticExecutionFrontier {
 impl StaticExecutionFrontier {
     pub(crate) fn record(&mut self, owner: StaticExecutionOwner, reads: BTreeSet<SymbolId>) {
         match owner {
-            StaticExecutionOwner::Definition(id) => { self.definitions.insert(id); }
-            StaticExecutionOwner::Callable(id) => { self.bodies.insert(id); }
+            StaticExecutionOwner::Definition(id) => {
+                self.definitions.insert(id);
+            }
+            StaticExecutionOwner::Callable(id) => {
+                self.bodies.insert(id);
+            }
         }
         self.constant_reads.extend(reads);
     }
@@ -1500,9 +1513,13 @@ pub(crate) fn reachable_static_execution_frontier(
     let mut visited = BTreeSet::new();
     let mut frontier = StaticExecutionFrontier::default();
     while let Some(owner) = pending.pop_first() {
-        if !visited.insert(owner.clone()) { continue; }
+        if !visited.insert(owner.clone()) {
+            continue;
+        }
         let edges = match &owner {
-            StaticExecutionOwner::Definition(id) => definitions.get(id).map_or_else(StaticExecutionEdges::default, |product| static_definition_execution_edges(product)),
+            StaticExecutionOwner::Definition(id) => definitions
+                .get(id)
+                .map_or_else(StaticExecutionEdges::default, |product| static_definition_execution_edges(product)),
             StaticExecutionOwner::Callable(id) => {
                 let Some(program) = programs.get(id) else { continue };
                 static_callable_execution_edges(program)
@@ -1514,13 +1531,15 @@ pub(crate) fn reachable_static_execution_frontier(
     frontier
 }
 
-pub(crate) fn merge_execution_frontier(
-    checked: &mut crate::static_constant::CheckedStaticConstantInitializer,
-    frontier: StaticExecutionFrontier,
-) {
+pub(crate) fn merge_execution_frontier(checked: &mut crate::static_constant::CheckedStaticConstantInitializer, frontier: StaticExecutionFrontier) {
     if !frontier.definitions.is_empty() {
         let mut dependencies = checked.dependencies.to_vec();
-        dependencies.extend(frontier.definitions.into_iter().map(crate::checker::analysis::SemanticDependency::StaticDefinition));
+        dependencies.extend(
+            frontier
+                .definitions
+                .into_iter()
+                .map(crate::checker::analysis::SemanticDependency::StaticDefinition),
+        );
         dependencies.sort();
         dependencies.dedup();
         checked.expression.dependencies = dependencies.into();
@@ -1539,10 +1558,7 @@ pub fn reachable_static_constant_reads(
 
 /// Merge executable constant reads into the checked initializer's canonical
 /// semantic dependencies. Both acquisition phases use the same evidence.
-pub(crate) fn merge_execution_constant_reads(
-    checked: &mut crate::static_constant::CheckedStaticConstantInitializer,
-    reads: BTreeSet<SymbolId>,
-) {
+pub(crate) fn merge_execution_constant_reads(checked: &mut crate::static_constant::CheckedStaticConstantInitializer, reads: BTreeSet<SymbolId>) {
     if reads.is_empty() {
         return;
     }

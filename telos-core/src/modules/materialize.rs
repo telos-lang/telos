@@ -75,10 +75,7 @@ fn remap_trait_invocation(spec: &mut crate::modules::semantic_lowering::TraitInv
     }
 }
 
-fn remap_trait_requirement_invocation(
-    spec: &mut crate::modules::semantic_lowering::TraitRequirementInvocationSpec,
-    pool_id: crate::typing::MetadataPoolId,
-) {
+fn remap_trait_requirement_invocation(spec: &mut crate::modules::semantic_lowering::TraitRequirementInvocationSpec, pool_id: crate::typing::MetadataPoolId) {
     if let Some(recipe) = &mut spec.call_environment_recipe {
         remap_call_environment_recipe(recipe, pool_id);
     }
@@ -245,11 +242,12 @@ fn remap_callable_reference_data_recipes(spec: &mut crate::modules::semantic_low
                 remap_variant_construction(construction, pool_id);
             }
         }
-        C::MakeBoundFamily { .. }
-        | C::MakeUnboundFamily { .. }
-        | C::MakeAssumedFamily { .. }
-        | C::MakeExistentialFamily { .. }
-        | C::MakeDataComponentThunk { .. } => {}
+        C::MakeBoundFamily { result_type, .. } | C::MakeAssumedFamily { result_type, .. } | C::MakeExistentialFamily { result_type, .. } => {
+            if let Some(recipe) = result_type {
+                *recipe = remap_runtime_type_recipe(*recipe, pool_id);
+            }
+        }
+        C::MakeUnboundFamily { .. } | C::MakeDataComponentThunk { .. } => {}
     }
 }
 
@@ -497,7 +495,7 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
                     remap_trait_requirement_invocation(invocation, pool_id);
                 }
             }
-            crate::modules::semantic_lowering::CallableReferenceLoweringSpec::MakeAssumedFamily { invocation } => {
+            crate::modules::semantic_lowering::CallableReferenceLoweringSpec::MakeAssumedFamily { invocation, .. } => {
                 remap_trait_requirement_invocation(invocation, pool_id);
             }
             _ => {}
@@ -555,10 +553,24 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
                     contract.arguments = remap_data_construction_type_recipe(contract.arguments, pool_id);
                     contract.result = remap_data_construction_type_recipe(contract.result, pool_id);
                     if let Some(at) = contract.tuple_at.as_mut() {
-                        at.recipes.receiver = remap_runtime_type_recipe(at.recipes.receiver, pool_id);
-                        at.recipes.key_term = remap_runtime_type_ref(at.recipes.key_term, pool_id);
-                        at.recipes.payload = remap_runtime_type_recipe(at.recipes.payload, pool_id);
-                        at.recipes.result = remap_runtime_type_recipe(at.recipes.result, pool_id);
+                        let recipes = Arc::make_mut(&mut at.recipes);
+                        recipes.receiver = remap_runtime_type_recipe(recipes.receiver, pool_id);
+                        match &mut recipes.key {
+                            crate::primitive::tuple::TupleCheckedKeyRecipe::Integer(key) => {
+                                *key = remap_runtime_type_ref(*key, pool_id);
+                            }
+                            crate::primitive::tuple::TupleCheckedKeyRecipe::Range { lower, upper, .. } => {
+                                if let Some(lower) = lower {
+                                    *lower = remap_runtime_type_ref(*lower, pool_id);
+                                }
+                                if let Some(upper) = upper {
+                                    *upper = remap_runtime_type_ref(*upper, pool_id);
+                                }
+                            }
+                            crate::primitive::tuple::TupleCheckedKeyRecipe::Symbol(_) => {}
+                        }
+                        recipes.payload = remap_runtime_type_recipe(recipes.payload, pool_id);
+                        recipes.result = remap_runtime_type_recipe(recipes.result, pool_id);
                     }
                 }
             }
@@ -1508,12 +1520,7 @@ impl VM {
                     && let Some(lowering) = self.pending_route_arm_lowering.get(module_id).cloned()
                 {
                     let identity_context = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&projects);
-                    let _ = self.bind_route_arm_metadata_for_class(
-                        class_id,
-                        &declaration.declaration,
-                        &lowering,
-                        &identity_context,
-                    );
+                    let _ = self.bind_route_arm_metadata_for_class(class_id, &declaration.declaration, &lowering, &identity_context);
                 }
                 return Ok(());
             }
@@ -1547,12 +1554,7 @@ impl VM {
                 self.pending_metadata_project_universe.clone(),
             ) {
                 let identity_context = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&projects);
-                let _ = self.bind_route_arm_metadata_for_class(
-                    class_id,
-                    &declaration.declaration,
-                    &lowering,
-                    &identity_context,
-                );
+                let _ = self.bind_route_arm_metadata_for_class(class_id, &declaration.declaration, &lowering, &identity_context);
             }
         }
         Ok(())
@@ -1671,14 +1673,14 @@ impl VM {
         // A descendant's local arm can occupy a different rank in its
         // effective route. Bind that local executable to its exact source
         // record; inherited aliases keep the metadata of their frozen leaf.
-        let effective_local = lowering.effective_route_arms.iter()
-            .filter_map(|((receiver, callable), spec)| {
-                (callable.try_declaration_owner() == Some(receiver)).then_some((callable, spec))
-            });
+        let effective_local = lowering
+            .effective_route_arms
+            .iter()
+            .filter_map(|((receiver, callable), spec)| (callable.try_declaration_owner() == Some(receiver)).then_some((callable, spec)));
         let declared_only = lowering.route_arms.iter().filter(|(callable, _)| {
-            callable.try_declaration_owner().is_none_or(|owner| {
-                !lowering.effective_route_arms.contains_key(&(owner.clone(), (*callable).clone()))
-            })
+            callable
+                .try_declaration_owner()
+                .is_none_or(|owner| !lowering.effective_route_arms.contains_key(&(owner.clone(), (*callable).clone())))
         });
         for (callable, spec) in effective_local.chain(declared_only) {
             let Some(owner) = callable.try_declaration_owner() else {
@@ -1689,7 +1691,8 @@ impl VM {
             if telos_semantic::metadata::stable_identity::to_stable_declaration_with_context(owner, identity_context) != *stable_declaration {
                 continue;
             }
-            let signature = lowering.callable_signatures
+            let signature = lowering
+                .callable_signatures
                 .get(callable)
                 .ok_or_else(|| RuntimeError::Internal(format!("typed route lowering has no callable signature for {callable:?}")))?;
             if signature.implementation == telos_common::modifier::ImplementationKind::Native {
@@ -1814,12 +1817,7 @@ impl VM {
                 }
 
                 self.bind_metadata_for_class(class_id)?;
-                self.bind_route_arm_metadata_for_class(
-                    class_id,
-                    &declaration.declaration,
-                    &compiled_module.lowering,
-                    &identity_context,
-                )?;
+                self.bind_route_arm_metadata_for_class(class_id, &declaration.declaration, &compiled_module.lowering, &identity_context)?;
             }
         }
         Ok(())
@@ -1927,31 +1925,49 @@ mod tests {
         let selector = Selector::try_decode_exact("draw(drawData)").expect("selector");
         let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Instance);
         let stable_callable = telos_semantic::metadata::stable_identity::to_stable_callable(&callable);
-        let parameter = StableTypeParameterRef { owner: StableTypeParameterOwnerRef::Callable(stable_callable.clone()), index: 0 };
+        let parameter = StableTypeParameterRef {
+            owner: StableTypeParameterOwnerRef::Callable(stable_callable.clone()),
+            index: 0,
+        };
         let site = LoweringSite::new(
             telos_modules::SourceId("test".into()),
             SourceRange { start: 0, end: 1 },
             LoweringSiteKind::TraitRequirementInvoke,
         );
         let mut lowering = ModuleLoweringSemantics::new(module);
-        lowering.trait_requirement_invocations.insert(site.clone(), TraitRequirementInvocationSpec {
-            requirement: TraitRequirementId { owner, selector, side: DispatchSide::Instance },
-            requirement_slot: 0,
-            call_environment_recipe: Some(Arc::new(RuntimeCallEnvironmentRecipe {
-                callable: stable_callable,
-                bindings: Box::new([(parameter, RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
-                    pool: MetadataPoolId(0), node: TypeNodeId(204),
-                }))]),
-                conformance_slots: Box::new([]),
-            })),
-        });
+        lowering.trait_requirement_invocations.insert(
+            site.clone(),
+            TraitRequirementInvocationSpec {
+                requirement: TraitRequirementId {
+                    owner,
+                    selector,
+                    side: DispatchSide::Instance,
+                },
+                requirement_slot: 0,
+                call_environment_recipe: Some(Arc::new(RuntimeCallEnvironmentRecipe {
+                    callable: stable_callable,
+                    bindings: Box::new([(
+                        parameter,
+                        RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+                            pool: MetadataPoolId(0),
+                            node: TypeNodeId(204),
+                        }),
+                    )]),
+                    conformance_slots: Box::new([]),
+                })),
+            },
+        );
 
         remap_lowering_metadata_pool(&mut lowering, MetadataPoolId(3));
 
         let recipe = lowering.trait_requirement_invocations[&site].call_environment_recipe.as_ref().expect("recipe");
-        assert_eq!(recipe.bindings[0].1, RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
-            pool: MetadataPoolId(3), node: TypeNodeId(204),
-        }));
+        assert_eq!(
+            recipe.bindings[0].1,
+            RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+                pool: MetadataPoolId(3),
+                node: TypeNodeId(204),
+            })
+        );
     }
 
     #[test]
@@ -2019,22 +2035,12 @@ mod tests {
                 next: ForIterationRequirementSpec::Requirement(invocation(304)),
             },
         );
-        let family_site = LoweringSite::new(
-            source.clone(),
-            SourceRange { start: 4, end: 5 },
-            LoweringSiteKind::CallableReference,
-        );
+        let family_site = LoweringSite::new(source.clone(), SourceRange { start: 4, end: 5 }, LoweringSiteKind::CallableReference);
         lowering.callable_references.insert(
             family_site.clone(),
-            CallableReferenceLoweringSpec::MakeAssumedFamily {
-                invocation: invocation(305),
-            },
+            CallableReferenceLoweringSpec::MakeAssumedFamily { invocation: invocation(305) },
         );
-        let pattern_family_site = LoweringSite::new(
-            source,
-            SourceRange { start: 6, end: 7 },
-            LoweringSiteKind::CallableReference,
-        );
+        let pattern_family_site = LoweringSite::new(source, SourceRange { start: 6, end: 7 }, LoweringSiteKind::CallableReference);
         lowering.callable_references.insert(
             pattern_family_site.clone(),
             CallableReferenceLoweringSpec::MakeUnboundFamily {
@@ -2054,13 +2060,7 @@ mod tests {
         let target_pool = MetadataPoolId(9);
         remap_lowering_metadata_pool(&mut lowering, target_pool);
 
-        let remapped_recipe = |spec: &TraitRequirementInvocationSpec| {
-            spec.call_environment_recipe
-                .as_ref()
-                .expect("call environment recipe")
-                .bindings[0]
-                .1
-        };
+        let remapped_recipe = |spec: &TraitRequirementInvocationSpec| spec.call_environment_recipe.as_ref().expect("call environment recipe").bindings[0].1;
         let check_node = |spec: &TraitRequirementInvocationSpec, node| {
             assert_eq!(
                 remapped_recipe(spec),

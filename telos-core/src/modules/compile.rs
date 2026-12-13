@@ -722,8 +722,7 @@ fn runtime_type_root_for_static_argument(
     let is_type_term_kind = kind == KindId::TYPE
         || matches!(
             store.get_kind(kind),
-            telos_semantic::types::kind::KindData::Arrow { .. }
-                | telos_semantic::types::kind::KindData::PackRepr { .. }
+            telos_semantic::types::kind::KindData::Arrow { .. } | telos_semantic::types::kind::KindData::PackRepr { .. }
         );
     if !is_type_term_kind {
         return Ok(None);
@@ -1379,10 +1378,23 @@ fn route_predicate_read_requirements(snapshot: &telos_semantic::SemanticSnapshot
                     if &class.module == module || !seen.insert(class.clone()) {
                         continue;
                     }
+                    // Exact primordial Universe classes are emitted as
+                    // declaration-qualified class constants. They are native
+                    // floor objects, not linked binding reads, so publishing a
+                    // runtime-read requirement here would create a P7 slot that
+                    // the executable never consumes.
+                    if class.module.project.is_universe()
+                        && telos_native_meta::UNIVERSE_BINDINGS
+                            .iter()
+                            .any(|binding| telos_semantic::core_surface::universe_declaration(binding.key) == *class)
+                    {
+                        continue;
+                    }
                     let target = RuntimeRequirementTarget::Binding {
                         module: class.module.clone(),
                         name: class.name.clone(),
                     };
+                    let product = target.conservative_product();
                     requirements.push(RuntimeDependencyRequirement {
                         importer: module.clone(),
                         dependency: class.module.clone(),
@@ -1395,7 +1407,7 @@ fn route_predicate_read_requirements(snapshot: &telos_semantic::SemanticSnapshot
                         provenance: RuntimeRequirementProvenance {
                             consumer: module.clone(),
                             producer: RuntimeRequirementProducer::CompilerGeneratedRead,
-                            product: target.conservative_product(),
+                            product,
                             target,
                             timing: RuntimeRequirementTiming::DuringModuleInitializer,
                         },
@@ -3174,9 +3186,7 @@ impl ProgramCompilationOptions {
             let Ok(wrapper) = crate::artifact::semantic_materialize::materialize_runtime_intrinsic_callable(&certificate.callable) else {
                 continue;
             };
-            let Ok(delegated_callable) =
-                crate::artifact::semantic_materialize::materialize_runtime_intrinsic_callable(&certificate.delegated_callable)
-            else {
+            let Ok(delegated_callable) = crate::artifact::semantic_materialize::materialize_runtime_intrinsic_callable(&certificate.delegated_callable) else {
                 continue;
             };
             updated.certified_wrappers.insert(
@@ -3200,10 +3210,7 @@ impl ProgramCompiler {
 
     /// Compiles an analyzed program while reusing cached `ModuleLoweringSemantics`
     /// for modules whose lowering inputs are unchanged.
-    pub fn compile_analyzed_with_cache(
-        analyzed: &AnalyzedProgram,
-        cache: &mut ModuleLoweringCache,
-    ) -> Result<CompiledProgram, ProgramCompileError> {
+    pub fn compile_analyzed_with_cache(analyzed: &AnalyzedProgram, cache: &mut ModuleLoweringCache) -> Result<CompiledProgram, ProgramCompileError> {
         if analyzed.semantic.has_errors() {
             return Err(ProgramCompileError::Semantic(ProgramSemanticDiagnostics::from_snapshot(&analyzed.semantic)));
         }
@@ -3310,7 +3317,10 @@ impl ProgramCompiler {
             .collect::<BTreeMap<_, _>>();
         let mut analyses_by_module = BTreeMap::<ModuleId, Vec<(&telos_semantic::identity::CallableId, &Arc<telos_semantic::checker::CallableAnalysis>)>>::new();
         for (callable, analysis) in analyzed.semantic.executable_analyses() {
-            analyses_by_module.entry(callable.owner.module().clone()).or_default().push((callable, analysis));
+            analyses_by_module
+                .entry(callable.owner.module().clone())
+                .or_default()
+                .push((callable, analysis));
         }
         for id in analyzed.linked.modules.keys() {
             if !analyzed.runtime_modules.contains(id) {
@@ -3318,12 +3328,8 @@ impl ProgramCompiler {
             }
             let module_analyses = analyses_by_module.get(id).map(Vec::as_slice).unwrap_or(&[]);
             if let Some(source) = analyzed.sources.get(id) {
-                for (range, ty) in super::semantic_lowering::anonymous_product_type_roots_for_analyses(
-                    id,
-                    &analyzed.semantic,
-                    &source.program,
-                    module_analyses,
-                ) {
+                for (range, ty) in super::semantic_lowering::anonymous_product_type_roots_for_analyses(id, &analyzed.semantic, &source.program, module_analyses)
+                {
                     runtime_root_specs.push((id.clone(), range, ty, format!("anonymous-product-{}-{}", range.start, range.end)));
                 }
             }
@@ -3759,11 +3765,15 @@ impl ProgramCompiler {
             .with_class_instantiation(&analyzed.semantic.class_instantiation)
             .with_static_definitions(analyzed.semantic.static_definitions());
             for (module, family, roots) in unordered_runtime_route_roots {
-                let mut keyed = roots.into_iter().map(|ty| {
-                    let fingerprint = order.type_fingerprint(ty)
-                        .map_err(|error| ProgramCompileError::Io(format!("metadata root ordering error in {module}: {error}")))?;
-                    Ok((fingerprint, ty))
-                }).collect::<Result<Vec<_>, ProgramCompileError>>()?;
+                let mut keyed = roots
+                    .into_iter()
+                    .map(|ty| {
+                        let fingerprint = order
+                            .type_fingerprint(ty)
+                            .map_err(|error| ProgramCompileError::Io(format!("metadata root ordering error in {module}: {error}")))?;
+                        Ok((fingerprint, ty))
+                    })
+                    .collect::<Result<Vec<_>, ProgramCompileError>>()?;
                 keyed.sort_unstable_by_key(|(fingerprint, _)| *fingerprint);
                 for (ordinal, (_, ty)) in keyed.into_iter().enumerate() {
                     runtime_route_root_specs.push((module.clone(), ty, format!("{family}-{ordinal}")));

@@ -3451,26 +3451,41 @@ fn misspelled_dynamic_reports_an_unresolved_name() {
 #[test]
 fn stable_tuple_scoped_annotation_retains_remainders_through_beta_and_artifact() {
     use telos_ast::ast::{AnonymousRemainderSyntax, RemainderLaneMode, TupleRemainderSyntax, TypeTupleItem};
-    use telos_compiler_artifact::semantic::type_store::{ScopedTypeV1, TypeGraphV1, TYPE_GRAPH_SCHEMA_V11};
     use telos_compiler_artifact::ValidationLimits;
-    use telos_semantic::metadata::stable_identity::StableIdentityContext;
+    use telos_compiler_artifact::semantic::type_store::{ScopedTypeV1, TYPE_GRAPH_SCHEMA_V11, TypeGraphV1};
     use telos_semantic::metadata::export::MetadataExporter;
-    use telos_semantic::types::store::{AnonymousTupleRemainder as R, TupleTypeElement};
+    use telos_semantic::metadata::stable_identity::StableIdentityContext;
     use telos_semantic::types::store::artifact::TypeExportContext;
+    use telos_semantic::types::store::{AnonymousTupleRemainder as R, TupleTypeElement};
     use telos_semantic::types::type_lambda::ScopedPackRemainder as S;
     use telos_type_meta::header::MetadataProfile;
     use telos_type_meta::scoped_type::ScopedTypeNode;
 
     let mut env = setup();
-    let tail = |name: &str, mode| TypeTupleItem::Remainder(TupleRemainderSyntax {
-        mode, remainder: AnonymousRemainderSyntax::Typed { constraint: Box::new(reference(name)), range: RANGE }, range: RANGE,
-    });
+    let tail = |name: &str, mode| {
+        TypeTupleItem::Remainder(TupleRemainderSyntax {
+            mode,
+            remainder: AnonymousRemainderSyntax::Typed {
+                constraint: Box::new(reference(name)),
+                range: RANGE,
+            },
+            range: RANGE,
+        })
+    };
     let body = TypeAnnotation {
         expr: TypeAnnotationExpr::Tuple {
             elements: vec![
-                TypeTupleItem::Element(TypeTupleElement { label: None, ty: reference("Int"), range: RANGE }),
+                TypeTupleItem::Element(TypeTupleElement {
+                    label: None,
+                    ty: reference("Int"),
+                    range: RANGE,
+                }),
                 tail("T", RemainderLaneMode::Positional),
-                TypeTupleItem::Element(TypeTupleElement { label: Some("tag".into()), ty: reference("U"), range: RANGE }),
+                TypeTupleItem::Element(TypeTupleElement {
+                    label: Some("tag".into()),
+                    ty: reference("U"),
+                    range: RANGE,
+                }),
                 tail("U", RemainderLaneMode::Labeled),
             ],
             range: RANGE,
@@ -3479,21 +3494,35 @@ fn stable_tuple_scoped_annotation_retains_remainders_through_beta_and_artifact()
     };
     let annotation = type_lambda(&["T", "U"], body);
     let mut diagnostics = Vec::new();
-    let TypeFormResolution::Ready(lambda) = telos_semantic::types::annotation::resolve_type_form(
-        &mut env.store, &env.declarations, &env.resolver, &env.site, &annotation, &mut diagnostics,
-    ) else { panic!("expected scoped Tuple lambda: {diagnostics:?}") };
+    let TypeFormResolution::Ready(lambda) =
+        telos_semantic::types::annotation::resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &annotation, &mut diagnostics)
+    else {
+        panic!("expected scoped Tuple lambda: {diagnostics:?}")
+    };
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
-    let TypeData::Lambda(id) = env.store.get(lambda) else { panic!("expected lambda") };
-    let ScopedTypeData::OpenTuple(shape) = env.store.arena().get_scoped(env.store.arena().get_lambda(*id).body) else { panic!("lost scoped Tuple remainder") };
+    let TypeData::Lambda(id) = env.store.get(lambda) else {
+        panic!("expected lambda")
+    };
+    let ScopedTypeData::OpenTuple(shape) = env.store.arena().get_scoped(env.store.arena().get_lambda(*id).body) else {
+        panic!("lost scoped Tuple remainder")
+    };
     assert!(matches!(shape.positional_remainder, S::Typed(ty) if matches!(env.store.arena().get_scoped(ty), ScopedTypeData::Bound { index: 0, .. })));
     assert!(matches!(shape.labeled_remainder, S::Typed(ty) if matches!(env.store.arena().get_scoped(ty), ScopedTypeData::Bound { index: 1, .. })));
     let int = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
     let string = env.declarations.form(&universe_declaration(UniverseKey::String)).unwrap();
     let never = env.store.never();
-    let expected = env.store.open_tuple(Box::new([TupleTypeElement::unlabeled(int), TupleTypeElement::labeled("tag".into(), string)]), R::Typed(int), R::Typed(string));
+    let expected = env.store.open_tuple(
+        Box::new([TupleTypeElement::unlabeled(int), TupleTypeElement::labeled("tag".into(), string)]),
+        R::Typed(int),
+        R::Typed(string),
+    );
     assert_eq!(env.store.apply_type_form(lambda, &[int, string]).unwrap(), expected);
     let residual = env.store.apply_type_form(lambda, &[never]).unwrap();
-    let partially_closed = env.store.open_tuple(Box::new([TupleTypeElement::unlabeled(int), TupleTypeElement::labeled("tag".into(), string)]), R::None, R::Typed(string));
+    let partially_closed = env.store.open_tuple(
+        Box::new([TupleTypeElement::unlabeled(int), TupleTypeElement::labeled("tag".into(), string)]),
+        R::None,
+        R::Typed(string),
+    );
     assert_eq!(env.store.apply_type_form(residual, &[string]).unwrap(), partially_closed);
     assert_eq!(env.store.apply_type_form(lambda, &[never, string]).unwrap(), partially_closed);
 
@@ -3513,13 +3542,22 @@ fn stable_tuple_scoped_annotation_retains_remainders_through_beta_and_artifact()
     let (mut restored, relocation) = TypeStore::import_type_graph(&decoded, &limits).unwrap();
     let restored_int = relocation.ty(int_wire).unwrap();
     let restored_string = relocation.ty(string_wire).unwrap();
-    let restored_result = restored.apply_type_form(relocation.ty(lambda_wire).unwrap(), &[restored_int, restored_string]).unwrap();
+    let restored_result = restored
+        .apply_type_form(relocation.ty(lambda_wire).unwrap(), &[restored_int, restored_string])
+        .unwrap();
     let restored_shape = restored.tuple_shape(restored_result).unwrap();
     assert_eq!(restored_shape.positional_tail, R::Typed(restored_int));
     assert_eq!(restored_shape.labeled_tail, R::Typed(restored_string));
 
     let mut forged = decoded.clone();
-    let tuple = forged.scoped.iter_mut().find_map(|node| match node { ScopedTypeV1::OpenTuple { tuple } => Some(tuple), _ => None }).unwrap();
+    let tuple = forged
+        .scoped
+        .iter_mut()
+        .find_map(|node| match node {
+            ScopedTypeV1::OpenTuple { tuple } => Some(tuple),
+            _ => None,
+        })
+        .unwrap();
     tuple.elements.swap(0, 1);
     assert!(TypeGraphV1::decode(&forged.encode().unwrap(), &limits).is_err());
     assert!(TypeStore::import_type_graph(&forged, &limits).is_err());
@@ -3527,11 +3565,18 @@ fn stable_tuple_scoped_annotation_retains_remainders_through_beta_and_artifact()
     // Forge a kinded binder while retaining the exact scoped Tuple body.
     use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, KindV1, TypeV1};
     let mut forged = decoded.clone();
-    let TypeV1::Lambda { lambda: wire_lambda } = forged.types[lambda_wire.0 as usize].form else { panic!("expected wire lambda") };
+    let TypeV1::Lambda { lambda: wire_lambda } = forged.types[lambda_wire.0 as usize].form else {
+        panic!("expected wire lambda")
+    };
     let pack_kind = ArtifactKindId(forged.kinds.len() as u32);
     forged.kinds.push(KindV1::TypePack);
     forged.lambdas[wire_lambda.0 as usize].parameter_kinds[0] = pack_kind;
-    assert!(TypeGraphV1::decode(&forged.encode().unwrap(), &limits).unwrap_err().to_string().contains("lexical binder context"));
+    assert!(
+        TypeGraphV1::decode(&forged.encode().unwrap(), &limits)
+            .unwrap_err()
+            .to_string()
+            .contains("lexical binder context")
+    );
     assert!(TypeStore::import_type_graph(&forged, &limits).is_err());
 
     let mut exporter = MetadataExporter::new(&env.store, None, None, None, MetadataProfile::RuntimePublic);
@@ -3549,7 +3594,10 @@ fn stable_tuple_source_annotation_bottom_tails_normalize_before_and_after_bindin
         expr: TypeAnnotationExpr::Tuple {
             elements: vec![TypeTupleItem::Remainder(TupleRemainderSyntax {
                 mode: RemainderLaneMode::Complete,
-                remainder: AnonymousRemainderSyntax::Typed { constraint: Box::new(reference(name)), range: RANGE },
+                remainder: AnonymousRemainderSyntax::Typed {
+                    constraint: Box::new(reference(name)),
+                    range: RANGE,
+                },
                 range: RANGE,
             })],
             range: RANGE,
@@ -3562,15 +3610,22 @@ fn stable_tuple_source_annotation_bottom_tails_normalize_before_and_after_bindin
     for name in ["Never", "T"] {
         let lambda = type_lambda(&["T"], body(name));
         let mut diagnostics = Vec::new();
-        let TypeFormResolution::Ready(lambda) = telos_semantic::types::annotation::resolve_type_form(
-            &mut env.store, &env.declarations, &env.resolver, &env.site, &lambda, &mut diagnostics,
-        ) else { panic!("expected Tuple lambda: {diagnostics:?}") };
+        let TypeFormResolution::Ready(lambda) =
+            telos_semantic::types::annotation::resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &lambda, &mut diagnostics)
+        else {
+            panic!("expected Tuple lambda: {diagnostics:?}")
+        };
         let never = env.store.never();
         let unit = env.store.unit();
         assert_eq!(env.store.apply_type_form(lambda, &[never]).unwrap(), unit);
         if name == "Never" {
-            let TypeData::Lambda(id) = env.store.get(lambda) else { panic!("expected lambda") };
-            assert_eq!(env.store.arena().get_scoped(env.store.arena().get_lambda(*id).body), &ScopedTypeData::Free(unit));
+            let TypeData::Lambda(id) = env.store.get(lambda) else {
+                panic!("expected lambda")
+            };
+            assert_eq!(
+                env.store.arena().get_scoped(env.store.arena().get_lambda(*id).body),
+                &ScopedTypeData::Free(unit)
+            );
         }
     }
 }

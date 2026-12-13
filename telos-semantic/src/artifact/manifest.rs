@@ -766,9 +766,7 @@ pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow 
         | QueryKind::ModuleStaticBindingCatalog
         | QueryKind::ModuleStaticBindings
         | QueryKind::AttributePublication => (QueryArtifactDisposition::ReusableRoot, ArtifactAuthorityDisposition::Wire),
-        QueryKind::HierarchyEdge | QueryKind::StaticConstant => {
-            (QueryArtifactDisposition::AggregateDependencyEvidence, ArtifactAuthorityDisposition::Wire)
-        }
+        QueryKind::HierarchyEdge | QueryKind::StaticConstant => (QueryArtifactDisposition::AggregateDependencyEvidence, ArtifactAuthorityDisposition::Wire),
         QueryKind::GenericConformance
         | QueryKind::ConformanceDispatch
         | QueryKind::EffectiveWitnessRoute

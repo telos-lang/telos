@@ -1207,8 +1207,7 @@ impl SemanticDb {
         dependent: &QueryKey,
         observations: impl IntoIterator<Item = SemanticObservation>,
     ) -> Result<(), LivePublicationError> {
-        self.checked_observation_edges(dependent, self.revision, observations)
-            .map(|_| ())
+        self.checked_observation_edges(dependent, self.revision, observations).map(|_| ())
     }
 
     fn checked_observation_edges(
@@ -2121,15 +2120,8 @@ mod transaction_tests {
 
         // An explicitly published empty product is authoritative negative
         // evidence; absence of a product is not.
-        db.publish_ready(
-            authority.clone(),
-            revision,
-            input,
-            current,
-            QueryValue::from_bytes([]),
-            [],
-        )
-        .expect("empty authority publishes");
+        db.publish_ready(authority.clone(), revision, input, current, QueryValue::from_bytes([]), [])
+            .expect("empty authority publishes");
 
         db.validate_observations_for_acquisition(
             &dependent,

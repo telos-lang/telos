@@ -18,7 +18,7 @@ use std::sync::Arc;
 #[cfg(feature = "allocation-diagnostics")]
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
-use telos_compiler_artifact::attribute::{attribute_section_schema, AttributeArtifactSectionV1, AttributeSectionLimitsV1};
+use telos_compiler_artifact::attribute::{AttributeArtifactSectionV1, AttributeSectionLimitsV1, attribute_section_schema};
 use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
 use telos_compiler_artifact::digest::{
     ArtifactDigest, ArtifactHasher, DOMAIN_METADATA, DOMAIN_MODULE_WORLD, DOMAIN_QUERY_IMAGE, DOMAIN_SEMANTIC_WORLD, DOMAIN_SOURCE,

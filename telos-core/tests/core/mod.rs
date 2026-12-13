@@ -30,6 +30,8 @@ mod modules_attribute_representation;
 mod modules_canonical_artifact;
 #[path = "modules/compile.rs"]
 mod modules_compile;
+#[path = "modules/runtime_intrinsic_entry_domain_hostile_artifact.rs"]
+mod modules_entry_domain_hostile_artifact;
 #[path = "modules/executable_serialization.rs"]
 mod modules_executable_serialization;
 #[path = "modules/linking.rs"]
@@ -54,8 +56,6 @@ mod modules_package_info;
 mod modules_parity;
 #[path = "modules/parse_package.rs"]
 mod modules_parse_package;
-#[path = "modules/runtime_intrinsic_entry_domain_hostile_artifact.rs"]
-mod modules_entry_domain_hostile_artifact;
 #[path = "modules/plan_parity.rs"]
 mod modules_plan_parity;
 #[path = "modules/project_reflection.rs"]

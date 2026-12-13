@@ -29,11 +29,9 @@ pub fn proxy_raw_synthesize(vm: &mut VM, _receiver: &Value, args: &[Value]) -> P
         }
         .into());
     };
-    let surface = vm.current_native_generic_type(0).ok_or_else(|| {
-        RuntimeError::Message(
-            "Proxy.rawSynthesize has no reified source surface S in its runtime generic environment".into(),
-        )
-    })?;
+    let surface = vm
+        .current_native_generic_type(0)
+        .ok_or_else(|| RuntimeError::Message("Proxy.rawSynthesize has no reified source surface S in its runtime generic environment".into()))?;
     let Some((creation, authority, _, creator_closure)) = vm.proxy_creation_site() else {
         return Err(RuntimeError::Message("Proxy.rawSynthesize has no compiler-certified creation evidence at this call site".into()).into());
     };
@@ -67,11 +65,9 @@ pub fn proxy_raw_transform(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhR
         }
         .into());
     };
-    let surface = vm.current_native_generic_type(0).ok_or_else(|| {
-        RuntimeError::Message(
-            "Proxy.rawTransform has no reified source surface S in its runtime generic environment".into(),
-        )
-    })?;
+    let surface = vm
+        .current_native_generic_type(0)
+        .ok_or_else(|| RuntimeError::Message("Proxy.rawTransform has no reified source surface S in its runtime generic environment".into()))?;
     let Some((creation, authority, creator_env, creator_closure)) = vm.proxy_creation_site() else {
         return Err(RuntimeError::Message("Proxy.transforming has no compiler-certified creation evidence at this call site".into()).into());
     };

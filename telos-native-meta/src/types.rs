@@ -37,9 +37,17 @@ pub enum TypeExprSpec {
         origin: &'static TypeExprSpec,
         arguments: &'static [TypeExprSpec],
     },
+    Member {
+        subject: &'static TypeExprSpec,
+        name: &'static str,
+    },
     Union(&'static [TypeExprSpec]),
     Tuple(&'static ParameterTupleSpec),
     OpenCompletePack(&'static TypeExprSpec),
+    OpenTuple {
+        positional_rest: Option<&'static TypeExprSpec>,
+        labeled_rest: Option<&'static TypeExprSpec>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]

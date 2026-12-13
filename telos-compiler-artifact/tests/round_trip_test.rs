@@ -780,7 +780,6 @@ fn metadata_type_owner_availability_requires_its_persisted_runtime_requirement()
     }
     let mut empty_budget = AllocationBudget::new(0);
     assert!(indexed.validate_execution_authority_with_allocation_budget(valid, &mut empty_budget).is_err());
-
 }
 
 fn assert_v4_validation_matches_projected_v3(world: &SemanticWorldV4, case: &str, expected_valid: bool) {
@@ -1820,13 +1819,10 @@ fn type_form_identity_operations_require_v41_and_round_trip() {
     }
 }
 
-
 #[test]
 fn stable_tuple_semantic_world_v56_preserves_scoped_open_shape_and_rejects_legacy() {
-    use telos_compiler_artifact::semantic::type_store::{
-        ArtifactScopedTypeId, ScopedPackV1, ScopedRemainderV1, ScopedTypeV1,
-    };
-    use telos_compiler_artifact::semantic::world::{SEMANTIC_WORLD_SCHEMA_V55, SEMANTIC_WORLD_SCHEMA_CURRENT};
+    use telos_compiler_artifact::semantic::type_store::{ArtifactScopedTypeId, ScopedPackV1, ScopedRemainderV1, ScopedTypeV1};
+    use telos_compiler_artifact::semantic::world::{SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V55};
 
     let mut world = sample_semantic_world();
     world.type_graph.scoped.push(ScopedTypeV1::Free { ty: ArtifactTypeId(0) });
@@ -1847,7 +1843,9 @@ fn stable_tuple_semantic_world_v56_preserves_scoped_open_shape_and_rejects_legac
     assert!(SemanticWorldV4::decode(&old, &limits).unwrap_err().to_string().contains("schema V56"));
     assert!(world.to_v3_for_validation().encode().unwrap_err().to_string().contains("schema V56"));
 
-    let ScopedTypeV1::OpenTuple { tuple } = &mut world.type_graph.scoped[1] else { unreachable!() };
+    let ScopedTypeV1::OpenTuple { tuple } = &mut world.type_graph.scoped[1] else {
+        unreachable!()
+    };
     tuple.positionals = ScopedRemainderV1::None;
     tuple.labeled = ScopedRemainderV1::None;
     assert!(world.validate(&limits).is_err());

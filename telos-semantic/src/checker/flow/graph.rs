@@ -67,10 +67,7 @@ pub enum FlowTransferOp<'ast> {
     Statement(&'ast Statement),
     Expr(&'ast Expr),
     BranchCondition(&'ast Expr),
-    LoopHeader {
-        kind: LoopTransferKind,
-        range: SourceRange,
-    },
+    LoopHeader { kind: LoopTransferKind, range: SourceRange },
     Join,
     Throw(SourceRange),
     Exit,
@@ -526,18 +523,13 @@ impl FlowGraph {
     }
 
     /// Builds a canonical control-flow graph together with its transient AST transfer attachment.
-    pub fn from_statements_with_transfers<'ast>(
-        statements: &'ast [Statement],
-    ) -> (Self, ExecutableFlowAttachment<'ast>) {
+    pub fn from_statements_with_transfers<'ast>(statements: &'ast [Statement]) -> (Self, ExecutableFlowAttachment<'ast>) {
         let mut attachment = ExecutableFlowAttachment::default();
         let graph = Self::build_internal(statements, Some(&mut attachment));
         (graph, attachment)
     }
 
-    fn build_internal<'ast>(
-        statements: &'ast [Statement],
-        mut attachment: Option<&mut ExecutableFlowAttachment<'ast>>,
-    ) -> Self {
+    fn build_internal<'ast>(statements: &'ast [Statement], mut attachment: Option<&mut ExecutableFlowAttachment<'ast>>) -> Self {
         let mut graph = FlowGraph::new();
         let r0 = SourceRange { start: 0, end: 0 };
         let entry = graph.add_source_node(FlowNodeKind::Entry, r0);
@@ -1184,11 +1176,17 @@ mod frozen_storage_tests {
         let statements = vec![Statement::Expr {
             range: shared_range,
             expr: Expr::While(Box::new(telos_ast::ast::WhileExpr {
-                condition: Expr::Boolean { value: true, range: shared_range },
+                condition: Expr::Boolean {
+                    value: true,
+                    range: shared_range,
+                },
                 body: Expr::LexicalBlock(Box::new(telos_ast::ast::LexicalBlock {
                     body: vec![Statement::Expr {
                         range: shared_range,
-                        expr: Expr::Boolean { value: false, range: shared_range },
+                        expr: Expr::Boolean {
+                            value: false,
+                            range: shared_range,
+                        },
                     }],
                     range: shared_range,
                 })),
@@ -1206,7 +1204,13 @@ mod frozen_storage_tests {
         let (header_op_id, header_op) = attachment.transfer_for_node(region.header).expect("header op");
         let (exit_op_id, exit_op) = attachment.transfer_for_node(region.exit_join).expect("exit op");
         assert_ne!(header_op_id, exit_op_id);
-        assert!(matches!(header_op, FlowTransferOp::LoopHeader { kind: LoopTransferKind::While, .. }));
+        assert!(matches!(
+            header_op,
+            FlowTransferOp::LoopHeader {
+                kind: LoopTransferKind::While,
+                ..
+            }
+        ));
         assert!(matches!(exit_op, FlowTransferOp::Join));
     }
 }

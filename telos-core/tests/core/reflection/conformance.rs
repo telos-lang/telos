@@ -38,6 +38,24 @@ fn assert_variant_name(vm: &VM, value: Value, name: &str) {
 }
 
 #[test]
+fn bound_family_runtime_type_retains_nominal_protocol_argument_for_reflection() {
+    let (result, _) = eval_source(
+        r#"
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.callable.family import Family
+
+let print: Family<_> = &System.print(...)
+let descriptor = TypeDescriptor(of: print)
+let protocol = descriptor.arguments[0]
+let res = protocol == protocol
+"#,
+        "res",
+    )
+    .expect("bound Family reflection retains its nominal Family<P> argument");
+    assert_eq!(result, Value::bool(true));
+}
+
+#[test]
 fn exact_variant_descriptor_is_distinct_from_its_sum() {
     let (result, _) = eval_source(
         r#"
@@ -392,9 +410,6 @@ let res = complete.isSubtype(of: split, viewedFrom: __module__) and split.isSubt
 
 #[test]
 fn declared_rest_surface_reflection_preserves_layout_and_specializes_all_arms() {
-    let (result, vm) = eval_source(
-        DECLARED_REST_REFLECTION_SOURCE,
-        "res",
-    ).expect("declared rest surface reflection");
+    let (result, vm) = eval_source(DECLARED_REST_REFLECTION_SOURCE, "res").expect("declared rest surface reflection");
     assert_eq!(result.as_bool(), Some(true), "{}", result.to_string(&vm));
 }

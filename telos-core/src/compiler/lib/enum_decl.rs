@@ -115,6 +115,7 @@ impl<'vm> Compiler<'vm> {
 
         // 3. Install accepted root inherent behavior while the enum root class
         // remains on the stack.
+        self.emit_native_route_arms(self.collect_native_route_arms(&spec.owner), enum_def.range)?;
         self.install_accepted_inherent_impl_members(&spec.owner)?;
 
         // 4. Install accepted exact-case inherent behavior for each variant.

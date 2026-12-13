@@ -105,7 +105,10 @@ impl<'d> NativeSignatureContextCache<'d> {
     }
 
     pub(crate) fn with_linked_resolver(declarations: &'d DeclarationTypeTable, resolver: &'d crate::resolver::LinkedTypeResolver) -> Self {
-        Self { name_resolver: Some(resolver), ..Self::new(declarations) }
+        Self {
+            name_resolver: Some(resolver),
+            ..Self::new(declarations)
+        }
     }
 
     fn native_availability(&mut self, resolver: &dyn TypeResolver, module: &ModuleId) -> (bool, bool) {
@@ -126,7 +129,11 @@ impl<'d> NativeSignatureContextCache<'d> {
             self.availability_definitions = None;
             return (native_core_available(resolver, self.declarations, module), false);
         };
-        if self.availability_definitions.as_ref().is_none_or(|previous| !Arc::ptr_eq(previous, &definitions)) {
+        if self
+            .availability_definitions
+            .as_ref()
+            .is_none_or(|previous| !Arc::ptr_eq(previous, &definitions))
+        {
             self.availability.clear();
             self.availability_definitions = Some(definitions);
         }
@@ -1064,7 +1071,11 @@ impl TypeResolver for TrackingTypeResolver<'_> {
     }
 
     fn observe_inhabitance_owner(&self, owner: &DeclarationId, is_enum: bool) {
-        self.record(if is_enum { SemanticDependency::EnumDeclaration(owner.clone()) } else { SemanticDependency::DataDeclaration(owner.clone()) });
+        self.record(if is_enum {
+            SemanticDependency::EnumDeclaration(owner.clone())
+        } else {
+            SemanticDependency::DataDeclaration(owner.clone())
+        });
         self.inner.observe_inhabitance_owner(owner, is_enum);
     }
 
@@ -1259,7 +1270,11 @@ impl TypeResolver for StaticCaseTrackingResolver<'_> {
     }
 
     fn observe_inhabitance_owner(&self, owner: &DeclarationId, is_enum: bool) {
-        self.record(if is_enum { SemanticDependency::EnumDeclaration(owner.clone()) } else { SemanticDependency::DataDeclaration(owner.clone()) });
+        self.record(if is_enum {
+            SemanticDependency::EnumDeclaration(owner.clone())
+        } else {
+            SemanticDependency::DataDeclaration(owner.clone())
+        });
         self.inner.observe_inhabitance_owner(owner, is_enum);
     }
 
@@ -3226,8 +3241,7 @@ impl<'a> CheckingContext<'a> {
         mut dependencies: super::sequence_publication::PublicationDependencies,
     ) {
         dependencies.extend(self.sequence_dependencies());
-        self.sequence_publication
-            .stage_tuple(resolution, dependencies, &mut self.tuple_constructions);
+        self.sequence_publication.stage_tuple(resolution, dependencies, &mut self.tuple_constructions);
     }
 
     pub(crate) fn sequence_local_resolution(&self, expression: ExpressionId) -> Option<&super::analysis::SequenceLiteralResolution> {
@@ -3245,8 +3259,11 @@ impl<'a> CheckingContext<'a> {
 
     pub(crate) fn reject_sequence_expression(&mut self, expression: ExpressionId) {
         self.sequence_publication.discard_expression(expression);
-        if let Some(analysis) = self.expressions.get_source_mut(&expression)
-            .expect("checking context expression products are source mutable") {
+        if let Some(analysis) = self
+            .expressions
+            .get_source_mut(&expression)
+            .expect("checking context expression products are source mutable")
+        {
             analysis.tuple_at_source_observation = None;
         }
         self.sequence_literals
@@ -3265,7 +3282,11 @@ impl<'a> CheckingContext<'a> {
             .sequence_literals
             .keys()
             .chain(self.tuple_constructions.keys())
-            .chain(self.expressions.iter().filter_map(|(id, analysis)| analysis.tuple_at_source_observation.is_some().then_some(id)))
+            .chain(
+                self.expressions
+                    .iter()
+                    .filter_map(|(id, analysis)| analysis.tuple_at_source_observation.is_some().then_some(id)),
+            )
             .copied()
             .collect::<std::collections::BTreeSet<_>>();
         for expression in expressions {
@@ -3561,9 +3582,15 @@ impl<'a> CheckingContext<'a> {
         let expression = self.current_expression_id()?;
         let Some(body) = self.current_static_body_owner.clone() else {
             if self.current_callable.is_some() && matches!(signature.result_domain, crate::static_domain::StaticValueDomain::ValueType(_)) {
-                self.checked_callable_static_applications.insert(expression, crate::static_definition::CheckedCallableStaticApplication {
-                    source_range, target, signature, arguments,
-                });
+                self.checked_callable_static_applications.insert(
+                    expression,
+                    crate::static_definition::CheckedCallableStaticApplication {
+                        source_range,
+                        target,
+                        signature,
+                        arguments,
+                    },
+                );
             }
             return None;
         };
@@ -4695,8 +4722,11 @@ impl<'a> CheckingContext<'a> {
         analysis.status = typed.status.clone();
         analysis.causal_invalidity = typed.causal_invalidity;
         if analysis.status.is_ready() && analysis.causal_invalidity == crate::checker::causal::CausalInvalidity::Clean {
-            analysis.tuple_at_source_observation = typed.tuple_at_source_observation.as_ref()
-                .filter(|observation| observation.belongs_to(id, analysis.callable.as_ref())).cloned();
+            analysis.tuple_at_source_observation = typed
+                .tuple_at_source_observation
+                .as_ref()
+                .filter(|observation| observation.belongs_to(id, analysis.callable.as_ref()))
+                .cloned();
         }
         if !analysis.status.is_ready() || analysis.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean {
             analysis.checked_case_call_transfer = None;
@@ -4707,9 +4737,7 @@ impl<'a> CheckingContext<'a> {
         analysis.binding_read = typed.binding_read;
         analysis.binding_write = typed.binding_write;
 
-        if !analysis.status.allows_sequence_publication()
-            || analysis.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean
-        {
+        if !analysis.status.allows_sequence_publication() || analysis.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean {
             self.reject_sequence_expression(id);
         } else if analysis.knowledge.ty().is_none() {
             self.reject_sequence_literal_expression(id);
@@ -4728,9 +4756,7 @@ impl<'a> CheckingContext<'a> {
             return;
         };
         let invalidated = !typed.status.is_ready() || typed.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean;
-        if !typed.status.allows_sequence_publication()
-            || typed.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean
-        {
+        if !typed.status.allows_sequence_publication() || typed.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean {
             self.reject_sequence_expression(id);
         } else if typed.knowledge.ty().is_none() {
             self.reject_sequence_literal_expression(id);
@@ -6484,7 +6510,8 @@ impl<'a> CheckingContext<'a> {
                 },
                 &mut budget,
                 &self.control.cancellation,
-            ).with_inhabitance_resolver(&self.resolver);
+            )
+            .with_inhabitance_resolver(&self.resolver);
             crate::types::normalize_type(self.store, receiver, &mut context).type_id()
         }?;
         matches!(self.store.get(grounded), TypeData::Surface(_) | TypeData::RecursiveSurface(_)).then_some(grounded)
@@ -6854,7 +6881,9 @@ impl<'a> CheckingContext<'a> {
     fn observe_trait_dispatch_candidates(&self, receiver: TypeId, selector: &Selector, side: DispatchSide) {
         // This supplemental observation belongs to the live body query graph,
         // not the portable CallableAnalysis dependency vocabulary.
-        if self.observation_db.is_some() && let Some(view) = self.conformance_semantics {
+        if self.observation_db.is_some()
+            && let Some(view) = self.conformance_semantics
+        {
             let key = QueryKey::DerivedDispatchCandidates(selector.clone(), side);
             if !self.semantic_observations.borrow().contains_key(&key) {
                 let fingerprint = view.derived_candidate_fingerprint(selector, side, self.store);
@@ -6875,7 +6904,9 @@ impl<'a> CheckingContext<'a> {
     /// selected. This is conservative module-level source invalidation, not
     /// a claim that a contextual proposition has a reusable global proof.
     fn record_contextual_dispatch_catalog_reads(&self, reads: &crate::generic_evidence::ContextualProofReads) {
-        let Some(db) = self.observation_db else { return; };
+        let Some(db) = self.observation_db else {
+            return;
+        };
         for declaration in &reads.trait_surfaces {
             self.record_semantic_dependency(SemanticDependency::TraitSurface(declaration.clone()));
         }
@@ -6895,14 +6926,18 @@ impl<'a> CheckingContext<'a> {
         if let Some(view) = self.conformance_semantics {
             for discovery in &reads.discovery {
                 let key = QueryKey::ConformanceDiscovery(discovery.clone());
-                observations.entry(key).or_insert_with(|| view.conformance_index.discovery_fingerprint(discovery));
+                observations
+                    .entry(key)
+                    .or_insert_with(|| view.conformance_index.discovery_fingerprint(discovery));
             }
         }
         for module in modules {
             let key = QueryKey::ConformanceCandidateCatalog(module);
             // Source catalog roots are published before body analysis; frozen
             // dependency modules intentionally have no mutable catalog root.
-            if db.local_query_state(&key).is_some() && let Some(fingerprint) = db.ready_product_fingerprint(&key) {
+            if db.local_query_state(&key).is_some()
+                && let Some(fingerprint) = db.ready_product_fingerprint(&key)
+            {
                 observations.entry(key).or_insert(fingerprint);
             }
         }
@@ -7607,7 +7642,9 @@ impl<'a> CheckingContext<'a> {
     pub(crate) fn current_callable_definition(&self) -> Option<&crate::impls::EffectiveCallableDefinition> {
         let key = crate::db::QueryKey::CallableDefinition(self.current_callable.clone()?);
         let db = self.observation_db?;
-        if !db.is_dependency_current(&key) { return None; }
+        if !db.is_dependency_current(&key) {
+            return None;
+        }
         db.product(&key)?.as_callable_definition().map(std::sync::Arc::as_ref)
     }
 
@@ -8519,7 +8556,10 @@ mod tests {
         assert_eq!(cache.native_availability(&resolver, &module), (expected, false));
         assert_eq!(cache.native_availability(&resolver, &module), (expected, true));
         let mut shadowed = SimpleTypeResolver::new();
-        shadowed.insert(telos_native_surface::NATIVE_SURFACES[0].owner().name(), DeclarationId::new(module.clone(), "MissingNativeOwner".into()));
+        shadowed.insert(
+            telos_native_surface::NATIVE_SURFACES[0].owner().name(),
+            DeclarationId::new(module.clone(), "MissingNativeOwner".into()),
+        );
         assert_eq!(cache.native_availability(&shadowed, &module), (false, false));
         assert_eq!(cache.native_availability(&resolver, &module), (expected, true));
     }
@@ -8562,13 +8602,45 @@ mod tests {
         let incomplete = cache.dispatch(&mut store, &shadowed, &module).surfaces().clone();
         assert!(!std::sync::Arc::ptr_eq(&initial, &incomplete));
         let fresh = CheckingContext::new(&mut store, &hierarchy, &shadowed, declarations, module.clone());
-        assert_eq!(incomplete.iter().map(|(id, surface)| (id.clone(), crate::db::fingerprint::declaration_surface_product_fingerprint(surface, fresh.store))).collect::<Vec<_>>(),
-            fresh.dispatch.surfaces().iter().map(|(id, surface)| (id.clone(), crate::db::fingerprint::declaration_surface_product_fingerprint(surface, fresh.store))).collect::<Vec<_>>());
+        assert_eq!(
+            incomplete
+                .iter()
+                .map(|(id, surface)| (
+                    id.clone(),
+                    crate::db::fingerprint::declaration_surface_product_fingerprint(surface, fresh.store)
+                ))
+                .collect::<Vec<_>>(),
+            fresh
+                .dispatch
+                .surfaces()
+                .iter()
+                .map(|(id, surface)| (
+                    id.clone(),
+                    crate::db::fingerprint::declaration_surface_product_fingerprint(surface, fresh.store)
+                ))
+                .collect::<Vec<_>>()
+        );
         drop(fresh);
         assert!(std::sync::Arc::ptr_eq(&initial, cache.dispatch(&mut store, &resolver, &module).surfaces()));
         let fresh = CheckingContext::new(&mut store, &hierarchy, &resolver, declarations, module);
-        assert_eq!(initial.iter().map(|(id, surface)| (id.clone(), crate::db::fingerprint::declaration_surface_product_fingerprint(surface, fresh.store))).collect::<Vec<_>>(),
-            fresh.dispatch.surfaces().iter().map(|(id, surface)| (id.clone(), crate::db::fingerprint::declaration_surface_product_fingerprint(surface, fresh.store))).collect::<Vec<_>>());
+        assert_eq!(
+            initial
+                .iter()
+                .map(|(id, surface)| (
+                    id.clone(),
+                    crate::db::fingerprint::declaration_surface_product_fingerprint(surface, fresh.store)
+                ))
+                .collect::<Vec<_>>(),
+            fresh
+                .dispatch
+                .surfaces()
+                .iter()
+                .map(|(id, surface)| (
+                    id.clone(),
+                    crate::db::fingerprint::declaration_surface_product_fingerprint(surface, fresh.store)
+                ))
+                .collect::<Vec<_>>()
+        );
     }
 
     struct IdentityOnlyTypeResolver(TypeMemberDeclarationId);
@@ -8677,15 +8749,21 @@ mod tests {
         let blocked = ctx.alloc_expression_id();
         let independent = ctx.alloc_expression_id();
         for id in [blocked, independent] {
-            ctx.expressions.insert_source(id, ExpressionAnalysis::ready(
-                id, range, TypeKnowledge::established(unit, EvidenceOrigin::Syntax),
-            )).unwrap();
-            ctx.stage_tuple_construction(TupleConstructionResolution {
-                source_expression: id,
-                source_range: range,
-                result_type: Some(unit),
-                contributions: Box::new([]),
-            }, Default::default());
+            ctx.expressions
+                .insert_source(
+                    id,
+                    ExpressionAnalysis::ready(id, range, TypeKnowledge::established(unit, EvidenceOrigin::Syntax)),
+                )
+                .unwrap();
+            ctx.stage_tuple_construction(
+                TupleConstructionResolution {
+                    source_expression: id,
+                    source_range: range,
+                    result_type: Some(unit),
+                    contributions: Box::new([]),
+                },
+                Default::default(),
+            );
         }
         assert_eq!(ctx.tuple_constructions.len(), 2);
         ctx.apply_relation_outcome(
@@ -8696,7 +8774,10 @@ mod tests {
             Some(blocked),
             None,
         );
-        assert!(matches!(ctx.expressions.get(&blocked).unwrap().status, AnalysisStatus::Blocked(BlockReason::RecursiveFixpoint)));
+        assert!(matches!(
+            ctx.expressions.get(&blocked).unwrap().status,
+            AnalysisStatus::Blocked(BlockReason::RecursiveFixpoint)
+        ));
         assert!(!ctx.tuple_constructions.contains_key(&blocked));
         assert!(ctx.tuple_constructions.contains_key(&independent));
     }

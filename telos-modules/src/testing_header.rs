@@ -6,10 +6,9 @@
 //! The ordinary interface builder still rejects unevaluated constructions.
 
 use std::collections::BTreeSet;
-use telos_ast::ast::{ImaginaryCoefficient, MetadataLiteral, ModuleHeaderArgument, ModuleHeaderConstruction, ModuleMetadataAttribute};
 use telos_ast::ModuleHeaderParse;
+use telos_ast::ast::{ImaginaryCoefficient, MetadataLiteral, ModuleHeaderArgument, ModuleHeaderConstruction, ModuleMetadataAttribute};
 use telos_common::range::SourceRange;
-
 
 use crate::identity::{ModuleId, SourceId};
 use crate::session::SourceRevision;
@@ -76,12 +75,7 @@ impl RecoveredModuleTestPolicyRequest {
     /// Parse exactly the supplied bytes with module-relative byte spans.
     /// Invalid headers and invalid requests never produce a partial product.
     /// A malformed body is deliberately not parsed here.
-    pub fn recover(
-        module: ModuleId,
-        source: SourceId,
-        revision: SourceRevision,
-        text: Arc<str>,
-    ) -> Result<Self, TestHeaderRequestError> {
+    pub fn recover(module: ModuleId, source: SourceId, revision: SourceRevision, text: Arc<str>) -> Result<Self, TestHeaderRequestError> {
         let header = telos_ast::parse_module_header(&text, 0);
         let request = decode_module_test_policy_request(&header)?;
         let prefix = text.get(..header.body_start).ok_or(TestHeaderRequestError {
@@ -94,7 +88,9 @@ impl RecoveredModuleTestPolicyRequest {
         let mut previous_end = 0;
         for attribute in &header.metadata {
             let range = attribute.range;
-            let spelling = prefix.get(range.start..range.end).filter(|_| range.start >= previous_end && range.start < range.end)
+            let spelling = prefix
+                .get(range.start..range.end)
+                .filter(|_| range.start >= previous_end && range.start < range.end)
                 .ok_or(TestHeaderRequestError {
                     range,
                     reason: "invalid recovered header application range",
@@ -141,7 +137,11 @@ impl RecoveredModuleTestPolicyRequest {
     }
 
     pub fn applications(&self) -> impl ExactSizeIterator<Item = RecoveredHeaderApplication<'_>> + '_ {
-        self.header.metadata.iter().zip(self.application_digests.iter()).enumerate()
+        self.header
+            .metadata
+            .iter()
+            .zip(self.application_digests.iter())
+            .enumerate()
             .map(|(ordinal, (attribute, syntax_digest))| RecoveredHeaderApplication {
                 ordinal,
                 attribute,
@@ -152,13 +152,9 @@ impl RecoveredModuleTestPolicyRequest {
     /// Checks a subsequent acquisition against the exact recovered input.
     /// This is a coherence check only, not source-provider authentication.
     pub fn matches_source(&self, module: &ModuleId, source: &SourceId, revision: SourceRevision, text: &str) -> bool {
-        self.identity.module() == module
-            && self.identity.source() == source
-            && self.identity.revision() == revision
-            && self.source_text() == text
+        self.identity.module() == module && self.identity.source() == source && self.identity.revision() == revision && self.source_text() == text
     }
 }
-
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RequestedRegistration {
@@ -169,13 +165,27 @@ pub enum RequestedRegistration {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RequestedMode { Debug, Release, Unchecked }
+pub enum RequestedMode {
+    Debug,
+    Release,
+    Unchecked,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RequestedPhase { Auto, Parse, Check, Compile, Run }
+pub enum RequestedPhase {
+    Auto,
+    Parse,
+    Check,
+    Compile,
+    Run,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RequestedIsolation { InProcess, VirtualMachine, Subprocess }
+pub enum RequestedIsolation {
+    InProcess,
+    VirtualMachine,
+    Subprocess,
+}
 
 /// The normalized requested settings, without defaults inherited from the
 /// runner or any claim of authenticated framework identity.
@@ -252,8 +262,11 @@ fn parse_positive_duration(arg: &ModuleHeaderArgument) -> Option<u64> {
         }
     }
     match arg {
-        ModuleHeaderArgument::NumericSuffix { coefficient: ImaginaryCoefficient::Int { digits, radix }, suffix, .. } =>
-            convert(digits, *radix, suffix_factor(&suffix.name)?),
+        ModuleHeaderArgument::NumericSuffix {
+            coefficient: ImaginaryCoefficient::Int { digits, radix },
+            suffix,
+            ..
+        } => convert(digits, *radix, suffix_factor(&suffix.name)?),
         ModuleHeaderArgument::Call { construction, .. } => {
             let factor = match (construction.root.name.as_str(), construction.members.as_slice()) {
                 (name, []) => suffix_factor(name)?,
@@ -268,7 +281,9 @@ fn parse_positive_duration(arg: &ModuleHeaderArgument) -> Option<u64> {
                 },
                 _ => return None,
             };
-            let [ModuleHeaderArgument::Integer { digits, radix, .. }] = construction.arguments.as_deref()? else { return None };
+            let [ModuleHeaderArgument::Integer { digits, radix, .. }] = construction.arguments.as_deref()? else {
+                return None;
+            };
             convert(digits, *radix, factor)
         }
         _ => None,
@@ -282,7 +297,10 @@ fn parse_positive_duration(arg: &ModuleHeaderArgument) -> Option<u64> {
 /// it as a substitute for framework authentication or module discovery.
 pub fn decode_module_test_policy_request(header: &ModuleHeaderParse) -> Result<ModuleTestPolicyRequest, TestHeaderRequestError> {
     if let Some(error) = header.errors.first() {
-        return Err(TestHeaderRequestError { range: error.range.clone().into(), reason: "malformed module header" });
+        return Err(TestHeaderRequestError {
+            range: error.range.clone().into(),
+            reason: "malformed module header",
+        });
     }
     let mut request = ModuleTestPolicyRequest::default();
     let mut registration = None;
@@ -293,7 +311,11 @@ pub fn decode_module_test_policy_request(header: &ModuleHeaderParse) -> Result<M
                 if !plain_arguments(attr)?.is_empty() {
                     return Err(invalid(attr, "registration takes no policy arguments"));
                 }
-                let value = if attr.name == "test" { RequestedRegistration::ModuleTest } else { RequestedRegistration::ExplicitSuite };
+                let value = if attr.name == "test" {
+                    RequestedRegistration::ModuleTest
+                } else {
+                    RequestedRegistration::ExplicitSuite
+                };
                 set_once(&mut registration, value, attr)?;
             }
             "mode" => {
@@ -334,7 +356,11 @@ pub fn decode_module_test_policy_request(header: &ModuleHeaderParse) -> Result<M
                             return Err(invalid(attr, "allowErrors requires diagnostic code strings"));
                         };
                         for arg in args {
-                            let ModuleHeaderArgument::Literal { value: MetadataLiteral::String(code), .. } = arg else {
+                            let ModuleHeaderArgument::Literal {
+                                value: MetadataLiteral::String(code),
+                                ..
+                            } = arg
+                            else {
                                 return Err(invalid(attr, "allowErrors requires diagnostic code strings"));
                             };
                             if code.trim().is_empty() {
@@ -396,7 +422,10 @@ pub fn decode_module_test_policy_request(header: &ModuleHeaderParse) -> Result<M
     }
     request.registration = registration.unwrap_or_default();
     if let Some(range) = module_only_range.filter(|_| request.registration != RequestedRegistration::ModuleTest) {
-        return Err(TestHeaderRequestError { range, reason: "policy applies only to an independent module test" });
+        return Err(TestHeaderRequestError {
+            range,
+            reason: "policy applies only to an independent module test",
+        });
     }
     Ok(request)
 }
@@ -409,19 +438,14 @@ mod tests {
         decode_module_test_policy_request(&telos_ast::parse_module_header(source, 0))
     }
 
-
     fn recover(source: &str) -> Result<RecoveredModuleTestPolicyRequest, TestHeaderRequestError> {
-        RecoveredModuleTestPolicyRequest::recover(
-            ModuleId::universe_root(),
-            SourceId("test-source".into()),
-            SourceRevision(7),
-            Arc::from(source),
-        )
+        RecoveredModuleTestPolicyRequest::recover(ModuleId::universe_root(), SourceId("test-source".into()), SourceRevision(7), Arc::from(source))
     }
 
     #[test]
     fn recovered_request_retains_original_occurrences_and_exact_spelling() {
-        let source = "//! \u{03bb} header\n@!documentation(\"doc\")\n@!test\n@!tag(#stress)\n@!tag(#stress)\n@!timeout(Duration.seconds(0x10))\nlet x = \"unterminated";
+        let source =
+            "//! \u{03bb} header\n@!documentation(\"doc\")\n@!test\n@!tag(#stress)\n@!tag(#stress)\n@!timeout(Duration.seconds(0x10))\nlet x = \"unterminated";
         let recovered = recover(source).unwrap();
         assert_eq!(recovered.request().tags, BTreeSet::from(["stress".into()]));
         assert_eq!(recovered.request().timeout_nanoseconds, Some(16_000_000_000));
@@ -437,8 +461,12 @@ mod tests {
         let timeout = applications[4].attribute;
         assert_eq!(&source[timeout.range.start..timeout.range.end], "@!timeout(Duration.seconds(0x10))");
         let outer = timeout.construction.as_ref().unwrap();
-        let [ModuleHeaderArgument::Call { construction, .. }] = outer.arguments.as_deref().unwrap() else { panic!("expected duration call") };
-        let [ModuleHeaderArgument::Integer { digits, radix, .. }] = construction.arguments.as_deref().unwrap() else { panic!("expected radix-bearing integer") };
+        let [ModuleHeaderArgument::Call { construction, .. }] = outer.arguments.as_deref().unwrap() else {
+            panic!("expected duration call")
+        };
+        let [ModuleHeaderArgument::Integer { digits, radix, .. }] = construction.arguments.as_deref().unwrap() else {
+            panic!("expected radix-bearing integer")
+        };
         assert_eq!(*radix, 16);
         assert_eq!(digits, "10");
         assert_eq!(recovered.source_text(), source);
@@ -451,7 +479,10 @@ mod tests {
         let edited_body = recover("@!test\n@!timeout(16s)\nlet x = 2").unwrap();
         assert_eq!(first.request(), equivalent.request());
         assert_ne!(first.header_digest(), equivalent.header_digest());
-        assert_ne!(first.applications().nth(1).unwrap().syntax_digest, equivalent.applications().nth(1).unwrap().syntax_digest);
+        assert_ne!(
+            first.applications().nth(1).unwrap().syntax_digest,
+            equivalent.applications().nth(1).unwrap().syntax_digest
+        );
         assert_eq!(first.request(), edited_body.request());
         assert_eq!(first.header_digest(), edited_body.header_digest());
         assert_ne!(first.identity().digest(), edited_body.identity().digest());
@@ -460,7 +491,9 @@ mod tests {
         assert!(!first.matches_source(identity.module(), identity.source(), identity.revision(), edited_body.source_text()));
         assert!(!first.matches_source(identity.module(), identity.source(), SourceRevision(8), first.source_text()));
         assert!(!first.matches_source(identity.module(), &SourceId("other-source".into()), identity.revision(), first.source_text()));
-        let other_module = ModuleId::universe(crate::ModulePath::from_components(vec![crate::ModuleComponent::from_identifier("other").unwrap()]));
+        let other_module = ModuleId::universe(crate::ModulePath::from_components(vec![
+            crate::ModuleComponent::from_identifier("other").unwrap(),
+        ]));
         assert!(!first.matches_source(&other_module, identity.source(), identity.revision(), first.source_text()));
     }
 
@@ -473,7 +506,6 @@ mod tests {
         assert_eq!(recovered.request().phase, Some(RequestedPhase::Parse));
         assert!(!telos_ast::parse(recovered.source_text(), 0).errors.is_empty());
     }
-
 
     #[test]
     fn complete_module_request_survives_malformed_body() {
@@ -499,23 +531,40 @@ mod tests {
             ("Duration.seconds(0x10)", 16_000_000_000),
             ("Duration.nanoseconds(18446744073709551615)", u64::MAX),
         ] {
-            assert_eq!(decode(&format!("@!timeout({expression})")).unwrap().timeout_nanoseconds, Some(expected), "{expression}");
+            assert_eq!(
+                decode(&format!("@!timeout({expression})")).unwrap().timeout_nanoseconds,
+                Some(expected),
+                "{expression}"
+            );
         }
     }
 
     #[test]
     fn duplicate_and_inapplicable_requests_fail() {
         for source in [
-            "@!test\n@!suite", "@!test\n@!test",
-            "@!mode.release\n@!mode.release", "@!mode.release()",
-            "@!mode.unknown", "@!phase.run", "@!suite\n@!diagnostics.allowErrors(\"x\")",
+            "@!test\n@!suite",
+            "@!test\n@!test",
+            "@!mode.release\n@!mode.release",
+            "@!mode.release()",
+            "@!mode.unknown",
+            "@!phase.run",
+            "@!suite\n@!diagnostics.allowErrors(\"x\")",
             "@!diagnostics.strict\n@!diagnostics.allowWarnings",
-            "@!test\n@!diagnostics.allowErrors()", "@!test\n@!diagnostics.allowErrors(#code)",
-            "@!tag()", "@!tag(\"stress\")", "@!skip(\"  \")",
-            "@!timeout(0s)", "@!timeout(1.5s)", "@!timeout(1fortnight)",
-            "@!timeout(18446744073709551615s)", "@!timeout(Duration.nanoseconds(18446744073709551616))",
-            "@!timeout(User.seconds(5))", "@!timeout(900)", "@!timeout(-1s)",
-            "@!unknown.getter", "@!test\n@!mode.",
+            "@!test\n@!diagnostics.allowErrors()",
+            "@!test\n@!diagnostics.allowErrors(#code)",
+            "@!tag()",
+            "@!tag(\"stress\")",
+            "@!skip(\"  \")",
+            "@!timeout(0s)",
+            "@!timeout(1.5s)",
+            "@!timeout(1fortnight)",
+            "@!timeout(18446744073709551615s)",
+            "@!timeout(Duration.nanoseconds(18446744073709551616))",
+            "@!timeout(User.seconds(5))",
+            "@!timeout(900)",
+            "@!timeout(-1s)",
+            "@!unknown.getter",
+            "@!test\n@!mode.",
         ] {
             assert!(decode(source).is_err(), "{source}: accepted invalid policy");
         }

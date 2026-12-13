@@ -1032,10 +1032,7 @@ pub fn specialize_associated_member(
                         forward.clone()
                     };
                     match (&forward, &backward) {
-                        (
-                            crate::types::outcome::RelationOutcome::Proven { .. },
-                            crate::types::outcome::RelationOutcome::Proven { .. },
-                        ) => {}
+                        (crate::types::outcome::RelationOutcome::Proven { .. }, crate::types::outcome::RelationOutcome::Proven { .. }) => {}
                         (crate::types::outcome::RelationOutcome::Refuted(_), _) | (_, crate::types::outcome::RelationOutcome::Refuted(_)) => {
                             ctx.emit_diagnostic(SemanticDiagnostic::error_in(
                                 ctx.current_module.clone(),
@@ -1367,7 +1364,9 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
                 .iter()
                 .any(|element| scoped_contains_any_type_parameter(store, projections, element.element)),
             ScopedTypeData::OpenLabeledTypePack { fixed, remainder } => {
-                fixed.iter().any(|element| scoped_contains_any_type_parameter(store, projections, element.element))
+                fixed
+                    .iter()
+                    .any(|element| scoped_contains_any_type_parameter(store, projections, element.element))
                     || matches!(remainder, ScopedPackRemainder::Typed(ty) if scoped_contains_any_type_parameter(store, projections, *ty))
             }
             ScopedTypeData::LabeledTypePackConcat(segments) => segments.iter().any(|&segment| scoped_contains_any_type_parameter(store, projections, segment)),
@@ -1445,15 +1444,26 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
             elements.iter().any(|&element| contains_type_parameter_with(store, projections, element))
         }
         TypeData::LabeledTypePack(elements) => elements.iter().any(|element| contains_type_parameter_with(store, projections, element.element)),
-        TypeData::OpenTypePack { fixed, remainder } => fixed.iter().any(|&element| contains_type_parameter_with(store, projections, element))
-            || matches!(remainder, crate::types::store::AnonymousTupleRemainder::Typed(ty) if contains_type_parameter_with(store, projections, *ty)),
-        TypeData::OpenLabeledTypePack { fixed, remainder } => fixed.iter().any(|element| contains_type_parameter_with(store, projections, element.element))
-            || matches!(remainder, crate::types::store::AnonymousTupleRemainder::Typed(ty) if contains_type_parameter_with(store, projections, *ty)),
-        TypeData::CompleteTypePack { positionals, labeled } | TypeData::TupleFromPacks { positionals, labeled } | TypeData::PackFromPacks { positionals, labeled } => {
+        TypeData::OpenTypePack { fixed, remainder } => {
+            fixed.iter().any(|&element| contains_type_parameter_with(store, projections, element))
+                || matches!(remainder, crate::types::store::AnonymousTupleRemainder::Typed(ty) if contains_type_parameter_with(store, projections, *ty))
+        }
+        TypeData::OpenLabeledTypePack { fixed, remainder } => {
+            fixed.iter().any(|element| contains_type_parameter_with(store, projections, element.element))
+                || matches!(remainder, crate::types::store::AnonymousTupleRemainder::Typed(ty) if contains_type_parameter_with(store, projections, *ty))
+        }
+        TypeData::CompleteTypePack { positionals, labeled }
+        | TypeData::TupleFromPacks { positionals, labeled }
+        | TypeData::PackFromPacks { positionals, labeled } => {
             contains_type_parameter_with(store, projections, *positionals) || contains_type_parameter_with(store, projections, *labeled)
         }
-        TypeData::CallableFromPacks { positionals, labeled, return_type } => {
-            contains_type_parameter_with(store, projections, *positionals) || contains_type_parameter_with(store, projections, *labeled)
+        TypeData::CallableFromPacks {
+            positionals,
+            labeled,
+            return_type,
+        } => {
+            contains_type_parameter_with(store, projections, *positionals)
+                || contains_type_parameter_with(store, projections, *labeled)
                 || contains_type_parameter_with(store, projections, *return_type)
         }
         TypeData::Pack(pack) => {
@@ -1475,9 +1485,7 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
             fam.members.iter().any(|m| contains_type_parameter_with(store, projections, m.ty))
         }
         TypeData::ExactCase { enum_type, .. } => contains_type_parameter_with(store, projections, *enum_type),
-        TypeData::Exact(value) => {
-            static_argument_contains_any_type_parameter(store, projections, crate::types::store::StaticArgument::Value(*value))
-        }
+        TypeData::Exact(value) => static_argument_contains_any_type_parameter(store, projections, crate::types::store::StaticArgument::Value(*value)),
         TypeData::Lambda(lambda_id) => {
             let lambda = store.arena().get_lambda(*lambda_id);
             scoped_contains_any_type_parameter(store, projections, lambda.body)
@@ -1836,15 +1844,16 @@ mod tests {
         use super::contains_type_parameter_through_projections;
         use crate::types::store::{AnonymousTupleRemainder as Tail, LabeledTypePackElement};
         let mut store = TypeStore::new();
-        let parameter = store.intern_type_parameter(TypeParameterData::new(
-            TypeParameterOwner::Declaration(owner("Holder")), 0, "T", KindId::TYPE,
-        ));
+        let parameter = store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Declaration(owner("Holder")), 0, "T", KindId::TYPE));
         let t = store.parameter_form(parameter);
         let concrete = store.nominal_type(owner("Int"));
         let pos = store.type_pack(Box::new([concrete, t])).unwrap();
-        let lab = store.labeled_type_pack(Box::new([LabeledTypePackElement {
-            label: "item".into(), element: t,
-        }])).unwrap();
+        let lab = store
+            .labeled_type_pack(Box::new([LabeledTypePackElement {
+                label: "item".into(),
+                element: t,
+            }]))
+            .unwrap();
         let complete = store.complete_type_pack(pos, lab).unwrap();
         let open_pos = store.open_type_pack(Box::new([concrete]), Tail::Typed(t)).unwrap();
         let open_lab = store.open_labeled_type_pack(Box::new([]), Tail::Typed(t)).unwrap();

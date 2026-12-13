@@ -445,7 +445,8 @@ impl StagedTeloscCompilerWire {
                 .map(|generation| Arc::clone(&generation.snapshot.hierarchy))
                 .collect::<Vec<_>>();
             #[cfg(feature = "perf-observability")]
-            let mut generation_span = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::ArtifactAdmissionSemanticGeneration);
+            let mut generation_span =
+                telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::ArtifactAdmissionSemanticGeneration);
             #[cfg(feature = "perf-observability")]
             let generation_context = generation_span.child_context().install_current_thread();
             #[cfg(feature = "perf-observability")]
@@ -577,7 +578,11 @@ impl StagedTeloscCompilerWire {
     /// Decode one compiler-capable artifact without granting it semantic,
     /// module, or executable ownership. All allocations share the caller's
     /// cumulative transaction budget.
-    pub(crate) fn decode<'a>(bytes: &'a [u8], limits: &ValidationLimits, allocations: &mut AllocationBudget) -> Result<(Self, StagedCompilerSections<'a>), TeloscStagingError> {
+    pub(crate) fn decode<'a>(
+        bytes: &'a [u8],
+        limits: &ValidationLimits,
+        allocations: &mut AllocationBudget,
+    ) -> Result<(Self, StagedCompilerSections<'a>), TeloscStagingError> {
         // Private decode transaction: any failure rolls back budget authority
         // as well as withholding all partially reconstructed wire products.
         let mut decode_budget = allocations.child(allocations.remaining());

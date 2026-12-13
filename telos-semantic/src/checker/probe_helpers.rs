@@ -63,11 +63,7 @@ pub(crate) struct ProbeConformanceCache {
 }
 
 impl ProbeConformanceCache {
-    pub(crate) fn get(
-        &mut self,
-        key: &GenericConformanceKey,
-        environment: Option<&GenericEvidenceEnvironment>,
-    ) -> Option<GenericConformanceProof> {
+    pub(crate) fn get(&mut self, key: &GenericConformanceKey, environment: Option<&GenericEvidenceEnvironment>) -> Option<GenericConformanceProof> {
         if let Some(buckets) = self.entries.get(key) {
             for (cached_env, proof) in buckets {
                 if cached_env.as_ref() == environment {
@@ -80,16 +76,8 @@ impl ProbeConformanceCache {
         None
     }
 
-    pub(crate) fn insert(
-        &mut self,
-        key: GenericConformanceKey,
-        environment: Option<GenericEvidenceEnvironment>,
-        proof: GenericConformanceProof,
-    ) {
-        if matches!(
-            proof,
-            GenericConformanceProof::Cancelled | GenericConformanceProof::BudgetExceeded(_)
-        ) {
+    pub(crate) fn insert(&mut self, key: GenericConformanceKey, environment: Option<GenericEvidenceEnvironment>, proof: GenericConformanceProof) {
+        if matches!(proof, GenericConformanceProof::Cancelled | GenericConformanceProof::BudgetExceeded(_)) {
             return;
         }
         let buckets = self.entries.entry(key).or_default();
@@ -110,12 +98,7 @@ pub(crate) struct ProbeHelperCaches {
 }
 
 impl ProbeHelperCaches {
-    pub(crate) fn apply_substitution(
-        &mut self,
-        substitution: &TypeSubstitution,
-        store: &mut TypeStore,
-        ty: TypeId,
-    ) -> TypeId {
+    pub(crate) fn apply_substitution(&mut self, substitution: &TypeSubstitution, store: &mut TypeStore, ty: TypeId) -> TypeId {
         if substitution.is_empty() {
             return ty;
         }

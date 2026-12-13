@@ -227,9 +227,15 @@ pub fn certify_exact_family_restriction(
     if !proof.is_proven() {
         return Err(proof);
     }
-    let mut retained_routes = confined.entries.iter().map(|entry| RetainedFamilyRouteProof {
-        domain: SelectorDomain::exact(entry.selector.clone()), source_fragment, promised_arms: entry.arms.clone(),
-    }).collect::<Vec<_>>();
+    let mut retained_routes = confined
+        .entries
+        .iter()
+        .map(|entry| RetainedFamilyRouteProof {
+            domain: SelectorDomain::exact(entry.selector.clone()),
+            source_fragment,
+            promised_arms: entry.arms.clone(),
+        })
+        .collect::<Vec<_>>();
     for entry in confined.rest_entries.iter() {
         for arm in entry.arms.iter() {
             let domain = super::row::effective_declared_rest_arm_domain(store, &entry.domain, *arm)
@@ -239,7 +245,11 @@ pub fn certify_exact_family_restriction(
                 arms.push(*arm);
                 existing.promised_arms = arms.into_boxed_slice();
             } else {
-                retained_routes.push(RetainedFamilyRouteProof { domain, source_fragment, promised_arms: Box::new([*arm]) });
+                retained_routes.push(RetainedFamilyRouteProof {
+                    domain,
+                    source_fragment,
+                    promised_arms: Box::new([*arm]),
+                });
             }
         }
     }

@@ -839,12 +839,15 @@ fn value_matches_static_value_node(vm: &mut VM, value: Value, pool: MetadataPool
             if positional_membership == ReflectedMembership::NotMember {
                 return ReflectedMembership::NotMember;
             }
-            let labeled_membership = all_membership(actual_labeled.into_iter().zip(labeled.iter()), |((actual_label, actual), (expected_label, expected))| {
-                if vm.interner.lookup(actual_label) != expected_label.as_ref() {
-                    return ReflectedMembership::NotMember;
-                }
-                value_matches_static_value_node(vm, actual, pool, *expected)
-            });
+            let labeled_membership = all_membership(
+                actual_labeled.into_iter().zip(labeled.iter()),
+                |((actual_label, actual), (expected_label, expected))| {
+                    if vm.interner.lookup(actual_label) != expected_label.as_ref() {
+                        return ReflectedMembership::NotMember;
+                    }
+                    value_matches_static_value_node(vm, actual, pool, *expected)
+                },
+            );
             all_membership([positional_membership, labeled_membership], |membership| membership)
         }
         StaticValueNode::Sequence {
@@ -3812,7 +3815,11 @@ mod tests {
         assert_eq!(vm.runtime_sum_specialization_of(checked_miss), Some(specialization));
         assert!(tuple_at_with_result_recipe(&mut vm, tuple, Value::int(9), closed(base(any)), closed(option_unit), &env).is_err());
         assert!(tuple_at_with_result_recipe(&mut vm, tuple, Value::int(9), closed(base(unit)), closed(base(unit)), &env).is_err());
-        let option_never = vm.adt_registry.specialization(vm.runtime_sum_specialization_of(absent).unwrap()).unwrap().exact_type;
+        let option_never = vm
+            .adt_registry
+            .specialization(vm.runtime_sum_specialization_of(absent).unwrap())
+            .unwrap()
+            .exact_type;
         assert!(tuple_at_with_result_recipe(&mut vm, tuple, Value::int(0), closed(base(never)), closed(option_never), &env).is_err());
         assert_eq!(vm.temp_root_depth(), roots);
 
@@ -3836,20 +3843,33 @@ mod tests {
         let any = b.add_type(TypeNode::Any);
         let unit = b.add_type(TypeNode::Unit);
         let semantic_receiver = b.add_type(TypeNode::Tuple(Box::new([
-            TupleElementRef { label: None, ty: any, presence: StructuralMemberPresenceRef::Required },
-            TupleElementRef { label: None, ty: unit, presence: StructuralMemberPresenceRef::Required },
+            TupleElementRef {
+                label: None,
+                ty: any,
+                presence: StructuralMemberPresenceRef::Required,
+            },
+            TupleElementRef {
+                label: None,
+                ty: unit,
+                presence: StructuralMemberPresenceRef::Required,
+            },
         ])));
         let tuple_decl = to_stable_declaration(&telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple));
         let generic_owner = to_stable_declaration(&telos_modules::DeclarationId::new(ModuleId::universe_root(), "TupleRecipeProbe".into()));
         b.add_invariant_signature(&generic_owner, &["Receiver"]);
         let parameter = b.parameters.last().unwrap().id.clone();
         let subject = b.add_type(TypeNode::Parameter(parameter.clone()));
-        let projection = |key: i64| TypeNode::TypeMemberProjection(TypeMemberProjectionRef {
-            subject,
-            selector: TypeMemberSelectorRef::Named("At".into()),
-            arguments: Box::new([TypeMemberArgumentRef::ConstInt(key.into())]),
-            source_declaration: Some(StableTypeMemberRef { owner: tuple_decl.clone(), selector: "At".into() }),
-        });
+        let projection = |key: i64| {
+            TypeNode::TypeMemberProjection(TypeMemberProjectionRef {
+                subject,
+                selector: TypeMemberSelectorRef::Named("At".into()),
+                arguments: Box::new([TypeMemberArgumentRef::ConstInt(key.into())]),
+                source_declaration: Some(StableTypeMemberRef {
+                    owner: tuple_decl.clone(),
+                    selector: "At".into(),
+                }),
+            })
+        };
         let first = b.add_type(projection(0));
         let last = b.add_type(projection(-1));
         let first_result = add_refined_carrier(&mut b, first, to_stable_declaration(&owner));
@@ -3864,9 +3884,7 @@ mod tests {
         // The physical first component is narrower than the semantic receiver
         // bound. The result classifier must retain Any, not infer Int.
         let physical = make_tuple(&mut vm, vec![(None, Value::int(7)), (None, Value::unit())]);
-        for (key, payload_recipe, result_recipe, expected) in [
-            (0, first, first_result, any), (-1, last, last_result, unit),
-        ] {
+        for (key, payload_recipe, result_recipe, expected) in [(0, first, first_result, any), (-1, last, last_result, unit)] {
             let result = tuple_at_with_result_recipe(&mut vm, physical, Value::int(key), template(payload_recipe), template(result_recipe), &env).unwrap();
             let spec = vm.adt_registry.specialization(vm.runtime_sum_specialization_of(result).unwrap()).unwrap();
             let arguments = inspect::arguments(&vm.runtime_typing_context, &vm.typing_registry, spec.exact_type).unwrap();
@@ -3880,7 +3898,7 @@ mod tests {
 
     #[test]
     fn stable_tuple_g4_checked_native_result_rejects_inconsistent_operands_and_recipes() {
-        use crate::primitive::tuple::{tuple_at_with_checked_result, TupleAtCheckedResultRecipes};
+        use crate::primitive::tuple::{TupleAtCheckedResultRecipes, tuple_at_with_checked_result};
         use crate::typing::environment::RuntimeStaticValueRef;
 
         let mut vm = VM::new_kernel();
@@ -3891,12 +3909,22 @@ mod tests {
         let unit = b.add_type(TypeNode::Unit);
         let never = b.add_type(TypeNode::Never);
         let receiver = b.add_type(TypeNode::Tuple(Box::new([
-            TupleElementRef { label: None, ty: any, presence: StructuralMemberPresenceRef::Required },
-            TupleElementRef { label: None, ty: unit, presence: StructuralMemberPresenceRef::Required },
+            TupleElementRef {
+                label: None,
+                ty: any,
+                presence: StructuralMemberPresenceRef::Required,
+            },
+            TupleElementRef {
+                label: None,
+                ty: unit,
+                presence: StructuralMemberPresenceRef::Required,
+            },
         ])));
-        let single = b.add_type(TypeNode::Tuple(Box::new([
-            TupleElementRef { label: None, ty: any, presence: StructuralMemberPresenceRef::Required },
-        ])));
+        let single = b.add_type(TypeNode::Tuple(Box::new([TupleElementRef {
+            label: None,
+            ty: any,
+            presence: StructuralMemberPresenceRef::Required,
+        }])));
         let union = b.add_type(TypeNode::Union(Box::new([unit, single])));
         let key0 = b.add_type(TypeNode::ConstInt(0i64.into()));
         let key_last = b.add_type(TypeNode::ConstInt((-1i64).into()));
@@ -3915,7 +3943,10 @@ mod tests {
             subject: dependent_receiver,
             selector: telos_type_meta::type_node::TypeMemberSelectorRef::Subscript,
             arguments: Box::new([telos_type_meta::type_node::TypeMemberArgumentRef::Type(dependent_key)]),
-            source_declaration: Some(telos_type_meta::identity::StableTypeMemberRef { owner: tuple_owner, selector: "[]".into() }),
+            source_declaration: Some(telos_type_meta::identity::StableTypeMemberRef {
+                owner: tuple_owner,
+                selector: "[]".into(),
+            }),
         }));
         let dependent_value = b.add_val(StaticValueNode::Int((-1i64).into()));
         let option_any = add_refined_carrier(&mut b, any, to_stable_declaration(&owner));
@@ -3925,7 +3956,11 @@ mod tests {
         // The second coordinate of (Any, *: Unit) is conditional; both
         // a hit and a miss must have the same Option<Unit> specialization.
         let open = b.add_type(TypeNode::OpenTuple(OpenTupleTypeRef {
-            elements: Box::new([TupleElementRef { label: None, ty: any, presence: StructuralMemberPresenceRef::Required }]),
+            elements: Box::new([TupleElementRef {
+                label: None,
+                ty: any,
+                presence: StructuralMemberPresenceRef::Required,
+            }]),
             positional_remainder: AnonymousTupleRemainderRef::Typed(unit),
             labeled_remainder: AnonymousTupleRemainderRef::None,
         }));
@@ -3933,11 +3968,17 @@ mod tests {
         let pool = b.register_into(&mut vm);
         let base = |node| RuntimeTypeRef::Base { pool, node };
         let recipe = |node| RuntimeTypeRecipe::Closed(base(node));
-        let env = RuntimeTypeEnvironment::new_with_values(vec![(receiver_parameter, base(receiver))], vec![(parameter,
-            RuntimeStaticValueRef { pool, node: dependent_value })]).unwrap();
+        let env = RuntimeTypeEnvironment::new_with_values(
+            vec![(receiver_parameter, base(receiver))],
+            vec![(parameter, RuntimeStaticValueRef { pool, node: dependent_value })],
+        )
+        .unwrap();
         let empty_env = RuntimeTypeEnvironment::new(Vec::new());
         let spec = |receiver, key, payload, result| TupleAtCheckedResultRecipes {
-            receiver: recipe(receiver), key_term: base(key), payload: recipe(payload), result: recipe(result),
+            receiver: recipe(receiver),
+            key: crate::primitive::tuple::TupleCheckedKeyRecipe::Integer(base(key)),
+            payload: recipe(payload),
+            result: recipe(result),
         };
         let physical = make_tuple(&mut vm, vec![(None, Value::int(7)), (None, Value::unit())]);
         let one = make_tuple(&mut vm, vec![(None, Value::int(7))]);
@@ -3962,20 +4003,30 @@ mod tests {
         ] {
             let result = tuple_at_with_checked_result(&mut vm, value, key, &contract, &env).unwrap();
             assert_eq!(vm.unwrap_some_value(result), expected);
-            let exact = vm.adt_registry.specialization(vm.runtime_sum_specialization_of(result).unwrap()).unwrap().exact_type;
-            let RuntimeTypeRecipe::Closed(expected_type) = contract.result else { unreachable!() };
+            let exact = vm
+                .adt_registry
+                .specialization(vm.runtime_sum_specialization_of(result).unwrap())
+                .unwrap()
+                .exact_type;
+            let RuntimeTypeRecipe::Closed(expected_type) = contract.result else {
+                unreachable!()
+            };
             assert!(relation::canonical_type_eq(&vm.runtime_typing_context, &vm.typing_registry, exact, expected_type).unwrap());
             assert_eq!(vm.temp_root_depth(), depth);
         }
         let dependent_contract = TupleAtCheckedResultRecipes {
             receiver: RuntimeTypeRecipe::Template(base(dependent_receiver)),
-            key_term: base(dependent_key),
+            key: crate::primitive::tuple::TupleCheckedKeyRecipe::Integer(base(dependent_key)),
             payload: RuntimeTypeRecipe::Template(base(dependent_payload)),
             result: RuntimeTypeRecipe::Template(base(dependent_result)),
         };
         let dependent = tuple_at_with_checked_result(&mut vm, physical, Value::int(-1), &dependent_contract, &env).unwrap();
         assert_eq!(vm.unwrap_some_value(dependent), Some(Value::unit()));
-        let exact = vm.adt_registry.specialization(vm.runtime_sum_specialization_of(dependent).unwrap()).unwrap().exact_type;
+        let exact = vm
+            .adt_registry
+            .specialization(vm.runtime_sum_specialization_of(dependent).unwrap())
+            .unwrap()
+            .exact_type;
         assert!(relation::canonical_type_eq(&vm.runtime_typing_context, &vm.typing_registry, exact, base(option_unit)).unwrap());
         assert_eq!(vm.temp_root_depth(), depth);
 
@@ -3995,8 +4046,7 @@ mod tests {
             assert!(tuple_at_with_checked_result(&mut vm, value, key, &contract, &env).is_err(), "{contract:?}");
             assert_eq!(vm.temp_root_depth(), depth);
         }
-        assert!(tuple_at_with_checked_result(&mut vm, physical, Value::int(-1),
-            &spec(receiver, dependent_key, unit, option_unit), &empty_env).is_err());
+        assert!(tuple_at_with_checked_result(&mut vm, physical, Value::int(-1), &spec(receiver, dependent_key, unit, option_unit), &empty_env).is_err());
         assert_eq!(vm.temp_root_depth(), depth);
         vm.truncate_temp_roots(root_depth);
     }
@@ -4504,7 +4554,9 @@ mod tests {
         atoms.insert("Never".into(), builder.add_type(TypeNode::Never));
         let unit = builder.add_type(TypeNode::Unit);
         fn payload(builder: &mut MetaBuilder, atoms: &mut HashMap<String, TypeNodeId>, text: &str) -> TypeNodeId {
-            if let Some(id) = atoms.get(text) { return *id; }
+            if let Some(id) = atoms.get(text) {
+                return *id;
+            }
             let members = text.split('|').map(|name| atoms[name]).collect::<Box<[_]>>();
             let id = builder.add_type(TypeNode::Union(members));
             atoms.insert(text.to_owned(), id);
@@ -4515,10 +4567,18 @@ mod tests {
         for s in &corpus.shapes {
             let mut elements = Vec::new();
             for ty in &s.p {
-                elements.push(TupleElementRef { label: None, ty: payload(&mut builder, &mut atoms, ty), presence: StructuralMemberPresenceRef::Required });
+                elements.push(TupleElementRef {
+                    label: None,
+                    ty: payload(&mut builder, &mut atoms, ty),
+                    presence: StructuralMemberPresenceRef::Required,
+                });
             }
             for (label, ty) in &s.l {
-                elements.push(TupleElementRef { label: Some(stable_tuple_oracle::label(label).into()), ty: payload(&mut builder, &mut atoms, ty), presence: StructuralMemberPresenceRef::Required });
+                elements.push(TupleElementRef {
+                    label: Some(stable_tuple_oracle::label(label).into()),
+                    ty: payload(&mut builder, &mut atoms, ty),
+                    presence: StructuralMemberPresenceRef::Required,
+                });
             }
             let mut tail = |text: &Option<String>| match text.as_deref() {
                 None | Some("Never") => M::None,
@@ -4528,9 +4588,17 @@ mod tests {
             let lab = tail(&s.lt);
             let elements = elements.into_boxed_slice();
             let node = if pos == M::None && lab == M::None {
-                if elements.is_empty() { unit } else { builder.add_type(TypeNode::Tuple(elements.clone())) }
+                if elements.is_empty() {
+                    unit
+                } else {
+                    builder.add_type(TypeNode::Tuple(elements.clone()))
+                }
             } else {
-                builder.add_type(TypeNode::OpenTuple(OpenTupleTypeRef { elements: elements.clone(), positional_remainder: pos, labeled_remainder: lab }))
+                builder.add_type(TypeNode::OpenTuple(OpenTupleTypeRef {
+                    elements: elements.clone(),
+                    positional_remainder: pos,
+                    labeled_remainder: lab,
+                }))
             };
             descriptors.push((node, elements, pos, lab));
         }
@@ -4538,7 +4606,13 @@ mod tests {
         let base = |node| RuntimeTypeRef::Base { pool, node };
         let mut shapes = Vec::new();
         for (node, elements, pos, lab) in descriptors {
-            let elements = elements.iter().map(|el| RuntimeTupleElement { label: el.label.clone(), ty: base(el.ty) }).collect::<Box<[_]>>();
+            let elements = elements
+                .iter()
+                .map(|el| RuntimeTupleElement {
+                    label: el.label.clone(),
+                    ty: base(el.ty),
+                })
+                .collect::<Box<[_]>>();
             let tail = |tail| match tail {
                 M::None => R::None,
                 M::Unconstrained => R::Unconstrained,
@@ -4547,7 +4621,11 @@ mod tests {
             let overlay = if pos == M::None && lab == M::None {
                 if elements.is_empty() { N::Special("Unit".into()) } else { N::Tuple(elements) }
             } else {
-                N::OpenTuple { elements, positional_remainder: tail(pos), labeled_remainder: tail(lab) }
+                N::OpenTuple {
+                    elements,
+                    positional_remainder: tail(pos),
+                    labeled_remainder: tail(lab),
+                }
             };
             let overlay = vm.runtime_typing_context.overlay.type_ref(overlay);
             shapes.push([base(node), overlay]);
@@ -4556,7 +4634,11 @@ mod tests {
         for (name, source, target, expected) in &corpus.relations {
             for left in shapes[*source] {
                 for right in shapes[*target] {
-                    assert_eq!(crate::typing::relation::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, left, right), Some(*expected), "{name}: {left:?} <: {right:?}");
+                    assert_eq!(
+                        crate::typing::relation::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, left, right),
+                        Some(*expected),
+                        "{name}: {left:?} <: {right:?}"
+                    );
                 }
             }
         }
@@ -4583,27 +4665,42 @@ mod tests {
             let value = make_tuple(&mut vm, elements);
             vm.push_temp_root(value);
             for &(shape, expected) in &checks[i] {
-                let expected = if expected { ReflectedMembership::Member } else { ReflectedMembership::NotMember };
+                let expected = if expected {
+                    ReflectedMembership::Member
+                } else {
+                    ReflectedMembership::NotMember
+                };
                 for target in shapes[shape] {
-                    assert_eq!(reflected_value_membership(&mut vm, value, target), expected, "oracle value {i}, target {shape} {target:?}");
+                    assert_eq!(
+                        reflected_value_membership(&mut vm, value, target),
+                        expected,
+                        "oracle value {i}, target {shape} {target:?}"
+                    );
                 }
             }
             vm.truncate_temp_roots(root_depth);
         }
-        eprintln!("production runtime relation: {} cases x 4; membership: {} cases x 2", corpus.relations.len(), corpus.memberships.len());
+        eprintln!(
+            "production runtime relation: {} cases x 4; membership: {} cases x 2",
+            corpus.relations.len(),
+            corpus.memberships.len()
+        );
     }
 
     #[test]
     fn stable_tuple_forged_overlay_topology_cannot_grant_membership() {
-        use crate::typing::overlay::{RuntimeOverlayTypeNode as N, RuntimeTupleElement};
         use crate::typing::handle::RuntimeOverlayTypeId;
+        use crate::typing::overlay::{RuntimeOverlayTypeNode as N, RuntimeTupleElement};
         let mut vm = VM::new_kernel();
         let any = vm.runtime_typing_context.overlay.type_ref(N::Special("Any".into()));
         let value = make_tuple(&mut vm, vec![(None, Value::int(1)), (Some("name"), Value::int(2))]);
         let target = RuntimeTypeRef::Overlay(RuntimeOverlayTypeId(vm.runtime_typing_context.overlay.types.len() as u32));
         // Deliberately bypass the checked interner to exercise the defensive consumer.
         vm.runtime_typing_context.overlay.types.push(N::Tuple(Box::new([
-            RuntimeTupleElement { label: Some("name".into()), ty: any },
+            RuntimeTupleElement {
+                label: Some("name".into()),
+                ty: any,
+            },
             RuntimeTupleElement { label: None, ty: any },
         ])));
         assert_eq!(reflected_value_membership(&mut vm, value, target), ReflectedMembership::Unavailable);
@@ -4625,10 +4722,14 @@ mod tests {
         let mut steps = 0;
         assert!(certify_total_static_value_node(&vm, pool, node, 0, &mut steps).unwrap());
         assert_eq!(steps, 5);
-        let elements = |first: &'static str, second: &'static str| vec![
-            (None, Value::int(1)), (None, Value::int(2)),
-            (Some(first), Value::int(3)), (Some(second), Value::int(4)),
-        ];
+        let elements = |first: &'static str, second: &'static str| {
+            vec![
+                (None, Value::int(1)),
+                (None, Value::int(2)),
+                (Some(first), Value::int(3)),
+                (Some(second), Value::int(4)),
+            ]
+        };
         let matching = make_tuple(&mut vm, elements("x", "y"));
         let swapped = make_tuple(&mut vm, elements("y", "x"));
         let renamed = make_tuple(&mut vm, elements("x", "z"));

@@ -88,22 +88,16 @@ fn explicit_complete_pack_method_arguments_are_enforced() {
     );
 }
 
-
 #[test]
 fn explicit_record_fields_method_arguments_are_heterogeneous_static_bindings() {
-    let explicit = Fixture::new(
-        "class Probe {\n  Self.row<**Fs>() -> Int where Fs: RecordFields { 1 }\n  Self.run() -> Unit { let n = Probe.row<**{ a: Int }>() }\n}\n",
-    );
+    let explicit =
+        Fixture::new("class Probe {\n  Self.row<**Fs>() -> Int where Fs: RecordFields { 1 }\n  Self.run() -> Unit { let n = Probe.row<**{ a: Int }>() }\n}\n");
     explicit.assert_no_error_diagnostics();
 
-    let empty = Fixture::new(
-        "class Probe {\n  Self.row<**Fs>() -> Int where Fs: RecordFields { 1 }\n  Self.run() -> Unit { let n = Probe.row<>() }\n}\n",
-    );
+    let empty = Fixture::new("class Probe {\n  Self.row<**Fs>() -> Int where Fs: RecordFields { 1 }\n  Self.run() -> Unit { let n = Probe.row<>() }\n}\n");
     empty.assert_no_error_diagnostics();
 
-    let wrong = Fixture::new(
-        "class Probe {\n  Self.row<**Fs>() -> Int where Fs: RecordFields { 1 }\n  Self.run() -> Unit { let n = Probe.row<Int>() }\n}\n",
-    );
+    let wrong = Fixture::new("class Probe {\n  Self.row<**Fs>() -> Int where Fs: RecordFields { 1 }\n  Self.run() -> Unit { let n = Probe.row<Int>() }\n}\n");
     assert!(
         !wrong.diagnostics(DiagnosticCode::AnnotationUnsupported).is_empty(),
         "a RecordFields binder must reject an ordinary Type argument"
@@ -112,15 +106,11 @@ fn explicit_record_fields_method_arguments_are_heterogeneous_static_bindings() {
 
 #[test]
 fn explicit_static_value_method_arguments_honor_the_value_classifier() {
-    let ok = Fixture::new(
-        "class Probe {\n  Self.value<N: Int>() -> Int { N }\n  Self.run() -> Unit { let n = Probe.value<3>() }\n}\n",
-    );
+    let ok = Fixture::new("class Probe {\n  Self.value<N: Int>() -> Int { N }\n  Self.run() -> Unit { let n = Probe.value<3>() }\n}\n");
     ok.assert_no_error_diagnostics();
 
     for bad_argument in ["true", "Int"] {
-        let source = format!(
-            "class Probe {{\n  Self.value<N: Int>() -> Int {{ N }}\n  Self.run() -> Unit {{ let n = Probe.value<{bad_argument}>() }}\n}}\n"
-        );
+        let source = format!("class Probe {{\n  Self.value<N: Int>() -> Int {{ N }}\n  Self.run() -> Unit {{ let n = Probe.value<{bad_argument}>() }}\n}}\n");
         let bad = Fixture::new(&source);
         assert!(
             !bad.diagnostics(DiagnosticCode::ApplicationArgumentKindMismatch).is_empty(),

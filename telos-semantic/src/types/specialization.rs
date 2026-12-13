@@ -60,16 +60,27 @@ fn structural_complete_pack_argument(store: &mut TypeStore, receiver: TypeId) ->
     // project_positionals/project_labeled for other callers.
     let (pos, lab) = match store.get(receiver).clone() {
         TypeData::Tuple(tuple) if !tuple.is_closed() => {
-            let pos = store.open_type_pack(
-                tuple.elements.iter().filter(|el| el.label.is_none()).map(|el| el.ty).collect(),
-                tuple.positional_remainder,
-            ).ok()?;
-            let lab = store.open_labeled_type_pack(
-                tuple.elements.iter().filter_map(|el| Some(super::store::LabeledTypePackElement {
-                    label: el.label.clone()?, element: el.ty,
-                })).collect(),
-                tuple.labeled_remainder,
-            ).ok()?;
+            let pos = store
+                .open_type_pack(
+                    tuple.elements.iter().filter(|el| el.label.is_none()).map(|el| el.ty).collect(),
+                    tuple.positional_remainder,
+                )
+                .ok()?;
+            let lab = store
+                .open_labeled_type_pack(
+                    tuple
+                        .elements
+                        .iter()
+                        .filter_map(|el| {
+                            Some(super::store::LabeledTypePackElement {
+                                label: el.label.clone()?,
+                                element: el.ty,
+                            })
+                        })
+                        .collect(),
+                    tuple.labeled_remainder,
+                )
+                .ok()?;
             (pos, lab)
         }
         _ => (store.project_positionals(receiver).ok()?, store.project_labeled(receiver).ok()?),
@@ -276,8 +287,12 @@ mod tests {
 
     struct TestControl;
     impl SpecializationControl for TestControl {
-        fn charge_step(&self) -> Result<(), BudgetReport> { Ok(()) }
-        fn is_cancelled(&self) -> bool { false }
+        fn charge_step(&self) -> Result<(), BudgetReport> {
+            Ok(())
+        }
+        fn is_cancelled(&self) -> bool {
+            false
+        }
     }
 
     #[test]

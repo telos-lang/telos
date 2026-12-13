@@ -493,7 +493,15 @@ fn inherent_data_method_attribute_transform_survives_source_denied_artifact() {
     let limits = ValidationLimits::default();
     let universe = shared_universe(&limits);
     let scratch = tempfile::tempdir().unwrap();
-    let provider = package(scratch.path(), "dataattr", &[], &[(".telos", "expose .main\n"), ("main.telos", r#"
+    let provider = package(
+        scratch.path(),
+        "dataattr",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
 from universe.attribute import Attribute, CallableTarget, ImplementationContext, ImplementationDerive, ImplementationInvocation, ImplementationTransform
 const data audited(_ delta: Int)
 impl Attribute for audited {}
@@ -515,7 +523,10 @@ let subject = Subject()
 System.print(subject.calculate(5))
 let captured = &subject.calculate(_)
 System.print(captured(5))
-"#)]);
+"#,
+            ),
+        ],
+    );
     let artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("publish attributed data method");
     assert_semantic_attribute_publication_present(&artifact.bytes, &limits, "Subject");
     remove_package_source(&provider);

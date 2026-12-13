@@ -57,8 +57,16 @@ fn assert_all_probe_methods_have_no_entry_guards(vm: &VM) {
                     && let MethodKind::Closure(closure_ref) = method.kind
                 {
                     let chunk = &vm.heap.closure(closure_ref).callable.chunk;
-                    assert_eq!(chunk.runtime_intrinsic_entry_guard_count(), 0, "hostile artifact must not materialize entry guards");
-                    assert_eq!(chunk.runtime_intrinsic_unchecked_site_count(), 0, "hostile artifact must not authorize unchecked sites");
+                    assert_eq!(
+                        chunk.runtime_intrinsic_entry_guard_count(),
+                        0,
+                        "hostile artifact must not materialize entry guards"
+                    );
+                    assert_eq!(
+                        chunk.runtime_intrinsic_unchecked_site_count(),
+                        0,
+                        "hostile artifact must not authorize unchecked sites"
+                    );
                 }
             }
             found_probe = true;
@@ -233,12 +241,7 @@ class Probe {
         "closure_opcode_added",
         Box::new(|image| {
             for proto in &mut image.prototypes {
-                if proto
-                    .code
-                    .iter()
-                    .any(|inst| matches!(inst, PortableInstructionV1::RuntimeIntrinsic { .. }))
-                    && !proto.constants.is_empty()
-                {
+                if proto.code.iter().any(|inst| matches!(inst, PortableInstructionV1::RuntimeIntrinsic { .. })) && !proto.constants.is_empty() {
                     let len = proto.spans.len();
                     if len > 0 {
                         let span = proto.spans[0].clone();

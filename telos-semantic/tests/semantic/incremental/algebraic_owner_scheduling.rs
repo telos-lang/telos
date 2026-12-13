@@ -2,8 +2,8 @@
 
 use super::support::single_module_input;
 use std::sync::Arc;
-use telos_modules::{ModuleId, SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
 use telos_modules::identity::{ModuleComponent, ModulePath, ResolvedProjectId};
+use telos_modules::{ModuleId, SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
 use telos_semantic::db::QueryKey;
 use telos_semantic::diagnostic::DiagnosticCode;
 use telos_semantic::identity::DeclarationId;
@@ -30,7 +30,11 @@ fn r1_characterize_early_frontier_gaps() {
         let alias = res.snapshot.type_aliases.get(&decl).expect("Selected alias");
         assert_eq!(res.snapshot.store.format_type(alias.form), "Payload");
         let edges = session.db().index().dependencies_of(&QueryKey::StaticDefinition(decl)).unwrap();
-        assert!(edges.iter().any(|e| e.dependency == QueryKey::DataDeclaration(DeclarationId::new(m.clone(), "Payload".into()))));
+        assert!(
+            edges
+                .iter()
+                .any(|e| e.dependency == QueryKey::DataDeclaration(DeclarationId::new(m.clone(), "Payload".into())))
+        );
     }
 
     // Case 2: chained data declarations where Middle is NOT eligible for early frontier
@@ -90,7 +94,10 @@ fn r4_alias_edit_transitions_match_cold_and_record_exact_owner() {
 
     // Initial snapshot remains immutable.
     let decl = DeclarationId::new(m.clone(), "Selected".into());
-    assert_eq!(initial.snapshot.store.format_type(initial.snapshot.type_aliases.get(&decl).unwrap().form), "Payload");
+    assert_eq!(
+        initial.snapshot.store.format_type(initial.snapshot.type_aliases.get(&decl).unwrap().form),
+        "Payload"
+    );
 }
 
 #[test]
@@ -100,11 +107,7 @@ fn r4_chained_cross_module_data_and_generic_alias_match_cold() {
     let provider_path = root.path().join("provider.telos");
     let consumer_path = root.path().join("consumer.telos");
 
-    let provider = |payload| {
-        format!(
-            "data Middle(_ s: (Int, *: Leaf)::At<1>)\ndata Leaf(_ value: {payload})\nexport Middle\n"
-        )
-    };
+    let provider = |payload| format!("data Middle(_ s: (Int, *: Leaf)::At<1>)\ndata Leaf(_ value: {payload})\nexport Middle\n");
     let consumer = "from .provider import Middle\ndata Outer(_ s: (Int, *: Middle)::At<1>)\ntype Sel<T> = (Int, *: T)\ntype Applied = Sel<Outer>::At<1>\nclass C<T: Type> where T == (Int, *: Outer)::At<1> {}\n";
 
     std::fs::write(&provider_path, provider("Int")).unwrap();
@@ -138,25 +141,38 @@ fn r4_chained_cross_module_data_and_generic_alias_match_cold() {
 
         let c = DeclarationId::new(consumer_mod.clone(), "C".into());
         let sig = snapshot.declarations.generic_signature(&c).unwrap();
-        let GenericConstraint::Equivalent { left, .. } = &sig.constraints[0] else { panic!() };
-        let telos_semantic::types::TypeTerm::Canonical(left_ty) = left else { panic!() };
+        let GenericConstraint::Equivalent { left, .. } = &sig.constraints[0] else {
+            panic!()
+        };
+        let telos_semantic::types::TypeTerm::Canonical(left_ty) = left else {
+            panic!()
+        };
         assert_eq!(snapshot.store.format_type(*left_ty), expected_applied);
 
         // Exact transitive dependency edges: Applied -> Outer -> Middle -> Leaf
         let middle_edges = session.db().index().dependencies_of(&QueryKey::DataDeclaration(middle.clone())).unwrap();
         let leaf_dep = QueryKey::DataDeclaration(leaf.clone());
         let leaf_fp = session.db().dependency_fingerprint(&leaf_dep).unwrap();
-        assert!(middle_edges.iter().any(|e| e.dependency == leaf_dep && e.observed_fingerprint == leaf_fp), "Middle missing {leaf_dep:?}");
+        assert!(
+            middle_edges.iter().any(|e| e.dependency == leaf_dep && e.observed_fingerprint == leaf_fp),
+            "Middle missing {leaf_dep:?}"
+        );
 
         let outer_edges = session.db().index().dependencies_of(&QueryKey::DataDeclaration(outer.clone())).unwrap();
         let middle_dep = QueryKey::DataDeclaration(middle.clone());
         let middle_fp = session.db().dependency_fingerprint(&middle_dep).unwrap();
-        assert!(outer_edges.iter().any(|e| e.dependency == middle_dep && e.observed_fingerprint == middle_fp), "Outer missing {middle_dep:?}");
+        assert!(
+            outer_edges.iter().any(|e| e.dependency == middle_dep && e.observed_fingerprint == middle_fp),
+            "Outer missing {middle_dep:?}"
+        );
 
         let applied_edges = session.db().index().dependencies_of(&QueryKey::StaticDefinition(applied)).unwrap();
         let outer_dep = QueryKey::DataDeclaration(outer.clone());
         let outer_fp = session.db().dependency_fingerprint(&outer_dep).unwrap();
-        assert!(applied_edges.iter().any(|e| e.dependency == outer_dep && e.observed_fingerprint == outer_fp), "Applied missing {outer_dep:?}");
+        assert!(
+            applied_edges.iter().any(|e| e.dependency == outer_dep && e.observed_fingerprint == outer_fp),
+            "Applied missing {outer_dep:?}"
+        );
     };
 
     let mut session = SemanticWorkspaceSession::new();
@@ -198,8 +214,12 @@ fn r4_mixed_data_enum_traversal_and_trait_header_depend_on_inhabitance() {
         let probe = DeclarationId::new(m.clone(), "BoundProbe".into());
         let header = snapshot.trait_headers.get(&probe).expect("BoundProbe trait header");
         let sig = header.generic_signature.as_ref().expect("BoundProbe generic signature");
-        let GenericConstraint::Equivalent { left, .. } = &sig.constraints[0] else { panic!() };
-        let telos_semantic::types::TypeTerm::Canonical(left_ty) = left else { panic!() };
+        let GenericConstraint::Equivalent { left, .. } = &sig.constraints[0] else {
+            panic!()
+        };
+        let telos_semantic::types::TypeTerm::Canonical(left_ty) = left else {
+            panic!()
+        };
         assert_eq!(snapshot.store.format_type(*left_ty), expected);
         let trait_edges = session.db().index().dependencies_of(&QueryKey::TraitHeader(probe)).unwrap();
         assert!(trait_edges.iter().any(|e| e.dependency == outer_dep));
@@ -235,12 +255,19 @@ fn r5_nominal_recursion_vs_observation_cycle() {
         let mut session = SemanticWorkspaceSession::new();
         let res = session.update(single_module_input(m.clone(), src, 1)).unwrap();
         assert!(
-            res.snapshot.diagnostics.values().flat_map(|v| v.iter()).any(|d| d.code == DiagnosticCode::TypeSignatureCycle),
+            res.snapshot
+                .diagnostics
+                .values()
+                .flat_map(|v| v.iter())
+                .any(|d| d.code == DiagnosticCode::TypeSignatureCycle),
             "expected TypeSignatureCycle diagnostic, got {:?}",
             res.snapshot.diagnostics
         );
         let a = DeclarationId::new(m.clone(), "A".into());
-        let a_ty = res.snapshot.data_semantics.data_info(&a).unwrap().components[0].declared_type.canonical_type().unwrap();
+        let a_ty = res.snapshot.data_semantics.data_info(&a).unwrap().components[0]
+            .declared_type
+            .canonical_type()
+            .unwrap();
         assert_ne!(res.snapshot.store.format_type(a_ty), "Never");
     }
 }
@@ -270,5 +297,10 @@ fn r5_eligibility_transition_and_removed_owner_do_not_leak_stale_product() {
     // Remove owner completely: must not resurrect from DB
     let r4 = session.update(single_module_input(m.clone(), removed_payload, 4)).unwrap();
     assert!(r4.snapshot.data_semantics.data_info(&DeclarationId::new(m.clone(), "Payload".into())).is_none());
-    assert!(session.db().dependency_fingerprint(&QueryKey::DataDeclaration(DeclarationId::new(m.clone(), "Payload".into()))).is_none());
+    assert!(
+        session
+            .db()
+            .dependency_fingerprint(&QueryKey::DataDeclaration(DeclarationId::new(m.clone(), "Payload".into())))
+            .is_none()
+    );
 }

@@ -230,8 +230,8 @@ pub fn build_package_artifact_incremental(
                 return Err("cached testing framework artifact has no trusted compiler receipt".into());
             }
             let dep_slices = dep_set.as_slices();
-            let loaded =
-                crate::modules::package_executable::load_package_telosc_for_prior_reuse(bytes, universe, &dep_slices, limits).map_err(|error| error.to_string())?;
+            let loaded = crate::modules::package_executable::load_package_telosc_for_prior_reuse(bytes, universe, &dep_slices, limits)
+                .map_err(|error| error.to_string())?;
             if !loaded.is_executable() {
                 return Err("prior package lacks executable products".into());
             }

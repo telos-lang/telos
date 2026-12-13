@@ -1,11 +1,11 @@
 //! Dirty CFG worklist solver for bounded loop and branch stabilization (SCN-008).
 
-use crate::types::LocalConstraint;
 use crate::checker::context::CheckingContext;
 use crate::checker::flow::graph::{ExecutableFlowAttachment, FlowGraph, FlowNodeKind};
 use crate::checker::flow::state::{FlowFixpointKey, FlowInvariantFailure, FlowState};
 use crate::checker::loop_analysis::{LoopConvergence, LoopFixpoint, LoopStepResult};
 use crate::identity::{BindingId, FlowEdgeId, FlowNodeId};
+use crate::types::LocalConstraint;
 use crate::types::LocalType;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -63,12 +63,7 @@ impl CfgWorklistSolver {
     /// Updates the state flowing along `edge_id`. If `next_state` is unreachable
     /// when a prior state was reachable, counts an explicit edge retraction.
     /// Returns `true` when the edge state changed and the target node should be queued.
-    pub(crate) fn update_edge_state(
-        &mut self,
-        edge_id: FlowEdgeId,
-        target: FlowNodeId,
-        next_state: FlowState,
-    ) -> bool {
+    pub(crate) fn update_edge_state(&mut self, edge_id: FlowEdgeId, target: FlowNodeId, next_state: FlowState) -> bool {
         let changed = match self.edge_states.get(&edge_id) {
             Some(prev) => {
                 let was_reachable = prev.is_reachable();
@@ -130,9 +125,8 @@ impl CfgWorklistSolver {
             } else if incoming_states.len() == 1 {
                 incoming_states.into_iter().next().expect("single incoming state")
             } else {
-                ctx.control.relation(|budget, cancel| {
-                    FlowState::join_with_hierarchy_with_control(&incoming_states, ctx.store, &ctx.hierarchy, budget, cancel)
-                })?
+                ctx.control
+                    .relation(|budget, cancel| FlowState::join_with_hierarchy_with_control(&incoming_states, ctx.store, &ctx.hierarchy, budget, cancel))?
             };
 
             let snapshot = TransferInputSnapshot::capture(ctx, &joined_in);
@@ -201,8 +195,7 @@ impl CfgWorklistSolver {
             }
 
             #[cfg(feature = "perf-observability")]
-            telos_observability::PerfContext::current_thread()
-                .record_counter(telos_observability::PerfCounter::FlowLoopProbes, 1);
+            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::FlowLoopProbes, 1);
 
             self.evaluations += 1;
             let mut step_res = None;
@@ -211,8 +204,7 @@ impl CfgWorklistSolver {
             });
             let step = step_res.expect("probe must execute");
 
-            let reachable_backedges: Vec<FlowState> =
-                step.backedge_states().filter(|s| s.is_reachable()).cloned().collect();
+            let reachable_backedges: Vec<FlowState> = step.backedge_states().filter(|s| s.is_reachable()).cloned().collect();
 
             if reachable_backedges.is_empty() {
                 if had_reachable_backedge {
@@ -232,9 +224,7 @@ impl CfgWorklistSolver {
             }
 
             had_reachable_backedge = true;
-            if reachable_backedges.len() == 1
-                && TransferInputSnapshot::capture(ctx, &reachable_backedges[0]) == current_snapshot
-            {
+            if reachable_backedges.len() == 1 && TransferInputSnapshot::capture(ctx, &reachable_backedges[0]) == current_snapshot {
                 return Ok(LoopFixpoint {
                     header,
                     convergence: LoopConvergence::Stable { iterations },
@@ -244,30 +234,15 @@ impl CfgWorklistSolver {
             let mut candidate_states = vec![entry.clone()];
             candidate_states.extend(reachable_backedges);
 
-            let candidate = ctx.control.relation(|budget, cancel| {
-                FlowState::join_with_hierarchy_with_control(
-                    &candidate_states,
-                    ctx.store,
-                    &ctx.hierarchy,
-                    budget,
-                    cancel,
-                )
-            })?;
+            let candidate = ctx
+                .control
+                .relation(|budget, cancel| FlowState::join_with_hierarchy_with_control(&candidate_states, ctx.store, &ctx.hierarchy, budget, cancel))?;
             let next_header = ctx.control.relation(|budget, cancel| {
-                FlowState::widen_loop_state_with_hierarchy_with_control(
-                    &header,
-                    &candidate,
-                    ctx.store,
-                    &ctx.hierarchy,
-                    budget,
-                    cancel,
-                )
+                FlowState::widen_loop_state_with_hierarchy_with_control(&header, &candidate, ctx.store, &ctx.hierarchy, budget, cancel)
             })?;
             crate::checker::loop_analysis::record_flow_control_terminals(ctx, &next_header);
 
-            if next_header.fixpoint_key() == header.fixpoint_key()
-                && next_header.is_poisoned() == header.is_poisoned()
-            {
+            if next_header.fixpoint_key() == header.fixpoint_key() && next_header.is_poisoned() == header.is_poisoned() {
                 return Ok(LoopFixpoint {
                     header: next_header,
                     convergence: LoopConvergence::Stable { iterations },
@@ -280,8 +255,7 @@ impl CfgWorklistSolver {
 
         // Limit exhausted: run one more probe and weaken unstable dimensions
         #[cfg(feature = "perf-observability")]
-        telos_observability::PerfContext::current_thread()
-            .record_counter(telos_observability::PerfCounter::FlowLoopProbes, 1);
+        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::FlowLoopProbes, 1);
 
         self.evaluations += 1;
         let mut step_res = None;
@@ -289,30 +263,16 @@ impl CfgWorklistSolver {
             step_res = Some(probe_iteration(probe_ctx, &header));
         });
         let step = step_res.expect("probe must execute");
-        let reachable_backedges: Vec<FlowState> =
-            step.backedge_states().filter(|s| s.is_reachable()).cloned().collect();
+        let reachable_backedges: Vec<FlowState> = step.backedge_states().filter(|s| s.is_reachable()).cloned().collect();
 
         let next_header = if !reachable_backedges.is_empty() {
             let mut candidate_states = vec![entry.clone()];
             candidate_states.extend(reachable_backedges);
-            let candidate = ctx.control.relation(|budget, cancel| {
-                FlowState::join_with_hierarchy_with_control(
-                    &candidate_states,
-                    ctx.store,
-                    &ctx.hierarchy,
-                    budget,
-                    cancel,
-                )
-            })?;
+            let candidate = ctx
+                .control
+                .relation(|budget, cancel| FlowState::join_with_hierarchy_with_control(&candidate_states, ctx.store, &ctx.hierarchy, budget, cancel))?;
             let widened_next = ctx.control.relation(|budget, cancel| {
-                FlowState::widen_loop_state_with_hierarchy_with_control(
-                    &header,
-                    &candidate,
-                    ctx.store,
-                    &ctx.hierarchy,
-                    budget,
-                    cancel,
-                )
+                FlowState::widen_loop_state_with_hierarchy_with_control(&header, &candidate, ctx.store, &ctx.hierarchy, budget, cancel)
             })?;
             crate::checker::loop_analysis::record_flow_control_terminals(ctx, &widened_next);
             widened_next
@@ -354,7 +314,14 @@ mod tests {
         let b_id = ctx.alloc_binding();
 
         let mut entry = FlowState::new();
-        entry.declare(b_id, "x", SourceRange::default(), None, TypeKnowledge::established(int_ty, EvidenceOrigin::Flow), true);
+        entry.declare(
+            b_id,
+            "x",
+            SourceRange::default(),
+            None,
+            TypeKnowledge::established(int_ty, EvidenceOrigin::Flow),
+            true,
+        );
 
         let mut solver = CfgWorklistSolver::new();
         let mut iter_count = 0usize;

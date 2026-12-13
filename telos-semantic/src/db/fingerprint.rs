@@ -1788,13 +1788,22 @@ fn hash_tuple_constructions(
         construction.contributions.len().hash(hasher);
         for contribution in construction.contributions.iter() {
             match contribution {
-                C::Positional { source_range, value_expression, value_type } => {
+                C::Positional {
+                    source_range,
+                    value_expression,
+                    value_type,
+                } => {
                     0u8.hash(hasher);
                     coordinates.hash(*source_range, hasher);
                     value_expression.hash(hasher);
                     value_type.map(|ty| identity.ty(ty)).hash(hasher);
                 }
-                C::Labeled { source_range, label, value_expression, value_type } => {
+                C::Labeled {
+                    source_range,
+                    label,
+                    value_expression,
+                    value_type,
+                } => {
                     1u8.hash(hasher);
                     coordinates.hash(*source_range, hasher);
                     match label {
@@ -1811,7 +1820,13 @@ fn hash_tuple_constructions(
                     value_expression.hash(hasher);
                     value_type.map(|ty| identity.ty(ty)).hash(hasher);
                 }
-                C::Expand { source_range, mode, value_expression, source_type, admission } => {
+                C::Expand {
+                    source_range,
+                    mode,
+                    value_expression,
+                    source_type,
+                    admission,
+                } => {
                     2u8.hash(hasher);
                     coordinates.hash(*source_range, hasher);
                     match mode {
@@ -3052,17 +3067,24 @@ pub(crate) fn callable_body_fingerprint_components(analysis: &CallableAnalysis, 
             output.insert($name, $h.finish());
         }};
     }
-    part!("owner", h, { analysis.callable.hash(&mut h); analysis.body_source_owner.hash(&mut h); });
+    part!("owner", h, {
+        analysis.callable.hash(&mut h);
+        analysis.body_source_owner.hash(&mut h);
+    });
     part!("expressions", h, {
         analysis.expressions.len().hash(&mut h);
         for (id, expression) in &analysis.expressions {
             hash_expression_analysis(id, expression, &analysis.internal_incidents, identity, coordinates, &mut h);
         }
     });
-    part!("associated", h, { hash_associated_resolutions(&analysis.associated_resolutions, identity, &mut h); });
+    part!("associated", h, {
+        hash_associated_resolutions(&analysis.associated_resolutions, identity, &mut h);
+    });
     part!("bindings", h, {
         analysis.bindings.len().hash(&mut h);
-        for (id, binding) in &analysis.bindings { hash_binding_state(id, binding, identity, &mut h); }
+        for (id, binding) in &analysis.bindings {
+            hash_binding_state(id, binding, identity, &mut h);
+        }
     });
     part!("binding_origins", h, {
         analysis.binding_origins.len().hash(&mut h);
@@ -3071,37 +3093,79 @@ pub(crate) fn callable_body_fingerprint_components(analysis: &CallableAnalysis, 
             match origin {
                 crate::checker::analysis::CallableBindingOrigin::BodyLocal => 0u8.hash(&mut h),
                 crate::checker::analysis::CallableBindingOrigin::ModuleValue { symbol, import } => {
-                    1u8.hash(&mut h); symbol.hash(&mut h); import.map(|id| id.0).hash(&mut h);
+                    1u8.hash(&mut h);
+                    symbol.hash(&mut h);
+                    import.map(|id| id.0).hash(&mut h);
                 }
             }
         }
     });
-    part!("case_result_bindings", h, { hash_checked_case_result_bindings(&analysis.checked_case_result_bindings, identity, &mut h); });
-    part!("matches", h, { hash_match_resolutions(&analysis.match_resolutions, identity, coordinates, &mut h); });
-    part!("patterns", h, { hash_pattern_site_resolutions(&analysis.pattern_site_resolutions, identity, coordinates, &mut h); });
-    part!("proof_graph", h, { hash_callable_proof_graph(&analysis.local_proof_graph, identity, &mut h); });
-    part!("iteration", h, { hash_iteration_lanes(&analysis.for_iteration_lanes, identity, &mut h); });
-    part!("positional_expansions", h, { hash_positional_expansions(&analysis.positional_expansions, identity, &mut h); });
-    part!("invalid_expansions", h, { hash_known_invalid_positional_expansions(&analysis.known_invalid_positional_expansions, identity, coordinates, &mut h); });
-    part!("type_tests", h, { hash_type_tests(&analysis.type_tests, identity, coordinates, &mut h); });
-    part!("coercions", h, { hash_existential_coercions(&analysis.existential_coercions, identity, coordinates, &mut h); });
-    part!("proof_predicates", h, { hash_callable_proof_predicates(&analysis.proof_predicates, identity, coordinates, &mut h); });
-    part!("static_applications", h, { hash_callable_static_applications(analysis, identity, coordinates, &mut h); });
-    part!("sequences", h, { hash_sequence_literals(&analysis.sequence_literals, identity, coordinates, &mut h); });
-    part!("tuple_constructions", h, { hash_tuple_constructions(&analysis.tuple_constructions, identity, coordinates, &mut h); });
-    part!("callable_refs", h, { hash_callable_reference_resolutions(&analysis.callable_reference_resolutions, identity, &mut h); });
-    part!("family_applications", h, { hash_family_application_resolutions(&analysis.family_applications, identity, &mut h); });
-    part!("flow_graph", h, { hash_flow_graph_semantics(&analysis.flow_graph, &mut h); });
-    part!("entry_flow", h, { hash_flow_summary(&analysis.entry_flow, identity, &mut h); });
-    part!("exits", h, { hash_exit_facts(&analysis.exits, identity, &mut h); });
+    part!("case_result_bindings", h, {
+        hash_checked_case_result_bindings(&analysis.checked_case_result_bindings, identity, &mut h);
+    });
+    part!("matches", h, {
+        hash_match_resolutions(&analysis.match_resolutions, identity, coordinates, &mut h);
+    });
+    part!("patterns", h, {
+        hash_pattern_site_resolutions(&analysis.pattern_site_resolutions, identity, coordinates, &mut h);
+    });
+    part!("proof_graph", h, {
+        hash_callable_proof_graph(&analysis.local_proof_graph, identity, &mut h);
+    });
+    part!("iteration", h, {
+        hash_iteration_lanes(&analysis.for_iteration_lanes, identity, &mut h);
+    });
+    part!("positional_expansions", h, {
+        hash_positional_expansions(&analysis.positional_expansions, identity, &mut h);
+    });
+    part!("invalid_expansions", h, {
+        hash_known_invalid_positional_expansions(&analysis.known_invalid_positional_expansions, identity, coordinates, &mut h);
+    });
+    part!("type_tests", h, {
+        hash_type_tests(&analysis.type_tests, identity, coordinates, &mut h);
+    });
+    part!("coercions", h, {
+        hash_existential_coercions(&analysis.existential_coercions, identity, coordinates, &mut h);
+    });
+    part!("proof_predicates", h, {
+        hash_callable_proof_predicates(&analysis.proof_predicates, identity, coordinates, &mut h);
+    });
+    part!("static_applications", h, {
+        hash_callable_static_applications(analysis, identity, coordinates, &mut h);
+    });
+    part!("sequences", h, {
+        hash_sequence_literals(&analysis.sequence_literals, identity, coordinates, &mut h);
+    });
+    part!("tuple_constructions", h, {
+        hash_tuple_constructions(&analysis.tuple_constructions, identity, coordinates, &mut h);
+    });
+    part!("callable_refs", h, {
+        hash_callable_reference_resolutions(&analysis.callable_reference_resolutions, identity, &mut h);
+    });
+    part!("family_applications", h, {
+        hash_family_application_resolutions(&analysis.family_applications, identity, &mut h);
+    });
+    part!("flow_graph", h, {
+        hash_flow_graph_semantics(&analysis.flow_graph, &mut h);
+    });
+    part!("entry_flow", h, {
+        hash_flow_summary(&analysis.entry_flow, identity, &mut h);
+    });
+    part!("exits", h, {
+        hash_exit_facts(&analysis.exits, identity, &mut h);
+    });
     part!("terminal", h, {
         analysis.internal_incidents.len().hash(&mut h);
-        for incident in analysis.internal_incidents.iter() { hash_internal_incident_shape(incident, identity, &mut h); }
+        for incident in analysis.internal_incidents.iter() {
+            hash_internal_incident_shape(incident, identity, &mut h);
+        }
         if let Some(resolution) = &analysis.constructor_super_initializer {
             std::mem::discriminant(&analysis.constructor_super_initializer).hash(&mut h);
             coordinates.hash(resolution.call_range, &mut h);
             resolution.initializer.hash(&mut h);
-        } else { analysis.constructor_super_initializer.hash(&mut h); }
+        } else {
+            analysis.constructor_super_initializer.hash(&mut h);
+        }
         hash_callable_analysis_status(analysis.status, &analysis.internal_incidents, identity, &mut h);
         hash_return_contract_validation(analysis.return_validation, &mut h);
     });
@@ -3116,7 +3180,9 @@ fn hash_callable_static_applications(
 ) {
     // Preserve existing empty-table body fingerprints. Nonempty evidence is
     // source-only until a corresponding portable owner table is introduced.
-    if analysis.static_applications.is_empty() { return; }
+    if analysis.static_applications.is_empty() {
+        return;
+    }
     "callable-static-applications-v1".hash(hasher);
     analysis.static_applications.len().hash(hasher);
     for (expression, application) in analysis.static_applications.iter() {
@@ -3241,11 +3307,14 @@ fn hash_expression_analysis(
         // Absence preserves the pre-V61 fingerprint stream. Only a real
         // semantic observation adds this domain-separated contribution.
         "checked-tuple-at-v1".hash(hasher);
-        if observation.requires_executable_result() { "mandatory-tuple-at-result-v1".hash(hasher); }
+        if observation.requires_executable_result() {
+            "mandatory-tuple-at-result-v1".hash(hasher);
+        }
         observation.call().local.hash(hasher);
         observation.receiver_expression().local.hash(hasher);
         observation.key_expression().local.hash(hasher);
         observation.contract().callable().hash(hasher);
+        (observation.contract().operation() as u8).hash(hasher);
         observation.contract().declaration_revision().hash(hasher);
         if let Some(origin) = observation.contract().option_origin() {
             identity.ty(origin).hash(hasher);
@@ -3258,28 +3327,109 @@ fn hash_expression_analysis(
                 value.hash(hasher);
                 match origin {
                     O::Literal => 0u8.hash(hasher),
-                    O::SignedLiteral(callable) => { 1u8.hash(hasher); callable.hash(hasher); }
-                    O::StaticTerm(term) => { 2u8.hash(hasher); identity.ty(*term).hash(hasher); }
-                    O::ModuleConstant(id) => { 3u8.hash(hasher); id.hash(hasher); }
+                    O::SignedLiteral(callable) => {
+                        1u8.hash(hasher);
+                        callable.hash(hasher);
+                    }
+                    O::StaticTerm(term) => {
+                        2u8.hash(hasher);
+                        identity.ty(*term).hash(hasher);
+                    }
+                    O::ModuleConstant(id) => {
+                        3u8.hash(hasher);
+                        id.hash(hasher);
+                    }
                 }
             }
-            K::Dependent(term) => { 1u8.hash(hasher); identity.ty(*term).hash(hasher); }
+            K::Dependent(term) => {
+                1u8.hash(hasher);
+                identity.ty(*term).hash(hasher);
+            }
             K::Runtime => 2u8.hash(hasher),
             K::UnavailableStatic => 3u8.hash(hasher),
+            K::ExactSymbol { value, origin } => {
+                4u8.hash(hasher);
+                value.hash(hasher);
+                match origin {
+                    O::Literal => 0u8.hash(hasher),
+                    O::ModuleConstant(id) => {
+                        1u8.hash(hasher);
+                        id.hash(hasher);
+                    }
+                    O::SignedLiteral(callable) => {
+                        2u8.hash(hasher);
+                        callable.hash(hasher);
+                    }
+                    O::StaticTerm(term) => {
+                        3u8.hash(hasher);
+                        identity.ty(*term).hash(hasher);
+                    }
+                }
+            }
+            K::ExactRange { lower, upper, inclusive } => {
+                5u8.hash(hasher);
+                inclusive.hash(hasher);
+                for endpoint in [lower.as_ref(), upper.as_ref()] {
+                    match endpoint {
+                        None => 0u8.hash(hasher),
+                        Some(ep) => {
+                            1u8.hash(hasher);
+                            ep.value.hash(hasher);
+                            identity.ty(ep.term).hash(hasher);
+                            match &ep.origin {
+                                O::Literal => 0u8.hash(hasher),
+                                O::SignedLiteral(callable) => {
+                                    1u8.hash(hasher);
+                                    callable.hash(hasher);
+                                }
+                                O::StaticTerm(term) => {
+                                    2u8.hash(hasher);
+                                    identity.ty(*term).hash(hasher);
+                                }
+                                O::ModuleConstant(id) => {
+                                    3u8.hash(hasher);
+                                    id.hash(hasher);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
-        match observation.result() {
+        match observation.observed_result() {
             None => 0u8.hash(hasher),
             Some(Observation::Uninhabited) => 1u8.hash(hasher),
             Some(Observation::Symbolic) => 2u8.hash(hasher),
-            Some(Observation::Resolved(result)) => {
+            Some(Observation::Resolved(crate::core_surface::tuple_calls::TupleObservedResult::Lookup(result))) => {
                 3u8.hash(hasher);
                 identity.ty(result.payload()).hash(hasher);
                 identity.ty(result.result()).hash(hasher);
-                match result.presence() { Presence::Guaranteed => 0u8, Presence::Conditional => 1, Presence::Impossible => 2 }.hash(hasher);
-                result.slot().map(|slot| (matches!(slot.lane, crate::types::store::TupleLane::Labeled), slot.index)).hash(hasher);
+                match result.presence() {
+                    Presence::Guaranteed => 0u8,
+                    Presence::Conditional => 1,
+                    Presence::Impossible => 2,
+                }
+                .hash(hasher);
+                result
+                    .slot()
+                    .map(|slot| (matches!(slot.lane, crate::types::store::TupleLane::Labeled), slot.index))
+                    .hash(hasher);
+            }
+            Some(Observation::Resolved(crate::core_surface::tuple_calls::TupleObservedResult::Slice(slice))) => {
+                4u8.hash(hasher);
+                identity.ty(slice.result()).hash(hasher);
             }
         }
-        observation.symbolic_result().map(|symbolic| (identity.ty(symbolic.key_term()), identity.ty(symbolic.payload()), identity.ty(symbolic.result()))).hash(hasher);
+        observation
+            .symbolic_result()
+            .map(|symbolic| {
+                (
+                    identity.ty(symbolic.key_term()),
+                    identity.ty(symbolic.payload()),
+                    identity.ty(symbolic.result()),
+                )
+            })
+            .hash(hasher);
     }
     hash_checked_case_call_transfer(checked_case_call_transfer.as_ref(), identity, hasher);
     conditional_dispatch.hash(hasher);
@@ -4537,8 +4687,13 @@ fn hash_enum_declaration(
             identity.ty(*ty).hash(hasher);
         }
         unordered(
-            variant.case_environment.equalities.iter().map(|constraint| identity.generic_constraint(constraint)),
-        ).hash(hasher);
+            variant
+                .case_environment
+                .equalities
+                .iter()
+                .map(|constraint| identity.generic_constraint(constraint)),
+        )
+        .hash(hasher);
         match &variant.constructor {
             Some(constructor) => {
                 1u8.hash(hasher);
@@ -4568,28 +4723,20 @@ fn hash_enum_declaration(
     }
 }
 
-pub fn enum_declaration_input_fingerprint(
-    product: &crate::db::product::EnumDeclarationProduct,
-    store: &TypeStore,
-) -> InputFingerprint {
+pub fn enum_declaration_input_fingerprint(product: &crate::db::product::EnumDeclarationProduct, store: &TypeStore) -> InputFingerprint {
     let mut hasher = StableHasher::new();
     hash_enum_declaration(product, true, store, &PortableIdentity::new_uncached(store), &mut hasher);
     finish_input(hasher)
 }
 
-pub fn enum_declaration_product_fingerprint(
-    product: &crate::db::product::EnumDeclarationProduct,
-    store: &TypeStore,
-) -> ProductFingerprint {
+pub fn enum_declaration_product_fingerprint(product: &crate::db::product::EnumDeclarationProduct, store: &TypeStore) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
     hash_enum_declaration(product, false, store, &PortableIdentity::new_uncached(store), &mut hasher);
     finish_product(hasher)
 }
 
 #[cfg(test)]
-fn legacy_enum_declaration_input_fingerprint(
-    product: &crate::db::product::EnumDeclarationProduct,
-) -> InputFingerprint {
+fn legacy_enum_declaration_input_fingerprint(product: &crate::db::product::EnumDeclarationProduct) -> InputFingerprint {
     let mut hasher = StableHasher::new();
     product.info.owner.hash(&mut hasher);
     product.info.root_form.hash(&mut hasher);
@@ -4625,9 +4772,7 @@ fn legacy_enum_declaration_input_fingerprint(
 }
 
 #[cfg(test)]
-fn legacy_enum_declaration_product_fingerprint(
-    product: &crate::db::product::EnumDeclarationProduct,
-) -> ProductFingerprint {
+fn legacy_enum_declaration_product_fingerprint(product: &crate::db::product::EnumDeclarationProduct) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
     product.info.owner.hash(&mut hasher);
     product.info.static_data.hash(&mut hasher);
@@ -6128,7 +6273,9 @@ pub fn static_constant_product_fingerprint(
             1u8.hash(&mut hasher);
             reads.len().hash(&mut hasher);
             for read in reads {
-                semantic.constant_owner(&crate::static_constant::StaticConstantId(read.clone()))?.hash(&mut hasher);
+                semantic
+                    .constant_owner(&crate::static_constant::StaticConstantId(read.clone()))?
+                    .hash(&mut hasher);
             }
         }
         None => 0u8.hash(&mut hasher),
@@ -6236,27 +6383,66 @@ mod tests {
             let parameter = store.intern_type_parameter(TypeParameterData::new(binder.clone(), 0, "T", KindId::TYPE));
             let term = store.parameter_form(parameter);
             let signature = GenericSignature {
-                owner: binder, parameters: Box::new([parameter]), parameter_kinds: Box::new([KindId::TYPE]),
+                owner: binder,
+                parameters: Box::new([parameter]),
+                parameter_kinds: Box::new([KindId::TYPE]),
                 parameter_kind_shapes: Box::new(["Type".into()]),
                 parameter_variances: Box::new([crate::types::Variance::Invariant]),
                 parameter_modes: Box::new([crate::types::parameter::GenericParameterMode::Single]),
                 constraint_shapes: Box::new([]),
-                constraints: Box::new([GenericConstraint::Subtype { lower: TypeTerm::Canonical(term), upper: TypeTerm::Canonical(component_type) }]),
+                constraints: Box::new([GenericConstraint::Subtype {
+                    lower: TypeTerm::Canonical(term),
+                    upper: TypeTerm::Canonical(component_type),
+                }]),
             };
             let declared = DeclaredTypeFact::known(TypeTerm::Canonical(component_type), DeclaredTypeBasis::SourceAnnotation);
-            let component = DataComponentSemantic { id: DataComponentId::new(owner.clone(), 0), local_name: "value".into(), external_label: None, declared_type: declared.clone(), source: None };
-            let constructor = DataConstructorSignature { constructor: DataConstructorId::new(owner.clone()), visibility: telos_common::modifier::Visibility::Public,
-                parameters: Box::new([DataConstructorParameter { component: component.id.clone(), external_label: None, local_name: "value".into(), declared_type: declared }]),
-                result_type_template: root, source: None };
+            let component = DataComponentSemantic {
+                id: DataComponentId::new(owner.clone(), 0),
+                local_name: "value".into(),
+                external_label: None,
+                declared_type: declared.clone(),
+                source: None,
+            };
+            let constructor = DataConstructorSignature {
+                constructor: DataConstructorId::new(owner.clone()),
+                visibility: telos_common::modifier::Visibility::Public,
+                parameters: Box::new([DataConstructorParameter {
+                    component: component.id.clone(),
+                    external_label: None,
+                    local_name: "value".into(),
+                    declared_type: declared,
+                }]),
+                result_type_template: root,
+                source: None,
+            };
             let domain = store.nominal_static_domain(owner.clone());
             let static_constructor = store.intern_static_constructor(domain, owner.clone(), "Payload", Box::new([KindId::TYPE]));
-            let info = DataInfo { owner: owner.clone(), root_form: root, generic_signature: Some(signature),
+            let info = DataInfo {
+                owner: owner.clone(),
+                root_form: root,
+                generic_signature: Some(signature),
                 static_capability: AlgebraicStaticCapability::DeclaredConst,
-                static_data: Some(StaticAlgebraicDeclarationInfo { domain, constructors: Box::new([static_constructor]) }),
-                shape: DataShape::Record, components: Box::new([component.clone()]), constructor,
-                shape_template: DataProductShapeTemplate { shape: DataShape::Record, contributions: Box::new([DataProductContribution::Component(component)]) },
-                constructor_template: None, source: None };
-            (store, crate::db::product::DataDeclarationProduct { info: Arc::new(info), diagnostics: Arc::from([]) })
+                static_data: Some(StaticAlgebraicDeclarationInfo {
+                    domain,
+                    constructors: Box::new([static_constructor]),
+                }),
+                shape: DataShape::Record,
+                components: Box::new([component.clone()]),
+                constructor,
+                shape_template: DataProductShapeTemplate {
+                    shape: DataShape::Record,
+                    contributions: Box::new([DataProductContribution::Component(component)]),
+                },
+                constructor_template: None,
+                source: None,
+            };
+            (
+                store,
+                crate::db::product::DataDeclarationProduct {
+                    info: Arc::new(info),
+                    diagnostics: Arc::from([]),
+                },
+            )
         };
         let (a_store, a) = make(false, false);
         let (b_store, b) = make(true, false);
@@ -6267,10 +6453,22 @@ mod tests {
         assert_ne!(a.info.static_data, b.info.static_data);
         assert_ne!(legacy_data_declaration_input_fingerprint(&a), legacy_data_declaration_input_fingerprint(&b));
         assert_ne!(legacy_data_declaration_product_fingerprint(&a), legacy_data_declaration_product_fingerprint(&b));
-        assert_eq!(data_declaration_input_fingerprint(&a, &a_store), data_declaration_input_fingerprint(&b, &b_store));
-        assert_eq!(data_declaration_product_fingerprint(&a, &a_store), data_declaration_product_fingerprint(&b, &b_store));
-        assert_ne!(data_declaration_input_fingerprint(&b, &b_store), data_declaration_input_fingerprint(&c, &c_store));
-        assert_ne!(data_declaration_product_fingerprint(&b, &b_store), data_declaration_product_fingerprint(&c, &c_store));
+        assert_eq!(
+            data_declaration_input_fingerprint(&a, &a_store),
+            data_declaration_input_fingerprint(&b, &b_store)
+        );
+        assert_eq!(
+            data_declaration_product_fingerprint(&a, &a_store),
+            data_declaration_product_fingerprint(&b, &b_store)
+        );
+        assert_ne!(
+            data_declaration_input_fingerprint(&b, &b_store),
+            data_declaration_input_fingerprint(&c, &c_store)
+        );
+        assert_ne!(
+            data_declaration_product_fingerprint(&b, &b_store),
+            data_declaration_product_fingerprint(&c, &c_store)
+        );
         // The edited store uses the same slots, but they denote different
         // semantics. This also catches old false-green fingerprints.
         assert_eq!(legacy_data_declaration_product_fingerprint(&b), legacy_data_declaration_product_fingerprint(&c));
@@ -6282,12 +6480,10 @@ mod tests {
         use crate::algebraic_semantics::{AlgebraicStaticCapability, StaticAlgebraicDeclarationInfo};
         use crate::declaration_type::DeclaredTypeBasis;
         use crate::enum_semantics::{
-            AlgebraicCasePayloadKind, EnumInfo, VariantConstructorParameter, VariantConstructorSignature,
-            VariantFieldSemantic, VariantInfo, VariantShape, VariantVisibility,
+            AlgebraicCasePayloadKind, EnumInfo, VariantConstructorParameter, VariantConstructorSignature, VariantFieldSemantic, VariantInfo, VariantShape,
+            VariantVisibility,
         };
-        use crate::identity::{
-            DeclarationId, VariantConstructorId, VariantFamilyId, VariantFieldId, VariantId,
-        };
+        use crate::identity::{DeclarationId, VariantConstructorId, VariantFamilyId, VariantFieldId, VariantId};
         use crate::surface::MemberVisibility;
         use crate::types::TypeTerm;
         use crate::types::case_environment::CaseTypeEnvironment;
@@ -6295,9 +6491,7 @@ mod tests {
         use telos_common::selector::Selector;
         use telos_modules::{ModuleComponent, ModuleId, ModulePath};
 
-        let module = ModuleId::universe(ModulePath::from_components(vec![
-            ModuleComponent::from_identifier("enum_fp_probe").unwrap(),
-        ]));
+        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("enum_fp_probe").unwrap()]));
         let owner = DeclarationId::new(module.clone(), "Choice".into());
         let unrelated = DeclarationId::new(module.clone(), "Unrelated".into());
         let value = DeclarationId::new(module.clone(), "Value".into());
@@ -6319,10 +6513,7 @@ mod tests {
             let type_handle = store.intern_variant_identity(variant_id.clone());
             let exact_case_template = store.exact_case_type(&variant_id, root).unwrap();
             let field_id = VariantFieldId::new(variant_id.clone(), 0);
-            let declared = DeclaredTypeFact::known(
-                TypeTerm::Canonical(payload_type),
-                DeclaredTypeBasis::SourceAnnotation,
-            );
+            let declared = DeclaredTypeFact::known(TypeTerm::Canonical(payload_type), DeclaredTypeBasis::SourceAnnotation);
             let field = VariantFieldSemantic {
                 id: field_id.clone(),
                 local_name: "value".into(),
@@ -6362,8 +6553,7 @@ mod tests {
                 source: None,
             });
             let domain = store.nominal_static_domain(owner.clone());
-            let static_constructor =
-                store.intern_static_constructor(domain, owner.clone(), "Choice", Box::new([]));
+            let static_constructor = store.intern_static_constructor(domain, owner.clone(), "Choice", Box::new([]));
             let info = Arc::new(EnumInfo {
                 owner: owner.clone(),
                 root_form: root,
@@ -6668,12 +6858,7 @@ mod tests {
             let mut projects = ProjectUniverse::new();
             let namespace = ModuleComponent::from_identifier("stable_static_owner").expect("valid package namespace");
             let project = projects
-                .register_artifact_package(
-                    "stable-static-owner-test",
-                    "1.0.0",
-                    namespace,
-                    &format!("static-owner-{artifact_byte}.telosc"),
-                )
+                .register_artifact_package("stable-static-owner-test", "1.0.0", namespace, &format!("static-owner-{artifact_byte}.telosc"))
                 .expect("register package artifact project");
             let stable = StableProjectRef::Package {
                 package: "stable-static-owner-test".into(),
@@ -6681,8 +6866,7 @@ mod tests {
                 artifact_fingerprint: Fingerprint128([artifact_byte; 16]),
             };
             let digest = telos_compiler_artifact::digest::ArtifactDigest([artifact_byte; 32]);
-            let receipt = ValidatedPackageAuthorityReceipt::from_trusted_resolver(stable.clone(), digest, project)
-                .expect("package stable identity");
+            let receipt = ValidatedPackageAuthorityReceipt::from_trusted_resolver(stable.clone(), digest, project).expect("package stable identity");
             projects
                 .register_package_authority_receipt(&stable, receipt, Some(digest))
                 .expect("bind trusted package identity");

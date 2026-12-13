@@ -437,12 +437,19 @@ pub(crate) fn intrinsic_owner_for_type(store: &TypeStore, declarations: Option<&
     }
     match store.get(subject) {
         TypeData::Tuple(_) | TypeData::TupleFromPacks { .. } | TypeData::Unit => Some(IntrinsicTypeOwner::Tuple),
-        TypeData::Union(members) if members.iter().all(|&member| matches!(store.get(member), TypeData::Tuple(_) | TypeData::TupleFromPacks { .. } | TypeData::Unit)) => Some(IntrinsicTypeOwner::Tuple),
+        TypeData::Union(members)
+            if members
+                .iter()
+                .all(|&member| matches!(store.get(member), TypeData::Tuple(_) | TypeData::TupleFromPacks { .. } | TypeData::Unit)) =>
+        {
+            Some(IntrinsicTypeOwner::Tuple)
+        }
         TypeData::Record(_) => Some(IntrinsicTypeOwner::Record),
         TypeData::Nominal { declaration } => nominal_intrinsic_owner(declarations, declaration),
         TypeData::Applied { .. } => store
             .nominal_origin_declaration(subject)
             .and_then(|declaration| nominal_intrinsic_owner(declarations, declaration)),
+        TypeData::SelfType(term) => nominal_intrinsic_owner(declarations, &term.owner),
         _ => None,
     }
 }
@@ -802,7 +809,9 @@ fn scoped_type_known_kind(store: &mut TypeStore, scoped: crate::types::id::Scope
         ScopedTypeData::RecordRow(_) => Some(KindId::RECORD_ROW),
         ScopedTypeData::SurfaceRow(_) => Some(KindId::SELECTOR_ROW),
         ScopedTypeData::TypePack(_) | ScopedTypeData::OpenTypePack { .. } | ScopedTypeData::TypePackConcat(_) => Some(KindId::TYPE_PACK),
-        ScopedTypeData::LabeledTypePack(_) | ScopedTypeData::OpenLabeledTypePack { .. } | ScopedTypeData::LabeledTypePackConcat(_) => Some(KindId::LABELED_TYPE_PACK),
+        ScopedTypeData::LabeledTypePack(_) | ScopedTypeData::OpenLabeledTypePack { .. } | ScopedTypeData::LabeledTypePackConcat(_) => {
+            Some(KindId::LABELED_TYPE_PACK)
+        }
         ScopedTypeData::CompleteTypePack { .. } => Some(KindId::COMPLETE_TYPE_PACK),
         ScopedTypeData::PackProjection { lane, .. } => Some(match lane {
             crate::types::type_lambda::ScopedPackProjectionLane::Positionals => KindId::TYPE_PACK,
@@ -854,10 +863,11 @@ fn scoped_subject_intrinsic_owner_and_kind(
                 // nevertheless known when every alternative is structurally
                 // a Tuple. Do not accept an arbitrary proper bound as Tuple.
                 let members = members.clone();
-                let all_tuples = !members.is_empty() && members.iter().all(|&member| {
-                    let (owner, kind) = scoped_subject_intrinsic_owner_and_kind(store, declarations, &ScopedProjectionSubject::Type(member));
-                    owner == Some(IntrinsicTypeOwner::Tuple) && kind == Some(KindId::TYPE)
-                });
+                let all_tuples = !members.is_empty()
+                    && members.iter().all(|&member| {
+                        let (owner, kind) = scoped_subject_intrinsic_owner_and_kind(store, declarations, &ScopedProjectionSubject::Type(member));
+                        owner == Some(IntrinsicTypeOwner::Tuple) && kind == Some(KindId::TYPE)
+                    });
                 (all_tuples.then_some(IntrinsicTypeOwner::Tuple), Some(KindId::TYPE))
             }
             _ => {
